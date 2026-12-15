@@ -1,6 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
-import { completeTax } from './party-helpers'
 
 /* Round seven combined regression (15 Dec): where the eight changes meet on one screen.
    - Customer and supplier one page (A) with the documents dropbox (B), opened from "+ New" on a full-width order (H).
