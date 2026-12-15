@@ -3772,3 +3772,10 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
   /* Help on a phone: the help button stays beside Back */
   .mobile-layout .crumbs:has(.page-back) > .crumbs-help { display: inline-flex; margin-inline-start: auto; }
 }
+/* Round 7 (combined regression, 15 Dec): on a tablet (761 to 1024 px) a list with many next-step buttons (Sales Orders with
+   Deliver several orders and Invoice several orders) made the page 962 px wide in a 768 px window. The buttons now wrap
+   under the title instead, as on a phone; a computer keeps its one row. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .page-header:has(> .page-actions) { flex-wrap: wrap; }
+  .page-header > .page-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; max-width: 100%; justify-content: flex-end; margin-inline-start: auto; }
+}

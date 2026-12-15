@@ -51,7 +51,8 @@ test.describe('iPhone', () => {
     await signIn(page, 'aisha')
     await go(page, 'sales/invoices')
     await page.locator('main button').filter({ hasText: /New invoice/ }).first().tap()
-    await page.locator('.drawer select').first().tap()
+    // the customer box: when the branch has an open order, "Invoice a sales order instead" is the first box of the form
+    await page.locator('.drawer').getByTestId('so-customer').tap()
     await expect(page.getByTestId('select-search')).toBeVisible()
     await page.waitForTimeout(900)
     await expect(page.locator('.rp-card')).toHaveCount(0)
