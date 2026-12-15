@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../lib/store'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
@@ -39,8 +39,20 @@ export function FinancialStatementsPage() {
     // the address names the tab, so it can be shared or bookmarked; replaceState does not reload the screen
     history.replaceState(null, '', `#/finance/${PAGE}/${id}`)
   }
+  // round 14: on a phone the row scrolls; the chosen tab is scrolled into view and the row fades at the edge while more tabs lie beyond
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [moreAfter, setMoreAfter] = useState(false)
+  useEffect(() => {
+    const el = rowRef.current
+    if (!el) return
+    const check = () => setMoreAfter(Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 4)
+    el.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    check()
+    el.addEventListener('scroll', check, { passive: true }); window.addEventListener('resize', check)
+    return () => { el.removeEventListener('scroll', check); window.removeEventListener('resize', check) }
+  }, [tab])
   const strip = (
-    <div className="fs-tabs" role="tablist" aria-label={t('Financial Statements')} data-testid="fs-tabs">
+    <div ref={rowRef} className={moreAfter ? 'fs-tabs more-after' : 'fs-tabs'} role="tablist" aria-label={t('Financial Statements')} data-testid="fs-tabs">
       {tabs.map(x => <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? 'on' : ''} onClick={() => choose(x.id)} data-testid={`fs-tab-${x.id}`}>{t(x.label)}</button>)}
     </div>
   )

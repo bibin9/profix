@@ -5,7 +5,7 @@ import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft } from 'lucide-react'
+import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft, CalendarDays } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
@@ -1134,7 +1134,7 @@ function PageBack() {
 }
 
 export function Breadcrumbs() {
-  const { route, prefs, navigate, pagesOf, defaultPage } = useApp()
+  const { route, prefs, navigate, pagesOf, defaultPage, shown } = useApp()
   const sec = prefs.sections.find(x => x.modules.includes(route.module))
   const m = moduleById(route.module)
   const pid = route.page ?? defaultPage(route.module)
@@ -1191,7 +1191,8 @@ export function Breadcrumbs() {
         ? <button onClick={() => navigate({ module: 'transactions', page: tx.group })} data-testid="crumb-group">{t(TX_GROUPS.find(g => g.id === tx.group)?.label ?? m.label)}</button>
         : <button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button>}</>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
-      <span className="crumbs-help">{isReportPage(route.module, pid) && <ReportShare />}<HelpButton /></span>
+      {/* round 14: a role that cannot open the module sees "No access", so the report's Export and WhatsApp step aside (15 Dec role review) */}
+      <span className="crumbs-help">{isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module)) && <ReportShare />}<HelpButton /></span>
     </nav>
   )
 }
@@ -1233,12 +1234,20 @@ const SHEET_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]),
 
 /** Bottom tab bar on phones: the screens warehouse staff use most. */
 export function MobileBar({ onMenu, inert }: { onMenu: () => void; inert?: boolean }) {
-  const { navigate, route, shown } = useApp()
+  const { navigate, route, shown, pagesOf } = useApp()
+  const hrPage = (id: string) => pagesOf('hr').some(p => p.id === id)
   const tabs = [
     { id: 'home', label: 'Home', icon: <Home size={20} />, on: route.module === 'reports', go: () => navigate({ module: 'reports' }), show: true },
     { id: 'stock', label: 'Stock', icon: MODULE_ICON.inventory, on: route.module === 'inventory' && route.page === 'stock', go: () => navigate({ module: 'inventory', page: 'stock' }), show: shown('inventory') },
     { id: 'scan', label: 'Scan', icon: <ScanLine size={22} />, on: route.module === 'inventory' && (route.page ?? 'items') === 'items', go: () => { navigate({ module: 'inventory', page: 'items' }); setTimeout(() => (document.querySelector('.scan input') as HTMLInputElement | null)?.focus(), 80) }, show: shown('inventory'), main: true },
     { id: 'transfers', label: 'Transfers', icon: <ArrowLeftRight size={20} />, on: route.module === 'inventory' && route.page === 'transfers', go: () => navigate({ module: 'inventory', page: 'transfers' }), show: shown('inventory') },
+    // round 14 (15 Dec role review): a role without stock (HR & Payroll) had only Home and Menu; it gets its own
+    // everyday screens instead. Roles that see stock keep the bar exactly as it was.
+    ...(!shown('inventory') && shown('hr') ? [
+      { id: 'employees', label: 'Employees', icon: <Users size={20} />, on: route.module === 'hr' && route.page === 'employees', go: () => navigate({ module: 'hr', page: 'employees' }), show: hrPage('employees') },
+      { id: 'leave', label: 'Leave', icon: <CalendarDays size={20} />, on: route.module === 'hr' && route.page === 'leave', go: () => navigate({ module: 'hr', page: 'leave' }), show: hrPage('leave') },
+      { id: 'claims', label: 'Claims', icon: <ReceiptText size={20} />, on: route.module === 'hr' && route.page === 'claims', go: () => navigate({ module: 'hr', page: 'claims' }), show: hrPage('claims') },
+    ] : []),
     { id: 'menu', label: 'Menu', icon: <Menu size={20} />, on: false, go: onMenu, show: true },
   ]
   return (
