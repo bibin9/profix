@@ -15,11 +15,15 @@ import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/se
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import type { Item } from '../lib/types'
+import { TaxCodeSelect } from '../components/TaxCodeSelect'
+import type { TaxCodeRow } from '../lib/taxCodes'
 import { compound, compoundHint, docUnit, factorOf, findByCode, nestedLabel, parseQty, unitDef, unitPrice, unitsOf } from '../lib/units'
 
 /** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
  *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
-export interface EditLine { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number }
+export interface EditLine { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number
+  /** BRD v1.3, stream E: the tax code chosen for the line. Blank: the line's default (taxCol.defaultFor), as the server gives it. */
+  tax?: string }
 
 export function findItem(items: Item[], code: string): Item | undefined {
   return findByCode(items, code)?.it
@@ -49,7 +53,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, onPick }: { 
 }, (a, b) => a.items === b.items && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick)
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused, rateTools }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused, rateTools, taxCol }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
   /** Only these items can be added, from the picker or by scanning (a transfer takes stock items only: round 3). */
   pick?: (it: Item) => boolean
@@ -66,6 +70,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   side?: 'buy' | 'sell' | 'stock'
   /** The document is in a foreign currency: prices are typed and shown in it, and kept in AED at the rate. */
   fx?: { currency: string; rate: number }
+  /** BRD v1.3, stream E (BR-91, BR-97, BR-99): a Tax code column. Each line shows its default code until one is chosen;
+   *  locked shows the code without a choice (an overseas supplier is always reverse charge). */
+  taxCol?: { all: TaxCodeRow[]; choices: TaxCodeRow[]; defaultFor: (it: Item | undefined, sku: string) => string; locked?: boolean }
 }) {
   const fr = fx && fx.rate > 0 ? fx.rate : 1, cur = fx && fx.rate > 0 ? fx.currency : currencyCode()
   const money = (aed: number) => (cur === currencyCode() ? fmtAED(aed) : fmtFx(aed / fr, cur))
@@ -175,9 +182,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
         const to = (e.shiftKey ? row.previousElementSibling : row.nextElementSibling)?.children[col]?.querySelector('input')
         if (to) { to.focus(); to.select() } else if (!e.shiftKey) scanBox.current?.focus()
       }}>
-        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
+        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : 5) + (multi ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : 5) + (multi ? 1 : 0) + (taxCol ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
@@ -208,6 +215,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                 {withDisc && <td className="num" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
                 {withDisc && <td className="num" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {taxCol && <td data-label={tr('Tax code')} className="lc-tax"><TaxCodeSelect all={taxCol.all} choices={taxCol.choices} locked={taxCol.locked} value={taxCol.locked ? taxCol.defaultFor(it, l.sku) : l.tax ?? taxCol.defaultFor(it, l.sku)}
+                  onChange={v => setLine(i, { tax: v === taxCol.defaultFor(it, l.sku) ? undefined : v })} label={`${tr('Tax code')} ${l.sku}`} testid={`tax-${l.sku}`} /></td>}
                 {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
                 <td className="lc-remove"><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
               </tr>

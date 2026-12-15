@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react'
+import { api, SERVER } from './server'
+
+/**
+ * BRD v1.3, stream E (BR-91, BR-97, BR-99): the tax code on each sales order, purchase order and bill line can be chosen
+ * from the Tax Codes master. Until a user changes it, a line keeps the code the server would give it anyway (the item's,
+ * zero rated for an export customer, reverse charge for an overseas supplier), so nothing changes for a line left alone.
+ */
+export interface TaxCodeRow { code: string; name: string; rate: string | number; kind: 'standard' | 'zero' | 'exempt' | 'reverse' | 'out'; active: boolean }
+
+/** Taxability: the VAT category a code falls in, shown beside the code on each line. */
+export const TAXABILITY: Record<TaxCodeRow['kind'], string> = {
+  standard: 'Standard rated', zero: 'Zero rated', exempt: 'Exempt', reverse: 'Reverse charge', out: 'Out of scope',
+}
+
+let cache: TaxCodeRow[] | null = null
+let loading: Promise<TaxCodeRow[]> | null = null
+const listeners = new Set<(c: TaxCodeRow[]) => void>()
+
+function load(): Promise<TaxCodeRow[]> {
+  if (cache) return Promise.resolve(cache)
+  if (!loading) loading = api<TaxCodeRow[]>('GET', '/tax-codes').then(r => { cache = r; listeners.forEach(f => f(r)); return r }, e => { loading = null; throw e })
+  return loading
+}
+
+/** The company's tax codes, read once per page load (server mode only; the browser demo has none and shows no column). */
+export function useTaxCodes(): TaxCodeRow[] | null {
+  const [codes, setCodes] = useState<TaxCodeRow[] | null>(cache)
+  useEffect(() => {
+    if (!SERVER) return
+    let on = true
+    const f = (c: TaxCodeRow[]) => { if (on) setCodes(c) }
+    listeners.add(f)
+    load().then(f, () => { /* no codes: the column stays hidden and the server's own codes apply */ })
+    return () => { on = false; listeners.delete(f) }
+  }, [])
+  return codes
+}
+
+/** The code a sales line gets when the user does not choose one: the item's, zero rated for an export customer. */
+export function saleTaxDefault(itemCode: string | undefined, custVat: string | undefined): string {
+  const code = itemCode || 'SR'
+  return custVat === 'zero' && code === 'SR' ? 'ZR' : code
+}
+/** The code a purchase line gets when the user does not choose one: reverse charge for an overseas supplier, else the item's. */
+export function buyTaxDefault(itemCode: string | undefined, supVat: string | undefined): string {
+  return supVat === 'overseas' ? 'RC' : itemCode || 'SR'
+}
+
+/** The codes a line may take. Sales: never reverse charge (the server refuses it), and an export customer is never
+ *  charged standard rate. Purchases: an overseas supplier is always reverse charge (fixed); anyone else never is. */
+export function taxChoices(codes: TaxCodeRow[], side: 'sell' | 'buy', partyVat: string | undefined): TaxCodeRow[] {
+  const live = codes.filter(c => c.active)
+  if (side === 'sell') return live.filter(c => c.kind !== 'reverse' && !(partyVat === 'zero' && c.kind === 'standard'))
+  if (partyVat === 'overseas') return live.filter(c => c.code === 'RC')
+  return live.filter(c => c.kind !== 'reverse')
+}
+
+/** A code's rate as a fraction (5 → 0.05); undefined when the code is not known. */
+export function rateOf(codes: TaxCodeRow[] | null, code: string | undefined): number | undefined {
+  const c = code ? codes?.find(x => x.code === code) : undefined
+  return c ? Number(c.rate) / 100 : undefined
+}
+
+/** One option's words, code then taxability: "SR · Standard rated 5%", "ZR · Zero rated", "EX · Exempt". */
+export const taxLabel = (c: TaxCodeRow, t: (s: string) => string = s => s) => `${c.code} · ${t(TAXABILITY[c.kind])}${Number(c.rate) > 0 ? ` ${Number(c.rate)}%` : ''}`

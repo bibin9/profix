@@ -60,6 +60,7 @@ import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
 import { LineFlag, LineFlags, LineBlock, jumpToLine } from '../components/LineFlag'
 import { useSeesMargin, useLineCosts, lineMargin, orderMargin, pctText } from '../components/LineMargin'
+import { buyTaxDefault, rateOf, saleTaxDefault, taxChoices, useTaxCodes } from '../lib/taxCodes'
 import { MarginShown, OrderMarginShown } from '../components/LineMarginShown'
 import { useStockOutlook } from '../components/StockOutlook'
 import { PriceHistoryButton } from '../components/PriceHistory'
@@ -457,7 +458,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
+  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
   const [lines, setLines] = useState<EditLine[]>(startLines)
   // BR-42 (server): a discount % on each line, then a discount on the whole order spread over the lines by net; VAT on what is left
   const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : '')
@@ -465,7 +466,22 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const gross = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
   const lineDisc = server ? lines.reduce((s, l) => s + round2(l.qty * (l.amount ?? 0) * (l.disc ?? 0) / 100), 0) : 0
   const net = gross - lineDisc - orderDisc
-  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) }))
+  // an overseas supplier is reverse charge on the server whatever the line says, so no code is sent for it
+  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax && supVat !== 'overseas' ? { tax: l.tax } : {}) }))
+  // BRD v1.3, stream E (BR-97): each line's tax code from the Tax Codes master. It starts as the item's; an overseas supplier
+  // is always reverse charge (shown, not offered). VAT below follows each line's code.
+  const taxCodes = useTaxCodes()
+  const supVat = idx.data.suppliers.find(s => s.id === supplierId)?.vatTreatment
+  const showTax = server && !!taxCodes?.length
+  const buyTax = (it: import('../lib/types').Item | undefined, sku: string) => buyTaxDefault((it ?? idx.items.get(sku))?.taxCode, supVat)
+  // VAT the order adds: reverse charge is not added to what is owed; without the codes it is the flat rate, as before
+  const poVat = showTax ? round2(lines.reduce((t, l) => {
+    const code = supVat === 'overseas' ? 'RC' : l.tax ?? buyTax(undefined, l.sku)
+    if (code === 'RC' || taxCodes?.find(c => c.code === code)?.kind === 'reverse') return t
+    const g = l.qty * (l.amount ?? 0), ln = g - round2(g * (l.disc ?? 0) / 100)
+    const share = gross - lineDisc > 0 ? ln * orderDisc / (gross - lineDisc) : 0
+    return t + round2((ln - share) * (rateOf(taxCodes, code) ?? VAT_RATE))
+  }, 0)) : net * VAT_RATE
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
@@ -510,7 +526,8 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />
       </div>
-      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax, locked: supVat === 'overseas' } : undefined}
+        info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
         return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
           {wh && !it?.kind && <LineFlag icon={<Package size={12} aria-hidden />} label={<>{fmtQty(st.onHand(sku, wh))} {tx('here')}</>} testid={`onhand-${sku}`}><span>On hand here: <b>{st.onHand(sku, wh)}</b> {it?.uom}</span></LineFlag>}
@@ -519,7 +536,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
           <SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags></> }}
         rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={supplierId || undefined} />} />
       {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
-      <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net * (1 + VAT_RATE))} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
+      <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-vat">{showTax && lines.some(l => (supVat === 'overseas' ? 'RC' : l.tax ?? buyTax(undefined, l.sku)) !== 'SR') ? tx('VAT') : VAT_LABEL} {fmtAED(poVat)}</span><b data-testid="po-total">{tx('Total')} {fmtAED(net + poVat)}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net + poVat)} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
       {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
         actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">Issue purchase order anyway</Btn></>}>
@@ -548,6 +565,11 @@ export function POView({ id }: { id: string }) {
   // which sees no bills); server orders only, where the server counts it
   const showBilled = server && po.lines.some(l => l.billed !== undefined) && (can('procurement', 'create') || can('finance', 'view'))
   const net = anyDisc && po.amounts ? po.amounts.net : po.lines.reduce((s, l) => s + l.qty * l.cost, 0)
+  // BRD v1.3, stream E: each line's tax code is shown, and once any line is not standard rated (or the supplier is reverse
+  // charge) the VAT is the order's own, worked out line by line on the server
+  const taxShown = server && po.lines.some(l => l.tax)
+  const ownTax = server && po.lines.some(l => l.tax && l.tax !== 'SR')
+  const poVatShown = (anyDisc || ownTax) && po.amounts ? po.amounts.vat : net * VAT_RATE
   const overdue = canReceive && po.expected < today()
   // BR-40: other open orders of this supplier for the same store and currency, which can come in on one receipt with this one
   const combinable = server && canReceive && !po.cancelled ? idx.data.pos.filter(x => x.id !== po.id && !x.cancelled && x.supplierId === po.supplierId && x.wh === po.wh && (x.status === 'Open' || x.status === 'Partially Received')
@@ -588,8 +610,8 @@ export function POView({ id }: { id: string }) {
           <AsideRow label="Expected">{fmtDate(po.expected)}{overdue ? ` · ${tx('overdue')}` : ''}</AsideRow>
         </AsideBlock>
         <AsideBlock title="Amounts">
-          <AsideRow label="Net">{fmtAED(net)}</AsideRow><AsideRow label={VAT_LABEL}>{fmtAED(net * VAT_RATE)}</AsideRow>
-          <AsideRow label="Total">{fmtAED(net * (1 + VAT_RATE))}</AsideRow>
+          <AsideRow label="Net">{fmtAED(net)}</AsideRow><AsideRow label={ownTax ? 'VAT' : VAT_LABEL}>{fmtAED(poVatShown)}</AsideRow>
+          <AsideRow label="Total">{fmtAED(net + poVatShown)}</AsideRow>
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · {tf('deliver to {wh}', { wh: idx.whs.get(po.wh)?.name ?? '' })} · {tf('ordered {date}', { date: fmtDate(po.date) })} · {tf('expected {date}', { date: fmtDate(po.expected) })}</>}
@@ -599,11 +621,11 @@ export function POView({ id }: { id: string }) {
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
       {server && isDraft && !po.cancelled && <ProcessBox docType="purchase_order" id={po.id} no={po.no} proc={po.proc} />}
-      <FxLine fx={po.fx} total={round2(net * (1 + VAT_RATE))} what="purchase order" />
+      <FxLine fx={po.fx} total={round2(net + poVatShown)} what="purchase order" />
       {po.approvalId && <ApprovalBox approvalId={po.approvalId} />}
       <Section title="Lines" className="doc-lines">
         <table className="dt dt-stack" data-testid="po-lines">
-          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Remaining')}</th>{showBilled && <th className="num" title={tx('Received and put on a supplier bill')}>{tx('Billed')}</th>}<th className="num">{tx('Unit cost')}</th>{anyDisc && <th className="num">{tx('Discount')}</th>}<th className="num">{tx('Line value')}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
+          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Remaining')}</th>{showBilled && <th className="num" title={tx('Received and put on a supplier bill')}>{tx('Billed')}</th>}<th className="num">{tx('Unit cost')}</th>{anyDisc && <th className="num">{tx('Discount')}</th>}{taxShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Line value')}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
           <tbody>{po.lines.map(l => {
             const rem = l.qty - l.received
             return (
@@ -611,6 +633,7 @@ export function POView({ id }: { id: string }) {
                 <td className="line-item"><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span>{compoundHint(idx.items.get(l.sku), l.qty) && <div className="muted small">{l.uom || l.mix ? '' : `= ${compoundHint(idx.items.get(l.sku), l.qty)}`}{factorOf(idx.items.get(l.sku), idx.items.get(l.sku)?.buyUom) > 1 ? ` · ${fmtAED(l.cost * factorOf(idx.items.get(l.sku), idx.items.get(l.sku)?.buyUom))} per ${idx.items.get(l.sku)?.buyUom}` : ''}</div>}</td>
                 <td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtQty(l.received)}</td><td className="num"><b>{fmtQty(rem)}</b></td>{showBilled && <td className="num" data-testid={`po-billed-${l.sku}`}>{(() => { const b = l.billed ?? 0, wait = Math.max(0, l.toBill ?? l.received - b); return <>{fmtQty(b)}{wait > 0.0001 && <div className="muted small warn-text">{tf('{n} to bill', { n: fmtQty(wait) })}</div>}</> })()}</td>}<td className="num">{fmtAED(l.cost)}{anyDisc && l.netUnit !== undefined && l.netUnit !== l.cost && <div className="muted small" data-testid={`po-net-unit-${l.sku}`}>{tf('net {amt}', { amt: fmtAED(l.netUnit) })}</div>}</td>
                 {anyDisc && <td className="num" data-testid={`po-disc-${l.sku}`}>{(l.lineDiscount ?? 0) + (l.docShare ?? 0) > 0 ? <>{l.discPct ? `${l.discPct}% · ` : ''}−{fmtAED((l.lineDiscount ?? 0) + (l.docShare ?? 0))}</> : '-'}</td>}
+                {taxShown && <td data-testid={`po-tax-${l.sku}`}>{l.tax ?? ''}</td>}
                 <td className="num">{fmtAED(anyDisc && l.net !== undefined ? l.net : l.qty * l.cost)}</td>
                 {canReceive && <td className="num">{rem > 0 ? <QtyInput it={idx.items.get(l.sku)} max={rem} value={q(l.sku, rem)} label={`Receive quantity for ${l.sku}`} testid={`po-receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">{tx('Done')}</span>}
                   {server && rem > 0 && idx.items.get(l.sku)?.batchTracked && <div className="po-lot" data-testid={`po-lot-${l.sku}`}>
@@ -621,7 +644,7 @@ export function POView({ id }: { id: string }) {
               </tr>)
           })}</tbody>
         </table>
-        <div className="totals">{anyDisc && <>{po.docDiscount ? <span data-testid="po-view-order-disc">{tx('Order discount')} −{fmtAED(po.docDiscount)}</span> : null}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(anyDisc && po.amounts ? po.amounts.vat : net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(anyDisc && po.amounts ? po.amounts.total : net * (1 + VAT_RATE))}</b></div>
+        <div className="totals">{anyDisc && <>{po.docDiscount ? <span data-testid="po-view-order-disc">{tx('Order discount')} −{fmtAED(po.docDiscount)}</span> : null}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-view-vat">{ownTax ? tx('VAT') : VAT_LABEL} {fmtAED(poVatShown)}</span><b data-testid="po-view-total">{tx('Total')} {fmtAED((anyDisc || ownTax) && po.amounts ? po.amounts.total : net * (1 + VAT_RATE))}</b></div>
         {canReceive && <p className="muted small">{tx('Receive the full remaining quantity or enter less for a partial delivery.')}</p>}
       </Section>
       {server && canReceive && can('procurement', 'post') && <Section title="Also delivered: items not on the order">
@@ -707,7 +730,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const [whTouched, setWhTouched] = useState(false)
   const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })) : [])
+  const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.tax ? { tax: l.tax } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.tax ? { tax: l.tax } : {}) })) : [])
   const [lines, setLines] = useState<EditLine[]>(() => startLines)
   const [discount, setDiscount] = useState('')
   const [riskReason, setRiskReason] = useState('')
@@ -726,8 +749,15 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const afterLine = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0)
   const docDisc = Math.max(0, Number(discount) || 0)
   const sum = discountSummary(lines.map(l => ({ qty: l.qty, list: l.amount ?? 0, disc: l.disc, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * (afterLine ? (afterLine - docDisc) / afterLine : 1) })), docDisc)
+  // BRD v1.3, stream E (BR-91): a sales order line's tax code can be chosen (not on the direct invoice). Until it is, the line
+  // shows the code the server gives it: the item's, zero rated for an export customer
+  const taxCodes = useTaxCodes()
+  const custVat = d.customers.find(c => c.id === customerId)?.vatTreatment
+  const showTax = server && !direct && !!taxCodes?.length
+  const saleTax = (it: import('../lib/types').Item | undefined, sku: string) => saleTaxDefault((it ?? idx.items.get(sku))?.taxCode, custVat)
+  const lineRate = (l: EditLine) => showTax ? rateOf(taxCodes, l.tax ?? saleTax(undefined, l.sku)) : undefined
   // in the server version the totals are the server's own sum (whole fils, half up), so what is shown is what is saved
-  const preview = server ? serverPreview(lines.map(l => ({ sku: l.sku, qty: l.qty, list: l.amount ?? 0, disc: l.disc })), docDisc, VAT_RATE) : undefined
+  const preview = server ? serverPreview(lines.map(l => ({ sku: l.sku, qty: l.qty, list: l.amount ?? 0, disc: l.disc, rate: lineRate(l) })), docDisc, VAT_RATE) : undefined
   const net = preview ? preview.net : sum.net
   const factor = afterLine ? (afterLine - docDisc) / afterLine : 1
   // VAT as it will be saved: on the server each line's VAT is rounded on its own, so the preview adds them up the same way
@@ -788,7 +818,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const owes = customerId ? d.invoices.filter(i => i.customerId === customerId).reduce((s, i) => s + invoiceBalance(i), 0) : 0
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
   // the list price and line discount % as entered; the document discount goes with them and is spread over the lines on the way to the server
-  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) }))
+  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) }))
   const saveOnServer = (thenInvoice: boolean) => {
     const reason = riskReason.trim() || undefined
     if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId }),
@@ -904,7 +934,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
+        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks}
+          taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat), defaultFor: saleTax } : undefined} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
         <div className="paper-foot">
           <div className="paper-notes small muted">
             {ctl.maxLineDiscount < 100 && <p>Line discounts up to {ctl.maxLineDiscount}% are allowed{ctl.bottomPrice !== 'off' ? `; prices below an item's bottom price are ${ctl.bottomPrice === 'block' ? 'refused' : 'flagged'}` : ''}. Set in Settings › Sales & Stock Controls.</p>}
@@ -917,7 +948,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             <label className="pt-row disc-total"><span>{tx('Total discount')}</span><span className="pt-in"><input type="number" min={0} step={1} value={discount} onChange={e => setDiscount(e.target.value)} placeholder="AED 0" data-testid="so-discount" aria-label="Total discount in AED" />
               <input type="number" min={0} max={99} step={0.5} placeholder="%" aria-label="Total discount as a percentage" data-testid="so-discount-pct" onChange={e => setDiscount(e.target.value === '' ? '' : String(round2(afterLine * Number(e.target.value) / 100)))} /></span></label>
             <div className="pt-row"><span>{tx('Net')}</span><span>{fmtAED(net)}</span></div>
-            <div className="pt-row"><span>{VAT_LABEL}</span><span>{fmtAED(vatAmt)}</span></div>
+            <div className="pt-row"><span>{showTax && lines.some(l => (l.tax ?? saleTax(undefined, l.sku)) !== 'SR') ? tx('VAT') : VAT_LABEL}</span><span>{fmtAED(vatAmt)}</span></div>
             <div className="pt-row pt-grand"><span>{tx('Total')}</span><b>{fmtAED((net + vatAmt))}</b></div>
             {fxp.currency !== currencyCode() && <div className="pt-row"><FxTotal fx={fxp} aed={round2((net + vatAmt))} label={`Total in ${fxp.currency}`} testid="so-fx-total" /></div>}
             {seesMargin && costs && lines.length > 0 && <div className="pt-row small"><OrderMarginShown m={orderMargin(lines.map(l => ({ sku: l.sku, qty: l.qty, uom: l.uom, mix: l.mix, net: l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * factor })), idx.items, costs)} testid="so-form-margin" /></div>}
@@ -931,6 +962,8 @@ export function SOView({ id }: { id: string }) {
   const { idx, act, openDrawer, busy, user, can, server, serverAct } = useApp()
   const [relReason, setRelReason] = useState('')
   const so = idx.data.salesOrders.find(x => x.id === id)
+  // BRD v1.3, stream E: each line's tax code, and VAT line by line once any line is not standard rated
+  const taxCodes = useTaxCodes()
   const nav = useDocNav('Sales order', idx.data.salesOrders, id, 'so')
   const [part, setPart] = useState<Record<string, string>>({})
   const [invEdit, setInvEdit] = useState(false)
@@ -947,6 +980,9 @@ export function SOView({ id }: { id: string }) {
   const invs = uniqueById(idx.data.invoices.filter(i => billsOrder(i, so.id) || dels.some(x => x.invoiceId === i.id)))
   const bal = invs.reduce((s, i) => s + invoiceBalance(i), 0)
   const net = so.lines.reduce((s, l) => s + l.qty * l.price, 0)
+  const taxShown = server && so.lines.some(l => l.tax)
+  const ownTax = server && !!taxCodes && so.lines.some(l => l.tax && l.tax !== 'SR')
+  const soVat = ownTax ? round2(so.lines.reduce((s, l) => s + round2(l.qty * l.price * (rateOf(taxCodes, l.tax) ?? VAT_RATE)), 0)) : net * VAT_RATE
   const out = so.serverDeliveries ? so.lines.map(l => ({ sku: l.sku, qty: l.qty - shipped(l.sku), price: l.price })).filter(l => l.qty > 0) : soOutstanding(so)
   const hasDisc = !!so.discount || so.lines.some(l => l.disc || (l.list != null && l.list !== l.price))
   const ds = discountSummary(so.lines, so.discount)
@@ -1034,7 +1070,7 @@ export function SOView({ id }: { id: string }) {
           {(so.discount || so.lines.some(l => l.disc)) ? <AsideRow label="Discount given">{fmtAED(discountSummary(so.lines, so.discount).lineDisc + discountSummary(so.lines, so.discount).docDisc)}</AsideRow> : null}
         </AsideBlock>
         <AsideBlock title="Amounts">
-          <AsideRow label="Total incl. VAT">{fmtAED(net * (1 + VAT_RATE))}</AsideRow>
+          <AsideRow label="Total incl. VAT">{fmtAED(net + soVat)}</AsideRow>
           {so.quoteId && <AsideRow label="From quotation"><button className="link" onClick={() => openDrawer({ kind: 'quote', id: so.quoteId! })}>{idx.data.quotations.find(q => q.id === so.quoteId)?.no}</button></AsideRow>}
           {/* UAT retest (5b): one row for the order's invoices, each listed once */}
           {invs.length > 0 && <AsideRow label={invs.length > 1 ? 'Invoices' : 'Invoice'}><span data-testid="so-amounts-invoices">{invs.map((inv, i) => <span key={inv.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button></span>)}</span></AsideRow>}
@@ -1062,7 +1098,7 @@ export function SOView({ id }: { id: string }) {
       ]} />}>
       <WorkflowBar doctype="so" id={so.id} />
       {server && procDraft && <ProcessBox docType="sales_order" id={so.id} no={so.no} proc={so.proc} next={so.proc?.actions.includes('confirm') ? { label: 'Confirm sales order', run: () => confirmSOOnServer(so.id), done: `Sales order ${so.no} confirmed. Stock is reserved until delivery.` } : undefined} />}
-      <FxLine fx={so.fx} total={round2(net * (1 + VAT_RATE))} what="sales order" />
+      <FxLine fx={so.fx} total={round2(net + soVat)} what="sales order" />
       {invEdit && flow && <SOInvoiceEdit soId={so.id} onDone={() => setInvEdit(false)} />}
       {hold && <div className="banner warn" data-testid="so-hold"><b>{tx('On credit hold.')}</b> {tx('This order takes the customer over their credit limit. The Owner or Finance Manager can release it below; until then it cannot be delivered.')}</div>}
       {hold && !server && <ApprovalBox approvalId={so.approvalId} />}
@@ -1071,11 +1107,11 @@ export function SOView({ id }: { id: string }) {
         <Btn variant="primary" disabled={relReason.trim().length < 5} onClick={() => void serverAct(() => releaseCreditHoldOnServer(so.id, relReason), `Credit hold released on ${so.no}. Stock is reserved until delivery.`).then(r => { if (r) setRelReason('') })} data-testid="so-release">Release credit hold</Btn>
       </div> : <p className="small muted" data-testid="so-hold-wait">{tx('Waiting for Finance or the Owner to release it.')}</p>)}
       <Section title="Lines" className="doc-lines">
-        <table className="dt dt-stack" data-testid="so-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Delivered')}</th><th className="num" title={tx('Ordered, less what has gone out')}>{tx('To deliver')}</th><th className="num">{tx('Invoiced')}</th>{hasDisc && <th className="num">{tx('List price')}</th>}{hasDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(hasDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Line total')}</th>{seesMargin && <th className="num" title={tx('After every discount, against the item\'s current average cost. Seen by Owner, Finance and Branch Manager only.')}>{tx('Margin %')}</th>}{partOk && <th className="num">{tx('This time')}</th>}</tr></thead>
-          <tbody>{so.lines.map(l => { const left = flow ? l.qty - (fl(l.sku)?.delivered ?? 0) : l.qty - shipped(l.sku); return <tr key={l.sku}><td className="line-item"><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span>{!l.uom && !l.mix && compoundHint(idx.items.get(l.sku), l.qty) && <div className="muted small">= {compoundHint(idx.items.get(l.sku), l.qty)}</div>}{(() => { const a = boLines.find(x => x.sku === l.sku); if (!a) return null; const ol = boOutlook?.[l.sku]; return <div className="so-line-badges" data-testid={`so-line-badges-${l.sku}`}><Badge tone="amber"><span data-testid={`so-backordered-${l.sku}`}>{tx('Backordered')} {fmtQty(a.backOrdered)}</span></Badge>{ol && ol.coming > 0 && <> <Badge tone="blue"><span data-testid={`so-onorder-${l.sku}`}>{tx('On order')} {fmtQty(ol.coming)}{ol.firstExpected ? ` · ${fmtDate(ol.firstExpected)}` : ''}</span></Badge></>}</div> })()}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num so-delivered">{deliversGoods(fl(l.sku)?.kind, idx.items.get(l.sku)?.kind) ? fmtQty(l.qty - left) : <span className="muted" title={tx('Not delivered on a delivery note: a service or non-stock item')} data-testid={`so-delivered-na-${l.sku}`}>{tx('Not applicable')}</span>}</td><td className="num" data-testid={`so-to-deliver-${l.sku}`}>{deliversGoods(fl(l.sku)?.kind, idx.items.get(l.sku)?.kind) ? (() => { const toGo = Math.max(0, flow ? (fl(l.sku)?.toDeliver ?? left) : left); return toGo > 0.0001 ? <b>{fmtQty(toGo)}</b> : fmtQty(0) })() : <span className="muted">-</span>}</td><td className="num">{fmtQty(l.qty - leftToInv(l.sku))}</td>{hasDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{hasDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>
+        <table className="dt dt-stack" data-testid="so-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Delivered')}</th><th className="num" title={tx('Ordered, less what has gone out')}>{tx('To deliver')}</th><th className="num">{tx('Invoiced')}</th>{hasDisc && <th className="num">{tx('List price')}</th>}{hasDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(hasDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Line total')}</th>{taxShown && <th>{tx('Tax code')}</th>}{seesMargin && <th className="num" title={tx('After every discount, against the item\'s current average cost. Seen by Owner, Finance and Branch Manager only.')}>{tx('Margin %')}</th>}{partOk && <th className="num">{tx('This time')}</th>}</tr></thead>
+          <tbody>{so.lines.map(l => { const left = flow ? l.qty - (fl(l.sku)?.delivered ?? 0) : l.qty - shipped(l.sku); return <tr key={l.sku}><td className="line-item"><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span>{!l.uom && !l.mix && compoundHint(idx.items.get(l.sku), l.qty) && <div className="muted small">= {compoundHint(idx.items.get(l.sku), l.qty)}</div>}{(() => { const a = boLines.find(x => x.sku === l.sku); if (!a) return null; const ol = boOutlook?.[l.sku]; return <div className="so-line-badges" data-testid={`so-line-badges-${l.sku}`}><Badge tone="amber"><span data-testid={`so-backordered-${l.sku}`}>{tx('Backordered')} {fmtQty(a.backOrdered)}</span></Badge>{ol && ol.coming > 0 && <> <Badge tone="blue"><span data-testid={`so-onorder-${l.sku}`}>{tx('On order')} {fmtQty(ol.coming)}{ol.firstExpected ? ` · ${fmtDate(ol.firstExpected)}` : ''}</span></Badge></>}</div> })()}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num so-delivered">{deliversGoods(fl(l.sku)?.kind, idx.items.get(l.sku)?.kind) ? fmtQty(l.qty - left) : <span className="muted" title={tx('Not delivered on a delivery note: a service or non-stock item')} data-testid={`so-delivered-na-${l.sku}`}>{tx('Not applicable')}</span>}</td><td className="num" data-testid={`so-to-deliver-${l.sku}`}>{deliversGoods(fl(l.sku)?.kind, idx.items.get(l.sku)?.kind) ? (() => { const toGo = Math.max(0, flow ? (fl(l.sku)?.toDeliver ?? left) : left); return toGo > 0.0001 ? <b>{fmtQty(toGo)}</b> : fmtQty(0) })() : <span className="muted">-</span>}</td><td className="num">{fmtQty(l.qty - leftToInv(l.sku))}</td>{hasDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{hasDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{taxShown && <td data-testid={`so-tax-${l.sku}`}>{l.tax ?? ''}</td>}
             {seesMargin && <td className="num" data-testid={`so-margin-${l.sku}`}>{costs ? <MarginShown m={lineMargin({ sku: l.sku, qty: l.qty, uom: l.uom, mix: l.mix, net: l.lineNet ?? l.qty * l.price }, idx.items.get(l.sku), costs)} /> : <span className="muted">…</span>}</td>}
             {partOk && <td className="num"><input type="number" min={0} max={partMax(l.sku)} disabled={!partMax(l.sku)} value={part[l.sku] ?? ''} placeholder={String(partMax(l.sku))} className="qty-now" onChange={e => setPart({ ...part, [l.sku]: e.target.value })} aria-label={tf('Deliver now {sku}', { sku: l.sku })} data-testid={`so-part-${l.sku}`} /></td>}</tr> })}</tbody></table>
-        <div className="totals">{hasDisc && <><span>{tx('Gross')} {fmtAED(ds.gross)}</span>{ds.lineDisc > 0 && <span>{tx('Line discounts')} −{fmtAED(ds.lineDisc)}</span>}{ds.docDisc > 0.004 && <span>{tx('Total discount')} −{fmtAED(ds.docDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b>{seesMargin && costs && <OrderMarginShown m={orderMargin(so.lines.map(l => ({ sku: l.sku, qty: l.qty, uom: l.uom, mix: l.mix, net: l.lineNet ?? l.qty * l.price })), idx.items, costs)} testid="so-order-margin" />}</div>
+        <div className="totals">{hasDisc && <><span>{tx('Gross')} {fmtAED(ds.gross)}</span>{ds.lineDisc > 0 && <span>{tx('Line discounts')} −{fmtAED(ds.lineDisc)}</span>}{ds.docDisc > 0.004 && <span>{tx('Total discount')} −{fmtAED(ds.docDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="so-view-vat">{ownTax ? tx('VAT') : VAT_LABEL} {fmtAED(soVat)}</span><b data-testid="so-view-total">{tx('Total')} {fmtAED(net + soVat)}</b>{seesMargin && costs && <OrderMarginShown m={orderMargin(so.lines.map(l => ({ sku: l.sku, qty: l.qty, uom: l.uom, mix: l.mix, net: l.lineNet ?? l.qty * l.price })), idx.items, costs)} testid="so-order-margin" />}</div>
         {flow && partOk && <p className="muted small" data-testid="so-part-hint">{tx(dnNext && dnOk ? 'Only part of the order this time? Enter the quantities, then send them on a delivery note. Invoice what went out after.' : 'Only part this time? Enter the quantities to invoice: up to what was delivered and not yet invoiced (services: what is left).')}</p>}
         {flow && partOk && partOn && <div className="inline-form">
           {dnNext && dnOk && <Btn variant="primary" disabled={busy || !partLines().some(x => (fl(x.sku)?.toDeliver ?? 0) > 0)} data-testid="so-dn-part" onClick={() => sendOrderDn(partLines())}>Deliver these quantities</Btn>}

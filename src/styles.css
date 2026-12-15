@@ -3679,3 +3679,6 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 /* BRD v1.3, BR-89: Item Stock Status keeps its six figures in view at 1280 and 1440 wide. A grand total over items in
    different units ("34 PCS · 12 BOX") wraps in its footer cell instead of widening the whole column past the screen. */
 .table-card[data-report="stock-status"] .dt tfoot td { white-space: normal; }
+/* BRD v1.3, stream E: a line's tax code (SR, ZR, EX…) with its taxability written under it */
+.tax-cell { display: inline-block; }
+.tax-cell .tax-sel { height: 30px; font-size: 12.5px; max-width: 190px; }

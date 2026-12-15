@@ -262,6 +262,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'tally-output-vat-ledger': 'The Tally ledger output VAT is posted to, spelt exactly as in Tally.',
   'tally-sales-ledger': 'The Tally ledger sales are posted to, spelt exactly as in Tally.',
   'task': 'The task this time or note is for.',
+  'tax-code': 'The VAT code for this line, from the Tax Codes master. It starts as the item\'s code; change it for a zero-rated, exempt or out-of-scope line.',
   'tax-invoice': 'The tax invoice number for this asset sale.',
   'tax-losses-brought-forward': 'Tax losses from earlier years that can be set off against this year\'s taxable income.',
   'tax-number': 'The company\'s tax registration number.',
