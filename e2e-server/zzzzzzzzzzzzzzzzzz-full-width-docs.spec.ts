@@ -172,7 +172,7 @@ test('BR-93: saved sales order shows Edit and Print side by side at the top; Edi
   await closeAll(page)
 })
 
-test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print from the header; purchase order Edit only before goods arrive', async ({ page }) => {
+test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print from the header; purchase order Edit until it is billed', async ({ page }) => {
   await signIn(page, 'layla')
   const po = await api<{ id: string; docNo: string }>(page, '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', date: today(), lines: [{ sku: 'CBL-25', qty: '4', unitPrice: '20' }] })
   await api(page, `/purchase-orders/${po.id}/confirm`)
@@ -186,9 +186,17 @@ test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print fro
   await api(page, `/purchase-orders/${po.id}/receive`, { date: today() })
   await page.goto('/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
+  // stream G (BR-98): an order can still be changed after receipt, within rules, until it is billed; Edit stays at the top
+  await expect(top(page).locator('.drawer-head').getByTestId('po-amend')).toHaveText(/Edit order/)
+  await expect(top(page).locator('.drawer-head').getByTestId('po-print')).toBeVisible()
+  await shot(page, 'br93-po-received-edit-print-top')
+  await closeAll(page)
+  await api(page, '/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `H-${Date.now()}`, poId: po.id, date: today(), lines: [{ poLineNo: 1, qty: '4' }] })
+  await page.goto('/#/procurement/orders')
+  await page.getByRole('cell', { name: po.docNo, exact: true }).click()
   await expect(top(page).getByTestId('po-amend')).toHaveCount(0)
   await expect(top(page).locator('.drawer-head').getByTestId('po-print')).toBeVisible()
-  await shot(page, 'br93-po-received-print-only')
+  await shot(page, 'br93-po-billed-print-only')
   await closeAll(page)
   for (const [route, id] of [['sales/invoices', 'inv-print'], ['sales/quotations', 'quote-print'], ['sales/enquiries', 'enq-print']] as const) {
     await page.goto(`/#/${route}`)
