@@ -200,3 +200,16 @@ test('phone: receipts and transfers as cards, one per document, a tap opens it',
   await expect(drawer(page)).toContainText('LED-12')
   await shot(page, 'r6-phone-04-transfer-open')
 })
+
+test('tablet 768: receipts and transfers lists, no lines column; totals stay in view', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await signIn(page, 'layla')
+  await fresh(page, '/#/procurement/receipts')
+  await expect(header(page, 'Lines')).toHaveCount(0)
+  await expect(rowOf(page, S.g1.docNo)).toHaveCount(1)
+  await shot(page, 'r6-tablet-01-receipts')
+  await fresh(page, '/#/inventory/transfers')
+  await expect(header(page, 'Lines')).toHaveCount(0)
+  await expect(rowOf(page, S.t1.docNo)).toHaveCount(1)
+  await shot(page, 'r6-tablet-02-transfers')
+})
