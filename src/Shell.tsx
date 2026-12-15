@@ -28,6 +28,7 @@ import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark, Wordmark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
+import { InstallAppItem, InstallSteps } from './components/InstallApp'
 import { ReportShare, isReportPage } from './components/ReportShare'
 import { QuickActions } from './components/QuickActions'
 import { FindProcess } from './components/FindProcess'
@@ -815,6 +816,7 @@ function UserMenu() {
   const ref = useDismiss(open, close, JSON.stringify(route))
   return (
     <div className="popover-anchor" ref={ref}>
+      <InstallSteps />
       <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title="Your account: display, help and sign out">
         <span className="avatar big">{user.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
         <span className="user-meta hide-sm"><b>{user.name.split(' ')[0]}</b><span>{tRole(role.name)}</span></span>
@@ -841,6 +843,7 @@ function UserMenu() {
               onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id}`}><i aria-hidden />{t(name)}</button>)}
           </div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
+          <InstallAppItem onDone={close} />
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>
           {can('settings', 'view') && <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'settings', page: 'company' }) }}>{t('Company profile and theme…')}</button>}
@@ -851,8 +854,32 @@ function UserMenu() {
   )
 }
 
+/** Phones: the top bar (menu, alerts, branch and search) slides away while the page is scrolled down, so the screen is
+ *  left to the work, and comes back as soon as the page is scrolled up a little or reaches the top (mobile review 15 Dec).
+ *  It stays while anything in it has focus, so a search being typed or a branch being chosen never slides away. */
+function useHideOnScroll(on: boolean, ref: { current: HTMLElement | null }) {
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    let last = window.scrollY, raf = 0
+    const tick = () => {
+      raf = 0
+      const y = window.scrollY, d = y - last
+      if (y < 80 || ref.current?.contains(document.activeElement)) { setHidden(false); last = y; return }
+      if (d > 12) { setHidden(true); last = y } else if (d < -12) { setHidden(false); last = y }
+    }
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(tick) }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf) }
+  }, [on, ref])
+  return [on && hidden, setHidden] as const
+}
+
 export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch?: boolean } = {}) {
   useRecordRecent()
+  const headRef = useRef<HTMLElement>(null)
+  const phone = useMedia('(max-width: 760px)')
+  const [slid, setSlid] = useHideOnScroll(!!onMenu && phone, headRef)
   const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy, openDrawer, can } = useApp()
   const cos = server ? idx.data.myCompanies ?? [] : []
   const whs = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
@@ -860,7 +887,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const pins = (prefs.pinned.map(id => SHORTCUTS.find(s => s.id === id)).filter(Boolean) as typeof SHORTCUTS).filter(s => shown(s.route.module))
   return (
-    <header className="topbar">
+    <header ref={headRef} className={cx('topbar', slid && 'tb-slid')} onFocusCapture={slid ? () => setSlid(false) : undefined}>
       {onMenu && <button className="btn btn-ghost layout-toggle mob-menu-btn" onClick={onMenu} aria-label={t('Menu')} data-testid="mobile-menu"><Menu size={20} /></button>}
       {onMenu && <span className="mob-logo">{/* the full name, not the square mark, which read as a cut-off logo on phones (design review 11 Dec, D15) */}<Wordmark height={18} /></span>}
       <div className="ctx" aria-label="Active location">

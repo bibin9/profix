@@ -24,9 +24,11 @@ import { SelectSearch } from './components/SelectSearch'
 import { FieldHelpHost } from './components/FieldHelp'
 import { installNumberInputs } from './lib/numberInputs'
 import { installStaleBuildReload } from './lib/staleBuild'
+import { installPwa } from './lib/pwa'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 
 installNumberInputs()
 installStaleBuildReload()
+installPwa(import.meta.env.PROD && import.meta.env.VITE_SERVER === '1')
 
 createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /><FieldHelpHost /></StrictMode>)
