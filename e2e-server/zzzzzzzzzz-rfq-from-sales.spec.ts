@@ -1,3 +1,4 @@
+import { forgetBranches } from './branch-memory'
 import { test, expect, type Page } from '@playwright/test'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
@@ -154,8 +155,12 @@ test('a cancelled request brings the button back; an order the warehouse covers 
 test('roles that do not buy see no button: Sales, the Sharjah warehouse; a Purchaser does', async ({ page }) => {
   // Sales (Dubai and Abu Dhabi) on a short Dubai order
   await signIn(page, 'aisha') // Sales sees the orders they raise
-  const dxb = await order(page, 'c2', 'WH-AUH-MUS', [{ sku: B, qty: 2 }]) // their active branch is Abu Dhabi
-  await openOrder(page, dxb.docNo)
+  const dxb = await order(page, 'c2', 'WH-AUH-MUS', [{ sku: B, qty: 2 }])
+  // since 14 Dec each user's last branch is kept with their account, so Sales may start in Dubai: pick Abu Dhabi, where
+  // this order is, and forget the pick afterwards so the tests after this one start where a fresh user starts
+  await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Abu Dhabi' })
+  await expect.poll(async () => (await apiGet<{ user: { lastBranch: string } }>(page, '/auth/me')).user.lastBranch).toBe('BR-AUH')
+  try { await openOrder(page, dxb.docNo) } finally { forgetBranches() }
   await expect(page.getByTestId('so-rfq')).toHaveCount(0)
   await expect(page.getByTestId('so-rfqs')).toHaveCount(0)
   await shot(page, 'rfq-so-07-sales-no-button')
