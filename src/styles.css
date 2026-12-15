@@ -2830,6 +2830,14 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 .fs-tabs button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
 .fs-tabs button:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
 @media (max-width: 760px) { .fs-tabs-row { width: 100%; max-width: 100%; } .fs-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; } .fs-tabs button { flex: 0 0 auto; } }
+/* round 14 (15 Dec role review): on a phone the statement tabs still scroll sideways, but smaller pills fit three on screen,
+   the edge fades so a cut tab reads as "more this way", and the fade goes once the row is scrolled to its end */
+@media (max-width: 760px) {
+  .fs-tabs { gap: 6px; scroll-snap-type: x proximity; }
+  .fs-tabs button { padding: 7px 12px; font-size: 14px; scroll-snap-align: start; }
+  .fs-tabs.more-after { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+  [dir="rtl"] .fs-tabs.more-after { -webkit-mask-image: linear-gradient(to left, #000 82%, transparent); mask-image: linear-gradient(to left, #000 82%, transparent); }
+}
 /* ---------- Back on every screen (10 Dec request) ---------- */
 .crumbs .page-back { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 8px; margin-inline-end: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--teal-2); font-weight: 600; font-size: 13px; line-height: 1.3; }
 .crumbs .page-back:hover { background: var(--teal-soft); color: var(--teal-2); }
