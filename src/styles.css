@@ -3633,3 +3633,7 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .rv-outlier .link { margin-inline-start: 2px; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
+
+/* BRD v1.3, BR-89: Item Stock Status keeps its six figures in view at 1280 and 1440 wide. A grand total over items in
+   different units ("34 PCS · 12 BOX") wraps in its footer cell instead of widening the whole column past the screen. */
+.table-card[data-report="stock-status"] .dt tfoot td { white-space: normal; }
