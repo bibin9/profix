@@ -3701,3 +3701,17 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
    text field already does (.field input:disabled) */
 .line-table input:disabled, .line-table select:disabled, .field select:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
 .line-lock-note { display: flex; align-items: center; gap: 4px; white-space: normal; }
+
+/* Round 7 (combined regression, 15 Dec): tablets in portrait (761 to 1024 px) after full-width documents (BR-90, BR-93), the
+   tax code column (BR-91) and the touch changes met on one screen. A saved order's Edit and Print take a row of their own
+   under the title, as on a phone, so the number and status keep their room; the line table's cells sit closer together so its
+   columns fit the screen; the footer's steps wrap under each other instead of running off the screen. Laptops
+   and phones are unchanged. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .drawer-head:has(> .drawer-top-actions) { flex-wrap: wrap; }
+  .drawer-head > .drawer-top-actions { order: 10; flex-basis: 100%; margin-inline-start: 0; }
+  .drawer .doc-lines .dt th, .drawer .doc-lines .dt td { padding-inline: 6px; }
+  .drawer-foot-row:has(> .foot-capped) { flex-wrap: wrap; }
+  .drawer-foot-row > .foot-capped { flex-wrap: wrap; flex: 1 1 auto; max-width: 100%; }
+  .drawer-foot-row:has(> .foot-capped) > .drawer-del { flex: 1 1 100%; justify-content: flex-start; }
+}
