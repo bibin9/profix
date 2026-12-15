@@ -211,8 +211,15 @@ test('Finance: Edit order after receipt: the received line keeps its price, unit
   await d.getByTestId(`qty-${SKU}`).fill('12')
   await shot(page, 'r7-12-finance-change-after-receipt-tax-locked-on-received-line')
   await page.getByTestId('po-amend-save').click()
+  // the order being changed is not "already on order" for itself; stock in other stores may still be mentioned
   const covered = page.getByTestId('buy-confirm-issue')
-  if (await covered.isVisible({ timeout: 2000 }).catch(() => false)) await covered.click()
+  if (await covered.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await expect(page.getByTestId('buy-confirm-body')).not.toContainText(po.docNo)
+    await expect(covered).toHaveText('Save the changes anyway')
+    await expect(page.getByTestId('buy-confirm-body')).toContainText('save the changes to this purchase order')
+    await shot(page, 'r7-12b-finance-change-warning-not-about-itself')
+    await covered.click()
+  }
   await expect(toast(page)).toContainText(`Purchase order ${po.docNo} changed.`)
   const p = await api(page, 'GET', `/purchase-orders/${po.id}`)
   expect(p.lines.map((l: Row) => [l.sku, Number(l.qty), l.taxCode])).toEqual([[SKU, 12, 'EX'], ['LED-18', 5, 'ZR']])

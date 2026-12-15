@@ -1620,6 +1620,8 @@ export const MORE_AR: Record<string, string> = {
   'Invoices in this period also carry': 'تحمل فواتير هذه الفترة أيضًا',
   'Issue': 'المشكلة',
   'Issue purchase order anyway': 'إصدار أمر الشراء على أي حال',
+  'Save the changes anyway': 'حفظ التغييرات على أي حال',
+  'Do you still want to save the changes to this purchase order?': 'هل ما زلت تريد حفظ التغييرات على أمر الشراء هذا؟',
   'Issued': 'تم الإصدار',
   'Issued (net of returns)': 'المصروف (صافي بعد المرتجعات)',
   'Item code': 'رمز الصنف',

@@ -65,7 +65,7 @@ import { MarginShown, OrderMarginShown } from '../components/LineMarginShown'
 import { useStockOutlook } from '../components/StockOutlook'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { useBuyChecks } from '../lib/useBuyChecks'
-import { hasWarning, onOrderQty, openPOLines } from '../lib/onorder'
+import { hasWarning, onOrderQty, openPOLines, type BuyCheck } from '../lib/onorder'
 import { itemAttention, transferable } from '../lib/itemChecks'
 import { RecordInfo } from '../components/RecordPreview'
 import { lineStockBadges } from '../lib/stockstatus'
@@ -496,7 +496,11 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
-  const { checks, latest } = useBuyChecks(wh, lines.map(l => l.sku))
+  const buy = useBuyChecks(wh, lines.map(l => l.sku))
+  // round 7: an order being changed is not "already on order" for itself (it warned about its own lines before)
+  const notSelf = (cs: Record<string, BuyCheck>): Record<string, BuyCheck> => amendPo ? Object.fromEntries(Object.entries(cs).map(([k, c]) => [k, { ...c, openPOs: c.openPOs.filter(o => o.poId !== amendPo.id) }])) : cs
+  const checks = notSelf(buy.checks)
+  const latest = async () => notSelf(await buy.latest())
   const [confirming, setConfirming] = useState(false)
   // round 9 (UAT retest): the server takes stock items only on a purchase order (a service or non-stock item is refused on
   // save), so the form says so first: Find items shows them as not available, the Add item list and the scanner leave them
@@ -534,7 +538,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   return (
     <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
-      {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price and unit and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
+      {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
         <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} disabled={afterReceipt} />
@@ -555,8 +559,8 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-vat">{showTax && lines.some(l => (supVat === 'overseas' ? 'RC' : l.tax ?? buyTax(undefined, l.sku)) !== 'SR') ? tx('VAT') : VAT_LABEL} {fmtAED(poVat)}</span><b data-testid="po-total">{tx('Total')} {fmtAED(net + poVat)}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net + poVat)} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
       {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
-        actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">Issue purchase order anyway</Btn></>}>
-        <BuyConfirmBody checks={checks} skus={lines.map(l => l.sku)} />
+        actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">{amendPo ? tx('Save the changes anyway') : 'Issue purchase order anyway'}</Btn></>}>
+        <BuyConfirmBody checks={checks} skus={lines.map(l => l.sku)} change={!!amendPo} />
       </Modal>}
     </Drawer>
   )
