@@ -294,6 +294,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'total-weight': 'The total weight of the shipment in kilograms. Couriers charge by weight.',
   'tracking-number': 'The courier\'s tracking or airway bill number, so the shipment can be followed.',
   'trade': 'The trade of the work, such as electrical or plumbing.',
+  'trade-licence-expiry': 'The date the trade licence ends. The profile warns from 30 days before it, and in red once it has passed. Optional.',
   'trade-licence-number': 'The trade licence number. Printed on every e-invoice as the legal registration.',
   'trade-license-number': 'The customer\'s trade licence number, from their licence.',
   'trade-name': 'Your trading name, as it prints at the top of documents.',

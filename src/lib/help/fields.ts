@@ -50,6 +50,8 @@ export const NOT_A_FIELD: Record<string, string> = {
   'type-the-total-and-press-enter-to-split-it-across-your-stores': 'An instruction shown in place of the label of the store-split box.',
   'fill-in-the-required-fields': 'An error message, not a field.',
   'saved': 'A confirmation message, not a field.',
+  'advance': 'A column heading in the list of advances held (party Finance block), not a field.',
+  'left': 'A column heading in the list of advances held (party Finance block), not a field.',
   'template-added': 'A confirmation message, not a field.',
   'template-sent-to-meta-for-review-it-is-usually-approved-within-minutes': 'A confirmation message, not a field.',
   'no-exchange-difference': 'A result message, not a field.',

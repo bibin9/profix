@@ -148,6 +148,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'credit': 'The amount credited on this line. In a journal, total credits must equal total debits.',
   'credit-limit': 'The most this customer may owe at one time. A sale that takes them over it needs approval. 0 means no limit.',
   'credit-terms': 'How many days after the invoice the customer has to pay. Due dates and overdue reports use it.',
+  'ct-registration-number': 'The customer\'s or supplier\'s Corporate Tax (CT) registration number, kept beside the TRN. Optional, at most 15 characters.',
   'currency': 'The currency of the amounts. The amount in dirhams is worked out with the rate of the document date.',
   'current-expiry': 'The expiry date on the current document.',
   'customer': 'The customer this document is for. Their price list, credit terms and address are filled in from their record.',

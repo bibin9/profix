@@ -108,10 +108,12 @@ export interface Party {
   vatStatus?: '' | VatStatus
   /** Round 3: an individual's Emirates ID or passport number, and a party's tax number in its own country (outside the UAE). */
   idNo?: string; foreignTaxNo?: string
+  /** BRD v1.3 BR-80: Corporate Tax (CT) registration number, beside the TRN. BR-81: trade licence expiry (YYYY-MM-DD). */
+  ctNo?: string; tradeLicenceExpiry?: string
 }
 export type VatStatus = 'registered' | 'unregistered' | 'designated_zone' | 'outside'
 export const PARTY_PROFILE_KEYS = ['partyType', 'firstName', 'lastName', 'legalName', 'phoneCode', 'tin', 'peppolId', 'partyZone', 'freeZoneNo', 'dlnIssuer', 'dln', 'dinIssuer', 'din', 'agencyId', 'legalAgencyId', 'tradeLicenceNo', 'agencyName',
-  'title', 'contactTitle', 'vatStatus', 'idNo', 'foreignTaxNo'] as const
+  'title', 'contactTitle', 'vatStatus', 'idNo', 'foreignTaxNo', 'ctNo', 'tradeLicenceExpiry'] as const
 
 export type MovementKind = 'OPENING' | 'RECEIPT' | 'ISSUE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'RETURN_OUT' | 'RETURN_IN' | 'ADJUST_IN' | 'ADJUST_OUT'
 export type DocType = 'OPEN' | 'PO' | 'TRF' | 'SO' | 'PRN' | 'SRN' | 'STE' | 'WO' | 'SCO'

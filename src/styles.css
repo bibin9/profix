@@ -2388,6 +2388,23 @@ html.dark .ss-opt.hl { background: var(--teal-2); }
 .party-bal { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg); color: var(--text-2); }
 .party-bal b { color: var(--text); font-weight: 600; }
 .party-bal .warn-text b { color: inherit; }
+/* BRD v1.3 BR-73: a company's name box carries a fixed "M/s" in front; BR-82: the Finance block on a party's panel and profile */
+.party-ms { display: flex; align-items: stretch; width: 100%; }
+.party-ms-prefix { display: inline-flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-inline-end: 0; border-radius: 8px 0 0 8px; background: var(--bg); color: var(--text-2); font-weight: 600; white-space: nowrap; }
+[dir="rtl"] .party-ms-prefix { border-radius: 0 8px 8px 0; }
+.party-ms input { flex: 1; min-width: 0; border-start-start-radius: 0; border-end-start-radius: 0; }
+.party-addr-head { margin-top: 14px; }
+/* BR-73 on a phone: the title row keeps its badge on screen; a long M/s name ends in … (the full name shows on hover and in the record) */
+@media (max-width: 600px) { .drawer-head h2 > .party-title-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+.party-fin { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.party-fin-tile { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--card); text-align: start; font: inherit; color: var(--text); }
+button.party-fin-tile { cursor: pointer; }
+button.party-fin-tile:hover, button.party-fin-tile:focus-visible { border-color: var(--teal); }
+.party-fin-tile span { display: block; font-size: 12px; color: var(--muted); }
+.party-fin-tile b { font-size: 16px; font-weight: 650; }
+.party-fin-tile small { display: block; color: var(--muted); }
+.party-licence-warn { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, #f59e0b 14%, transparent); }
+.party-licence-warn.bad-text { background: color-mix(in srgb, var(--red, #b91c1c) 12%, transparent); }
 .enq-items { display: inline-block; max-width: 340px; white-space: normal; line-height: 1.35; }
 /* UAT 8 Dec: each stage from enquiry to invoice opens its document */
 .doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }

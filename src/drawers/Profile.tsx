@@ -20,6 +20,8 @@ import { Party360 } from './Party360'
 import { rowKey } from '../lib/party360'
 import { customerStage } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
+import { partyShownName } from '../lib/partyRules'
+import { LicenceWarning, PartyFinance } from './PartyFinance'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -49,9 +51,13 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   if (of.type === 'customers' || of.type === 'suppliers') {
     const p = d[of.type].find(x => x.id === of.id)
     if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
-    title = p.name; sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
+    // BRD v1.3 BR-73: a company is shown and printed as M/s <name>
+    title = partyShownName(p); sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
     edit = { kind: 'party-edit', type: of.type, id: p.id }
     facts = [['Contact', p.contact || '—'], ['Phone', phoneShown(p.phone, p.phoneCode) || '—'], ['Email', p.email || '—'], ['Address', [p.address, p.city].filter(Boolean).join(', ') || '—'], ['Credit terms', `${p.creditDays} days`]]
+    // BRD v1.3 BR-80 and BR-81: CT registration number and the trade licence with its expiry, when on file
+    if (p.ctNo) facts.push(['CT registration number', p.ctNo])
+    if (p.tradeLicenceNo || p.tradeLicenceExpiry) facts.push(['Trade licence', [p.tradeLicenceNo, p.tradeLicenceExpiry ? `expires ${fmtDate(p.tradeLicenceExpiry)}` : ''].filter(Boolean).join(' · ')])
     // bank details, when any are on file (UAT 8 Dec)
     // BRD BR-05/09: bank details stay on the supplier profile only; a customer's are kept on file but not shown
     if (of.type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban)) bank = [['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]
@@ -139,13 +145,19 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     ...shown.map(r => isItem ? [fmtDate(r.date), r.kind, r.no, r.party ?? '', fmtQty(r.qty ?? 0)] : [fmtDate(r.date), r.kind, r.no, r.amount != null ? fmtAED(r.amount) : '', r.balance != null ? fmtAED(r.balance) : '', r.status ?? ''])])
   const kindLabel = of.type === 'customers' ? 'Customer' : of.type === 'suppliers' ? 'Supplier' : 'Item'
   return (
-    <Drawer full del={{ type: of.type === 'customers' ? 'customer' : of.type === 'suppliers' ? 'supplier' : 'item', id: of.id }} title={<>{title} <StatusBadge status={stage ?? kindLabel} /></>} subtitle={sub}
+    <Drawer full del={{ type: of.type === 'customers' ? 'customer' : of.type === 'suppliers' ? 'supplier' : 'item', id: of.id }} title={<><span className="party-title-name" title={title}>{title}</span> <StatusBadge status={stage ?? kindLabel} /></>} subtitle={sub}
       footer={<Actions>{actions}
         <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
         <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
         {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
+        {(of.type === 'customers' || of.type === 'suppliers') && <>
+          <LicenceWarning expiry={d[of.type].find(x => x.id === of.id)?.tradeLicenceExpiry} />
+          {/* BRD v1.3 BR-82: the Finance block; each figure narrows Transactions to what is behind it */}
+          <h3 className="form-sub" data-testid="profile-finance-head">{tx('Finance')}</h3>
+          <PartyFinance side={of.type} id={of.id} onFilter={showOnly} />
+        </>}
         <div className="profile-tiles">{tiles.map(([k, v, tone]) => <div key={k} className="profile-tile"><span>{tx(k)}</span><b className={cx(tone)}>{tx(v)}</b></div>)}</div>
         {(of.type === 'customers' || of.type === 'suppliers') && <Party360 side={of.type} id={of.id} rows={rows} onFilter={showOnly} />}
         <div className="profile-grid">
