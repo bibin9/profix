@@ -147,6 +147,14 @@ test('Sales (Dubai): a new order line beyond stock shows the back-order badges a
   await expect(head.getByTestId('so-amend')).toBeVisible()
   await expect(head.getByTestId('so-print')).toBeVisible()
   await shot(page, 'r7-08-sales-saved-so-badges-tax-code-edit-print-top')
+  // Edit order: the order's own held stock is free for its own line, so the line still reads Backordered 2 (not 5)
+  await expect(head.getByTestId('so-amend')).toBeEnabled()
+  await head.getByTestId('so-amend').click()
+  await expect(page.getByTestId('so-amend-note')).toBeVisible()
+  await expect(drawer(page).getByTestId(`backordered-${SKU}`)).toContainText('Backordered 2')
+  await expect(drawer(page).getByTestId(`avail-${SKU}`)).toContainText('3 available')
+  await expect(page.getByTestId(`tax-${SKU}`)).toHaveValue('ZR')
+  await shot(page, 'r7-08b-sales-edit-order-own-stock-counted')
 })
 
 test('Owner: a Sharjah purchase order with tax codes reads Pending receipt; Edit order and Print sit together at the top', async ({ page }) => {

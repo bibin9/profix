@@ -49,7 +49,7 @@ import { audit, createPOWithApproval } from '../lib/approvals'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
 import { tracking } from '../lib/stock'
 import { belowBottom, controlsOf, discountSummary, lastPurchaseRate, lastSaleRate, overdueInvoices, retagInvoice, salesmanForCustomer, salesmanName, salesmenOf } from '../lib/trade'
-import { customerExposure, billsOrder } from '../lib/engine'
+import { customerExposure, billsOrder, soReserves, deliveredQty } from '../lib/engine'
 import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { SOBackOrderPanel } from '../pages/BackOrders'
@@ -807,14 +807,17 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     const l = lines.find(x => x.sku === sku), it = idx.items.get(sku)
     const unitNet = (l?.amount ?? 0) * (1 - (l?.disc ?? 0) / 100) * factor
     const last = customerId ? lastSaleRate(d, customerId, sku) : undefined
-    const short = wh && !it?.kind ? qty > st.avail(sku, wh) : false
+    // round 7: an order being changed holds stock for itself; that stock is free for its own lines (it showed as Backordered)
+    const own = amendSo && amendSo.wh === wh && soReserves(amendSo) ? (() => { const ol0 = amendSo.lines.find(x => x.sku === sku); return ol0 ? Math.max(0, ol0.qty - deliveredQty(amendSo, sku)) : 0 })() : 0
+    const free = wh && !it?.kind ? st.avail(sku, wh) + own : 0
+    const short = wh && !it?.kind ? qty > free : false
     // BRD v1.2, BR-49: the line's information as compact flags on one row. What blocks posting (short for delivery, below a
     // bottom price that is refused) stays written on the line, and the reason beside Post can jump to it.
     // 15 Dec: what other open orders already hold here, and what is coming in on open purchase orders (as Business Central shows)
-    const held = wh && !it?.kind ? idx.reserved.get(key(sku, wh)) ?? 0 : 0
+    const held = wh && !it?.kind ? Math.max(0, (idx.reserved.get(key(sku, wh)) ?? 0) - own) : 0
     const ol = wh && !it?.kind ? outlook?.[sku] : undefined
     const comingQty = ol?.coming ?? 0
-    const bdg = lineStockBadges(wh && !it?.kind ? st.avail(sku, wh) : 0, qty, ol)
+    const bdg = lineStockBadges(free, qty, ol)
     const more = <>{held > 0 && <div data-testid={`held-${sku}`}>{tx('Held for open sales orders')}: <b>{fmtQty(held)}</b></div>}
       {comingQty > 0 && <div data-testid={`coming-${sku}`}>{tx('Coming in on purchase orders')}: <b>{fmtQty(comingQty)}</b>{ol?.firstExpected ? <> · {tf('first expected {date}', { date: fmtDate(ol.firstExpected) })}</> : null}{ol?.orders?.length ? <> ({ol.orders.map(x => x.docNo).join(', ')})</> : null}</div>}</>
     const lm = seesMargin && costs ? lineMargin({ sku, qty, uom: l?.uom, mix: l?.mix, net: qty * unitNet }, it, costs) : null
