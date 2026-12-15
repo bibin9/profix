@@ -1,6 +1,6 @@
 import { ls } from '../lib/tenants'
 import { Art } from './Art'
-import { t } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, PackageSearch, Truck, Clock, Wallet, Trophy, CalendarClock, IdCard, Plane, Banknote, Receipt } from 'lucide-react'
 import { docAlerts, monthOf } from '../lib/hr'
@@ -78,7 +78,7 @@ export function Notifications() {
   const markAll = () => { const ids = notes.map(n => n.id); setSeen(ids); if (srv.some(s => !s.read)) void readNotificationsOnServer().then(() => setSrv(x => x.map(y => ({ ...y, read: true }))), () => undefined); try { ls.set(SEEN, JSON.stringify(ids)) } catch { /* ignore */ } }
   return (
     <div className="notif" ref={ref}>
-      <button className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={`Notifications, ${unread} unread`} title="Notifications" data-testid="notif-btn">
+      <button className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={tf('Notifications, {n} unread', { n: unread })} title={t('Notifications')} data-testid="notif-btn">
         <Bell size={18} /><span className="hide-sm">{t('Alerts')}</span>{unread > 0 && <span className="notif-count" data-testid="notif-count">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (

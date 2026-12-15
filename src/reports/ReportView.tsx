@@ -11,7 +11,7 @@ import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3 
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
-import { reportById, rangePresets, brandOf, NO_BRAND, type ReportDef } from './defs'
+import { reportById, rangePresets, brandOf, NO_BRAND, rw, type ReportDef } from './defs'
 import { DataTable, sortRows, toCsv, type Col, type Row } from '../components/DataTable'
 import { toShareTable } from '../components/shareTable'
 import { fileStem, readReport, reportHtml, reportXlsx, type ShareReport } from '../lib/share'
@@ -25,9 +25,11 @@ import { RxKpiCard, type RxKpi } from './rx/ReportViz'
 import { oneHeadline } from '../lib/headline'
 import { TONE_COLOR, toneOf } from './rx/palette'
 import { RxPie } from './rx/RxPie'
+import { FirstHint } from '../components/FirstHint'
+import { splitOutlier } from './outlier'
 import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
-import { t as tr, isRtl, t as tAria, tCount } from '../lib/i18n'
+import { t as tr, tf, isRtl, t as tAria, tCount } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
 
 const NO_BARS: { name: string; value: number }[] = []
@@ -67,7 +69,7 @@ export function ReportView({ id }: { id: string }) {
   // Low Stock: "Get quotes" shows only where this user and company can ask suppliers for quotes (10 Dec)
   const rfqOk = useRfqOk()
   const rfqs = useLinkedRfqs(undefined, id === 'low-stock' && rfqOk)
-  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined }), [def, idx, f, openDrawer, app.can, id, rfqOk, rfqs])
+  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs])
   // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
   // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.
   const picsShown = usePicturesShown()
@@ -107,6 +109,17 @@ export function ReportView({ id }: { id: string }) {
     else if (k === 'range') setF({ from: d.from, to: d.to })
     else setF({ [k]: k === 'segment' ? null : 'all' } as Partial<Filters>)
   }
+  // round 12: an empty report says what to try next, with the step as a button (UAT 15 Dec)
+  const canClear = chips.some(c => c.removable)
+  const wider = def.filters.includes('range') ? rangePresets(today()).find(p => p.label === 'Last 90 days') : undefined
+  const widen = wider && (f.from > wider.from || f.to < wider.to) ? wider : undefined
+  const emptyNode = out.empty && (canClear || widen) ? <div className="rv-empty" data-testid="rv-empty">
+    <p>{tr(out.empty)}</p>
+    <p className="muted small">{tr(canClear && widen ? 'Try a wider date range, or clear the filters.' : canClear ? 'Try clearing the filters.' : 'Try a wider date range.')}</p>
+    <div className="rv-empty-acts">
+      {widen && <button type="button" className="btn btn-sm" onClick={() => setF({ from: widen.from, to: widen.to })} data-testid="rv-empty-widen">{tr('Show the last 90 days')}</button>}
+      {canClear && <button type="button" className="btn btn-sm" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: defaultFilters() })) }} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
+    </div></div> : out.empty
   const fileName = (ext: string) => `${fileStem(view?.name ?? def.title, today())}${match ? '-search' : ''}.${ext}`
   const exportCsv = () => {
     // the table's search narrows the export too, every matching row on every page, so the file holds what the table shows
@@ -145,7 +158,11 @@ export function ReportView({ id }: { id: string }) {
   const chart = out.chart
   const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)
   // round 6: the bars keep their data until a figure changes and always end drawn (useSteadyChart)
-  const { data: plot, anim } = useSteadyChart(chart?.data ?? NO_BARS)
+  // round 12: a group that dwarfs the rest (opening stock on the stock ledger) can be left out of the bars, so the other
+  // movements stay readable; it is left out by default only when it is over five times the next largest bar (15 Dec)
+  const [showOut, setShowOut] = useState<boolean | null>(null)
+  const { item: outItem, nextMax, shown: outShown, bars } = useMemo(() => splitOutlier(chart?.data ?? NO_BARS, chart?.outlier, showOut), [chart, showOut])
+  const { data: plot, anim } = useSteadyChart(bars)
 
   // KPI widgets from the table's own totals (only columns that add up), the record count, and the chart in the metric colour
   const barColor = TONE_COLOR[toneOf(chart?.title ?? '')]
@@ -203,6 +220,7 @@ export function ReportView({ id }: { id: string }) {
         <div>Printed {new Date().toLocaleString('en-GB')} · {match ? `${match.rows.length} of ${rows.length} rows, table search "${match.q || 'date range'}"` : `${rows.length} rows`} · Values in AED</div>
       </div>
 
+      {!phone && <FirstHint key={id} screen={`reports:${id}`} what="report" />}
       {phone && kpiBlock}
       {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {tr(filtersOpen ? 'Hide filters' : 'Filters')}{chips.length ? ` (${chips.length})` : ''}</button>}
       {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
@@ -212,7 +230,7 @@ export function ReportView({ id }: { id: string }) {
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
           <label className="tf"><span>{tr('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
           <label className="tf"><span>{tr('Period')}</span><select value="" onChange={e => { const p = rangePresets(today())[Number(e.target.value)]; if (p) setF({ from: p.from, to: p.to }) }}>
-            <option value="">{tr('Quick range…')}</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}</select></label>
+            <option value="">{tr('Quick range…')}</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{tr(p.label)}</option>)}</select></label>
         </>}
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the filter chips name it */}
         {def.filters.includes('warehouse') && <label className="tf"><span>{tr('Warehouse')}</span><select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))}>
@@ -254,15 +272,18 @@ export function ReportView({ id }: { id: string }) {
           {chart && chart.data.length > 0 && (!phone || chartsOpen) && (
             <div className="card chart-card">
               <div className="card-head"><h3>{tr(chart.title)}</h3><span className="muted small">{tr('Click a bar to filter the table')}</span></div>
+              {outItem && nextMax > 0 && <p className="rv-outlier muted small" data-testid="rv-outlier">
+                {outShown ? <>{rw(outItem.name)}: {fmtV(outItem.value)}. </> : <>{tf('{name} ({value}) is left out of the bars so the other movements can be read.', { name: rw(outItem.name), value: fmtV(outItem.value) })} </>}
+                <button className="link small" data-testid="rv-outlier-toggle" aria-pressed={outShown} onClick={() => setShowOut(!outShown)}>{tr(outShown ? 'Hide it from the bars' : 'Show it')}</button></p>}
               <ResponsiveContainer width="100%" height={150}>
                 <BarChart data={plot} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
-                  <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => { const s = tr(v); return s.length > 16 ? s.slice(0, 15) + '…' : s }} />
+                  <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => { const s = rw(v); return s.length > 16 ? s.slice(0, 15) + '…' : s }} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), tr(chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity')]} cursor={{ fill: '#f0f4f8' }} />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim}
-                    onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${tr(name)}` } }) }}>
+                    onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${rw(name)}` } }) }}>
                     {plot.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? `url(#rvg-${id})` : `${barColor}55`} />)}
                   </Bar>
                 </BarChart>
@@ -275,7 +296,7 @@ export function ReportView({ id }: { id: string }) {
               <RxPie data={pieData} fmt={fmtV} fmtFull={v => chart.valueType === 'aed' ? fmtAED(v) : fmtQty(v)} label={`${tr(chart.title)}: ${tr('share of total')}`} first={barColor} size={156} testid="rv-pie"
                 centre={chart.valueType === 'aed' ? 'Total' : chart.valueType === 'count' ? 'Count' : 'Quantity'}
                 picked={f.segment?.key === chart.segmentKey ? f.segment.value : null}
-                onPick={name => setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${tr(name)}` } })} />
+                onPick={name => setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${rw(name)}` } })} labelOf={rw} />
             </div>
           )}
           {out.extra && <div className="card extra-card"><div className="card-head"><h3>{tr(out.extraTitle ?? 'Opening and closing quantity')}</h3></div>{out.extra}</div>}
@@ -284,7 +305,7 @@ export function ReportView({ id }: { id: string }) {
 
       <div className="card table-card">
         <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
-          onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={out.empty} caption={def.title} />
+          onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={emptyNode} caption={def.title} />
       </div>
       {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>{tr('Method.')}</b> {tr(productWording(def.method))}{productWording(' Accounting entries and VAT are illustrative demo scope.') && ` ${tr('Accounting entries and VAT are illustrative demo scope.')}`}</span></p>}
 

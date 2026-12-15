@@ -36,7 +36,7 @@ export function DensityToggle() {
   const { prefs, setPrefs } = useApp()
   const compact = prefs.density === 'compact'
   return (
-    <div className="seg density" role="group" aria-label="Table density">
+    <div className="seg density" role="group" aria-label={t('Table density')}>
       <button className={!compact ? 'on' : ''} aria-pressed={!compact} onClick={() => setPrefs(p => ({ ...p, density: 'comfortable' }))} title={t('Comfortable tables')} data-testid="density-comfortable"><Rows3 size={15} /></button>
       <button className={compact ? 'on' : ''} aria-pressed={compact} onClick={() => setPrefs(p => ({ ...p, density: 'compact' }))} title={t('Compact tables')} data-testid="density-compact"><Rows4 size={15} /></button>
     </div>

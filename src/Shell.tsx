@@ -726,7 +726,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   return (
     <div className={cx('search', home && 'search-home')} role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
       <Search size={home ? 20 : 17} aria-hidden />
-      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={home ? 'Search everything' : 'Global search'} data-testid={home ? 'home-search' : 'global-search'}
+      <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={t(home ? 'Search everything' : 'Global search')} data-testid={home ? 'home-search' : 'global-search'}
         onChange={e => { setQ(e.target.value); setOpen(true); setSel(0) }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(hits.length - 1, s + 1)) }

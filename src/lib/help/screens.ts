@@ -1,7 +1,10 @@
 import type { Click } from './workflows'
+import { REPORT_HELP, REPORT_TERMS } from './reports'
+import { GLOSSARY } from './basics'
 
 /** The user manual, part 3: help for every screen. Keys are `module:page`. */
-export interface ScreenHelp { purpose: string; steps: { title: string; clicks: Click[] }[]; mistakes?: string[]; flows?: string[]; terms?: string[]; tips?: string[] }
+export interface ScreenHelp { purpose: string; steps: { title: string; clicks: Click[] }[]; mistakes?: string[]; flows?: string[]; terms?: string[]; tips?: string[]
+  /** Keys that work on this screen, listed before the voucher keys (round 12: the report pages). */ keys?: { key: string; label: string }[] }
 
 const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Read the report', clicks: [
@@ -1426,3 +1429,7 @@ for (const [k, add] of Object.entries(COMBINE_HELP)) {
   if (add.flows) h.flows = [...new Set([...(h.flows ?? []), ...add.flows])]
   if (add.terms) h.terms = [...new Set([...(h.terms ?? []), ...add.terms])]
 }
+
+// round 12: the eight standard reports get help written for each of them (UAT 15 Dec), and the glossary the words they use
+for (const [k, h] of Object.entries(REPORT_HELP)) SCREEN_HELP[k] = h
+for (const g of REPORT_TERMS) if (!GLOSSARY.some(x => x.term === g.term)) GLOSSARY.push(g)

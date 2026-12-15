@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { displayCase } from '../lib/itemChecks'
-import { t as tAria, tf, getLang } from '../lib/i18n'
+import { t as tAria, tf, getLang, isoLtr } from '../lib/i18n'
 import { R11_REPORT_WORDS_AR } from '../lib/i18n-r11'
 import { ACC, balances, journalFor } from '../lib/accounting'
 import { compound } from '../lib/units'
@@ -16,10 +16,13 @@ import { profitLines, type ProfitLine } from './mis/profit'
 
 export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
-  /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[] }
+  /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[]
+  /** A group that can be left out of the bars when it dwarfs the rest, e.g. opening stock (round 12). */ outlier?: string }
 export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => void; can?: (m: 'inventory' | 'procurement', a: 'create') => boolean
   /** Low Stock: set when this user may ask suppliers for quotes; open holds the requests still waiting for prices. */
-  rfq?: { open: { no: string; wh: string; skus: string[] }[] } }
+  rfq?: { open: { no: string; wh: string; skus: string[] }[] }
+  /** Round 12: set when the user sees only some branches, so "no stock elsewhere" is said of their branches only. */
+  scoped?: boolean }
 export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; extraTitle?: string; empty?: string
   /** Columns made from stock cost (unit cost, value, COGS, margin). A role the server withholds cost from never sees them:
       the screen drops them and says why, so a withheld cost is never shown as 0 (SME review, P1). */
@@ -40,7 +43,7 @@ const brandOk = (it: Item, f: Filters) => !f.brand || f.brand === 'all' || brand
 const itemOk = (it: Item | undefined, f: Filters) => !!it && (f.category === 'all' || it.category === f.category) && brandOk(it, f) && (f.group === 'all' || it.group === f.group) && (f.sku === 'all' || it.sku === f.sku)
 /** a status or movement word inside a report table, in the reader's language; the row keeps the English word for sorting,
  *  filtering and export */
-const rw = (v: unknown) => { const s = String(v ?? ''); return getLang() === 'ar' ? (R11_REPORT_WORDS_AR[s] ?? tAria(s)) : s }
+export const rw = (v: unknown) => { const s = String(v ?? ''); return getLang() === 'ar' ? (R11_REPORT_WORDS_AR[s] ?? tAria(s)) : s }
 const KIND_LABEL: Record<string, string> = { OPENING: 'Opening stock', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer dispatch', TRANSFER_IN: 'Transfer receipt', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST_IN: 'Stock entry in', ADJUST_OUT: 'Stock entry out' }
 const sumBy = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0)
 function chartFrom(rows: Row[], k: string, v: (r: Row) => number, top = 10) {
@@ -73,7 +76,7 @@ const valuation: ReportDef = {
       chart: { title: 'Value by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.value), whole: chartFrom(rows, 'category', r => r.value, 500) },
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string) }, { key: 'brand', label: 'Brand', render: r => rw(r.brand) }, { key: 'group', label: 'Stock group' },
         { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'uom', label: 'Unit', defaultHidden: true },
-        { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => `${fmtQty(r.qty)} ${r.uom}` }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
+        { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => isoLtr(`${fmtQty(r.qty)} ${r.uom}`) }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
         { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection on the as-of date.',
       costCols: ['avg', 'value'], costChart: true, costExtra: true,
@@ -131,7 +134,7 @@ const ledger: ReportDef = {
     rows.reverse()
     return {
       rows, groupable: ['sku', 'warehouse', 'type', 'docNo', 'branch'],
-      chart: { title: 'Quantity moved by type', kind: 'bar', segmentKey: 'type', valueType: 'qty', data: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut), whole: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut, 500) },
+      chart: { title: 'Quantity moved by type', kind: 'bar', segmentKey: 'type', valueType: 'qty', outlier: 'Opening stock', data: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut), whole: chartFrom(rows, 'type', r => r.qtyIn + r.qtyOut, 500) },
       extra: <LedgerSummaryTable rows={summary} open={open} />,
       cols: [{ key: 'date', label: 'Date', type: 'date', value: r => `${r.date}#${String(r.seq).padStart(6, '0')}` , render: r => <span className="nowrap">{r.date.split('-').reverse().join('/')}</span> },
         { key: 'docNo', label: 'Document', render: r => <button className="link" onClick={e => { e.stopPropagation(); if (r._doc) open(r._doc) }}>{r.docNo}</button> },
@@ -157,7 +160,7 @@ function LedgerSummaryTable({ rows, open }: { rows: LedgerSummary[]; open: Build
         <tbody>{show.map(s => (
           <tr key={s.sku + s.wh}>
             <td title={s.name}><button className="link" onClick={() => open({ kind: 'item', sku: s.sku })}>{s.sku}</button></td><td className="wrap">{s.warehouse}</td>
-            <td className="num">{fmtQty(s.opening)}</td><td className="num">{fmtQty(s.receipts)}</td><td className="num">{fmtQty(s.issues)}</td><td className="num">{fmtQty(s.tin)}</td><td className="num">{fmtQty(s.tout)}</td><td className="num"><b>{fmtQty(s.closing)} {s.uom}</b></td>
+            <td className="num">{fmtQty(s.opening)}</td><td className="num">{fmtQty(s.receipts)}</td><td className="num">{fmtQty(s.issues)}</td><td className="num">{fmtQty(s.tin)}</td><td className="num">{fmtQty(s.tout)}</td><td className="num"><b>{isoLtr(`${fmtQty(s.closing)} ${s.uom}`)}</b></td>
           </tr>))}
         </tbody>
       </table>
@@ -202,7 +205,7 @@ const low: ReportDef = {
   description: 'Locations where available stock is below the reorder level, with stock at other locations to transfer from.',
   method: 'Available = on hand − reserved for confirmed sales orders. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).',
   filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
-  build: ({ idx, f, open, can, rfq }) => {
+  build: ({ idx, f, open, can, rfq, scoped }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     // an open request for quotation already asking for this item at this warehouse: shown instead of "Get quotes"
     const asked = (sku: string, wh: string) => rfq?.open.find(q => q.wh === wh && q.skus.includes(sku))?.no ?? ''
@@ -219,14 +222,16 @@ const low: ReportDef = {
       rows, groupable: ['branch', 'warehouse', 'category', 'brand', 'group'],
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'group', label: 'Stock group', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
         { key: 'onHand', label: 'On hand', type: 'qty', defaultHidden: true }, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: true },
-        { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <><b className="neg">{fmtQty(r.available)} {r.uom}</b>{r._bo > 0 && <div className="muted small" data-testid={`low-bo-${r.sku}`}>{fmtQty(r._bo)} back-ordered</div>}</> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
+        { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <><b className="neg">{isoLtr(`${fmtQty(r.available)} ${r.uom}`)}</b>{r._bo > 0 && <div className="muted small" data-testid={`low-bo-${r.sku}`}>{fmtQty(r._bo)} back-ordered</div>}</> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
         { key: 'onOrder', label: 'On order', type: 'qty', title: 'Still to come into this warehouse on open purchase orders', render: r => r.onOrder ? <span title={r._onOrderPOs} data-testid={`low-on-order-${r.sku}-${r._wh}`}><b>{fmtQty(r.onOrder)}</b> <span className="muted small">{r._onOrderPOs}</span></span> : <span className="muted">{rw('None')}</span> },
         { key: 'shortfall', label: 'Shortfall', type: 'qty', total: true, defaultHidden: true },
         { key: 'others', label: 'Stock at other locations', noSort: true, render: r => r._others.length ? <span className="others">{r._others.slice(0, 1).map((o: any) => <span key={o.wh} className="chip-lite">{idx.whs.get(o.wh)!.name.replace(' Warehouse', '')} <b>{o.qty}</b></span>)}{r._others.length > 1 && <span className="muted small" title={r.others}>+{r._others.length - 1} {rw('more')}</span>}</span> : r._held.length ? <span className="muted small" data-testid="low-held">None free: {r._held.slice(0, 1).map((o: any) => `${idx.whs.get(o.wh)!.name.replace(' Warehouse', '')} has ${o.onHand}, all reserved`)}{r._held.length > 1 ? ` (+${r._held.length - 1} more)` : ''}</span> : <span className="muted">{rw('None available')}</span> },
         { key: 'suggested', label: 'Suggested qty', type: 'qty', defaultHidden: true, title: 'Brings available stock to 2× reorder level' },
         { key: 'actions', label: 'Actions', noSort: true, noCsv: true, sticky: true, render: r => (
           <span className="row-actions">
-            <button className="btn btn-sm btn-primary" disabled={!r._bestFrom || !canT} title={r._bestFrom ? 'Start a transfer to this warehouse' : r._held.length ? 'Other locations hold this item, but all of it is reserved for orders' : 'No other location has stock'} onClick={e => { e.stopPropagation(); open({ kind: 'transfer-new', preset: { sku: r.sku, toWh: r._wh, fromWh: r._bestFrom, qty: r.suggested, reason: 'From Low Stock report' } }) }} aria-label={`Transfer ${r.suggested} ${r.sku} to ${r.warehouse}`}>{rw('Transfer')} {r.suggested}</button>
+            {/* round 12: the Transfer button shows only when a transfer can start; otherwise a short note says why (15 Dec) */}
+            {r._bestFrom && canT ? <button className="btn btn-sm btn-primary" title={tAria('Start a transfer to this warehouse')} onClick={e => { e.stopPropagation(); open({ kind: 'transfer-new', preset: { sku: r.sku, toWh: r._wh, fromWh: r._bestFrom, qty: r.suggested, reason: 'From Low Stock report' } }) }} aria-label={getLang() === 'ar' ? tf('Transfer {qty} {sku} to {wh}', { qty: r.suggested, sku: r.sku, wh: rw(r.warehouse) }) : `Transfer ${r.suggested} ${r.sku} to ${r.warehouse}`}>{rw('Transfer')} {r.suggested}</button>
+              : canT && <span className="muted small low-no-transfer" data-testid={`low-no-transfer-${r.sku}-${r._wh}`} title={tAria(r._held.length ? 'Other locations hold this item, but all of it is reserved for orders' : scoped ? 'No other location in your branches has stock. Another branch may have some: ask them or the Owner.' : 'No other location has stock')}>{rw(r._held.length ? 'Reserved elsewhere' : scoped ? 'None in your branches' : 'No stock elsewhere')}</span>}
             <button className="btn btn-sm" disabled={!canP} onClick={e => { e.stopPropagation(); open({ kind: 'po-new', preset: { sku: r.sku, wh: r._wh, qty: r.suggested } }) }}>{rw('Purchase')}</button>
             {rfq && (asked(r.sku, r._wh) ? <span className="muted small" title="Quotes already asked for" data-testid={`low-rfq-asked-${r.sku}-${r._wh}`}>{asked(r.sku, r._wh)}</span>
               : <button className="btn btn-sm" data-testid={`low-rfq-${r.sku}-${r._wh}`} title="Ask two or more suppliers to price this and the other low items at this warehouse" aria-label={`Get supplier quotes for ${r.sku} at ${r.warehouse}`}
@@ -347,6 +352,8 @@ const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_
 let invoiceBasis = ON_SERVER
 /** Tests: build the report the way the server books do (true) or the demo books (false). */
 export const setMarginInvoiceBasis = (on: boolean) => { invoiceBasis = on }
+/** Whether Sales & Gross Margin reads tax invoices (the server books) or deliveries (the demo); the help follows it. */
+export const marginOnInvoices = () => invoiceBasis
 const factCache = new WeakMap<Index, ProfitLine[]>()
 const factsOf = (idx: Index) => { let f = factCache.get(idx); if (!f) { f = profitLines(idx); factCache.set(idx, f) } return f }
 const NOT_COSTED = 'Not costed yet: goods not issued'

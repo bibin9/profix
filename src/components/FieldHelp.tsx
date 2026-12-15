@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp } from 'lucide-react'
 import { fieldHelp, helpKey } from '../lib/help/fields'
+import { columnHelp } from '../lib/help/columns'
 import { t } from '../lib/i18n'
 
 /* BR-51 field help. One small ? beside a field's name opens a short description of the field: by pointing at it with
@@ -158,7 +159,7 @@ export function FieldHelpHost() {
     <div ref={pop} className={`fh-pop${pos?.above ? ' above' : ''}`} role="tooltip" data-testid="field-help-pop" data-help={cur.key}
       style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}
       onPointerLeave={e => { if (e.pointerType === 'mouse') hideFieldHelp(true) }}>
-      <b className="fh-title">{cur.title}</b>
+      <b className="fh-title">{t(cur.title)}</b>
       <span className="fh-text">{t(cur.text)}</span>
       {cur.pinned && <span className="fh-keys">{t('Esc to close')}</span>}
     </div>, document.body)
@@ -166,8 +167,9 @@ export function FieldHelpHost() {
 
 /** Names drawn without <Field> that get help from the registry by their words: table column headings, and the
  *  names in the header of a document drawn as paper (Bill to, Ship from, Salesman on the sales order). */
-const HEADINGS = 'thead th, .paper dt, .paper .paper-lbl'
-const MARKED = 'th[data-fh], dt[data-fh], .paper-lbl[data-fh]'
+// round 12: the label of a figure card on a report gets the same help as its column (UAT 15 Dec)
+const HEADINGS = 'thead th, .paper dt, .paper .paper-lbl, .rx-kpi-label'
+const MARKED = 'th[data-fh], dt[data-fh], .paper-lbl[data-fh], .rx-kpi-label[data-fh]'
 /** The name over a box in a document's paper header, for F1 from inside it. */
 function termOf(el: HTMLElement): HTMLElement | null {
   const dd = el.closest('dd')
@@ -181,7 +183,7 @@ const headingText = (th: HTMLElement) => (th.dataset.label ?? th.textContent ?? 
 function markHeading(th: HTMLElement) {
   th.dataset.fhSeen = '1'
   const name = headingText(th)
-  const h = name ? fieldHelp(name) : null
+  const h = name ? fieldHelp(name) ?? columnHelp(name) : null
   if (!h) return
   th.dataset.fh = h.key
   // a screen reader reads the description with the heading, or with the box under a name in a paper header
@@ -191,7 +193,7 @@ function markHeading(th: HTMLElement) {
   if (box && !box.getAttribute('aria-description')) box.setAttribute('aria-description', t(h.text))
 }
 function showHeading(th: HTMLElement, pinned: boolean) {
-  const name = headingText(th), h = fieldHelp(name)
+  const name = headingText(th), h = fieldHelp(name) ?? columnHelp(name)
   if (h) showFieldHelp(th, name, h.text, pinned, h.key)
 }
 /** The column heading over a box in a table body, for F1 from inside a grid. */
