@@ -280,7 +280,7 @@ test('F09: paying a supplier more than the bill asks for the advance, and the pa
 test('F11: an empty bill names the fields to fill, never a schema message', async ({ page }) => {
   await signIn(page, 'layla')
   await page.keyboard.press('F9')
-  await page.locator('.drawer').last().getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.locator('.drawer').last().getByRole('tab', { name: 'Expense (no PO)' }).click()
   await page.getByTestId('bill-save').click()
   const t = page.locator('.toast').last()
   await expect(t).toContainText(/Fill in the required fields: .*Supplier invoice no\..*Amount before VAT/)

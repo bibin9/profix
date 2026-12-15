@@ -208,7 +208,7 @@ test('Finance: a new bill from a supplier not registered for VAT says so', async
   const s = await find(page, 'suppliers', `Small Works Trading ${n}`)
   await page.goto('/#/finance/bills')
   await page.getByTestId('bill-new').click()
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   await dr(page).getByTestId('bill-supplier').selectOption(s!.id)
   await expect(dr(page).getByTestId('bill-unregistered')).toContainText('is not registered for VAT')
   await shot(page, 'pt-19-bill-unregistered-supplier')

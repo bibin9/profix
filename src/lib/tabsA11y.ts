@@ -47,8 +47,13 @@ export function syncTablist(tl: HTMLElement) {
     if (!b.hasAttribute('aria-selected') && b.dataset.a11ySel === undefined) b.dataset.a11ySel = ''
     if (b.dataset.a11ySel !== undefined) { const v = String(b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true'); if (b.getAttribute('aria-selected') !== v) b.setAttribute('aria-selected', v) }
   }
-  const stop = stopOf(tabs)
-  for (const b of tabs) { const want = b === stop ? 0 : -1; if (b.tabIndex !== want) b.tabIndex = want }
+  // a tablist whose own code already keeps a roving tab stop (a tab with tabindex -1 that this file did not set, as on
+  // Report Hub) keeps it; this file only manages the ones that have none
+  if (tl.dataset.a11yRoving === undefined) tl.dataset.a11yRoving = tabs.some(b => b.getAttribute('tabindex') === '-1') ? 'app' : 'ours'
+  if (tl.dataset.a11yRoving === 'ours') {
+    const stop = stopOf(tabs)
+    for (const b of tabs) { const want = b === stop ? 0 : -1; if (b.tabIndex !== want) b.tabIndex = want }
+  }
   for (const b of tabs) {
     const key = b.dataset.tabFor
     if (!key) continue
@@ -65,7 +70,8 @@ export function syncTablist(tl: HTMLElement) {
 function syncAll() { document.querySelectorAll<HTMLElement>('[role="tablist"]').forEach(syncTablist) }
 
 function onKey(e: KeyboardEvent) {
-  if (e.altKey || e.ctrlKey || e.metaKey) return
+  // a tablist that answers its own keys (it called preventDefault) is left to them, so a key never moves twice
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
   const b = e.target as HTMLElement | null
   if (!b || b.getAttribute?.('role') !== 'tab') return
   const tl = b.closest<HTMLElement>('[role="tablist"]')

@@ -69,6 +69,12 @@ test('setup (owner): an invoice 100 days overdue (Dubai), one sold below cost (D
   S.c2 = await post(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4, unitPrice: '60' }], deliver: true })
   S.bill = await post(page, '/purchase-bills', { supplierId: 's1', supplierInvoiceNo: `SA-E2E-${RUN}`, date: today(), dueDate: daysAgo(-3), branchId: 'BR-SHJ', lines: [{ account: '6200', description: 'Freight', unitPrice: '500' }] })
   S.jv = await post(page, '/journals', { narration: 'One-off repairs', branchId: 'BR-DXB', lines: [{ account: '6700', debit: '9000' }, { account: '1110', credit: '9000' }] })
+  // round 15: its own item below its reorder level (5 in stock at Sharjah, which Owner and Warehouse both see; reorder at 50), so Short stock never depends on what
+  // earlier tests left in stock (it failed when other specs ran first, on the UAT code too)
+  const sku = `SA-LOW-${RUN}`
+  await post(page, '/items', { brand: 'Generic', sku, name: 'Smart alerts low item', uom: 'PCS', salePrice: '45', reorderLevel: '50' })
+  const po = await post(page, '/purchase-orders', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku, qty: 5, unitPrice: 5 }] })
+  await post(page, `/purchase-orders/${po.id}/confirm`, {}); await post(page, `/purchase-orders/${po.id}/receive`, {})
 })
 
 test('Owner: Smart alerts on PROfix Assist, worst first, area chips, a line opens a side panel, Open the report, Settings', async ({ page }) => {
