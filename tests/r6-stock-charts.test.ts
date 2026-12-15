@@ -145,7 +145,8 @@ test('both wordings have Arabic, and the report page shows the description and m
   }
   const rv = readFileSync('src/reports/ReportView.tsx', 'utf8')
   assert.match(rv, /<span className="muted">\{tr\(def\.description\)\}<\/span>/)
-  assert.match(rv, /productWording\(`\$\{tr\(def\.method\)\} Accounting entries/)
+  // round 11 (15 Dec): the method is put into product wording first and then translated, and the demo note is translated on its own
+  assert.match(rv, /\{tr\(productWording\(def\.method\)\)\}\{productWording\(' Accounting entries and VAT are illustrative demo scope\.'\) && ` \$\{tr\('Accounting entries and VAT are illustrative demo scope\.'\)\}`\}/)
 })
 
 /* ---------- 4. "Which items contribute most?" ---------- */

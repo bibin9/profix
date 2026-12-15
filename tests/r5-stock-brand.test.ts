@@ -90,9 +90,10 @@ test('the Report Builder stock balance, stock movements and items lists carry a 
 
 test('the report screen has a Brand dropdown and a removable Brand chip', () => {
   const view = readFileSync('src/reports/ReportView.tsx', 'utf8')
-  assert.match(view, /def\.filters\.includes\('brand'\) && <label className="tf"><span>Brand<\/span>/)
-  assert.match(view, /<option value="all">All brands<\/option>/)
-  assert.match(view, /chips\.push\(\{ k: 'brand', label: `Brand: \$\{f\.brand\}` \}\)/)
+  // round 11: the label, the option and the chip go through the Arabic translation
+  assert.match(view, /def\.filters\.includes\('brand'\) && <label className="tf"><span>\{tr\('Brand'\)\}<\/span>/)
+  assert.match(view, /<option value="all">\{tr\('All brands'\)\}<\/option>/)
+  assert.match(view, /chips\.push\(\{ k: 'brand', label: `\$\{tr\('Brand'\)\}: \$\{f\.brand\}` \}\)/)
   const ar = readFileSync('src/lib/i18n-more.ts', 'utf8')
   assert.match(ar, /'All brands': '/)
   assert.match(ar, /'No brand': '/)
