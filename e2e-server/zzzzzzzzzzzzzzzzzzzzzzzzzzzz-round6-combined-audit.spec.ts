@@ -89,7 +89,8 @@ const grnList = async (page: Page, who: string, seesBillButtons: boolean) => {
 const transfersList = async (page: Page, who: string, seesDubaiOnly: boolean) => {
   await fresh(page, '/#/inventory/transfers')
   await expect(page.locator('table.dt thead')).toBeVisible()
-  await expect(header(page, 'Lines')).toHaveCount(0)
+  // item lines stay out of the list; since the multi-source lists change a Lines count column is shown
+  await expect(header(page, 'Lines')).toHaveCount(1)
   await expect(header(page, 'Items')).toHaveCount(0)
   await expect(rowOf(page, S.t1.docNo)).toHaveCount(1)
   await expect(rowOf(page, S.t2.docNo)).toHaveCount(seesDubaiOnly ? 1 : 0)
@@ -209,7 +210,7 @@ test('tablet 768: receipts and transfers lists, no lines column; totals stay in 
   await expect(rowOf(page, S.g1.docNo)).toHaveCount(1)
   await shot(page, 'r6-tablet-01-receipts')
   await fresh(page, '/#/inventory/transfers')
-  await expect(header(page, 'Lines')).toHaveCount(0)
+  await expect(header(page, 'Items')).toHaveCount(0)
   await expect(rowOf(page, S.t1.docNo)).toHaveCount(1)
   await shot(page, 'r6-tablet-02-transfers')
 })
