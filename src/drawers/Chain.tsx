@@ -3,13 +3,13 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { DocStepper, type Step } from '../components/ui'
 import { salesChain, purchaseChain, transferChain, type ChainStep, type SalesFacts } from '../lib/chain'
 import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice, billsOrder } from '../lib/engine'
-import { billBalance, unbilledReceipts } from '../lib/accounting'
+import { billBalance, unbilledReceipts, billPoIds, billCoversPo } from '../lib/accounting'
 import { poUnitsLeft, uniqueById } from '../lib/docFacts'
 import { invoiceStatus } from '../lib/selling'
 import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { t, tf, tStatus } from '../lib/i18n'
 import { tGoods } from '../lib/goodsWords'
-import type { Data, Transfer } from '../lib/types'
+import type { Data, PurchaseOrder, SalesOrder, Transfer } from '../lib/types'
 import { LinkedDocsButton, salesGroups, purchaseGroups, type LinkedGroup } from './LinkedDocs'
 
 /**
@@ -67,11 +67,14 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   const d = idx.data
   const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
-  const dels = so ? so.serverDeliveries ?? deliveriesOf(so) : []
-  const invs = uniqueById(so ? d.invoices.filter(i => billsOrder(i, so.id) || i.id === so.invoiceId || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : [])
-  const flow = server ? so?.serverFlow : undefined
+  // 15 Dec: an invoice over several orders shows them all, and each delivery note once (it may carry goods of more than one)
+  const sos = so ? uniqueById([so, ...(!soId && inv?.soIds ? inv.soIds.map(id => d.salesOrders.find(x => x.id === id)).filter((x): x is SalesOrder => !!x) : [])]) : []
+  const seenDel = new Set<string>()
+  const dels = sos.length > 1 ? sos.flatMap(o => o.serverDeliveries ?? deliveriesOf(o)).filter(x => (seenDel.has(x.event.id) ? false : (seenDel.add(x.event.id), true))) : so ? so.serverDeliveries ?? deliveriesOf(so) : []
+  const invs = uniqueById(sos.length ? d.invoices.filter(i => sos.some(o => billsOrder(i, o.id) || i.id === o.invoiceId) || dels.some(x => x.invoiceId === i.id)) : inv ? [inv] : [])
+  const flow = !server ? undefined : sos.length > 1 ? (sos.every(o => o.serverFlow) ? { actions: [], lines: sos.flatMap(o => o.serverFlow!.lines) } : undefined) : so?.serverFlow
   const quoteStatus = q ? (quoteExpired(q) ? 'Expired' : q.status) : ''
-  const orderFacts = so ? { no: so.no, held: so.status === 'On credit hold', draft: so.status === 'Draft' || so.status === 'Awaiting approval' ? so.status : undefined, cancelled: so.status === 'Cancelled' } : undefined
+  const orderFacts = so ? { no: sos.length > 1 ? sos.map(o => o.no).join(', ') : so.no, held: so.status === 'On credit hold', draft: so.status === 'Draft' || so.status === 'Awaiting approval' ? so.status : undefined, cancelled: so.status === 'Cancelled' } : undefined
   const toDeliver = flow ? flow.lines.some(l => l.kind === 'stock' && l.toDeliver > 0) : so ? so.status !== 'Delivered' && so.status !== 'Cancelled' : !!inv && !!inv.deliverLater && !inv.deliveryNo
   const toInvoice = flow ? flow.lines.some(l => l.toInvoice > 0 || l.toDeliver > 0) : so ? soToInvoice(d, so).length > 0 : false
   // the invoice panel's payment is its own; the others add up every invoice of the sale
@@ -93,13 +96,13 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   const steps: Step[] = [
     toStep(cq, { testid: 'journey-quote', here: here === 'quote', ...(q ? { onClick: open({ kind: 'quote', id: q.id }) } : {}),
       extra: e ? <span className={cx('ds-from', here === 'enquiry' && 'ds-here')} data-testid="journey-enquiry">{here === 'enquiry' ? <>{t('From this enquiry')} <b>{e.no}</b></> : <>{t('From enquiry')} <button type="button" className="link" onClick={open({ kind: 'enquiry', id: e.id })}>{e.no}</button></>}</span> : undefined }),
-    toStep(co, { testid: 'journey-so', here: here === 'so', ...(so ? { onClick: open({ kind: 'so', id: so.id }) } : {}) }),
+    toStep(co, { testid: 'journey-so', here: here === 'so', ...(so && sos.length < 2 ? { onClick: open({ kind: 'so', id: so.id }) } : {}) }),
     toStep(cd, { testid: 'journey-delivery',
       extra: invoiceDelivery && (invoiceDelivery.receipts.length || invoiceDelivery.receiptNext || invoiceDelivery.receiptDue) ? <span className="ds-from" data-testid="journey-receipt">{t('Delivery receipt')}: {invoiceDelivery.receipts.length ? invoiceDelivery.receipts.join(', ') + (invoiceDelivery.toReceive ? ` · ${t('more to sign for')}` : '') : t(invoiceDelivery.receiptNext ? 'next step' : 'waiting to be signed for')}</span> : undefined }),
     toStep(ci, { testid: 'journey-invoice', here: here === 'invoice', ...(inv1 && here !== 'invoice' ? { onClick: open({ kind: 'invoice', id: inv1.id }) } : {}) }),
     toStep(cp, { testid: 'journey-paid' }),
   ]
-  const linked = salesGroups(d, { e, q, so, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined }, can)
+  const linked = salesGroups(d, { e, q, so, sos, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined }, can)
   return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} linked={linked} />
 }
 
@@ -117,8 +120,13 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const bill = billId ? d.bills.find(b => b.id === billId) : undefined
   const grn = receiptId ? d.grns?.find(g => g.id === receiptId) : undefined
   const po = d.pos.find(p => p.id === (poId ?? bill?.poId ?? grn?.poId))
-  const recs = po ? (po.grns ?? po.receipts).map(r => ({ id: r.id, no: r.no })) : grn ? [{ id: grn.id, no: grn.no }] : bill?.receiptNo ? [{ id: bill.receiptIds[0] ?? '', no: bill.receiptNo }] : []
-  const bills = po ? d.bills.filter(b => b.poId === po.id) : grn ? d.bills.filter(b => b.receiptIds.includes(grn.id)) : bill ? [bill] : []
+  // 15 Dec: a bill over several orders shows them all (and each goods receipt once, though it sits on more than one order)
+  const billPos = !poId && bill ? billPoIds(bill).map(id => d.pos.find(p => p.id === id)).filter((p): p is PurchaseOrder => !!p) : []
+  // and a goods receipt over several orders (BR-40) shows them all too
+  const grnPos = here === 'receipt' && grn?.orders && grn.orders.length > 1 ? grn.orders.map(o => d.pos.find(p => p.id === o.id)).filter((p): p is PurchaseOrder => !!p) : []
+  const pos = billPos.length > 1 ? billPos : grnPos.length > 1 ? grnPos : po ? [po] : []
+  const recs = pos.length ? uniqueById(pos.flatMap(p => (p.grns ?? p.receipts).map(r => ({ id: r.id, no: r.no })))) : grn ? [{ id: grn.id, no: grn.no }] : bill?.receiptNo ? [{ id: bill.receiptIds[0] ?? '', no: bill.receiptNo }] : []
+  const bills = pos.length ? uniqueById(d.bills.filter(b => pos.some(p => billCoversPo(b, p.id)))) : grn ? d.bills.filter(b => b.receiptIds.includes(grn.id)) : bill ? [bill] : []
   // UAT retest (3d, 4): what is still to come and to bill is counted from the order's lines, so a step never says "more to come"
   // or "more to bill" when nothing is left, and says how many units when something is
   const u = po ? poUnitsLeft(d, po) : undefined
@@ -132,23 +140,23 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const src = bill?.source
   const noOrder = po ? undefined : grn || src === 'receipt' ? 'receipt' as const : src === 'goods' || src === 'mixed' ? 'goods' as const : 'expense' as const
   const [co, cr, cb, cp] = purchaseChain({
-    order: po ? { no: po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
+    order: po ? { no: pos.length > 1 ? pos.map(p => p.no).join(', ') : po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
     noOrder, receipts: here === 'bill' && bill?.receiptNo ? [bill.receiptNo] : recs.map(r => r.no), toReceive, bills: here === 'bill' && bill ? [bill.no] : bills.map(b => b.no), toBill,
     balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
     unitsToCome: u?.toCome, unitsToBill: ownGrn ? undefined : u ? u.unbilled + (toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill', ownReceipt: ownGrn,
-    ...(here === 'po' ? { next, receiptLineShown: !!receiptExtra } : {}),
+    ...(here === 'po' ? { next, receiptLineShown: !!receiptExtra } : {}), billsHidden: !!po && !can('finance', 'view'),
   })
   const rec1 = recs.length === 1 && d.grns?.some(g => g.id === recs[0].id) ? recs[0] : undefined
   const bill1 = bills.length === 1 ? bills[0] : undefined
   const steps: Step[] = [
-    toStep(co, { testid: 'chain-order', here: here === 'po', ...(po ? { onClick: open({ kind: 'po', id: po.id }) } : {}) }),
+    toStep(co, { testid: 'chain-order', here: here === 'po', ...(po && pos.length < 2 ? { onClick: open({ kind: 'po', id: po.id }) } : {}) }),
     // round 8 item 10: the goods receipt step reads إيصال استلام in Arabic, not سند قبض (a receipt for money)
     toStep(cr, { label: tGoods(cr.label), testid: 'chain-receipt', here: here === 'receipt', ...(receiptExtra ? { extra: receiptExtra } : {}), ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
     toStep(cb, { testid: 'chain-bill', here: here === 'bill', ...(bill1 && here !== 'bill' ? { onClick: open({ kind: 'bill', id: bill1.id }) } : {}) }),
     toStep(cp, { testid: 'chain-payment' }),
   ]
-  const recDates = new Map([...(po?.grns ?? po?.receipts ?? []), ...(d.grns ?? [])].map(r => [r.id, r.date] as [string, string]))
-  const linked = purchaseGroups(d, { po, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined }, can)
+  const recDates = new Map([...pos.flatMap(p => p.grns ?? p.receipts), ...(d.grns ?? [])].map(r => [r.id, r.date] as [string, string]))
+  const linked = purchaseGroups(d, { po, pos, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined }, can)
   return <ChainBox steps={steps} testid={testid} linked={linked} />
 }
 

@@ -12,7 +12,7 @@ import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
-import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billStatus, billSourceLabel, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
+import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billStatus, billSourceLabel, billPoIds, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
 import { useJustCreated } from '../components/justCreated'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
@@ -402,7 +402,7 @@ export function Bills() {
   // opens on Open, or on the first tab with bills when nothing is open (UAT review 11 Dec)
   const [tab, setTab] = useStartTab('Open', BILL_TABS, tb => idx.data.bills.filter(b => inTab(tb, b)).length)
   const rows: Row[] = idx.data.bills.filter(b => inTab(tab, b))
-    .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? idx.data.pos.find(p => p.id === b.poId)?.no : undefined), total: b.total, balance: billBalance(b),
+    .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? billPoIds(b).map(id => idx.data.pos.find(p => p.id === id)?.no).filter(Boolean).join(', ') || undefined : undefined), total: b.total, balance: billBalance(b),
       status: billStatus(b, t) })).reverse()
   // UAT 11 Dec: the reference, supplier and source may take two lines, so every column (Status included) fits at 1440 wide
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice', wrap: true }, { key: 'supplier', label: 'Supplier', wrap: true }, { key: 'source', label: 'Source', wrap: true }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* BRD v1.2 stream F, continuous workflow and price history, each role on the screens:
    - BR-49: a document line keeps one row; stock, last rate, a better supplier and stock already on order are compact flags
@@ -32,6 +33,8 @@ const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 86400000).toI
 
 let histPo: Row, inv1: Row, inv2: Row, cwPo: Row
 
+// each test starts on the user's default branch, whatever branch an earlier spec left them on (kept per user since 14 Dec)
+test.beforeEach(() => forgetBranches())
 test('setup (owner): earlier purchase and sales of LED-12 to compare against', async ({ page }) => {
   await signIn(page, 'layla')
   histPo = await post(page, '/purchase-orders', { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: SKU, qty: '40', unitPrice: '21.00' }] })

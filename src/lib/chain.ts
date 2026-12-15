@@ -106,6 +106,8 @@ export interface PurchaseFacts {
   /** the panel shows its own line under the Receipt step with the units still to come, so the step's own line leaves the
    *  count out (round 3: "6 units to come" showed twice) */
   receiptLineShown?: boolean
+  /** 15 Dec: the user may not see bills (the warehouse), so an order whose goods are all billed reads Billed, not Next step */
+  billsHidden?: boolean
 }
 
 export function purchaseChain(f: PurchaseFacts): ChainStep[] {
@@ -124,6 +126,7 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
           : { key: 'receipt', label: 'Receipt', sub: o?.cancelled ? '' : 'After the order is issued', state: 'todo' }
   const bill: ChainStep = f.bills.length && !f.toBill ? { key: 'bill', label: 'Bill', sub: list(f.bills), state: 'done' }
     : f.bills.length ? { key: 'bill', label: 'Bill', sub: `${list(f.bills)} · more to bill`, state: 'current' }
+      : f.billsHidden && f.receipts.length && !f.toBill && !f.toReceive ? { key: 'bill', label: 'Bill', sub: 'Billed', state: 'done' }
       : (f.receipts.length || f.noOrder) && f.next !== 'receive' ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
   const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.ownReceipt ? f.toBill : f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })

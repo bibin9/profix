@@ -542,7 +542,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
   // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
-  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, d.invoices.some(i => i.soId === so.id && i.deliverLater))
+  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, d.invoices.some(i => (i.soId === so.id || !!i.soIds?.includes(so.id)) && i.deliverLater))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
@@ -1512,7 +1512,7 @@ export interface SLc {
   docsOn: string | null; settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelReason: string | null; actions: string[]
 }
 export interface STrustReceipt { id: string; docNo: string; date: string; lcId: string | null; lcNo: string | null; supplierName: string; billNo: string; amount: string; ratePct: string; days: number; dueDate: string; repaidOn: string | null; interest: string | null; accrued: string; actions: string[] }
-export interface SLcBill { id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; open: string }
+export interface SLcBill { id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds?: string[]; open: string }
 type QtyLine = { sku: string; qty: number }
 /** Before issuing a purchase order: open orders that already bring each item, and stock other warehouses hold. */
 export interface SBuyCheck { sku: string

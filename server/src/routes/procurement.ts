@@ -497,8 +497,11 @@ export async function procurementRoutes(app: FastifyInstance) {
            LEFT JOIN purchase_bill b ON b.company_id=t.company_id AND b.id=t.bill_id WHERE t.company_id=$1 AND ($2::text[] IS NULL OR t.branch_id = ANY($2)) ORDER BY t.doc_date DESC, t.doc_no DESC`, [p.companyId, br])).rows
       // open bills from the suppliers of LCs waiting for settlement, for the settle form
       const sups = [...new Set(lcs.filter(l => l.status === 'Documents received').map(l => l.supplierId))]
-      const bills = (await tx.query<{ id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; open: string }>(
-        `SELECT id, doc_no AS "docNo", supplier_id AS "supplierId", supplier_invoice_no AS "supplierRef", po_id AS "poId", total - paid AS open FROM purchase_bill
+      // a bill over several orders names all of them (poIds), so an LC on its second order still finds it (15 Dec)
+      const bills = (await tx.query<{ id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds: string[]; open: string }>(
+        `SELECT id, doc_no AS "docNo", supplier_id AS "supplierId", supplier_invoice_no AS "supplierRef", po_id AS "poId",
+                ARRAY(SELECT DISTINCT l.po_id FROM purchase_bill_line l WHERE l.company_id=purchase_bill.company_id AND l.bill_id=purchase_bill.id AND l.po_id IS NOT NULL) AS "poIds",
+                total - paid AS open FROM purchase_bill
           WHERE company_id=$1 AND supplier_id = ANY($2) AND total - paid > 0.005 AND ($3::text[] IS NULL OR branch_id = ANY($3)) ORDER BY doc_date, doc_no`, [p.companyId, sups, br])).rows
       const post = can(p, 'finance', 'post')
       const t = today()

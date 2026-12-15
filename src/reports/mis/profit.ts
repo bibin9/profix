@@ -21,6 +21,8 @@ export type CostStatus = 'posted' | 'return' | 'no-stock' | 'pending' | 'partial
 export interface ProfitLine {
   id: string; kind: 'sale' | 'return'; date: string; month: string
   invoiceId: string; invoice: string; doc: string
+  /** 15 Dec: the sales order a line bills, on an invoice over several orders */
+  soId?: string
   customerId: string; customer: string; customerType: string; businessType: string; slab: string; region: string; area: string
   salesmanId: string; salesman: string; branchId: string; branch: string; warehouse: string; channel: string
   sku: string; item: string; category: string; group: string; brand: string; division: string; department: string; template: string
@@ -115,7 +117,7 @@ export function profitLines(idx: Index): ProfitLine[] {
         status = take < l.qty - 0.0001 ? 'partial' : 'posted'
         if (status === 'partial') cost = null
       } else status = 'pending'
-      out.push({ id: `${inv.id}#${n}`, kind: 'sale', ...base, sku: l.sku, ...itemAttrs(l.sku), qty: l.qty, list, discount: round2(list - net), net, cost, gp: cost == null ? null : round2(net - cost), status })
+      out.push({ id: `${inv.id}#${n}`, kind: 'sale', ...base, ...(inv.soIds?.length ? { soId: (l as { soId?: string }).soId || inv.soId } : {}), sku: l.sku, ...itemAttrs(l.sku), qty: l.qty, list, discount: round2(list - net), net, cost, gp: cost == null ? null : round2(net - cost), status })
     })
     // project and service-call invoices: lines without an item (labour, stages, call-out charges)
     if (!lines.length) (inv.serviceLines ?? []).forEach((l, n) => {

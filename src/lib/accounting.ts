@@ -408,6 +408,10 @@ export function billStatus(b: Pick<Bill, 'total' | 'paid' | 'credits' | 'dueDate
 }
 /** What a bill pays for, in words (review 11 Dec, problem 15): the order or receipt it bills, goods bought straight on the
  *  bill (they come into stock), or an expense. A bill without an order is only an expense when it has no item lines. */
+/** 15 Dec: every purchase order a bill is for, the first one first (a bill over several orders keeps them all in poIds). */
+export const billPoIds = (b: Pick<Bill, 'poId' | 'poIds'>): string[] => [...new Set([b.poId, ...(b.poIds ?? [])].filter((x): x is string => !!x))]
+/** The bill is for this order, alone or with others. */
+export const billCoversPo = (b: Pick<Bill, 'poId' | 'poIds'>, poId: string) => b.poId === poId || !!b.poIds?.includes(poId)
 export function billSourceLabel(b: Bill, poNo?: string): string {
   if (b.poId) return poNo ?? 'Purchase order'
   switch (b.source) {
