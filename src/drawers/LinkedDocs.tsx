@@ -55,21 +55,27 @@ const billRow = (b: Bill, here: boolean, may: boolean): LinkedRow => {
 }
 
 /** The sale's documents: enquiry, quotation, order, deliveries, invoices, receipts and returns. */
-export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: SalesOrder; invs: Invoice[]; here: 'enquiry' | 'quote' | 'so' | 'invoice'; hereId?: string },
+export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: SalesOrder; invs: Invoice[]; here: 'enquiry' | 'quote' | 'so' | 'invoice'; hereId?: string
+  /** 15 Dec: every order behind an invoice that bills several orders; each is listed once, and each delivery note once */
+  sos?: SalesOrder[] },
   can: (m: 'sales' | 'finance' | 'crm', a: 'view') => boolean): LinkedGroup[] {
   const sales = can('sales', 'view'), fin = can('finance', 'view')
   const so = x.so
-  const dels = so ? (so.serverDeliveries ?? (so.deliveries ?? (so.delivery ? [{ event: so.delivery, invoiceId: so.invoiceId ?? '' }] : []))) : []
+  const sos = x.sos?.length ? x.sos : so ? [so] : []
+  const delsOf = (o: SalesOrder) => o.serverDeliveries ?? (o.deliveries ?? (o.delivery ? [{ event: o.delivery, invoiceId: o.invoiceId ?? '' }] : []))
+  const seenDel = new Set<string>()
+  const dels = sos.length > 1 ? sos.flatMap(delsOf).filter(dv => (seenDel.has(dv.event.id) ? false : (seenDel.add(dv.event.id), true))) : so ? delsOf(so) : []
   const invIds = new Set(x.invs.map(i => i.id))
   const pays = d.payments.filter(p => p.kind === 'receipt' && p.allocations.some(a => invIds.has(a.docId)))
   const rets = (d.salesReturns ?? []).filter(r => invIds.has(r.invoiceId))
-  const left = so && so.serverFlow ? so.serverFlow.lines.reduce((s, l) => s + (l.kind === 'stock' ? l.toDeliver : 0), 0) : undefined
+  const leftOf = (o: SalesOrder) => o.serverFlow ? o.serverFlow.lines.reduce((s, l) => s + (l.kind === 'stock' ? l.toDeliver : 0), 0) : undefined
   const groups: LinkedGroup[] = []
   if (x.e) groups.push({ stage: 'Enquiry', rows: [{ key: x.e.id, no: x.e.no, what: 'Enquiry', date: x.e.date, status: x.e.status, here: x.here === 'enquiry', open: can('crm', 'view') || sales ? { kind: 'enquiry', id: x.e.id } : undefined }] })
   groups.push({ stage: 'Quotation', none: so || x.invs.length ? 'Direct sale, no quotation' : 'Not quoted yet', rows: x.q ? [{ key: x.q.id, no: x.q.no, what: 'Quotation', date: x.q.date, status: x.q.status, here: x.here === 'quote', open: sales ? { kind: 'quote', id: x.q.id } : undefined,
     pending: x.q.status === 'Sent' ? tf('Valid until {date}: waiting for the customer', { date: fmtDate(x.q.validUntil) }) : undefined }] : [] })
-  groups.push({ stage: 'Sales order', none: x.invs.length ? 'Direct invoice, no order' : 'No order yet', rows: so ? [{ key: so.id, no: so.no, what: 'Sales order', date: so.date, status: so.status, here: x.here === 'so', open: sales ? { kind: 'so', id: so.id } : undefined,
-    pending: left && left > 0 ? tf('{n} units still to deliver', { n: fmtQty(left) }) : undefined }] : [] })
+  groups.push({ stage: 'Sales order', none: x.invs.length ? 'Direct invoice, no order' : 'No order yet', rows: sos.map(o => { const left = leftOf(o)
+    return { key: o.id, no: o.no, what: 'Sales order', date: o.date, status: o.status, here: x.here === 'so' && o.id === so?.id, open: sales ? { kind: 'so', id: o.id } : undefined,
+      pending: left && left > 0 ? tf('{n} units still to deliver', { n: fmtQty(left) }) : undefined } }) })
   groups.push({ stage: 'Delivery', none: 'Nothing delivered yet', rows: dels.map((dv, i) => ({ key: `del-${i}-${dv.event.no}`, no: dv.event.no, what: 'Delivery note', date: dv.event.date, status: 'Delivered',
     pending: undefined, open: undefined })) })
   groups.push({ stage: 'Invoice', none: 'Not invoiced yet', rows: x.invs.map(i => invRow(i, x.here === 'invoice' && i.id === x.hereId, sales || fin)) })
@@ -80,17 +86,20 @@ export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: Sales
 }
 
 /** The purchase's documents: order, goods receipts, bills, payments and returns. */
-export function purchaseGroups(d: Data, x: { po?: PurchaseOrder; recs: { id: string; no: string; date?: string }[]; bills: Bill[]; here: 'po' | 'receipt' | 'bill'; hereId?: string },
+export function purchaseGroups(d: Data, x: { po?: PurchaseOrder; recs: { id: string; no: string; date?: string }[]; bills: Bill[]; here: 'po' | 'receipt' | 'bill'; hereId?: string
+  /** 15 Dec: every order behind a bill or goods receipt that covers several orders; each is listed once, with its returns */
+  pos?: PurchaseOrder[] },
   can: (m: 'procurement' | 'finance' | 'inventory', a: 'view') => boolean): LinkedGroup[] {
   const proc = can('procurement', 'view'), fin = can('finance', 'view')
-  const po = x.po
-  const u = po ? poUnitsLeft(d, po) : undefined
+  const pos = x.pos?.length ? x.pos : x.po ? [x.po] : []
+  const poIds = new Set(pos.map(p => p.id))
   const billIds = new Set(x.bills.map(b => b.id))
   const pays = d.payments.filter(p => p.kind === 'supplier' && p.allocations.some(a => billIds.has(a.docId)))
-  const rets = po ? d.purchaseReturns.filter(r => r.poId === po.id) : []
+  const rets = d.purchaseReturns.filter(r => !!r.poId && poIds.has(r.poId))
   const groups: LinkedGroup[] = []
-  groups.push({ stage: 'Purchase order', none: 'Received without an order', rows: po ? [{ key: po.id, no: po.no, what: 'Purchase order', date: po.date, status: po.cancelled ? 'Cancelled' : po.status, here: x.here === 'po', open: proc ? { kind: 'po', id: po.id } : undefined,
-    pending: [u && u.toCome > 0 ? tf('{n} units still to come', { n: fmtQty(u.toCome) }) : '', u && u.unbilled > 0 ? tf('{n} units received, not billed', { n: fmtQty(u.unbilled) }) : ''].filter(Boolean).join(' · ') || undefined }] : [] })
+  groups.push({ stage: 'Purchase order', none: 'Received without an order', rows: pos.map(po => { const u = poUnitsLeft(d, po)
+    return { key: po.id, no: po.no, what: 'Purchase order', date: po.date, status: po.cancelled ? 'Cancelled' : po.status, here: x.here === 'po' && po.id === x.po?.id, open: proc ? { kind: 'po', id: po.id } : undefined,
+      pending: [u.toCome > 0 ? tf('{n} units still to come', { n: fmtQty(u.toCome) }) : '', u.unbilled > 0 ? tf('{n} units received, not billed', { n: fmtQty(u.unbilled) }) : ''].filter(Boolean).join(' · ') || undefined } }) })
   groups.push({ stage: 'Goods receipt', none: 'Nothing received yet', rows: x.recs.map(r => ({ key: r.id || r.no, no: r.no, what: 'Goods receipt', date: r.date, status: 'Received', here: x.here === 'receipt' && r.id === x.hereId,
     open: (proc || can('inventory', 'view')) && d.grns?.some(g => g.id === r.id) ? { kind: 'grn', id: r.id } : undefined })) })
   groups.push({ stage: 'Supplier bill', none: 'Not billed yet', rows: x.bills.map(b => billRow(b, x.here === 'bill' && b.id === x.hereId, fin || proc)) })

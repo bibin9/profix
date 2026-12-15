@@ -230,7 +230,7 @@ export function ServerPackagesPage() {
 
       {pk && !packFor && <Section title={<>{pk.docNo} <Badge tone={stTone(pk.status, pk.late)}>{pk.late ? 'Late' : pk.status}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
         <div data-testid="pkg-panel">
-          <p className="small">To <b>{pk.customerName}</b> · delivery <button className="link" onClick={() => openDrawer(pk.invoiceId ? { kind: 'invoice', id: pk.invoiceId } : { kind: 'so', id: pk.soId ?? '' })}>{pk.deliveryNo}</button> {pk.invoiceNo ? <>for invoice {pk.invoiceNo}</> : <>for order {pk.soNo}</>} · from {pk.whName}</p>
+          <p className="small">To <b>{pk.customerName}</b> · delivery <button className="link" onClick={() => openDrawer(pk.invoiceId ? { kind: 'invoice', id: pk.invoiceId } : { kind: 'so', id: pk.soId ?? '' })}>{pk.deliveryNo}</button> {pk.invoiceNo ? <>for invoice {pk.invoiceNo}</> : <>for {pk.soNo?.includes(',') ? 'orders' : 'order'} {pk.soNo}</>} · from {pk.whName}</p>
           <p className="small muted">{pk.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ')} · {pk.boxes} box{pk.boxes > 1 ? 'es' : ''}, {q(pk.weightKg)} kg{pk.dims ? `, ${pk.dims}` : ''}{pk.notes ? ` · ${pk.notes}` : ''} · packed {fmtDate(pk.date)}</p>
           {pk.shipNo && <p className="small" data-testid="pkg-ship-info">Shipped {fmtDate(pk.shipDate ?? '')} as {pk.shipNo} by <b>{pk.carrier}</b>{pk.tracking ? `, tracking ${pk.tracking}` : ''}{pk.driver ? `, driver ${pk.driver}` : ''}{n(pk.charge) ? ` · charge ${fmtAED(n(pk.charge))}` : ''} · expected {fmtDate(pk.expected ?? '')}</p>}
           {pk.status === 'Delivered' && <p className="small" data-testid="pkg-delivered-info">Delivered {fmtDate(pk.deliveredOn ?? '')}, signed by <b>{pk.receivedBy}</b>{pk.deliveredNote ? ` · ${pk.deliveredNote}` : ''}</p>}
@@ -262,7 +262,7 @@ export function ServerPackagesPage() {
           { key: 'del', label: 'Delivery' }, { key: 'date', label: 'Delivered on', type: 'date' }, { key: 'inv', label: 'Invoice' }, { key: 'customer', label: 'Customer' }, { key: 'wh', label: 'From' },
           { key: 'items', label: 'Items' },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => data?.canPack ? <Btn size="sm" variant="primary" icon={<Box size={14} />} onClick={e => { e.stopPropagation(); setPackFor(queue.find(x => x.deliveryId === r._id) ?? null); setPf({ boxes: '1', weightKg: '', dims: '', notes: '' }); setSel(null) }} data-testid={`pkg-pack-${r.del}`}>Pack</Btn> : null },
-        ]} rows={queue.map(x => ({ _id: x.deliveryId, del: x.deliveryNo, date: x.date, inv: x.invoiceNo ?? (x.soNo ? `Order ${x.soNo}` : ''), customer: x.customerName, wh: x.whName, items: x.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ') }))}
+        ]} rows={queue.map(x => ({ _id: x.deliveryId, del: x.deliveryNo, date: x.date, inv: x.invoiceNo ?? (x.soNo ? `${x.soNo.includes(',') ? 'Orders' : 'Order'} ${x.soNo}` : ''), customer: x.customerName, wh: x.whName, items: x.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', ') }))}
           empty="Nothing to pack. Every posted delivery has a package." /></div>
       </Section>
         : <Section title={tab === 'all' ? 'All packages' : `${tab} packages`}>

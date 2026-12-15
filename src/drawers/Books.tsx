@@ -18,7 +18,7 @@ import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, QtyShown, type EditLine } from './common'
 import { PriceHistoryButton } from '../components/PriceHistory'
-import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, addJournal, ACC, balances, journalFor } from '../lib/accounting'
+import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, billPoIds, addJournal, ACC, balances, journalFor } from '../lib/accounting'
 import { bankAfterPayment } from '../lib/docFacts'
 import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
 import { releaseHold } from '../lib/buying'
@@ -62,6 +62,7 @@ export function BillView({ id }: { id: string }) {
   if (!b) return <Drawer title="Bill not found"><p>This bill no longer exists.</p></Drawer>
   const bal = billBalance(b)
   const po = b.poId ? idx.data.pos.find(p => p.id === b.poId) : undefined
+  const billPos = billPoIds(b).map(id => idx.data.pos.find(p => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p)
   const pays = idx.data.payments.filter(p => p.allocations.some(a => a.docId === b.id))
   return (
     <Drawer wide del={{ type: 'purchase_bill', id: b.id }} title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : billStatus(b, today())} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /> · supplier invoice {b.supplierRef}</>}
@@ -77,7 +78,9 @@ export function BillView({ id }: { id: string }) {
       <BillLines net={b.net} vat={b.vat} total={b.total} rows={server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
         label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
         qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat), ...unitIn(l) })) : demoBillLines(b, po)} />
-      {po && <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>}
+      {/* 15 Dec: a bill over several orders opens each of them */}
+      {po && (billPos.length > 1 ? <p data-testid="bill-orders">{tx('Covers')} {billPos.map((p, i) => <span key={p.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: p.id })} data-testid={`bill-order-${p.no}`}>{p.no}</button></span>)}</p>
+        : <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>)}
       {(() => { const extra = idx.data.bills.filter(x => x.landedFor === b.id), main = b.landedFor ? idx.data.bills.find(x => x.id === b.landedFor) : undefined
         return <>
           {main && <p className="small" data-testid="bill-landed-for">A charge for the goods on <button className="link" onClick={() => openDrawer({ kind: 'bill', id: main.id })}>{main.no}</button> from {idx.suppliers.get(main.supplierId)?.name}: added to their cost.</p>}

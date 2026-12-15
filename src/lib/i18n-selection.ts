@@ -103,4 +103,6 @@ export const SELECTION_AR: Record<string, string> = {
   'Order net': 'صافي الأمر',
   'Sales order {so} made from quotations {nos}.': 'تم إنشاء أمر البيع {so} من عروض الأسعار {nos}.',
   'Goods not yet sent go out on one delivery note with this invoice. Each order keeps its own delivered and invoiced quantities and status.': 'تخرج البضائع غير المرسلة بإشعار تسليم واحد مع هذه الفاتورة. يحتفظ كل أمر بكمياته المسلّمة والمفوترة وحالته.',
+  // 15 Dec: one document made from several orders
+  'Covers': 'يشمل',
 }
