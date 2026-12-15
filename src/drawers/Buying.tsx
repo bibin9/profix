@@ -5,6 +5,7 @@ import { ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
 import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState, type ReactElement } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
@@ -218,12 +219,14 @@ export function PRNNew({ poId }: { poId: string }) {
   const po = idx.data.pos.find(p => p.id === poId)
   const [qty, setQty] = useState<Record<string, number>>({})
   const [reason, setReason] = useState('')
+  // BRD v1.3, BR-79: the supplier's return authorisation or photos, attached while returning
+  const att = usePendingFiles('buy')
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
   const rows = returnable(idx.data, po.id)
   const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
   const saveOnServer = () => void serverAct(() => purchaseReturnOnServer({ poId: po.id, reason, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) }),
     r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}.${Number(r.unbilled) > 0 ? ` ${fmtAED(Number(r.unbilled))} comes off the bill still to come.` : ''}${Number(r.applied) > 0 ? ` ${fmtAED(Number(r.applied))} is set off against ${r.billNo}.` : ''}${Number(r.refundDue) > 0 ? ` ${fmtAED(Number(r.refundDue))} is due back from the supplier.` : ''}`)
-    .then(r => { if (r) openDrawer({ kind: 'prn', id: r.id }, true) })
+    .then(async r => { if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
   return (
     <Drawer wide title={`Return goods on ${po.no}`} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
@@ -233,6 +236,7 @@ export function PRNNew({ poId }: { poId: string }) {
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
+      {att.picker}
       <p className="muted small">{server ? "Stock leaves at what it cost on this order, so a plain return makes no profit or loss. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
         : "Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill."}</p>
     </Drawer>
@@ -240,7 +244,7 @@ export function PRNNew({ poId }: { poId: string }) {
 }
 
 export function PRNView({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, can } = useApp()
   const r = idx.data.purchaseReturns.find(x => x.id === id)
   if (!r) return <Drawer title="Return not found"><p>This return no longer exists.</p></Drawer>
   const po = idx.data.pos.find(p => p.id === r.poId)
@@ -261,6 +265,8 @@ export function PRNView({ id }: { id: string }) {
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
+      {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
+      <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />
       <History docId={r.id} kind="purchase_return" />
     </Drawer>
   )

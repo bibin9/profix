@@ -3633,3 +3633,11 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .rv-outlier .link { margin-inline-start: 2px; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
+/* BRD v1.3, BR-79: the documents dropbox. Drop files on the box, or pick them; it lights up while files are dragged over. */
+.att-drop { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 8px 12px; margin: 6px 0 10px; color: var(--text-2); background: var(--surface-2); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.att-drop.over { border-color: var(--teal, #0f766e); background: var(--teal-hover, #e6f4f2); }
+.att-kind { font-size: .9em; padding: 3px 6px; max-width: 200px; }
+.att-chip .att-kind { padding: 1px 4px; }
+.att-table td.att-row-actions { text-align: end; white-space: nowrap; }
+.card-actions .att-kind { margin-inline-end: 6px; }
+.att-dn-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 4px; }

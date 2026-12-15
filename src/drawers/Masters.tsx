@@ -3,7 +3,7 @@ import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
 import { customerRating } from '../lib/ratings'
-import { Attachments } from '../components/Attachments'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
@@ -59,6 +59,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const { idx, act, closeDrawer, setPicked, user, can, prefs, server, serverAct, toast } = useApp()
   const done = useMasterDone()
   const existing = sku ? idx.items.get(sku) : undefined
+  // BRD v1.3, BR-79: the maker's data sheet or certificates, attached while the item is created (not in the quick popup)
+  const att = usePendingFiles('stock')
   // opening stock can be entered here while the item has no stock movement yet (a new item, or one set up but never stocked)
   const stocked = !!existing && idx.data.movements.some(m => m.sku === existing.sku)
   const [osDate, setOsDate] = useState(today())
@@ -120,7 +122,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         // the picture, once the item is saved: a picture that cannot be saved never undoes the item (BR-59)
         .then(async r => { await applyPicture(code); return r }),
         `${existing ? tx('Item updated.') : tf('Item {code} created.', { code })}${osLines.length ? ` ${tf('Opening stock of {qty} {uom} posted.', { qty: osLines.reduce((t, l) => t + Number(l.qty), 0), uom: f.uom })}` : ''}${existing || pick || !again ? '' : nextLine('item')}`)
-        .then(r => { if (r) after(code, again) })
+        .then(async r => { if (r) { if (!existing) await att.uploadTo('item', code); after(code, again) } })
       return
     }
     const { uoms, buyUom, sellUom, ...base } = f
@@ -153,7 +155,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       // the family's picture: each variant shows it until it has its own (BR-59)
       .then(async r => { await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
-      .then(r => { if (!r) return; if (again) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } else done('items', famIn.sku) })
+      .then(async r => { if (!r) return; await att.uploadTo('item', famIn.sku); if (again) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } else done('items', famIn.sku) })
   }
   /** "Save and add another" (round 7; before it, every Save from Masters, UAT 8 Dec): the form stays open, blank, for the next one. Unit, category and
    *  group stay as they were, since items are usually entered a category at a time. */
@@ -369,6 +371,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       {stocked && !f.hasVariants && <p className="small muted" data-testid="item-os-done">This item already has stock movements. Bring in more opening stock from Inventory › Opening Stock, or correct quantities with a stock count.</p>}
       </div>
       </>}
+      {!existing && !pick && att.picker}
     </Drawer>
   )
 }
@@ -401,6 +404,10 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
   const done = useMasterDone()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
+  // BRD v1.3, BR-79: the trade licence, credit terms form and other papers, attached while the party is created. The quick
+  // "+ New" popup on a document keeps its short required-fields view.
+  const att = usePendingFiles('party')
+  const docsNew = !existing && !pick ? att.picker : null
   // round 3 (13 Dec), server build: a party carries its VAT status (worked out for a record saved before it) and the calling code of its country
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(() => {
     const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? NEW_CUSTOMER_STAGE : undefined }
@@ -453,7 +460,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
         return { ...r, ob: o?.docNo }
       }, r => `${existing ? tx('Saved.') : tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${r.ob ? ` ${tf('Opening balance posted ({doc}).', { doc: r.ob })}` : ''}${existing || pick || !again ? '' : nextLine(label)}`)
-        .then(r => { if (r) after(r.id, again) })
+        .then(async r => { if (r) { if (!existing && !pick) await att.uploadTo(type === 'customers' ? 'customer' : 'supplier', r.id); after(r.id, again) } })
       return
     }
     let newId = id ?? ''
@@ -774,12 +781,14 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
           </div>
         </div>
         </div>
+        {docsNew}
       </Drawer>
     )
   }
   if (type === 'customers') return (
     <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
       {customerBody}
+      {docsNew}
     </Drawer>
   )
   return (
@@ -829,6 +838,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       </div>
       </details>
       {openingBlock}
+      {docsNew}
     </Drawer>
   )
 }

@@ -3,7 +3,7 @@ import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
-import { Attachments } from '../components/Attachments'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { Printer, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { creditNoteOnServer, productWording } from '../lib/server'
@@ -22,12 +22,14 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
   const can = inv ? returnableOnInvoice(idx.data, inv.id) : []
   const [qty, setQty] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
+  // BRD v1.3, BR-79: the customer's return note or photos, attached while the return is entered
+  const att = usePendingFiles('sell')
   if (!inv) return <Drawer title="Invoice not found"><p>This invoice no longer exists.</p></Drawer>
   const net = can.reduce((s, l) => s + (Number(qty[l.sku]) || 0) * l.price, 0)
   const save = () => {
     if (server) {
       void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim()), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
-        .then(r => { if (r) openDrawer({ kind: 'srn', id: r.creditNote.id }, true) })
+        .then(async r => { if (r) { await att.uploadTo('credit_note', r.creditNote.id); openDrawer({ kind: 'srn', id: r.creditNote.id }, true) } })
       return
     }
     let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
@@ -41,6 +43,7 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>VAT 5% {fmtAED(net * VAT_RATE)}</span><b>{tx('Credit note')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged in delivery, wrong item, surplus" data-testid="srn-reason" /></Field></div>
+      {att.picker}
     </Drawer>
   )
 }

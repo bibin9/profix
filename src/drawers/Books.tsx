@@ -283,6 +283,8 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
   const [ref, setRef] = useState('')
+  // BRD v1.3, BR-79: the transfer advice or cheque copy, attached while paying
+  const att = usePendingFiles('books')
   // more than the open bills (UAT review F09): the excess is only paid as an advance the user agrees to
   const excess = server ? round2(Number(shown || due) - due) : 0
   const [asAdvance, setAsAdvance] = useState(false)
@@ -299,7 +301,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   const saveOnServer = () => {
     let left = round2(Number(shown || due)); const allocations: { billId: string; amount: number }[] = []
     for (const b of open) { if (left <= 0.005) break; const a = round2(Math.min(left, billBalance(b))); allocations.push({ billId: b.id, amount: a }); left = round2(left - a) }
-    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(r => { if (r) closeDrawer() })
+    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); closeDrawer() } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
@@ -326,6 +328,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
           <tbody>{open.map(b => <tr key={b.id}><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}{b.fx && <div className="muted small" data-testid={`pay-fx-${b.no}`}>{fmtFx(round2(billBalance(b) / b.fx.rate), b.fx.currency)}</div>}</td></tr>)}</tbody></table>
       </Section>
       {open.filter(b => b.fx && !b.hold).map(b => <div key={b.id} data-testid={`pay-foreign-${b.no}`}><p className="small muted">{b.no} is in {b.fx!.currency}: pay it in {b.fx!.currency} at today's rate here, and the exchange difference is posted for you.</p><ForeignPanel kind="bill" id={b.id} /></div>)}
+      {att.picker}
     </Drawer>
   )
 }
@@ -358,7 +361,7 @@ export function PaymentView({ id }: { id: string }) {
 }
 
 export function JournalView({ id }: { id: string }) {
-  const { idx } = useApp()
+  const { idx, can } = useApp()
   const j = idx.data.journals.find(x => x.id === id)
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
   return <Drawer wide del={{ type: 'journal', id: j.id }} title={j.no} subtitle={<>{fmtDate(j.date)} · {tMemo(j.memo)} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
@@ -366,6 +369,8 @@ export function JournalView({ id }: { id: string }) {
       <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>{tx('Account')}</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">{tx('Debit (AED)')}</th><th className="num">{tx('Credit (AED)')}</th></tr></thead>
         <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(idx.data.accounts.find(a => a.code === l.account)?.name)}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}
     <Postings sourceId={j.id} />
+    {/* BRD v1.3, BR-79: the documents dropbox on the journal (the bill, the calculation behind an accrual) */}
+    <Attachments docType="journal" docId={j.id} canAdd={can('finance', 'create') || can('finance', 'post')} />
     <History docId={j.id} kind="journal" /></Drawer>
 }
 
@@ -378,11 +383,12 @@ export function JournalNew() {
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const [lines, setLines] = useState([{ account: '6300', debit: '', credit: '' }, { account: ACC.bank as string, debit: '', credit: '' }])
   const [fxp, setFxp] = useState<FxPick>({ currency: currencyCode(), rate: '' })
+  const att = usePendingFiles('books')
   const jfr = pickRate(fxp)
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0)), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0))
   const set = (i: number, k: 'account' | 'debit' | 'credit', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, costCentre: cc || undefined, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }), r => `Journal ${r.docNo} posted.`)
-    .then(r => { if (r) openDrawer({ kind: 'journal', id: r.sourceId }, true) })
+    .then(async r => { if (r) { await att.uploadTo('journal', r.sourceId); openDrawer({ kind: 'journal', id: r.sourceId }, true) } })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined, ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
   return (
     <Drawer wide title="New journal entry" subtitle="For accruals, corrections and costs without a document. Debits must equal credits."
@@ -400,6 +406,7 @@ export function JournalNew() {
           <td className="num" data-label={`Credit${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={`Credit line ${i + 1}`} data-testid={`jv-cr-${i}`} /></td>
           <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
       <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> Add line</button>
+      {att.picker}
     </Drawer>
   )
 }

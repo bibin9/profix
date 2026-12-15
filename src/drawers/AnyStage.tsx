@@ -1,6 +1,7 @@
 import { compound } from '../lib/units'
 import { t as tx, tAccount, tMemo } from '../lib/i18n'
 import { PendingForParty } from './CombinePending'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
@@ -91,11 +92,13 @@ export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
   const [wh, setWh] = useState(first)
   const [dn, setDn] = useState('')
   const [lines, setLines] = useState<EditLine[]>([])
+  // BR-79: the supplier's delivery note or invoice, attached while receiving
+  const att = usePendingFiles('buy')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
   const ready = !!sup && !!wh && lines.some(l => l.sku && l.qty > 0)
   const save = () => void serverAct(() => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) }),
     r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}). Bill them from the receipt when the supplier's invoice comes.`)
-    .then(r => { if (r) openDrawer({ kind: 'grn', id: r.id }, true) })
+    .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); openDrawer({ kind: 'grn', id: r.id }, true) } })
   return (
     <Drawer wide title="New goods receipt without a purchase order" subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Receive goods</Btn></Actions>}>
@@ -109,6 +112,7 @@ export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
         <LineEditor side="buy" lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
         <div className="totals"><b>Net value {fmtAED(net)}</b></div>
       </Section>
+      {att.picker}
       <p className="muted small">Services and non-stock items are recorded as received and go straight to cost; stock items come into the store.</p>
     </Drawer>
   )
@@ -130,6 +134,7 @@ export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; 
   const [qty, setQty] = useState<Record<string, string>>({})
   const [lots, setLots] = useState<Record<string, { batch: string; expiry?: string }>>({})
   const [dn, setDn] = useState('')
+  const att = usePendingFiles('buy')
   useEffect(() => {
     if (!sup) return
     let on = true
@@ -163,7 +168,7 @@ export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; 
   const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch
   const save = () => void serverAct(() => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) }),
     r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.`)
-    .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'grn', id: r.id }, !fromForm) } })
+    .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); if (fromForm) closeAllDrawers(); openDrawer({ kind: 'grn', id: r.id }, !fromForm) } })
   const unit = (r: SOpenPOLine) => r.uom && Number(r.uomFactor) !== 1 ? ` (${+(Number(r.toReceive) / Number(r.uomFactor)).toFixed(4)} ${r.uom})` : ''
   return (
     <Drawer xwide dirty={picked.length > 0} title="Receive several orders together" subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and post one goods receipt."
@@ -199,6 +204,7 @@ export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; 
         {missingBatch && <p className="field-error" data-testid="grn-multi-batch-missing">{missingBatch.sku} on {missingBatch.docNo} is tracked by batch: enter its batch number.</p>}
         <p className="muted small">Enter less for a part delivery, or 0 for a line that did not come. The rest stays open on its order. Stock comes in at each order's cost after discounts.</p>
       </Section>}
+      {sup && att.picker}
     </Drawer>
   )
 }
@@ -250,6 +256,8 @@ export function GRNView({ id }: { id: string }) {
         <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Post bill</Btn></Actions>
         <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
       </Section>}
+      {/* BRD v1.3, BR-79: the documents dropbox on the goods receipt (the supplier's delivery note, photos) */}
+      <Attachments docType="goods_receipt" docId={g.id} canAdd={can('procurement', 'post') || can('procurement', 'create') || can('inventory', 'create')} />
       <Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section>
     </Drawer>
   )
@@ -264,16 +272,17 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
   const [reason, setReason] = useState('')
   const [lines, setLines] = useState<EditLine[]>([])
   const prn = kind === 'prn'
+  const att = usePendingFiles(prn ? 'buy' : 'sell')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
   const ready = !!party && !!wh && reason.trim().length >= 3 && lines.some(l => l.sku && l.qty > 0)
   const save = () => {
     const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 }))
     if (prn) void serverAct(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, lines: ls }),
       r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
-      .then(r => { if (r) openDrawer({ kind: 'prn', id: r.id }, true) })
+      .then(async r => { if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
     else void serverAct(() => directCreditNoteOnServer({ customerId: party, wh, reason, lines: ls }),
       r => `Goods received back. Credit note ${r.docNo} issued; ${fmtAED(Number(r.refundDue))} is held as the customer's credit: Apply advance on their next invoice uses it.`)
-      .then(r => { if (r) openDrawer({ kind: 'srn', id: r.id }, true) })
+      .then(async r => { if (r) { await att.uploadTo('credit_note', r.id); openDrawer({ kind: 'srn', id: r.id }, true) } })
   }
   return (
     <Drawer wide title={prn ? 'New purchase return without a purchase order' : 'New sales return without an invoice'}
@@ -290,6 +299,7 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
         <LineEditor side={prn ? 'buy' : 'sell'} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
+      {att.picker}
     </Drawer>
   )
 }
@@ -347,12 +357,13 @@ export function DNNew({ customerId }: { customerId?: string } = {}) {
   const [vehicle, setVehicle] = useState('')
   const [ref, setRef] = useState('')
   const [lines, setLines] = useState<EditLine[]>([])
+  const att = usePendingFiles('stock')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
   const stockLines = lines.filter(l => l.sku && l.qty > 0 && !idx.items.get(l.sku)?.kind)
   const ready = !!cust && !!wh && stockLines.length > 0
   const save = () => void serverAct(() => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount })) }),
     r => `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
-    .then(r => { if (r) openDrawer({ kind: 'so', id: r.soId }, true) })
+    .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer({ kind: 'so', id: r.soId }, true) } })
   return (
     <Drawer wide title="New delivery note without a sales order" subtitle="Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note."
       footer={<Actions><Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Deliver goods</Btn></Actions>}>
@@ -368,6 +379,7 @@ export function DNNew({ customerId }: { customerId?: string } = {}) {
         <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={it => it.price} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
+      {att.picker}
       <p className="muted small">Only stock items go on a delivery note. Services on the list are kept on the order and invoiced with the goods. The customer's credit limit applies.</p>
     </Drawer>
   )
