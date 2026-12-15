@@ -64,6 +64,17 @@ export const fmtAEDShort = (v: number) => {
   return `${CUR} ${aed0.format(v)}`
 }
 export const fmtNum = (v: number) => aedFmt.format(round2(v))
+/** Round 15 (UX-20261215-02): a unit rate (an average cost, a unit cost or a price per unit) is not money to the fils.
+ *  It shows at least 2 and up to 4 decimals, the same 4 decimals unit prices are kept to (round4), so 0.024 a sheet
+ *  reads 0.024, not 0.02, and 3 reads 3.00. A rate too small for 4 decimals (under 0.00005) keeps 2 significant
+ *  figures, so it never reads as zero. Values (quantity × rate) are still worked out from the full rate and rounded
+ *  to the fils once, as before. */
+const rateFmt = new Intl.NumberFormat('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const rateTiny = new Intl.NumberFormat('en-AE', { maximumSignificantDigits: 2 })
+export const fmtRateNum = (v: number) => (v !== 0 && Math.abs(v) < 0.00005 ? rateTiny.format(v) : rateFmt.format(round4(v)))
+export const fmtRate = (v: number) => `${CUR} ${fmtRateNum(v)}`
+/** A unit rate as a number for a spreadsheet or CSV: the full rate to 6 decimals (a number, not text). */
+export const rateOut = (v: number) => Math.round((v + Number.EPSILON) * 1e6) / 1e6
 export const fmtQty = (v: number) => qtyFmt.format(v)
 export const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
 /** Unit prices and costs keep 4 decimals, so a box of 24 at 200 is exactly 200 again on the document. */

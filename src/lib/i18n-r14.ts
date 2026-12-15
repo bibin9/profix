@@ -5,3 +5,9 @@ export const R14_AR: Record<string, string> = {
   'Leave': 'الإجازات',
   'Claims': 'المطالبات',
 }
+
+/** Round 15 (15 Dec): the valuation note on how a value is worked out, and a ledger difference beyond rounding. */
+export const R15_AR: Record<string, string> = {
+  'Avg cost shows up to 4 decimals. Each Value is the quantity on hand × the full average cost, rounded to the fils once.': 'يظهر متوسط التكلفة حتى 4 خانات عشرية. كل قيمة هي الكمية المتوفرة × متوسط التكلفة الكامل، مقرّبة إلى الفلس مرة واحدة.',
+  'Difference to Inventory (1300): {amount}. This is more than rounding: check the postings to the inventory account.': 'الفرق مع المخزون (1300): {amount}. هذا أكبر من فرق التقريب: راجع القيود على حساب المخزون.',
+}

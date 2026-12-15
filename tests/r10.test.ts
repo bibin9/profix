@@ -46,11 +46,15 @@ test('2b: Executive MIS names the sales with no salesperson beside the target, i
   assert.match(src, /data-testid="exec-target-untagged"/)
   assert.equal(strip(inAr(() => tf('{amount} with no salesperson', { amount: 'AED 121.00' }))), 'AED 121.00 بدون مندوب مبيعات')
 })
-test('2c: stock valuation shows its rounding difference to Inventory (1300) only when nothing is filtered and it is under 1', () => {
+test('2c: stock valuation shows its rounding difference to Inventory (1300) only when nothing is filtered; 1 or more is shown as a real difference (round 15)', () => {
   const src = read('src/reports/defs.tsx')
   assert.match(src, /extra: inventoryRounding\(idx, f, rows\)/)
   assert.match(src, /balances\(idx, journalFor\(idx\), null, f\.asOf\)\.get\(ACC\.inventory\)/)
-  assert.match(src, /Math\.abs\(d\) >= 0\.005 && Math\.abs\(d\) < 1/)
+  // round 15 (15 Dec brief): a gap of 1 or more is no longer hidden; it shows as a difference to check, not rounding
+  assert.match(src, /Math\.abs\(d\) < 0\.005 \? null/)
+  assert.match(src, /: Math\.abs\(d\) < 1 \? <p className="muted small" data-testid="stock-rounding">/)
+  assert.match(src, /data-testid="stock-gl-diff"/)
+  assert.ok(inAr(() => t('Difference to Inventory (1300): {amount}. This is more than rounding: check the postings to the inventory account.')).includes('1300'))
   assert.match(src, /\['branch', 'warehouse', 'category', 'brand', 'group', 'sku'\]\.every/)
   assert.ok(inAr(() => t('Rounding difference to Inventory (1300): {amount}')).includes('1300'))
 })

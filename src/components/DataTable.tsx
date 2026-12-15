@@ -4,7 +4,7 @@ import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type Re
 import { Pager, usePrinting } from './Pager'
 import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, Search } from 'lucide-react'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
-import { cx, csvEscape, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
+import { cx, csvEscape, fmtAED, fmtDate, fmtQty, fmtRate, rateOut, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
 import { SelCheck, type Selection } from './Selection'
@@ -14,7 +14,8 @@ import { pinFirst } from '../lib/masterSave'
 
 export type Row = Record<string, any> & { _id: string }
 export interface Col {
-  key: string; label: string; type?: 'text' | 'qty' | 'aed' | 'date' | 'pct' | 'num'
+  /** rate: a unit rate (average cost, unit cost, price per unit): up to 4 decimals on screen, the full rate in exports (round 15) */
+  key: string; label: string; type?: 'text' | 'qty' | 'aed' | 'rate' | 'date' | 'pct' | 'num'
   total?: boolean; totalFn?: (rows: Row[]) => number; defaultHidden?: boolean; locked?: boolean; sparse?: boolean
   render?: (r: Row) => ReactNode; value?: (r: Row) => string | number; noSort?: boolean; noCsv?: boolean; title?: string; sticky?: boolean
   /** A customer, supplier or SKU column links to the profile by default; true leaves it as plain text. */
@@ -28,13 +29,14 @@ export interface Col {
   cls?: string
 }
 export type Sort = { key: string; dir: 'asc' | 'desc' } | null
-const isNum = (c: Col) => c.type === 'qty' || c.type === 'aed' || c.type === 'pct' || c.type === 'num'
+const isNum = (c: Col) => c.type === 'qty' || c.type === 'aed' || c.type === 'rate' || c.type === 'pct' || c.type === 'num'
 export const cellValue = (c: Col, r: Row): any => (c.value ? c.value(r) : r[c.key])
 
 export function fmtCell(c: Col, v: any): ReactNode {
   if (v == null || v === '') return <span className="muted">—</span>
   switch (c.type) {
     case 'aed': return fmtAED(v)
+    case 'rate': return fmtRate(v)
     case 'qty': case 'num': return fmtQty(v)
     case 'pct': return `${(v * 100).toFixed(1)}%`
     case 'date': return fmtDate(v)
@@ -66,10 +68,11 @@ export function sortRows(rows: Row[], cols: Col[], sort: Sort): Row[] {
 }
 export function toCsv(cols: Col[], rows: Row[]): string {
   const use = cols.filter(c => !c.noCsv)
-  const head = use.map(c => csvEscape(c.label + (c.type === 'aed' ? ' (AED)' : ''))).join(',')
+  const head = use.map(c => csvEscape(c.label + (c.type === 'aed' || c.type === 'rate' ? ' (AED)' : ''))).join(',')
   const body = rows.map(r => use.map(c => {
     const v = cellValue(c, r)
     if (c.type === 'aed' && typeof v === 'number') return round2(v).toFixed(2)
+    if (c.type === 'rate' && typeof v === 'number') return String(rateOut(v))
     if (c.type === 'pct' && typeof v === 'number') return (v * 100).toFixed(1)
     return csvEscape(v)
   }).join(','))

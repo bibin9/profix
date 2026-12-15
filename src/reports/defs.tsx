@@ -77,7 +77,7 @@ const valuation: ReportDef = {
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string) }, { key: 'brand', label: 'Brand', render: r => rw(r.brand) }, { key: 'group', label: 'Stock group' },
         { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'uom', label: 'Unit', defaultHidden: true },
         { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => isoLtr(`${fmtQty(r.qty)} ${r.uom}`) }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
-        { key: 'avg', label: 'Avg cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
+        { key: 'avg', label: 'Avg cost', type: 'rate' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection on the as-of date.',
       costCols: ['avg', 'value'], costChart: true, costExtra: true,
       // round 10: with nothing filtered, the total should equal Inventory (1300) on the same date; each row rounds its own
@@ -95,9 +95,14 @@ export function inventoryRoundingDiff(idx: Index, f: Filters, rows: Row[]): numb
 }
 function inventoryRounding(idx: Index, f: Filters, rows: Row[]): ReactNode {
   const d = inventoryRoundingDiff(idx, f, rows)
-  return d !== null && Math.abs(d) >= 0.005 && Math.abs(d) < 1
-    ? <p className="muted small" data-testid="stock-rounding">{tf('Rounding difference to Inventory (1300): {amount}', { amount: fmtAED(d) })}</p>
-    : undefined
+  // round 15: how a value is worked out, said on the page (not only in a tip), so 300,000 × 0.024 = 7,200 can be checked
+  const how = rows.length > 0 && <p className="muted small" data-testid="stock-rate-note">{rw('Avg cost shows up to 4 decimals. Each Value is the quantity on hand × the full average cost, rounded to the fils once.')}</p>
+  // the ledger posts each receipt and issue rounded to the fils, the valuation rounds each location's value: a few fils
+  // apart is rounding. One dirham or more is not rounding and is shown as a difference to check, never hidden (round 15).
+  const diff = d === null || Math.abs(d) < 0.005 ? null
+    : Math.abs(d) < 1 ? <p className="muted small" data-testid="stock-rounding">{tf('Rounding difference to Inventory (1300): {amount}', { amount: fmtAED(d) })}</p>
+    : <p className="small warn-text" role="note" data-testid="stock-gl-diff">{tf('Difference to Inventory (1300): {amount}. This is more than rounding: check the postings to the inventory account.', { amount: fmtAED(d) })}</p>
+  return how || diff ? <>{how}{diff}</> : undefined
 }
 
 /* ---------- Stock Movement Ledger ---------- */
@@ -141,7 +146,7 @@ const ledger: ReportDef = {
         { key: 'refNo', label: 'Posting ref' }, { key: 'type', label: 'Movement', render: r => rw(r.type) }, skuCol(open), { key: 'name', label: 'Item', defaultHidden: true },
         { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse' }, { key: 'party', label: 'Counterparty / route' },
         { key: 'qtyIn', label: 'In', type: 'qty', total: true }, { key: 'qtyOut', label: 'Out', type: 'qty', total: true }, { key: 'balance', label: 'Balance', type: 'qty', title: 'Running balance at this SKU and warehouse' },
-        { key: 'cost', label: 'Unit cost', type: 'aed', defaultHidden: true }, { key: 'value', label: 'Value', type: 'aed', total: true, defaultHidden: true }],
+        { key: 'cost', label: 'Unit cost', type: 'rate', defaultHidden: true }, { key: 'value', label: 'Value', type: 'aed', total: true, defaultHidden: true }],
       empty: 'No stock movements in this date range for the selected filters.',
       costCols: ['cost', 'value'],
     }
@@ -270,7 +275,7 @@ const procurement: ReportDef = {
       cols: [{ key: 'po', label: 'PO', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'po', id: r._po }) }}>{r.po}</button> }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' },
         { key: 'supplier', label: 'Supplier' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'status', label: 'Status', render: r => <span className={`pill pill-${r.status === 'Received' ? 'green' : r.status === 'Overdue' ? 'red' : r.status === 'Open' ? 'blue' : 'amber'}`}>{rw(r.status)}{r.overdue ? ` · ${r.overdue}d` : ''}</span> },
         skuCol(open), { key: 'name', label: 'Item', defaultHidden: true }, { key: 'ordered', label: 'Ordered qty', type: 'qty', total: true }, { key: 'received', label: 'Received qty', type: 'qty', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'qty', total: true },
-        { key: 'cost', label: 'Unit cost', type: 'aed', defaultHidden: true }, { key: 'value', label: 'Order value', type: 'aed', total: true, defaultHidden: true }, { key: 'outValue', label: 'Outstanding value', type: 'aed', total: true }],
+        { key: 'cost', label: 'Unit cost', type: 'rate', defaultHidden: true }, { key: 'value', label: 'Order value', type: 'aed', total: true, defaultHidden: true }, { key: 'outValue', label: 'Outstanding value', type: 'aed', total: true }],
       empty: 'No purchase orders for this selection.',
     }
   },
