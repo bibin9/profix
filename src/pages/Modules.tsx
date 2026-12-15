@@ -265,7 +265,7 @@ function Transfers() {
   const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
     _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku}`).join(', '),
     _lines: t.lines.map(l => ({ sku: l.sku, qty: l.qty, name: idx.items.get(l.sku)?.name ?? '' })),
-    qty: t.lines.reduce((s, l) => s + l.qty, 0), outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
+    qty: t.lines.reduce((s, l) => s + l.qty, 0), lineCount: t.lines.length, received: t.receipts.length ? t.receipts[t.receipts.length - 1].date : '', outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
     transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0))),
@@ -275,8 +275,8 @@ function Transfers() {
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'] }}
     actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
     // round 8 item 9: warehouse and item names take two lines, so the Status column fits at 1440px with no sideways scroll
-    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' }, { key: 'items', label: 'Lines', wrap: true, cls: 'col-fit col-lines', render: r => <DocLines lines={r._lines as { sku: string; qty: number; name: string }[]} /> },
-      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, costRestricted(idx.data) ? { key: 'transitValue', label: 'In transit value', noSort: true, noCsv: true, render: () => <span className="muted" data-testid="transit-value-restricted">{t('Restricted')}</span> } : { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' }, { key: 'lineCount', label: 'Lines', type: 'num' },
+      { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'received', label: 'Received', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, costRestricted(idx.data) ? { key: 'transitValue', label: 'In transit value', noSort: true, noCsv: true, render: () => <span className="muted" data-testid="transit-value-restricted">{t('Restricted')}</span> } : { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 
 /* ---------------- Procurement ---------------- */
@@ -348,12 +348,12 @@ function DemoMaterialRequests() {
   const [tab, setTab] = useStartTab('Open', MR_TABS, tb => idx.data.materialRequests.filter(m => scope.has(m.wh) && inTab(tb, m.status)).length)
   const rows: Row[] = [...idx.data.materialRequests].reverse().filter(m => scope.has(m.wh) && inTab(tab, m.status)).map(m => ({
     _id: m.id, no: m.no, date: m.date, needed: m.neededBy, wh: idx.whs.get(m.wh)?.name, purpose: m.purpose, by: userName(idx.data, m.requestedBy),
-    lines: m.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), status: m.status }))
+    lines: m.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), lineCount: m.lines.length, status: m.status }))
   return <ListPage title="Material Requests" sub="Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes." rows={rows} onRow={r => openDrawer({ kind: 'mr', id: r._id })}
     bulk={{ noun: ['request', 'requests'], all: new Set(idx.data.materialRequests.map(x => x.id)), del: 'material_request', delModule: 'procurement' }}
     tabs={{ value: tab, set: setTab, options: [...MR_TABS] }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'mr-new' })} data-testid="mr-new">New material request</Btn>}
-    cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lines', label: 'Items' }, { key: 'by', label: 'Requested by' },
+    cols={[{ key: 'no', label: 'Request' }, { key: 'date', label: 'Raised', type: 'date' }, { key: 'needed', label: 'Needed by', type: 'date' }, { key: 'wh', label: 'For' }, { key: 'purpose', label: 'Purpose' }, { key: 'lineCount', label: 'Lines', type: 'num' }, { key: 'by', label: 'Requested by' },
       { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 function SupplierQuotes() { const { server } = useApp(); return server ? <ServerSupplierQuotesPage /> : <DemoSupplierQuotes /> }
