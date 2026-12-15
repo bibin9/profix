@@ -75,6 +75,7 @@ test('warehouse, Sharjah: goods received without a purchase order, stock and a s
   await shot(page, 'as-02-grn-without-po-form')
   await page.getByTestId('grn-save').click()
   await expect(toast(page)).toContainText(/Goods received into Sharjah Branch Warehouse \(GRN-\S+\)/)
+  const grnNo = (await toast(page).innerText()).match(/GRN-\S+?(?=\))/)?.[0] ?? 'GRN-'
   await expect(drawer(page)).toContainText('None: received without an order')
   await expect(page.getByTestId('grn-lines')).toContainText('SWT-1G')
   await expect(page.getByTestId('grn-lines')).toContainText('Not on an order')
@@ -85,7 +86,11 @@ test('warehouse, Sharjah: goods received without a purchase order, stock and a s
   await shot(page, 'as-03-grn-without-po-posted')
   // and it is listed with the other receipts
   await closeAll(page)
-  await expect(page.locator('table')).toContainText('NSW-DN-501'.slice(0, 0) || 'SWT-1G')
+  // (UAT 15 Dec: the list no longer shows a Lines column; the receipt is found by its number, and by its item in the list search)
+  await expect(page.locator('table')).toContainText(grnNo)
+  await page.getByTestId('grid-search').fill('SWT-1G')
+  await expect(page.locator('table')).toContainText(grnNo)
+  await page.getByTestId('grid-search').fill('')
   // the server refuses a store in another branch
   const r = await page.request.post('/api/goods-receipts', { data: { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'SWT-1G', qty: 1, unitCost: '7' }] } })
   expect(r.status()).toBe(403)
