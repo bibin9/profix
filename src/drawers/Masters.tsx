@@ -376,6 +376,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         {moreBody}
         <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
       </FormSeg>
+      {/* round 7: the documents dropbox (BR-79) at the end of the one-page item form (BR-85), as on the customer form */}
+      {!existing && !pick && att.picker}
     </Drawer>
   )
   return (
