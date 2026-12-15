@@ -67,6 +67,7 @@ import './r8-older.css'
 // round 9 (UAT retest): a document panel on a phone, and the Page not found search box and Home button
 import './r9-look.css'
 import './r10-look.css'
+import './touch.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -107,6 +108,10 @@ function Main({ held }: { held?: boolean } = {}) {
   // screens already close it when picked, and opening a group in the menu must leave it open
   const { drawers } = useApp()
   useEffect(() => { if (drawers.length) setMenu(false) }, [drawers.length])
+  // phones and tablets (mobile review 15 Dec): a new screen opens at its top, with its title in view, instead of at the
+  // depth the last screen was scrolled to. A laptop with a mouse is left as it was.
+  const touch = useMedia('(pointer: coarse)')
+  useEffect(() => { if (touch) window.scrollTo(0, 0) }, [touch, route.module, route.page])
   useScanner()
   const { markDemo, toast } = useApp()
   // first visit after creating a company

@@ -143,8 +143,13 @@ export function RecordPreviewHost() {
     }
     const leave = () => { window.clearTimeout(showT); pending = null; window.clearTimeout(hideT); hideT = window.setTimeout(() => hidePreview(true), GRACE_MS) }
 
+    // phones and tablets: after a tap the browser also reports a "mouse" pointing at the spot the finger left, often a
+    // row of a dropdown sheet that has just opened there. That is no pointing, so it opens no card (mobile review 15 Dec);
+    // press and hold still pins a card on purpose.
+    let lastTouch = 0
+    const touchMark = (e: PointerEvent) => { if (e.pointerType !== 'mouse') lastTouch = Date.now() }
     const over = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return
+      if (e.pointerType !== 'mouse' || Date.now() - lastTouch < 1500) return
       const el = e.target as HTMLElement
       if (!(el instanceof HTMLElement)) return
       if (inOverlay(el)) { window.clearTimeout(hideT); return }
@@ -226,6 +231,7 @@ export function RecordPreviewHost() {
     }
 
     document.addEventListener('pointerover', over)
+    document.addEventListener('pointerdown', touchMark, true)
     document.addEventListener('pointerout', out)
     document.addEventListener('pointerdown', down, true)
     document.addEventListener('pointerdown', pointerMark, true)
@@ -239,7 +245,7 @@ export function RecordPreviewHost() {
     window.addEventListener('keydown', key, true)
     return () => {
       window.clearTimeout(showT); window.clearTimeout(hideT); window.clearTimeout(tipT); window.clearTimeout(holdT)
-      document.removeEventListener('pointerover', over); document.removeEventListener('pointerout', out)
+      document.removeEventListener('pointerover', over); document.removeEventListener('pointerdown', touchMark, true); document.removeEventListener('pointerout', out)
       document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointerdown', pointerMark, true)
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up)
       document.removeEventListener('click', click, true); document.removeEventListener('contextmenu', menu, true)
