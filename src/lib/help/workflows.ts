@@ -610,6 +610,26 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Posting without checking. The AI prepares a draft; a person always checks it.'] },
+  { id: 'smart-alerts', area: 'Money', title: 'Act on the smart alerts', who: 'Owner, Finance, Sales and Warehouse, each for their own area and branches',
+    intro: 'Smart alerts check your books every time you open PROfix Assist, with no AI and no cost, and list only what needs attention.',
+    steps: [
+      { title: 'See what needs attention', screen: 'reports:assist', clicks: [
+        { do: 'Open Reports › PROfix Assist, or click an alert in the Alerts bell.', see: 'Smart alerts list the worst first.' },
+        { do: 'Click a line to open the invoice, bill, item or customer in a side panel and act on it there.' },
+      ] },
+      { title: 'Tune the alerts', screen: 'settings:assist', clicks: [{ do: 'An administrator switches alerts on or off and changes their limits, then clicks Save.' }] },
+    ] },
+  { id: 'ai-ask', area: 'Money', title: 'Ask a question about your books (AI add-on)', who: 'Owner sets it up once; then anyone who can open reports',
+    intro: 'AI Ask answers plain questions from the reports you may already open, with a chart and a table. It is a paid add-on with a monthly limit, and it never changes your books.',
+    steps: [
+      { title: 'Switch it on', screen: 'settings:assist', clicks: [
+        { do: 'Paste the API key, choose the model and the monthly limit, switch AI Ask On and click Save.' },
+      ] },
+      { title: 'Ask', screen: 'reports:assist', clicks: [
+        { do: 'Type a question such as "Sales last month by customer" and click Ask.', see: 'A short answer, a chart, the table behind it and a link to the report.' },
+      ] },
+    ],
+    mistakes: ['Asking about a branch or report your role cannot open. AI Ask says it is not allowed, as the report would.'] },
   { id: 'whatsapp-send', area: 'Selling', title: 'Send an invoice, quotation or statement on WhatsApp', who: 'Owner sets it up once; then Sales and Finance send',
     intro: 'Customers in the UAE answer WhatsApp faster than email. Set it up once, then every invoice, sent quotation, statement and payment reminder has a WhatsApp button that opens a popup on the same screen.',
     steps: [

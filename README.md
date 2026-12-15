@@ -436,6 +436,51 @@ Tests: `tests/whatsapp.test.ts` and `e2e/whatsapp.spec.ts`. Production needs the
 Meta's webhook (signed with the app secret) for statuses, the PDF uploaded to a link Meta can fetch, and Meta's
 per-message charges passed on in the plan.
 
+## Smart alerts and AI Ask (server mode)
+
+**Reports › PROfix Assist** and **Settings › Smart Alerts & AI Ask.** Two phases, both on the server only.
+
+**Phase 1: Smart alerts (free, no AI, no tokens).** Rule-based checks of the books, run each time PROfix Assist opens and
+every five minutes for the Alerts bell. Each user sees only the alerts for their role and their branches:
+
+| Alert | Who sees it | What it checks (default limits) |
+|---|---|---|
+| Overdue invoices | Finance or Sales | Customer invoices past their due date, oldest first |
+| Late payers | Finance or Sales | Customers with an open invoice over 30 days late, or 3 or more overdue invoices |
+| Bills due soon | Finance | Supplier bills due in the next 7 days or overdue |
+| Short stock | Inventory | Items below their reorder level, per warehouse |
+| Slow stock | Inventory | Stock with no sale or issue in 90 days (value shown only to Finance or users who may export stock) |
+| Unusual expenses | Finance | An expense account spent this month more than 50% above its monthly average of the last three months (and at least AED 1,000 this month) |
+| Low margin | Finance | Invoices in the last 30 days with a gross margin below 10% |
+| Cash outlook | Finance | Bank balance plus receivables due minus payables due over the next 30 days |
+
+Each card shows the count, the amount and the first eight lines. A line opens the invoice, bill, item, customer or account
+in a side panel; **Open the report** goes to the full report and shows only when the user can open that report. The
+Alerts bell adds one line for late payers, slow stock, unusual expenses, low margin and the cash outlook (overdue
+invoices, overdue bills and low stock were already listed there) and clicking it scrolls to that card. An administrator
+switches each alert on or off and changes its limits under **Settings › Smart Alerts & AI Ask**; the change is audited.
+
+**Phase 2: AI Ask (paid add-on, off by default).** On PROfix Assist, a plain question such as *Sales last month by
+customer* gets a short answer, a chart and the table it came from, with a link to the report. Claude (model
+`claude-opus-5-5` by default; Sonnet 5.5 or Haiku 5.5 can be chosen) only calls read-only tools that run the existing
+reports with the asking user's own session, so a role or branch that cannot open a report gets "not allowed" from AI Ask
+too. The figures in the table and chart come from the reports, not from the model's text. Nothing is ever posted or
+changed.
+
+- The administrator pastes the company's Anthropic API key; it is stored encrypted (AES-256-GCM with
+  `PROFIX_SECRET_KEY`), never sent back to the browser, and the audit log shows only its last four characters.
+- Each company has a monthly token limit (300,000 by default). Every question is logged with its tokens (append-only);
+  when the limit is used up, questions stop until next month or until the limit is raised. **AI usage this month** shows
+  the meter, usage by user and the latest questions. Users see their own usage only.
+- Without a key or with AI Ask switched off, PROfix Assist keeps its existing built-in answers, and an administrator
+  sees a link to switch AI Ask on.
+
+API: `GET /api/smart-alerts`, `GET|PUT /api/settings/alerts`, `GET /api/ai/status`, `GET|PUT /api/settings/ai`,
+`GET /api/ai/usage`, `POST /api/ai/ask`. Code: `server/src/alerts.ts`, `server/src/ask.ts`, `server/src/routes/assist.ts`,
+migration `129_smart_alerts_ai_ask.sql`; screens `src/components/SmartAlerts.tsx`, `src/components/AskAnswer.tsx`,
+`src/pages/AssistSettings.tsx`. Tests: `server/tests/smart-alerts-ask.test.ts` (a mock of the Anthropic API, no real
+tokens) and `e2e-server/zzzzzzzzzzzzzzzzzzzzzzzzzzzzz-smart-alerts-ask.spec.ts`.
+
 ## AI demo script (5 minutes)
 
 Look for the purple **AI** badge: it marks every screen, section and button that uses PROfix's AI.

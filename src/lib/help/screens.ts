@@ -152,7 +152,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Forecasts and checks', clicks: [
       { do: 'Scroll down for the cash forecast for the next 13 weeks, the reorder forecast, late-payment risk and checks on the books. Click any line to see the detail.' },
     ] },
-  ], mistakes: ['Posting an AI draft without reading it. The AI prepares; a person checks.'], flows: ['ai-bill'] },
+    { title: 'Smart alerts (free, no AI)', clicks: [
+      { do: 'At the top, Smart alerts lists what needs attention today for your role and branches: overdue invoices, late payers, bills due soon, short stock, slow stock, unusual expenses, low margins and the cash outlook.', see: 'The worst come first, red then amber. Each card shows the count, the amount and the first lines.' },
+      { do: 'Click a chip (All, Money, Sales, Stock) to see one area, click a line to open the invoice, bill, item or customer in a side panel, or click Open the report for the full list.' },
+      { do: 'Click Check again after you post something. The Alerts bell at the top also shows the new alert kinds; clicking one brings you to its card.' },
+    ] },
+    { title: 'Ask about your books (AI add-on)', clicks: [
+      { do: 'When your administrator has switched on AI Ask, type a question such as "Sales last month by customer" or "Which bills are due this week?" and click Ask.', see: 'You get a short answer, a chart and the table it was built from, read only from the reports your role may open, with a link to the report.' },
+      { do: 'The meter under the box shows how much of this month\'s allowance is used. When it is used up, questions stop until next month or until the administrator raises the limit.' },
+    ] },
+  ], mistakes: ['Posting an AI draft without reading it. The AI prepares; a person checks.', 'Expecting AI Ask to change anything. It only reads reports; it never posts or edits.'], flows: ['ai-bill', 'smart-alerts', 'ai-ask'] },
   'reports:overview': { purpose: 'A live operations dashboard for staff: stock moving in and out, branches compared and what needs attention today.', steps: [
     { title: 'Use the dashboard', clicks: [
       { do: 'Choose a branch at the top to see just that branch.' },
@@ -1262,6 +1271,18 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:api': { purpose: 'Connect a web shop, BI tool or partner system with API keys and webhooks. Enterprise only.', steps: [
     { title: 'Connect a system', clicks: [{ do: 'Click New API key and tick only the permissions it needs. Click Add webhook to push events to another system.' }] },
   ] },
+  'settings:assist': { purpose: 'Choose which smart alerts run and their limits, and set up the paid AI Ask add-on: the API key, the model and a monthly limit. Usage by user is shown here.', steps: [
+    { title: 'Smart alerts', clicks: [
+      { do: 'Switch each alert On or Off and change its limits, such as the days before a bill is due or the margin below which a sale is flagged.', see: 'Save and Cancel appear once you change something.' },
+      { do: 'Click Save.', see: 'Everyone\'s Smart alerts use the new settings. The change is in the Audit Log.' },
+    ] },
+    { title: 'AI Ask (paid add-on, off by default)', clicks: [
+      { do: 'Paste the company\'s Anthropic API key and click Save.', see: 'Only the last four characters are shown again. The key is stored encrypted.' },
+      { do: 'Choose the model and the monthly token limit, switch AI Ask On and click Save.', see: 'Anyone who can open reports can now ask questions on PROfix Assist.' },
+      { do: 'To stop it, switch it Off or click Remove key.' },
+    ] },
+    { title: 'Watch the usage', clicks: [{ do: 'AI usage this month shows the tokens used against the limit, by user, and the latest questions.' }] },
+  ], mistakes: ['Setting the limit too low. A typical question uses a few thousand tokens.'], flows: ['ai-ask'] },
   'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfix with the PDF, with delivered and read ticks). Every message is logged.', steps: [
     { title: 'Connect', clicks: [
       { do: 'Open the Connection tab and choose Manual or Meta WhatsApp Cloud API.' },

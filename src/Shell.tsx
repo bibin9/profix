@@ -87,7 +87,7 @@ const PAGE_BLURB: Record<string, string> = {
   'settings:import': 'Bring in items, customers, suppliers and balances.', 'settings:navigation': 'Which menus and screens each person sees.',
   'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.', 'settings:process': 'Steps, approvals and rules of sales, purchase and transfers, per company, branch or department.',
   'settings:api': 'Keys and webhooks for other systems.', 'settings:web-shop': 'Stock and orders with your WooCommerce shop.',
-  'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
+  'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:assist': 'Which smart alerts run, and the paid AI Ask with its monthly limit.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
   'settings:audit': 'Who changed what, and when.', 'settings:demo': 'Load or clear the sample company.', 'settings:danger': 'Factory reset of a test company. Owner only.',
 }
 /** Every screen of a module menu has its line too (13 Dec, "every menu the same as the four menus"): the description it has
@@ -100,7 +100,7 @@ const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
   // UAT check 11 Dec: Sample Data (load or clear) sat beside Company Profile; it now sits with the other data tools
   { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country'] },
   { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit'] },
-  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process'] },
+  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process', 'assist'] },
   { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
   // review 11 Dec, batch 6: Sample Data and Factory reset sit apart from everyday settings, Owner only
   { id: 'set-data', label: 'Data tools', pages: ['demo', 'danger'] },
