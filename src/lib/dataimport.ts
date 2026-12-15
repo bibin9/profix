@@ -52,7 +52,7 @@ export const IMPORT_DEFS: ImportDef[] = [
     C('price', 'List price', 'Selling price of one, in AED.', '65', { aliases: ['price', 'selling price', 'sale price', 'sales price', 'rate', 'mrp'] }),
     C('reorderLevel', 'Reorder level', 'Blank: 0.', '20', { aliases: ['reorder', 'min stock', 'minimum stock', 'reorder qty'] }),
     C('minPrice', 'Bottom price', 'Lowest price it may be sold at.', '55', { aliases: ['minimum price', 'floor price', 'min price'] }),
-    C('brand', 'Brand', '', 'Philips'),
+    C('brand', 'Brand', 'Required for a new item on the server edition (BR-84).', 'Philips'),
     C('hsCode', 'HS code', 'Customs tariff code.', '9405.11.00', { aliases: ['hs', 'hsn', 'hsn code', 'tariff code'] }),
     C('origin', 'Country of origin', 'Two-letter code such as CN or AE.', 'CN', { aliases: ['origin', 'country'] }),
     C('batchTracked', 'Track batch', 'Yes or No.', 'No', { aliases: ['batch tracked', 'batch', 'batch wise', 'lot tracked'] }),
@@ -229,6 +229,8 @@ export interface ImportOptions {
   date: string
   /** Default location for opening stock with no location given. */
   wh: string
+  /** BRD v1.3 BR-84 (server build): a new item needs its brand. Items import as stock items, so no row is exempt. */
+  brandRequired?: boolean
 }
 /** The go-live date suggested: the one already used for opening balances or stock, unless the books are closed through it. */
 export const defaultOptions = (d: Data): ImportOptions => {
@@ -286,6 +288,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       const it = d.items.find(i => i.sku.toUpperCase() === sku)
       existing(c, !!it, sku)
       if (!it && !v.name?.trim()) c.errors.push('Enter the item name.')
+      if (!it && o.brandRequired && !v.brand?.trim()) c.errors.push('Enter the brand. Every new stock item needs one.')
       if (v.barcode) {
         if (d.items.some(i => i.barcode === v.barcode && i.sku.toUpperCase() !== sku)) c.errors.push(`Barcode ${v.barcode} is already used by another item.`)
         if (codes.has(v.barcode)) c.errors.push(`Barcode ${v.barcode} appears twice in the file.`); codes.add(v.barcode)

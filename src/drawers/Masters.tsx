@@ -25,10 +25,11 @@ import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
-import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
+import { brandNeeded, categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
+import { FormJump, FormSeg, type JumpSeg } from '../components/FormSegments'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
-import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer } from '../lib/server'
+import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
 import { PictureField, type PictureChange } from '../components/ItemPicture'
 import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
@@ -81,6 +82,14 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const [fam, setFam] = useState<FamilyState>({ axes: [], edits: {} })
   // BR-59: the picture picked, replaced or removed on this form; sent once the item itself is saved
   const [pic, setPic] = useState<PictureChange>({ kind: 'keep' })
+  // BR-88: the UQC of the stock unit and of each pack, typed on the item; saved on the unit itself (Units of Measure)
+  const [uqcEd, setUqcEd] = useState<Record<string, string>>({})
+  const uqcNow = (code: string) => simpleUnits(idx.data).find(u => u.code === code)?.uqc ?? ''
+  const uqcOf = (code: string) => uqcEd[code] ?? uqcNow(code)
+  const uqcChanged = Object.entries(uqcEd).filter(([c, v]) => c && v.trim().toUpperCase() !== uqcNow(c) && (c === f.uom || (f.uoms ?? []).some(u => u.uom === c)))
+  const usersOf = (code: string) => idx.data.items.filter(i => i.uom === code || i.uoms?.some(u => u.uom === code)).length
+  /** One-page item form (BR-85 to BR-87): bring a segment into view, as a tab used to be opened. */
+  const goSeg = (k: ItemTab) => document.querySelector<HTMLElement>(`.drawer:last-of-type [data-seg="${k}"]`)?.scrollIntoView({ block: 'start' })
   const family = server && !existing && mode === 'variants'
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = categoryOptions(idx.data.items), groups = [...new Set(idx.data.items.map(i => i.group))]
@@ -102,21 +111,24 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   }
   /** again: "Save and add another" (round 7); Save itself closes onto the list, or puts the item on the document it was asked from. */
   const save = (again = false) => {
-    if (osNoRate.length) { setTab('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
+    if (osNoRate.length) { goSeg('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     if (server) {
       // required on the server build: a code, a name, the stock unit and, for a stock item, its stock category (round 2: a
       // service or non-stock item is never in stock, so its category is optional)
       // item catalogue (BR-15): Brand (a service exempt), SKU / Part Number, name, unit and, for a stock item, its category in the tree
-      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true }))
+      // BR-84: Brand required on a new stock item (a service or non-stock item exempt); Category optional for every item
+      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true, brand: f.brand, brandOptional: !!existing }))
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       // a pack of 1 (or with no unit) was left out of the save while the save said it worked (Codex report): say so instead
       const packBad = packProblem(f.uom, f.uoms)
-      if (packBad) { setTab('units'); toast('err', packBad); return }
+      if (packBad) { goSeg('units'); toast('err', packBad); return }
       if (family) { saveFamily(again); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
       void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
         // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
         .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r })
+        // BR-88: a UQC typed on the item is saved on its unit, so every item using that unit shows it (and the e-invoice uses it)
+        .then(async r => { for (const [c, v] of uqcChanged) await unitUpdateOnServer(c, { uqc: v }); setUqcEd({}); return r })
         // the picture, once the item is saved: a picture that cannot be saved never undoes the item (BR-59)
         .then(async r => { await applyPicture(code); return r }),
         `${existing ? tx('Item updated.') : tf('Item {code} created.', { code })}${osLines.length ? ` ${tf('Opening stock of {qty} {uom} posted.', { qty: osLines.reduce((t, l) => t + Number(l.qty), 0), uom: f.uom })}` : ''}${existing || pick || !again ? '' : nextLine('item')}`)
@@ -161,46 +173,57 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
     setF(x => ({ sku: '', name: '', barcode: '', uom: x.uom, cost: 0, price: 0, reorderLevel: x.kind ? 0 : 10, category: x.category, group: x.group, ...(x.kind ? { kind: x.kind } : {}), ...(x.costCentre ? { costCentre: x.costCentre } : {}),
       // the brand and category stay too (items are usually entered a brand and category at a time)
       ...(x.brand ? { brand: x.brand } : {}), ...(x.catId ? { catId: x.catId } : {}) }))
-    setOs([blankOs()]); setOsTotal(''); setSplit(null); setPic({ kind: 'keep' }); setTab('basic')
+    setOs([blankOs()]); setOsTotal(''); setSplit(null); setPic({ kind: 'keep' }); setUqcEd({})
+    setTimeout(() => (document.querySelector('.drawer:last-of-type .drawer-body') as HTMLElement | null)?.scrollTo({ top: 0 }), 0)
     setTimeout(() => (document.querySelector('.drawer:last-of-type [data-testid="item-sku"]') as HTMLInputElement | null)?.focus(), 0)
   }
   const [more, setMore] = useState(!!pick)
-  const [tab, setTab] = useState<ItemTab>('basic')
   const createBtn = <Btn perm={['inventory', 'create']} variant="primary" onClick={() => save()} data-testid="item-save">{existing ? 'Save changes' : 'Save'}</Btn>
   // round 7: a new item from the list closes on Save; this keeps the form open for the next one
   const againBtn = offersAddAnother({ pick, editing: !!existing }) && <Btn perm={['inventory', 'create']} onClick={() => save(true)} data-testid="item-save-again">Save and add another</Btn>
   if (pick && !existing && !more) return (
     <Drawer quick title="New item" subtitle="Fill in the required fields; it is put on your line as soon as it is created." footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-item">
-        {/* item catalogue (BR-12, BR-13): Brand at the top, one SKU / Part Number, and the category tree in place of category and group */}
-        <Field label={server ? 'SKU / Part Number' : 'SKU'} required={server}><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" data-testid={server ? 'item-sku' : undefined} /></Field>
-        <Field label="Stock unit" required={server}><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
-        <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
-        {server ? <Field label="Category" required={!f.kind} hint={f.kind ? tx('Optional for a service or non-stock item') : undefined}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
-          : <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>}
-        {/* 14 Dec (owner's ask): Brand is optional and sits beside Category */}
-        {server && <Field label="Brand" hint={tx('Optional')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>}
+        {server ? <>
+          {/* BRD v1.3 BR-85: the same order as the full form: Part Number, Item Name, Barcode, Brand, Category, Picture; then the
+              stock unit and prices. BR-84: Brand required (a quick item is a stock item), Category optional */}
+          <Field label="SKU / Part Number" required><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
+          <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
+          <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
+          <Field label="Brand" required hint={tx('From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
+          <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
+          <Field label="Stock unit" required><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+          <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
+          <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+        </> : <>
+        <Field label="SKU"><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
+        <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
         <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
+        </>}
       </div>
       {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} />}
       <p className="small muted quick-note" data-testid="quick-hint">{server ? 'Fields marked * are required. Packs, search aliases, opening stock and the rest are under More details, or later in Masters › Items.' : 'Fields marked * are required. Packs, part number, brand, opening stock and the rest are under More details, or later in Masters › Items.'}</p>
     </Drawer>
   )
-  // the item form in tabs on the server build (13 Dec, owner's ask): Basic holds what most items need; packs, tracking,
-  // opening stock and the rest are one click away on the same screen. A product family and the demo build keep one page.
-  const tabbed = server && !family
-  const tabList = ([['basic', 'Basic'], ['units', 'Units & packs'], ['tracking', 'Tracking'], ['opening', 'Opening stock'], ['more', 'More']] as const)
-    .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOs || (stocked && !f.hasVariants && !f.kind))
-  const active = tabList.some(([k]) => k === tab) ? tab : 'basic'
-  const hid = (k: ItemTab) => tabbed && active !== k
-  const units = (f.uoms ?? []).filter(u => u.uom).length
-  const tabNote: Partial<Record<ItemTab, string>> = {
-    units: units ? String(units) : '',
+  // BRD v1.3 BR-85 to BR-87 (14 Dec tabs replaced): the server form for an item is one page of headed segments in this order:
+  // Item information (Part Number, Item Name with the description under it, Barcode, Brand, Category, Picture), Unit & Pack
+  // (stock unit, packs and conversion, UQC: BR-88), Opening stock, then Tracking and More. A short jump bar stays at the top.
+  // A product family and the demo build keep their own single page below.
+  const paged = server && !family
+  const packs = (f.uoms ?? []).filter(u => u.uom).length
+  const segNote: Partial<Record<ItemTab, string>> = {
+    units: packs ? String(packs) : '',
     tracking: f.batchTracked ? (f.hasExpiry || (f.shelfLifeDays ?? 0) > 0 ? 'Batch + expiry' : 'Batch') : f.serialTracked ? 'Serial' : '',
     opening: osLines.length ? `${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom}` : '',
   }
+  const showOpeningSeg = showOs || (stocked && !f.hasVariants && !f.kind)
+  const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['more', 'More']] as [ItemTab, string][])
+    .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).map(([k, l]) => [k, l, segNote[k]])
   const descField = <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
@@ -238,76 +261,13 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           : <select value={f.origin ?? ''} onChange={e => setF(x => ({ ...x, origin: e.target.value || undefined }))} data-testid="item-origin"><option value="">Not set</option>{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>}</Field>
       </div>
   </>
-  return (
-    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
-      {tabbed && <div className="item-tabs seg" role="tablist" aria-label="Item details" data-testid="item-tabs">{tabList.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={active === k} className={cx('seg-btn', active === k && 'on')} data-tab-for={k} onClick={e => { setTab(k); e.currentTarget.closest('.drawer-body')?.scrollTo({ top: 0 }) }} data-testid={`item-form-tab-${k}`}>{label}{tabNote[k] ? <span className="tab-note"> · {tabNote[k]}</span> : null}</button>)}</div>}
-      <div data-tab-pane="basic" hidden={hid('basic')}>
-      <div className="form-grid">
-        {server ? <>
-          {/* item catalogue (BR-12 to BR-17): one SKU / Part Number and the category tree. 14 Dec (owner's ask): the description is
-              on this first tab under the name, and Brand is optional and sits beside Category */}
-          <Field label="SKU / Part Number" required hint={family ? "The family's own code; each variant gets its own below" : tabbed ? "One code for the item. The maker's code and old code are search aliases on the More tab" : "One code for the item. The maker's code and old code are search aliases under More details"}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
-          <Field label="Item name" wide required hint={family ? 'The family name, e.g. Faber Castell Ball Pen 1423' : undefined}><input value={f.name} onChange={s('name')} /></Field>
-          {descField}
-          <Field label="Category" required={family || !f.kind} hint={f.kind && !family ? tx('Optional for a service or non-stock item') : existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : undefined}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
-          <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
-          {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
-          {!tabbed && picField}
-          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
-        </> : <>
-        <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
-        <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
-        <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
-        <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
-        <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
-        <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
-        </>}
-        {server && !family && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
-          <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined, serialTracked: false, serialPrefix: undefined } : {}) }))} data-testid="item-kind">
-            <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
-          </select></Field>}
-        {/* item catalogue (BR-14, BR-17): on the server the category tree above replaces stock category and group, and cost centre
-            is no longer on the form; the values stay on the item and in every report */}
-        {!server && <>
-        <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>
-        <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
-        </>}
-        <Field label={family ? 'Standard cost (AED), each' : 'Standard cost (AED)'}><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-        <Field label={family ? 'List price (AED), each' : 'List price (AED)'}><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
-        {!family && <>
-        {!tabbed && reorderField}
-        <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>
-        {/* round 3: a service or non-stock item sits on no shelf, as it has no reorder level */}
-        {!tabbed && binField}
-        {!tabbed && minPriceField}
-        </>}
-      </div>
-      {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} varying={family ? fam.axes.map(a => a.name) : []} />}
-      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }} state={fam} onChange={setFam} />}
-      {tabbed && !existing && <p className="small muted item-tabs-hint" data-testid="item-basic-hint">{tx('This is all most items need: press Save. Packs, tracking, opening stock and other details are in the tabs above.')}</p>}
-      </div>
-      {!family && <>
-      {tabbed ? <div data-tab-pane="more" hidden={hid('more')} data-testid="item-more">
-        <h3 className="form-sub">Picture</h3>
-        <div className="form-grid">{picField}</div>
-        <h3 className="form-sub">Stock and selling</h3>
-        <div className="form-grid">{reorderField}{binField}{minPriceField}</div>
-        {moreBody}
-        <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
-      </div> : <>
-      {/* optional reporting and customs fields folded away on a new item, open when editing (usability audit UX-014) */}
-      <details className="more-details" data-testid="item-more" open={!!existing || !!pick}>
-      <summary data-testid="item-more-toggle">More details <span className="muted small">reporting, customs</span></summary>
-      {moreBody}
-      </details>
-      <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
-      </>}
-      <div data-tab-pane="units" hidden={hid('units')}>
+  const unitsBody = <>
       <h3 className="form-sub">Units: bigger packs it is bought, sold or counted in</h3>
       <p className="small muted">Stock is always kept in {f.uom || 'the stock unit'}. Add each pack with how many {f.uom} it holds, for example BOX of 24 and CTN of 240 (a carton of 10 boxes). A pack can have its own barcode and its own selling price.</p>
-      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>{tx('Unit')}</th><th className="num">Holds ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label="Remove" /></tr></thead>
+      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>{tx('Unit')}</th>{paged && <th>{tx('UQC')}</th>}<th className="num">Holds ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label="Remove" /></tr></thead>
         <tbody>{(f.uoms ?? []).map((u, i) => <tr key={i}>
           <td><MasterSelect kind="unit" noOpen value={u.uom} onChange={v => setUnit(i, { uom: v, ...(!u.factor && resolveFactor(idx.data, v, f.uom) ? { factor: resolveFactor(idx.data, v, f.uom)! } : {}) })} aria-label={`Unit ${i + 1}`} testid={`iu-uom-${i}`}><option value="">Choose…</option>{simpleUnits(idx.data).filter(x => x.code !== f.uom).map(x => { const ks = packSizes(idx.data, x.code, f.uom); return <option key={x.code} value={x.code}>{x.code} · {x.name}{ks.length ? ` (compound: ${ks.join(' or ')} ${f.uom})` : ''}</option> })}</MasterSelect></td>
+          {paged && <td><input value={u.uom ? uqcOf(u.uom) : ''} disabled={!u.uom} maxLength={10} placeholder={u.uom ? 'e.g. BX' : ''} onChange={e => setUqcEd(x => ({ ...x, [u.uom]: e.target.value.toUpperCase().slice(0, 10) }))} aria-label={`${u.uom || 'Unit'} UQC`} data-testid={`iu-uqc-${i}`} /></td>}
           <td className="num"><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
             {u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 && <><datalist id={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <option key={k} value={k} />)}</datalist>
               <span className="pack-sizes" data-testid={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <button key={k} type="button" className={`link small${u.factor === k ? ' on' : ''}`} aria-pressed={u.factor === k} onClick={() => setUnit(i, { factor: k })} data-testid={`iu-size-${i}-${k}`}>{k}</button>)}</span></>}</td>
@@ -320,9 +280,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label="Buy in" hint="Purchase orders and requests start in this unit"><select value={f.buyUom ?? f.uom} onChange={e => setF(x => ({ ...x, buyUom: e.target.value }))} data-testid="item-buy-uom">{[f.uom, ...(f.uoms ?? []).map(u => u.uom).filter(Boolean)].map(u => <option key={u}>{u}</option>)}</select></Field>
         <Field label="Sell in" hint="Quotations and sales orders start in this unit"><select value={f.sellUom ?? f.uom} onChange={e => setF(x => ({ ...x, sellUom: e.target.value }))} data-testid="item-sell-uom">{[f.uom, ...(f.uoms ?? []).map(u => u.uom).filter(Boolean)].map(u => <option key={u}>{u}</option>)}</select></Field>
       </div>}
-      </div>
-      <div data-tab-pane="tracking" hidden={hid('tracking')}>
-      <h3 className="form-sub">Tracking</h3>
+  </>
+  const trackingBody = <>
+      {!paged && <h3 className="form-sub">Tracking</h3>}
       <div className="form-grid">
         <label className="check-row"><input type="checkbox" checked={!!f.batchTracked} onChange={e => setF(x => ({ ...x, batchTracked: e.target.checked, ...(e.target.checked ? {} : { hasExpiry: false }) }))} data-testid="item-batch" /> Track by batch (lot)</label>
         {f.batchTracked && <label className="check-row"><input type="checkbox" checked={!!f.hasExpiry || (f.shelfLifeDays ?? 0) > 0} onChange={e => setF(x => ({ ...x, hasExpiry: e.target.checked, ...(e.target.checked ? {} : { shelfLifeDays: 0 }) }))} data-testid="item-expiry" /> Batches have manufacturing and expiry dates</label>}
@@ -333,10 +293,10 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <label className="check-row"><input type="checkbox" checked={!!f.serialTracked} onChange={e => setF(x => ({ ...x, serialTracked: e.target.checked }))} data-testid="item-serial" /> Track each unit by serial number</label>
         <Field label="Serial prefix"><input value={f.serialPrefix ?? ''} disabled={!f.serialTracked} placeholder={f.sku.replace(/[^A-Z0-9]/gi, '')} onChange={e => setF(x => ({ ...x, serialPrefix: e.target.value.toUpperCase() }))} /></Field>
       </div>
-      </div>
-      <div data-tab-pane="opening" hidden={hid('opening')}>
+  </>
+  const openingBody = <>
       {showOs && <>
-        <h3 className="form-sub">Opening stock</h3>
+        {!paged && <h3 className="form-sub">Opening stock</h3>}
         <p className="small muted">Stock of this item you already hold on your go-live date, by location. It is valued at the rate you enter for each location and posted against Opening Balance Equity when you save. Leave it blank if you hold none. For many items at once use Inventory › Opening Stock or Settings › Data Import.</p>
         <div className="form-grid"><Field label="Opening date" hint="Your go-live date"><input type="date" value={osDate} onChange={e => setOsDate(e.target.value)} data-testid="item-os-date" /></Field>
           <Field label={`Total quantity (${f.uom || 'units'})`} hint="Type the total and press Enter to split it across your stores"><input type="number" min={0} step={1} value={osTotal} onChange={e => setOsTotal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && Number(osTotal) > 0) { e.preventDefault(); openSplit() } }} data-testid="item-os-total" /></Field>
@@ -367,6 +327,116 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <div className="inline-form">{f.batchTracked && <button className="link small" onClick={() => setOs(ls => [...ls, blankOs()])} data-testid="item-os-add">{tx('Add another batch')}</button>}{osLines.length > 0 && <span className="small muted">{f.batchTracked ? ' · ' : ''}Total {fmtAED(osValue)}</span>}</div>
       </>}
       {stocked && !f.hasVariants && <p className="small muted" data-testid="item-os-done">This item already has stock movements. Bring in more opening stock from Inventory › Opening Stock, or correct quantities with a stock count.</p>}
+  </>
+  // BR-88: the UQC belongs to the unit, so a change here changes Units of Measure for every item that uses it
+  const uqcNoteText = uqcChanged.length ? uqcChanged.map(([c]) => tf('Saving changes the UQC of {unit} in Units of Measure, for every item that uses {unit} ({n} now).', { unit: c, n: String(usersOf(c)) })).join(' ') : ''
+  if (paged) return (
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
+      {/* the jump buttons keep the old tab test ids (item-form-tab-<segment>): pressing one brings its segment into view */}
+      <FormJump segs={segs} testidPrefix="item-form-tab" />
+      <FormSeg id="basic" title="Item information">
+        <div className="form-grid">
+          <Field label="SKU / Part Number" required hint="One code for the item. The maker's code and old code are search aliases under More"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
+          <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
+          {descField}
+          <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>
+          {/* BR-84: required on a new stock item; a service, a non-stock item and an item saved before the rule are exempt */}
+          <Field label="Brand" required={!existing && brandNeeded({ kind: f.kind })} hint={f.kind ? tx('Optional for a service or non-stock item') : existing && !existing.brand ? tx('No brand yet: pick one. Items with no brand show as "No brand" in the stock reports') : tx('From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          <Field label="Category" hint={existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
+          {picField}
+        </div>
+        <div className="form-grid">
+          {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
+          <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
+            <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined, serialTracked: false, serialPrefix: undefined } : {}) }))} data-testid="item-kind">
+              <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
+            </select></Field>
+          <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
+          <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+        </div>
+        <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} />
+      </FormSeg>
+      <FormSeg id="units" title="Unit & Pack">
+        <div className="form-grid">
+          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+          <Field label="UQC" hint={tx('Unit Quantity Code of the stock unit, for e-invoices')}><input value={f.uom ? uqcOf(f.uom) : ''} disabled={!f.uom} maxLength={10} placeholder="e.g. H87" onChange={e => setUqcEd(x => ({ ...x, [f.uom]: e.target.value.toUpperCase().slice(0, 10) }))} data-testid="item-uqc" /></Field>
+        </div>
+        {unitsBody}
+        {uqcNoteText && <p className="small warn-text" data-testid="item-uqc-note">{uqcNoteText}</p>}
+      </FormSeg>
+      {showOpeningSeg && <FormSeg id="opening" title="Opening stock">{openingBody}</FormSeg>}
+      {showsStockFields(f.kind) && <FormSeg id="tracking" title="Tracking">{trackingBody}</FormSeg>}
+      <FormSeg id="more" title="More" testid="item-more">
+        <h3 className="form-sub">Stock and selling</h3>
+        <div className="form-grid">{reorderField}{binField}{minPriceField}</div>
+        {moreBody}
+        <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
+      </FormSeg>
+    </Drawer>
+  )
+  return (
+    <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
+      <div>
+      <div className="form-grid">
+        {server ? <>
+          {/* the server build shows this page for a product family (a single item has the one-page form above). BR-85: Part
+              Number, name and description, Brand, Category, picture. BR-84: Brand required, Category optional */}
+          <Field label="SKU / Part Number" required hint={family ? "The family's own code; each variant gets its own below" : "One code for the item. The maker's code and old code are search aliases under More details"}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
+          <Field label="Item name" wide required hint={family ? 'The family name, e.g. Faber Castell Ball Pen 1423' : undefined}><input value={f.name} onChange={s('name')} /></Field>
+          {descField}
+          <Field label="Brand" required hint={tx('From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
+          {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
+          {picField}
+          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        </> : <>
+        <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
+        <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder="e.g. PH-929002" data-testid="item-part" /></Field>
+        <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
+        <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+        <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        </>}
+        {server && !family && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
+          <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined, serialTracked: false, serialPrefix: undefined } : {}) }))} data-testid="item-kind">
+            <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
+          </select></Field>}
+        {/* item catalogue (BR-14, BR-17): on the server the category tree above replaces stock category and group, and cost centre
+            is no longer on the form; the values stay on the item and in every report */}
+        {!server && <>
+        <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>
+        <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
+        </>}
+        <Field label={family ? 'Standard cost (AED), each' : 'Standard cost (AED)'}><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
+        <Field label={family ? 'List price (AED), each' : 'List price (AED)'}><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+        {!family && <>
+        {reorderField}
+        <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>
+        {/* round 3: a service or non-stock item sits on no shelf, as it has no reorder level */}
+        {binField}
+        {minPriceField}
+        </>}
+      </div>
+      {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} varying={family ? fam.axes.map(a => a.name) : []} />}
+      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }} state={fam} onChange={setFam} />}
+      </div>
+      {!family && <>
+      <>
+      {/* optional reporting and customs fields folded away on a new item, open when editing (usability audit UX-014) */}
+      <details className="more-details" data-testid="item-more" open={!!existing || !!pick}>
+      <summary data-testid="item-more-toggle">More details <span className="muted small">reporting, customs</span></summary>
+      {moreBody}
+      </details>
+      <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
+      </>
+      <div>
+{unitsBody}
+      </div>
+      <div>
+{trackingBody}
+      </div>
+      <div>
+{openingBody}
       </div>
       </>}
     </Drawer>

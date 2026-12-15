@@ -595,7 +595,8 @@ export async function masterRoutes(app: FastifyInstance) {
       }
       const it = { ...body, sku: code }
       checkItem(it)
-      // Brand is optional (owner's ask, 14 Dec)
+      // BRD v1.3 BR-84 (reverses the 14 Dec choice): a new stock item needs its brand; a service or non-stock item is exempt
+      if (it.kind === 'stock' && !it.brand?.trim()) throw badRequest('Choose the brand. Every new stock item needs one; a service or non-stock item does not.')
       await itemLists(tx, p.companyId, it)
       await oldCodeFree(tx, p.companyId, it.oldCode)
       await batchRules(tx, p.companyId, it)

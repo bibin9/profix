@@ -90,7 +90,7 @@ const isExport = (c?: Party) => !!c && (c.vatTreatment === 'zero' || (!!c.countr
 
 /** UN/ECE Rec 20 / 21 unit codes for our units. */
 const UNIT_CODES: Record<string, string> = { PCS: 'H87', BOX: 'XBX', CTN: 'XCT', PKT: 'XPA', DZN: 'DZN', SET: 'SET', PLT: 'XPX', ROLL: 'XRO', LEN: 'H87', MTR: 'MTR', KG: 'KGM', LTR: 'LTR', HRS: 'HUR' }
-export const unitCode = (u?: string) => UNIT_CODES[(u ?? 'PCS').toUpperCase()] ?? 'C62'
+export const unitCode = (u?: string, d?: Data) => d?.units?.find(x => x.code === (u ?? 'PCS').toUpperCase())?.uqc || (UNIT_CODES[(u ?? 'PCS').toUpperCase()] ?? 'C62')
 
 /* ---------------- the e-invoice itself ---------------- */
 export interface EPayload {
@@ -122,7 +122,7 @@ export function buildPayload(d: Data, kind: 'invoice' | 'credit-note', docId: st
     ? (inv.serviceLines ? inv.serviceLines.map(l => ({ name: l.description, qty: l.qty, price: l.price, uom: 'C62' }))
       : invoiceLines(d, inv).map(l => { const it = d.items.find(i => i.sku === l.sku); return { name: it ? `${it.name} (${l.sku})` : l.sku, qty: l.qty, price: l.price, uom: it?.uom } }))
     : srn!.lines.map(l => { const it = d.items.find(i => i.sku === l.sku); return { name: it ? `${it.name} (${l.sku})` : l.sku, qty: l.qty, price: l.price, uom: it?.uom } })
-  const lines = raw.map((l, i) => ({ id: i + 1, name: l.name, quantity: l.qty, unit: l.uom === 'C62' ? 'C62' : unitCode(l.uom), net_price: round2(l.price), amount: round2(l.qty * l.price), vat_category: (zero ? 'Z' : 'S') as 'S' | 'Z', vat_percent: rate }))
+  const lines = raw.map((l, i) => ({ id: i + 1, name: l.name, quantity: l.qty, unit: l.uom === 'C62' ? 'C62' : unitCode(l.uom, d), net_price: round2(l.price), amount: round2(l.qty * l.price), vat_category: (zero ? 'Z' : 'S') as 'S' | 'Z', vat_percent: rate }))
   const net = inv?.net ?? srn!.net, vat = inv?.vat ?? srn!.vat, total = inv?.total ?? srn!.total
   const flags = ['0', '0', '0', '0', inv?.recurringId ? '1' : '0', '0', '0', exp ? '1' : '0'].join('')
   const buyerEndpoint = exp ? ENDPOINT_EXPORT : cust?.peppol === 'no' || !validTrn(cust?.trn) ? ENDPOINT_NOT_ON_PEPPOL : participantId(cust!.trn)
