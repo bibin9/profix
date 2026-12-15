@@ -19,7 +19,8 @@ const r13 = css.slice(css.indexOf('round 13 (15 Dec): order screens on a phone')
 test('a line has − and + beside its quantity, with − off at one', () => {
   assert.match(common, /data-testid=\{`qty-dec-\$\{l\.sku\}`\}/)
   assert.match(common, /data-testid=\{`qty-inc-\$\{l\.sku\}`\}/)
-  assert.match(common, /disabled=\{l\.qty \/ f <= 1\}/)
+  // round 7: a locked line (a purchase order changed after receipt) also turns − off, so the test allows more conditions after it
+  assert.match(common, /disabled=\{[^}]*l\.qty \/ f <= 1[ |}]/)
   assert.match(common, /inputMode=\{whole \|\| f > 1 \? 'numeric' : 'decimal'\}/)
 })
 

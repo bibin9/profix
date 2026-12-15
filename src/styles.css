@@ -3714,6 +3714,7 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
   .drawer-foot-row:has(> .foot-capped) { flex-wrap: wrap; }
   .drawer-foot-row > .foot-capped { flex-wrap: wrap; flex: 1 1 auto; max-width: 100%; }
   .drawer-foot-row:has(> .foot-capped) > .drawer-del { flex: 1 1 100%; justify-content: flex-start; }
+}
 
 /* ---------- round 13 (15 Dec): order screens on a phone (iPhone and Android) ---------- */
 /* − and + beside a line's quantity: a phone only, so a salesman needs no keyboard */
