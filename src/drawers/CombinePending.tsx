@@ -97,7 +97,7 @@ export function PendingStarts({ type, id }: { type: 'customers' | 'suppliers'; i
  * quantity (bill part) or the price (the supplier's own), and post one bill. The order's discounts come over once for
  * the quantity billed, as on a bill for one order. The orders go together only from one branch and in one currency.
  */
-export function BillMulti({ supplierId, fromForm }: { supplierId?: string; fromForm?: boolean }) {
+export function BillMulti({ supplierId, poIds, fromForm }: { supplierId?: string; poIds?: string[]; fromForm?: boolean }) {
   const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
   const [sup, setSup] = useState(supplierId ?? '')
   const pos = idx.data.pos.filter(p => p.supplierId === sup && unbilledReceipts(idx.data, p.id).length > 0)
@@ -118,7 +118,8 @@ export function BillMulti({ supplierId, fromForm }: { supplierId?: string; fromF
     })
     return () => { on = false }
   }, [sup, ids, key])
-  const [picked, setPicked] = useState<string[]>([])
+  // round 6 (15 Dec): opened from a goods receipt over several orders, those orders come ticked
+  const [picked, setPicked] = useState<string[]>(() => poIds ?? [])
   const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set())
   const [qty, setQty] = useState<Record<string, string>>({})
   const [price, setPrice] = useState<Record<string, string>>({})
