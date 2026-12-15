@@ -461,7 +461,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     const l = afterReceipt ? amendPo!.lines.find(x => x.sku === sku) : undefined
     if (!l) return undefined
     if ((l.billed ?? 0) > 0) return { keep: true, all: true, note: tf('{n} on a supplier bill: this line cannot change', { n: fmtQty(l.billed ?? 0) }) }
-    if (l.received > 0) return { keep: true, price: true, unit: true, minQty: l.received, note: tf('{n} received: not below that; price and unit stay', { n: fmtQty(l.received) }) }
+    if (l.received > 0) return { keep: true, price: true, unit: true, minQty: l.received, note: tf(taxCodes && showTax ? '{n} received: not below that; price, unit and tax code stay' : '{n} received: not below that; price and unit stay', { n: fmtQty(l.received) }) }
     return { keep: true, note: tx('Nothing received yet: can change, stays on the order') }
   }
   const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? supFor(preset?.sku) ?? '')
