@@ -286,6 +286,21 @@ html.presentation .dt { font-size: 1em; }
 .drawer.drawer-full { width: 100vw; box-shadow: none; }
 .drawer-full .drawer-head, .drawer-full .drawer-foot { padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
 .drawer-full .drawer-body { padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
+/* BR-90 (client list, 15 Dec): sales, purchase, stock and finance documents, new and saved, use the whole window width;
+   the line table takes the extra width instead of a centred 1,180 px column or an 820 px side panel. Popups keep their sizes. */
+.drawer.drawer-txn { width: 100vw; box-shadow: none; }
+.drawer.drawer-txn .drawer-head, .drawer.drawer-txn .drawer-foot, .drawer.drawer-txn .drawer-body { padding-inline: 18px; }
+.drawer.drawer-txn .drawer-strip { padding-inline: 18px; }
+/* BR-93: Edit and Print of a saved document, side by side in its header */
+.drawer-top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-inline-start: auto; }
+.drawer-top-actions:empty { display: none; }
+.drawer-titles + .drawer-top-actions { align-self: center; }
+/* phones: the header keeps its title row; Edit and Print take a row of their own under it */
+@media (max-width: 760px) {
+  .drawer-head:has(> .drawer-top-actions) { flex-wrap: wrap; }
+  .drawer-top-actions { order: 10; flex-basis: 100%; margin-inline-start: 0; }
+  .drawer-top-actions > .btn { flex: 1 1 0; justify-content: center; }
+}
 .drawer.drawer-quick { inset: 0; margin: auto; width: min(480px, 94vw); height: fit-content; max-height: 88vh; border-radius: 12px; overflow: hidden; animation: quick-pop .14s ease-out; box-shadow: 0 18px 48px rgba(15, 27, 45, .3); }
 .drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
 .drawer-quick .quick-note { margin: 0 0 10px; }

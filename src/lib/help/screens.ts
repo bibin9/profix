@@ -1493,7 +1493,7 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
       { do: 'Closed (billed): everything received is on a supplier bill. Awaiting approval and Cancelled are as before.', see: 'The tabs on the list filter by the same words.' },
     ] },
     { title: 'Change an order after goods came in', clicks: [
-      { do: 'Open the purchase order and click Change order (the buyer, Finance and the Owner; not shown once everything is received and billed).' },
+      { do: 'Open the purchase order and click Edit order (the buyer, Finance and the Owner; not shown once everything is received and billed).' },
       { do: 'Add items, raise a quantity, or change the expected date. A line with nothing received yet can also change its price, discount, unit or tax code.', see: 'Lines already received are marked: their price, unit and tax stay, and their quantity cannot go below what came in. Lines already on a supplier bill are locked.' },
       { do: 'Click Save changes.', see: 'The order shows Partially received again while added goods are to come, and the change is in its History.' },
     ] },

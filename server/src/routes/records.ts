@@ -164,7 +164,7 @@ const DOCS: Record<string, DocSpec> = {
     } },
   purchase_order: { table: 'purchase_order', label: 'Purchase order', module: 'procurement', branchSql: 'x.branch_id',
     // round 2 (11 Dec): each state says why and what to do instead. An issued order's panel offers no Cancel (it goes once the
-    // order is confirmed), so the note no longer says "Cancel it first": it points to Change order, which the panel offers
+    // order is confirmed), so the note no longer says "Cancel it first": it points to Edit order (Change order before BR-93), which the panel offers
     // while nothing is received; once goods are in or billed the order is kept, and the way back is a purchase return
     draft: (row, made) => {
       const st = statusOf(row)
@@ -176,7 +176,7 @@ const DOCS: Record<string, DocSpec> = {
       if (got) return 'Goods were received against it. Send them back with a purchase return instead.'
       if (billed) return 'A supplier bill was recorded against it. Reverse the bill with a purchase return (debit note) instead.'
       if (st === 'closed') return 'It is closed. Nothing more is received on it.'
-      return 'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Change order, or receive the goods when they arrive.'
+      return 'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit order, or receive the goods when they arrive.'
     },
     refs: [{ table: 'goods_receipt', col: 'po_id', label: 'Goods receipt' }, { table: 'purchase_bill', col: 'po_id', label: 'Purchase bill', kind: 'bill' },
       { table: 'purchase_return', col: 'po_id', label: 'Purchase return', kind: 'prn' }, { table: 'landed_voucher', col: 'po_id', label: 'Landed cost voucher' }],
