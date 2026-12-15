@@ -162,7 +162,9 @@ test('UX-015 and UX-014 (owner\'s choice 9 Dec): the role dashboard is part of H
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
-  // the item form is in tabs now (13 Dec): a new item opens on Basic, the optional fields wait on the More tab
-  await expect(drawer(page).getByTestId('item-form-tab-basic')).toHaveAttribute('aria-selected', 'true')
-  await expect(drawer(page).getByTestId('item-more')).toBeHidden()
+  // the item form is one page now (BRD v1.3 BR-85 to BR-87, 15 Dec; tabs from 13 Dec): a new item opens at Item
+  // information, and the optional fields wait in the More segment further down, one press away on the jump bar
+  await expect(drawer(page).getByTestId('form-jump')).toBeVisible()
+  await expect(drawer(page).getByTestId('item-sku')).toBeInViewport()
+  await expect(drawer(page).getByTestId('item-more')).not.toBeInViewport()
 })

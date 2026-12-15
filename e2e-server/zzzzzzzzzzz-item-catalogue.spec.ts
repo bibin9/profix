@@ -80,27 +80,29 @@ test('Owner: the tree from today\'s categories; nested categories and their attr
   await shot(page, 'cat-02-nested-with-attributes')
 })
 
-test('Owner: new simple item: one SKU / Part Number first, Description on the first tab, Brand optional beside Category, the tree, hidden fields gone, attributes checked', async ({ page }) => {
+test('Owner: new simple item: one SKU / Part Number first, Description under the name, Barcode, Brand (required), Category (optional), the tree, hidden fields gone, attributes checked', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
-  // 14 Dec (owner's ask): the description is on the first tab under the name, and Brand is optional, beside Category
+  // BRD v1.3 BR-84/85 (15 Dec): Part Number, name with the description under it, Barcode, Brand (required on a new stock
+  // item), Category (optional), Picture
   expect(labels[0]).toContain('SKU / Part Number')
   expect(labels[1]).toContain('Item name')
   expect(labels[2]).toContain('Description')
-  expect(labels[3]).toContain('Category')
+  expect(labels[3]).toContain('Barcode')
   expect(labels[4]).toContain('Brand')
+  expect(labels[5]).toContain('Category')
   await expect(dr.getByTestId('item-desc')).toBeVisible()
-  await expect(dr.locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
+  await expect(dr.locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
   for (const gone of ['Stock group', 'Stock category', 'Cost centre', 'Part number']) expect(labels.join('|')).not.toContain(gone)
-  // the optional fields are on the More tab of the item form (13 Dec)
+  // the optional fields are in the More segment of the one-page item form (BR-85 to BR-87)
   await dr.getByTestId('item-form-tab-more').click()
   await expect(dr.getByTestId('item-itemType')).toHaveCount(0)
   await expect(dr.getByTestId('item-finish')).toHaveCount(0)
   await expect(dr.getByTestId('item-brand')).toHaveCount(1)
-  // the maker's code and old code are kept as search aliases, on the More tab
+  // the maker's code and old code are kept as search aliases, in the More segment
   await expect(dr.getByTestId('item-part')).toBeVisible()
   await expect(dr.getByTestId('item-old-code')).toBeVisible()
   await dr.getByTestId('item-form-tab-basic').click()
@@ -108,7 +110,7 @@ test('Owner: new simple item: one SKU / Part Number first, Description on the fi
   await shot(page, 'cat-03-new-item-form')
   // nothing filled in: each required field is marked
   await dr.getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Category')
+  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Brand')
   await expect(dr.locator('.field-invalid')).toHaveCount(3)
   await shot(page, 'cat-04-required-fields-marked')
   // a new brand from the dropdown's popup: picked straight away, the form keeps what was typed
