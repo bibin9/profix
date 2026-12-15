@@ -12,10 +12,15 @@ import { daysBetween, fmtAED, today } from '../lib/util'
 import { approvalTarget, pendingFor, userName } from '../lib/approvals'
 import { ShieldCheck } from 'lucide-react'
 import { notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type ProcDocType } from '../lib/process'
+import { smartAlertsOnServer, focusAlert, type SmartAlert } from '../lib/assistServer'
+import { TrendingDown, Percent, Hourglass, UserX } from 'lucide-react'
 
 interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void; /** a notification kept on the server: read or not is the server's word */ srvRead?: boolean }
 const PROC_DRAWER: Record<ProcDocType, 'quote' | 'so' | 'po' | 'transfer'> = { quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer' }
 const SEEN = 'qanat.seenAlerts'
+/** Smart alerts the bell lists (overdue invoices, overdue bills and low stock are listed one by one already). */
+const BELL_RULES = new Set(['latePayers', 'slowStock', 'unusualExpenses', 'lowMargin', 'cashFlow'])
+const SMART_ICON: Record<string, React.ReactNode> = { latePayers: <UserX size={16} />, slowStock: <Hourglass size={16} />, unusualExpenses: <TrendingDown size={16} />, lowMargin: <Percent size={16} />, cashFlow: <Banknote size={16} /> }
 
 /** Alerts worked out from the records, filtered by what the signed-in role may see. */
 export function Notifications() {
@@ -29,6 +34,15 @@ export function Notifications() {
     load(); const t = setInterval(load, 60000)
     return () => { live = false; clearInterval(t) }
   }, [server, idx.data])
+  // Smart alerts (15 Dec): the kinds this list does not already show one by one, as one line each that opens PROfix Assist
+  const [smart, setSmart] = useState<SmartAlert[]>([])
+  useEffect(() => {
+    if (!server) return
+    let live = true
+    const load = () => { smartAlertsOnServer(prefs.branch).then(r => { if (live) setSmart(r.alerts.filter(a => BELL_RULES.has(a.id))) }, () => undefined) }
+    load(); const t = setInterval(load, 300000)
+    return () => { live = false; clearInterval(t) }
+  }, [server, idx.data, prefs.branch])
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState<string[]>(() => { try { return JSON.parse(ls.get(SEEN) || '[]') } catch { return [] } })
   const ref = useRef<HTMLDivElement>(null)
@@ -46,6 +60,8 @@ export function Notifications() {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as ProcDocType] : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
+    for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
+      title: a.title, detail: a.detail, go: () => { focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
     for (const a of pendingFor(idx.data, user)) out.push({ id: `apr-${a.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: `${a.docNo} needs your approval`, detail: `${userName(idx.data, a.requestedBy)} · ${a.reasons[0]}`, go: () => openDrawer(approvalTarget(a)) })
     if (can('inventory', 'view')) {
@@ -72,7 +88,7 @@ export function Notifications() {
       out.push({ id: `bill-${b.id}`, icon: <Receipt size={16} />, tone: 'amber', title: `${b.no} overdue to supplier`, detail: `${idx.suppliers.get(b.supplierId)?.name} · ${fmtAED(billBalance(b))}`, go: () => openDrawer({ kind: 'bill', id: b.id }) })
     return out
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx, prefs.branch, can, user, srv])
+  }, [idx, prefs.branch, can, user, srv, smart])
   const isRead = (n: Note) => n.srvRead ?? seen.includes(n.id)
   const unread = notes.filter(n => !isRead(n)).length
   const markAll = () => { const ids = notes.map(n => n.id); setSeen(ids); if (srv.some(s => !s.read)) void readNotificationsOnServer().then(() => setSrv(x => x.map(y => ({ ...y, read: true }))), () => undefined); try { ls.set(SEEN, JSON.stringify(ids)) } catch { /* ignore */ } }
