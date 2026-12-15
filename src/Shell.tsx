@@ -77,7 +77,7 @@ const PAGE_BLURB: Record<string, string> = {
   'reports:sales-reports': 'Pick a sales report: summary or detailed, filtered.', 'reports:category-brand': 'Sales, profit and stock by category, brand, family or attribute.', 'reports:sales-performance': 'Salesmen against target, month by month.',
   'reports:sales-margin': 'Revenue, cost and gross margin by invoice line.', 'reports:stock-valuation': 'Quantity and value on hand at each location.',
   'finance:financial-statements': 'Trial balance, P&L, balance sheet, cash flow, cost centres and budget, as tabs.',
-  'reports:receivables-aging': 'What customers owe, by how overdue it is.', 'reports:library': 'The full list of reports.', 'reports:low-stock': 'Locations below the reorder level.',
+  'reports:receivables-aging': 'What customers owe, by how overdue it is.', 'reports:library': 'The full list of reports.', 'reports:low-stock': 'Locations below the reorder level.', 'reports:stock-status': 'On hand, committed, available, back order, in transit and on order per item.',
   'reports:overview': 'Key figures and charts on one page.', 'reports:approvals': 'Documents waiting for your approval.', 'reports:help': 'How each screen works, step by step.',
   'reports:builder': 'Make your own report: rows, columns, totals and charts.', 'reports:assist': 'Ask a question about your books in plain words.',
   'reports:ledger': 'Every stock movement, with opening and closing quantity.', 'reports:in-transit': 'Transfers dispatched but not yet received.',

@@ -1,4 +1,5 @@
 import { SRNNew, SRNView } from './Selling'
+import { StockFigureDocs } from './StockFigure'
 import { BankDrawer } from '../pages/ServerMasters'
 import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
@@ -137,6 +138,7 @@ function one(d: DrawerSpec, k: string) {
     case 'bill': return <BillView key={k} id={d.id} />
     case 'bill-new': return <BillNew key={k} poId={d.poId} supplierId={d.supplierId} />
     case 'grni': return <WaitingReceipts key={k} />
+    case 'stock-figure': return <StockFigureDocs key={k} sku={d.sku} wh={d.wh} figure={d.figure} />
     case 'supplier-pay': return <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />
     case 'payment': return <PaymentView key={k} id={d.id} />
     case 'journal': return <JournalView key={k} id={d.id} />

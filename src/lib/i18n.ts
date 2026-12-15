@@ -5,6 +5,7 @@ import { PICTURES_AR } from './i18n-pictures'
 import { DOCS_AR } from './i18n-docs'
 import { FLOW_AR } from './i18n-flow'
 import { BRD_AR } from './i18n-brd'
+import { STOCKSTATUS_AR } from './i18n-stockstatus'
 import { PREVIEW_AR } from './i18n-preview'
 import { WINDOW_AR } from './i18n-window'
 import { CATREPORTS_AR } from './i18n-catreports'
@@ -164,6 +165,7 @@ for (const [k, v] of Object.entries(PICTURES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DOCS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FLOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(STOCKSTATUS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PREVIEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(WINDOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v

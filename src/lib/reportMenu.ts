@@ -34,7 +34,7 @@ export const REPORT_AREAS: ReportArea[] = [
   { id: 'purchasing', label: 'Purchasing', cat: 'purchasing', blurb: 'Orders, receipts, purchase prices and landed cost.',
     entries: [pg('reports', 'procurement-status'), mis('ppv'), mis('landed'), mis('write-offs'), pg('procurement', 'last-rates')], groups: ['purchase'] },
   { id: 'stock', label: 'Stock', cat: 'inventory', blurb: 'Stock on hand and its value, movements, ageing and shortages.',
-    entries: [pg('reports', 'stock-valuation'), pg('reports', 'category-brand'), pg('reports', 'low-stock'), pg('reports', 'ledger'), pg('reports', 'stock-aging'), pg('reports', 'in-transit')], groups: ['inventory'] },
+    entries: [pg('reports', 'stock-valuation'), pg('reports', 'category-brand'), pg('reports', 'low-stock'), pg('reports', 'stock-status'), pg('reports', 'ledger'), pg('reports', 'stock-aging'), pg('reports', 'in-transit')], groups: ['inventory'] },
   // Category & Brand Reports sat in no area of the menu; it is listed under Stock (14 Dec, the user's pick: "in inventory")
   { id: 'finance', label: 'Finance and VAT', cat: 'finance', blurb: 'Financial statements, receivables, ledgers and VAT.',
     entries: [pg('finance', 'financial-statements'), pg('reports', 'receivables-aging'), pg('finance', 'ledger'), pg('finance', 'statements')], groups: ['finance'] },

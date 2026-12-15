@@ -133,7 +133,8 @@ test('5. the pie works out its "Others" slice again on a language switch, and sc
 
 test('6. every standard report has its own help, with its keys, its chart and its own words', () => {
   const ids = REPORTS.map(r => `reports:${r.id}`)
-  assert.equal(Object.keys(REPORT_HELP).length, 8)
+  // nine standard reports since Item Stock Status (BRD v1.3, BR-89)
+  assert.equal(Object.keys(REPORT_HELP).length, 9)
   const purposes = new Set<string>()
   for (const id of Object.keys(REPORT_HELP)) {
     assert.ok(ids.includes(id), `${id} is a report`)
@@ -145,7 +146,7 @@ test('6. every standard report has its own help, with its keys, its chart and it
     purposes.add(h.purpose)
     for (const term of h.terms ?? []) assert.ok(GLOSSARY.some(g => g.term === term), `${id}: ${term} is in the glossary`)
   }
-  assert.equal(purposes.size, 8, 'no two reports share a purpose')
+  assert.equal(purposes.size, 9, 'no two reports share a purpose')
   assert.ok(REPORT_KEYS.some(k => k.key === 'F1') && REPORT_KEYS.some(k => k.key === 'Esc'))
   for (const t of REPORT_TERMS) assert.ok(GLOSSARY.some(g => g.term === t.term))
   setMarginInvoiceBasis(true)
