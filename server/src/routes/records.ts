@@ -3,6 +3,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
+import { isCustom } from '../lists.js'
 
 /*
  * Delete on every master and transaction screen (9 Dec). A record can be deleted only while nothing downstream uses it.
@@ -290,6 +291,19 @@ async function blockersIn(tx: Tx, companyId: string, table: string, col: string,
   return out
 }
 
+/** Items, customers and suppliers that hold a value of one of the company's own lists (any value, or this code). */
+async function attrsBlockers(tx: Tx, companyId: string, list: string, code?: string): Promise<Blocker[]> {
+  const cond = code === undefined ? `COALESCE(attrs->>$2, '') <> ''` : `attrs->>$2 = $3`
+  const args = code === undefined ? [companyId, list] : [companyId, list, code]
+  const out: Blocker[] = []
+  const items = await tx.query<{ sku: string; n: string }>(`SELECT sku, count(*) OVER () AS n FROM item WHERE company_id=$1 AND ${cond} ORDER BY sku LIMIT 6`, args)
+  out.push(...items.rows.map(x => ({ label: 'Item', no: x.sku })))
+  if (items.rows.length && Number(items.rows[0]!.n) > items.rows.length) out[out.length - 1]!.count = Number(items.rows[0]!.n)
+  const parties = await tx.query<{ id: string; name: string; kind: string; n: string }>(`SELECT id, name, kind, count(*) OVER (PARTITION BY kind) AS n FROM party WHERE company_id=$1 AND ${cond} ORDER BY kind, name LIMIT 12`, args)
+  out.push(...parties.rows.map(x => ({ label: x.kind === 'supplier' ? 'Supplier' : 'Customer', no: x.name })))
+  return out
+}
+
 /** Collapse blockers to one entry per document (several lines of one invoice are one blocker). */
 function uniq(b: Blocker[]) {
   const seen = new Set<string>()
@@ -348,12 +362,28 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       blockers.push(...await blockersIn(tx, p.companyId, ref.table, ref.col, row.code))
       if (row.name !== row.code) blockers.push(...await blockersIn(tx, p.companyId, ref.table, ref.col, row.name))
     }
+    // a value of one of the company's own lists is kept on items and parties in attrs ({ "u_warranty": "1 YEAR" }), not in a
+    // column of that name, so look there (15 Dec: a value in use could be deleted and left behind on the record)
+    if (isCustom(list)) blockers.push(...await attrsBlockers(tx, p.companyId, list, row.code))
     // a value that is the parent of others (a category with sub-categories)
     const kids = (await tx.query<{ name: string }>('SELECT name FROM list_value WHERE company_id=$1 AND parent=$2 LIMIT 6', [p.companyId, row.code])).rows
     for (const k of kids) blockers.push({ label: 'Sub-value', no: k.name })
     const b = uniq(blockers)
     return { ...base, name: `${def?.label ? def.label + ': ' : ''}${row.name}`, allowed, deletable: allowed && !b.length, reason: b.length ? 'Used by other records.' : null, blockers: b,
       remove: async () => { await tx.query('DELETE FROM list_value WHERE company_id=$1 AND list=$2 AND code=$3', [p.companyId, list, row.code]) } }
+  }
+  // ---- one of the company's own lists (Settings › Your Own Lists): listdef:<list>, id = the list (15 Dec)
+  // It can go while no item, customer or supplier holds one of its values; its values go with it.
+  if (type === 'listdef') {
+    const def = (await tx.query<{ list: string; label: string }>('SELECT list, label FROM list_def WHERE company_id=$1 AND list=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+    if (!def) throw notFound('List')
+    const allowed = can(p, 'settings', 'create')
+    const b = uniq(await attrsBlockers(tx, p.companyId, def.list))
+    return { ...base, name: `List ${def.label}`, allowed, deletable: allowed && !b.length, reason: b.length ? 'Items, customers or suppliers hold one of its values. Clear the value on them first, or switch the list off.' : null, blockers: b,
+      remove: async () => {
+        await tx.query('DELETE FROM list_value WHERE company_id=$1 AND list=$2', [p.companyId, def.list])
+        await tx.query('DELETE FROM list_def WHERE company_id=$1 AND list=$2', [p.companyId, def.list])
+      } }
   }
   // ---- documents not posted to the books
   const d = DOCS[type]

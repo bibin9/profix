@@ -326,6 +326,8 @@ html.presentation .dt { font-size: 1em; }
 .modal { position: relative; margin: 12vh auto 0; width: min(500px, 92vw); background: var(--card); border-radius: 12px; padding: 20px 22px; box-shadow: 0 24px 60px rgba(15, 27, 45, .3); max-height: 86vh; overflow-y: auto; }
 .modal-body { margin: 10px 0 16px; }
 .modal-body p { margin: 0 0 10px; }
+/* 15 Dec: a popup opened from a table row (row Delete) inherited the cell's nowrap, so its text ran past the edge */
+.modal { white-space: normal; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .kv dt { color: var(--muted); font-size: .84em; } .kv dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
