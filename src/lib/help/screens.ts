@@ -1550,3 +1550,36 @@ for (const [k, add] of Object.entries(DEC15_HELP)) {
   if (add.flows) h.flows = [...new Set([...(h.flows ?? []), ...add.flows])]
   if (add.terms) h.terms = [...new Set([...(h.terms ?? []), ...add.terms])]
 }
+
+/* 15 Dec, later: item lines come out of every remaining document list. A Lines count (how many item lines the document has)
+   and other useful columns take their place; the document still lists its items, and the list filter still finds a row by
+   item code. Added only. */
+const NO_ITEMS = (what: string): Click => ({ do: `The list no longer shows the items of each ${what}. Lines says how many item lines it has. Click a row to see the items.`, see: `To find a ${what} by an item, type the item code in "Filter this list"; only the ones with that item stay.` })
+const ITEM_LINES_HELP: Record<string, Pick<ScreenHelp, 'steps'>> = {
+  'inventory:transfers': { steps: [
+    { title: 'Read the Lines and Received columns', clicks: [
+      { do: 'Lines says how many items the transfer moves. Dispatched is when it left, and Received is when the other warehouse took it in.', see: 'Received stays empty while the transfer is still on the road.' },
+    ] },
+  ] },
+  'procurement:requests': { steps: [{ title: 'Read the material requests list', clicks: [NO_ITEMS('request')] }] },
+  'inventory:damage': { steps: [{ title: 'Read the write-off list', clicks: [NO_ITEMS('write-off')] }] },
+  'inventory:pick-lists': { steps: [
+    { title: 'Read the orders ready to pick', clicks: [
+      { do: 'Each order shows Lines (how many items are still to deliver) and Value, instead of every item.', see: 'Open the order, or start the pick list, to see the items and quantities.' },
+    ] },
+  ] },
+  'sales:packages': { steps: [
+    { title: 'Read the To pack queue', clicks: [
+      { do: 'Each delivery shows its Invoice, the Orders it delivered (every one, when it covered several), the customer and Lines, the number of items in it.', see: 'Click Pack, or the package slip, to see the items.' },
+    ] },
+  ] },
+  'settings:web-shop': { steps: [
+    { title: 'Read the web orders list', clicks: [
+      { do: 'Each web order shows the shopper\'s Phone and Lines (how many items) instead of the items.', see: 'Open the order to see what was bought.' },
+    ] },
+  ] },
+}
+for (const [k, add] of Object.entries(ITEM_LINES_HELP)) {
+  const h = SCREEN_HELP[k]
+  if (h) h.steps = [...h.steps, ...add.steps]
+}
