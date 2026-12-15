@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* UAT 14 Dec: one item bought and sold in its packs and in mixed units on one line, such as 2 CTN 10 PKT, on every buying
    and selling document. The pack is set up once on the item (CTN holds 20 PKT). Each document keeps how the line was
@@ -43,6 +44,8 @@ const mixed = async (page: Page, text: string) => {
 
 test.describe.configure({ mode: 'serial' })
 
+// each test starts on the user's default branch, whatever branch an earlier spec left them on (kept per user since 14 Dec)
+test.beforeEach(() => forgetBranches())
 test('Owner: a new item counted in packets, with a carton of 20 packets set on the item', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
