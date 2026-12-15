@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator'
 import type { Data, Item } from './types'
 import { VAT_RATE } from './engine'
 import { phoneShown } from './phone'
+import { partyShownName } from './partyRules'
 import { statementOfAccount } from './tax'
 
 export type DocKind = 'tax-invoice' | 'proforma' | 'credit-note' | 'delivery-note' | 'enquiry' | 'quotation' | 'sales-order'
@@ -91,7 +92,7 @@ export function docHtml(d: Data, p: PrintSpec): string {
     ? `<div class="qr" data-qr="${esc(invoiceQrPayload(c.legalName, c.trn, p.date, net + vat, vat))}">${qrSvg(invoiceQrPayload(c.legalName, c.trn, p.date, net + vat, vat))}<br>Scan: seller, TRN, date, total, VAT</div>` : '<div></div>'
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(TITLE[p.kind][0])} ${esc(p.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body>
   ${header(d, TITLE[p.kind])}
-  <div class="grid"><div class="box"><h3>${bi(p.kind === 'delivery-note' ? 'Deliver to' : p.kind === 'enquiry' || p.kind === 'quotation' ? 'Customer' : 'Bill to')}</h3><b>${esc(cust?.name)}</b><br>${esc(cust?.contact)} · ${esc(phoneShown(cust?.phone, cust?.phoneCode))}<br>${esc(cust?.city)}${cust?.trn ? `<br>TRN ${esc(cust.trn)}` : ''}${!rate && priced ? `<br><b>${bi('Zero rated (export)')}</b>` : ''}</div>
+  <div class="grid"><div class="box"><h3>${bi(p.kind === 'delivery-note' ? 'Deliver to' : p.kind === 'enquiry' || p.kind === 'quotation' ? 'Customer' : 'Bill to')}</h3><b>${esc(partyShownName(cust))}</b><br>${esc(cust?.contact)} · ${esc(phoneShown(cust?.phone, cust?.phoneCode))}<br>${esc(cust?.city)}${cust?.trn ? `<br>TRN ${esc(cust.trn)}` : ''}${!rate && priced ? `<br><b>${bi('Zero rated (export)')}</b>` : ''}</div>
   <div class="box"><h3>${bi('Document')}</h3><table>${[['Number', p.no], ['Date', dmy(p.date)], ...p.meta].map(([k, v]) => `<tr><td class="m" style="border:0;padding:1px 0">${esc(k)}${AR[k] ? ` <span dir="rtl">${AR[k]}</span>` : ''}</td><td style="border:0;padding:1px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th>${priced ? `<th class="n">${bi('Unit price')}</th><th class="n">${bi('Taxable amount')}</th><th class="n">${bi('VAT rate')}</th><th class="n">${bi('VAT')}</th><th class="n">${bi('Total')} (AED)</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
   ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')} ${rate ? Math.round(rate * 100) : 0}%</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>${p.fx ? `<div class="fxp" data-fx="${esc(p.fx.currency)}" style="text-align:right;margin-top:4px">Total in ${esc(p.fx.currency)}: <b>${sign}${esc(p.fx.currency)} ${aed(Math.round((net + vat) / p.fx.rate * 100) / 100)}</b> <span class="m">· 1 ${esc(p.fx.currency)} = AED ${p.fx.rate}</span></div>` : ''}` : ''}
@@ -108,9 +109,9 @@ export function statementHtml(d: Data, kind: 'customer' | 'supplier', partyId: s
   const s = statementOfAccount(d, kind, partyId, from, to)
   const rows = s.lines.map(l => `<tr><td>${dmy(l.date)}</td><td><b>${esc(l.doc)}</b>${l.ref ? `<br><span class="m">${esc(l.ref)}</span>` : ''}</td><td>${esc(l.memo)}</td><td class="n">${l.debit ? aed(l.debit) : ''}</td><td class="n">${l.credit ? aed(l.credit) : ''}</td><td class="n">${aed(l.balance)}</td></tr>`).join('')
   const ag = [['Not due', s.aging.current], ['1–30 days', s.aging.d30], ['31–60 days', s.aging.d60], ['61–90 days', s.aging.d90], ['Over 90', s.aging.over]] as const
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Statement ${esc(party?.name)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Statement ${esc(partyShownName(party))}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body>
   ${header(d, ['Statement of Account', 'كشف حساب'])}
-  <div class="grid"><div class="box"><h3>${kind === 'customer' ? bi('Bill to') : 'Supplier'}</h3><b>${esc(party?.name)}</b><br>${esc(party?.contact)} · ${esc(phoneShown(party?.phone, party?.phoneCode))}<br>${esc(party?.city)}${party?.trn ? `<br>TRN ${esc(party.trn)}` : ''}</div>
+  <div class="grid"><div class="box"><h3>${kind === 'customer' ? bi('Bill to') : 'Supplier'}</h3><b>${esc(partyShownName(party))}</b><br>${esc(party?.contact)} · ${esc(phoneShown(party?.phone, party?.phoneCode))}<br>${esc(party?.city)}${party?.trn ? `<br>TRN ${esc(party.trn)}` : ''}</div>
   <div class="box"><h3>${bi('Document')}</h3>Period <b>${dmy(from)}</b> to <b>${dmy(to)}</b><br>${bi('Opening balance')} <b>AED ${aed(s.opening)}</b><br>${bi('Closing balance')} <b>AED ${aed(s.closing)}</b>${s.pdcHeld ? `<br>Post-dated cheques held: <b>AED ${aed(s.pdcHeld)}</b>` : ''}</div></div>
   <table><thead><tr><th>${bi('Date')}</th><th>${bi('Document')}</th><th>${bi('Details')}</th><th class="n">${bi('Debit')}</th><th class="n">${bi('Credit')}</th><th class="n">${bi('Balance')}</th></tr></thead><tbody>
   <tr><td>${dmy(from)}</td><td></td><td>${bi('Opening balance')}</td><td></td><td></td><td class="n">${aed(s.opening)}</td></tr>${rows}
@@ -150,7 +151,7 @@ export function packageSlipHtml(d: Data, pk: { no: string; date: string; soId: s
   const rows = pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br>${esc(it?.name)}</td><td class="n">${l.qty} ${esc(it?.uom ?? '')}</td></tr>` }).join('')
   return `<!doctype html><html><head><meta charset="utf-8"><title>Package slip ${esc(pk.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body>
   ${header(d, ['Package Slip', 'قسيمة الطرد'])}
-  <div class="grid"><div class="box"><h3>${bi('Deliver to')}</h3><b>${esc(cust?.name)}</b><br>${esc(cust?.contact)} · ${esc(phoneShown(cust?.phone, cust?.phoneCode))}<br>${esc(cust?.city)}</div>
+  <div class="grid"><div class="box"><h3>${bi('Deliver to')}</h3><b>${esc(partyShownName(cust))}</b><br>${esc(cust?.contact)} · ${esc(phoneShown(cust?.phone, cust?.phoneCode))}<br>${esc(cust?.city)}</div>
   <div class="box"><h3>${bi('Document')}</h3>Package <b>${esc(pk.no)}</b> · ${dmy(pk.date)}<br>Sales order <b>${esc(so?.no)}</b><br>${pk.boxes} box${pk.boxes > 1 ? 'es' : ''} · ${pk.weightKg} kg${pk.dims ? ` · ${esc(pk.dims)}` : ''}${pk.shipment ? `<br>${esc(pk.shipment.carrier)} ${esc(pk.shipment.tracking || pk.shipment.driver || '')} · expected ${dmy(pk.shipment.expected)}` : ''}</div></div>
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th></tr></thead><tbody>${rows}</tbody></table>
   ${pk.notes ? `<div class="note">${esc(pk.notes)}</div>` : ''}
