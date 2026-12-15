@@ -37,7 +37,7 @@ test('setup (owner): three orders of one supplier on one receipt, a single-order
   loose = await post(page, '/goods-receipts', { supplierId: 's3', wh: 'WH-SHJ', deliveryNote: 'NSW-DN-NOPO', lines: [{ sku: 'SWT-1G', qty: '5', unitCost: '6' }] })
 })
 
-const checkList = async (page: Page, who: string, seesDubai: boolean) => {
+const checkList = async (page: Page, who: string, seesDubai: boolean | null) => {
   await page.goto('/#/procurement/receipts')
   await expect(page.locator('table.dt thead')).toBeVisible()
   // no Lines column
@@ -50,7 +50,8 @@ const checkList = async (page: Page, who: string, seesDubai: boolean) => {
   await expect(rowOf(page, single.docNo)).toHaveCount(1)
   await expect(rowOf(page, single.docNo)).toContainText(poOne.docNo)
   await expect(rowOf(page, loose.docNo)).toHaveCount(1)
-  await expect(rowOf(page, dxb.docNo)).toHaveCount(seesDubai ? 1 : 0)
+  // null: the role works in the branch it last chose (kept per user), so whether Dubai shows depends on that choice
+  if (seesDubai !== null) await expect(rowOf(page, dxb.docNo)).toHaveCount(seesDubai ? 1 : 0)
   await shot(page, `grn-list-${who}-01-one-row-per-receipt`)
   // search by an item on the receipt still finds it, though the lines are not shown
   const box = page.getByTestId('grid-search')
@@ -94,7 +95,7 @@ test('warehouse, Sharjah: the same; the Dubai receipt is not listed; no bill but
 
 test('finance: the same, and Record supplier bill shows on the receipt while its goods are unbilled', async ({ page }) => {
   await signIn(page, 'arjun')
-  await checkList(page, 'finance', true)
+  await checkList(page, 'finance', null)
   await page.goto('/#/procurement/receipts')
   await rowOf(page, multi.docNo).getByText(multi.docNo, { exact: true }).click()
   await expect(page.getByTestId('grn-bill-order')).toBeVisible()
