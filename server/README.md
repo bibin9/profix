@@ -293,6 +293,12 @@ company chooses what happens next (`/api/settings/ratings`, `customerRiskPolicy`
 
 A cash sale paid in full is never stopped. A customer rated C goes through with `riskWarning` in the response.
 
+## Smart alerts and AI Ask
+
+Rule-based smart alerts (no AI, no cost) by role and branch, and the paid AI Ask add-on (off by default, monthly token
+limit per company, encrypted API key). Set `PROFIX_SECRET_KEY` in production so the key's encryption does not depend
+on the database URL. See *Smart alerts and AI Ask* in the main README for the rules and the endpoints.
+
 ## API
 
 | Method | Path | Who |

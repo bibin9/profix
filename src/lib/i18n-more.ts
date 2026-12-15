@@ -2286,6 +2286,8 @@ export const MORE_AR: Record<string, string> = {
   'Sale': 'البيع',
   'Sale type': 'نوع البيع',
   'Sales & Stock Controls': 'ضوابط المبيعات والمخزون',
+  'Smart Alerts & AI Ask': 'التنبيهات الذكية واسأل بالذكاء الاصطناعي',
+  "What PROfix Assist checks on your books, and the AI Ask add-on. Alerts and answers always follow each user's role and branches.": 'ما يفحصه مساعد PROfix في دفاترك، وإضافة اسأل بالذكاء الاصطناعي. تتبع التنبيهات والإجابات دائمًا دور كل مستخدم وفروعه.',
   'Sales Invoice': 'فاتورة مبيعات',
   'Sales Invoices': 'فواتير المبيعات',
   'Sales Performance': 'أداء المبيعات',

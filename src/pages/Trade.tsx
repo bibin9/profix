@@ -309,7 +309,7 @@ export function DamagePage() {
   const [type, setType] = useState('All')
   const list = (d.stockEntries ?? []).filter(e => e.purpose === 'Damage')
   const val = (id: string) => round2(-idx.sorted.filter(m => m.docId === id).reduce((s, m) => s + m.qty * (idx.movCost.get(m.id) ?? 0), 0))
-  const rows: Row[] = list.filter(e => type === 'All' || e.damageType === type).map(e => ({ _id: e.id, no: e.no, date: e.date, type: e.damageType ?? '', wh: idx.whs.get(e.wh)?.name, items: e.lines.map(l => `${l.sku} × ${l.qty}`).join(', '), reason: e.reason, account: e.account, value: val(e.id), by: d.users.find(u => u.id === e.by)?.name })).reverse()
+  const rows: Row[] = list.filter(e => type === 'All' || e.damageType === type).map(e => ({ _id: e.id, no: e.no, date: e.date, type: e.damageType ?? '', wh: idx.whs.get(e.wh)?.name, items: e.lines.map(l => `${l.sku} × ${l.qty}`).join(', '), lineCount: e.lines.length, reason: e.reason, account: e.account, value: val(e.id), by: d.users.find(u => u.id === e.by)?.name })).reverse()
   const month = monthKey(today()), year = today().slice(0, 4)
   const mtd = list.filter(e => e.date.startsWith(month)).reduce((s, e) => s + val(e.id), 0), ytd = list.filter(e => e.date.startsWith(year)).reduce((s, e) => s + val(e.id), 0)
   return (
@@ -324,7 +324,7 @@ export function DamagePage() {
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', ...DAMAGE_TYPES].map(o => <button key={o} role="tab" aria-selected={type === o} className={type === o ? 'on' : ''} onClick={() => setType(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No damage written off">Record broken or expired goods with New damage entry.</EmptyState>}
-        cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'What happened', render: r => <StatusBadge status={r.type} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'items', label: 'Items' }, { key: 'reason', label: 'Details' }, { key: 'account', label: 'Charged to' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
+        cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'What happened', render: r => <StatusBadge status={r.type} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'lineCount', label: 'Lines', type: 'num' }, { key: 'reason', label: 'Details' }, { key: 'account', label: 'Charged to' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
     </div>
   )
 }

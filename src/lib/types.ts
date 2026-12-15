@@ -157,7 +157,7 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
 export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
-  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number } & LineUnit & POLineDiscount)[]
+  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number } & LineUnit & POLineDiscount)[]
   /** Server mode, BR-42: a discount on the whole order (spread over the lines by net), and the order's own net, VAT and total */
   docDiscount?: number; amounts?: { net: number; vat: number; total: number }
   /** Server mode: the supplier's quotation reference and the order's notes, for the printed order */
@@ -186,6 +186,8 @@ export interface SalesOrder {
   id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
   proc?: import('./process').ProcState
   lines: ({ sku: string; qty: number; price: number; /** Server mode: the order line number. */ lineNo?: number
+    /** Server mode: what the line sells for after its own and the order's discount, before VAT (line margin, 15 Dec). */
+    lineNet?: number
     /** Server mode: stock held for the line (allocated) and still waiting for stock (back-ordered), with how it is being sourced. */
     allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc)[]
   /** Demo: how each back-ordered item on the order is being sourced (by SKU). */

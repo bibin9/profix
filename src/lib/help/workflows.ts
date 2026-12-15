@@ -610,6 +610,26 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Posting without checking. The AI prepares a draft; a person always checks it.'] },
+  { id: 'smart-alerts', area: 'Money', title: 'Act on the smart alerts', who: 'Owner, Finance, Sales and Warehouse, each for their own area and branches',
+    intro: 'Smart alerts check your books every time you open PROfix Assist, with no AI and no cost, and list only what needs attention.',
+    steps: [
+      { title: 'See what needs attention', screen: 'reports:assist', clicks: [
+        { do: 'Open Reports › PROfix Assist, or click an alert in the Alerts bell.', see: 'Smart alerts list the worst first.' },
+        { do: 'Click a line to open the invoice, bill, item or customer in a side panel and act on it there.' },
+      ] },
+      { title: 'Tune the alerts', screen: 'settings:assist', clicks: [{ do: 'An administrator switches alerts on or off and changes their limits, then clicks Save.' }] },
+    ] },
+  { id: 'ai-ask', area: 'Money', title: 'Ask a question about your books (AI add-on)', who: 'Owner sets it up once; then anyone who can open reports',
+    intro: 'AI Ask answers plain questions from the reports you may already open, with a chart and a table. It is a paid add-on with a monthly limit, and it never changes your books.',
+    steps: [
+      { title: 'Switch it on', screen: 'settings:assist', clicks: [
+        { do: 'Paste the API key, choose the model and the monthly limit, switch AI Ask On and click Save.' },
+      ] },
+      { title: 'Ask', screen: 'reports:assist', clicks: [
+        { do: 'Type a question such as "Sales last month by customer" and click Ask.', see: 'A short answer, a chart, the table behind it and a link to the report.' },
+      ] },
+    ],
+    mistakes: ['Asking about a branch or report your role cannot open. AI Ask says it is not allowed, as the report would.'] },
   { id: 'whatsapp-send', area: 'Selling', title: 'Send an invoice, quotation or statement on WhatsApp', who: 'Owner sets it up once; then Sales and Finance send',
     intro: 'Customers in the UAE answer WhatsApp faster than email. Set it up once, then every invoice, sent quotation, statement and payment reminder has a WhatsApp button that opens a popup on the same screen.',
     steps: [
@@ -635,3 +655,18 @@ addClick('quote-to-cash', 'Send the invoice and collect payment', { do: 'One inv
 addClick('procure-to-pay', 'Receive the goods (GRN)', { do: 'Goods for several orders on one truck: Goods Receipts › New goods receipt › Receive several orders together.' })
 addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'One supplier invoice for several orders: open the supplier and click Bill received orders together.' })
 addClick('procure-to-pay', 'Pay the supplier', { do: 'One payment settles several bills, oldest first.' })
+
+/* 15 Dec: the end-to-end workflows mention what changed today: To deliver, margin and the stock flag on the sales order,
+   the goods receipts list (one row per receipt, opens the receipt), billing a receipt of several orders in one step, the
+   Billed column on the purchase order, and mixed units on both sides. Added only. */
+addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Before you save the order, point at the stock flag under each line.', see: 'Available, what other open orders already hold, and what is coming in on purchase orders (with the expected date when the order has one).' })
+addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Owner, Finance and Branch Manager: check the margin flag on each line and the order margin under the total. No cost means the item has no cost yet, not a 100% margin.' })
+addClick('quote-to-cash', 'Customer accepts: create the sales order', { do: 'Customer orders in cartons and packets? Pick the pack in the unit box, or Mixed units… and type for example 2 CTN 10 PKT.', see: 'The unit carries from the enquiry and quotation to the order, the delivery and the invoice.' })
+addClick('quote-to-cash', 'Deliver the goods', { do: 'Open the order to see To deliver on each line: what is still to send after earlier deliveries.' })
+addClick('procure-to-pay', 'Or order directly', { do: 'Ordering in cartons and packets? Pick CTN in the unit box, or Mixed units… and type 2 CTN 10 PKT.', see: 'The receipt and the bill take the unit from the order.' })
+addClick('procure-to-pay', 'Receive the goods (GRN)', { do: 'Purchase › Goods Receipts lists each receipt once, naming every order on it. Click a row to open the receipt; type an item code in the filter to find a receipt by item.' })
+addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'A goods receipt that covers several orders: open the receipt and click Record supplier bill.', see: 'One bill opens with every order of that receipt ticked. Save it and the button disappears from the receipt.' })
+addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'On the purchase order, the Billed column shows how much of each line is billed and, underneath, what is still to bill.' })
+addClick('combine-buying', 'Several orders or goods receipts on one bill (Finance, Owner)', { do: 'Quicker from the receipt: open the goods receipt that took several orders and click Record supplier bill.', see: 'Bill several orders together opens with all its orders ticked. The bill list then shows one row naming every order.' })
+addClick('combine-selling', 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', { do: 'Open the invoice afterwards.', see: 'Its order step and Linked documents name every order, and each delivery note once.' })
+addClick('transfer', 'Receive at the other end', { do: 'In the Transfers list each transfer is one row: Lines says how many items it moves, Received when it arrived. Click a row to see the items.' })

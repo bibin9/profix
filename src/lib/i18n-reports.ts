@@ -424,6 +424,7 @@ export const REPORTS_AR: Record<string, string> = {
   'Keys and webhooks for other systems.': 'المفاتيح وخطافات الويب للأنظمة الأخرى.',
   'Stock and orders with your WooCommerce shop.': 'المخزون والطلبات مع متجرك على WooCommerce.',
   'Send invoices, statements and reminders on WhatsApp.': 'أرسل الفواتير والكشوف والتذكيرات عبر واتساب.',
+  'Which smart alerts run, and the paid AI Ask with its monthly limit.': 'أي التنبيهات الذكية تعمل، وخدمة اسأل بالذكاء الاصطناعي المدفوعة مع حدها الشهري.',
   'VAT, e-invoicing and the rules of your country.': 'ضريبة القيمة المضافة والفوترة الإلكترونية وقواعد بلدك.',
   'Who changed what, and when.': 'من غيّر ماذا، ومتى.',
   'Load or clear the sample company.': 'تحميل الشركة التجريبية أو مسحها.',

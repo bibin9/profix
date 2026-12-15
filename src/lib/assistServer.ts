@@ -1,0 +1,45 @@
+/* Smart alerts and AI Ask on the server (15 Dec). The alerts are worked out on the server for the signed-in user's
+   role and branches; the Ask box sends a plain question to the server, which asks Claude with the company's own key
+   and answers from the existing reports. Nothing here keeps data in the browser. */
+import { api } from './server'
+
+export type AlertRule = 'overdueInvoices' | 'latePayers' | 'billsDue' | 'shortStock' | 'slowStock' | 'unusualExpenses' | 'lowMargin' | 'cashFlow'
+export type AlertArea = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash'
+export type AlertOpen = { kind: 'invoice'; id: string } | { kind: 'bill'; id: string } | { kind: 'item'; sku: string }
+  | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'account'; code: string }
+export interface SmartAlert {
+  id: AlertRule; area: AlertArea; severity: 'high' | 'medium' | 'info'; title: string; detail: string; count: number; amount?: string
+  rows: { key: string; label: string; sub: string; amount?: string; days?: number; open?: AlertOpen }[]; more: number; report?: { module: string; page: string }
+}
+export interface SmartAlerts { asOf: string; alerts: SmartAlert[]; rules: { id: AlertRule; label: string; on: boolean }[] }
+export const smartAlertsOnServer = (branch?: string) => api<SmartAlerts>('GET', `/smart-alerts${branch && branch !== 'all' ? `?branch=${encodeURIComponent(branch)}` : ''}`)
+
+export interface AlertSettings {
+  overdueInvoices: { on: boolean }; latePayers: { on: boolean; days: number; count: number }; billsDue: { on: boolean; days: number }
+  shortStock: { on: boolean }; slowStock: { on: boolean; days: number }; unusualExpenses: { on: boolean; pct: number; minAmount: number }
+  lowMargin: { on: boolean; pct: number; days: number }; cashFlow: { on: boolean; days: number }
+}
+export const alertSettingsOnServer = () => api<{ settings: AlertSettings; defaults: AlertSettings; labels: Record<AlertRule, string> }>('GET', '/settings/alerts')
+export const saveAlertSettingsOnServer = (s: AlertSettings) => api<{ settings: AlertSettings }>('PUT', '/settings/alerts', s)
+
+export interface AiStatus { enabled: boolean; configured: boolean; model: string; cap: number; used: number; questions: number; month: string; canManage: boolean; canAsk: boolean }
+export const aiStatusOnServer = () => api<AiStatus>('GET', '/ai/status')
+export interface AiSettings { enabled: boolean; hasKey: boolean; keyHint: string | null; model: string; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null
+  models: { id: string; label: string }[]; used: number; questions: number; month: string; canManage: boolean }
+export const aiSettingsOnServer = () => api<AiSettings>('GET', '/settings/ai')
+export const saveAiSettingsOnServer = (b: { enabled: boolean; model: string; monthlyTokenCap: number; apiKey?: string; clearKey?: boolean }) =>
+  api<{ enabled: boolean; hasKey: boolean; keyHint: string | null; model: string; monthlyTokenCap: number }>('PUT', '/settings/ai', b)
+
+export interface AskData { ref: string; title: string; columns: { key: string; label: string; type: 'text' | 'money' | 'number' | 'pct' }[]; rows: Record<string, string | number | null>[]
+  totals?: Record<string, string>; notes?: string[]; report?: { module: string; page: string } }
+export interface AskAnswer { status: 'ok' | 'capped' | 'error' | 'refused'; answer: string; data: AskData | null; chart: 'bar' | 'line' | 'pie' | 'none'; tools: string[]
+  tokens: { input: number; output: number }; usage: { used: number; cap: number; month: string } }
+export const aiAskOnServer = (question: string) => api<AskAnswer>('POST', '/ai/ask', { question })
+export interface AiUsage { month: string; used: number; questions: number; cap: number; model: string; byUser: { user: string; questions: number; tokens: number }[]
+  recent: { at: string; user: string; question: string; status: string; tokens: number; tools: string[] }[] }
+export const aiUsageOnServer = () => api<AiUsage>('GET', '/ai/usage')
+
+let focusOn: string | null = null
+/** Open PROfix Assist on one alert (the Alerts bell): the Smart alerts card scrolls to it once loaded. */
+export const focusAlert = (rule: string) => { focusOn = rule }
+export const takeAlertFocus = () => { const h = focusOn; focusOn = null; return h }

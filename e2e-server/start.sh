@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 ADMIN=${TEST_ADMIN_URL:-postgres://profix:profix@localhost:5432/postgres}
 DB=profix_e2e
 psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
+# AI Ask always goes to a stand-in for the Anthropic API that the smart-alerts-ask spec starts on this port (never the real API, whatever the shell has set)
+export ANTHROPIC_BASE_URL=${E2E_ANTHROPIC_BASE_URL:-http://127.0.0.1:4199}
 export DATABASE_OWNER_URL="${ADMIN%/*}/$DB" APP_DB_PASSWORD=${APP_DB_PASSWORD:-profix_app} SEED_PASSWORD=Profix-e2e-2026
 (cd server && npx tsx src/migrate.ts >/dev/null && npx tsx src/seed.ts >/dev/null)
 [ "${SKIP_BUILD:-}" = 1 ] || npm run -s build:server >/dev/null

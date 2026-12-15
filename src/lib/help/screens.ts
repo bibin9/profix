@@ -152,7 +152,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Forecasts and checks', clicks: [
       { do: 'Scroll down for the cash forecast for the next 13 weeks, the reorder forecast, late-payment risk and checks on the books. Click any line to see the detail.' },
     ] },
-  ], mistakes: ['Posting an AI draft without reading it. The AI prepares; a person checks.'], flows: ['ai-bill'] },
+    { title: 'Smart alerts (free, no AI)', clicks: [
+      { do: 'At the top, Smart alerts lists what needs attention today for your role and branches: overdue invoices, late payers, bills due soon, short stock, slow stock, unusual expenses, low margins and the cash outlook.', see: 'The worst come first, red then amber. Each card shows the count, the amount and the first lines.' },
+      { do: 'Click a chip (All, Money, Sales, Stock) to see one area, click a line to open the invoice, bill, item or customer in a side panel, or click Open the report for the full list.' },
+      { do: 'Click Check again after you post something. The Alerts bell at the top also shows the new alert kinds; clicking one brings you to its card.' },
+    ] },
+    { title: 'Ask about your books (AI add-on)', clicks: [
+      { do: 'When your administrator has switched on AI Ask, type a question such as "Sales last month by customer" or "Which bills are due this week?" and click Ask.', see: 'You get a short answer, a chart and the table it was built from, read only from the reports your role may open, with a link to the report.' },
+      { do: 'The meter under the box shows how much of this month\'s allowance is used. When it is used up, questions stop until next month or until the administrator raises the limit.' },
+    ] },
+  ], mistakes: ['Posting an AI draft without reading it. The AI prepares; a person checks.', 'Expecting AI Ask to change anything. It only reads reports; it never posts or edits.'], flows: ['ai-bill', 'smart-alerts', 'ai-ask'] },
   'reports:overview': { purpose: 'A live operations dashboard for staff: stock moving in and out, branches compared and what needs attention today.', steps: [
     { title: 'Use the dashboard', clicks: [
       { do: 'Choose a branch at the top to see just that branch.' },
@@ -1262,6 +1271,18 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:api': { purpose: 'Connect a web shop, BI tool or partner system with API keys and webhooks. Enterprise only.', steps: [
     { title: 'Connect a system', clicks: [{ do: 'Click New API key and tick only the permissions it needs. Click Add webhook to push events to another system.' }] },
   ] },
+  'settings:assist': { purpose: 'Choose which smart alerts run and their limits, and set up the paid AI Ask add-on: the API key, the model and a monthly limit. Usage by user is shown here.', steps: [
+    { title: 'Smart alerts', clicks: [
+      { do: 'Switch each alert On or Off and change its limits, such as the days before a bill is due or the margin below which a sale is flagged.', see: 'Save and Cancel appear once you change something.' },
+      { do: 'Click Save.', see: 'Everyone\'s Smart alerts use the new settings. The change is in the Audit Log.' },
+    ] },
+    { title: 'AI Ask (paid add-on, off by default)', clicks: [
+      { do: 'Paste the company\'s Anthropic API key and click Save.', see: 'Only the last four characters are shown again. The key is stored encrypted.' },
+      { do: 'Choose the model and the monthly token limit, switch AI Ask On and click Save.', see: 'Anyone who can open reports can now ask questions on PROfix Assist.' },
+      { do: 'To stop it, switch it Off or click Remove key.' },
+    ] },
+    { title: 'Watch the usage', clicks: [{ do: 'AI usage this month shows the tokens used against the limit, by user, and the latest questions.' }] },
+  ], mistakes: ['Setting the limit too low. A typical question uses a few thousand tokens.'], flows: ['ai-ask'] },
   'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfix with the PDF, with delivered and read ticks). Every message is logged.', steps: [
     { title: 'Connect', clicks: [
       { do: 'Open the Connection tab and choose Manual or Meta WhatsApp Cloud API.' },
@@ -1433,3 +1454,153 @@ for (const [k, add] of Object.entries(COMBINE_HELP)) {
 // round 12: the eight standard reports get help written for each of them (UAT 15 Dec), and the glossary the words they use
 for (const [k, h] of Object.entries(REPORT_HELP)) SCREEN_HELP[k] = h
 for (const g of REPORT_TERMS) if (!GLOSSARY.some(x => x.term === g.term)) GLOSSARY.push(g)
+
+/* 15 Dec: what changed today, added to the help above (nothing in it is replaced).
+   - Round six (UAT d10e5f4): the goods receipts list is one row per receipt naming every order and opens the receipt;
+     Record supplier bill on a receipt of several orders opens one bill with all of them ticked; a bill or invoice made from
+     several orders names every one of them; the Goods Receipts, Transfers and Purchase Returns lists show no item lines.
+   - Order line insights: To deliver and Margin % on the sales order, the margin and stock flags while typing an order or a
+     direct invoice (held for other orders, coming in on purchase orders), and Billed on the purchase order.
+   - Mixed units (2 CTN 10 PKT) on the sales and purchase documents themselves, not only under Units. */
+const MIXED_UNITS = (example: string, total: string): Click => ({ do: `On a line, open the unit box and pick a pack such as CTN, or pick Mixed units… and type ${example}.`, see: `The line shows = ${total}. Stock, prices and VAT are worked out in the stock unit for you.` })
+const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>> = {
+  'procurement:receipts': { steps: [
+    { title: 'Read the goods receipts list', clicks: [
+      { do: 'Each goods receipt is one row, even when one truck brought goods for several purchase orders.', see: 'The PO column names every order on it, for example PO-0104, PO-0105, and Net value is the value of the whole receipt.' },
+      { do: 'The list does not show the items. To find a receipt by an item, type the item code or name in "Filter this list".', see: 'Only the receipts with that item stay in the list.' },
+      { do: 'Click a row.', see: 'The goods receipt itself opens (not its purchase order), with every line and the order each line came from. Click an order number there to open that order.' },
+    ] },
+    { title: 'Bill a goods receipt that covers several orders (Finance, Owner)', clicks: [
+      { do: 'Open the goods receipt and click Record supplier bill.', see: 'The button shows only to Finance and the Owner, and only while goods on the receipt are not billed. The warehouse never sees it.' },
+      { do: 'For a receipt of two or more orders, Bill several orders together opens with every order of the receipt still to bill already ticked, and all their lines filled in. The receipt stays open underneath.', see: 'A receipt of one order opens the normal one-order bill, as before.' },
+      { do: 'Type the Supplier invoice no., check the net after discounts against the supplier\'s invoice before VAT, and click Save bill.', see: 'One bill for all the orders. Record supplier bill is no longer shown on the receipt.' },
+      { do: 'Open Linked documents on the receipt.', see: 'Every order, the receipt itself and the bill.' },
+    ] },
+  ], mistakes: ['Billing each purchase order on its own when the supplier sent one invoice for the whole delivery: click Record supplier bill on the goods receipt instead.'], terms: ['Linked documents'] },
+  'finance:bills': { steps: [
+    { title: 'A bill that covers several purchase orders', clicks: [
+      { do: 'In the Purchase Bills list, read the Source column.', see: 'A bill made from several orders is one row, and Source names every order.' },
+      { do: 'Open the bill.', see: '"Covers PO-…, PO-…" names each order; click a number to open it. The order step and Linked documents show every order, the goods receipt once, and any return made on either order.' },
+      { do: 'Open the second order of that bill.', see: 'Its Bill step shows the bill as done and its Linked documents list the bill.' },
+    ] },
+  ], terms: ['Linked documents'] },
+  'procurement:orders': { steps: [
+    { title: 'See how much of each line is billed (Billed column)', clicks: [
+      { do: 'Open a purchase order.', see: 'Each line shows Ordered, Received, Remaining and Billed.' },
+      { do: 'Read Billed: how much of the line is already on a supplier bill.', see: 'Underneath, in orange, "… to bill" is what was received and still waits for the supplier\'s bill. Nothing is shown when everything received is billed.' },
+      { do: 'Who sees it: the buyer, Finance and the Owner. The warehouse sees no Billed column and no bills; on a fully billed order its Bill step simply reads Billed.' },
+    ] },
+    { title: 'Order in cartons and packets (mixed units)', clicks: [
+      { do: 'Click New purchase order and add the item.', see: 'The unit box lists the item\'s packs, for example CTN = 20 PKT, and Mixed units….' },
+      MIXED_UNITS('2 CTN 10 PKT', '50 PKT'),
+      { do: 'Issue the order and open it.', see: 'The quantity reads 2 CTN 10 PKT with 50 PKT underneath. A single pack reads 40 CTN · 800 PKT. The printed order shows the same.' },
+      { do: 'Receive and bill it as usual.', see: 'The goods receipt and the bill take the unit from the order.' },
+    ] },
+  ], mistakes: ['Typing 2.5 on a carton line to mean 2 cartons and 10 packets: choose Mixed units… and type 2 CTN 10 PKT, so the quantity is exact.'], terms: ['Mixed units', 'Pack'] },
+  'sales:orders': { steps: [
+    { title: 'Read an order: To deliver and Margin %', clicks: [
+      { do: 'Open a sales order.', see: 'Each line shows Ordered, Delivered, To deliver and Invoiced.' },
+      { do: 'To deliver is what the warehouse still has to send: ordered, less what has gone out on delivery notes.', see: 'It is in bold while something is left, and 0 once everything has gone. Services and non-stock items show a dash.' },
+      { do: 'Owner, Finance and Branch Manager also see Margin % on each line, and the margin of the whole order beside the totals.', see: 'Margin is worked out after every discount, against the item\'s current average cost. A negative margin is red.' },
+      { do: 'An item with no cost yet (never received and no standard cost) shows No cost, never 100%.', see: 'The order margin is then worked out on the other lines and says, for example, (1 without cost left out).' },
+      { do: 'Sales and the warehouse do not see margin or cost.' },
+    ] },
+    { title: 'Check stock and margin while you type a new order', clicks: [
+      { do: 'Click New sales order, choose the customer and the warehouse, then add the items.', see: 'Each line has one row of small flags under it.' },
+      { do: 'Point at (or tap) the stock flag, for example 120 available.', see: 'Available in this warehouse, then Held for open sales orders (what other confirmed orders already hold) and Coming in on purchase orders, with the expected date when the order has one.' },
+      { do: 'When the flags do not fit on the row, a small +1 (or +2) button shows. Click it to see the rest, such as the Margin flag.' },
+      { do: 'The Owner, Finance and buyers also see the purchase order numbers in brackets. Sales sees only the quantity and the date.' },
+      { do: 'When a line is short, the red message says so and adds how much is held and how much is coming, so you can give the customer a date.' },
+      { do: 'Owner, Finance and Branch Manager also see a Margin flag on each line (cost, sells for, margin) and the order margin under the total.', see: 'Change a price or a discount and the margin changes at once, before you save.' },
+    ] },
+    { title: 'Sell in cartons and packets (mixed units)', clicks: [
+      MIXED_UNITS('1 CTN 5 PKT', '25 PKT'),
+      { do: 'Save the order and open it.', see: 'The quantity reads 1 CTN 5 PKT with 25 PKT underneath. The delivery note, the invoice and every print show it the same way.' },
+      { do: 'A quantity typed on the enquiry or quotation in CTN carries over to the order and then to the invoice.' },
+    ] },
+  ], mistakes: ['Promising a date to the customer from Available alone: point at the stock flag to see what other orders hold and what is coming in.', 'Reading No cost as a 100% margin: the item has no cost yet. Receive it, or give it a standard cost, and the margin appears.'], terms: ['To deliver', 'Line margin', 'No cost', 'Held for open orders', 'Coming in', 'Mixed units'] },
+  'sales:invoices': { steps: [
+    { title: 'An invoice made from several orders', clicks: [
+      { do: 'Open the invoice.', see: 'The order step and Linked documents name every order on it, and each delivery note once.' },
+      { do: 'Click one of the orders.', see: 'The order opens; its invoice step shows this invoice.' },
+    ] },
+    { title: 'Stock and margin on a direct invoice', clicks: [
+      { do: 'On New invoice, each line has the same flags as a new sales order.', see: 'Stock available with what other orders hold and what is coming in. Owner, Finance and Branch Manager also see the margin per line and for the invoice under the total.' },
+      MIXED_UNITS('1 CTN 3 PKT', '23 PKT'),
+    ] },
+  ], terms: ['Linked documents', 'Line margin', 'Mixed units'] },
+  'sales:quotations': { steps: [
+    { title: 'Quote in cartons and packets (mixed units)', clicks: [
+      MIXED_UNITS('2 CTN 10 PKT', '50 PKT'),
+      { do: 'Make the sales order from the quotation.', see: 'The order keeps 2 CTN 10 PKT, and the invoice after it does too.' },
+    ] },
+  ], terms: ['Mixed units'] },
+  'sales:enquiries': { steps: [
+    { title: 'Record what the customer asked in cartons', clicks: [
+      { do: 'On a line, choose the unit the customer used, such as CTN, or Mixed units… for something like 3 CTN 4 PKT.', see: 'The quotation prepared from the enquiry keeps that unit.' },
+    ] },
+  ], terms: ['Mixed units'] },
+  'inventory:transfers': { steps: [
+    { title: 'Read the transfers list', clicks: [
+      { do: 'Each transfer is one row with its number, date, from, to and status. The items are not listed on the list.' },
+      { do: 'To find a transfer by an item, type the item code in "Filter this list".', see: 'Only the transfers with that item stay.' },
+      { do: 'Click a row.', see: 'The transfer opens with all its lines.' },
+    ] },
+  ] },
+  'procurement:returns': { steps: [
+    { title: 'Read the returns list', clicks: [
+      { do: 'Each return to a supplier is one row with its debit note and value. The items are not listed on the list.' },
+      { do: 'Click a row to see what went back, line by line.' },
+    ] },
+  ] },
+}
+const DEC15_TERMS = [
+  { term: 'To deliver', meaning: 'On a sales order line: what was ordered, less what has already gone out on delivery notes. What the warehouse still has to send.' },
+  { term: 'Line margin', meaning: 'Profit on a sales line as a share of what it sells for after every discount, against the item\'s current average cost. Shown as Margin % to the Owner, Finance and Branch Manager only.' },
+  { term: 'No cost', meaning: 'Shown instead of a margin when an item has no cost yet: it was never received and has no standard cost. It is never shown as 100%.' },
+  { term: 'Held for open orders', meaning: 'Stock in a warehouse that other confirmed sales orders already hold. It is on the shelf, but promised to someone else.' },
+  { term: 'Coming in', meaning: 'Quantity on open purchase orders for this warehouse that has not arrived yet, with the first expected date.' },
+  { term: 'Linked documents', meaning: 'The documents before and after this one in the same chain: the orders, receipts or delivery notes it came from, and the bills, invoices, payments and returns made from it.' },
+]
+for (const g of DEC15_TERMS) if (!GLOSSARY.some(x => x.term === g.term)) GLOSSARY.push(g)
+for (const [k, add] of Object.entries(DEC15_HELP)) {
+  const h = SCREEN_HELP[k]
+  if (!h) continue
+  h.steps = [...h.steps, ...add.steps]
+  if (add.mistakes) h.mistakes = [...(h.mistakes ?? []), ...add.mistakes]
+  if (add.flows) h.flows = [...new Set([...(h.flows ?? []), ...add.flows])]
+  if (add.terms) h.terms = [...new Set([...(h.terms ?? []), ...add.terms])]
+}
+
+/* 15 Dec, later: item lines come out of every remaining document list. A Lines count (how many item lines the document has)
+   and other useful columns take their place; the document still lists its items, and the list filter still finds a row by
+   item code. Added only. */
+const NO_ITEMS = (what: string): Click => ({ do: `The list no longer shows the items of each ${what}. Lines says how many item lines it has. Click a row to see the items.`, see: `To find a ${what} by an item, type the item code in "Filter this list"; only the ones with that item stay.` })
+const ITEM_LINES_HELP: Record<string, Pick<ScreenHelp, 'steps'>> = {
+  'inventory:transfers': { steps: [
+    { title: 'Read the Lines and Received columns', clicks: [
+      { do: 'Lines says how many items the transfer moves. Dispatched is when it left, and Received is when the other warehouse took it in.', see: 'Received stays empty while the transfer is still on the road.' },
+    ] },
+  ] },
+  'procurement:requests': { steps: [{ title: 'Read the material requests list', clicks: [NO_ITEMS('request')] }] },
+  'inventory:damage': { steps: [{ title: 'Read the write-off list', clicks: [NO_ITEMS('write-off')] }] },
+  'inventory:pick-lists': { steps: [
+    { title: 'Read the orders ready to pick', clicks: [
+      { do: 'Each order shows Lines (how many items are still to deliver) and Value, instead of every item.', see: 'Open the order, or start the pick list, to see the items and quantities.' },
+    ] },
+  ] },
+  'sales:packages': { steps: [
+    { title: 'Read the To pack queue', clicks: [
+      { do: 'Each delivery shows its Invoice, the Orders it delivered (every one, when it covered several), the customer and Lines, the number of items in it.', see: 'Click Pack, or the package slip, to see the items.' },
+    ] },
+  ] },
+  'settings:web-shop': { steps: [
+    { title: 'Read the web orders list', clicks: [
+      { do: 'Each web order shows the shopper\'s Phone and Lines (how many items) instead of the items.', see: 'Open the order to see what was bought.' },
+    ] },
+  ] },
+}
+for (const [k, add] of Object.entries(ITEM_LINES_HELP)) {
+  const h = SCREEN_HELP[k]
+  if (h) h.steps = [...h.steps, ...add.steps]
+}

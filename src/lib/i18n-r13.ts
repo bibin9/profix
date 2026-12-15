@@ -133,4 +133,8 @@ export const R13_AR: Record<string, string> = {
   'Set up WhatsApp': 'جهّز واتساب',
   'Send the invoice': 'أرسل الفاتورة',
   'Chase a late payer': 'تابع عميلًا متأخرًا في الدفع',
+  'Act on the smart alerts': 'تصرّف بناءً على التنبيهات الذكية',
+  'See what needs attention': 'اعرف ما يحتاج إلى انتباهك',
+  'Tune the alerts': 'اضبط التنبيهات',
+  'Ask a question about your books (AI add-on)': 'اسأل سؤالًا عن حساباتك (إضافة الذكاء الاصطناعي)',
 }

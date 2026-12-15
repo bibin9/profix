@@ -7,7 +7,13 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import type { ModuleId } from '../lib/types'
 import { DocReader, BankMatchLink, CashForecast } from './AiTools'
+import { SERVER } from '../lib/server'
+import { SmartAlerts } from '../components/SmartAlerts'
+import { AskResult, AskUsage, AskOffNote } from '../components/AskAnswer'
+import { aiAskOnServer, aiStatusOnServer, type AiStatus, type AskAnswer } from '../lib/assistServer'
 
+/** With AI Ask on (server): questions it answers from the reports. It only reads; it does not create documents. */
+const AI_SAMPLES = ['Sales last month by customer', 'Who owes us the most?', 'What needs my attention today?', 'Items below reorder level', 'Expenses this month by account', 'Profit this year so far', 'Sales by month this year']
 const SAMPLES = ['Create a quote for Corniche with last month\'s prices', 'Reorder low stock', 'Who owes us the most?', 'What will run out of stock?', 'Sales last month', 'Which project is over budget?', 'Visas expiring']
 
 export function AssistPage() {
@@ -21,19 +27,40 @@ export function AssistPage() {
   const anom = useMemo(() => anomalies(d), [d])
   const pf = useMemo(() => show.projects ? projectForecast(idx) : [], [idx, show.projects])
   useEffect(() => { takeFocus() }, [])
-  const go = (question: string) => { markDemo('ai:ask'); setQ(question); setA({ ...ask(idx, question), q: question }) }
+  // 15 Dec: on the server, AI Ask (a paid add-on, off by default) answers any question from the reports through Claude;
+  // while it is off, the fixed answers below work as before
+  const [ai, setAi] = useState<AiStatus | null>(null)
+  const [srv, setSrv] = useState<{ q: string; a: AskAnswer } | null>(null)
+  const [asking, setAsking] = useState(false)
+  useEffect(() => { if (SERVER) aiStatusOnServer().then(setAi, () => setAi(null)) }, [])
+  const goAi = async (question: string) => {
+    setQ(question); setA(null); setAsking(true)
+    try { const r = await aiAskOnServer(question); setSrv({ q: question, a: r }); setAi(s => s ? { ...s, used: r.usage.used, cap: r.usage.cap } : s) }
+    catch (e) { setSrv({ q: question, a: { status: 'error', answer: (e as Error).message, data: null, chart: 'none', tools: [], tokens: { input: 0, output: 0 }, usage: { used: ai?.used ?? 0, cap: ai?.cap ?? 0, month: ai?.month ?? '' } } }); aiStatusOnServer().then(setAi, () => undefined) }
+    finally { setAsking(false) }
+  }
+  const aiOn = SERVER && !!ai?.enabled && ai.canAsk
+  const go = (question: string) => { if (SERVER && ai?.enabled && ai.canAsk) { void goAi(question); return } markDemo('ai:ask'); setQ(question); setA({ ...ask(idx, question), q: question }) }
   return (
     <div>
       <PageHeader title="PROfix Assist" subtitle={<span className="muted">Forecasts, risks and checks worked out from your own records, chosen for your industry. Ask in plain words and it points you to the screen with the detail.</span>} />
-      <div id="ai-ask"><Section className="assist-ask" title={<span><Sparkles size={16} aria-hidden /> Ask, or tell it what to do <AiBadge /></span>}>
+      {SERVER && <SmartAlerts />}
+      <div id="ai-ask"><Section className="assist-ask" title={<span><Sparkles size={16} aria-hidden /> {aiOn ? 'Ask about your books' : 'Ask, or tell it what to do'} <AiBadge /></span>}>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); if (q.trim()) go(q) }}>
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Ask, or tell it what to do: e.g. create a quote for Corniche with last month's prices" aria-label="Question" data-testid="assist-q" />
-          <Btn variant="primary" icon={<Send size={15} />} type="submit" data-testid="assist-ask">Ask</Btn>
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder={aiOn ? 'Ask about your books in plain words: e.g. sales last month by customer' : "Ask, or tell it what to do: e.g. create a quote for Corniche with last month's prices"} aria-label="Question" data-testid="assist-q" />
+          <Btn variant="primary" icon={<Send size={15} />} type="submit" disabled={asking} data-testid="assist-ask">{asking ? 'Asking…' : 'Ask'}</Btn>
         </form>
-        <div className="login-chips">{SAMPLES.map(s => <button key={s} className="chip-toggle" onClick={() => go(s)}>{s}</button>)}</div>
+        <div className="login-chips">{(aiOn ? AI_SAMPLES : SAMPLES).map(s => <button key={s} className="chip-toggle" disabled={asking} onClick={() => go(s)}>{s}</button>)}</div>
         {a && <div className="assist-answer" data-testid="assist-answer"><p><b>{a.q}</b></p><p>{a.text}</p>{a.go && <button className="link small" onClick={() => navigate({ module: a.go!.module as ModuleId, page: a.go!.page })}>Open the detail</button>}
           {a.action && <Btn variant="primary" disabled={busy} onClick={() => { let r: ReturnType<typeof runAction> | null = null; if (act(dd => { r = runAction(dd, a.action!, user.id, user.name) }, 'Draft created.') && r) { markDemo('ai:cmd') }; if (r) { const rr = r as ReturnType<typeof runAction>; setA({ q: a.q, text: `Done: ${rr.docNo} created as a draft for you to check and send.`, go: { module: rr.module, page: rr.page } }) } }} data-testid="assist-act">{a.action.label}</Btn>}</div>}
-        <p className="small muted">Runs on this company's data inside the browser. In production the same questions can go to Claude with these figures as context.</p>
+        {SERVER && ai?.enabled ? <>
+          {asking && <p className="small muted" data-testid="ask-busy">Looking through your reports…</p>}
+          {srv && !asking && <AskResult q={srv.q} a={srv.a} />}
+          <AskUsage used={ai.used} cap={ai.cap} month={ai.month} />
+        </> : <>
+          <p className="small muted">Runs on this company's data inside the browser. In production the same questions can go to Claude with these figures as context.</p>
+          {SERVER && <AskOffNote st={ai} />}
+        </>}
       </Section></div>
       <DocReader />
       <CashForecast />

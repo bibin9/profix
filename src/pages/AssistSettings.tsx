@@ -1,0 +1,127 @@
+/* Settings › Smart Alerts & AI Ask (15 Dec). One place for both: which alerts are checked and their limits, and the AI
+   Ask add-on (off by default): the company's own Anthropic API key, the model, the monthly token cap and what has been
+   used. Only an administrator changes anything; the key is never shown again after it is saved. */
+import '../components/smart-alerts.css'
+import { useEffect, useState } from 'react'
+import { Sparkles, BellRing, KeyRound, BarChart3 } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { PageHeader, Section, Btn, Badge, EmptyState } from '../components/ui'
+import { DataTable } from '../components/DataTable'
+import { AskUsage } from '../components/AskAnswer'
+import { alertSettingsOnServer, saveAlertSettingsOnServer, aiSettingsOnServer, saveAiSettingsOnServer, aiUsageOnServer,
+  type AlertSettings, type AlertRule, type AiSettings, type AiUsage } from '../lib/assistServer'
+
+type Num = { k: string; label: string; min: number; max: number; unit: string }
+const RULES: { id: AlertRule; label: string; hint: string; nums: Num[] }[] = [
+  { id: 'overdueInvoices', label: 'Overdue customer invoices', hint: 'Open invoices past their due date. High when one is over 60 days late. Seen by Sales and Finance, for their branches.', nums: [] },
+  { id: 'latePayers', label: 'Late payers', hint: 'Customers with an invoice more than this many days late, or this many overdue invoices.', nums: [{ k: 'days', label: 'Days late', min: 1, max: 365, unit: 'days' }, { k: 'count', label: 'Overdue invoices', min: 1, max: 50, unit: 'invoices' }] },
+  { id: 'billsDue', label: 'Supplier bills due', hint: 'Bills overdue or falling due within this many days. Seen by Finance.', nums: [{ k: 'days', label: 'Due within', min: 1, max: 90, unit: 'days' }] },
+  { id: 'shortStock', label: 'Short stock', hint: 'Items below their reorder level, or with more held for orders than is on hand, per store. Seen by stock users, for their branches.', nums: [] },
+  { id: 'slowStock', label: 'Slow-moving stock', hint: 'Items in stock with nothing sold or issued for this many days. The value at cost shows only to those who may see cost.', nums: [{ k: 'days', label: 'No sale for', min: 14, max: 730, unit: 'days' }] },
+  { id: 'unusualExpenses', label: 'Unusual expenses', hint: 'An expense account this month more than this % above its monthly average over the last three months, and at least this amount. Seen by Finance.', nums: [{ k: 'pct', label: 'Above normal by', min: 10, max: 1000, unit: '%' }, { k: 'minAmount', label: 'At least', min: 0, max: 100000000, unit: 'AED' }] },
+  { id: 'lowMargin', label: 'Margin below the minimum', hint: 'Invoices in the last days whose margin on delivered stock is below this %. An item with no cost is left out, never counted as 100%. Seen by Finance.', nums: [{ k: 'pct', label: 'Minimum margin', min: 0, max: 95, unit: '%' }, { k: 'days', label: 'Look back', min: 1, max: 365, unit: 'days' }] },
+  { id: 'cashFlow', label: 'Cash flow trend', hint: 'More cash out than in over the last days, or bank and cash plus customers due less bills due going below zero in the next days. Seen by Finance.', nums: [{ k: 'days', label: 'Window', min: 7, max: 90, unit: 'days' }] },
+]
+
+export function AssistSettingsPage() {
+  const { can, toast } = useApp()
+  const admin = can('settings', 'create')
+  const [al, setAl] = useState<AlertSettings | null>(null)
+  const [saved, setSaved] = useState<AlertSettings | null>(null)
+  const [ai, setAi] = useState<AiSettings | null>(null)
+  const [usage, setUsage] = useState<AiUsage | null>(null)
+  const [form, setForm] = useState<{ enabled: boolean; model: string; cap: string; key: string }>({ enabled: false, model: 'claude-opus-5-5', cap: '300000', key: '' })
+  const [msg, setMsg] = useState<{ part: 'alerts' | 'ai'; ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const load = () => {
+    alertSettingsOnServer().then(r => { setAl(r.settings); setSaved(r.settings) }, e => setErr((e as Error).message))
+    aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, e => setErr((e as Error).message))
+    aiUsageOnServer().then(setUsage, () => undefined)
+  }
+  useEffect(load, [])
+  const done = (part: 'alerts' | 'ai', ok: boolean, text: string) => { setMsg({ part, ok, text }); if (ok) toast('ok', text) }
+  const saveAlerts = async () => {
+    if (!al) return
+    setBusy(true)
+    try { const r = await saveAlertSettingsOnServer(al); setAl(r.settings); setSaved(r.settings); done('alerts', true, 'Alert settings saved. Everyone sees the change the next time alerts are checked.') }
+    catch (e) { done('alerts', false, (e as Error).message) } finally { setBusy(false) }
+  }
+  const saveAi = async (clearKey = false) => {
+    const cap = Number(form.cap)
+    if (!Number.isInteger(cap) || cap < 1000) { done('ai', false, 'The monthly cap must be a whole number of at least 1,000 tokens.'); return }
+    setBusy(true)
+    try {
+      await saveAiSettingsOnServer({ enabled: clearKey ? false : form.enabled, model: form.model, monthlyTokenCap: cap, ...(form.key.trim() && !clearKey ? { apiKey: form.key.trim() } : {}), ...(clearKey ? { clearKey: true } : {}) })
+      done('ai', true, clearKey ? 'API key removed. AI Ask is off.' : form.enabled ? 'AI Ask is on. Users can ask questions on Reports › PROfix Assist.' : 'AI settings saved. AI Ask is off.')
+      load()
+    } catch (e) { done('ai', false, (e as Error).message) } finally { setBusy(false) }
+  }
+  if (err && !al && !ai) return <EmptyState art="lock" title="Smart Alerts & AI Ask">{err}</EmptyState>
+  const dirtyAlerts = !!al && JSON.stringify(al) !== JSON.stringify(saved)
+  const dirtyAi = !!ai && (form.enabled !== ai.enabled || form.model !== ai.model || form.cap !== String(ai.monthlyTokenCap) || !!form.key.trim())
+  const setRule = (id: AlertRule, patch: Record<string, unknown>) => setAl(a => a ? { ...a, [id]: { ...a[id], ...patch } } as AlertSettings : a)
+  return (
+    <div>
+      <PageHeader title="Smart Alerts & AI Ask" subtitle={<span className="muted">What PROfix Assist checks on your books, and the AI Ask add-on. Alerts and answers always follow each user's role and branches.</span>} />
+      <Section title={<span><BellRing size={16} aria-hidden /> Smart alerts <Badge tone="green">Free · no AI</Badge></span>}>
+        <p className="small muted">Rule-based checks shown on Reports › PROfix Assist and in the Alerts bell. Switch a check off for the whole company, or change what counts.</p>
+        {!al ? <p className="small muted">Loading…</p> : <div className="card pad ctl-list" data-testid="alert-settings">
+          {RULES.map(r => { const v = al[r.id] as Record<string, number | boolean>; return (
+            <div className="ctl-row" key={r.id} data-testid={`as-${r.id}`}><div><b>{r.label}</b><p className="small muted">{r.hint}</p></div>
+              <div className="seg-wrap" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {r.nums.map(n => <label key={n.k} className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>{n.label}
+                  <input type="number" min={n.min} max={n.max} value={String(v[n.k])} disabled={!admin || !v.on} aria-label={`${r.label}: ${n.label}`} style={{ width: 90 }}
+                    onChange={e => setRule(r.id, { [n.k]: e.target.value === '' ? n.min : Number(e.target.value) })} data-testid={`as-${r.id}-${n.k}`} />{n.unit}</label>)}
+                <div className="seg" role="group" aria-label={r.label}>
+                  <button className={v.on ? 'on' : ''} disabled={!admin} onClick={() => setRule(r.id, { on: true })} data-testid={`as-${r.id}-on`}>On</button>
+                  <button className={!v.on ? 'on' : ''} disabled={!admin} onClick={() => setRule(r.id, { on: false })} data-testid={`as-${r.id}-off`}>Off</button></div>
+              </div></div>) })}
+        </div>}
+        {admin && al && <div className="form-actions" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          {dirtyAlerts && <Btn variant="primary" disabled={busy} onClick={saveAlerts} data-testid="as-save">Save alert settings</Btn>}
+          {dirtyAlerts && <Btn disabled={busy} onClick={() => setAl(saved)} data-testid="as-cancel">Cancel changes</Btn>}
+        </div>}
+        {msg?.part === 'alerts' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="as-msg">{msg.text}</p>}
+        {!admin && <p className="small muted">Only an administrator can change these.</p>}
+      </Section>
+
+      <Section title={<span><Sparkles size={16} aria-hidden /> AI Ask <Badge tone="blue">Paid add-on</Badge> {ai && <Badge tone={ai.enabled ? 'green' : 'neutral'}>{ai.enabled ? 'On' : 'Off'}</Badge>}</span>}>
+        <p className="small muted">Lets users type any question about the books on Reports › PROfix Assist, such as “sales last month by customer”. Claude reads only the reports the user's own role may open and answers with a figure, a chart and a link to the report.
+          Each question uses AI tokens, billed to your company's own Anthropic account through its API key (usually a fraction of a cent a question). The monthly cap below stops questions once it is reached.</p>
+        {!ai ? <p className="small muted">Loading…</p> : <div className="card pad ctl-list" data-testid="ai-settings">
+          <div className="ctl-row"><div><b><KeyRound size={14} aria-hidden /> Anthropic API key</b><p className="small muted">Create one in the Claude Console (console.anthropic.com › API keys). It is kept encrypted on the server and never shown again{ai.hasKey ? '; enter a new one only to replace it' : ''}.</p></div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {ai.hasKey && <span className="small" data-testid="ai-key-hint">Saved key ending …{ai.keyHint}</span>}
+              {admin && <input type="password" autoComplete="off" spellCheck={false} placeholder={ai.hasKey ? 'New key (optional)' : 'sk-ant-…'} value={form.key} onChange={e => setForm(f => ({ ...f, key: e.target.value }))} aria-label="Anthropic API key" style={{ width: 260 }} data-testid="ai-key" />}
+              {admin && ai.hasKey && <Btn size="sm" variant="danger" disabled={busy} onClick={() => saveAi(true)} data-testid="ai-key-remove">Remove key</Btn>}
+            </div></div>
+          <div className="ctl-row"><div><b>Model</b><p className="small muted">Claude Opus 5.5 gives the best answers. Sonnet and Haiku cost less per question.</p></div>
+            <select value={form.model} disabled={!admin} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} aria-label="Model" data-testid="ai-model">{ai.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+          <div className="ctl-row"><div><b>Monthly token cap</b><p className="small muted">For the whole company, each calendar month. A typical question uses 2,000 to 10,000 tokens.</p></div>
+            <input type="number" min={1000} step={1000} value={form.cap} disabled={!admin} onChange={e => setForm(f => ({ ...f, cap: e.target.value }))} aria-label="Monthly token cap" style={{ width: 140 }} data-testid="ai-cap" /></div>
+          <div className="ctl-row"><div><b>AI Ask</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'Turn on to let users ask questions.' : 'Enter the API key first.'}</p></div>
+            <div className="seg" role="group" aria-label="AI Ask">
+              <button className={form.enabled ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, enabled: true }))} data-testid="ai-on">On</button>
+              <button className={!form.enabled ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, enabled: false }))} data-testid="ai-off">Off</button></div></div>
+        </div>}
+        {admin && ai && dirtyAi && <div className="form-actions" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          <Btn variant="primary" disabled={busy} onClick={() => saveAi()} data-testid="ai-save">Save AI settings</Btn>
+          <Btn disabled={busy} onClick={() => setForm({ enabled: ai.enabled, model: ai.model, cap: String(ai.monthlyTokenCap), key: '' })} data-testid="ai-cancel">Cancel changes</Btn></div>}
+        {msg?.part === 'ai' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="ai-msg">{msg.text}</p>}
+        {ai?.updatedAt && <p className="small muted">Last changed {ai.updatedAt.slice(0, 10)}{ai.updatedBy ? ` by ${ai.updatedBy}` : ''}.</p>}
+        {!admin && <p className="small muted">Only an administrator can change these.</p>}
+      </Section>
+
+      {usage && <Section title={<span><BarChart3 size={16} aria-hidden /> AI usage this month</span>}>
+        <AskUsage used={usage.used} cap={usage.cap} month={usage.month} />
+        <p className="small muted">{usage.questions} question{usage.questions === 1 ? '' : 's'} answered this month.</p>
+        {usage.byUser.length > 0 && <div data-testid="ai-usage-users"><DataTable compact cols={[{ key: 'user', label: 'User', noProfile: true }, { key: 'questions', label: 'Questions', type: 'num' }, { key: 'tokens', label: 'Tokens', type: 'num' }]}
+          rows={usage.byUser.map(u => ({ _id: u.user, ...u }))} /></div>}
+        <div data-testid="ai-usage-recent"><DataTable compact cols={[{ key: 'at', label: 'When', noProfile: true }, { key: 'user', label: 'User', noProfile: true }, { key: 'question', label: 'Question', noProfile: true },
+          { key: 'status', label: 'Result', render: r => <Badge tone={r.status === 'ok' ? 'green' : r.status === 'capped' ? 'amber' : 'red'}>{r.status === 'ok' ? 'Answered' : r.status === 'capped' ? 'Cap reached' : r.status === 'refused' ? 'Declined' : 'Failed'}</Badge> },
+          { key: 'tokens', label: 'Tokens', type: 'num' }]} rows={usage.recent.map((r, i) => ({ _id: String(i), ...r }))} empty="No questions asked yet." /></div>
+      </Section>}
+    </div>
+  )
+}

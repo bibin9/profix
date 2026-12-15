@@ -3634,6 +3634,10 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
 
+/* Open in new window (15 Dec): a record panel's header icon and the preview panel's New window. Phones show one screen at a
+   time and their header has no room to spare, so it is left out there; the panel looks as before. */
+@media (max-width: 760px) { .drawer-new-window, .rp-new-window { display: none !important; } }
+
 /* ---------- round 13 (15 Dec): order screens on a phone (iPhone and Android) ---------- */
 /* − and + beside a line's quantity: a phone only, so a salesman needs no keyboard */
 .qty-step { display: none; }
