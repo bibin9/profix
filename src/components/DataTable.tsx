@@ -133,6 +133,20 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     onMatch(narrowed ? { rows: sorted, q: q.trim() } : null)
   })
   const wrapRef = useRef<HTMLDivElement>(null)
+  // round 11 (UAT retest, tablet 768px): a wide table scrolls sideways and its money totals sat off screen; while the table
+  // is wider than its box, a total line under it keeps them in view (a table that fits shows no extra line)
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const check = () => setWide(el.scrollWidth > el.clientWidth + 1)
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    const tb = el.querySelector('table')
+    if (tb) ro.observe(tb)
+    check()
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => {
     if (!fresh) return
     const f = requestAnimationFrame(() => wrapRef.current?.querySelector('tr.row-new')?.scrollIntoView?.({ block: 'nearest' }))
@@ -263,6 +277,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
         )}
       </table>
     </div>
+      {wide && !printing && hasTotals && sorted.length > 0 && !groups && (
+        <p className="dt-total-bar" role="note" data-testid="dt-total-bar">
+          <b>{tTotalRows((totalsOf ?? sorted).length)}</b>
+          {cols.filter(c => c.total).map(c => <span key={c.key}><span className="muted">{t(c.label)}</span> <b className="num">{totalOf(c, totalsOf ?? sorted)}</b></span>)}
+        </p>
+      )}
       {!printing && (paged || (!totalsOf && !groupBy && sorted.length > 50)) ? <Pager total={sorted.length} size={size} page={Math.min(page, Math.max(0, Math.ceil(sorted.length / (size || 1)) - 1))} setSize={setSize} setPage={setPage} label={caption ?? 'Table'} /> : null}
     </>
   )

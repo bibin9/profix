@@ -3614,3 +3614,8 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 /* SME review P3: what the report totals cover once the table's own search narrows the rows */
 .rv-scope { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
 .mob-sheet-panel:focus { outline: none; }
+
+/* round 11: totals of a table that scrolls sideways, kept in view under it */
+.dt-total-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--navy, #1b2a4a); color: #fff; font-size: 14px; }
+.dt-total-bar .muted { color: rgba(255, 255, 255, .75); }
+@media print { .dt-total-bar { display: none; } }
