@@ -28,6 +28,8 @@ import { PurchaseChain } from './Chain'
 import { VAT_RATE } from '../lib/engine'
 import { t } from '../lib/i18n'
 import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
+import { buyTaxDefault, rateOf, taxChoices, useTaxCodes } from '../lib/taxCodes'
+import { TaxCodeSelect } from '../components/TaxCodeSelect'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
@@ -131,18 +133,20 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   const open = po ? unbilledReceipts(idx.data, po) : []
   // 10 Dec (server): the order's lines still to bill, each one changeable on the bill (part quantity, the supplier's
   // price, or left out), and items the supplier billed that are not on the order
-  const [poLines, setPoLines] = useState<{ lineNo: number; sku: string; toBill: number; price: number; netUnit?: number; lineDisc?: number; ordered?: number; orderGross?: number }[] | null>(null)
+  const [poLines, setPoLines] = useState<{ lineNo: number; sku: string; toBill: number; price: number; netUnit?: number; lineDisc?: number; ordered?: number; orderGross?: number; tax?: string }[] | null>(null)
   // BR-42: the supplier's discount on the whole bill (replaces the order's own order discount; its line discounts still come over)
   const [billDisc, setBillDisc] = useState('')
   const [bq, setBq] = useState<Record<number, string>>({})
   const [bp, setBp] = useState<Record<number, string>>({})
+  // BRD v1.3, stream E (BR-99): each order line's tax code on the bill, taken from the order and changeable before saving
+  const [bt, setBt] = useState<Record<number, string>>({})
   const [bextra, setBextra] = useState<EditLine[]>([])
   useEffect(() => {
     if (!server || mode !== 'po' || !po) return
     let on = true
-    api<{ lines: { lineNo: number; sku: string; unitPrice: string; toBill: string; qty: string; netUnit?: string; lineDiscount?: string; docDiscount?: string }[] }>('GET', `/purchase-orders/${po}`)
-      .then(r => { if (on) { setPoLines(r.lines.filter(l => Number(l.toBill) > 0).map(l => ({ lineNo: l.lineNo, sku: l.sku, toBill: Number(l.toBill), price: Number(l.unitPrice),
-        ...(Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0) > 0 ? { netUnit: Number(l.netUnit), lineDisc: Number(l.lineDiscount ?? 0), ordered: Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0), orderGross: round2(Number(l.qty) * Number(l.unitPrice)) } : {}) }))); setBq({}); setBp({}); setBextra([]); setBillDisc('') } })
+    api<{ lines: { lineNo: number; sku: string; unitPrice: string; toBill: string; qty: string; netUnit?: string; lineDiscount?: string; docDiscount?: string; taxCode?: string }[] }>('GET', `/purchase-orders/${po}`)
+      .then(r => { if (on) { setPoLines(r.lines.filter(l => Number(l.toBill) > 0).map(l => ({ lineNo: l.lineNo, sku: l.sku, toBill: Number(l.toBill), price: Number(l.unitPrice), ...(l.taxCode ? { tax: l.taxCode } : {}),
+        ...(Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0) > 0 ? { netUnit: Number(l.netUnit), lineDisc: Number(l.lineDiscount ?? 0), ordered: Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0), orderGross: round2(Number(l.qty) * Number(l.unitPrice)) } : {}) }))); setBq({}); setBp({}); setBt({}); setBextra([]); setBillDisc('') } })
       .catch(() => { if (on) setPoLines(null) })
     return () => { on = false }
   }, [server, mode, po])
@@ -162,6 +166,19 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
     return pr === l.price ? Math.max(0, round2(g - round2(q * (l.netUnit ?? pr)))) : round2(g * l.ordered / l.orderGross)
   }
   const billNet = server && mode === 'po' && poLines ? round2(billLinesNet(poLines.map(l => ({ qty: billQ(l), price: billP(l) })), bextra) - poLines.reduce((t, l) => t + carried(l), 0) - ownBillDisc) : poNet
+  // stream E: the bill's tax codes (an overseas supplier is always reverse charge, so none is added to what is owed)
+  const taxCodes = useTaxCodes()
+  const poSupVat = idx.data.suppliers.find(x => x.id === poDoc?.supplierId)?.vatTreatment
+  const showTax = server && mode === 'po' && !!poLines && !!taxCodes?.length
+  const billT = (l: { lineNo: number; sku: string; tax?: string }) => poSupVat === 'overseas' ? 'RC' : bt[l.lineNo] ?? l.tax ?? buyTaxDefault(idx.items.get(l.sku)?.taxCode, poSupVat)
+  const extraTax = (it: import('../lib/types').Item | undefined, sku: string) => buyTaxDefault((it ?? idx.items.get(sku))?.taxCode, poSupVat)
+  const addedRate = (code: string) => code === 'RC' || taxCodes?.find(c => c.code === code)?.kind === 'reverse' ? 0 : rateOf(taxCodes, code) ?? VAT_RATE
+  const billVat = showTax && poLines ? (() => {
+    const rows = [...poLines.map(l => ({ net: round2(billQ(l) * billP(l) - carried(l)), rate: addedRate(billT(l)) })),
+      ...bextra.map(l => ({ net: round2(l.qty * (l.amount ?? 0)), rate: addedRate(poSupVat === 'overseas' ? 'RC' : l.tax ?? extraTax(undefined, l.sku)) }))]
+    const before = rows.reduce((t, r) => t + r.net, 0)
+    return round2(rows.reduce((t, r) => t + round2((r.net - (before > 0 ? ownBillDisc * r.net / before : 0)) * r.rate), 0))
+  })() : round2(billNet * VAT_RATE)
   // server, PO bill: charges from other suppliers for the same goods (freight, customs, clearing), each its own supplier's bill
   const [charges, setCharges] = useState<LandedChargeIn[]>([])
   const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>('value')
@@ -178,7 +195,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
         : mode === 'items' ? [['Supplier', sup], ['Supplier invoice no.', ref], ['Goods arrive in', wh], ['Item lines', glines.some(l => l.sku && Number(l.qty) > 0) ? 'ok' : '']]
         : [['Supplier', sup], ['Supplier invoice no.', ref], ['Expense account', account], ['Amount before VAT', Number(net) > 0 ? net : '']])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
+      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: Number(l.qty || 0), price: Number(l.price || 0) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
         .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer() } })
       return
     }
@@ -213,23 +230,25 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
           <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length && <option value="">No unbilled receipts</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
-          <div className="field-wide muted small" data-testid="bill-po-total">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(billNet)}, VAT {fmtAED(round2(billNet * VAT_RATE))}, total <b>{fmtAED(round2(billNet * (1 + VAT_RATE)))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
+          <div className="field-wide muted small" data-testid="bill-po-total">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(round2(billNet + billVat))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
-            <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Amount')}</th><th /></tr></thead>
+            <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num">{tx('Unit price')}</th>{showTax && <th data-testid="bill-tax-head">{tx('Tax code')}</th>}<th className="num">{tx('Amount')}</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.toBill}</td>
                 <td className="num"><input type="number" className="amt" min={0} max={l.toBill} step="any" value={bq[l.lineNo] ?? String(l.toBill)} onChange={e => setBq(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`bill-po-qty-${l.sku}`} /></td>
                 <td className="num"><input type="number" className="amt" min={0} step="0.01" value={bp[l.lineNo] ?? String(l.price)} onChange={e => setBp(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`bill-po-price-${l.sku}`} /><PriceHistoryButton sku={l.sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} /></td>
+                {showTax && taxCodes && <td><TaxCodeSelect all={taxCodes} choices={taxChoices(taxCodes, 'buy', poSupVat)} locked={poSupVat === 'overseas'} value={billT(l)} onChange={v => setBt(x => ({ ...x, [l.lineNo]: v }))} label={`${tx('Tax code')} ${l.sku}`} testid={`bill-po-tax-${l.sku}`} /></td>}
                 <td className="num">{fmtAED(round2(billQ(l) * billP(l) - carried(l)))}{carried(l) > 0 && <div className="muted small" data-testid={`bill-po-disc-${l.sku}`}>{tx('Order discount')} −{fmtAED(carried(l))}</div>}</td>
                 <td>{billQ(l) > 0 && <button className="icon-btn" onClick={() => setBq(x => ({ ...x, [l.lineNo]: '0' }))} aria-label={`Leave ${l.sku} off this bill`} data-testid={`bill-po-remove-${l.sku}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
             <div className="small muted">Change the quantity to bill part of what came, the price to the supplier's, or leave a line off (it stays to bill later). A price other than the order's is posted as a price difference.</div>
             {poLines.some(l => l.ordered) && <div className="small muted" data-testid="bill-po-disc-note">The order's discounts come over for the quantity billed, once, so the bill matches what was received.</div>}
             <div className="form-grid" style={{ marginTop: 8 }}><Field label="Discount on the whole bill (AED)" hint="Only if the supplier's invoice shows one. It replaces the order discount; line discounts still come over."><input type="number" min={0} step="0.01" value={billDisc} placeholder="0.00" onChange={e => setBillDisc(e.target.value)} data-testid="bill-doc-discount" /></Field></div>
             <div className="field-label" style={{ marginTop: 10 }}>Items on the supplier's invoice that are not on the order <span className="muted small">(received into the order's store with this bill)</span></div>
-            <LineEditor side="buy" lines={bextra} onChange={setBextra} amountLabel="Unit price" defaultAmount={it => it.cost} rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} />} />
+            <LineEditor side="buy" lines={bextra} onChange={setBextra} amountLabel="Unit price" defaultAmount={it => it.cost}
+              taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', poSupVat), defaultFor: extraTax, locked: poSupVat === 'overseas' } : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} />} />
           </div>}
           {server && (() => { const loose = (idx.data.grns ?? []).filter(g => (!supplierId || g.supplierId === supplierId) && g.lines.some(l => l.poLineNo === null && l.toBill > 0))
             return loose.length > 0 && <div className="field-wide small" data-testid="bill-grn-links">Goods received without an order are billed from their receipt: {loose.slice(0, 8).map((g, i) => <span key={g.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'grn', id: g.id })}>{g.no}</button></span>)}.</div> })()}
-          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(billNet * (1 + VAT_RATE) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
+          {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2((billNet + billVat) / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
           <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(round2((billNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
           {server && <div className="field-wide" data-testid="bill-charges">
             <div className="field-label">Other suppliers' charges for these goods <span className="muted small">(freight, customs duty, clearing)</span></div>

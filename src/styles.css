@@ -3633,3 +3633,6 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .rv-outlier .link { margin-inline-start: 2px; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
+/* BRD v1.3, stream E: a line's tax code (SR, ZR, EX…) with its taxability written under it */
+.tax-cell { display: inline-block; }
+.tax-cell .tax-sel { height: 30px; font-size: 12.5px; max-width: 190px; }
