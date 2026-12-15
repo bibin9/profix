@@ -54,9 +54,19 @@ test('a No access page has no Export; the Owner keeps it on the same report', as
 })
 
 test('Low Stock: Warehouse sees no Purchase button; the Owner still does', async ({ browser }) => {
+  // its own low item at Sharjah (Yousuf's branch): 5 on hand against a reorder level of 50, so the run never depends on
+  // what earlier tests left in stock
+  const sku = `R14-LOW-${Date.now().toString(36).toUpperCase()}`
   let ctx = await browser.newContext(); let page = await ctx.newPage()
+  await signIn(page, 'layla')
+  const post = async (path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<{ id: string }> }
+  await post('/items', { brand: 'Generic', sku, name: 'Round 14 low item', uom: 'PCS', salePrice: '45', reorderLevel: '50' })
+  const po = await post('/purchase-orders', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku, qty: 5, unitPrice: 5 }] })
+  await post(`/purchase-orders/${po.id}/confirm`, {}); await post(`/purchase-orders/${po.id}/receive`, {})
+  await ctx.close()
+  ctx = await browser.newContext(); page = await ctx.newPage()
   await signIn(page, 'yousuf'); await page.goto('/#/reports/low-stock'); await settle(page)
-  await expect(page.locator('tbody tr').first()).toBeVisible()
+  await expect(page.locator('tbody tr').filter({ hasText: sku })).toHaveCount(1)
   await expect(page.locator('[data-testid^="low-purchase-"]')).toHaveCount(0)
   await expect(page.locator('tbody').getByRole('button', { name: 'Purchase' })).toHaveCount(0)
   await expect(page.locator('tbody button:disabled')).toHaveCount(0)
@@ -64,7 +74,7 @@ test('Low Stock: Warehouse sees no Purchase button; the Owner still does', async
   await ctx.close()
   ctx = await browser.newContext(); page = await ctx.newPage()
   await signIn(page, 'layla'); await page.goto('/#/reports/low-stock'); await settle(page)
-  const buy = page.locator('[data-testid^="low-purchase-"]').first()
+  const buy = page.getByTestId(`low-purchase-${sku}-WH-SHJ`)
   await expect(buy).toBeVisible(); await expect(buy).toBeEnabled()
   await buy.click()
   await expect(page.locator('.drawer').last()).toBeVisible()
