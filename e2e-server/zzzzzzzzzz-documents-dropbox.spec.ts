@@ -48,12 +48,6 @@ const pickNew = async (page: Page, file: ReturnType<typeof pdf>, kind?: string) 
   await expect(row).toBeVisible()
   if (kind) await row.getByTestId('att-pending-kind').selectOption({ label: kind })
 }
-const startNew = async (page: Page, name: string) => {
-  await page.getByTestId('topnav-transactions').click()
-  const open = page.locator('.tn-rail [aria-expanded="true"]')
-  if (await open.count()) await open.first().click()
-  await page.locator('[data-testid^="taside-qc-"]', { hasText: name }).first().click()
-}
 const api = async <T,>(page: Page, method: 'GET' | 'POST', path: string, data?: unknown) => {
   const r = method === 'GET' ? await page.request.get(`/api${path}`) : await page.request.post(`/api${path}`, { data })
   expect(r.ok(), `${method} ${path}: ${await r.text()}`).toBeTruthy()
