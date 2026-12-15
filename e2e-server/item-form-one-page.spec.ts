@@ -220,6 +220,22 @@ test('BR-85: quick + New item from a purchase order: same order, Brand required,
   await shot(page, 'c13-po-keeps-new-item')
 })
 
+test('BR-84: item import refuses a new row with no brand and brings in the rest', async ({ page }) => {
+  await signIn(page, 'layla')
+  await page.goto('/#/settings/import')
+  await page.getByTestId('imp-kind-items').click()
+  await page.locator('details.imp-paste summary').click()
+  await page.getByTestId('imp-paste').fill(`SKU\tItem name\tBrand\nIMP-NB-${n}\tImported no brand\t\nIMP-B-${n}\tImported with brand\tPhilips`)
+  await page.getByTestId('imp-paste-read').click()
+  await expect(page.getByTestId('imp-rows')).toContainText('Enter the brand')
+  await expect(page.getByTestId('imp-counts')).toContainText('1 with errors')
+  await shot(page, 'c16-import-row-without-brand-refused', true)
+  await page.getByTestId('imp-run').click()
+  await expect(toast(page)).toContainText('1 added')
+  expect((await page.request.get(`/api/items/IMP-B-${n}`)).status()).toBe(200)
+  expect((await page.request.get(`/api/items/IMP-NB-${n}`)).status()).toBe(404)
+})
+
 test('roles: Warehouse (Sharjah) gets the one-page form and the brand rule; Sales cannot create items', async ({ page }) => {
   await signIn(page, 'yousuf')
   await newItem(page)

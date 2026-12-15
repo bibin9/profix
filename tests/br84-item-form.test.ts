@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
 import { brandNeeded, itemRequired } from '../src/lib/itemChecks'
-import { checkRows, defaultOptions, importDef, mapColumns, templateHeader, toRecords } from '../src/lib/dataimport'
+import { applyRows, checkRows, defaultOptions, importDef, mapColumns, templateHeader, toRecords } from '../src/lib/dataimport'
 import { unitCode } from '../src/lib/einvoice'
 
 // BRD v1.3 BR-84 to BR-88 (client list, 15 Dec): Brand required on a new stock item, Category optional, UQC on the item's units.
@@ -34,13 +34,19 @@ test('BR-84: item import on the server refuses a new row with no brand; an exist
   const row = (sku: string, name: string, brand: string) => { const r = head.map(() => ''); r[at('sku')] = sku; r[at('name')] = name; r[at('brand')] = brand; return r }
   const all = [head, row('NEW-NB', 'No brand', ''), row('NEW-B', 'With brand', 'Philips'), row(existing, '', '')]
   const recs = toRecords(all, mapColumns(importDef('items'), all))
-  const o = { ...defaultOptions(d), brandRequired: true }
+  const o = { ...defaultOptions(d), catalogue: true }
   const got = checkRows(d, 'items', recs, o)
   assert.match(got[0]!.errors.join(' '), /Enter the brand/)
   assert.equal(got[1]!.errors.length, 0, got[1]!.errors.join(' '))
   assert.ok(!got[2]!.errors.some(e => /brand/i.test(e)), got[2]!.errors.join(' '))
-  // the demo build (no brandRequired) is unchanged
+  // the demo build (no catalogue) is unchanged
   assert.ok(!checkRows(d, 'items', recs, defaultOptions(d))[0]!.errors.some(e => /brand/i.test(e)))
+  // Category optional: a new row with no category stays without one on the server edition (General on the demo)
+  applyRows(d, 'items', got, o, 'u-owner')
+  assert.equal(d.items.find(i => i.sku === 'NEW-B')!.category, '')
+  const d2 = seedData(), o2 = defaultOptions(d2)
+  applyRows(d2, 'items', checkRows(d2, 'items', recs, o2), o2, 'u-owner')
+  assert.equal(d2.items.find(i => i.sku === 'NEW-B')!.category, 'General')
 })
 
 test('BR-88: the e-invoice uses the unit\'s UQC when one is set, else the standard code', () => {

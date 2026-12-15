@@ -3002,4 +3002,10 @@ export const MORE_AR: Record<string, string> = {
   'Stock values at cost are not shown for your role.': 'لا تُعرض قيم المخزون بالتكلفة لدورك.',
   'Gross profit is restricted for your role.': 'إجمالي الربح مقيّد لدورك.',
   'Goods received by month (value restricted)': 'البضائع المستلمة شهريًا (القيمة مقيّدة)',
+  // BRD v1.3 BR-84 to BR-88 (15 Dec): the item form on one page, Brand required, UQC on the item's units
+  'Jump to': 'انتقل إلى', 'Item information': 'بيانات الصنف', 'Unit & Pack': 'الوحدة والعبوة', 'UQC': 'رمز كمية الوحدة (UQC)',
+  'From the Brands list; + New adds one': 'من قائمة العلامات التجارية؛ + جديد يضيف واحدة',
+  'No brand yet: pick one. Items with no brand show as "No brand" in the stock reports': 'لا توجد علامة تجارية بعد: اختر واحدة. تظهر الأصناف بلا علامة تجارية باسم "No brand" في تقارير المخزون',
+  'Unit Quantity Code of the stock unit, for e-invoices': 'رمز كمية وحدة المخزون، للفواتير الإلكترونية',
+  'Saving changes the UQC of {unit} in Units of Measure, for every item that uses {unit} ({n} now).': 'الحفظ يغيّر رمز UQC للوحدة {unit} في وحدات القياس، لكل صنف يستخدم {unit} ({n} حاليًا).',
 }

@@ -46,7 +46,7 @@ export const IMPORT_DEFS: ImportDef[] = [
     C('name', 'Item name', 'Required for a new item.', 'LED Panel 50W', { ...R, aliases: ['name', 'description', 'item', 'product', 'product name', 'item description'] }),
     C('barcode', 'Barcode', 'Must not repeat.', '6291000000501', { aliases: ['ean', 'upc'] }),
     C('uom', 'Unit', 'Stock unit, such as PCS, BOX or KG. A unit not yet in Units of Measure is added.', 'PCS', { aliases: ['stock unit', 'uom', 'base unit', 'units'] }),
-    C('category', 'Category', 'Blank: General.', 'Lighting', { aliases: ['stock category', 'item category'] }),
+    C('category', 'Category', 'Optional. Blank: none (General on the demo edition).', 'Lighting', { aliases: ['stock category', 'item category'] }),
     C('group', 'Stock group', 'Blank: the category.', 'Indoor Lighting', { aliases: ['group', 'item group', 'sub category'] }),
     C('cost', 'Standard cost', 'Cost of one, in AED.', '42.50', { aliases: ['cost', 'cost price', 'purchase price', 'standard cost aed', 'buying price'] }),
     C('price', 'List price', 'Selling price of one, in AED.', '65', { aliases: ['price', 'selling price', 'sale price', 'sales price', 'rate', 'mrp'] }),
@@ -229,8 +229,9 @@ export interface ImportOptions {
   date: string
   /** Default location for opening stock with no location given. */
   wh: string
-  /** BRD v1.3 BR-84 (server build): a new item needs its brand. Items import as stock items, so no row is exempt. */
-  brandRequired?: boolean
+  /** BRD v1.3 BR-84 (server build, the item catalogue): a new item needs its brand (items import as stock items, so no row
+   *  is exempt) and Category is optional: a blank one stays blank instead of becoming General. */
+  catalogue?: boolean
 }
 /** The go-live date suggested: the one already used for opening balances or stock, unless the books are closed through it. */
 export const defaultOptions = (d: Data): ImportOptions => {
@@ -288,7 +289,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       const it = d.items.find(i => i.sku.toUpperCase() === sku)
       existing(c, !!it, sku)
       if (!it && !v.name?.trim()) c.errors.push('Enter the item name.')
-      if (!it && o.brandRequired && !v.brand?.trim()) c.errors.push('Enter the brand. Every new stock item needs one.')
+      if (!it && o.catalogue && !v.brand?.trim()) c.errors.push('Enter the brand. Every new stock item needs one.')
       if (v.barcode) {
         if (d.items.some(i => i.barcode === v.barcode && i.sku.toUpperCase() !== sku)) c.errors.push(`Barcode ${v.barcode} is already used by another item.`)
         if (codes.has(v.barcode)) c.errors.push(`Barcode ${v.barcode} appears twice in the file.`); codes.add(v.barcode)
@@ -478,7 +479,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
       })
       if (r.status === 'update') { updateItem(d, d.items.find(i => i.sku.toUpperCase() === sku)!.sku, patch); res.updated++ }
       else {
-        const category = patch.category || 'General'
+        const category = patch.category || (o.catalogue ? '' : 'General')
         addItem(d, { name: sku, barcode: '', cost: 0, price: 0, reorderLevel: 0, ...patch, sku, uom: v.uom ? unitCode(d, v.uom) : 'PCS', category, group: patch.group || category })
         res.created++
       }
