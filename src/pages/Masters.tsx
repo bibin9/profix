@@ -28,7 +28,8 @@ const MASTER_GO: Record<string, { testid: string; perm: [ModuleId, PermAction][]
   currencies: { testid: 'fx-cur', option: '__new__', perm: [['finance', 'create'], ['finance', 'post']] },
   'cost-centre-master': { testid: 'lm-cost_centre-new', perm: [['finance', 'create']] },
   variants: { testid: 'var-new', perm: [['inventory', 'create']] },
-  categories: { testid: 'lm-item_category-new', perm: [['inventory', 'create']] },
+  // the category tree's own New (round 15: the old list's New sits in a folded section, so its popup was out of sight)
+  categories: { testid: 'cat-new-top', perm: [['inventory', 'create']] },
   'price-lists': { testid: 'pl-new', perm: [['sales', 'create']] },
   'item-lists': { testid: 'lm-brand-new', perm: [['inventory', 'create']] },
   employees: { testid: 'emp-new', perm: [['hr', 'create']] },

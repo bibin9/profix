@@ -45,9 +45,18 @@ export function tabStops(root: Element): HTMLElement[] {
   return out
 }
 
+/** A popup kept inside a folded section (a closed <details>) is not on screen for anyone: it must not take the keyboard. */
+function inClosedDetails(el: Element): boolean {
+  for (let d = el.closest('details'); d; d = d.parentElement ? d.parentElement.closest('details') : null) {
+    const summary = Array.from(d.children).find(c => c.tagName === 'SUMMARY')
+    if (!(d as HTMLDetailsElement).open && !(summary && summary.contains(el))) return true
+  }
+  return false
+}
+
 /** The popups that are open and showing, lowest first; the last one is on top. */
 export function openLayers(doc: Document = document): HTMLElement[] {
-  return Array.from(doc.querySelectorAll<HTMLElement>(LAYER)).filter(el => el.isConnected && el.getClientRects().length > 0 && !el.closest('[hidden]'))
+  return Array.from(doc.querySelectorAll<HTMLElement>(LAYER)).filter(el => el.isConnected && el.getClientRects().length > 0 && !el.closest('[hidden]') && !inClosedDetails(el))
 }
 
 /** The popup that takes the keyboard: the last one shown (a later popup is drawn over an earlier one). */
@@ -164,7 +173,7 @@ export function installDialogLayer() {
   installed = true
   let queued = false
   const mo = new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; refresh() }) })
-  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden'] })
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden', 'open'] })
   window.addEventListener('keydown', onKey, true)
   document.addEventListener('focusin', onFocusIn, true)
   refresh()

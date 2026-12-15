@@ -175,6 +175,27 @@ test('unit rate keeps its precision: copy paper at AED 0.024 a sheet, 300,000 sh
   await shot(page, 'r15-after-valuation-rate')
 })
 
+test('All Masters, Item Categories, New: the New popup of the category tree opens in sight with focus inside; a popup in a folded section never freezes the page', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/masters/home'); await settle(page)
+  await page.getByTestId('ms-new-categories').click()
+  const dlg = page.locator('.modal[aria-modal="true"]').last()
+  await expect(dlg).toBeVisible()
+  await expect(dlg).toContainText('New category')
+  expect(await focusInTop(page)).toBe(true)
+  await tabRound(page, 'Tab', 10); await tabRound(page, 'Shift+Tab', 10)
+  await shot(page, 'r15-after-categories-new')
+  await page.keyboard.press('Escape')
+  await expect(dlg).toHaveCount(0)
+  // the old stock category list is folded under the tree; its own New, opened while folded, takes nothing from the page
+  await page.evaluate(() => (document.querySelector('[data-testid="lm-item_category-new"]') as HTMLElement).click())
+  await page.waitForTimeout(300)
+  expect(await page.evaluate(() => !!document.querySelector('#main')?.closest('[inert]'))).toBe(false)
+  await expect(page.getByTestId('cat-new-top')).toBeEnabled()
+  await page.getByTestId('cat-new-top').click()
+  await expect(page.locator('.modal[aria-modal="true"]').filter({ hasText: 'New category' })).toBeVisible()
+})
+
 test('the desktop top menu is kept: a group opens without leaving the page, and a leaf goes to its page', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/reports/home'); await settle(page)
