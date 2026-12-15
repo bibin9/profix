@@ -3633,3 +3633,18 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .rv-outlier .link { margin-inline-start: 2px; }
 .low-no-transfer { white-space: nowrap; }
 @media print { .first-hint, .rv-empty-acts, .rv-outlier button { display: none; } }
+
+/* Master forms on one page with headed segments (BRD v1.3: BR-75 customers and suppliers, BR-85 to BR-87 items): a short
+   jump bar stays at the top while the page scrolls; a segment holding a field to fix is marked red on the bar */
+.form-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; position: sticky; top: -16px; z-index: 3; margin: -16px -18px 12px; padding: 10px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
+.drawer-full .form-jump { margin-inline: calc(-1 * max(18px, calc((100vw - 1180px) / 2))); padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
+.form-jump-label { margin-inline-end: 4px; }
+.form-jump-btn { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--text); }
+.form-jump-btn:hover, .form-jump-btn:focus-visible { border-color: var(--teal); color: var(--teal); }
+.form-jump-btn .tab-note { color: var(--muted); }
+.form-jump-btn[data-invalid] { color: var(--red); border-color: var(--red); }
+.form-jump-btn[data-invalid]::after { content: " !"; font-weight: 700; }
+.form-seg { padding: 4px 0 14px; scroll-margin-top: 56px; }
+.form-seg + .form-seg { border-top: 1px solid var(--line); padding-top: 12px; }
+.form-seg-title { margin: 6px 0 8px; font-size: 15px; font-weight: 650; color: var(--text); }
+.form-seg-hint { margin: -4px 0 8px; }
