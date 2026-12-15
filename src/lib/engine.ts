@@ -311,7 +311,7 @@ export function deliverSO(d: Data, id: string, date = today(), lines?: DocLine[]
   // lines already invoiced (invoice first) go out on that invoice's delivery note, not here
   const toInv = soToInvoice(d, so)
   const out = soOutstanding(so).map(o => ({ ...o, qty: Math.min(o.qty, toInv.find(x => x.sku === o.sku)?.qty ?? 0) })).filter(o => o.qty > 0)
-  const pending = d.invoices.filter(i => i.soId === so.id && awaitingDelivery(i))
+  const pending = d.invoices.filter(i => billsOrder(i, so.id) && awaitingDelivery(i))
   if (!out.length && pending.length) fail(`Everything left on ${so.no} is already invoiced. Send the delivery note from invoice ${pending.map(i => i.no).join(', ')}.`)
   const want = (lines ?? out).filter(l => l.qty > 0)
   if (!want.length) fail('Enter a quantity to deliver on at least one line.')

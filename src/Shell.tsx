@@ -694,7 +694,10 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     const go = (d: DrawerSpec) => () => { openDrawer(d); setQ(''); setOpen(false) }
     // on the server its answer is used as soon as it arrives; until then (and in the demo) the books in the browser are searched
     if (remote && remote.q === q.trim()) {
-      for (const g of remote.groups) for (const h of g.hits) { const to = SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
+      for (const g of remote.groups) for (const h of g.hits) {
+        // a goods receipt found by search opens its own screen (UAT 15 Dec: it opened its purchase order), the order only
+        // when the receipt is not among those loaded for this role
+        const to = g.type === 'goods-receipts' && idx.data.grns?.some(x => x.id === h.id) ? (): DrawerSpec => ({ kind: 'grn', id: h.id }) : SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
       return out
     }
     // several words match anywhere, in any order: "panel led" finds LED Panel 12W (UAT 8 Dec: "searching in between")

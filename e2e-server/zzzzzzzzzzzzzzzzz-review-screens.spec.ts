@@ -67,14 +67,13 @@ test('review 3: other roles cannot open Data tools', async ({ page }) => {
   await shot(page, 'rs-03-hr-locked')
 })
 
-test('review 4 and 5: transfers show item names with the code under them; goods receipts lead with the GRN', async ({ page }) => {
+test('review 4 and 5: transfers and goods receipts list no lines (UAT 15 Dec); goods receipts lead with the GRN', async ({ page }) => {
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/transfers')
-  const lines = page.locator('main .item-line')
-  if (await lines.count()) {
-    await expect(lines.first().locator('.item-line-code')).toBeVisible()
-    await shot(page, 'rs-04-transfer-names')
-  }
+  await expect(page.locator('main .dt thead')).toContainText('Transfer')
+  await expect(page.locator('main .dt thead th').filter({ hasText: /^Lines$/ })).toHaveCount(0)
+  await expect(page.locator('main .item-line')).toHaveCount(0)
+  await shot(page, 'rs-04-transfer-names')
   await page.goto('/#/procurement/receipts')
   const heads = page.locator('main .dt thead th')
   await expect(heads.first()).toContainText('GRN')

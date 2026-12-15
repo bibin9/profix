@@ -82,7 +82,7 @@ function one(d: DrawerSpec, k: string) {
     case 'ret-direct': return <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} />
     case 'dn-new': return <DNNew key={k} customerId={d.customerId} />
     case 'so-multi': return <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} fromForm={d.fromForm} />
-    case 'bill-multi': return <BillMulti key={k} supplierId={d.supplierId} fromForm={d.fromForm} />
+    case 'bill-multi': return <BillMulti key={k} supplierId={d.supplierId} poIds={d.poIds} fromForm={d.fromForm} />
     case 'quote-multi': return <QuoteMulti key={k} customerId={d.customerId} fromForm={d.fromForm} />
     case 'lead': return <LeadView key={k} id={d.id} />
     case 'lead-new': return <LeadForm key={k} id={d.id} />

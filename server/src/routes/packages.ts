@@ -16,7 +16,15 @@ export const CARRIERS = ['Own van', 'Aramex', 'DHL Express', 'FedEx', 'Emirates 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const branchesOf = (p: Principal) => p.branches === 'all' ? null : p.branches
 
-const PKG_COLS = `k.id, k.doc_no AS "docNo", to_char(k.doc_date,'YYYY-MM-DD') AS date, k.delivery_id AS "deliveryId", d.doc_no AS "deliveryNo", k.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", d.so_id AS "soId", o.doc_no AS "soNo",
+/* 15 Dec: a delivery note over several orders: every order it carried, and the invoice(s) that billed it, also when the
+   invoice came after the delivery (delivery_invoice). `t` is the alias of a row with company_id and delivery_id or id. */
+const DI_FIRST = (t: string) => `(SELECT di.invoice_id FROM delivery_invoice di JOIN sales_invoice x ON x.company_id=di.company_id AND x.id=di.invoice_id
+  WHERE di.company_id=${t}.company_id AND di.delivery_id=${t === 'd' ? 'd.id' : `${t}.delivery_id`} ORDER BY x.doc_no LIMIT 1)`
+const DI_NOS = (t: string) => `(SELECT string_agg(DISTINCT x.doc_no, ', ') FROM delivery_invoice di JOIN sales_invoice x ON x.company_id=di.company_id AND x.id=di.invoice_id
+  WHERE di.company_id=${t}.company_id AND di.delivery_id=${t === 'd' ? 'd.id' : `${t}.delivery_id`})`
+const DN_ORDERS = (t: string) => `(SELECT string_agg(DISTINCT so.doc_no, ', ') FROM delivery_note_line l JOIN sales_order so ON so.company_id=l.company_id AND so.id=l.so_id
+  WHERE l.company_id=${t}.company_id AND l.delivery_id=${t === 'd' ? 'd.id' : `${t}.delivery_id`})`
+const PKG_COLS = `k.id, k.doc_no AS "docNo", to_char(k.doc_date,'YYYY-MM-DD') AS date, k.delivery_id AS "deliveryId", d.doc_no AS "deliveryNo", COALESCE(k.invoice_id, ${DI_FIRST('k')}) AS "invoiceId", COALESCE(v.doc_no, ${DI_NOS('k')}) AS "invoiceNo", d.so_id AS "soId", COALESCE(${DN_ORDERS('k')}, o.doc_no) AS "soNo",
   k.customer_id AS "customerId", c.name AS "customerName", k.wh, w.name AS "whName", k.branch_id AS "branchId", k.boxes, k.weight_kg AS "weightKg", k.dims, k.notes, k.status,
   k.ship_no AS "shipNo", to_char(k.ship_date,'YYYY-MM-DD') AS "shipDate", k.carrier, k.tracking, k.charge, to_char(k.expected,'YYYY-MM-DD') AS expected, k.driver,
   to_char(k.delivered_on,'YYYY-MM-DD') AS "deliveredOn", k.received_by AS "receivedBy", k.delivered_note AS "deliveredNote",
@@ -43,7 +51,9 @@ export async function packageRoutes(app: FastifyInstance) {
     const br = branchesOf(p)
     return withCompany(db, p.companyId, async tx => {
       const queue = (await tx.query(
-        `SELECT d.id AS "deliveryId", d.doc_no AS "deliveryNo", to_char(d.doc_date,'YYYY-MM-DD') AS date, d.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", d.so_id AS "soId", o.doc_no AS "soNo", c.name AS "customerName", d.wh, w.name AS "whName",
+        // a delivery note over several orders is one row naming every order and invoice (15 Dec)
+        `SELECT d.id AS "deliveryId", d.doc_no AS "deliveryNo", to_char(d.doc_date,'YYYY-MM-DD') AS date, COALESCE(d.invoice_id, ${DI_FIRST('d')}) AS "invoiceId",
+                COALESCE(v.doc_no, ${DI_NOS('d')}) AS "invoiceNo", d.so_id AS "soId", COALESCE(${DN_ORDERS('d')}, o.doc_no) AS "soNo", c.name AS "customerName", d.wh, w.name AS "whName",
                 (SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty) ORDER BY l.sku) FROM delivery_note_line l WHERE l.company_id=d.company_id AND l.delivery_id=d.id) AS lines
            FROM delivery_note d LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
            JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh LEFT JOIN sales_order o ON o.company_id=d.company_id AND o.id=d.so_id

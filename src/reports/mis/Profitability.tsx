@@ -14,7 +14,7 @@ import { EmptyState, ScopeBadge } from '../../components/ui'
 import { useOnReportBar } from '../../lib/exportActions'
 import { useMisExport } from './exportMis'
 import type { ShareReport } from '../../lib/share'
-import { avgCostAsOf, deliveriesOf, invoiceLines, key, stockAsOf } from '../../lib/engine'
+import { avgCostAsOf, billsOrder, deliveriesOf, invoiceLines, key, stockAsOf } from '../../lib/engine'
 import { entriesForBranch, journalFor, profitAndLoss } from '../../lib/accounting'
 import { projectSummary } from '../../lib/projects'
 import { SERVER } from '../../lib/server'
@@ -673,11 +673,13 @@ function TargetsViewBody({ ctx }: { ctx: Ctx }) {
 function OrderView({ ctx }: { ctx: Ctx }) {
   const { idx, lines, s, branch } = ctx
   const byInv = useMemo(() => { const m = new Map<string, Agg>(); for (const a of groupBy(ctx.all, l => l.invoiceId)) m.set(a.key, a); return m }, [ctx.all])
+  // 15 Dec: an invoice over several orders counts towards each order only the lines that bill that order
+  const byInvSo = useMemo(() => new Map(groupBy(ctx.all.filter(l => l.soId), l => `${l.invoiceId}|${l.soId}`).map(a => [a.key, a])), [ctx.all])
   const rows: Row[] = idx.data.salesOrders.filter(so => so.date >= s.p.from && so.date <= s.p.to && so.status !== 'Cancelled' && (branch === 'all' || idx.whs.get(so.wh)?.branchId === branch)).map(so => {
-    const invs = idx.data.invoices.filter(i => i.soId === so.id)
-    const billed = invs.map(i => byInv.get(i.id)).filter(Boolean) as Agg[]
+    const invs = idx.data.invoices.filter(i => billsOrder(i, so.id))
+    const billed = invs.map(i => i.soIds?.length ? byInvSo.get(`${i.id}|${so.id}`) : byInv.get(i.id)).filter(Boolean) as Agg[]
     const bNet = round2(billed.reduce((a, x) => a + x.net, 0)), bGp = round2(billed.reduce((a, x) => a + x.gp, 0)), bCostedNet = billed.reduce((a, x) => a + x.costedNet, 0)
-    const invoiced = new Map<string, number>(); for (const i of invs) for (const l of invoiceLines(idx.data, i)) invoiced.set(l.sku, (invoiced.get(l.sku) ?? 0) + l.qty)
+    const invoiced = new Map<string, number>(); for (const i of invs) for (const l of invoiceLines(idx.data, i)) if (!i.soIds?.length || ((l as { soId?: string }).soId || i.soId) === so.id) invoiced.set(l.sku, (invoiced.get(l.sku) ?? 0) + l.qty)
     let eNet = 0, eCost = 0
     for (const l of so.lines) { const left = Math.max(0, l.qty - (invoiced.get(l.sku) ?? 0)); if (!left) continue; eNet += left * l.price; eCost += left * avgCostAsOf(idx, l.sku, so.date) }
     return { _id: so.id, so: so.no, date: so.date, customer: idx.customers.get(so.customerId)?.name ?? '', status: so.status, billedNet: bNet, billedGp: bGp, billedMargin: bCostedNet > 0 ? bGp / bCostedNet : null, estNet: round2(eNet), estGp: round2(eNet - eCost), estMargin: eNet > 0 ? (eNet - eCost) / eNet : null }
@@ -769,10 +771,11 @@ function BelowCostView({ ctx }: { ctx: Ctx }) {
 function QuoteView({ ctx }: { ctx: Ctx }) {
   const { idx, s, branch } = ctx
   const byInv = useMemo(() => new Map(groupBy(ctx.all, l => l.invoiceId).map(a => [a.key, a])), [ctx.all])
+  const byInvSo = useMemo(() => new Map(groupBy(ctx.all.filter(l => l.soId), l => `${l.invoiceId}|${l.soId}`).map(a => [a.key, a])), [ctx.all])
   const rows: Row[] = (idx.data.quotations ?? []).filter(q => q.date >= s.p.from && q.date <= s.p.to && (branch === 'all' || idx.whs.get(q.wh)?.branchId === branch)).map(q => {
     const net = round2(q.lines.reduce((a, l) => a + l.qty * l.price, 0)), cost = round2(q.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, q.date), 0))
-    const invs = q.soId ? idx.data.invoices.filter(i => i.soId === q.soId) : []
-    const act = invs.map(i => byInv.get(i.id)).filter(Boolean) as Agg[]
+    const invs = q.soId ? idx.data.invoices.filter(i => billsOrder(i, q.soId!)) : []
+    const act = invs.map(i => i.soIds?.length ? byInvSo.get(`${i.id}|${q.soId}`) : byInv.get(i.id)).filter(Boolean) as Agg[]
     const aNet = act.reduce((a, x) => a + x.costedNet, 0), aGp = act.reduce((a, x) => a + x.gp, 0)
     const estM = net > 0 ? (net - cost) / net : null, actM = aNet > 0 ? aGp / aNet : null
     return { _id: q.id, no: q.no, date: q.date, customer: idx.customers.get(q.customerId)?.name ?? '', status: q.status, net, estCost: cost, estGp: round2(net - cost), estMargin: estM, linked: invs.length ? invs.map(i => i.no).join(', ') : '', actMargin: actM, variance: pointsChange(actM, estM) }

@@ -235,7 +235,7 @@ export function ServerLcPage() {
     marginPct: f.marginPct || '0', charges: f.charges || '0', terms: f.terms, usanceDays: f.terms === 'usance' ? Number(f.usanceDays) : undefined, lastShipment: f.lastShipment, expiry: f.expiry, incoterm: f.incoterm, port: f.port }),
     r => `${r.docNo} opened: margin ${fmtAED(n(r.margin))} and charges booked from the bank.`).then(r => { if (r) { setF(null); void reload() } })
   const lc = settle ? lcs.find(l => l.id === settle.id) : undefined
-  const bills = lc ? (data?.bills ?? []).filter(b => b.supplierId === lc.supplierId && (!lc.poId || !b.poId || b.poId === lc.poId)) : []
+  const bills = lc ? (data?.bills ?? []).filter(b => b.supplierId === lc.supplierId && (!lc.poId || !b.poId || b.poId === lc.poId || !!b.poIds?.includes(lc.poId))) : []
   const bill = bills.find(b => b.id === settle?.billId)
   const pay = lc && bill ? Math.min(n(bill.open), n(lc.amount)) : 0, fromMargin = lc ? Math.min(n(lc.margin), pay) : 0, rest = Math.max(0, pay - fromMargin)
   const doSettle = () => settle && void serverAct(() => settleLcOnServer(settle.id, { billId: settle.billId, mode: settle.mode, trDays: Number(settle.days) || undefined, trRatePct: settle.mode === 'tr' ? settle.rate : undefined }),

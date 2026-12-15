@@ -7,7 +7,7 @@ import type { BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
 export type { BuilderSpec, Cond, Op } from '../lib/types'
 import type { DrawerSpec } from '../lib/store'
 import { avgCostAsOf, customerExposure, invoiceBalance, invoiceLines, key, stockAsOf, type Index } from '../lib/engine'
-import { billBalance, journalFor } from '../lib/accounting'
+import { billBalance, billPoIds, journalFor } from '../lib/accounting'
 import { daysBetween, round2, today } from '../lib/util'
 import { SALES_REPORTS } from './salesReports'
 import { addMonths, areaOf, daysInMonth, regionOf, salesFacts, targetOf } from '../lib/salesperf'
@@ -61,7 +61,7 @@ export const SOURCES: Source[] = [
     rows: idx => { const x = salesCtx(idx); const soById = byId(idx.data.salesOrders); return idx.data.invoices.map(i => {
       const out = invoiceBalance(i); const c = idx.customers.get(i.customerId)
       return { ...x.head(i), _id: i.id, _open: { kind: 'invoice', id: i.id }, no: i.no, date: i.date, month: month(i.date), dueDate: i.dueDate, customer: c?.name, customerTrn: c?.trn, branch: idx.branches.get(i.branchId)?.name,
-        so: (i.soId ? soById.get(i.soId) : undefined)?.no ?? '', net: i.net, vat: i.vat, total: i.total, paid: i.paid, outstanding: out, status: status(out, i.total, i.dueDate), overdueDays: out > 0 ? Math.max(0, daysBetween(i.dueDate, today())) : 0 }
+        so: [i.soId, ...(i.soIds ?? [])].map(id => (id ? soById.get(id) : undefined)?.no).filter(Boolean).join(', '), net: i.net, vat: i.vat, total: i.total, paid: i.paid, outstanding: out, status: status(out, i.total, i.dueDate), overdueDays: out > 0 ? Math.max(0, daysBetween(i.dueDate, today())) : 0 }
     }) },
   },
   {
@@ -100,7 +100,7 @@ export const SOURCES: Source[] = [
     rows: idx => { const poById = byId(idx.data.pos); return idx.data.bills.map(b => {
       const out = billBalance(b); const s = idx.suppliers.get(b.supplierId)
       return { _id: b.id, _open: { kind: 'bill', id: b.id }, no: b.no, supplierRef: b.supplierRef, date: b.date, month: month(b.date), dueDate: b.dueDate, supplier: s?.name, supplierTrn: s?.trn, branch: idx.branches.get(b.branchId)?.name,
-        po: (b.poId ? poById.get(b.poId) : undefined)?.no ?? '', kind: b.poId ? 'Stock purchase' : 'Expense', net: b.net, vat: b.vat, total: b.total, paid: b.paid, credits: b.credits ?? 0, outstanding: out, status: b.hold && !b.releasedBy ? 'On hold' : status(out, b.total, b.dueDate), hold: b.hold && !b.releasedBy ? 'Yes' : 'No' }
+        po: billPoIds(b).map(id => poById.get(id)?.no).filter(Boolean).join(', '), kind: b.poId ? 'Stock purchase' : 'Expense', net: b.net, vat: b.vat, total: b.total, paid: b.paid, credits: b.credits ?? 0, outstanding: out, status: b.hold && !b.releasedBy ? 'On hold' : status(out, b.total, b.dueDate), hold: b.hold && !b.releasedBy ? 'Yes' : 'No' }
     }) },
   },
   {
