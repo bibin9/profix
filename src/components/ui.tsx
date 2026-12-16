@@ -47,7 +47,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'teal
   return <span className={cx('badge', `badge-${tone}`)}>{typeof children === 'string' ? tStatus(children) : children}</span>
 }
 export function StatusBadge({ status }: { status: string }) {
-  const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'No charge': 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
+  const tone = ({ Draft: 'neutral', 'In Transit': 'blue', 'Partially Received': 'amber', Received: 'green', 'Pending Receipt': 'blue', 'Pending Billing': 'amber', 'Closed (Billed)': 'green', Open: 'blue', Confirmed: 'blue', Delivered: 'green', Paid: 'green', Overdue: 'red', Low: 'red', OK: 'green', Lead: 'neutral', Qualified: 'blue', Customer: 'green', Inactive: 'neutral', Quoted: 'blue', Sent: 'blue', Accepted: 'green', Declined: 'red', Expired: 'amber', Lost: 'red', Pending: 'amber', Approved: 'green', Rejected: 'red', 'Awaiting approval': 'amber', 'Partly fulfilled': 'blue', Fulfilled: 'green', Awarded: 'green', Cancelled: 'neutral', 'On hold': 'red', 'Partly delivered': 'amber', 'On credit hold': 'red', Credited: 'neutral', 'No charge': 'neutral', 'Credit due': 'amber', 'Partly paid': 'blue', 'Partly paid, overdue': 'red', Unpaid: 'blue', 'In hand': 'blue', Deposited: 'amber', Cleared: 'green', Bounced: 'red', Issued: 'blue', Filed: 'green', 'Not filed': 'amber', 'Due to file': 'red', 'Material Issue': 'amber', 'Material Receipt': 'blue', 'Stock Count': 'neutral', 'Expiring soon': 'amber', Good: 'green', 'No expiry': 'neutral', 'In stock': 'green', Sold: 'blue', 'In transit': 'amber', Submitted: 'amber', Active: 'green', Disposed: 'neutral', 'Fully depreciated': 'neutral', 'Over budget': 'red', 'On track': 'green', Behind: 'amber', 'No budget': 'neutral', 'To do': 'neutral', 'In progress': 'blue', Done: 'green', Completed: 'green', Scheduled: 'blue', Resolved: 'green', Closed: 'neutral', Urgent: 'red', High: 'amber', Medium: 'blue', Default: 'green', 'Not started': 'neutral', 'In process': 'blue' } as const)[status] ?? 'neutral'
   // status is never colour alone (design direction): done ✓, waiting ◷, needs action !
   const icon = tone === 'green' ? <Check size={12} strokeWidth={3} aria-hidden className="badge-ico" /> : tone === 'amber' ? <Clock3 size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : tone === 'red' ? <AlertCircle size={12} strokeWidth={2.5} aria-hidden className="badge-ico" /> : null
   // round 6: every chip in sentence case ("In transit", not "In Transit"); the stored status and its Arabic stay as they are
@@ -142,6 +142,9 @@ export function OpenInNewWindow({ spec, text }: { spec: { kind: string } & Recor
   return <a className={text ? 'btn rp-new-window' : 'icon-btn drawer-new-window'} href={href} target="_blank" rel="noopener" aria-label={label} title={t('Open this record in a new window. Ctrl+click opens a new tab.')} data-testid={text ? 'open-new-window' : 'drawer-new-window'}
     onClick={e => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.open(href, '_blank', newWindowFeatures(window)) }}><ExternalLink size={text ? 15 : 18} aria-hidden />{text && <> {t('New window')}</>}</a>
 }
+/** BR-90 (client list, 15 Dec): a sales, purchase, stock or finance document, new or saved, uses the whole window width.
+ *  "+ New" popups and master forms keep their own sizes. */
+export const DrawerTxn = createContext(false)
 /** Round 6: the height of the top full-screen form's footer, as --drawer-foot-h, so messages (toasts) sit just above it. */
 function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
   useLayoutEffect(() => {
@@ -156,7 +159,9 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
 }
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+  /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
+  top?: ReactNode
   /** The panel's line table (its Section has className "doc-lines") needs the panel's whole width (UAT 11 Dec): on a desktop the
    *  side cards follow the table in a row instead of sitting beside it, so no column runs under a card or is cut off. */
   linesWide?: boolean
@@ -211,6 +216,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const top = useContext(DrawerTop)
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
+  const txn = useContext(DrawerTxn) && !quick
   const ref = useRef<HTMLDivElement>(null)
   // phones (UAT 11 Dec): a line table marked dt-stack shows one card per line, each figure under its column's name
   useEffect(() => {
@@ -265,7 +271,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   return (
     <div className="drawer-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
-      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
+      <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', txn && 'drawer-txn', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
           {/* Back on every panel (10 Dec request): over another panel it returns to that one; a panel opened from a
@@ -275,6 +281,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitle}</div>}
           </div>
+          {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
           {nav && <div className="doc-nav" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>

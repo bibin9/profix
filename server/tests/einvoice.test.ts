@@ -62,3 +62,15 @@ test('a ready UAE customer; marked not on Peppol it gets the FTA-only endpoint a
   const c = 'c2'
   assert.equal((await req('PUT', `/api/customers/${c}/peppol`, SAL, { value: 'yes' })).statusCode, 403)
 })
+
+test('BR-88: a UQC set on the stock unit is the unit code on the e-invoice lines; blank falls back to the standard code', async () => {
+  const inv = (await ok(req('GET', '/api/einvoicing', FIN))).docs.find((d: { kind: string }) => d.kind === 'invoice')
+  const uom = (await owner.query(`SELECT uom FROM item WHERE company_id='marwa' AND sku='LED-06'`)).rows[0].uom as string
+  await owner.query(`UPDATE uom SET uqc='' WHERE company_id='marwa' AND code=$1`, [uom])
+  const before = await req('GET', `/api/einvoicing/invoice/${inv.id}/xml`, FIN)
+  assert.doesNotMatch(before.body, /unitCode="ZZQ1"/)
+  await owner.query(`UPDATE uom SET uqc='ZZQ1' WHERE company_id='marwa' AND code=$1`, [uom])
+  const after = await req('GET', `/api/einvoicing/invoice/${inv.id}/xml`, FIN)
+  assert.equal(after.statusCode, 200); assert.match(after.body, /InvoicedQuantity unitCode="ZZQ1"/)
+  await owner.query(`UPDATE uom SET uqc='' WHERE company_id='marwa' AND code=$1`, [uom])
+})

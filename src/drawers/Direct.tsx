@@ -16,6 +16,7 @@ import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
 import { fmtAED, fmtDate, round2, today } from '../lib/util'
 import { receiptOnServer } from '../lib/server'
+import { usePendingFiles } from '../components/Attachments'
 
 /** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
 export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; invoiceIds?: string[] }) {
@@ -28,6 +29,8 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
   const [ref, setRef] = useState('')
+  // BRD v1.3, BR-79: the bank slip or cheque copy, attached while the receipt is entered
+  const att = usePendingFiles('books')
   const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
   const [ticked, setTicked] = useState<string[]>(() => open.filter(i => invoiceIds?.includes(i.id)).map(i => i.id))
   // UAT 11 Dec: the amount follows what is due (the ticked invoices, or all open ones) until the user types one
@@ -48,7 +51,7 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
     let left = round2(amount); const allocations: { invoiceId: string; amount: number }[] = []
     for (const i of open.filter(i => !ticked.length || ticked.includes(i.id))) { if (left <= 0.005) break; const a = round2(Math.min(left, invoiceBalance(i))); allocations.push({ invoiceId: i.id, amount: a }); left = round2(left - a) }
-    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(r => { if (r) closeDrawer() })
+    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); closeDrawer() } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
@@ -75,6 +78,7 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
         <p className="small muted" data-testid="rcpt-fx-note">Receive these in their own currency at today's rate, right here. The exchange gain or loss is posted for you.</p>
         {foreign.map(i => <div key={i.id} data-testid={`rcpt-foreign-${i.no}`}><p className="small"><b>{i.no}</b> · {fmtDate(i.date)} · open {fmtFx(round2(invoiceBalance(i) / i.fx!.rate), i.fx!.currency)} ({fmtAED(invoiceBalance(i))})</p><ForeignPanel kind="invoice" id={i.id} /></div>)}
       </Section>}
+      {att.picker}
     </Drawer>
   )
 }

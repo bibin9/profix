@@ -5,7 +5,7 @@ import { SidePanel } from '../components/SidePanel'
 import { invoiceBalance } from '../lib/engine'
 import { billBalance, billStatus } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
-import { poUnitsLeft } from '../lib/docFacts'
+import { poUnitsLeft, poStatusOf } from '../lib/docFacts'
 import { t, tf, tStatus } from '../lib/i18n'
 import { cx, fmtAED, fmtDate, fmtQty, today } from '../lib/util'
 import type { Data, Invoice, Bill, PurchaseOrder, SalesOrder, Quotation, Enquiry } from '../lib/types'
@@ -98,7 +98,7 @@ export function purchaseGroups(d: Data, x: { po?: PurchaseOrder; recs: { id: str
   const rets = d.purchaseReturns.filter(r => !!r.poId && poIds.has(r.poId))
   const groups: LinkedGroup[] = []
   groups.push({ stage: 'Purchase order', none: 'Received without an order', rows: pos.map(po => { const u = poUnitsLeft(d, po)
-    return { key: po.id, no: po.no, what: 'Purchase order', date: po.date, status: po.cancelled ? 'Cancelled' : po.status, here: x.here === 'po' && po.id === x.po?.id, open: proc ? { kind: 'po', id: po.id } : undefined,
+    return { key: po.id, no: po.no, what: 'Purchase order', date: po.date, status: poStatusOf(d, po), here: x.here === 'po' && po.id === x.po?.id, open: proc ? { kind: 'po', id: po.id } : undefined,
       pending: [u.toCome > 0 ? tf('{n} units still to come', { n: fmtQty(u.toCome) }) : '', u.unbilled > 0 ? tf('{n} units received, not billed', { n: fmtQty(u.unbilled) }) : ''].filter(Boolean).join(' · ') || undefined } }) })
   groups.push({ stage: 'Goods receipt', none: 'Nothing received yet', rows: x.recs.map(r => ({ key: r.id || r.no, no: r.no, what: 'Goods receipt', date: r.date, status: 'Received', here: x.here === 'receipt' && r.id === x.hereId,
     open: (proc || can('inventory', 'view')) && d.grns?.some(g => g.id === r.id) ? { kind: 'grn', id: r.id } : undefined })) })

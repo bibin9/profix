@@ -48,7 +48,7 @@ test('2, 5: a reason with counts is shown from its template, in English and in A
   assert.equal(deleteReasonText({ reason: null }), '')
   // every purchase order and transfer reason the server gives has its Arabic
   for (const k of ['Goods were received and billed on it, so it is kept. To undo it, return the goods with a purchase return: it raises a debit note against the bill.',
-    'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Change order, or receive the goods when they arrive.',
+    'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit order, or receive the goods when they arrive.',
     'The goods were received at the other store. Send them back with a new transfer instead.', c.reasonKey]) assert.ok(AR[k], k)
 })
 

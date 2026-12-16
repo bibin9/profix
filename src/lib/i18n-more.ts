@@ -34,7 +34,7 @@ export const MORE_AR: Record<string, string> = {
   'Optional': 'اختياري', 'Optional. From the Brands list; + New adds one': 'اختياري. من قائمة العلامات التجارية؛ + جديد يضيف واحدة',  // 14 Dec: Brand optional beside Category
   'Goods were received and billed on it, so it is kept. To undo it, return the goods with a purchase return: it raises a debit note against the bill.': 'استُلمت البضاعة عليه وسُجّلت فاتورتها، لذا يُحتفظ به. للتراجع أعِد البضاعة بمرتجع مشتريات: يُصدر إشعاراً مديناً مقابل الفاتورة.',
   'Part of the goods were received on it, so it is kept. Receive the rest when it comes, or send back what came with a purchase return.': 'استُلم جزء من البضاعة عليه، لذا يُحتفظ به. استلم الباقي عند وصوله، أو أعِد ما وصل بمرتجع مشتريات.',
-  'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Change order, or receive the goods when they arrive.': 'صدر إلى المورّد، لذا يُحتفظ به. لم يُستلم عليه شيء بعد: صحّحه من تعديل الأمر، أو استلم البضاعة عند وصولها.',
+  'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit order, or receive the goods when they arrive.': 'صدر إلى المورّد، لذا يُحتفظ به. لم يُستلم عليه شيء بعد: صحّحه من تعديل الأمر، أو استلم البضاعة عند وصولها.',
   '{got} of {sent} units were received; {left} units are still on the move. Receive the rest, or send them back with a new transfer.': 'استُلمت {got} من {sent} وحدة، ولا تزال {left} وحدة في الطريق. استلم الباقي، أو أعِدها بتحويل جديد.',
   '{got} of {sent} units were received; {left} unit is still on the move. Receive the rest, or send it back with a new transfer.': 'استُلمت {got} من {sent} وحدة، ولا تزال {left} وحدة في الطريق. استلم الباقي، أو أعِدها بتحويل جديد.',
   // UAT 11 Dec: the transfer stepper's count of goods on the way, its value kept as it is
@@ -113,6 +113,7 @@ export const MORE_AR: Record<string, string> = {
   "Issue purchase order": "إصدار أمر الشراء",
   "Go back": "رجوع",
   "Change order": "تعديل الأمر",
+  "Edit order": "تعديل الأمر",
   "Confirm and issue order": "تأكيد وإصدار الأمر",
   "Return goods": "إرجاع البضاعة",
   "Record supplier bill": "تسجيل فاتورة المورّد",
@@ -1619,6 +1620,8 @@ export const MORE_AR: Record<string, string> = {
   'Invoices in this period also carry': 'تحمل فواتير هذه الفترة أيضًا',
   'Issue': 'المشكلة',
   'Issue purchase order anyway': 'إصدار أمر الشراء على أي حال',
+  'Save the changes anyway': 'حفظ التغييرات على أي حال',
+  'Do you still want to save the changes to this purchase order?': 'هل ما زلت تريد حفظ التغييرات على أمر الشراء هذا؟',
   'Issued': 'تم الإصدار',
   'Issued (net of returns)': 'المصروف (صافي بعد المرتجعات)',
   'Item code': 'رمز الصنف',
@@ -3002,4 +3005,10 @@ export const MORE_AR: Record<string, string> = {
   'Stock values at cost are not shown for your role.': 'لا تُعرض قيم المخزون بالتكلفة لدورك.',
   'Gross profit is restricted for your role.': 'إجمالي الربح مقيّد لدورك.',
   'Goods received by month (value restricted)': 'البضائع المستلمة شهريًا (القيمة مقيّدة)',
+  // BRD v1.3 BR-84 to BR-88 (15 Dec): the item form on one page, Brand required, UQC on the item's units
+  'Jump to': 'انتقل إلى', 'Item information': 'بيانات الصنف', 'Unit & Pack': 'الوحدة والعبوة', 'UQC': 'رمز كمية الوحدة (UQC)',
+  'From the Brands list; + New adds one': 'من قائمة العلامات التجارية؛ + جديد يضيف واحدة',
+  'No brand yet: pick one. Items with no brand show as "No brand" in the stock reports': 'لا توجد علامة تجارية بعد: اختر واحدة. تظهر الأصناف بلا علامة تجارية باسم "No brand" في تقارير المخزون',
+  'Unit Quantity Code of the stock unit, for e-invoices': 'رمز كمية وحدة المخزون، للفواتير الإلكترونية',
+  'Saving changes the UQC of {unit} in Units of Measure, for every item that uses {unit} ({n} now).': 'الحفظ يغيّر رمز UQC للوحدة {unit} في وحدات القياس، لكل صنف يستخدم {unit} ({n} حاليًا).',
 }

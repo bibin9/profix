@@ -34,6 +34,8 @@ export interface Item {
   bin?: string
   /** Customs tariff (HS) code and country of origin, printed on invoices and used for import and export paperwork. */
   hsCode?: string; origin?: string
+  /** Server: the item's default tax code (SR, ZR, EX…), which a document line starts with (stream E). */
+  taxCode?: string
   /** Bottom price: the lowest unit price (AED, per stock unit) it may be sold at. 0 or blank = no floor. */
   minPrice?: number
   /** Paper or board kept in sheets: GSM and sheet size, so kilos and tonnes convert by formula and reams and pallets are packs. */
@@ -108,10 +110,12 @@ export interface Party {
   vatStatus?: '' | VatStatus
   /** Round 3: an individual's Emirates ID or passport number, and a party's tax number in its own country (outside the UAE). */
   idNo?: string; foreignTaxNo?: string
+  /** BRD v1.3 BR-80: Corporate Tax (CT) registration number, beside the TRN. BR-81: trade licence expiry (YYYY-MM-DD). */
+  ctNo?: string; tradeLicenceExpiry?: string
 }
 export type VatStatus = 'registered' | 'unregistered' | 'designated_zone' | 'outside'
 export const PARTY_PROFILE_KEYS = ['partyType', 'firstName', 'lastName', 'legalName', 'phoneCode', 'tin', 'peppolId', 'partyZone', 'freeZoneNo', 'dlnIssuer', 'dln', 'dinIssuer', 'din', 'agencyId', 'legalAgencyId', 'tradeLicenceNo', 'agencyName',
-  'title', 'contactTitle', 'vatStatus', 'idNo', 'foreignTaxNo'] as const
+  'title', 'contactTitle', 'vatStatus', 'idNo', 'foreignTaxNo', 'ctNo', 'tradeLicenceExpiry'] as const
 
 export type MovementKind = 'OPENING' | 'RECEIPT' | 'ISSUE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'RETURN_OUT' | 'RETURN_IN' | 'ADJUST_IN' | 'ADJUST_OUT'
 export type DocType = 'OPEN' | 'PO' | 'TRF' | 'SO' | 'PRN' | 'SRN' | 'STE' | 'WO' | 'SCO'
@@ -132,6 +136,8 @@ export interface CostAdjustment { date: string; sku: string; amount: number; aft
 export interface DocLine { sku: string; qty: number }
 /** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */
 export interface LineUnit { uom?: string; mix?: boolean }
+/** BRD v1.3, stream E (server mode): the tax code on a saved line, such as SR, ZR or EX. */
+export interface LineTax { tax?: string }
 export interface PostingEvent { id: string; no: string; date: string; lines: DocLine[]; wh?: string
   /** Server mode: goods already billed on the server. */
   billed?: boolean }
@@ -157,7 +163,7 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
 export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
-  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number } & LineUnit & POLineDiscount)[]
+  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number } & LineUnit & POLineDiscount & LineTax)[]
   /** Server mode, BR-42: a discount on the whole order (spread over the lines by net), and the order's own net, VAT and total */
   docDiscount?: number; amounts?: { net: number; vat: number; total: number }
   /** Server mode: the supplier's quotation reference and the order's notes, for the printed order */
@@ -166,6 +172,8 @@ export interface PurchaseOrder {
   receipts: PostingEvent[]; note: string; approvalId?: string; createdBy?: string
   /** Server mode: the order was cancelled. Nothing more is coming on it, so it is never counted as on order. */
   cancelled?: true
+  /** Server mode: closed before everything came in ("stop waiting for the rest"); it can no longer be changed (BR-98). */
+  closedShort?: true
   /** Server mode: each goods receipt as posted (number, date, store, quantities), for display. receipts stays the billing view. */
   grns?: (PostingEvent & { deliveryNote?: string })[]
   /** Ordered in a foreign currency: currency and the AED rate agreed on the order (costs stay in AED). Its bills carry it. */
@@ -189,7 +197,7 @@ export interface SalesOrder {
     /** Server mode: what the line sells for after its own and the order's discount, before VAT (line margin, 15 Dec). */
     lineNet?: number
     /** Server mode: stock held for the line (allocated) and still waiting for stock (back-ordered), with how it is being sourced. */
-    allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc)[]
+    allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc & LineTax)[]
   /** Demo: how each back-ordered item on the order is being sourced (by SKU). */
   boSources?: Record<string, BackOrderSource>
   /** Discount on the whole order (AED, before VAT), spread over the lines. */
@@ -225,7 +233,7 @@ export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
   proc?: import('./process').ProcState
-  enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
+  enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode: the next steps this user may take. */
   actions?: string[]
   /** Quoted in a foreign currency: currency and the AED rate (prices stay in AED). The sales order carries it. */

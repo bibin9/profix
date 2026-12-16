@@ -16,6 +16,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, EmptyState } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { partyShownName } from '../lib/partyRules'
 
 /* Functionality list item 4 on the server: statements of account and monthly ageing read from the server's books,
    payment reminders and period close save there. The screens keep the demo's layout and test ids; each action
@@ -43,22 +44,24 @@ export function ServerStatementsPage() {
   const [cs, setCs] = useState<SCurStatement | null>(null)
   useEffect(() => { statementsOnServer(kind).then(r => { setList(r); setErr('') }, e => { setList([]); setErr((e as Error).message) }) }, [kind, idx.data])
   const parties = kind === 'customer' ? idx.data.customers : idx.data.suppliers
+  // BRD v1.3 BR-73: a company prints as M/s <name> on its statement
+  const shownParty = (x: { id: string; name: string }) => partyShownName(parties.find(y => y.id === x.id) ?? x)
   const cur = pid || list[0]?.partyId || ''
   useEffect(() => { if (cur && from <= to) statementOnServer(kind, cur, from, to).then(setS, () => setS(null)); else setS(null) }, [kind, cur, from, to, idx.data])
   const st = s && s.party.id === cur ? s : null
   useEffect(() => { if (cur && from <= to) currencyStatementOnServer(kind, cur, from, to, curF || undefined).then(setCs, () => setCs(null)); else setCs(null) }, [kind, cur, from, to, curF, idx.data])
   const cst = cs && cs.party.id === cur ? cs : null
   const foreign = !!cst && (cst.outstandingByCurrency.some(o => o.currency !== cst.base) || cst.entries.some(e => e.currency !== cst.base) || !!curF)
-  const printCur = () => { if (cst) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(cst.party.name)}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:4px;text-align:left}td.n{text-align:right}</style></head><body>
-<p><b>${esc(idx.data.company.legalName ?? idx.data.company.name)}</b></p><h2>Statement of account by currency: ${esc(cst.party.name)}</h2><p>${fmtDate(from)} to ${fmtDate(to)}${curF ? ` · ${esc(curF)} only` : ''}</p>
+  const printCur = () => { if (cst) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(shownParty(cst.party))}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:4px;text-align:left}td.n{text-align:right}</style></head><body>
+<p><b>${esc(idx.data.company.legalName ?? idx.data.company.name)}</b></p><h2>Statement of account by currency: ${esc(shownParty(cst.party))}</h2><p>${fmtDate(from)} to ${fmtDate(to)}${curF ? ` · ${esc(curF)} only` : ''}</p>
 <table><thead><tr><th>Date</th><th>Document</th><th>Currency</th><th>Amount</th><th>Rate</th><th>Debit ${esc(cst.base)}</th><th>Credit ${esc(cst.base)}</th><th>Exchange diff.</th><th>Due</th><th>Overdue days</th><th>Balance ${esc(cst.base)}</th></tr></thead><tbody>
 ${cst.entries.map(e => `<tr><td>${fmtDate(e.date)}</td><td>${esc(e.docNo)}</td><td>${esc(e.currency)}</td><td class="n">${e.foreignAmount ?? ''}</td><td class="n">${e.rate}</td><td class="n">${n(e.debit) ? fmtAED(n(e.debit)) : ''}</td><td class="n">${n(e.credit) ? fmtAED(n(e.credit)) : ''}</td><td class="n">${e.exchangeDifference ?? ''}</td><td>${e.dueDate ? fmtDate(e.dueDate) : ''}</td><td class="n">${e.overdueDays || ''}</td><td class="n">${fmtAED(n(e.balance))}</td></tr>`).join('')}</tbody></table>
 <h3>Open in each currency</h3><table><thead><tr><th>Currency</th><th>Open</th><th>Overdue</th><th>${esc(cst.base)} equivalent</th></tr></thead><tbody>${cst.outstandingByCurrency.map(o => `<tr><td>${o.currency}</td><td class="n">${o.amount}</td><td class="n">${o.overdue}</td><td class="n">${fmtAED(n(o.baseEquivalent))}</td></tr>`).join('')}</tbody></table>
 <p><b>Consolidated balance (${esc(cst.base)}): ${fmtAED(n(cst.consolidatedBase))}</b></p></body></html>`, 'statement') }
   const body = st ? [`Dear ${st.party.contact || 'Sir or Madam'},`, '', `Please find your statement of account from ${fmtDate(from)} to ${fmtDate(to)}.`, `Balance ${kind === 'customer' ? 'due' : 'owed to you'}: ${fmtAED(n(st.closing))}.`, '',
     ...st.lines.map(l => `${l.date}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
-  const print = () => { if (st) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(st.party.name)}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:5px;text-align:left}td.n{text-align:right}</style></head><body>
-<p><b>${esc(idx.data.company.legalName ?? idx.data.company.name)}</b><br>TRN ${esc(idx.data.company.trn ?? '')}</p><h2>Statement of account: ${esc(st.party.name)}</h2><p>${fmtDate(from)} to ${fmtDate(to)}</p>
+  const print = () => { if (st) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(shownParty(st.party))}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:5px;text-align:left}td.n{text-align:right}</style></head><body>
+<p><b>${esc(idx.data.company.legalName ?? idx.data.company.name)}</b><br>TRN ${esc(idx.data.company.trn ?? '')}</p><h2>Statement of account: ${esc(shownParty(st.party))}</h2><p>${fmtDate(from)} to ${fmtDate(to)}</p>
 <table><thead><tr><th>Date</th><th>Document</th><th>Details</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody><tr><td>${fmtDate(from)}</td><td></td><td>Opening balance</td><td></td><td></td><td class="n">${fmtAED(n(st.opening))}</td></tr>
 ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${esc(l.memo)}</td><td class="n">${n(l.debit) ? fmtAED(n(l.debit)) : ''}</td><td class="n">${n(l.credit) ? fmtAED(n(l.credit)) : ''}</td><td class="n">${fmtAED(n(l.balance))}</td></tr>`).join('')}</tbody></table>
 <p><b>Balance ${fmtDate(to)}: ${fmtAED(n(st.closing))}</b></p></body></html>`, 'statement') }

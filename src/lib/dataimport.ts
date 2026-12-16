@@ -36,6 +36,9 @@ const TAX_COLS: ImportCol[] = [
   C('dinIssuer', 'Digital Identity Number Issuer', '', ''), C('din', 'Digital Identity Number', '', ''),
   C('agencyId', 'Agency ID', '', ''), C('legalAgencyId', 'Legal Agency Identifier', '', ''),
   C('tradeLicenceNo', 'Trade License Number', '', '', { aliases: ['trade licence number', 'trade license no', 'licence no'] }), C('agencyName', 'Agency Name', '', ''),
+  // BRD v1.3 BR-80 and BR-81: CT registration number and trade licence expiry, added at the end so older files still match
+  C('ctNo', 'CT Registration Number', 'Corporate Tax registration number, at most 15 characters.', '', { aliases: ['ct number', 'ct no', 'corporate tax number', 'ct trn'] }),
+  C('tradeLicenceExpiry', 'Trade Licence Expiry', 'Date, as YYYY-MM-DD.', '', { aliases: ['trade license expiry', 'licence expiry', 'license expiry'] }),
 ]
 const ZONE: Record<string, Party['partyZone']> = { 'designated zone': 'designated_zone', designated_zone: 'designated_zone', 'not applicable': 'not_applicable', not_applicable: 'not_applicable' }
 const ZONE_LABEL: Record<string, string> = { designated_zone: 'Designated Zone', not_applicable: 'Not Applicable' }
@@ -46,13 +49,13 @@ export const IMPORT_DEFS: ImportDef[] = [
     C('name', 'Item name', 'Required for a new item.', 'LED Panel 50W', { ...R, aliases: ['name', 'description', 'item', 'product', 'product name', 'item description'] }),
     C('barcode', 'Barcode', 'Must not repeat.', '6291000000501', { aliases: ['ean', 'upc'] }),
     C('uom', 'Unit', 'Stock unit, such as PCS, BOX or KG. A unit not yet in Units of Measure is added.', 'PCS', { aliases: ['stock unit', 'uom', 'base unit', 'units'] }),
-    C('category', 'Category', 'Blank: General.', 'Lighting', { aliases: ['stock category', 'item category'] }),
+    C('category', 'Category', 'Optional. Blank: none (General on the demo edition).', 'Lighting', { aliases: ['stock category', 'item category'] }),
     C('group', 'Stock group', 'Blank: the category.', 'Indoor Lighting', { aliases: ['group', 'item group', 'sub category'] }),
     C('cost', 'Standard cost', 'Cost of one, in AED.', '42.50', { aliases: ['cost', 'cost price', 'purchase price', 'standard cost aed', 'buying price'] }),
     C('price', 'List price', 'Selling price of one, in AED.', '65', { aliases: ['price', 'selling price', 'sale price', 'sales price', 'rate', 'mrp'] }),
     C('reorderLevel', 'Reorder level', 'Blank: 0.', '20', { aliases: ['reorder', 'min stock', 'minimum stock', 'reorder qty'] }),
     C('minPrice', 'Bottom price', 'Lowest price it may be sold at.', '55', { aliases: ['minimum price', 'floor price', 'min price'] }),
-    C('brand', 'Brand', '', 'Philips'),
+    C('brand', 'Brand', 'Required for a new item on the server edition (BR-84).', 'Philips'),
     C('hsCode', 'HS code', 'Customs tariff code.', '9405.11.00', { aliases: ['hs', 'hsn', 'hsn code', 'tariff code'] }),
     C('origin', 'Country of origin', 'Two-letter code such as CN or AE.', 'CN', { aliases: ['origin', 'country'] }),
     C('batchTracked', 'Track batch', 'Yes or No.', 'No', { aliases: ['batch tracked', 'batch', 'batch wise', 'lot tracked'] }),
@@ -229,6 +232,9 @@ export interface ImportOptions {
   date: string
   /** Default location for opening stock with no location given. */
   wh: string
+  /** BRD v1.3 BR-84 (server build, the item catalogue): a new item needs its brand (items import as stock items, so no row
+   *  is exempt) and Category is optional: a blank one stays blank instead of becoming General. */
+  catalogue?: boolean
 }
 /** The go-live date suggested: the one already used for opening balances or stock, unless the books are closed through it. */
 export const defaultOptions = (d: Data): ImportOptions => {
@@ -286,6 +292,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       const it = d.items.find(i => i.sku.toUpperCase() === sku)
       existing(c, !!it, sku)
       if (!it && !v.name?.trim()) c.errors.push('Enter the item name.')
+      if (!it && o.catalogue && !v.brand?.trim()) c.errors.push('Enter the brand. Every new stock item needs one.')
       if (v.barcode) {
         if (d.items.some(i => i.barcode === v.barcode && i.sku.toUpperCase() !== sku)) c.errors.push(`Barcode ${v.barcode} is already used by another item.`)
         if (codes.has(v.barcode)) c.errors.push(`Barcode ${v.barcode} appears twice in the file.`); codes.add(v.barcode)
@@ -356,6 +363,8 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       if (first) c.notes.push(`More of ${name || p!.name}: only the opening balance on this row is used.`)
       else { firstOf.set(key, c); existing(c, !!p, p?.name ?? '') }
       if (v.trn && !/^\d{15}$/.test(v.trn.replace(/[\s-]/g, ''))) c.errors.push('TRN must be 15 digits.')
+      if (cust && (v.ctNo ?? '').trim().length > 15) c.errors.push('The CT registration number is at most 15 characters.')
+      if (cust && (v.tradeLicenceExpiry ?? '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(v.tradeLicenceExpiry.trim())) c.errors.push('Trade licence expiry must be a date, as YYYY-MM-DD.')
       if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) c.errors.push(`Email “${v.email}” does not look right.`)
       if (v.currency && v.currency.toUpperCase() !== currencyCode() && !CURRENCIES.some(x => x.code === v.currency.toUpperCase())) c.errors.push(`Currency ${v.currency} is not set up.`)
       num(c, 'creditDays', 'Credit days', { int: true }); if (cust) num(c, 'creditLimit', 'Credit limit')
@@ -475,7 +484,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
       })
       if (r.status === 'update') { updateItem(d, d.items.find(i => i.sku.toUpperCase() === sku)!.sku, patch); res.updated++ }
       else {
-        const category = patch.category || 'General'
+        const category = patch.category || (o.catalogue ? '' : 'General')
         addItem(d, { name: sku, barcode: '', cost: 0, price: 0, reorderLevel: 0, ...patch, sku, uom: v.uom ? unitCode(d, v.uom) : 'PCS', category, group: patch.group || category })
         res.created++
       }
@@ -510,7 +519,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
       if (!pid) {
         const patch: Partial<Party> = set({} as Partial<Party>, { name, contact: v.contact, phone: v.phone, email: v.email, city: v.city, trn: v.trn?.replace(/[\s-]/g, ''), creditDays: n(v.creditDays), currency: v.currency && v.currency.toUpperCase() !== currencyCode() ? v.currency.toUpperCase() : undefined, ...(cust ? { creditLimit: n(v.creditLimit), category: v.category } : {}),
           ...(cust ? { tin: v.tin, peppolId: v.peppolId, partyZone: v.partyZone ? ZONE[lc(v.partyZone)] : undefined, freeZoneNo: v.freeZoneNo, dlnIssuer: v.dlnIssuer, dln: v.dln, dinIssuer: v.dinIssuer, din: v.din,
-            agencyId: v.agencyId, legalAgencyId: v.legalAgencyId, tradeLicenceNo: v.tradeLicenceNo, agencyName: v.agencyName } : {}) })
+            agencyId: v.agencyId, legalAgencyId: v.legalAgencyId, tradeLicenceNo: v.tradeLicenceNo, agencyName: v.agencyName, ctNo: v.ctNo?.trim(), tradeLicenceExpiry: v.tradeLicenceExpiry?.trim() } : {}) })
         if (p0) { if (r.status === 'update') { updateParty(d, kind, p0.id, patch); res.updated++ } pid = p0.id }
         else if (r.status === 'new') { pid = addParty(d, kind, { name, contact: '', phone: '', email: '', city: '', trn: '', creditDays: 30, ...(cust ? { stage: 'Customer' as const } : {}), ...patch }).id; res.created++ }
         if (pid) { idOf.set(key, pid); idOf.set(lc(name), pid) }
@@ -612,7 +621,7 @@ export function exportRows(d: Data, k: ImportKind): string[][] {
   const yn = (b?: boolean) => (b ? 'Yes' : 'No')
   if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, i.barcode, i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', ''])
   if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', '',
-    ...(k === 'customers' ? [p.tin, p.peppolId, ZONE_LABEL[p.partyZone ?? ''] ?? '', p.freeZoneNo, p.dlnIssuer, p.dln, p.dinIssuer, p.din, p.agencyId, p.legalAgencyId, p.tradeLicenceNo, p.agencyName].map(S) : [])])
+    ...(k === 'customers' ? [p.tin, p.peppolId, ZONE_LABEL[p.partyZone ?? ''] ?? '', p.freeZoneNo, p.dlnIssuer, p.dln, p.dinIssuer, p.din, p.agencyId, p.legalAgencyId, p.tradeLicenceNo, p.agencyName, p.ctNo, p.tradeLicenceExpiry].map(S) : [])])
   if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])
   if (k === 'accounts') return d.accounts.map(a => [a.code, a.name, allGroups(d).find(g => g.id === a.groupId)?.name ?? ''])
   if (k === 'units') return simpleUnits(d).map(u => [u.code, u.name, yn(u.whole), u.uqc ?? ''])

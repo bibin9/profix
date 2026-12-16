@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
-import { ScanLine, Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks } from 'lucide-react'
+import { ScanLine, Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
 import { getLang, t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
@@ -15,11 +15,15 @@ import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/se
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import type { Item } from '../lib/types'
+import { TaxCodeSelect } from '../components/TaxCodeSelect'
+import type { TaxCodeRow } from '../lib/taxCodes'
 import { compound, compoundHint, docUnit, factorOf, findByCode, nestedLabel, parseQty, unitDef, unitPrice, unitsOf } from '../lib/units'
 
 /** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
  *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
-export interface EditLine { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number }
+export interface EditLine { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number
+  /** BRD v1.3, stream E: the tax code chosen for the line. Blank: the line's default (taxCol.defaultFor), as the server gives it. */
+  tax?: string }
 
 export function findItem(items: Item[], code: string): Item | undefined {
   return findByCode(items, code)?.it
@@ -49,7 +53,9 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, onPick }: { 
 }, (a, b) => a.items === b.items && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick)
 /** Line entry with barcode/SKU scanning. Keyboard-style scanners type the code and press Enter. A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused, rateTools }: {
+/** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
+export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
   /** Only these items can be added, from the picker or by scanning (a transfer takes stock items only: round 3). */
   pick?: (it: Item) => boolean
@@ -66,6 +72,13 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   side?: 'buy' | 'sell' | 'stock'
   /** The document is in a foreign currency: prices are typed and shown in it, and kept in AED at the rate. */
   fx?: { currency: string; rate: number }
+  /** BRD v1.3, stream E (BR-91, BR-97, BR-99): a Tax code column. Each line shows its default code until one is chosen;
+   *  locked shows the code without a choice (an overseas supplier is always reverse charge). */
+  taxCol?: { all: TaxCodeRow[]; choices: TaxCodeRow[]; defaultFor: (it: Item | undefined, sku: string) => string; locked?: boolean }
+  /** BR-98: what a saved line may no longer change (a purchase order changed after receipt). keep: it cannot be removed;
+   *  price: its price and discount stay; unit: its unit stays; all: nothing on it changes; minQty: the lowest quantity it
+   *  may take, in stock units; note: why, under the item. Left out, every line is open as before. */
+  locks?: (sku: string) => LineLock | undefined
 }) {
   const fr = fx && fx.rate > 0 ? fx.rate : 1, cur = fx && fx.rate > 0 ? fx.currency : currencyCode()
   const money = (aed: number) => (cur === currencyCode() ? fmtAED(aed) : fmtFx(aed / fr, cur))
@@ -116,13 +129,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   /* BR-65: tick several lines and remove them in one go, after a confirmation; Undo puts them back while the draft is open.
    * Only lines on screen can be ticked (a line is one item); a line removed some other way drops out of the ticks. */
   const [tickedRaw, setTicked] = useState<ReadonlySet<string>>(() => new Set())
-  const skus = lines.map(l => l.sku)
+  // BR-98: a line that must stay cannot be ticked for removal
+  const skus = lines.filter(l => !locks?.(l.sku)?.keep).map(l => l.sku)
   const ticked = new Set([...tickedRaw].filter(s => skus.includes(s)))
   const [asking, setAsking] = useState(false)
   const [undo, setUndo] = useState<{ removed: { at: number; line: EditLine }[] } | null>(null)
   // the tick boxes show once Select lines is pressed (with two lines or more), so the lines look as before until then
   const [selMode, setSelMode] = useState(false)
-  const multi = lines.length > 1 && selMode
+  const multi = skus.length > 1 && selMode
   const removeTicked = () => {
     const { kept, removed } = removeLines(lines, l => ticked.has(l.sku))
     setAsking(false); setTicked(new Set()); setUndo({ removed })
@@ -143,7 +157,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
           <input ref={scanBox} value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } else if (e.key === 'F2') { e.preventDefault(); setFinding(true) } }} data-testid="scan-input" /></label>
         <AddItemSelect items={idx.data.items} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} />
-        {lines.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
+        {skus.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in the scan box)')} data-testid="line-find-items">Find items</Btn>
       </div>
       {finding && <ItemPicker ctx={side} kept={kept.current} onKeep={keep} onClose={() => setFinding(false)} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
@@ -175,31 +189,32 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
         const to = (e.shiftKey ? row.previousElementSibling : row.nextElementSibling)?.children[col]?.querySelector('input')
         if (to) { to.focus(); to.select() } else if (!e.shiftKey) scanBox.current?.focus()
       }}>
-        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
+        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num">{tr('Quantity')}</th>{amountLabel && <th className="num">{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{withDisc && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : 5) + (multi ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : 5) + (multi ? 1 : 0) + (taxCol ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
             const whole = !it || unitDef(idx.data, it.uom)?.whole !== false
             const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
+            const lk = locks?.(l.sku)
             return (
               <tr key={l.sku} className={ticked.has(l.sku) ? 'row-sel' : undefined}>
-                {multi && <td className="sel-cell"><SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} /></td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span></td>
+                {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
-                    ? <input className="qty-mix" value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
+                    ? <input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
                       onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} />
                     : <>
                       {/* round 13 (15 Dec, phone): − and + beside the quantity, one unit at a time, so a salesman needs no keyboard. Shown on a phone only. */}
-                      <button type="button" className="qty-step" onClick={() => setLine(i, { qty: Math.max(1, Math.round(l.qty / f * 10000) / 10000 - 1) * f })} disabled={l.qty / f <= 1} aria-label={`${tr('One less')} ${l.sku}`} data-testid={`qty-dec-${l.sku}`}><Minus size={16} /></button>
-                      <input type="number" min={0} step={whole || f > 1 ? 1 : 'any'} inputMode={whole || f > 1 ? 'numeric' : 'decimal'} value={l.qty ? Math.round(l.qty / f * 10000) / 10000 : ''} aria-label={`Quantity for ${l.sku}`} data-testid={`qty-${l.sku}`}
+                      <button type="button" className="qty-step" onClick={() => setLine(i, { qty: Math.max(1, Math.round(l.qty / f * 10000) / 10000 - 1) * f })} disabled={!!lk?.all || l.qty / f <= 1 || (!!lk?.minQty && l.qty - f < lk.minQty - 0.0001)} aria-label={`${tr('One less')} ${l.sku}`} data-testid={`qty-dec-${l.sku}`}><Minus size={16} /></button>
+                      <input type="number" min={lk?.minQty ? Math.round(lk.minQty / f * 10000) / 10000 : 0} disabled={!!lk?.all} step={whole || f > 1 ? 1 : 'any'} inputMode={whole || f > 1 ? 'numeric' : 'decimal'} value={l.qty ? Math.round(l.qty / f * 10000) / 10000 : ''} aria-label={`Quantity for ${l.sku}`} data-testid={`qty-${l.sku}`}
                       onChange={e => { const n = Math.max(0, Number(e.target.value)); setLine(i, { qty: (whole || f > 1 ? Math.floor(n) : Math.round(n * 1000) / 1000) * f }) }} />
-                      <button type="button" className="qty-step" onClick={() => setLine(i, { qty: (Math.round(l.qty / f * 10000) / 10000 + 1) * f })} aria-label={`${tr('One more')} ${l.sku}`} data-testid={`qty-inc-${l.sku}`}><Plus size={16} /></button>
+                      <button type="button" className="qty-step" disabled={!!lk?.all} onClick={() => setLine(i, { qty: (Math.round(l.qty / f * 10000) / 10000 + 1) * f })} aria-label={`${tr('One more')} ${l.sku}`} data-testid={`qty-inc-${l.sku}`}><Plus size={16} /></button>
                     </>}
-                  {it?.uoms?.length ? <select className="uom-sel" title={hint || undefined} value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
+                  {it?.uoms?.length ? <select className="uom-sel" disabled={!!(lk?.all || lk?.unit)} title={hint || undefined} value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
                     const v = e.target.value
                     if (v === MIX) { setLine(i, { mix: true, uom: it.uom }); return }
                     const nf = factorOf(it, v)
@@ -208,13 +223,15 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
                     <option value={MIX}>{tr('Mixed units…')}</option></select> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
-                {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
                   onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
-                {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
+                {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
                 {withDisc && <td className="num lc-net" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
+                {taxCol && <td data-label={tr('Tax code')} className="lc-tax"><TaxCodeSelect all={taxCol.all} choices={taxCol.choices} locked={taxCol.locked} held={lk?.all || lk?.price ? lk.note : undefined} value={taxCol.locked ? taxCol.defaultFor(it, l.sku) : l.tax ?? taxCol.defaultFor(it, l.sku)}
+                  onChange={v => setLine(i, { tax: v === taxCol.defaultFor(it, l.sku) ? undefined : v })} label={`${tr('Tax code')} ${l.sku}`} testid={`tax-${l.sku}`} /></td>}
                 {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
-                <td className="lc-remove"><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button></td>
+                <td className="lc-remove">{lk?.keep ? <span className="icon-btn muted" title={lk.note} aria-label={`${l.sku}: ${tr('this line stays')}`} data-testid={`line-kept-${l.sku}`}><Lock size={14} aria-hidden /></span> : <button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}</td>
               </tr>
             )
           })}

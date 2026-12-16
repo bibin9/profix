@@ -5,6 +5,7 @@ import { ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
 import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState, type ReactElement } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
@@ -22,6 +23,7 @@ import type { RFQ, SalesOrder } from '../lib/types'
 import { liveSource, orderAllocation } from '../lib/backorders'
 import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
+import { poStatusOf } from '../lib/docFacts'
 
 const csv = (name: string, rows: (string | number)[][]) => {
   const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
@@ -169,7 +171,7 @@ export function RFQView({ id }: { id: string }) {
   const comparisonReport = () => rowsReport(`${rfq.no} comparison`, `Deliver to ${idx.whs.get(rfq.wh)?.name ?? ''} · quotes due ${fmtDate(rfq.dueDate)}`, idx.data.company.legalName, comparison())
   const mail = () => { openMail(`mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide del={{ type: 'rfq', id: rfq.id }} title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
+    <Drawer wide del={{ type: 'rfq', id: rfq.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="rfq-print">Print</Btn>} title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
       head={<DocStepper steps={[
         ...(mr ? [{ label: 'Material request', sub: mr.no, state: 'done' as const }] : []),
         { label: 'Quotes requested', sub: fmtDate(rfq.date), state: 'done' },
@@ -181,7 +183,7 @@ export function RFQView({ id }: { id: string }) {
         {c.best && <AsideRow label="Lowest complete"><ProfileLink type="suppliers" id={c.best} /></AsideRow>}
         {c.saving > 0 && <AsideRow label="Saving vs highest">{fmtAED(c.saving)}</AsideRow>}
         {mr && <AsideRow label="From"><button className="link" onClick={() => openDrawer({ kind: 'mr', id: mr.id })}>{mr.no}</button></AsideRow>}
-        {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button> <StatusBadge status={po.status} /></AsideRow>}
+        {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button> <StatusBadge status={poStatusOf(idx.data, po)} /></AsideRow>}
         {rfq.award?.reason && <AsideRow label="Award reason">{rfq.award.reason}</AsideRow>}
       </AsideBlock>}
       footer={<Actions>
@@ -194,7 +196,6 @@ export function RFQView({ id }: { id: string }) {
         </>}
         <ExportButton own={{ csv: exportCsv }} read={comparisonReport} testid="rfq-export" />
         <Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email to suppliers</Btn>
-        <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print</Btn>
       </Actions>}>
       <Section title="Supplier quotes side by side">
         <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
@@ -218,12 +219,14 @@ export function PRNNew({ poId }: { poId: string }) {
   const po = idx.data.pos.find(p => p.id === poId)
   const [qty, setQty] = useState<Record<string, number>>({})
   const [reason, setReason] = useState('')
+  // BRD v1.3, BR-79: the supplier's return authorisation or photos, attached while returning
+  const att = usePendingFiles('buy')
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
   const rows = returnable(idx.data, po.id)
   const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
   const saveOnServer = () => void serverAct(() => purchaseReturnOnServer({ poId: po.id, reason, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) }),
     r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}.${Number(r.unbilled) > 0 ? ` ${fmtAED(Number(r.unbilled))} comes off the bill still to come.` : ''}${Number(r.applied) > 0 ? ` ${fmtAED(Number(r.applied))} is set off against ${r.billNo}.` : ''}${Number(r.refundDue) > 0 ? ` ${fmtAED(Number(r.refundDue))} is due back from the supplier.` : ''}`)
-    .then(r => { if (r) openDrawer({ kind: 'prn', id: r.id }, true) })
+    .then(async r => { if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
   return (
     <Drawer wide title={`Return goods on ${po.no}`} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
@@ -233,6 +236,7 @@ export function PRNNew({ poId }: { poId: string }) {
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
+      {att.picker}
       <p className="muted small">{server ? "Stock leaves at what it cost on this order, so a plain return makes no profit or loss. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
         : "Stock leaves at the purchase price. If the goods are already billed, the debit note is set off against the supplier's bill; if not, it comes off the next bill."}</p>
     </Drawer>
@@ -240,7 +244,7 @@ export function PRNNew({ poId }: { poId: string }) {
 }
 
 export function PRNView({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, can } = useApp()
   const r = idx.data.purchaseReturns.find(x => x.id === id)
   if (!r) return <Drawer title="Return not found"><p>This return no longer exists.</p></Drawer>
   const po = idx.data.pos.find(p => p.id === r.poId)
@@ -248,19 +252,21 @@ export function PRNView({ id }: { id: string }) {
   const sup = idx.suppliers.get(r.supplierId)
   const mail = () => { openMail(`mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide del={{ type: 'purchase_return', id: r.id }} title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
+    <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="prn-print">Print / PDF</Btn>} title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
         <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow><AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
           <AsideRow label="Treatment">{r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'}</AsideRow>
           {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button></AsideRow>}
           {bill && <AsideRow label="Bill"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button></AsideRow>}</AsideBlock></>}
-      footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn><Btn variant="ghost" icon={<Printer size={15} />} onClick={() => window.print()}>Print / PDF</Btn></Actions>}>
+      footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn></Actions>}>
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <Section title="Returned items">
         <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
+      {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
+      <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />
       <History docId={r.id} kind="purchase_return" />
     </Drawer>
   )

@@ -12,6 +12,7 @@ import { daysBetween, round2, today } from '../lib/util'
 import { SALES_REPORTS } from './salesReports'
 import { addMonths, areaOf, daysInMonth, regionOf, salesFacts, targetOf } from '../lib/salesperf'
 import { salesmenOf } from '../lib/trade'
+import { poStatusOf } from '../lib/docFacts'
 
 export type FieldType = 'text' | 'date' | 'aed' | 'rate' | 'qty' | 'num' | 'pct'
 export interface Field { key: string; label: string; type?: FieldType; /** A rate or size: never added up. */ noSum?: boolean }
@@ -111,7 +112,7 @@ export const SOURCES: Source[] = [
     rows: idx => idx.data.pos.flatMap(p => p.lines.map(l => {
       const it = idx.items.get(l.sku); const pending = Math.max(0, l.qty - l.received)
       return { _id: p.id + l.sku, _open: { kind: 'po', id: p.id }, po: p.no, date: p.date, month: month(p.date), expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, warehouse: idx.whs.get(p.wh)?.name, sku: l.sku, item: it?.name, category: it?.category,
-        qty: l.qty, received: l.received, pending, rate: l.cost, amount: round2(l.qty * l.cost), pendingAmount: round2(pending * l.cost), status: p.status, late: pending > 0 && p.expected < today() ? 'Yes' : 'No' }
+        qty: l.qty, received: l.received, pending, rate: l.cost, amount: round2(l.qty * l.cost), pendingAmount: round2(pending * l.cost), status: poStatusOf(idx.data, p), late: pending > 0 && p.expected < today() ? 'Yes' : 'No' }
     })),
   },
   {

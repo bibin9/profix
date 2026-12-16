@@ -2,8 +2,10 @@
 import { MORE_AR } from './i18n-more'
 import { ACCOUNT_AR, COUNT_AR, MEMO_AR, SCREENS_AR } from './i18n-screens'
 import { PICTURES_AR } from './i18n-pictures'
+import { DOCS_AR } from './i18n-docs'
 import { FLOW_AR } from './i18n-flow'
 import { BRD_AR } from './i18n-brd'
+import { STOCKSTATUS_AR } from './i18n-stockstatus'
 import { PREVIEW_AR } from './i18n-preview'
 import { WINDOW_AR } from './i18n-window'
 import { CATREPORTS_AR } from './i18n-catreports'
@@ -15,6 +17,7 @@ import { R9A_AR, R9A_COUNT_AR, R9A_ROLE_AR } from './i18n-r9a'
 import { R10_AR, R10_COUNT_AR } from './i18n-r10'
 import { R11_AR } from './i18n-r11'
 import { R12_AR } from './i18n-r12'
+import { MOBILE_AR } from './i18n-mobile'
 import { R13_AR } from './i18n-r13'
 import { R14_AR, R15_AR } from './i18n-r14'
 export type Lang = 'en' | 'ar'
@@ -162,8 +165,10 @@ for (const [k, v] of Object.entries(DASH_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SCREENS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PICTURES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DOCS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FLOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(STOCKSTATUS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PREVIEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(WINDOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
@@ -179,6 +184,7 @@ for (const [k, v] of Object.entries(R10_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R10_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(R11_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R12_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(MOBILE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R13_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R14_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R15_AR)) if (!(k in AR)) AR[k] = v
@@ -239,7 +245,7 @@ export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : 
 const STATUS_AR: Record<string, string> = {
   Open: 'مفتوحة', Overdue: 'متأخرة', Paid: 'مدفوعة', 'Partly paid': 'مدفوعة جزئياً', Unpaid: 'غير مدفوعة', All: 'الكل', Draft: 'مسودة', Posted: 'مرحّلة',
   Confirmed: 'مؤكدة', Delivered: 'مسلّمة', 'Partly delivered': 'مسلّمة جزئياً', Cancelled: 'ملغاة', Closed: 'مغلقة', Sent: 'مرسلة', Accepted: 'مقبولة',
-  Won: 'مكسوبة', Lost: 'خاسرة', Expired: 'منتهية', Received: 'مستلمة', 'Partially Received': 'مستلمة جزئياً', 'In Transit': 'قيد النقل', Approved: 'معتمدة',
+  Won: 'مكسوبة', Lost: 'خاسرة', Expired: 'منتهية', Received: 'مستلمة', 'Partially Received': 'مستلمة جزئياً', 'In Transit': 'قيد النقل', 'Pending Receipt': 'بانتظار الاستلام', 'Pending Billing': 'بانتظار الفوترة', 'Closed (Billed)': 'مغلقة (مفوترة)', Approved: 'معتمدة',
   Rejected: 'مرفوضة', 'Awaiting approval': 'بانتظار الاعتماد', 'On credit hold': 'موقوفة ائتمانياً', Pending: 'معلّقة', Done: 'منجزة', Active: 'نشطة', Inactive: 'غير نشطة',
 }
 export function tStatus(s: string): string {

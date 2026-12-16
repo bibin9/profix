@@ -1,7 +1,7 @@
 import { t as tx } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
-import { Attachments } from '../components/Attachments'
+import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { stockEntryOnServer, landedCostOnServer } from '../lib/server'
@@ -47,6 +47,8 @@ export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Rece
   const [lines, setLines] = useState<EditLine[]>([])
   const [reason, setReason] = useState('')
   const [type, setType] = useState('')
+  // BRD v1.3, BR-79: photos of the damage or a signed issue note, attached while the entry is made
+  const att = usePendingFiles('stock')
   const accounts = idx.data.accounts.filter(a => issue ? a.type === 'Expense' && !['5000', ...(server ? [] : [STOCK_ACC.adjust]), '6900'].includes(a.code) : (a.type === 'Income' || a.type === 'Equity') && a.code !== '4000')
   // server mode: the server's chart has Stock Adjustments (5100) and Other Income (4100) as the usual accounts
   const [account, setAccount] = useState<string>(server ? (issue ? '5100' : '4100') : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received)
@@ -56,7 +58,7 @@ export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Rece
     if (server) {
       void serverAct(() => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) }),
         r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
-        .then(r => { if (r) openDrawer({ kind: 'ste', id: r.id }, true) })
+        .then(async r => { if (r) { await att.uploadTo('adjustment', r.id); openDrawer({ kind: 'ste', id: r.id }, true) } })
       return
     }
     let id = ''
@@ -74,6 +76,7 @@ export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Rece
       {damage && <p className="small muted">Posting: debit {account} {idx.data.accounts.find(a => a.code === account)?.name}, credit 1300 Inventory, at average cost. If an insurer or supplier will pay for it, book their claim later with a journal.</p>}
       <LineEditor lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
         info={(sku, qty) => { const onHand = balance(idx.data, sku, wh); const free = damage ? onHand : onHand - reservedQty(idx.data, sku, wh); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
+      {att.picker}
     </Drawer>
   )
 }

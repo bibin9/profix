@@ -1,4 +1,5 @@
 import { SRNNew, SRNView } from './Selling'
+import { StockFigureDocs } from './StockFigure'
 import { BankDrawer } from '../pages/ServerMasters'
 import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
@@ -8,7 +9,7 @@ import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { DrawerFull, DrawerTop } from '../components/ui'
+import { DrawerFull, DrawerTop, DrawerTxn } from '../components/ui'
 import { DrawerSpecOf } from '../components/drawerSpec'
 import { DrawerReset } from '../components/drawerReset'
 import { useState } from 'react'
@@ -33,6 +34,20 @@ const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 
  *  #/finance/bills/new, #/finance/supplier-payments/new and #/finance/receipts/new, which ask for it with full. */
 const PANEL_FIRST = new Set<DrawerSpec['kind']>(['bill-new', 'receipt-new', 'supplier-pay'])
 const isFull = (d: DrawerSpec) => FULL.has(d.kind) || (PANEL_FIRST.has(d.kind) && 'full' in d && !!d.full)
+/** BR-90 (client list, 15 Dec): every sales, purchase, stock and finance document opens at the full window width, when it is
+ *  made and when it is opened saved, and its line table takes the extra width. Masters, "+ New" popups and other records
+ *  (deals, leads, projects, people) keep their sizes. */
+const TXN = new Set<DrawerSpec['kind']>([
+  // sales
+  'enquiry', 'enquiry-new', 'quote', 'quote-new', 'quote-multi', 'so', 'so-new', 'so-multi', 'invoice', 'invoice-new', 'dn-new', 'srn', 'srn-new',
+  // purchase
+  'mr', 'mr-new', 'rfq', 'rfq-new', 'rfq-ask', 'po', 'po-new', 'grn', 'grn-new', 'grn-multi', 'bill', 'bill-new', 'bill-multi', 'prn', 'prn-new', 'ret-direct',
+  // stock
+  'transfer', 'transfer-new', 'ste', 'ste-new', 'lcv', 'lcv-new', 'opening',
+  // finance
+  'receipt-new', 'supplier-pay', 'payment', 'journal', 'journal-new', 'pdc', 'pdc-new', 'claim', 'claim-new',
+  // the first step of a goods receipt or a return: pick the order or invoice it comes from
+  'doc-pick'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
@@ -58,7 +73,7 @@ export function Drawers() {
     const id = i + ':' + JSON.stringify(d)
     const n = resets[id] ?? 0
     const reset = isCreate(d) ? () => setResets(r => ({ ...r, [id]: (r[id] ?? 0) + 1 })) : null
-    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerFull.Provider></DrawerTop.Provider>
+    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerTxn.Provider value={TXN.has(d.kind)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerTxn.Provider></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {
@@ -137,6 +152,7 @@ function one(d: DrawerSpec, k: string) {
     case 'bill': return <BillView key={k} id={d.id} />
     case 'bill-new': return <BillNew key={k} poId={d.poId} supplierId={d.supplierId} />
     case 'grni': return <WaitingReceipts key={k} />
+    case 'stock-figure': return <StockFigureDocs key={k} sku={d.sku} wh={d.wh} figure={d.figure} />
     case 'supplier-pay': return <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />
     case 'payment': return <PaymentView key={k} id={d.id} />
     case 'journal': return <JournalView key={k} id={d.id} />

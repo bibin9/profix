@@ -69,9 +69,11 @@ export function phoneWarning(phone?: string, code?: string) {
   return digits.length === 8 || digits.length === 9 ? '' : 'A UAE number has 9 digits for a mobile (50 123 4567) or 8 for a landline (4 123 4567). Check it before saving.'
 }
 
+/** The segments of the one-page form (BRD v1.3 BR-75): who they are with their address, Tax / E-Invoice, Finance, More.
+ *  'address' is kept for older callers; the address now sits in the first segment, under the name (BR-78). */
 export type PartyTab = 'basic' | 'address' | 'tax' | 'finance' | 'more'
 export interface MissingField { key: string; label: string; tab: PartyTab }
-/** Fields the VAT status and party type make required that are still blank, each with the tab it is on. */
+/** Fields the VAT status and party type make required that are still blank, each with the segment it is in. */
 export function partyMissing(p: Partial<Party>, _kind: 'customers' | 'suppliers'): MissingField[] {
   const out: MissingField[] = []
   const add = (key: string, label: string, tab: PartyTab = 'basic') => out.push({ key, label, tab })
@@ -84,12 +86,12 @@ export function partyMissing(p: Partial<Party>, _kind: 'customers' | 'suppliers'
   if (s === 'outside' && inUae(p)) add('country', 'Country')
   if (blank(p.city)) add('city', 'City')
   if (s === 'registered' || s === 'designated_zone') {
-    if (blank(p.trn)) add('trn', 'TRN')
+    if (blank(p.trn)) add('trn', 'TRN', 'tax')
     if (blank(p.address)) add('address', 'Address line 1')
     if (blank(p.state)) add('state', 'Emirate')
   }
-  if (s === 'designated_zone' && blank(p.freeZoneNo)) add('freeZoneNo', 'Free Zone Number')
-  if (s === 'unregistered' && !indiv && blank(p.tradeLicenceNo)) add('tradeLicenceNo', 'Trade licence number')
+  if (s === 'designated_zone' && blank(p.freeZoneNo)) add('freeZoneNo', 'Free Zone Number', 'tax')
+  if (s === 'unregistered' && !indiv && blank(p.tradeLicenceNo)) add('tradeLicenceNo', 'Trade licence number', 'tax')
   if (s === 'outside' && blank(p.address)) add('address', 'Address line 1')
   return out
 }
@@ -101,4 +103,36 @@ export function partyProblems(p: Partial<Party>): string[] {
   if (s === 'unregistered' && p.trn?.trim()) out.push('A party not registered for VAT has no TRN. Clear the TRN, or choose "UAE, VAT registered".')
   const e = emailProblem(p.email); if (e) out.push(e)
   return out
+}
+
+/** BRD v1.3 BR-74: a TRN is at most 15 characters; the box stops the 16th (typed or pasted). */
+export const TRN_MAX = 15
+/** BRD v1.3 BR-80: the CT registration number, at most 15 characters until the client confirms its format. */
+export const CT_MAX = 15
+
+/**
+ * BRD v1.3 BR-73: a company is printed and shown as "M/s <name>"; an individual keeps the title in the name (Mr Ahmed Ali).
+ * The name is stored without the prefix, so search, sorting and the duplicate check are unchanged, and a name that
+ * already starts with M/s never gets it twice.
+ */
+export const MS_PREFIX = 'M/s'
+export function partyShownName(p?: Pick<Party, 'name'> & Partial<Pick<Party, 'partyType'>> | null): string {
+  const name = (p?.name ?? '').trim()
+  if (!name || p?.partyType === 'individual' || /^m\/s\.?(\s|$)/i.test(name)) return name
+  return `${MS_PREFIX} ${name}`
+}
+
+/** BRD v1.3 BR-81: where a trade licence expiry stands on a day: none, fine, within 30 days, or past. */
+export const LICENCE_WARN_DAYS = 30
+export function licenceExpiryState(expiry: string | undefined, asOf: string): { state: 'none' | 'ok' | 'soon' | 'expired'; days: number } {
+  if (!expiry || !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return { state: 'none', days: 0 }
+  const days = Math.round((Date.parse(`${expiry}T00:00:00Z`) - Date.parse(`${asOf}T00:00:00Z`)) / 86_400_000)
+  return { state: days < 0 ? 'expired' : days <= LICENCE_WARN_DAYS ? 'soon' : 'ok', days }
+}
+/** The warning said beside the date, on the form and the profile; blank when there is nothing to warn about. */
+export function licenceExpiryNote(expiry: string | undefined, asOf: string): string {
+  const { state, days } = licenceExpiryState(expiry, asOf)
+  if (state === 'expired') return days === -1 ? 'The trade licence expired yesterday.' : `The trade licence expired ${-days} days ago.`
+  if (state === 'soon') return days === 0 ? 'The trade licence expires today.' : days === 1 ? 'The trade licence expires tomorrow.' : `The trade licence expires in ${days} days.`
+  return ''
 }

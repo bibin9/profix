@@ -58,7 +58,7 @@ function FlowSteps({ enquiryId, quoteId, soId, here }: { enquiryId?: string; quo
 }
 
 export function EnquiryView({ id }: { id: string }) {
-  const { idx, act, openDrawer, busy, user, server, serverAct } = useApp()
+  const { idx, act, openDrawer, busy, user, server, serverAct, can } = useApp()
   const e = idx.data.enquiries.find(x => x.id === id)
   const [reason, setReason] = useState('')
   if (!e) return <Drawer title="Enquiry not found"><p>This enquiry no longer exists.</p></Drawer>
@@ -70,7 +70,7 @@ export function EnquiryView({ id }: { id: string }) {
       r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
-    <Drawer wide del={{ type: 'enquiry', id: e.id }} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
+    <Drawer wide del={{ type: 'enquiry', id: e.id }} top={<Btn icon={<Printer size={16} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
         <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
@@ -80,9 +80,10 @@ export function EnquiryView({ id }: { id: string }) {
         {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder={tx('Reason, e.g. bought elsewhere')} aria-label={tx('Lost reason')} />
           <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server ? void serverAct(() => loseEnquiryOnServer(e.id, reason), `${e.no} closed as lost.`) : act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
         {q && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote', id: q.id })}>{tf('Open quotation {no}', { no: q.no })}</Btn>}
-        <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>
       </Actions>}>
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
+      {/* BRD v1.3, BR-79: the documents dropbox on the enquiry too (the customer's request, drawings, an LPO) */}
+      <Attachments docType="enquiry" docId={e.id} canAdd={can('sales', 'create')} />
       <History docId={e.id} kind="enquiry" />
     </Drawer>
   )
@@ -93,9 +94,11 @@ export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort()
   const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>([])
+  // BR-79: files chosen while the enquiry is entered go up when it is saved
+  const att = usePendingFiles()
   const save = () => {
     if (server) return void serverAct(() => enquiryOnServer({ customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }), r => `Enquiry ${r.docNo} recorded.`)
-      .then(r => { if (r) openDrawer({ kind: 'enquiry', id: r.id }, true) })
+      .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })
     let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
   return (
     <Drawer wide title="New enquiry" subtitle="Record what the customer asked for. Prepare the quotation from it in one click." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="enq-save">Save enquiry</Btn></Actions>}>
@@ -108,6 +111,7 @@ export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
         <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
       </div>
       <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} />
+      {att.picker}
     </Drawer>
   )
 }
@@ -222,7 +226,7 @@ export function QuoteView({ id }: { id: string }) {
   const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
   const net = docValue(q.lines)
   return (
-    <Drawer wide del={{ type: 'quotation', id: q.id }} title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })} · {q.owner}</>}
+    <Drawer wide del={{ type: 'quotation', id: q.id }} top={st === 'Sent' ? <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn> : <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>} title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })} · {q.owner}</>}
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>
@@ -240,10 +244,8 @@ export function QuoteView({ id }: { id: string }) {
         {st === 'Sent' && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
           : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
-        {st === 'Sent' && <Btn variant="ghost" icon={<Send size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn>}
         {st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} pdf={() => printedHtml(() => printQuote(idx.data, q))} />}
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>{tf('Open {no}', { no: so.no })}</Btn>}
-        {st !== 'Sent' && <Btn variant="ghost" icon={<Printer size={15} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>}
         {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf('Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
       </Actions>}>
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}

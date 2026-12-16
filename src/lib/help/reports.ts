@@ -50,6 +50,12 @@ export const REPORT_HELP: Record<string, ScreenHelp> = {
     { do: 'Click Transfer to move stock from the location with the most to spare. The button shows only when another location has stock that is not reserved; otherwise the row says No stock elsewhere or Reserved elsewhere.', see: 'The transfer opens with the item, quantity and both warehouses filled in.' },
     { do: 'Click Purchase to raise a purchase order, or Get quotes to ask two or more suppliers to price this and the other low items at that warehouse.' },
   ], { flows: ['low-stock'], terms: ['Reorder level', 'Available', 'Back order'] }),
+  'reports:stock-status': rep('Six stock figures per item and warehouse, with totals per item: on hand, committed, available, back order, in transit and on order.', [
+    { do: 'Committed is what open sales orders hold and have not delivered. Available is on hand less committed, never below 0. Back order is what open orders still need that stock does not cover.' },
+    { do: 'In transit is dispatched on transfers to the warehouse and not yet received. On order is still to come on purchase orders that are not cancelled or fully received.' },
+    { do: 'The report opens grouped by item, so the group row is the item\'s total across warehouses. Pick another grouping in Group by.' },
+    { do: 'Click a figure to see the documents behind it in a side panel, then click a document number to open it.', see: 'The panel lists each sales order, transfer or purchase order with its quantity; they add up to the figure.' },
+  ], { flows: ['low-stock'], terms: ['Available', 'Back order', 'In transit'] }),
   'reports:procurement-status': rep('Purchase order lines with ordered, received and outstanding quantities. Includes every open order plus orders raised in the date range.', [
     range,
     chart('Outstanding value by status', 'how much is still to arrive, split into open, partly received and overdue'),

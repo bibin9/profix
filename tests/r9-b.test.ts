@@ -131,7 +131,9 @@ test('4: Home uses it and no longer drops transfers dispatched today; the oldest
 /* ---------- 5. purchase order: stock items only ---------- */
 test('5: the server rule is unchanged: a purchase order line must be a stock item', () => {
   assert.match(read('server/src/stock.ts'), /if \(it\.kind !== 'stock'\) throw badRequest\(`\$\{sku\} is a \$\{it\.kind === 'service' \? 'service' : 'non-stock item'\} and does not move stock\.`\)/)
-  assert.match(read('server/src/routes/purchase.ts'), /async function writePOLines[\s\S]{0,400}const it = await stockItem\(tx, p\.companyId, l\.sku\)/)
+  // BR-98 (BRD v1.3): the order's lines are worked out in preparePOLines, which writePOLines and the change after receipt both use
+  assert.match(read('server/src/routes/purchase.ts'), /async function preparePOLines[\s\S]{0,400}const it = await stockItem\(tx, p\.companyId, l\.sku\)/)
+  assert.match(read('server/src/routes/purchase.ts'), /async function writePOLines[\s\S]{0,200}await preparePOLines\(/)
   assert.equal(transferable({ kind: 'service' }), false)
   assert.equal(transferable({ kind: 'nonstock' }), false)
   assert.equal(transferable({}), true)
@@ -142,8 +144,8 @@ test('5: the purchase order form leaves service lines out of the pickers with th
   assert.match(po, /<LineEditor side="buy" withDisc=\{server\} pick=\{server \? transferable : undefined\} pickRefused=\{i => notOnPO\(i\.sku\)\}/)
   assert.match(po, /const badLines = server \? lines\.filter\(l => \{ const it = idx\.items\.get\(l\.sku\); return !!it && !transferable\(it\) \}\)\.map\(l => l\.sku\) : \[\]/)
   assert.match(po, /badLines\.includes\(sku\) && <span className="neg" role="status" data-testid=\{`po-nonstock-\$\{sku\}`\}>\{notOnPO\(sku\)\}<\/span>/)
-  assert.match(po, /data-testid="po-nonstock-why">\{badWhy\}<\/span>\}<Btn perm=\{\['procurement', 'create'\]\} variant="primary" disabled=\{badLines\.length > 0\} title=\{badWhy \|\| undefined\}/)
-  assert.match(po, /const issue = async \(\) => \{\s*if \(badLines\.length\) return/)
+  assert.match(po, /data-testid="po-nonstock-why">\{badWhy\}<\/span>\}<Btn perm=\{\['procurement', 'create'\]\} variant="primary" disabled=\{badLines\.length > 0(?: \|\| belowReceived\.length > 0)?\} title=\{badWhy \|\| undefined\}/)
+  assert.match(po, /const issue = async \(\) => \{\s*if \(badLines\.length(?: \|\| belowReceived\.length)?\) return/)
   // Find items shows such an item as not available with that reason (the picker's document rule)
   assert.match(read('src/drawers/common.tsx'), /allow=\{sku => \{[^\n]*pick && !pick\(it\) \? \(pickRefused\?\.\(it\)/)
   // sales documents are not changed: they take service lines

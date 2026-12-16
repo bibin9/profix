@@ -6,6 +6,7 @@ import type { Data, PurchaseOrder } from './types'
 import type { SPOPrint } from './server'
 import { VAT_RATE } from './engine'
 import { phoneShown } from './phone'
+import { partyShownName } from './partyRules'
 
 interface PLine { sku: string; name: string; description: string; qty: number; uom: string; stockUom: string; factor: number; price: number; gross: number; discPct: number | null; discount: number; net: number; rate: number; vat: number
   /** UAT 14 Dec: entered in mixed units: "2 CTN 10 PKT", printed so with the stock-unit total underneath */
@@ -50,7 +51,7 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
   const notes = s?.notes || po.notes
   return `<!doctype html><html><head><meta charset="utf-8"><title>Purchase Order ${esc(po.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body data-doc="purchase-order">
   ${header(d, ['Purchase Order', 'أمر شراء'])}
-  <div class="grid"><div class="box"><h3>Supplier <span class="ar" dir="rtl">المورد</span></h3><b>${esc(sup?.name)}</b>${sup?.code ? ` <span class="m">(${esc(sup.code)})</span>` : ''}<br>${esc(sup?.contact)}${sup?.phone ? ` · ${esc(phoneShown(sup.phone, sup.phoneCode))}` : ''}${sup?.email ? `<br>${esc(sup.email)}` : ''}
+  <div class="grid"><div class="box"><h3>Supplier <span class="ar" dir="rtl">المورد</span></h3><b>${esc(partyShownName(sup))}</b>${sup?.code ? ` <span class="m">(${esc(sup.code)})</span>` : ''}<br>${esc(sup?.contact)}${sup?.phone ? ` · ${esc(phoneShown(sup.phone, sup.phoneCode))}` : ''}${sup?.email ? `<br>${esc(sup.email)}` : ''}
     ${sup?.address ? `<br>${esc(sup.address)}` : ''}${sup?.city ? `<br>${esc(sup.city)}` : ''}${sup?.trn ? `<br>TRN ${esc(sup.trn)}` : ''}</div>
   <div class="box"><h3>Order <span class="ar" dir="rtl">الطلب</span></h3><table>${meta.map(([k, v]) => `<tr><td class="m" style="border:0;padding:1px 0">${esc(k)}</td><td style="border:0;padding:1px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
   <div class="box" style="margin-bottom:12px"><h3>Deliver to <span class="ar" dir="rtl">التسليم إلى</span></h3><b>${esc(wh?.name)}</b>${br ? ` · ${esc(br.name)}` : ''}<br>${esc(c.legalName)}${c.address ? `, ${esc(c.address)}` : ''}</div>

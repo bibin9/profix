@@ -94,7 +94,8 @@ test('Owner: a customer profile has Print and one Export; HTML is the profile pa
   await expect(await menu(page, 'profile-export')).toHaveText(ALL)
   await shot(page, 'exp-04-customer-profile-menu')
   const h = await take(page, 'profile-export', 'html')
-  expect(h.name).toMatch(/^Desert-Rose-Interiors-.*\.html$/)
+  // BRD v1.3 BR-73 (customer form on one page): a company shows as M/s <name>, so its export file name starts with M-s
+  expect(h.name).toMatch(/^M-s-Desert-Rose-Interiors-.*\.html$/)
   expect(h.bytes.toString()).toContain('Desert Rose Interiors')
   const c = await take(page, 'profile-export', 'csv')
   expect(c.bytes.toString()).toContain('Date,Type,Document,Amount,Balance,Status')
