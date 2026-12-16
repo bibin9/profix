@@ -1,11 +1,11 @@
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, ListChecks, X } from 'lucide-react'
+import { ArrowRight, Check, X } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
 import type { Data, ModuleId } from '../lib/types'
 import { DEMO } from '../lib/seed'
 import { cx } from '../lib/util'
-import { t, tf } from '../lib/i18n'
+import { t } from '../lib/i18n'
 
 /** A snapshot of record counts when the presenter started, so each step can tell whether it was done in this session. */
 type Base = Record<string, number>
@@ -26,7 +26,7 @@ export const OPEN_KEY = 'qanat.demo.open'
 interface Step { label: string; done: boolean; go?: Route }
 interface Script { id: string; title: string; minutes: number; steps: Step[] }
 
-export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolean }) {
+export function DemoGuide({ nav }: { collapsed: boolean; nav?: boolean }) {
   const app = useApp()
   const { data, views, prefs, setPrefs, demoProgress, navigate, available, can, route } = app
   const [open, setOpen] = useState(() => { try { if (ss.get(OPEN_KEY)) { ss.remove(OPEN_KEY); return true } } catch { /* ignore */ } return false })
@@ -162,14 +162,13 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
   // the presenter can only run scripts whose screens this company and role can open
   const usable = scripts.filter(s => s.steps.some(st => !st.go || (available(st.go.module) && (st.go.module === 'reports' || st.go.module === 'settings' || can(st.go.module, 'view')))))
   useEffect(() => { if (prefs.lang === 'ar') app.markDemo('arabic') }, [prefs.lang, app])
-  if (!prefs.demoGuide) return null
+  // 16 Dec, owner: the Client Demo button is gone from the top bar and the side menu. The guide card still opens from
+  // "Start Trading Demo" on the sign-in page (OPEN_KEY) and follows Settings > Navigation "Show the demo checklist".
+  if (!prefs.demoGuide || !open) return null
   const walk = usable.filter(s => s.id !== 'start')
   const all = walk.flatMap(s => s.steps)
   const cur = walk.find(s => s.id === tab) ?? walk[0]
-  const startSteps = scripts[0].steps, startDone = startSteps.filter(x => x.done).length, startLeft = startDone < startSteps.length
-  // the button's name is the words and counter on it; what the counter means is its description (QA-A11Y-003)
-  const label = t('Client Demo'), count = `${startDone}/${startSteps.length}`
-  const about = tf('Three steps, with the full walkthrough behind them. {done} of {total} start steps done.', { done: startDone, total: startSteps.length })
+  const startSteps = scripts[0].steps
   const go = (r?: Route) => { if (r) navigate(r) }
   const stepList = (id: string, steps: Step[]) => <ol>{steps.map((s, i) => {
     const here = s.go && route.module === s.go.module && (route.page ?? '') === (s.go.page ?? '')
@@ -201,10 +200,6 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
               <button className="link small" onClick={() => app.signOut()}>Back to start</button></div>
           </>}
         </div>
-      )}
-      {(!open || nav) && (
-        nav ? <button className={cx('tn-btn demo-nav', startLeft && 'pending')} onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} /> {label} <span className="demo-n">{count}</span></button>
-          : <button className="demo-pill" onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} />{!collapsed && <><span className="dp-label"> {label}</span> <span className="demo-n">{count}</span></>}</button>
       )}
     </div>
   )

@@ -44,6 +44,18 @@ async function fullMenu(page: Page) {
 }
 async function selectBranch(page: Page, label: string) { await page.getByTestId('branch-select').selectOption({ label }) }
 
+
+/** 16 Dec: the Client Demo button is gone from the top bar and side menu; the guide card still opens the way "Start
+ *  Trading Demo" opens it (the demo-open key, then a reload). Works for the default company and any other tenant. */
+async function openDemoGuide(page: Page) {
+  await page.evaluate(() => {
+    const auth = Object.keys(sessionStorage).find(k => k.endsWith('qanat.auth')) ?? 'qanat.auth'
+    sessionStorage.setItem(auth.replace(/qanat\.auth$/, 'qanat.demo.open'), '1')
+  })
+  await page.reload()
+  await expect(page.getByTestId('demo-card')).toBeVisible()
+}
+
 test('three-minute client demo: LED-12 low stock to resolved transfer', async ({ page }, info) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Company Insights' })).toBeVisible()
@@ -1098,7 +1110,7 @@ test('module home pages: shortcuts with counts, number cards, trend chart and li
 
 test('demo checklist: scripts for every area, arrows take you there and steps tick themselves', async ({ page }, info) => {
   await page.goto('/#/reports/overview')
-  await page.getByTestId('demo-guide').click()
+  await openDemoGuide(page)
   await page.getByTestId('demo-full').click()
   for (const id of ['stock', 'sell', 'buy', 'money', 'tax', 'people', 'reports']) await expect(page.getByTestId('demo-tab-' + id)).toBeVisible()
   await page.getByTestId('demo-tab-money').click()
@@ -1829,7 +1841,7 @@ test('AI highlights: badge in the menu, highlights strip on home jumps to each f
   await page.goto('/#/reports/insights')
   await page.getByTestId('aih-ai-takeoff').click()
   await expect(page.getByTestId('estf-title')).toHaveValue(/from drawing/)
-  await page.getByTestId('demo-guide').click()
+  await openDemoGuide(page)
   await page.getByTestId('demo-full').click()
   await page.getByTestId('demo-tab-ai').click()
   await expect(page.getByRole('dialog')).toContainText('Read a supplier bill')
@@ -1844,11 +1856,13 @@ test('sign-in: Start Trading Demo opens the trading company as Owner with the th
   await expect(card).toContainText('Find low stock')
   await expect(card).toContainText('Compare suppliers')
   await expect(card).toContainText('Prepare a quote')
-  await expect(page.locator('nav.topnav').getByTestId('demo-guide')).toBeVisible()
+  // 16 Dec, owner: no Client Demo button in the top bar or the side menu; the card itself still opens
+  await expect(page.getByTestId('demo-guide')).toHaveCount(0)
+  await expect(page.locator('nav.topnav').getByRole('button', { name: /^Client Demo/ })).toHaveCount(0)
   await shot(page, `160-start-trading-demo-${info.project.name}`)
   await page.getByTestId('demo-go-start-0').click()
   await expect(page).toHaveURL(/#\/reports\/low-stock/)
-  await expect(page.locator('nav.topnav').getByTestId('demo-guide')).toContainText('1/3')
+  await expect(card.locator('li.done')).toHaveCount(1)
   await expect(card).not.toContainText('minutes · ')
   await page.getByTestId('demo-full').click()
   await expect(card).toContainText('Full walkthrough')
