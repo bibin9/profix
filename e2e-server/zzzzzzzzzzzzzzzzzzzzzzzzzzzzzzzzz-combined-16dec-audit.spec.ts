@@ -66,10 +66,10 @@ for (const [who, role] of roles) for (const width of [390, 1470]) test(`descript
   for (const [url, btn] of descScreens[role]!) {
     await page.goto(url)
     const b = page.getByRole('button', { name: new RegExp(btn, 'i') }).first()
-    if (await b.count()) await b.click()
+    await b.click()
     const exp = page.getByRole('tab', { name: 'Expense (no PO)' })
     if (await exp.isVisible().catch(() => false)) await exp.click()
-    const t = page.locator('textarea[spellcheck="true"]:visible, input[spellcheck="true"]:visible').first()
+    const t = page.locator('.drawer [spellcheck="true"], main [spellcheck="true"]').locator('visible=true').first()
     await expect(t, `${role} ${url}: a spell checked box`).toBeVisible()
     await t.click(); await t.pressSequentially('teh goods were recieved ')
     await expect(t).toHaveValue(/The goods were received /i)

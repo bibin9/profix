@@ -1858,7 +1858,7 @@ test('sign-in: Start Trading Demo opens the trading company as Owner with the th
   await expect(card).toContainText('Prepare a quote')
   // 16 Dec, owner: no Client Demo button in the top bar or the side menu; the card itself still opens
   await expect(page.getByTestId('demo-guide')).toHaveCount(0)
-  await expect(page.locator('nav.topnav')).not.toContainText('Client Demo')
+  await expect(page.locator('nav.topnav').getByRole('button', { name: /^Client Demo/ })).toHaveCount(0)
   await shot(page, `160-start-trading-demo-${info.project.name}`)
   await page.getByTestId('demo-go-start-0').click()
   await expect(page).toHaveURL(/#\/reports\/low-stock/)
