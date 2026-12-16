@@ -33,7 +33,7 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   await expect(page.getByTestId('bill-wh-open')).toHaveCount(0)
   // each name is readable in full: either the box is wide enough, or the full name shows over it on more lines
   for (const [box, name] of [[sup, LONG_SUP], [wh, LONG_WH]] as const) {
-    const fits = await box.evaluate(e => { const s = e as HTMLSelectElement; const c = document.createElement('canvas').getContext('2d')!; const cs = getComputedStyle(s); c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return c.measureText(s.selectedOptions[0].text).width <= s.clientWidth - parseFloat(cs.paddingLeft) - 26 - 2 })
+    const fits = await box.evaluate(e => { const s = e as HTMLSelectElement; const c = document.createElement('canvas').getContext('2d')!; const cs = getComputedStyle(s); c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return c.measureText(s.selectedOptions[0].text).width <= s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18 + 0.5 })
     const full = page.getByTestId(`${await box.getAttribute('data-testid')}-full`)
     if (fits) await expect(full).toHaveCount(0)
     else { await expect(full).toHaveText(name); const f = (await full.boundingBox())!, b = (await box.boundingBox())!; expect(f.x + f.width).toBeLessThanOrEqual(b.x + b.width - 18) }

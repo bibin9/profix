@@ -43,7 +43,7 @@ function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string
     // Chrome gives an empty font shorthand for a select: build it from the parts, or the canvas measures in its own 10px font
     // and a long name is never noticed (16 Dec UAT feedback, purchase bill)
     if (measureCtx) measureCtx.font = cs.font || `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
-    const wide = !!text && !!measureCtx && el.clientWidth > 0 && measureCtx.measureText(text).width > el.clientWidth - padL - padR - 2
+    const wide = !!text && !!measureCtx && el.clientWidth > 0 && measureCtx.measureText(text).width > el.clientWidth - padL - Math.max(0, parseFloat(cs.paddingRight) || 0) - 18 + 0.5
     const bw = parseFloat(cs.borderLeftWidth) || 0
     const bg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent' ? cs.backgroundColor : 'var(--card)'
     // the full name sits over the select's own text, inside its border, leaving the arrow uncovered
