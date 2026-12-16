@@ -67,6 +67,23 @@ test('the button is in every record panel header and in the preview panel, with 
   for (const k of [NOT_AVAILABLE.title, NOT_AVAILABLE.text, 'New window', 'Open in new window', 'Open this record in a new window. Ctrl+click opens a new tab.']) assert.ok(WINDOW_AR[k], k)
 })
 
+test('16 Dec: the button opens the record in a new browser tab, not a separate sized window, and says so', () => {
+  const ui = readFileSync('src/components/ui.tsx', 'utf8')
+  const link = ui.slice(ui.indexOf('export function OpenInNewWindow'), ui.indexOf('export const DrawerTxn'))
+  // a plain link that opens in a new tab: no window.open with a window size, no click handler that turns it into a window
+  assert.doesNotMatch(link, /window\.open\(/)
+  assert.doesNotMatch(link, /newWindowFeatures/)
+  assert.doesNotMatch(link, /onClick=/)
+  assert.match(link, /target="_blank" rel="noopener"/)
+  // labels name a tab; test ids and classes are kept so every screen and test that finds the button still does
+  assert.match(link, /t\('Open in new tab'\)/)
+  assert.match(link, /t\('New tab'\)/)
+  assert.match(link, /t\('Open this record in a new tab\.'\)/)
+  assert.match(link, /data-testid=\{text \? 'open-new-window' : 'drawer-new-window'\}/)
+  assert.match(link, /'btn rp-new-window' : 'icon-btn drawer-new-window'/)
+  for (const k of ['New tab', 'Open in new tab', 'Open this record in a new tab.']) assert.ok(WINDOW_AR[k], k)
+})
+
 test('a panel that found no record gets no button; opened from a link it says the record is not available', () => {
   for (const tt of ['Invoice not found', 'Not found', 'Purchase order not found']) assert.equal(isMissingTitle(tt), true, tt)
   for (const tt of ['INV-0001', 'Found items', undefined, 'Lost and found desk']) assert.equal(isMissingTitle(tt), false, String(tt))

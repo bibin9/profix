@@ -5,4 +5,8 @@ export const WINDOW_AR: Record<string, string> = {
   'New window': 'نافذة جديدة',
   'Open in new window': 'فتح في نافذة جديدة',
   'Open this record in a new window. Ctrl+click opens a new tab.': 'فتح هذا السجل في نافذة جديدة. Ctrl مع النقر يفتح علامة تبويب جديدة.',
+  // 16 Dec: the button opens a new browser tab, not a separate window
+  'New tab': 'علامة تبويب جديدة',
+  'Open in new tab': 'فتح في علامة تبويب جديدة',
+  'Open this record in a new tab.': 'فتح هذا السجل في علامة تبويب جديدة.',
 }
