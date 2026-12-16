@@ -75,7 +75,7 @@ test('standard flow: the Owner sees Process Setup with every step as it works to
   // it is in the Settings menu, under Rules & forms
   await page.getByTestId('topnav-setup').click()
   await page.getByTestId('snav-rules').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Process Setup', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Process Setup', exact: true })).toBeVisible()
   await shot(page, 'ps-03b-owner-settings-menu')
   await page.keyboard.press('Escape')
 

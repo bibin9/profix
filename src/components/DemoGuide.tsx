@@ -5,7 +5,7 @@ import { useApp, type Route } from '../lib/store'
 import type { Data, ModuleId } from '../lib/types'
 import { DEMO } from '../lib/seed'
 import { cx } from '../lib/util'
-import { t } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
 
 /** A snapshot of record counts when the presenter started, so each step can tell whether it was done in this session. */
 type Base = Record<string, number>
@@ -167,6 +167,9 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
   const all = walk.flatMap(s => s.steps)
   const cur = walk.find(s => s.id === tab) ?? walk[0]
   const startSteps = scripts[0].steps, startDone = startSteps.filter(x => x.done).length, startLeft = startDone < startSteps.length
+  // the button's name is the words and counter on it; what the counter means is its description (QA-A11Y-003)
+  const label = t('Client Demo'), count = `${startDone}/${startSteps.length}`
+  const about = tf('Three steps, with the full walkthrough behind them. {done} of {total} start steps done.', { done: startDone, total: startSteps.length })
   const go = (r?: Route) => { if (r) navigate(r) }
   const stepList = (id: string, steps: Step[]) => <ol>{steps.map((s, i) => {
     const here = s.go && route.module === s.go.module && (route.page ?? '') === (s.go.page ?? '')
@@ -200,8 +203,8 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
         </div>
       )}
       {(!open || nav) && (
-        nav ? <button className={cx('tn-btn demo-nav', startLeft && 'pending')} onClick={() => setOpen(true)} aria-label={`Client demo, ${startDone} of ${startSteps.length} start steps done`} title="Client Demo: three steps, with the full walkthrough behind it" data-testid="demo-guide"><ListChecks size={15} /> {t('Client Demo')} <span className="demo-n">{startDone}/{startSteps.length}</span></button>
-          : <button className="demo-pill" onClick={() => setOpen(true)} aria-label={`Client Demo, ${startDone} of ${startSteps.length} done`} title="Client Demo" data-testid="demo-guide"><ListChecks size={15} />{!collapsed && <><span className="dp-label"> {t('Client Demo')}</span> <span className="demo-n">{startDone}/{startSteps.length}</span></>}</button>
+        nav ? <button className={cx('tn-btn demo-nav', startLeft && 'pending')} onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} /> {label} <span className="demo-n">{count}</span></button>
+          : <button className="demo-pill" onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} />{!collapsed && <><span className="dp-label"> {label}</span> <span className="demo-n">{count}</span></>}</button>
       )}
     </div>
   )

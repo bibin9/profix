@@ -71,7 +71,7 @@ test('Report library: categories, keyboard, search, favourites, recents and feat
   // All Reports is no longer in the Reports menu; Report Library is
   await page.getByTestId('topnav-insights').click()
   await expect(page.locator('.tn-menu')).toContainText('Report Library')
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'All Reports', exact: true })).toHaveCount(0)
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'All Reports', exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 })
 

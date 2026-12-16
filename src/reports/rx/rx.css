@@ -66,6 +66,9 @@ html.dark .rx .tf, html.dark .rx .sr-filters .field-label { color: #B9C6DA; }
 html.dark .rx .dt tbody tr.row-low td { background: #3A1F22; }
 .rx .dt tfoot td { background: var(--rx-total); color: var(--rx-total-text); border-top: 0; }
 .rx .dt tfoot td a, .rx .dt tfoot td button { color: inherit; }
+/* on a phone a list shows its Total row as a light card with see-through cells (styles.css, .dt-cardable), so the text is the
+   card's own colour, not the white meant for the navy row (QA-A11Y-001: white on #F1F5FA read 1.09:1) */
+@media (max-width: 600px) { .rx .dt-cardable .dt tfoot td { color: var(--text); } }
 .rx .dt .empty-cell { background: var(--rx-row) !important; }
 
 /* KPI widgets on the dashboards: a calm panel; `kpi-rich` ones are solid teal, violet or blue with white text.
