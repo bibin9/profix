@@ -3915,3 +3915,5 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 @media (min-width: 761px) and (max-width: 1199px) {
   .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 5.6em; min-width: 5.6em; max-width: 5.6em; }
 }
+/* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
+.bill-totals { max-width: 340px; margin: 10px 0 0 auto; }

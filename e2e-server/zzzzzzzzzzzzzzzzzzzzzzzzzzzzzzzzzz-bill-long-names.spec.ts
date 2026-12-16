@@ -45,10 +45,17 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   const mid = async (id: string) => { const b = (await page.getByTestId(id).boundingBox())!; return b.y + b.height / 2 }
   expect(Math.abs(await mid('qty-LED-12') - await mid('amt-LED-12'))).toBeLessThanOrEqual(2)
   await expect(page.getByTestId('bill-items-total')).toContainText('29.00')
+  // UAT 16 Dec: each line's net, and the sum, VAT and total in a panel, as on the sales order
+  await expect(page.getByTestId('net-LED-12')).toContainText('29.00')
+  await expect(page.getByTestId('bill-items-vat')).toContainText('1.45')
+  await expect(page.getByTestId('bill-items-grand')).toContainText('30.45')
   await page.getByTestId('bill-ref').fill(`LN-${who}-${w}-${Date.now() % 100000}`)
   await page.getByTestId('bill-wh').scrollIntoViewIfNeeded()
   await shot(page, `bill-long-names-${who}-${w}`)
   await page.getByTestId('bill-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
+  // and the user lands on the purchase bills list, where the new bill is
+  await expect(page).toHaveURL(/#\/finance\/bills/)
+  await expect(page.locator('.drawer')).toHaveCount(0)
   await expect.poll(() => stock(page)).toBe(before + 4)
 })

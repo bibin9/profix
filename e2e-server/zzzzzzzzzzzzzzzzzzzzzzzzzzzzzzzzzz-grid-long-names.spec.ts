@@ -160,8 +160,8 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
   await page.setViewportSize({ width: w, height: 900 })
   await signIn(page, 'layla')
   for (const [i, sku] of PACKS.entries()) {
-    const r = await page.request.post('/api/items', { data: { sku, name: i ? 'Post It Pad 3X4' : 'Bru Coffee Original 200 Grm', uom: 'PCS', category: 'Accessories', stdCost: '7.5', salePrice: '13', units: i ? [{ uom: 'PKT', factor: '12' }, { uom: 'CTN', factor: '240' }] : [{ uom: 'BOX', factor: '10' }] } })
-    expect([200, 201, 409]).toContain(r.status())
+    const r = await page.request.post('/api/items', { data: { sku, name: i ? 'Post It Pad 3X4' : 'Bru Coffee Original 200 Grm', uom: 'PCS', brand: 'Philips', category: 'Accessories', stdCost: '7.5', salePrice: '13', units: i ? [{ uom: 'PKT', factor: '12' }, { uom: 'CTN', factor: '240' }] : [{ uom: 'BOX', factor: '10' }] } })
+    expect([200, 201, 409], await r.text()).toContain(r.status())
   }
   const skus = [PACKS[1], PACKS[0], 'LED-12', 'SWT-1G']
   for (const [name, open] of [
