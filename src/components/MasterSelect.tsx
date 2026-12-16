@@ -29,6 +29,8 @@ let measureCtx: CanvasRenderingContext2D | null = null
 /** Client feedback 16 Dec: a chosen name longer than its box (a long customer, supplier or item name) wraps onto more lines
  *  and shows in full instead of being cut off; a short one stays on one line, exactly as before. The list keeps its own
  *  <select> (search, keyboard, "+ New"); only the closed box shows the chosen name over it, on as many lines as it needs. */
+/** the room a select keeps for its arrow, on the right */
+const ARROW = 20
 function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string; style: CSSProperties } | null {
   const [long, setLong] = useState<{ text: string; style: CSSProperties } | null>(null)
   const check = () => {
@@ -38,12 +40,14 @@ function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string
     const cs = getComputedStyle(el)
     const padL = parseFloat(cs.paddingLeft) || 0, padR = Math.max(parseFloat(cs.paddingRight) || 0, 26)
     measureCtx = measureCtx ?? document.createElement('canvas').getContext('2d')
-    if (measureCtx) measureCtx.font = cs.font
+    // Chrome gives an empty font shorthand for a select: build it from the parts, or the canvas measures in its own 10px font
+    // and a long name is never noticed (16 Dec UAT feedback, purchase bill)
+    if (measureCtx) measureCtx.font = cs.font || `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
     const wide = !!text && !!measureCtx && el.clientWidth > 0 && measureCtx.measureText(text).width > el.clientWidth - padL - padR - 2
     const bw = parseFloat(cs.borderLeftWidth) || 0
     const bg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent' ? cs.backgroundColor : 'var(--card)'
     // the full name sits over the select's own text, inside its border, leaving the arrow uncovered
-    const next = wide ? { text, style: { paddingInlineStart: Math.max(0, (parseFloat(cs.paddingInlineStart) || padL) - bw), paddingInlineEnd: 4, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, margin: `${bw}px`, marginInlineEnd: padR, font: cs.font, lineHeight: '1.3', background: bg, borderRadius: cs.borderRadius } as CSSProperties } : null
+    const next = wide ? { text, style: { paddingInlineStart: Math.max(0, (parseFloat(cs.paddingInlineStart) || padL) - bw), paddingInlineEnd: 4, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, margin: `${bw}px`, marginInlineEnd: Math.min(padR, ARROW), fontStyle: cs.fontStyle, fontWeight: cs.fontWeight, fontSize: cs.fontSize, fontFamily: cs.fontFamily, lineHeight: '1.3', background: bg, borderRadius: cs.borderRadius } as CSSProperties } : null
     setLong(prev => (prev?.text ?? null) === (next?.text ?? null) && (!!prev) === (!!next) ? prev : next)
   }
   useLayoutEffect(check)
@@ -61,7 +65,6 @@ function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string
 /** A plain dropdown whose chosen text wraps onto more lines when it is longer than the box (16 Dec), like MasterSelect.
  *  The select stays where it was, with its own class, so every layout rule written for it still applies: the full text
  *  is laid over it, and the select grows only in height, to fit that text. */
-const ARROW = 20
 export function WrapSelect({ children, style, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   const ref = useRef<HTMLSelectElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
