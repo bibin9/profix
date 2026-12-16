@@ -3513,7 +3513,7 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
   .line-table td.num .qty-in > .uom-eq { font-size: 11.5px; }
 }
 @media (min-width: 1200px) {
-  .line-table td.lc-item { max-width: 0; width: 26%; min-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line-table td.lc-item { max-width: 0; width: 26%; min-width: 200px; white-space: normal; overflow-wrap: anywhere; }
   .line-table .qty-in input { width: 70px; }
   .line-table input.amt { width: 84px; }
   .line-table input.disc { width: 56px; }
@@ -3525,10 +3525,9 @@ section.card > textarea.punch-file { width: calc(100% - 32px); }
   .lines > .scan-row > .ms-pick select { width: 100%; }
   .lines > .scan-row > .ip-open { flex: 0 0 auto; }
 }
-/* tablet (761–1199 wide): the item name wrapped onto 2–4 lines, so a line was 48–88px; it now keeps one line with "…"
-   (full name on hover), and Add item shares a row with Find items under the scan box */
+/* tablet (761–1199 wide): the item name wrapped onto 2–4 lines, so a line was 48–88px; long names wrap so the full name shows (16 Dec), and Add item shares a row with Find items under the scan box */
 @media (min-width: 761px) and (max-width: 1199px) {
-  .line-table td.lc-item { max-width: 0; width: 24%; min-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line-table td.lc-item { max-width: 0; width: 24%; min-width: 130px; white-space: normal; overflow-wrap: anywhere; }
   .lines > .scan-row > .scan { flex-basis: 100%; }
   .lines > .scan-row > .ms-pick { flex: 1 1 0; min-width: 0; }
   .lines > .scan-row > .ms-pick select { width: 100%; }
@@ -3874,3 +3873,17 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
 .app.top-layout .drawer-wrap.drawer-wrap-page { top: 54px; }
 .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar { z-index: 55; }
 .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .drawer-wrap.drawer-wrap-page { top: var(--top-h); }
+
+/* client feedback 16 Dec: a long chosen name (customer, supplier, item) wraps onto more lines and shows in full; a short one
+   stays on one line. The list itself is unchanged underneath; only its closed box shows the whole name. */
+.ms-pick > .ms-sel { flex: 1; min-width: 0; display: grid; }
+.ms-pick > .ms-sel > select { width: 100%; min-width: 0; grid-area: 1 / 1; }
+.ms-pick > .ms-sel > .ms-sel-text { grid-area: 1 / 1; align-self: stretch; display: flex; align-items: center; pointer-events: none; white-space: normal; overflow-wrap: anywhere; color: var(--text); z-index: 1; min-width: 0; }
+.ms-pick > .ms-sel.ms-long > select { height: auto; align-self: stretch; }
+.ms-pick > .ms-sel.ms-long > select option, .ms-pick > .ms-sel.ms-long > select optgroup { color: var(--text); }
+.lines > .scan-row > .ms-pick .ms-sel > select { width: 100%; }
+
+/* ---------- 16 Dec: long names show in full ----------
+   An item name on a document line wraps onto more lines at every width (it was cut with "…" and shown only on hover);
+   a short name stays on one line. Customer, supplier and other picked names wrap the same way (MasterSelect .ms-sel-text). */
+.line-table td.lc-item, .line-cards td.lc-item { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }

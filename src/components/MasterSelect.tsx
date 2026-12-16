@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { Children, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject, type SelectHTMLAttributes } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
@@ -23,6 +23,39 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; a
   bank: { label: 'bank account', perm: ['finance', 'create'], make: pick => ({ kind: 'bank-new', pick }) },
   // a salesman is set up by a sales manager: someone who may both create and post sales (UAT 8 Dec: "add salesman and new salesman")
   salesman: { label: 'salesman', perm: ['sales', 'post'], also: ['sales', 'create'], make: pick => ({ kind: 'salesman-new', pick }) },
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null
+/** Client feedback 16 Dec: a chosen name longer than its box (a long customer, supplier or item name) wraps onto more lines
+ *  and shows in full instead of being cut off; a short one stays on one line, exactly as before. The list keeps its own
+ *  <select> (search, keyboard, "+ New"); only the closed box shows the chosen name over it, on as many lines as it needs. */
+function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string; style: CSSProperties } | null {
+  const [long, setLong] = useState<{ text: string; style: CSSProperties } | null>(null)
+  const check = () => {
+    const el = ref.current
+    if (!el) return
+    const text = el.selectedOptions[0]?.text ?? ''
+    const cs = getComputedStyle(el)
+    const padL = parseFloat(cs.paddingLeft) || 0, padR = Math.max(parseFloat(cs.paddingRight) || 0, 26)
+    measureCtx = measureCtx ?? document.createElement('canvas').getContext('2d')
+    if (measureCtx) measureCtx.font = cs.font
+    const wide = !!text && !!measureCtx && el.clientWidth > 0 && measureCtx.measureText(text).width > el.clientWidth - padL - padR - 2
+    const bw = parseFloat(cs.borderLeftWidth) || 0
+    const bg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent' ? cs.backgroundColor : 'var(--card)'
+    // the full name sits over the select's own text, inside its border, leaving the arrow uncovered
+    const next = wide ? { text, style: { paddingInlineStart: Math.max(0, (parseFloat(cs.paddingInlineStart) || padL) - bw), paddingInlineEnd: 4, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, margin: `${bw}px`, marginInlineEnd: padR, font: cs.font, lineHeight: '1.3', background: bg, borderRadius: cs.borderRadius } as CSSProperties } : null
+    setLong(prev => (prev?.text ?? null) === (next?.text ?? null) && (!!prev) === (!!next) ? prev : next)
+  }
+  useLayoutEffect(check)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => check()); ro.observe(el)
+    el.addEventListener('change', check)
+    return () => { ro.disconnect(); el.removeEventListener('change', check) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- check reads the element each time
+  }, [ref])
+  return long
 }
 
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
@@ -50,8 +83,10 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   // a list with no field label around it (Bill to on a sales document) still says what it picks to a screen reader (BRD BR-32)
   // (customers and suppliers: the party a document is for; branch and warehouse lists sit in labelled fields)
   useEffect(() => { const el = selRef.current; if (el && (kind === 'customer' || kind === 'supplier') && !el.getAttribute('aria-label') && !el.closest('label')) el.setAttribute('aria-label', k.label.charAt(0).toUpperCase() + k.label.slice(1)) }, [kind, k.label])
+  const long = useLongChoice(selRef)
   return (
     <span className="ms-pick">
+      <span className={long ? 'ms-sel ms-long' : 'ms-sel'}>
       <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType), keep: true }) }
         rest.onKeyDown?.(e)
@@ -64,6 +99,8 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>{newOptionText(k.label)}</option> : null)}
       </select>
+      {long && <span className="ms-sel-text" aria-hidden="true" style={long.style} data-testid={testid ? `${testid}-full` : undefined}>{long.text}</span>}
+      </span>
       {value && PREVIEW[kind] && value !== NEW && <RecordInfo kind={PREVIEW[kind]!} id={value} testid={testid ? `${testid}-preview` : undefined} />}
       {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>{tr('Open')}</button>}
     </span>
