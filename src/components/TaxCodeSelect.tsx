@@ -1,3 +1,4 @@
+import { WrapSelect } from './MasterSelect'
 import { t as tr } from '../lib/i18n'
 import { TAXABILITY, taxLabel, type TaxCodeRow } from '../lib/taxCodes'
 
@@ -16,9 +17,9 @@ export function TaxCodeSelect({ value, choices, all, onChange, label, testid, lo
   const opts = cur && !choices.some(c => c.code === cur.code) ? [cur, ...choices] : choices
   // one line, as tall as every other document line (BR-49): the taxability is in each option ("ZR · Zero rated"), not under it
   return <span className="tax-cell" data-kind={cur?.kind}>
-    <select className="tax-sel" value={value} disabled={locked || !!held || opts.length < 2} onChange={e => onChange(e.target.value)} aria-label={label} data-testid={testid}
+    <WrapSelect className="tax-sel" value={value} disabled={locked || !!held || opts.length < 2} onChange={e => onChange(e.target.value)} aria-label={label} data-testid={testid}
       title={held ? held : locked ? tr('An overseas supplier is always reverse charge.') : cur ? `${cur.name} · ${tr(TAXABILITY[cur.kind])}` : undefined}>
       {opts.map(c => <option key={c.code} value={c.code}>{taxLabel(c, tr)}</option>)}
-    </select>
+    </WrapSelect>
   </span>
 }

@@ -279,7 +279,7 @@ test("7: the bill form's hint is about the supplier's invoice, not a customer's 
   assert.match(pendingHint('sell'), /customer's LPO/)
   assert.match(pendingHint('buy'), /supplier's quotation or invoice/)
   const books = src('src/drawers/Books.tsx')
-  assert.match(books, /export function BillNew[\s\S]{0,200}usePendingFiles\('bill'\)/)
+  assert.match(books, /export function BillNew[\s\S]{0,300}usePendingFiles\('bill'\)/)
   assert.match(books, /label="Supplier invoice no\." required=\{server\} hint=\{tx\("The number printed on the supplier's own invoice"\)\}/)
   setLang('ar')
   try { for (const k of [pendingHint('bill'), "The number printed on the supplier's own invoice"]) { assert.notEqual(t(k), k); assert.doesNotMatch(t(k), /العميل/) } } finally { setLang('en') }

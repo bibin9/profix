@@ -2,6 +2,8 @@
  * Number boxes (quantity, rate, amount): a box that shows 0 is selected when it gets focus, so the first key replaces
  * the 0 instead of typing after it (UAT 8 Dec: "by default zero coming, not going automatically"). A leading zero
  * typed in front of a digit ("05") is dropped as you type. Runs once for the whole app.
+ * UAT 16 Dec: the same for a box that already holds a number (a quantity of 1, a rate of 12): a click selects it, so the
+ * user types the new number straight away, with no backspace or delete.
  */
 export function installNumberInputs(doc: Document = document) {
   const isNum = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && t.type === 'number' && !t.readOnly && !t.disabled
@@ -9,8 +11,11 @@ export function installNumberInputs(doc: Document = document) {
     const t = e.target
     if (!isNum(t)) return
     // after a click the browser places the caret on mouse-up, which would undo the selection: select once more just after
-    const sel = () => { if (doc.activeElement === t && /^-?0(\.0*)?$/.test(t.value)) t.select() }
+    const sel = () => { if (doc.activeElement === t && t.value !== '') t.select() }
     sel(); setTimeout(sel, 0)
+    // a slow click lets go after that: the mouse-up that ends the click that focused the box keeps the selection
+    const at = Date.now()
+    t.addEventListener('mouseup', ev => { if (Date.now() - at < 1000 && doc.activeElement === t) { ev.preventDefault(); sel() } }, { once: true })
   })
   doc.addEventListener('input', e => {
     const t = e.target

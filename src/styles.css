@@ -934,7 +934,8 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .doc-chip.soon { background: var(--amber-soft); border-color: transparent; } .doc-chip.soon small { color: var(--amber); font-weight: 600; }
 .leave-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line-2); }
 .leave-row > span:first-child { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.jv-table select { width: 100%; max-width: 360px; }
+/* a dropdown in a grid row fills its column, so the row lines up with the full-width table (it was held at 360px) */
+.jv-table select { width: 100%; }
 .payslip { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
 .ps-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--teal); padding-bottom: 10px; margin-bottom: 12px; }
 .ps-head div { display: flex; flex-direction: column; } .ps-head small { color: var(--muted); }
@@ -3892,7 +3893,8 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
    a short name stays on one line. Customer, supplier and other picked names wrap the same way (MasterSelect .ms-sel-text). */
 .line-table td.lc-item, .line-cards td.lc-item { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 /* the unit box beside a quantity: the same wrap (WrapSelect). The box keeps its place and width; only a long unit makes it taller */
-.qty-in:has(> .wrap-sel-text) { position: relative; }
+/* the full text is placed over its select: the box that holds both is the reference (a grid cell, a field, the quantity box) */
+:has(> .wrap-sel-text) { position: relative; }
 .wrap-sel-text { display: flex; align-items: center; justify-content: flex-start; text-align: start; pointer-events: none; white-space: normal; overflow-wrap: anywhere; color: var(--text); z-index: 1; min-width: 0; }
 /* Screen-level access in Users & Roles (16 Dec): the screens a role may open, in a group per module */
 .role-docs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; margin: 6px 0 4px; }
@@ -3904,3 +3906,22 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .perm-mod-btn .perm-fold.open { transform: rotate(90deg); }
 .perm-matrix tr.perm-screen td:first-child { padding-left: 34px; font-size: 13px; color: var(--ink-2, #475467); }
 .perm-matrix tr.perm-screen { background: var(--bg-2, #f8fafc); }
+
+/* UAT 16 Dec: in a line table the quantity box sits in the same place on every row, whether the item has a unit dropdown,
+   a plain unit (CTN) or a unit hint. The unit slot has one fixed width, a dropdown and plain text alike, and the hint
+   ("= 12 PCS") goes under the quantity instead of beside it. */
+@media (min-width: 761px) {
+  .line-table .qty-in { justify-content: flex-end; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { flex: none; box-sizing: border-box; width: 128px; min-width: 128px; max-width: 128px; margin-left: 4px; text-align: start; }
+  /* "per CTN" under the price, not beside it, so the price box stays in its column too */
+  .line-table td.lc-amt > .uom-eq { display: block; margin-inline-start: 0; }
+}
+@media (min-width: 1200px) {
+  .line-table .qty-in:has(> .uom-eq) { flex-wrap: wrap; }
+  .line-table .qty-in > .uom-eq { flex-basis: 100%; text-align: end; }
+}
+@media (min-width: 761px) and (max-width: 1199px) {
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 84px; min-width: 84px; max-width: 84px; }
+}
+/* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
+.bill-totals { max-width: 340px; margin: 10px 0 0 auto; }

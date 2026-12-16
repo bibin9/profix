@@ -1,3 +1,4 @@
+import { WrapSelect } from './MasterSelect'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp } from '../lib/store'
@@ -20,13 +21,13 @@ export function EmployeeSelect({ value, onChange, employees, none, testid, branc
   const ok = server && can('hr', 'create')
   const branch = branchId || (prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? '')
   return <>
-    <select value={value} aria-label={label} onChange={e => { if (e.target.value === NEW_EMPLOYEE) setAdding(true); else onChange(e.target.value) }} data-testid={testid} data-rec-kind="employee">
+    <WrapSelect value={value} aria-label={label} onChange={e => { if (e.target.value === NEW_EMPLOYEE) setAdding(true); else onChange(e.target.value) }} data-testid={testid} data-rec-kind="employee">
       {none !== undefined && <option value="">{none}</option>}
       {employees.map(e => <option key={e.id} value={e.id}>{e.name}{e.detail ? ` · ${e.detail}` : ''}</option>)}
       {/* the one just added shows by name until the list reloads */}
       {value && !employees.some(e => e.id === value) && <option value={value}>Just added…</option>}
       {ok && <option value={NEW_EMPLOYEE}>+ New employee…</option>}
-    </select>
+    </WrapSelect>
     {adding && <EmployeePopup branch={branch} testid={`${testid}-new-emp`} onClose={() => setAdding(false)} onSaved={id => { setAdding(false); onChange(id) }} />}
   </>
 }

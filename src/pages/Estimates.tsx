@@ -1,7 +1,7 @@
 import { ss } from '../lib/tenants'
 import { ItemOptions } from '../components/LazyOptions'
 import { useEffect, useMemo, useState } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Calculator, Send, CheckCircle2, Copy, Trophy, XCircle, Printer, Trash2, Package } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { TRADES, UNITS, CREW_RATES, estimateTotals, takeOff, bestOption, createEstimate, addLine, removeLine, setTerms, addBid, chooseSub, submitEstimate, approveEstimate, markSent, reviseEstimate, winEstimate, loseEstimate, type Estimate, type Trade } from '../lib/estimate'
@@ -151,8 +151,8 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
                     return <tr key={r.l.id}>
                       <td>{r.l.description}{r.l.sku && <span className="muted small"> · {r.l.sku}</span>}</td><td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
                       <td className="num">{fmtNum(r.c.material)}</td><td className="num">{fmtNum(r.c.labour)}</td><td className="num">{fmtNum(r.c.equipment)}</td>
-                      <td className="small">{(r.l.bids ?? []).length ? <select value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => void edit(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
-                          <option value="">Self: {fmtNum(b.self)}</option>{r.l.bids!.map(bd => <option key={bd.supplierId} value={bd.supplierId}>{d.suppliers.find(s2 => s2.id === bd.supplierId)?.name.split(' ').slice(0, 2).join(' ')}: {fmtNum(bd.rate * r.l.qty)}</option>)}</select> : null}
+                      <td className="small">{(r.l.bids ?? []).length ? <WrapSelect value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => void edit(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
+                          <option value="">Self: {fmtNum(b.self)}</option>{r.l.bids!.map(bd => <option key={bd.supplierId} value={bd.supplierId}>{d.suppliers.find(s2 => s2.id === bd.supplierId)?.name.split(' ').slice(0, 2).join(' ')}: {fmtNum(bd.rate * r.l.qty)}</option>)}</WrapSelect> : null}
                         {draft && <button className="link small" onClick={() => setBid({ lineId: r.l.id, supplierId: '', rate: '' })} data-testid={`est-bid-${r.l.id}`}>+ bid</button>}</td>
                       <td className="num">{fmtNum(r.c.direct)}</td><td className="num">{fmtNum(r.sellRate)}</td><td className="num">{fmtNum(r.sellTotal)}</td>
                       {draft && <td><button className="icon-btn" onClick={() => void edit(dd => removeLine(dd, e.id, r.l.id))} aria-label={`Remove ${r.l.description}`}><Trash2 size={14} /></button></td>}

@@ -1,3 +1,4 @@
+import { WrapSelect } from './MasterSelect'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Search, X, ClipboardPaste, ShoppingBasket, ChevronLeft, ChevronRight, Trash2, Check, Plus, Minus } from 'lucide-react'
@@ -315,7 +316,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
               <tbody>{basket.map(b => <tr key={b.sku} data-testid={`ip-b-${b.sku}`}>
                 <td><b>{b.sku}</b> <span className="muted small">{b.name}</span></td>
                 <td className="num"><input type="number" min={0} step="any" className="amt" value={b.qty || ''} onChange={e => setB(b.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${b.sku}`} data-testid={`ip-bqty-${b.sku}`} /></td>
-                <td>{b.units.length > 1 ? <select value={b.uom} data-nosearch onChange={e => setB(b.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${b.sku}`} data-testid={`ip-buom-${b.sku}`}>{b.units.map(x => <option key={x.uom} value={x.uom}>{x.uom}</option>)}</select> : b.uom}</td>
+                <td>{b.units.length > 1 ? <WrapSelect value={b.uom} data-nosearch onChange={e => setB(b.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${b.sku}`} data-testid={`ip-buom-${b.sku}`}>{b.units.map(x => <option key={x.uom} value={x.uom}>{x.uom}</option>)}</WrapSelect> : b.uom}</td>
                 <td>{b.available == null ? <span className="muted">—</span> : short(b) ? <span className="ip-short" data-testid={`ip-bshort-${b.sku}`}>{t('Short')}: {fmtQty(b.available)} {b.stockUom} {t('available')}</span> : <span>{fmtQty(b.available)} {b.stockUom}</span>}</td>
                 <td><button type="button" className="icon-btn" aria-label={`${t('Remove')} ${b.sku}`} onClick={() => setBasket(bs => bs.filter(x => x.sku !== b.sku))} data-testid={`ip-bremove-${b.sku}`}><Trash2 size={14} /></button></td>
               </tr>)}</tbody></table>

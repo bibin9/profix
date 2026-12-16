@@ -7,7 +7,7 @@ import { ProfileLink } from '../components/ProfileLink'
 import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useMemo, useState } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { costCentres, HO } from '../lib/control'
 import { ListSelect } from '../components/ListSelect'
@@ -104,7 +104,7 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast, screenOpen } = useApp()
+  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast, screenOpen, navigate } = useApp()
   const att = usePendingFiles('bill')
   // a role limited to chosen screens without Purchase Orders (16 Dec) records bills without an order only
   const poTab = screenOpen('procurement', 'orders')
@@ -126,6 +126,10 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   const [ref, setRef] = useState('')
   const [date, setDate] = useState(today())
   const [sup, setSup] = useState(supplierId ?? idx.data.suppliers[0]?.id ?? '')
+  // VAT as the server works it out: 5% on standard-rated items, none from an overseas (reverse charge) or unregistered supplier
+  const gsup = idx.data.suppliers.find(x => x.id === sup)
+  const gvat = gsup?.vatTreatment === 'overseas' || gsup?.vatTreatment === 'zero' || gsup?.vatStatus === 'unregistered' ? 0
+    : round2(glines.reduce((t, l) => { const tc = idx.items.get(l.sku)?.taxCode; return t + (!tc || tc === 'SR' ? l.qty * (l.amount ?? 0) * VAT_RATE : 0) }, 0))
   const [account, setAccount] = useState('6200')
   const [net, setNet] = useState('')
   const [memo, setMemo] = useState('')
@@ -204,7 +208,8 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
         : [['Supplier', sup], ['Supplier invoice no.', ref], ['Expense account', account], ['Amount before VAT', Number(net) > 0 ? net : '']])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
-        .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer() } })
+        // UAT 16 Dec: once saved, the user lands on the purchase bills list, where the new bill is listed
+        .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer(); navigate({ module: 'finance', page: 'bills' }) } })
       return
     }
     let id = '', held = false
@@ -229,8 +234,14 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen value={sup} onChange={v => setSup(v)} testid="bill-items-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Goods arrive in" required={server} wide hint="The bill receives them into stock: no PO or goods receipt needed"><MasterSelect kind="warehouse" noOpen value={wh} onChange={setWh} testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <div className="field-wide">
-            <div data-testid="bill-items"><LineEditor side="buy" lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => (sup ? lastPurchaseRate(idx.data, sup, i.sku)?.price : undefined) ?? i.cost} /></div>
-            <div className="muted small" data-testid="bill-items-total">Net {fmtAED(gnet)}, plus VAT by each item's tax code.</div>
+            <div data-testid="bill-items"><LineEditor side="buy" withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => (sup ? lastPurchaseRate(idx.data, sup, i.sku)?.price : undefined) ?? i.cost} /></div>
+            {/* UAT 16 Dec: the sum of the lines, VAT and the total, in the same panel as the sales order */}
+            <div className="paper-totals totals bill-totals" data-testid="bill-items-total">
+              <div className="pt-row"><span>{tx('Net')}</span><span>{fmtAED(gnet)}</span></div>
+              <div className="pt-row"><span>{tx('VAT')}</span><span data-testid="bill-items-vat">{fmtAED(gvat)}</span></div>
+              <div className="pt-row pt-grand"><span>{tx('Total')}</span><b data-testid="bill-items-grand">{fmtAED(round2(gnet + gvat))}</b></div>
+              <div className="pt-row small muted"><span>{tx("VAT by each item's tax code")}</span></div>
+            </div>
           </div>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
@@ -263,7 +274,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
                   <td><MasterSelect kind="supplier" value={c.supplierId} onChange={v => cset(i, { supplierId: v })} aria-label={`Charge supplier ${i + 1}`} testid={`bill-charge-sup-${i}`}><option value="">Choose…</option>{idx.data.suppliers.filter(x => x.id !== poDoc?.supplierId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
                   <td><input value={c.supplierRef} onChange={e => cset(i, { supplierRef: e.target.value })} placeholder="e.g. FRT-5521" aria-label={`Charge invoice no. ${i + 1}`} data-testid={`bill-charge-ref-${i}`} /></td>
                   <td><ListSelect list="landed_charge" value={c.chargeType} onChange={v => cset(i, { chargeType: v })} blank={false} testid={`bill-charge-type-${i}`} /></td>
-                  <td><select value={c.taxCode ?? 'SR'} onChange={e => cset(i, { taxCode: e.target.value })} aria-label={`Charge VAT ${i + 1}`} data-testid={`bill-charge-tax-${i}`}><option value="SR">5%</option><option value="ZR">Zero rated</option><option value="EX">Exempt</option><option value="OS">Out of scope</option></select></td>
+                  <td><WrapSelect value={c.taxCode ?? 'SR'} onChange={e => cset(i, { taxCode: e.target.value })} aria-label={`Charge VAT ${i + 1}`} data-testid={`bill-charge-tax-${i}`}><option value="SR">5%</option><option value="ZR">Zero rated</option><option value="EX">Exempt</option><option value="OS">Out of scope</option></WrapSelect></td>
                   <td className="num"><input type="number" min={0} step="0.01" className="amt" value={c.amount} onChange={e => cset(i, { amount: e.target.value })} aria-label={`Charge amount ${i + 1}`} data-testid={`bill-charge-amt-${i}`} /></td>
                   <td><button className="icon-btn" onClick={() => setCharges(cs => cs.filter((_, j) => j !== i))} aria-label={`Remove charge ${i + 1}`} data-testid={`bill-charge-remove-${i}`}><Trash2 size={16} /></button></td></tr>)}</tbody></table>
               <div className="row small" style={{ gap: 12, alignItems: 'center' }}>
