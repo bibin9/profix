@@ -17,7 +17,7 @@ import { fmtFx } from '../lib/currency'
 import type { Item } from '../lib/types'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import type { TaxCodeRow } from '../lib/taxCodes'
-import { compound, compoundHint, docUnit, factorOf, findByCode, nestedLabel, parseQty, unitDef, unitPrice, unitsOf } from '../lib/units'
+import { compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
 
 /** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
  *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
@@ -204,13 +204,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                 <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
-                    ? <input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
+                    ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
+                      title={qtyTip(it, l.qty, { mix: true })} style={growChars(draft[l.sku] ?? (l.qty ? compound(it, l.qty) : ''), `e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`)} onFocus={growOnFocus}
                       onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
-                      onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} />
+                      onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} /></span>
                     : <>
                       {/* round 13 (15 Dec, phone): − and + beside the quantity, one unit at a time, so a salesman needs no keyboard. Shown on a phone only. */}
                       <button type="button" className="qty-step" onClick={() => setLine(i, { qty: Math.max(1, Math.round(l.qty / f * 10000) / 10000 - 1) * f })} disabled={!!lk?.all || l.qty / f <= 1 || (!!lk?.minQty && l.qty - f < lk.minQty - 0.0001)} aria-label={`${tr('One less')} ${l.sku}`} data-testid={`qty-dec-${l.sku}`}><Minus size={16} /></button>
-                      <input type="number" min={lk?.minQty ? Math.round(lk.minQty / f * 10000) / 10000 : 0} disabled={!!lk?.all} step={whole || f > 1 ? 1 : 'any'} inputMode={whole || f > 1 ? 'numeric' : 'decimal'} value={l.qty ? Math.round(l.qty / f * 10000) / 10000 : ''} aria-label={`Quantity for ${l.sku}`} data-testid={`qty-${l.sku}`}
+                      <input type="number" min={lk?.minQty ? Math.round(lk.minQty / f * 10000) / 10000 : 0} disabled={!!lk?.all} step={whole || f > 1 ? 1 : 'any'} inputMode={whole || f > 1 ? 'numeric' : 'decimal'} value={l.qty ? Math.round(l.qty / f * 10000) / 10000 : ''} aria-label={`Quantity for ${l.sku}`} data-testid={`qty-${l.sku}`} title={qtyTip(it, l.qty, { uom: l.uom }) || undefined}
                       onChange={e => { const n = Math.max(0, Number(e.target.value)); setLine(i, { qty: (whole || f > 1 ? Math.floor(n) : Math.round(n * 1000) / 1000) * f }) }} />
                       <button type="button" className="qty-step" disabled={!!lk?.all} onClick={() => setLine(i, { qty: (Math.round(l.qty / f * 10000) / 10000 + 1) * f })} aria-label={`${tr('One more')} ${l.sku}`} data-testid={`qty-inc-${l.sku}`}><Plus size={16} /></button>
                     </>}
@@ -222,7 +223,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                   }}>
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
                     <option value={MIX}>{tr('Mixed units…')}</option></select> : <span className="muted">{it?.uom}</span>}
-                  {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}</span></td>
+                  {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}
+                  {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
+                  {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span></td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
                   onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
