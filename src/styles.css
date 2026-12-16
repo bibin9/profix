@@ -931,7 +931,8 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .doc-chip.soon { background: var(--amber-soft); border-color: transparent; } .doc-chip.soon small { color: var(--amber); font-weight: 600; }
 .leave-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line-2); }
 .leave-row > span:first-child { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.jv-table select { width: 100%; max-width: 360px; }
+/* a dropdown in a grid row fills its column, so the row lines up with the full-width table (it was held at 360px) */
+.jv-table select { width: 100%; }
 .payslip { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
 .ps-head { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--teal); padding-bottom: 10px; margin-bottom: 12px; }
 .ps-head div { display: flex; flex-direction: column; } .ps-head small { color: var(--muted); }

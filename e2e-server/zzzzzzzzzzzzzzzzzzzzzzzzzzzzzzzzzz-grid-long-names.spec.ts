@@ -59,11 +59,11 @@ async function auditGrid(page: Page) {
   return { n, wrapped }
 }
 
-const FORMS: [string, string, (p: Page) => Promise<void>][] = [
+const FORMS: [string, string, (p: Page) => Promise<void>, string?][] = [
   ['journal', 'F7', async () => {}],
   ['payment', 'F5', async () => {}],
   ['receipt', 'F6', async () => {}],
-  ['sales invoice', 'F8', async p => { await top(p).getByTestId('line-add-item').selectOption('LED-12') }],
+  ['sales invoice', 'F8', async p => { await top(p).getByTestId('line-add-item').selectOption('LED-12') }, 'layla'], // Finance does not raise sales invoices
   ['purchase bill (items)', 'F9', async p => { await top(p).getByTestId('bill-mode-items').click(); await top(p).getByTestId('line-add-item').selectOption('LED-12') }],
   ['purchase bill (expense)', 'F9', async () => {}],
 ]
@@ -72,8 +72,10 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   await page.setViewportSize({ width: w, height: 900 })
   await signIn(page, who)
   let checked = 0
-  for (const [name, key, prep] of FORMS) {
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+  for (const [name, key, prep, only] of FORMS) {
+    if (only && only !== who) continue
+    await page.goto('/')
+    await expect(page.getByTestId('user-menu')).toBeVisible()
     await page.keyboard.press(key)
     await expect(top(page)).toBeVisible()
     await prep(page)
@@ -85,25 +87,36 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   expect(checked).toBeGreaterThan(0)
 })
 
-test('journal with long account names in its lines still posts and balances', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
+const LONG_ACC = 'Staff Accommodation, Transport and Visa Renewal Charges for the Abu Dhabi Mussafah Labour Camp'
+
+for (const w of [1024, 1280, 1920]) test(`journal at ${w}px: a long account name in a line shows in full inside its cell, the amounts stay on the same row, and it posts`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: 900 })
   await signIn(page, 'arjun')
+  const name = `${LONG_ACC} ${w}`
+  const r = await page.request.post('/api/accounts', { data: { name, type: 'Expense', groupId: 'g-indirect-exp' } })
+  expect(r.ok()).toBe(true)
+  const { code } = await r.json() as { code: string }
+  await page.goto('/')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
   await page.keyboard.press('F7')
   const acc = (i: number) => page.getByRole('combobox', { name: `Account line ${i}` })
-  const longest = await acc(1).evaluate(e => [...(e as HTMLSelectElement).options].filter(o => o.value && !o.value.startsWith('__')).sort((a, b) => b.text.length - a.text.length).map(o => o.value))
-  await page.getByTestId('jv-memo').fill(`Long account test ${Date.now() % 100000}`)
-  await acc(1).selectOption('6100')
+  await page.getByTestId('jv-memo').fill(`Camp charges ${w} ${Date.now() % 100000}`)
+  await acc(1).selectOption(code)
   await page.getByTestId('jv-dr-0').fill('10')
   await acc(2).selectOption('1110')
   await page.getByTestId('jv-cr-1').fill('10')
-  // a long account name on line 1 shows in full and the debit box stays on the same row
-  const long = longest.find(v => v.startsWith('6')) ?? longest[0]
-  await acc(1).selectOption(long)
-  const mid = async (l: ReturnType<typeof acc> | ReturnType<Page['getByTestId']>) => { const b = (await l.boundingBox())!; return b.y }
-  const rowTop = await page.locator('.jv-table tbody tr').first().evaluate(r => r.getBoundingClientRect().top)
-  expect(Math.abs(await mid(page.getByTestId('jv-dr-0')) - rowTop)).toBeLessThan(40)
-  await shot(page, 'grid-long-names-journal-line-1280')
-  await acc(1).selectOption('6100')
+  // the dropdown fills its column, and the long name is readable in full inside the cell
+  const cell = acc(1).locator('xpath=ancestor::td[1]')
+  const cb = (await cell.boundingBox())!, sb = (await acc(1).boundingBox())!
+  expect(sb.width).toBeGreaterThan(cb.width - 40)
+  const full = cell.locator('.ms-sel-text')
+  const fits = await acc(1).evaluate(e => { const s = e as HTMLSelectElement; const c = document.createElement('canvas').getContext('2d')!; const cs = getComputedStyle(s); c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return c.measureText(s.selectedOptions[0].text).width <= s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18 + 0.5 })
+  if (fits) await expect(full).toHaveCount(0)
+  else { await expect(full).toHaveText(`${code} · ${name}`); const f = (await full.boundingBox())!; expect(f.x + f.width).toBeLessThanOrEqual(cb.x + cb.width + 1) }
+  // the debit and credit boxes stay in the same row as the account
+  const row = (await page.locator('.jv-table tbody tr').first().boundingBox())!
+  for (const id of ['jv-dr-0']) { const b = (await page.getByTestId(id).boundingBox())!; expect(b.y).toBeGreaterThanOrEqual(row.y - 1); expect(b.y + b.height).toBeLessThanOrEqual(row.y + row.height + 1) }
+  await shot(page, `grid-long-names-journal-long-account-${w}`)
   if (await page.getByTestId('jv-branch').count()) await page.getByTestId('jv-branch').selectOption({ label: 'Dubai' })
   await page.getByTestId('jv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Journal .+ posted/)
