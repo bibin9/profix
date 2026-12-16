@@ -108,6 +108,32 @@ export function compound(it: Item | undefined, qty: number): string {
   if (left > 0 || !parts.length) parts.push(`${left} ${it.uom}`)
   return (neg ? '−' : '') + parts.join(' ')
 }
+/** 16 Dec (UAT): the hover help on a quantity box. In mixed units it says how to type one, with an example and what each
+ *  pack holds, in this item's own units; in a pack unit it says what one pack holds and how to mix units. When a
+ *  quantity is entered it ends with the whole of it, since a long one such as "2 CTN 3 PKT 5 PCS" may not fit the box. */
+export function qtyTip(it: Item | undefined, qty: number, mode: { mix?: boolean; uom?: string } = {}): string {
+  if (!it?.uoms?.length) return ''
+  const packs = [...it.uoms].filter(u => u.factor > 1).sort((a, b) => b.factor - a.factor)
+  const holds = packs.map(u => `1 ${u.uom} = ${u.factor} ${it.uom}`).join(' · ')
+  const example = [...packs.slice(0, 2).map((u, k) => `${[2, 3][k]} ${u.uom}`), `5 ${it.uom}`].join(' ')
+  const now = qty ? `\nEntered: ${compound(it, qty)}${packs.some(u => qty >= u.factor) ? ` = ${qty} ${it.uom}` : ''}` : ''
+  if (mode.mix) return `Type the quantity in this item's units, biggest first, for example ${example}.\n${holds}. Stock is counted in ${it.uom}.${now}`
+  const u = mode.uom && mode.uom !== it.uom ? it.uoms.find(x => x.uom === mode.uom) : undefined
+  return `${u ? `Quantity in ${u.uom}. 1 ${u.uom} = ${u.factor} ${it.uom}.` : `Quantity in ${it.uom}.`} To mix units, such as ${example}, choose Mixed units… in the unit box.\n${holds}.${now}`
+}
+/** The mixed-units box keeps its column width. While it has focus it is laid over its place (the wrapper holds the
+ *  resting size, so no column moves) and grows to the left to show a long entry in full. The resting size is read on
+ *  focus because it differs by screen and document. */
+export const growOnFocus = (e: { currentTarget: HTMLInputElement }) => {
+  const box = e.currentTarget, wrap = box.parentElement
+  if (!wrap) return
+  delete wrap.dataset.grow // measured at rest: the overlay applies only once the sizes are known
+  wrap.style.setProperty('--qb', `${box.offsetWidth}px`)
+  wrap.style.setProperty('--qh', `${box.offsetHeight}px`)
+  wrap.dataset.grow = '1'
+}
+/** How many characters the box grows to: the longer of what is typed and its example, at least 12. */
+export const growChars = (text: string, placeholder = '') => ({ '--qty-ch': Math.min(28, Math.max(12, text.length + 2, placeholder.length + 1)) }) as unknown as Record<string, number>
 /** Only worth showing beside a plain quantity when the item has bigger units and the amount fills at least one. */
 export const compoundHint = (it: Item | undefined, qty: number) => (it?.uoms?.some(u => Math.abs(qty) >= u.factor) ? compound(it, qty) : '')
 

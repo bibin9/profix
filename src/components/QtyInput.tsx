@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Item } from '../lib/types'
-import { parseQty } from '../lib/units'
+import { growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
 import { cx } from '../lib/util'
 
 /** A quantity in stock units. For items packed in boxes or cartons it also takes mixed units such as "2 CTN 3 BOX 5",
@@ -14,8 +14,9 @@ export function QtyInput({ it, value, onChange, max, testid, label }: { it?: Ite
   let bad = false, n = value
   if (draft !== null) { try { n = parseQty(it, draft) } catch { bad = true } }
   return <span className="qty-inline">
-    <input className={cx('amt qty-mix', bad && 'input-bad')} value={draft ?? String(value)} placeholder={it.paper ? 'e.g. 10 REAM or 250 KG' : `e.g. 1 ${it.uoms![it.uoms!.length - 1].uom} 5`} aria-label={label} data-testid={testid}
-      onChange={e => { const v = e.target.value; let q = 0; try { q = parseQty(it, v) } catch { q = 0 } setTyped({ text: v, n: q }); onChange(q) }} />
+    <span className="qty-mix-wrap"><input className={cx('amt qty-mix', bad && 'input-bad')} value={draft ?? String(value)} placeholder={it.paper ? 'e.g. 10 REAM or 250 KG' : `e.g. 1 ${it.uoms![it.uoms!.length - 1].uom} 5`} aria-label={label} data-testid={testid}
+      title={qtyTip(it, n, { mix: true }) || undefined} style={growChars(draft ?? String(value), it.paper ? 'e.g. 10 REAM or 250 KG' : `e.g. 1 ${it.uoms![it.uoms!.length - 1].uom} 5`)} onFocus={growOnFocus}
+      onChange={e => { const v = e.target.value; let q = 0; try { q = parseQty(it, v) } catch { q = 0 } setTyped({ text: v, n: q }); onChange(q) }} /></span>
     {draft !== null && /[a-z]/i.test(draft) && <small className={cx('muted', bad && 'bad-text')} data-testid={testid ? `${testid}-eq` : undefined}>{bad ? 'Not understood' : `= ${n} ${it.uom}`}</small>}
   </span>
 }
