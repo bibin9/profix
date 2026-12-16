@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requireBranch, canBranch, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { requireBranch, canBranch, can, roleDocsSql, docVisible, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
@@ -1530,7 +1530,7 @@ export async function salesRoutes(app: FastifyInstance) {
               CASE WHEN v.paid + v.credited = 0 THEN 'unpaid' WHEN v.paid + v.credited < v.total THEN 'partly_paid' ELSE 'paid' END AS status,
               COALESCE((SELECT bool_and(l.delivered_qty + l.credited_qty >= l.qty OR NOT l.stock) FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), true) AS delivered
          FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
-        WHERE v.company_id=$1 AND ($2::text IS NULL OR v.customer_id=$2) AND ($3::boolean IS NULL OR (v.paid + v.credited < v.total) = $3) AND ($4::text[] IS NULL OR v.branch_id = ANY($4))
+        WHERE v.company_id=$1 AND ($2::text IS NULL OR v.customer_id=$2) AND ($3::boolean IS NULL OR (v.paid + v.credited < v.total) = $3) AND ($4::text[] IS NULL OR v.branch_id = ANY($4))${roleDocsSql(p, 'v')}
         ORDER BY v.doc_date DESC, v.doc_no DESC LIMIT 500`, [p.companyId, q.customerId ?? null, q.open == null ? null : q.open === 'true', branches])).rows
   })
 
@@ -1539,7 +1539,7 @@ export async function salesRoutes(app: FastifyInstance) {
     requireSalesView(p)
     return withCompany(db, p.companyId, async tx => {
       const v = await readInvoice(tx, p.companyId, (req.params as { id: string }).id)
-      if (!v || !canBranch(p, v.branchId)) throw notFound('Invoice')
+      if (!v || !canBranch(p, v.branchId) || !(await docVisible(tx, p, 'sales_invoice', v.id))) throw notFound('Invoice')
       return { ...v, actions: await invActs(tx, p, v) }
     })
   })
@@ -1961,7 +1961,7 @@ export async function salesRoutes(app: FastifyInstance) {
               round(l.net / l.qty, 4) AS "netUnitPrice", l.tax_code AS "taxCode", l.credited_qty AS credited
          FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id
          JOIN warehouse w ON w.company_id=v.company_id AND w.id=v.wh
-        WHERE l.company_id=$1 AND v.customer_id=$2 AND l.sku=$3 AND ($4::text[] IS NULL OR v.branch_id = ANY($4))
+        WHERE l.company_id=$1 AND v.customer_id=$2 AND l.sku=$3 AND ($4::text[] IS NULL OR v.branch_id = ANY($4))${roleDocsSql(p, 'v')}
         ORDER BY v.doc_date DESC, v.doc_no DESC LIMIT $5`, [p.companyId, q.customerId, q.sku, branches, q.limit])
     return { customerId: q.customerId, sku: q.sku, last: r.rows[0] ?? null, history: r.rows }
   })

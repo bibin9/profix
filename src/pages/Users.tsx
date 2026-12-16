@@ -84,8 +84,12 @@ export function UsersRoles() {
     return out
   })
   const togglePerm = (r: Role, m: typeof MODULES[number]['id'], a: PermAction) => toggleKey(r, m, a)
-  const dropPerms = (id: string) => setPermDraft(d => { const out = { ...d }; delete out[id]; return out })
-  const dirty = (r: Role) => !!permDraft[r.id]
+  // documents by role (16 Dec): every document, or only those posted by users with this role; waits for Save role too
+  const [docsDraft, setDocsDraft] = useState<Record<string, boolean>>({})
+  const docsOf = (r: Role) => (r.id in docsDraft ? docsDraft[r.id]! : !!r.roleDocsOnly)
+  const setDocs = (r: Role, v: boolean) => setDocsDraft(d => { const out = { ...d }; if (v === !!r.roleDocsOnly) delete out[r.id]; else out[r.id] = v; return out })
+  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }) }
+  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft
   // screen by screen (16 Dec, like WB ERP): each module opens to its screens, each with its own ticks
   const [openMods, setOpenMods] = useState<ReadonlySet<string>>(new Set())
   const toggleMod = (id: string) => setOpenMods(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -102,9 +106,9 @@ export function UsersRoles() {
     const scr = Object.entries(permsOf(r)).filter(([key, a]) => key.includes(':') && (a ?? []).length > 0).length
     return scr ? tf('{name}: {on} of {of} module permissions, and rights on {n} single screens', { name: r.name, on: k.on, of: k.of, n: scr }) : tf('{name}: {on} of {of} permissions', { name: r.name, on: k.on, of: k.of }) }
   const saveRole = (r: Role) => { if (!dirty(r)) return
-    const perms = permDraft[r.id] ?? r.perms
-    if (server) void serverAct(() => roleOnServer({ ...r, perms }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
-    else if (act(d => { d.roles.find(z => z.id === r.id)!.perms = perms }, `${r.name} saved.`) !== false) dropPerms(r.id) }
+    const perms = permDraft[r.id] ?? r.perms, roleDocsOnly = docsOf(r)
+    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
+    else if (act(d => { const y = d.roles.find(z => z.id === r.id)!; y.perms = perms; y.roleDocsOnly = roleDocsOnly }, `${r.name} saved.`) !== false) dropPerms(r.id) }
   // a module's screens in the grid: Home and Help always open, so they are not listed
   const screensOfModule = (m: typeof MODULES[number]) => m.pages.filter(pg => !(m.id === 'reports' && (pg.id === 'home' || pg.id === 'help')))
   const find = screenFind.trim().toLowerCase()
@@ -153,6 +157,15 @@ export function UsersRoles() {
           <span className="muted small">{role.description}</span>
         </div>
         <p className="small role-summary" data-testid="role-summary"><b>{tallyText(role)}</b>{roleUserCount(data.users, role.id) === 0 && <> · <span className="muted">{tr('Not in use: no user has this role yet.')}</span></>}</p>
+        <div className="role-docs" data-testid="role-docs">
+          <Field label="Documents this role sees">
+            <select value={docsOf(role) ? 'role' : 'all'} disabled={!editable || role.locked || !within(role)} onChange={e => setDocs(role, e.target.value === 'role')} data-testid="role-docs-scope">
+              <option value="all">{tr('Every document in its branches')}</option>
+              <option value="role">{tr('Only documents made by users with this role')}</option>
+            </select>
+          </Field>
+          <span className="small muted">{tr('Applies to sales invoices and purchase bills: lists, panels, search and price history.')}</span>
+        </div>
         <div className="perm-tools" data-testid="perm-tools">
           <input type="search" className="cell-in" placeholder={tr('Find a screen')} value={screenFind} onChange={e => setScreenFind(e.target.value)} aria-label={tr('Find a screen')} data-testid="perm-find" />
           <label className="check"><input type="checkbox" checked={grantedOnly} onChange={e => setGrantedOnly(e.target.checked)} data-testid="perm-granted-only" /> {tr('Granted only')}</label>

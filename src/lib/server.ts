@@ -142,7 +142,7 @@ export async function detectServer(): Promise<boolean> {
   } catch { return false }
 }
 
-export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
+export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
   | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run'
@@ -474,11 +474,11 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}) }))
-  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms }))
-  else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms } : r))
+  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}) }))
+  else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
   // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from
   // the session, so the screens follow that role's own rights and screens and never fall back to another role's
-  if (!d.roles.some(r => r.id === me.user.roleId)) d.roles.push({ id: me.user.roleId, name: me.user.roleName || me.user.roleId, description: '', perms: me.perms })
+  if (!d.roles.some(r => r.id === me.user.roleId)) d.roles.push({ id: me.user.roleId, name: me.user.roleName || me.user.roleId, description: '', perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) })
   const us: AppUser[] = users.length ? users.map(u => ({ id: u.id, name: u.name, email: u.email ?? '', ...(u.username ? { username: u.username } : {}), roleId: u.roleId, branches: u.allBranches ? 'all' : u.branches, active: u.active }))
     : [{ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true }]
   if (!us.some(u => u.id === me.user.id)) us.push({ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true })
@@ -853,7 +853,8 @@ export const patchUserOnServer = (id: string, patch: { roleId?: string; active?:
  *  (16 Dec, like WB ERP). */
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',
   perms: { ...Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])),
-    ...Object.fromEntries(Object.entries(r.perms).filter(([k, v]) => k.includes(':') && (SERVER_MODULES as readonly string[]).includes(k.split(':')[0]!) && (v ?? []).length > 0)) } })
+    ...Object.fromEntries(Object.entries(r.perms).filter(([k, v]) => k.includes(':') && (SERVER_MODULES as readonly string[]).includes(k.split(':')[0]!) && (v ?? []).length > 0)) },
+  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}) })
 /** A customer's lead stage. */
 export async function partyStageOnServer(id: string, stage: NonNullable<Party['stage']>) {
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/customers/${id}`)

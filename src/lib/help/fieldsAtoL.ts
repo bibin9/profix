@@ -195,6 +195,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'disc-pct': 'Discount on this line, as a percentage of the rate. The net is worked out for you.',
   'discount': 'The discount given, taken off before VAT.',
   'discount-on-the-whole-bill': 'A discount the supplier gave on the whole invoice. Only if their invoice shows one. Spread over the lines before VAT.',
+  'documents-this-role-sees': 'Every document in the branches the user may use, or only the sales invoices and purchase bills posted by users who have this same role.',
   'discount-on-the-whole-order': 'A discount on the whole order, in money. Spread over the lines by their value, after any line discount. VAT is on the amount after it.',
   'division': 'The business division the item belongs to. Used to group sales and stock reports.',
   'document': 'The document this line or file belongs to.',
