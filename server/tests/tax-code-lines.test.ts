@@ -40,7 +40,8 @@ test('quotation to sales order: a line changed to ZR on accepting stays ZR on th
   assert.equal(rc.statusCode, 400)
   const id = so.json().id
   if (so.json().status !== 'confirmed') assert.equal((await send('POST', `/api/sales-orders/${id}/confirm`, {}, OWN)).statusCode, 200)
-  const inv = await send('POST', `/api/sales-orders/${id}/invoice`, { date: new Date().toISOString().slice(0, 10), deliver: true }, OWN)
+  // the order is dated in Dubai time (UTC+4): so is its invoice, also just after midnight there
+  const inv = await send('POST', `/api/sales-orders/${id}/invoice`, { date: new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10), deliver: true }, OWN)
   assert.equal(inv.statusCode, 200, inv.body)
   const detail = (await get(`/api/sales-invoices/${inv.json().id}`, OWN)).json()
   const il = detail.lines as Line[]
