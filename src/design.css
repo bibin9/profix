@@ -43,7 +43,8 @@ html.dark .seg-btn.on { color: var(--text); }
 /* the one headline tile: the first figure of the first row of figures on a page, unless that figure is a warning */
 .page-anim > div > .kpis:not(.kpis ~ .kpis) > .kpi:first-child:not(.kpi-rich):not(.kpi-red):not(.kpi-amber) {
   --hl: var(--teal);
-  background: linear-gradient(150deg, color-mix(in srgb, var(--hl) 86%, #fff) 0%, var(--hl) 45%, color-mix(in srgb, var(--hl) 80%, #000) 100%);
+  /* round 16: the light corner is 96% of the colour (was 86%), so white text keeps at least 4.5:1 there (measured 4.24 on teal before) */
+  background: linear-gradient(150deg, color-mix(in srgb, var(--hl) 96%, #fff) 0%, var(--hl) 45%, color-mix(in srgb, var(--hl) 80%, #000) 100%);
   border-color: transparent; border-top-color: transparent; color: var(--on-select);
   box-shadow: 0 2px 4px rgba(17, 27, 50, .12), 0 10px 22px -8px color-mix(in srgb, var(--hl) 60%, transparent);
 }

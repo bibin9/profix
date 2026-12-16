@@ -478,3 +478,11 @@ html.dark:not([data-theme="midnight"]) .hd .att-links .att-link { background: #1
 :is(html, html.dark) .hd .att-act:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; border-radius: 6px; }
 /* dark mode: the attention icon tiles take a dark tint of their status colour instead of the light cream tile */
 html.dark .hd .att-icon { background: color-mix(in srgb, var(--att) 24%, var(--card)); color: color-mix(in srgb, var(--att) 45%, #fff); }
+
+/* round 16: More quick starts on the Home header (a short list under its button, opened by click, touch or keyboard) */
+.hd-qmore { position: relative; display: inline-flex; }
+.hd-more-list { position: fixed; top: 0; left: 0; z-index: 60; max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; min-width: 260px; margin: 0; padding: 6px; list-style: none; background: var(--card, #fff); color: var(--text, #111B32); border: 1px solid var(--line, #dfe3ea); border-radius: 12px; box-shadow: 0 12px 28px rgba(17, 27, 50, .22); }
+.hd-more-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; min-height: 44px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.hd-more-list button:hover, .hd-more-list button:focus-visible { background: var(--teal-hover, #f3f9f8); }
+.hd-more-list .muted { font-weight: 400; }
+@media (max-width: 640px) { .hd-qmore { flex: 1 1 calc(50% - 8px); } .hd-more-btn { width: 100%; justify-content: center; } .hd-more-list { min-width: min(300px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: 60vh; } }
