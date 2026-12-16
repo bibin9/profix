@@ -145,7 +145,7 @@ test('finance: expense bill and journal in a foreign currency; warehouse and HR 
   await as(page, 'finance')
   await page.goto('/#/finance/bills')
   await page.getByRole('button', { name: /New/ }).first().click()
-  await dialog(page).getByRole('button', { name: 'Expense (no PO)' }).click()
+  await dialog(page).getByRole('tab', { name: 'Expense (no PO)' }).click()
   await page.getByTestId('bill-supplier').selectOption('s2')
   await expect(page.getByTestId('bill-currency')).toHaveValue('AED')
   await page.getByTestId('bill-currency').selectOption('EUR')
