@@ -650,5 +650,8 @@ export interface AuditEntry { id: string; at: string; userId: string; roleId: st
 
 export const ACTIONS = ['view', 'create', 'post', 'export'] as const
 export type PermAction = typeof ACTIONS[number]
-export interface Role { id: string; name: string; description: string; locked?: boolean; perms: Partial<Record<ModuleId, PermAction[]>> }
-export interface AppUser { id: string; name: string; email: string; roleId: string; branches: 'all' | string[]; active: boolean }
+/** A role's rights (16 Dec, like WB ERP): a module key ("sales") covers every screen of the module; a screen key
+ *  ("sales:invoices") gives rights on that one screen. Roles made before 16 Dec have module keys only. */
+export type Perms = Partial<Record<ModuleId, PermAction[]>> & { [screen: `${string}:${string}`]: PermAction[] | undefined }
+export interface Role { id: string; name: string; description: string; locked?: boolean; perms: Perms }
+export interface AppUser { id: string; name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; active: boolean }

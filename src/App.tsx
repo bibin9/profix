@@ -9,7 +9,7 @@ import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/Indu
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
 import { Toasts, EmptyState } from './components/ui'
-import { t } from './lib/i18n'
+import { t, tf } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
 const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
 const Insights = lazy(() => import('./reports/Insights').then(m => ({ default: m.Insights })))
@@ -98,7 +98,7 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
 function Main({ held }: { held?: boolean } = {}) {
-  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf } = useApp()
+  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf, screenOpen } = useApp()
   const mobile = useMedia('(max-width: 760px)')
   // SME review P2: a narrow tablet (761 to 819 px, where the top bar was measured to wrap onto two rows in English) gets the
   // phone's compact menu (the Menu button and its sheet) in place of the full menu; the rest of the screen stays the desktop one
@@ -161,6 +161,8 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
+  // screen-level access (16 Dec): a screen left out of the role's list says so, whoever typed or shared its address
+  else if (route.page && !screenOpen(route.module, route.page)) page = <EmptyState art="lock" title="No access">{tf('The {role} role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.', { role: role.name })}</EmptyState>
   // a module switched off for the company says so, instead of blaming the role (usability audit UX-026)
   else if (route.module !== 'reports' && route.module !== 'masters' && route.module !== 'transactions' && companyHidesModule(data.company, route.module) && can(route.module, 'view')) page = <EmptyState art="lock" title="Switched off for this company">This module is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>

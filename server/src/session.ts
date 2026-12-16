@@ -21,13 +21,15 @@ export async function endSession(db: Db, token: string) {
 /** Resolve a session cookie to the user, role and branches. Inactive users and companies get nothing. */
 export async function loadPrincipal(db: Db, token: string): Promise<Principal | null> {
   // one round trip, no transaction: the lookup is a single read through a SECURITY DEFINER function (run on every request)
-  const r = await db.query<{ company_id: string; user_id: string; name: string; email: string; role_id: string; perms: Perms; all_branches: boolean; branches: string[] | null; must_change_pw: boolean }>(
+  const r = await db.query<{ company_id: string; user_id: string; name: string; email: string | null; role_id: string; perms: Perms; all_branches: boolean; branches: string[] | null; must_change_pw: boolean; username: string | null; role_name: string | null }>(
     'SELECT * FROM auth_session($1)', [sha256(token)])
   const row = r.rows[0]
   if (!row) return null
   return {
-    companyId: row.company_id, userId: row.user_id, name: row.name, email: row.email, roleId: row.role_id,
+    companyId: row.company_id, userId: row.user_id, name: row.name, email: row.email ?? '', roleId: row.role_id,
     perms: row.perms, branches: row.all_branches ? 'all' : (row.branches ?? []),
     ...(row.must_change_pw ? { mustChange: true } : {}),
+    ...(row.username ? { username: row.username } : {}),
+    ...(row.role_name ? { roleName: row.role_name } : {}),
   }
 }

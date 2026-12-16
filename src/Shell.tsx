@@ -21,6 +21,7 @@ import { insideOf } from './lib/oneHome'
 import { START_HERE, areaOf, entryKey, shownAreas, type ReportMenuAccess, type ReportMenuEntry, type ShownArea } from './lib/reportMenu'
 import { misView, openMisView, setLibraryTab } from './reports/mis/catalog'
 import type { Route } from './lib/store'
+import { roleOpensDrawer, isScreenBased } from './lib/screens'
 import { findItem } from './drawers/common'
 import { t, tRole } from './lib/i18n'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
@@ -369,6 +370,12 @@ const MODULE_REPORTS = new Set(LIBRARY.flatMap(a => a.reports).flatMap(e => 'pag
 const fullReport = (menu: string | undefined, mod: ModuleId, pid: string) => menu === 'full' && MODULE_REPORTS.has(`${mod}:${pid}`)
 const menuPages = <P extends { id: string }>(id: ModuleId, list: P[], byModule = false) => (id === 'masters' ? list.filter(p => !masterById(p.id)) : id === 'reports' ? reportMenu(list)
   : list.filter(p => !isMasterPage(id, p.id) && !insideOf(id, p.id) && !(byModule && id !== 'settings' && MODULE_REPORTS.has(`${id}:${p.id}`))))
+/** A role with screen ticks (16 Dec) reaches Home and Help from the logo and the help button: with no report screen of
+ *  its own, the Reports menu is left out instead of listing those two alone. */
+const navPages = <P extends { id: string }>(limited: boolean, id: ModuleId, list: P[], byModule = false) => {
+  const l = menuPages(id, list, byModule)
+  return limited && id === 'reports' && l.every(p => p.id === 'home' || p.id === 'help') ? [] : l
+}
 const pageRoute = (id: ModuleId, pid: string): Route => { const x = id === 'masters' && pid !== 'home' ? masterById(pid) : undefined; return x ? { module: x.module, page: x.page } : { module: id, page: pid } }
 /** The menu entry under module `id` that the current screen belongs to, or null. */
 function curIn(route: Route, defaultPage: (m: ModuleId) => string, id: ModuleId): string | null {
@@ -547,7 +554,7 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
       <div className="sb-scroll">
         {editing && <div className="menu-edit-note">Tap the eye to hide what you don't use. Only your menu changes. <button className="link" onClick={() => setPrefs(p => ({ ...p, menu: p.menu === 'full' ? 'simple' : 'full' }))} data-testid="menu-mode">{prefs.menu === 'full' ? 'Four menus only' : 'Show all module menus'}</button></div>}
         {menuSections(prefs).map(sec => {
-          const mods = (editing ? me.mods(sec.modules) : sec.modules.filter(m => app.shown(m))).filter(m => menuPages(m, editing ? me.pages(m) : app.pagesOf(m), prefs.menu === 'full').length > 0)
+          const mods = (editing ? me.mods(sec.modules) : sec.modules.filter(m => app.shown(m))).filter(m => navPages(isScreenBased(app.role.perms), m, editing ? me.pages(m) : app.pagesOf(m), prefs.menu === 'full').length > 0)
           if (!mods.length) return null
           const secClosed = !collapsed && !editing && (prefs.sbClosed ?? []).includes(sec.id)
           return (
@@ -764,7 +771,7 @@ function useQuickCreate(where: 'transactions' | 'masters') {
   const app = useApp()
   const { prefs, can } = app
   const ids = where === 'masters' ? QC_MASTERS : prefs.quickCreate.filter(id => !QC_MASTERS.includes(id))
-  return ids.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers')))
+  return ids.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers')) && roleOpensDrawer(app.role, QC_SPEC[id]!))
     // one style with the area lists beside it: "New stock transfer", not "Stock Transfer" (review 11 Dec, batch 6)
     .map(id => ({ id, label: newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? ''), run: () => app.openDrawer(QC_SPEC[id]) }))
 }
@@ -783,7 +790,7 @@ function QuickCreate() {
       {open && <>
         <div className="click-away" onClick={() => setOpen(false)} />
         <div className="popover menu right" role="menu">
-          {prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers'))).map(id => <button key={id} role="menuitem" onClick={() => run(id)}>{newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? '')}</button>)}
+          {prefs.quickCreate.filter(id => can(QC_MODULE[id], 'create') && app.shown(QC_MODULE[id]) && !(id === 'transfer' && companyHidesPage(app.data.company, 'inventory', 'transfers')) && roleOpensDrawer(app.role, QC_SPEC[id]!)).map(id => <button key={id} role="menuitem" onClick={() => run(id)}>{newLabel(QUICK_ACTIONS.find(q => q.id === id)?.label ?? '')}</button>)}
           {!prefs.quickCreate.length && <div className="muted small pad-s">No actions chosen. Pick them in Settings › Navigation.</div>}
         </div>
       </>}
@@ -1028,7 +1035,7 @@ export function TopNav() {
   useEffect(() => {
     const h = (e: Event) => {
       const ev = e as CustomEvent<{ module: ModuleId; from: HTMLElement; handled: boolean }>
-      const sec = menuSections(prefs).find(x => x.modules.includes(ev.detail.module) && me.mods(x.modules).some(m => menuPages(m, me.pages(m), prefs.menu === 'full').length > 0))
+      const sec = menuSections(prefs).find(x => x.modules.includes(ev.detail.module) && me.mods(x.modules).some(m => navPages(isScreenBased(app.role.perms), m, me.pages(m), prefs.menu === 'full').length > 0))
       if (!sec) return
       ev.detail.handled = true
       opener.current = ev.detail.from
@@ -1075,7 +1082,7 @@ export function TopNav() {
       <button className="tn-logo" onClick={() => go({ module: 'reports' })} title="Go to Reports"><Logo /></button>
       <div className="tn-items">
         {menuSections(prefs).map(sec => {
-          const mods = me.mods(sec.modules).filter(m => menuPages(m, me.pages(m), prefs.menu === 'full').length > 0)
+          const mods = me.mods(sec.modules).filter(m => navPages(isScreenBased(app.role.perms), m, me.pages(m), prefs.menu === 'full').length > 0)
           if (!mods.length) return null
           const single = mods.length === 1 ? moduleById(mods[0]) : null
           const label = t(single ? single.label : sec.label)
