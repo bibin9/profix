@@ -4,6 +4,7 @@
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
 import { seesStockCostPerms, serverWithheldCost } from './costAccess'
+import { pathRefused, permsCan } from './screens'
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import type { SupplierAdvance } from './terms'
@@ -14,7 +15,7 @@ import { emptyData } from './seed'
 import { withFields, orApproval, procOf, type ApprovalView } from './process'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
-import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr } from './types'
+import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr, Perms, PermAction } from './types'
 import { PARTY_PROFILE_KEYS } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
@@ -52,7 +53,11 @@ const inFlight = new Map<string, Promise<unknown>>()
 /** Save keys of changes sent whose answer was lost, by what they send. */
 const unanswered = new Map<string, string>()
 const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`)
+/** Screen-level access (16 Dec): the signed-in role's screen list, or null for every screen its modules allow. */
+let limitPerms: Perms | null = null
 export function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  // a list of a screen the role may not open is not asked for: the server would refuse it, and the screens get it empty
+  if (method === 'GET' && pathRefused(limitPerms, method, path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
   if (method === 'GET') return send<T>(method, path, body)
   const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
   const running = inFlight.get(sig)
@@ -137,7 +142,7 @@ export async function detectServer(): Promise<boolean> {
   } catch { return false }
 }
 
-export interface Me { user: { id: string; name: string; email: string; roleId: string; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
+export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
   | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run'
@@ -387,12 +392,13 @@ async function readMoves(): Promise<SMove[]> {
 /** The company's books from the server, in the shape the screens use. */
 export async function loadServerData(me: Me): Promise<Data> {
   const d = emptyData()
+  limitPerms = me.perms as Perms
   const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms])
   if (books.key !== key) { forgetBooks(); books.key = key }
   // round 14 (15 Dec role review): a list the role may not open is not asked for at all. The server would only refuse it
   // (403), which put about 28 refused calls and console errors on every page for Sales, HR and Warehouse and slowed phones.
   // The checks are the same ones the server makes for each list; the screens get the same empty list as before.
-  const may = (m: string, a = 'view') => ((me.perms as Record<string, string[] | undefined>)[m] ?? []).includes(a)
+  const may = (m: string, a = 'view') => permsCan(me.perms as Perms, m, a as PermAction) // a module tick or any of its screens' (16 Dec)
   const fin = may('finance'), proc = may('procurement'), sets = may('settings'), hrv = may('hr')
   const inv = may('inventory'), sal = may('sales'), crm = may('crm')
   const only = <T,>(ok: boolean, read: () => Promise<T>, fallback: T): Promise<T> => ok ? safe(read(), fallback) : Promise.resolve(fallback)
@@ -415,7 +421,8 @@ export async function loadServerData(me: Me): Promise<Data> {
     amortizations: only(fin, () => api<SAmortization[]>('GET', '/amortizations'), []),
     assets: only(fin, () => api<SAsset[]>('GET', '/assets'), []),
     claims: only(fin || hrv, () => api<SClaim[]>('GET', '/expense-claims'), []),
-    estimates: safe(api<SEstimate[]>('GET', '/estimates'), null),
+    // estimates need Projects (the server's rule): a role without it does not ask (16 Dec, no refused call on every load)
+    estimates: only(may('projects'), () => api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: only(crm, () => api<Contact[]>('GET', '/contacts'), null), crmCampaigns: only(crm, () => api<SCampaign[]>('GET', '/campaigns'), null),
     crmLeads: only(crm, () => api<SLead[]>('GET', '/leads'), null), leadRouting: only(crm, () => api<LeadRoutingS>('GET', '/lead-routing'), null), budgets: only(fin, () => api<{ rows: { year: string; account: string; cc: string; amount: string }[] }>('GET', '/budgets'), null), crmActs: only(crm, () => api<SActivity[]>('GET', '/activities'), null),
     bankRules: only(fin, () => api<BankRule[]>('GET', '/bank-rules'), null), bankFeed: only(fin, () => api<SFeedLine[]>('GET', '/bank-feed'), null),
@@ -431,7 +438,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     only(crm || sal, () => all<SParty>('/customers?active=all'), []),
     only(crm || proc, () => all<SParty>('/suppliers?active=all'), []),
     only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null }[]>('GET', '/accounts'), []),
-    only(sets, () => api<{ id: string; email: string; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
+    only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
     only(inv, readMoves, []),
     only(sal || fin, () => api<SInvList[]>('GET', '/sales-invoices'), []),
@@ -467,9 +474,12 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}) }))
-  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms }))
-  else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, perms: me.perms } : r))
-  const us: AppUser[] = users.length ? users.map(u => ({ id: u.id, name: u.name, email: u.email, roleId: u.roleId, branches: u.allBranches ? 'all' : u.branches, active: u.active }))
+  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}) }))
+  else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
+  // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from
+  // the session, so the screens follow that role's own rights and screens and never fall back to another role's
+  if (!d.roles.some(r => r.id === me.user.roleId)) d.roles.push({ id: me.user.roleId, name: me.user.roleName || me.user.roleId, description: '', perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) })
+  const us: AppUser[] = users.length ? users.map(u => ({ id: u.id, name: u.name, email: u.email ?? '', ...(u.username ? { username: u.username } : {}), roleId: u.roleId, branches: u.allBranches ? 'all' : u.branches, active: u.active }))
     : [{ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true }]
   if (!us.some(u => u.id === me.user.id)) us.push({ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true })
   d.users = us
@@ -838,13 +848,16 @@ export const compoundUnitOnServer = (c: { first: string; factor: number; second:
 export const unitOnServer = (u: { code: string; name: string; whole: boolean; uqc?: string }) => api<{ code: string }>('POST', '/uoms', { code: u.code.trim().toUpperCase(), name: (u.name.trim() || u.code.trim()).slice(0, 40), decimals: u.whole ? 0 : 3, ...(u.uqc?.trim() ? { uqc: u.uqc.trim().toUpperCase() } : {}) })
 /** BRD BR-11: a unit's description and UQC (its code and conversions stay). */
 export const unitUpdateOnServer = (code: string, u: { name?: string; uqc?: string; whole?: boolean }) => api<{ code: string }>('PUT', `/uoms/${encodeURIComponent(code)}`, { ...(u.name?.trim() ? { name: u.name.trim().slice(0, 40) } : {}), ...(u.uqc !== undefined ? { uqc: u.uqc.trim().toUpperCase() } : {}), ...(u.whole !== undefined ? { decimals: u.whole ? 0 : 3 } : {}) })
-export const userOnServer = (u: { name: string; email: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string; sameSignIn?: string | null }>('POST', '/users', u)
+export const userOnServer = (u: { name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; password: string }) => api<{ id: string; sameSignIn?: string | null }>('POST', '/users', u)
 /** A new starting password for someone who forgot theirs: they change it at the next sign-in, and their sessions end. */
 export const resetUserPasswordOnServer = (id: string, password: string) => api<{ ok: true }>('POST', `/users/${id}/reset-password`, { password })
 export const patchUserOnServer = (id: string, patch: { roleId?: string; active?: boolean; branches?: 'all' | string[] }) => api('PATCH', `/users/${id}`, patch)
-/** Save a role whole (creates it when new); only the modules the server knows are sent. */
+/** Save a role whole (creates it when new); only the modules the server knows are sent, with their screens' own ticks
+ *  (16 Dec, like WB ERP). */
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',
-  perms: Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])) })
+  perms: { ...Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])),
+    ...Object.fromEntries(Object.entries(r.perms).filter(([k, v]) => k.includes(':') && (SERVER_MODULES as readonly string[]).includes(k.split(':')[0]!) && (v ?? []).length > 0)) },
+  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}) })
 /** A customer's lead stage. */
 export async function partyStageOnServer(id: string, stage: NonNullable<Party['stage']>) {
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/customers/${id}`)

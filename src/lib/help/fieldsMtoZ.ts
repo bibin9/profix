@@ -313,6 +313,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'unpaid': 'Days of unpaid leave this month. Pay is reduced for them.',
   'unpaid-leave-in-service': 'Days of unpaid leave during the employee\'s service. They are taken off service time for gratuity.',
   'up-to': 'The highest monthly pay offered.',
+  'username': 'A short sign-in name, such as newdelmon, for someone with no email. Unique: no two people share one.',
   'uqc': 'The Unit Quantity Code for this unit, used on e-invoices.',
   'urgent': 'Tick if the request is urgent.',
   'usance-days': 'For a usance LC, how many days after the documents the bank pays the supplier.',

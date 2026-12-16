@@ -1199,7 +1199,7 @@ export function SOView({ id }: { id: string }) {
 
 /* =================== INVOICE / OPENING =================== */
 export function InvoiceView({ id }: { id: string }) {
-  const { idx, act, openDrawer, user, can, navigate, server, serverAct } = useApp()
+  const { idx, act, openDrawer, user, can, navigate, server, serverAct, screenOpen } = useApp()
   const inv = idx.data.invoices.find(i => i.id === id)
   const nav = useDocNav('Invoice', idx.data.invoices, id, 'invoice')
   const [amt, setAmt] = useState('')
@@ -1218,6 +1218,7 @@ export function InvoiceView({ id }: { id: string }) {
   const returns = (idx.data.salesReturns ?? []).filter(r => r.invoiceId === inv.id)
   // server mode: any delivered invoice can take a return (a direct invoice has no sales order there)
   const canReturn = returnableOnInvoice(idx.data, inv.id).some(l => l.left > 0) && (server || !!inv.soId) && !awaitingDelivery(inv)
+    && screenOpen('sales', 'returns') // a role given screens one by one (16 Dec) sees only steps it may take
   const so = idx.data.salesOrders.find(s => s.id === inv.soId)
   const invDisc = (lines as ({ price: number } & import('../lib/types').LineDisc)[]).some(l => l.disc || (l.list != null && l.list !== l.price))
   const waiting = awaitingDelivery(inv)
@@ -1227,7 +1228,7 @@ export function InvoiceView({ id }: { id: string }) {
   const journey = !!so && !inv.posShiftId
 
   // UX review 11 Dec, problem 7: Receive payment sits in the footer with the other next steps and takes you to the payment form
-  const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post'))
+  const canPay = bal > 0 && !inv.fx && (!server || can('finance', 'post')) && screenOpen('finance', 'receipts')
   // UAT 11 Dec: the amount starts at the balance due
   const toPay = () => { setPayOpen(true); setAmt(bal.toFixed(2)) }
   // Round 2: one next step for the stepper's "Next:" line and the footer's primary button, so the two never disagree

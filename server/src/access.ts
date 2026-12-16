@@ -3,7 +3,9 @@ export const MODULES = ['reports', 'inventory', 'procurement', 'sales', 'finance
 export type ModuleId = typeof MODULES[number]
 export const ACTIONS = ['view', 'create', 'post', 'export'] as const
 export type PermAction = typeof ACTIONS[number]
-export type Perms = Partial<Record<ModuleId, PermAction[]>>
+/** Rights by module (every screen of the module, as before 16 Dec) and, like WB ERP's access control, by screen:
+ *  a "module:page" key such as "sales:invoices" gives its actions on that one screen. */
+export type Perms = Partial<Record<ModuleId, PermAction[]>> & { [screen: `${string}:${string}`]: PermAction[] | undefined }
 
 /** Who is calling, resolved from the session on every request. */
 export interface Principal {
@@ -17,10 +19,171 @@ export interface Principal {
   branches: 'all' | string[]
   /** The starting password is not changed yet: only signing out and changing it are allowed (security review A5). */
   mustChange?: boolean
+  /** The screen of the request being served (screen-level roles only): its own rights decide the module checks. */
+  screen?: string | null
+  /** The short name they may sign in with, when set. */
+  username?: string | null
+  /** The role's name, for the screens of a user who does not read the role list. */
+  roleName?: string
+  /** The role sees only the sales invoices and purchase bills posted by users with that same role (16 Dec). */
+  roleDocsOnly?: boolean
 }
 
+/** Does a role give rights screen by screen (16 Dec, like WB ERP)? A role with module rights only works as before. */
+export const isScreenBased = (perms: Perms) => Object.keys(perms).some(k => k.includes(':'))
+const acts = (perms: Perms, k: string) => (perms as Record<string, PermAction[] | undefined>)[k] ?? []
+/** The action on one screen: its own tick, or its module's tick, which covers every screen of the module. */
+export function screenCan(perms: Perms, screen: string, a: PermAction): boolean {
+  return acts(perms, screen).includes(a) || acts(perms, screen.split(':')[0]!).includes(a)
+}
+/** The action anywhere in the module: the module's tick or any of its screens' (WB ERP's module check). */
+export function permsCan(perms: Perms, m: string, a: PermAction): boolean {
+  if (acts(perms, m).includes(a)) return true
+  return Object.keys(perms).some(k => k.startsWith(`${m}:`) && acts(perms, k).includes(a))
+}
+/** May this person do the action in the module? Serving a screen of that module, the screen's own rights decide. */
 export function can(p: Principal, m: ModuleId, a: PermAction): boolean {
-  return p.perms[m]?.includes(a) ?? false
+  if (p.screen && p.screen.startsWith(`${m}:`)) return screenCan(p.perms, p.screen, a)
+  return permsCan(p.perms, m, a)
+}
+
+
+/*
+ * Screen-level access on the server (16 Dec). Each document an API path serves belongs to one screen. For a role that
+ * gives rights screen by screen, a path of a screen it may not view is refused, and the module checks inside the route
+ * read that screen's own ticks: 'all' binds every method (the screen's own documents), 'write' only changes, for lists
+ * that other screens' forms read too (accounts, units, price lists, salesmen, customers, suppliers). Paths not listed
+ * (items, stock, tax codes, branches, the session) follow the module rights, as before. A role with module rights only
+ * is not affected. Keyed by the first part of the path after /api.
+ */
+export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'write' }> = {
+  // Sales
+  'enquiries': { screen: 'sales:enquiries', block: 'all' },
+  'quotations': { screen: 'sales:quotations', block: 'all' },
+  'sales-orders': { screen: 'sales:orders', block: 'all' },
+  'delivery-notes': { screen: 'sales:orders', block: 'all' },
+  'sales-invoices': { screen: 'sales:invoices', block: 'all' },
+  'credit-notes': { screen: 'sales:returns', block: 'all' },
+  'packages': { screen: 'sales:packages', block: 'all' },
+  'pos': { screen: 'sales:pos', block: 'all' },
+  'salesmen': { screen: 'sales:salesmen', block: 'write' },
+  'salesman-targets': { screen: 'sales:salesman-reports', block: 'all' },
+  'price-lists': { screen: 'sales:price-lists', block: 'write' },
+  'commissions': { screen: 'sales:commissions', block: 'all' },
+  'commission-plans': { screen: 'sales:commissions', block: 'all' },
+  'portal-access': { screen: 'sales:portal', block: 'all' },
+  // Purchase
+  'purchase-orders': { screen: 'procurement:orders', block: 'all' },
+  'material-requests': { screen: 'procurement:requests', block: 'all' },
+  'rfqs': { screen: 'procurement:rfqs', block: 'all' },
+  'goods-receipts': { screen: 'procurement:receipts', block: 'all' },
+  'purchase-returns': { screen: 'procurement:returns', block: 'all' },
+  'landed-costs': { screen: 'procurement:landed-costs', block: 'all' },
+  'lcs': { screen: 'procurement:lcs', block: 'all' },
+  'trust-receipts': { screen: 'procurement:lcs', block: 'all' },
+  'supplier-advances': { screen: 'procurement:advances', block: 'all' },
+  'scorecards': { screen: 'procurement:scorecards', block: 'all' },
+  // Finance
+  'purchase-bills': { screen: 'finance:bills', block: 'all' },
+  'supplier-payments': { screen: 'finance:supplier-payments', block: 'all' },
+  'customer-receipts': { screen: 'finance:receipts', block: 'all' },
+  'customer-advances': { screen: 'finance:customer-advances', block: 'all' },
+  'pdcs': { screen: 'finance:cheques', block: 'all' },
+  'journals': { screen: 'finance:journal', block: 'all' },
+  'recurring': { screen: 'finance:recurring', block: 'all' },
+  'accounts': { screen: 'finance:accounts', block: 'write' },
+  'account-groups': { screen: 'finance:accounts', block: 'write' },
+  'bank-accounts': { screen: 'finance:bank', block: 'write' },
+  'bank-recs': { screen: 'finance:bank', block: 'all' },
+  'bank-rules': { screen: 'finance:bank-rules', block: 'all' },
+  'bank-feed': { screen: 'finance:bank', block: 'all' },
+  'vat-returns': { screen: 'finance:vat', block: 'all' },
+  'einvoicing': { screen: 'finance:einvoicing', block: 'all' },
+  'corporate-tax': { screen: 'finance:corporate-tax', block: 'all' },
+  'opening-balances': { screen: 'finance:opening', block: 'all' },
+  'budgets': { screen: 'finance:budgets', block: 'all' },
+  'assets': { screen: 'finance:assets', block: 'all' },
+  'amortizations': { screen: 'finance:amortization', block: 'all' },
+  'period-close': { screen: 'finance:period-close', block: 'all' },
+  'currencies': { screen: 'finance:currencies', block: 'write' },
+  'fx-rates': { screen: 'finance:currencies', block: 'write' },
+  'fx-settlements': { screen: 'finance:fx-revaluation', block: 'all' },
+  'gl': { screen: 'finance:ledger', block: 'all' },
+  'trial-balance': { screen: 'finance:trial-balance', block: 'all' },
+  'statements': { screen: 'finance:statements', block: 'all' },
+  'reminders': { screen: 'finance:reminders', block: 'all' },
+  'payment-terms': { screen: 'finance:payment-terms', block: 'write' },
+  'monthly-ageing': { screen: 'finance:monthly-ageing', block: 'all' },
+  'payables': { screen: 'finance:payables-ageing', block: 'all' },
+  'interco': { screen: 'finance:group', block: 'all' },
+  'contras': { screen: 'finance:balances', block: 'all' },
+  // Inventory
+  'transfers': { screen: 'inventory:transfers', block: 'all' },
+  'pick-lists': { screen: 'inventory:pick-lists', block: 'all' },
+  'back-orders': { screen: 'inventory:back-orders', block: 'all' },
+  'opening-stock': { screen: 'inventory:opening-stock', block: 'all' },
+  'adjustments': { screen: 'inventory:entries', block: 'all' },
+  'stock-cost-adjustments': { screen: 'inventory:entries', block: 'all' },
+  'stock-counts': { screen: 'inventory:count', block: 'all' },
+  'quality': { screen: 'inventory:quality', block: 'all' },
+  'paper': { screen: 'inventory:paper', block: 'all' },
+  'item-templates': { screen: 'inventory:variants', block: 'write' },
+  'item-categories': { screen: 'inventory:categories', block: 'write' },
+  'uoms': { screen: 'inventory:units', block: 'write' },
+  'uom-compounds': { screen: 'inventory:units', block: 'write' },
+  // CRM: customers and suppliers are read by the sales and purchase forms, so only their changes need the screen
+  'customers': { screen: 'crm:customers', block: 'write' },
+  'suppliers': { screen: 'crm:suppliers', block: 'write' },
+  'leads': { screen: 'crm:leads', block: 'all' },
+  'deals': { screen: 'crm:pipeline', block: 'all' },
+  'activities': { screen: 'crm:activities', block: 'all' },
+  'campaigns': { screen: 'crm:campaigns', block: 'all' },
+  'contacts': { screen: 'crm:contacts', block: 'all' },
+  'lead-routing': { screen: 'crm:lead-rules', block: 'all' },
+  // Reports: the report screens' own figures (Home reads the books the role already has)
+  'reports': { screen: 'reports:report-hub', block: 'all' },
+  'report-data': { screen: 'reports:report-hub', block: 'all' },
+  'insights': { screen: 'reports:report-hub', block: 'all' },
+  'receivables': { screen: 'reports:receivables-aging', block: 'all' },
+  'low-stock': { screen: 'reports:low-stock', block: 'all' },
+  'in-transit': { screen: 'reports:in-transit', block: 'all' },
+  // Settings: users, roles and company settings keep their own module rights, and a limited role never changes them
+  'users': { screen: 'settings:users', block: 'all' },
+  'roles': { screen: 'settings:users', block: 'all' },
+}
+
+/** The screen an API path belongs to and whether this method is refused there, or null when the path is not screen-bound. */
+export function screenOfPath(method: string, url: string): string | null {
+  const path = url.split('?')[0]!.replace(/^\/(api\/)?/, '')
+  const seg = path.split('/')[0] ?? ''
+  const rule = SCREEN_PATHS[seg]
+  if (!rule) return null
+  if (rule.block === 'write' && (method === 'GET' || method === 'HEAD')) return null
+  return rule.screen
+}
+
+/** For a screen-based role: refuse a path of a screen it may not view, and name the screen the route's checks read. */
+export function requireScreenForPath(p: Principal, method: string, url: string) {
+  if (!isScreenBased(p.perms)) return
+  const screen = screenOfPath(method, url)
+  if (!screen) return
+  if (!screenCan(p.perms, screen, 'view')) throw forbidden('Your role cannot open this screen.')
+  p.screen = screen
+}
+
+/*
+ * Documents by role (16 Dec, the owner's "role wise"): a role set to it sees only the sales invoices and purchase bills
+ * posted by users who have that same role, in lists, panels, search and price history. Other roles see every document.
+ */
+const lit = (s: string) => `'${s.replace(/'/g, "''")}'`
+/** A SQL condition (starting with AND) for a document alias with posted_by and company_id; empty for other roles. */
+export const roleDocsSql = (p: Principal, alias: string) => p.roleDocsOnly
+  ? ` AND ${alias}.posted_by IN (SELECT ru.id FROM app_user ru WHERE ru.company_id=${alias}.company_id AND ru.role_id=${lit(p.roleId)})` : ''
+
+/** May this person open that one document? Always, unless their role sees documents by role and another role posted it. */
+export async function docVisible(tx: { query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }> }, p: Principal, table: 'sales_invoice' | 'purchase_bill', id: string): Promise<boolean> {
+  if (!p.roleDocsOnly) return true
+  return (await tx.query(`SELECT 1 FROM ${table} d WHERE d.company_id=$1 AND d.id=$2${roleDocsSql(p, 'd')}`, [p.companyId, id])).rows.length > 0
 }
 
 export function canBranch(p: Principal, branchId: string): boolean {
@@ -37,7 +200,7 @@ export const conflict = (msg: string) => new HttpError(409, msg, 'conflict')
 
 /** Who may see what stock cost (standard cost, average cost, stock value): finance viewers, and those who may export
  *  inventory (they adjust and value stock). The same rule as the stock screens (security review B18, BRD BR-33). */
-export const seesStockCost = (p: Principal) => can(p, 'finance', 'view') || can(p, 'inventory', 'export')
+export const seesStockCost = (p: Principal) => permsCan(p.perms, 'finance', 'view') || permsCan(p.perms, 'inventory', 'export')
 
 export function requirePerm(p: Principal, m: ModuleId, a: PermAction) {
   if (!can(p, m, a)) throw forbidden(`Your role cannot ${a} in ${m}.`)

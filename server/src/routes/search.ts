@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
-import { can, type Principal } from '../access.js'
+import { can, isScreenBased, screenCan, roleDocsSql, type Principal } from '../access.js'
 import { me } from '../app.js'
 
 /**
@@ -20,6 +20,16 @@ const PARTY_VIEW = (k: 'sales' | 'procurement') => (p: Principal) => can(p, 'crm
 const SALES = (p: Principal) => can(p, 'sales', 'view') || can(p, 'finance', 'view')
 const CRM = (p: Principal) => can(p, 'crm', 'view') || can(p, 'sales', 'view')
 /** Masters, enquiries and deals belong to no branch: $3 is still bound, so name its type. */
+/** Filled in per person when the query runs: documents by role (16 Dec). */
+const ROLE_DOCS = (alias: string) => `/*ROLE_DOCS:${alias}*/`
+/** The screen each result group belongs to: a role given screens one by one (16 Dec) searches only those. */
+const TYPE_SCREEN: Record<string, string> = {
+  'customers': 'crm:customers', 'suppliers': 'crm:suppliers', 'items': 'inventory:items', 'accounts': 'finance:accounts',
+  'quotations': 'sales:quotations', 'sales-orders': 'sales:orders', 'invoices': 'sales:invoices', 'delivery-notes': 'sales:orders',
+  'credit-notes': 'sales:returns', 'receipts': 'finance:receipts', 'enquiries': 'sales:enquiries', 'deals': 'crm:pipeline',
+  'purchase-orders': 'procurement:orders', 'goods-receipts': 'procurement:receipts', 'bills': 'finance:bills',
+  'supplier-payments': 'finance:supplier-payments', 'transfers': 'inventory:transfers', 'journals': 'finance:journal',
+}
 const ANY_BR = `($3::text[] IS NULL OR TRUE)`
 const BR = (col: string) => `($3::text[] IS NULL OR ${col} = ANY($3))`
 const WH_BR = (wh: string) => `($3::text[] IS NULL OR EXISTS (SELECT 1 FROM warehouse w WHERE w.company_id=$1 AND w.id=${wh} AND w.branch_id = ANY($3)))`
@@ -51,7 +61,7 @@ export const SOURCES: Source[] = [
   { type: 'invoices', label: 'Sales invoices', allowed: SALES,
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.customer_ref, ''), 'AED ' || to_char(d.total, 'FM999,999,990.00'), CASE WHEN d.paid + d.credited >= d.total THEN 'paid' ELSE 'unpaid' END) AS sub, d.doc_date AS date, NULL AS ref
             FROM sales_invoice d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
-           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.customer_ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.customer_ref ILIKE $2) AND ${BR('d.branch_id')}${ROLE_DOCS('d')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'delivery-notes', label: 'Delivery notes', allowed: SALES,
     // a delivery note sent from the order (before its invoice) shows its order, and opens the order
     // 15 Dec: one over several orders names them all (and the invoices that billed it after delivery)
@@ -93,7 +103,7 @@ export const SOURCES: Source[] = [
   { type: 'bills', label: 'Purchase bills', allowed: p => can(p, 'finance', 'view'),
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.supplier_invoice_no, ''), 'AED ' || to_char(d.total, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
             FROM purchase_bill d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
-           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_invoice_no ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_invoice_no ILIKE $2) AND ${BR('d.branch_id')}${ROLE_DOCS('d')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'supplier-payments', label: 'Supplier payments', allowed: p => can(p, 'finance', 'view'),
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.reference, ''), 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
             FROM supplier_payment d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
@@ -124,7 +134,9 @@ export async function searchRoutes(app: FastifyInstance) {
       const out: SearchGroup[] = []
       for (const s of SOURCES) {
         if (!s.allowed(p)) continue
-        const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(s.sql, [p.companyId, like, branches, q.limit])
+        if (isScreenBased(p.perms) && TYPE_SCREEN[s.type] && !screenCan(p.perms, TYPE_SCREEN[s.type]!, 'view')) continue
+        const sql = s.sql.replace(/\/\*ROLE_DOCS:(\w+)\*\//g, (_m, a: string) => roleDocsSql(p, a))
+        const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(sql, [p.companyId, like, branches, q.limit])
         if (r.rows.length) out.push({ type: s.type, label: s.label, hits: r.rows.map(x => ({ id: x.id, title: x.title, sub: x.sub ?? '', date: x.date == null ? null : (x.date instanceof Date ? x.date.toISOString() : String(x.date)).slice(0, 10), ref: x.ref })) })
       }
       return out

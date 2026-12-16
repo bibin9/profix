@@ -8,7 +8,7 @@ import cookie from '@fastify/cookie'
 import compress from '@fastify/compress'
 import { ZodError } from 'zod'
 import type { Db } from './db.js'
-import { HttpError, type Principal } from './access.js'
+import { HttpError, requireScreenForPath, type Principal } from './access.js'
 import { loadPrincipal, SESSION_COOKIE } from './session.js'
 import { takeRequest, endRequest } from './throttle.js'
 import { authRoutes } from './routes/auth.js'
@@ -157,6 +157,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     // a starting password must be changed before the session can do anything else (security review A5)
     if (req.principal?.mustChange && req.url.startsWith('/api/') && !MUST_CHANGE_OK.has(req.url.split('?')[0]!))
       throw new HttpError(403, 'Change your starting password before you go on.', 'must_change_password')
+    // screen-level access (16 Dec): a role limited to some screens is refused the documents of every other screen
+    if (req.principal && req.url.startsWith('/api/')) requireScreenForPath(req.principal, req.method, req.url)
   })
 
   // security headers on every response (security review S01, S03): HTTPS only once on HTTPS, no framing by other sites,

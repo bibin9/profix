@@ -58,7 +58,7 @@ function BillLines({ rows, net, vat, total, fx }: { rows: BillLineRow[] | null; 
 }
 
 export function BillView({ id }: { id: string }) {
-  const { idx, openDrawer, act, user, busy, can, server } = useApp()
+  const { idx, openDrawer, act, user, busy, can, server, screenOpen } = useApp()
   const [note, setNote] = useState('')
   const serverLines = useServerBillLines(id)
   const b = idx.data.bills.find(x => x.id === id)
@@ -72,7 +72,7 @@ export function BillView({ id }: { id: string }) {
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), as on the purchase order
       head={<PurchaseChain here="bill" billId={b.id} testid="bill-steps" />}
       aside={<AsideBlock title="Amounts"><AsideRow label="Net">{fmtAED(b.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(b.vat)}</AsideRow><AsideRow label="Total">{fmtAED(b.total)}</AsideRow><AsideRow label="Paid">{fmtAED(b.paid)}</AsideRow>{b.credits ? <AsideRow label="Debit notes">{fmtAED(b.credits)}</AsideRow> : null}{b.supplierTotal ? <AsideRow label="Supplier's invoice">{fmtAED(b.supplierTotal)}</AsideRow> : null}<AsideRow label="Balance">{fmtAED(bal)}</AsideRow></AsideBlock>}
-      footer={bal > 0 && !b.hold ? <Actions><Btn perm={['finance', 'post']} variant="primary" onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: b.supplierId, billId: b.id })} data-testid="bill-pay">Pay this bill</Btn></Actions> : undefined}>
+      footer={bal > 0 && !b.hold && screenOpen('finance', 'supplier-payments') ? <Actions><Btn perm={['finance', 'post']} variant="primary" onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: b.supplierId, billId: b.id })} data-testid="bill-pay">Pay this bill</Btn></Actions> : undefined}>
       {b.hold && <div className="approval-box pending" data-testid="bill-hold"><div className="ab-head"><ShieldAlert size={17} aria-hidden /><b>On hold: three-way match failed</b></div>
         <p className="small">{b.hold}. It cannot be paid until Finance checks the supplier's invoice against the PO and the goods received.</p>
         <div className="ab-actions"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Why the difference is acceptable" aria-label="Release note" data-testid="hold-note" />
@@ -103,15 +103,17 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
+  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast, screenOpen } = useApp()
   const att = usePendingFiles('bill')
+  // a role limited to chosen screens without Purchase Orders (16 Dec) records bills without an order only
+  const poTab = screenOpen('procurement', 'orders')
   // on the server an expense bill belongs to a branch: the one in view, else the user's first
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const billable = idx.data.pos.filter(p => unbilledReceipts(idx.data, p.id).length)
   // raised from a supplier's screen (10 Dec): their unbilled orders if they have any, else a bill without an order
   const supBillable = supplierId ? billable.filter(p => p.supplierId === supplierId) : billable
-  const [mode, setMode] = useState<'po' | 'expense' | 'items'>(poId || supBillable.length ? 'po' : 'expense')
+  const [mode, setMode] = useState<'po' | 'expense' | 'items'>(poTab && (poId || supBillable.length) ? 'po' : 'expense')
   // goods bought without a PO (server): the bill receives them into this store
   const myWhs = idx.data.warehouses.filter(w => myBranches.some(b => b.id === w.branchId))
   const [wh, setWh] = useState(prefs.warehouse !== 'all' && myWhs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : myWhs.find(w => w.branchId === branchId)?.id ?? myWhs[0]?.id ?? '')
@@ -207,7 +209,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   }
   return (
     <Drawer xwide title="New purchase bill" subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">Save bill</Btn></Actions>}>
-      <div className="seg" role="tablist" style={{ marginBottom: 12 }}><button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button><button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button>{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}</div>
+      <div className="seg" role="tablist" style={{ marginBottom: 12 }}>{poTab && <button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button>}<button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button>{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}</div>
       {/* 14 Dec (combine pending documents): the supplier's received, unbilled orders on one bill */}
       {server && mode === 'po' && (supplierId ?? poDoc?.supplierId) && <PendingForParty kind="bill" partyId={(supplierId ?? poDoc?.supplierId)!} />}
       {/* round 3 (13 Dec): a supplier marked "UAE, not VAT registered" charges no VAT, and none on their bill can be claimed */}

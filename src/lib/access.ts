@@ -1,4 +1,5 @@
 import type { AppUser, Data, ModuleId, PermAction, Role } from './types'
+import { permsCan } from './screens'
 
 const ALL: PermAction[] = ['view', 'create', 'post', 'export']
 const V: PermAction[] = ['view']
@@ -40,6 +41,7 @@ export function currentUser(d: Data, id: string): AppUser {
 export function roleOf(d: Data, u: AppUser): Role { return d.roles.find(r => r.id === u.roleId) ?? d.roles[0] }
 export function can(d: Data, userId: string, m: ModuleId, a: PermAction): boolean {
   const u = currentUser(d, userId)
-  return roleOf(d, u).perms[m]?.includes(a) ?? false
+  // a module tick, or a tick on any of its screens (16 Dec, like WB ERP); each screen is then checked on its own
+  return permsCan(roleOf(d, u).perms, m, a)
 }
 export function allowedBranches(d: Data, userId: string): string[] | 'all' { return currentUser(d, userId).branches }

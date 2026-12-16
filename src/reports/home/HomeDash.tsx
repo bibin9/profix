@@ -9,6 +9,7 @@ import {
   AlertTriangle, ArrowDown, ArrowUp, BarChart3, CalendarClock, CheckSquare, ChevronDown, ChevronUp, ClipboardList, ExternalLink, EyeOff, Filter, GripVertical, IdCard,
   PackageSearch, ReceiptText, Table2, Truck, Wallet,
 } from 'lucide-react'
+import { isScreenBased } from '../../lib/screens'
 import { useApp, defaultFilters, type Route } from '../../lib/store'
 import { t as tr, isRtl, getLang, listComma } from '../../lib/i18n'
 import { useChartMotion } from '../../lib/motion'
@@ -95,6 +96,9 @@ function ViewToggle({ table, set, testid }: { table: boolean; set: (v: boolean) 
     {table ? <BarChart3 size={15} aria-hidden /> : <Table2 size={15} aria-hidden />}<span>{tr(table ? 'Chart' : 'Table')}</span></button>
 }
 function OpenLink({ label, go, testid }: { label: string; go: () => void; testid: string }) {
+  // Home is view only for a role given screens one by one (16 Dec): no way out to report screens it cannot open
+  const { role } = useApp()
+  if (isScreenBased(role.perms)) return null
   return <button type="button" className="hw-tool" onClick={go} data-testid={`${testid}-open`} title={tr(label)}><ExternalLink size={15} aria-hidden /><span>{tr('Report')}</span></button>
 }
 function Empty({ children, kind = 'none' }: { children: ReactNode; kind?: 'none' | 'zero' | 'denied' }) {

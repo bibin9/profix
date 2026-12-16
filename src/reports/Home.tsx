@@ -12,6 +12,7 @@ import {
   ChevronDown, IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, RefreshCw, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
+import { isScreenBased } from '../lib/screens'
 import { ScopeBadge } from '../components/ui'
 import { Delta, Spark, type Tone } from '../components/Kpi'
 import { CountUp, parseShown } from '../lib/motion'
@@ -143,6 +144,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const app = useApp()
   const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, reload, toast } = app
   const goReport = useGoReport()
+  const viewOnly = isScreenBased(role.perms)
   const opens = (m: ModuleId, p: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === p) && !editionHidesPage(data.company, m, p)
   // the kind of user, from what the role may do (roles can be renamed or made up, so not from the role's name)
   const focus: Starter = role.id === 'owner' || can('settings', 'view') ? 'owner' : can('finance', 'post') ? 'finance' : can('inventory', 'post') ? 'warehouse'
@@ -253,6 +255,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
     cards.push({ key: 'docs', label: 'Documents expiring', value: wait ? '…' : String(people.docs.length), sub: tr('Within 60 days'), basis: nowBasis, alert: people.docs.some(d => d.days < 15), tone: people.docs.some(d => d.days < 15) ? 'red' : 'amber', icon: <IdCard size={18} />, onClick: opens('hr', 'documents') ? () => navigate({ module: 'hr', page: 'documents' }) : undefined })
     cards.push({ key: 'away', label: 'On leave today', value: wait ? '…' : String(people.away), sub: `${people.leaveReq} ${tr(people.leaveReq === 1 ? 'request' : 'requests')} ${tr('to review')}`, basis: nowBasis, tone: 'navy', icon: <CalendarDays size={18} />, onClick: opens('hr', 'leave') ? () => navigate({ module: 'hr', page: 'leave' }) : undefined })
   }
+  // a role limited to chosen screens (16 Dec) sees Home view-only: the figures without links into other screens
+  if (viewOnly) for (const c of cards) delete c.onClick
   const cardById = new Map(cards.map(c => [c.key, c]))
   const board = layout.kpis.filter(x => !x.hidden && cardById.has(x.id)).slice(0, MAX_KPIS).map(x => ({ cfg: x, c: cardById.get(x.id)! }))
 
@@ -295,7 +299,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   }
 
   const order = ORDER[focus] ?? ORDER.owner
-  const buttons = SHORTCUTS.filter(s => opens(s.module, s.page))
+  const buttons = viewOnly ? [] : SHORTCUTS.filter(s => opens(s.module, s.page))
     .sort((a, b) => (order.includes(a.id) ? order.indexOf(a.id) : 99) - (order.includes(b.id) ? order.indexOf(b.id) : 99)).slice(0, MAX_BUTTONS)
   // the wider views, each only when the user may open it: Company Insights and the role dashboard keep their place
   const more: { id: string; label: string; icon: ReactNode; go: () => void }[] = [
@@ -305,8 +309,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
     ...(shown('transactions') ? [{ id: 'transactions', label: 'All Transactions', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
     ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
   ]
-  const quick = (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
-  const quickMore = (QUICK_MORE[focus] ?? []).filter(id => !quick.some(q => q!.id === id)).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page))
+  const quick = viewOnly ? [] : (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
+  const quickMore = viewOnly ? [] : (QUICK_MORE[focus] ?? []).filter(id => !quick.some(q => q!.id === id)).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page))
   const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
   const moreListRef = useRef<HTMLUListElement>(null)
