@@ -140,7 +140,18 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
     await expect(box).toHaveValue(typed)
   }
   await expect(page.getByTestId('bill-items-total')).toContainText('29.00')
+  // a UAE VAT-registered supplier: 5% VAT on the standard-rated item, shown in the totals panel before saving
+  await page.getByTestId('bill-items-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
+  await expect(page.getByTestId('bill-items-vat')).toContainText('1.45')
+  await expect(page.getByTestId('bill-items-grand')).toContainText('30.45')
   await shot(page, 'number-box-click-replaces-bill')
+  // it saves for that total and lands on the purchase bills list
+  await page.getByTestId('bill-ref').fill(`NB-${Date.now() % 100000}`)
+  await page.getByTestId('bill-wh').selectOption({ index: 0 })
+  await page.getByTestId('bill-save').click()
+  await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
+  await expect(page).toHaveURL(/#\/finance\/bills/)
+  await shot(page, 'bill-saved-lands-on-bills-list')
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible()
   await press(page, 'F7')
