@@ -274,6 +274,8 @@ export interface Invoice {
 export interface SalesReturn {
   id: string; no: string; creditNoteNo: string; date: string; invoiceId: string; soId?: string; customerId: string; wh: string; reason: string; by: string
   lines: { sku: string; qty: number; price: number; cost: number }[]; net: number; vat: number; total: number
+  /** Phase 3: credit notes posted together in one return over several invoices share this */
+  group?: string
 }
 export interface PriceList { id: string; name: string; note?: string; prices: Record<string, number> }
 
@@ -304,6 +306,8 @@ export interface GoodsReceiptDoc {
 export interface PurchaseReturn {
   id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
   lines: { sku: string; qty: number; cost: number }[]; net: number; vat: number; total: number
+  /** Phase 3: returns posted together over several orders share this */
+  group?: string
   /** Debit note sent to the supplier. Set off against billId when the goods were already billed. */
   debitNoteNo: string; billId?: string; applied: number
   /** before-bill: taken off the next bill. debit-note: set off against a bill already booked. */

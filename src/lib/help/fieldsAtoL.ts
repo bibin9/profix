@@ -50,6 +50,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'available': 'Stock you can still sell or move: on hand less what is already promised to orders.',
   'back-at-cost': 'The value the returned goods go back into stock at: their original cost, not the selling price.',
   'back-ordered': 'Quantity a customer ordered that could not be delivered yet because it was out of stock. It is delivered when stock arrives.',
+  'can-come-back': 'What can still be returned on this line: for goods, what was delivered (or received) and not yet returned; for a service, what is not yet credited.',
   'balance': 'What is still outstanding: for a customer what they owe, for a supplier what you owe, for a leave type the days left.',
   'balance-after-the-margin': 'The part of the LC the bank pays later, once the cash margin is taken. Usually settled from a trust receipt loan or your account.',
   'bank': 'The bank account the money goes into or comes out of. Its balance and the bank reconciliation follow this choice.',

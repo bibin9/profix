@@ -1,3 +1,4 @@
+import { ReturnedTogether } from './CombinePending'
 import { t as tx } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
@@ -59,6 +60,7 @@ export function SRNView({ id }: { id: string }) {
       top={<Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>}
       footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>Open invoice {inv.no}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
+      <ReturnedTogether side="customer" id={r.id} />
       <KV items={[['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} />
       <Section title="Goods back in stock">
         <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>

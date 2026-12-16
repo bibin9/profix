@@ -295,6 +295,8 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
         <Field label={prn ? 'Goods leave from' : 'Goods come back to'} required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="ret-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged, wrong item, surplus" data-testid="ret-reason" /></Field>
       </div>
+      {/* Phase 3: goods from several invoices or orders of this party go back in one step */}
+      {party && <PendingForParty kind={prn ? 'preturn' : 'creturn'} partyId={party} />}
       <Section title={prn ? 'Items going back' : 'Items coming back'}>
         <LineEditor side={prn ? 'buy' : 'sell'} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net * (1 + VAT_RATE))}</b></div>

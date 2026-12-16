@@ -1,3 +1,4 @@
+import { ReturnedTogether } from './CombinePending'
 import { t as tx } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
@@ -260,6 +261,7 @@ export function PRNView({ id }: { id: string }) {
           {bill && <AsideRow label="Bill"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button></AsideRow>}</AsideBlock></>}
       footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn></Actions>}>
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
+      <ReturnedTogether side="supplier" id={r.id} />
       <Section title="Returned items">
         <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
