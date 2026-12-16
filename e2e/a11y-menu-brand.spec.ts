@@ -37,9 +37,11 @@ for (const lang of ['en', 'ar']) {
   })
 }
 
-test('Client Demo and Alerts are named by the words and number on them', async ({ page }) => {
+// 16 Dec, owner: the Client Demo button is gone from the top bar, so only Alerts is left to check here
+test('Alerts is named by the words and number on it, and there is no Client Demo button', async ({ page }) => {
   await open(page, {})
-  for (const id of ['demo-guide', 'notif-btn']) {
+  await expect(page.getByTestId('demo-guide')).toHaveCount(0)
+  for (const id of ['notif-btn']) {
     const b = page.getByTestId(id)
     const words = (await b.evaluate(e => e.textContent ?? '')).replace(/\s+/g, ' ').trim()
     expect(words).toMatch(/\d/)

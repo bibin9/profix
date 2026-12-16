@@ -453,6 +453,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .tn-logo .logo-text { font-size: 15px; } .tn-logo .logo-org { display: none; }
 .tn-items { display: flex; gap: 2px; align-items: center; flex: 1; min-width: 0; }
 .tn-group { position: relative; }
+.tn-group:empty { display: none; }
 .tn-btn { display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; color: var(--navy-text); padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 500; white-space: nowrap; position: relative; }
 .tn-btn:hover, .tn-btn.open { background: var(--navy-2); color: #fff; }
 .tn-btn.active { color: #fff; background: var(--navy-3); }
