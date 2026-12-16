@@ -188,7 +188,7 @@ interface SInv extends SInvList { currency?: string | null; fxRate?: string | nu
 interface SSO { customerRef?: string; salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 interface SPO { approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string; taxCode?: string
-    discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
+    discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; transitQty?: string; transitValue?: string }[]
   subtotal?: string; vat?: string; total?: string; docDiscount?: string; supplierRef?: string; notes?: string
   grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string | null; chequeDate: string; receivedOn: string; amount: string; bankAccount: string; branchId: string; status: string
@@ -240,7 +240,7 @@ export const unitIn = (l: { uom?: string | null; uomFactor?: string | number | n
 /** BR-38/BR-42 (server): a purchase order line's unit and discount, only when it has one, so an order without either maps as before. */
 function poLineExtra(l: NonNullable<SPO['lines']>[number]) {
   const disc = n(l.lineDiscount ?? 0) + n(l.docDiscount ?? 0)
-  return { ...unitIn(l),
+  return { ...unitIn(l), ...(n(l.transitQty ?? 0) > 0 ? { transitQty: n(l.transitQty), transitValue: n(l.transitValue ?? 0) } : {}),
     ...(disc > 0 ? { ...(n(l.discountPct ?? 0) > 0 ? { discPct: n(l.discountPct) } : {}), lineDiscount: n(l.lineDiscount ?? 0), docShare: n(l.docDiscount ?? 0), netUnit: n(l.netUnit ?? l.unitPrice), net: n(l.net ?? 0) } : {}) }
 }
 /** The order's own amounts and references (server), for its panel and its printed copy. */
@@ -889,15 +889,16 @@ function mapQuote(q: SQuote, wh: string): Quotation {
     lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q) }
 }
 /** A quotation to a customer, from the branch of the warehouse chosen. */
-export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean }[]; fx?: { currency: string; rate: number } }) =>
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
+export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }[]; fx?: { currency: string; rate: number } }) =>
+  // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
+  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => ({ ...(l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(l.tax ? { taxCode: l.tax } : {}) })), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
 export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/enquiries', { customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
 /** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
-export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean }[] }) {
+export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[] }) {
   const q = await quotationOnServer({ customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines })
   await api('POST', `/enquiries/${e.id}/quoted`, { quoteId: q.id })
   return q
@@ -1323,10 +1324,12 @@ export async function amendPOOnServer(id: string, p: { supplierId: string; wh: s
 export const confirmPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/confirm`, {})
 export const cancelPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/cancel`, {})
 /** Goods received on a purchase order: qty by line, in the order's line order. */
-export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[]) {
+export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[],
+  /** 16 Dec 2.2 / 2.3: the supplier's delivery note from the review, and the cost an Admin changed on a line (by line index) */
+  more?: { deliveryNote?: string; costs?: (number | undefined)[] }) {
   // a batch-tracked line carries its batch number with the manufacturing and expiry dates
-  const lines = qtys.map((q, i) => { const b = lots?.[i]; return { lineNo: i + 1, qty: dec(q), ...(b?.batch.trim() ? { batches: [{ batchNo: b.batch.trim().toUpperCase(), qty: dec(q), mfgDate: b.mfg || null, expiryDate: b.expiry || null }] } : {}) } }).filter(l => Number(l.qty) > 0)
-  return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines })
+  const lines = qtys.map((q, i) => { const b = lots?.[i], c = more?.costs?.[i]; return { lineNo: i + 1, qty: dec(q), ...(c !== undefined ? { unitCost: dec(c) } : {}), ...(b?.batch.trim() ? { batches: [{ batchNo: b.batch.trim().toUpperCase(), qty: dec(q), mfgDate: b.mfg || null, expiryDate: b.expiry || null }] } : {}) } }).filter(l => Number(l.qty) > 0)
+  return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines, ...(more?.deliveryNote ? { deliveryNote: more.deliveryNote } : {}) })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
 export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number
@@ -1383,9 +1386,9 @@ export const multiReceiptOnServer = (b: { deliveryNote: string; lines: { poId: s
     lines: lines.map(l => ({ poId: l.poId, lineNo: l.lineNo, qty: dec(l.qty), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })) })
 }
 /** A goods receipt without an order (supplier, store, items at their cost), or on an order with items it did not have. */
-export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; extra: { sku: string; qty: number; cost: number }[] }) =>
+export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; cost?: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; extra: { sku: string; qty: number; cost: number }[] }) =>
   api<SGrn & { journal: string | null }>('POST', '/goods-receipts', { ...(b.poId ? { poId: b.poId } : { supplierId: b.supplierId, wh: b.wh }), deliveryNote: b.deliveryNote ?? '',
-    lines: [...(b.orderLines ?? []).filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })),
+    lines: [...(b.orderLines ?? []).filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.cost !== undefined ? { unitCost: dec(l.cost) } : {}), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })),
       ...b.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitCost: dec(l.cost) }))] })
 /** The supplier's bill for goods receipt lines that are not on an order. */
 export const billReceiptOnServer = (b: { supplierId: string; supplierInvoiceNo: string; lines: { receiptId: string; lineNo: number; qty: number; price: number }[] }) =>

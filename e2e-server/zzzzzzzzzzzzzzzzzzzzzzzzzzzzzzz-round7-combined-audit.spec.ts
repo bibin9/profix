@@ -139,7 +139,7 @@ test('Sales (Dubai): a new order line beyond stock shows the back-order badges a
   so = (await api<Row[]>(page, 'GET', '/sales-orders')).find(o => o.docNo === no)!
   // the saved line: badges and tax code side by side (both changes touched this table)
   await expect(page.getByTestId(`so-backordered-${SKU}`)).toHaveText('Backordered 2')
-  await expect(page.getByTestId(`so-tax-${SKU}`)).toHaveText('ZR')
+  await expect(page.getByTestId(`so-tax-${SKU}`)).toHaveText('VAT 0%')
   await expect(page.getByTestId('so-view-vat')).toContainText('0.00')
   await fillsWindow(page, 'saved sales order (sales)')
   const head = drawer(page).locator('.drawer-head')
@@ -168,7 +168,7 @@ test('Owner: a Sharjah purchase order with tax codes reads Pending receipt; Edit
   await expect(head.getByTestId('po-print')).toBeVisible()
   await expect(drawer(page).locator('.drawer-foot').getByTestId('po-amend')).toHaveCount(0)
   await expect(drawer(page).locator('.drawer-foot').getByTestId('po-print')).toHaveCount(0)
-  await expect(page.getByTestId(`po-tax-${SKU}`)).toHaveText('EX')
+  await expect(page.getByTestId(`po-tax-${SKU}`)).toHaveText('EXEMPT')
   await shot(page, 'r7-09-owner-po-pending-receipt-edit-print-top-tax')
 })
 
@@ -194,6 +194,7 @@ test('Warehouse (Sharjah): receives part; Partially received; no Edit order for 
   await drawer(page).getByTestId(`po-receive-${SKU}`).fill('4')
   await drawer(page).getByTestId('po-receive-LED-18').fill('0')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   await openPO(page, po.docNo)
   await expect(drawer(page).locator('.badge').first()).toHaveText(/Partially received/)
@@ -202,8 +203,11 @@ test('Warehouse (Sharjah): receives part; Partially received; no Edit order for 
   await shot(page, 'r7-11-warehouse-part-received-no-edit')
 })
 
-test('Finance: Edit order after receipt: the received line keeps its price, unit and tax code; the other line can change its code', async ({ page }) => {
+test('Admin: Edit order after receipt: the received line keeps its price, unit and tax code; the other line can change its code (Finance no longer may: 15 Dec 4.9)', async ({ page }) => {
   await signIn(page, 'arjun')
+  await openPO(page, po.docNo)
+  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0)
+  await signIn(page, 'layla')
   await openPO(page, po.docNo)
   await drawer(page).locator('.drawer-head').getByTestId('po-amend').click()
   const d = drawer(page)
@@ -244,7 +248,7 @@ test('Finance: receive the rest, bill from the order: the codes come across; Clo
   await openPO(page, po.docNo)
   await expect(drawer(page).locator('.badge').first()).toHaveText(/Pending billing/)
   await expect(drawer(page).getByTestId('po-bill')).toBeVisible()
-  await expect(drawer(page).locator('.drawer-head').getByTestId('po-amend')).toBeVisible()
+  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0) // Admin only once goods are in (15 Dec 4.9)
   await shot(page, 'r7-14-finance-pending-billing-next-step-bill')
   await page.goto('/#/finance/bills')
   await page.getByTestId('bill-new').click()
@@ -316,7 +320,7 @@ for (const [label, w, h] of [['phone', 390, 844], ['tablet', 768, 1024]] as cons
     await page.getByText(so.docNo, { exact: true }).first().click()
     await expect(drawer(page)).toContainText(so.docNo)
     await expect(page.getByTestId(`so-backordered-${SKU}`)).toBeVisible()
-    await expect(page.getByTestId(`so-tax-${SKU}`)).toHaveText('ZR')
+    await expect(page.getByTestId(`so-tax-${SKU}`)).toHaveText('VAT 0%')
     await noSideScroll(page, `${label} saved sales order`)
     await shot(page, `r7-19-${label}-so-badges-tax`)
     await openPO(page, po.docNo)

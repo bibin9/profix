@@ -153,7 +153,7 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
        UNION ALL
        -- debit notes on purchase returns reduce the purchases and input VAT of the period they are raised in
        -- (only the part already billed; goods returned before the bill never reached the return)
-       SELECT CASE WHEN s.vat_treatment = 'overseas' THEN 'reverse' ELSE t.kind END,
+       SELECT CASE WHEN s.vat_treatment = 'overseas' AND t.kind IN ('standard','exempt') THEN 'reverse' ELSE t.kind END,
               -round((rl.qty - rl.unbilled_qty) * rl.unit_price, 2), -rl.vat
          FROM purchase_return r JOIN purchase_return_line rl ON rl.company_id=r.company_id AND rl.return_id=r.id
          JOIN purchase_order_line ol ON ol.company_id=r.company_id AND ol.po_id=r.po_id AND ol.line_no=rl.po_line_no
@@ -162,7 +162,7 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
         WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND rl.qty > rl.unbilled_qty
        UNION ALL
        -- returns without an order carry their own VAT code
-       SELECT CASE WHEN s.vat_treatment = 'overseas' THEN 'reverse' ELSE t.kind END, -rl.net, -rl.vat
+       SELECT CASE WHEN s.vat_treatment = 'overseas' AND t.kind IN ('standard','exempt') THEN 'reverse' ELSE t.kind END, -rl.net, -rl.vat
          FROM purchase_return r JOIN purchase_return_line rl ON rl.company_id=r.company_id AND rl.return_id=r.id
          JOIN tax_code t ON t.company_id=r.company_id AND t.code=rl.tax_code
          JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id

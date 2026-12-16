@@ -42,14 +42,14 @@ test('sales: a new sales order shows a Tax code column; a line changed to ZR dro
   expect((await page.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(38)
   // each line starts as the item's code, standard rated, as the server would give it
   await expect(page.getByTestId('tax-LED-12')).toHaveValue('SR')
-  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('Standard rated')
+  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('VAT 5%')
   // reverse charge is for purchases only, so it is not offered on a sale
   await expect(page.getByTestId('tax-LED-12').locator('option[value=RC]')).toHaveCount(0)
   const totals = page.getByTestId('so-totals')
   await expect(totals).toContainText('23.00') // VAT 5% of 400 + 60
   await shot(page, 'tax-01-so-new-tax-column-default-sr')
   await page.getByTestId('tax-LED-12').selectOption('ZR')
-  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('Zero rated')
+  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('VAT 0%')
   await expect(totals.locator('.pt-grand')).toContainText('463.00') // 460 + VAT 3.00 on MCB-32 only
   await shot(page, 'tax-02-so-line-changed-to-zr-vat-updated')
   const sent: Row[] = []
@@ -61,8 +61,8 @@ test('sales: a new sales order shows a Tax code column; a line changed to ZR dro
   const lines = sent[0]!.lines as Row[]
   expect(lines.find(l => l.sku === 'LED-12')!.taxCode).toBe('ZR')
   expect(lines.find(l => l.sku === 'MCB-32')!.taxCode).toBeUndefined()
-  await expect(page.getByTestId('so-tax-LED-12')).toHaveText('ZR')
-  await expect(page.getByTestId('so-tax-MCB-32')).toHaveText('SR')
+  await expect(page.getByTestId('so-tax-LED-12')).toHaveText('VAT 0%')
+  await expect(page.getByTestId('so-tax-MCB-32')).toHaveText('VAT 5%')
   await expect(page.getByTestId('so-view-vat')).toContainText('3.00')
   await expect(page.getByTestId('so-view-total')).toContainText('463.00')
   await shot(page, 'tax-03-so-saved-shows-zr-and-vat')
@@ -96,12 +96,12 @@ test('sales: quotation to sales order: the order opens with each line\'s code, a
   await expect(page.getByTestId('so-from-quote')).toContainText(q.docNo)
   await expect(page.getByTestId('tax-LED-12')).toHaveValue('SR')
   await page.getByTestId('tax-MCB-32').selectOption('EX')
-  await expect(page.getByTestId('tax-MCB-32').locator('option:checked')).toContainText('Exempt')
+  await expect(page.getByTestId('tax-MCB-32').locator('option:checked')).toContainText('EXEMPT')
   await shot(page, 'tax-05-quote-to-so-line-changed-to-ex')
   await page.getByTestId('so-save').click()
   await expect(toast(page)).toContainText(new RegExp(`${q.docNo} accepted`))
-  await expect(page.getByTestId('so-tax-MCB-32')).toHaveText('EX')
-  await expect(page.getByTestId('so-tax-LED-12')).toHaveText('SR')
+  await expect(page.getByTestId('so-tax-MCB-32')).toHaveText('EXEMPT')
+  await expect(page.getByTestId('so-tax-LED-12')).toHaveText('VAT 5%')
   await shot(page, 'tax-06-so-from-quote-keeps-ex')
 })
 
@@ -153,22 +153,25 @@ test('owner: a purchase order line changed to EX adds no VAT; the order keeps EX
   await Promise.race([ok.waitFor({ timeout: 4000 }).then(() => ok.click()).catch(() => {}), toast(page).waitFor({ timeout: 4000 }).catch(() => {})])
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)
   poNo = (await toast(page).innerText()).match(/PO-\d{4}-\d{5}/)![0]
-  await expect(page.getByTestId('po-tax-MCB-32')).toHaveText('EX')
+  await expect(page.getByTestId('po-tax-MCB-32')).toHaveText('EXEMPT')
   await expect(page.getByTestId('po-view-vat')).toContainText('2.50')
   await shot(page, 'tax-10-po-saved-shows-ex')
   poId = (await apiGet<Row[]>(page, '/purchase-orders')).find(p => p.docNo === poNo)!.id
 })
 
-test('owner: an overseas supplier\'s lines are reverse charge, shown and not changeable', async ({ page }) => {
+test('owner: an overseas supplier\'s lines are reverse charge by default (VAT-RCM IMPORT); VAT 0% and UNREG can be chosen, VAT 5% cannot (client answer 15 Dec 4.8)', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await page.getByTestId('po-supplier').selectOption({ label: 'Brightway Lighting Manufacturing Co.' })
   await scan(page, 'LED-12')
   await expect(page.getByTestId('tax-LED-12')).toHaveValue('RC')
-  await expect(page.getByTestId('tax-LED-12')).toBeDisabled()
-  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('Reverse charge')
-  await shot(page, 'tax-11-overseas-supplier-rc-locked')
+  await expect(page.getByTestId('tax-LED-12')).toBeEnabled()
+  const choices = await page.getByTestId('tax-LED-12').locator('option').allInnerTexts()
+  expect(choices).toEqual(expect.arrayContaining(['VAT 0%', 'UNREG', 'VAT-RCM IMPORT']))
+  expect(choices).not.toContain('VAT 5%')
+  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('VAT-RCM IMPORT')
+  await shot(page, 'tax-11-overseas-supplier-rc-default')
   await page.keyboard.press('Escape')
 })
 
@@ -181,6 +184,7 @@ test('warehouse: receives the order; the goods receipt is not changed by tax cod
   await expect(page.getByTestId('po-receive')).toBeVisible()
   await shot(page, 'tax-12-warehouse-po-view-tax-codes-read-only')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/Goods received/)
 })
 

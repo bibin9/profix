@@ -19,6 +19,7 @@ import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/type
 import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
+import { saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { PartyBlock, PartyBalance } from './Docs'
 import { SalesChain } from './Chain'
@@ -36,12 +37,15 @@ import { RecordDetails } from '../components/RecordDetails'
 
 export const quoteStatus = (q: Quotation) => (quoteExpired(q) ? 'Expired' : q.status)
 
-function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number } & LineUnit)[] }) {
+function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number; tax?: string } & LineUnit)[] }) {
   const { idx, openDrawer } = useApp()
   const net = docValue(lines)
+  // client answer 15 Dec (4.2): the tax code quoted on each line (server quotations)
+  const codes = useTaxCodes()
+  const withTax = lines.some(l => l.tax)
   return <>
-    <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th></tr></thead>
-      <tbody>{lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
+    <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}</tr></thead>
+      <tbody>{lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}</tr>)}</tbody></table>
     <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
   </>
 }
@@ -144,18 +148,23 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
   const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
+  // client answer 15 Dec (4.2): the tax code is chosen on each quoted line, to quote the right VAT; it goes on to the order
+  const taxCodes = useTaxCodes()
+  const custVat = (cid?: string) => idx.data.customers.find(c => c.id === cid)?.vatTreatment
+  const taxColFor = (cid?: string) => server && taxCodes?.length ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat(cid)), defaultFor: (it: import('../lib/types').Item | undefined, sku: string) => saleTaxDefault((it ?? idx.items.get(sku))?.taxCode, custVat(cid)) } : undefined
+  const taxOf = (l: EditLine) => l.tax ? { tax: l.tax } : {}
   const save = () => {
     if (server && mode === 'enquiry') {
       const e = open.find(x => x.id === enq)
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
-        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })) }),
+        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })) }),
         r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), fx: lineFx }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx }),
         r => `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
@@ -181,7 +190,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
-          <LineEditor side="sell" lines={elines} onChange={setElines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, pick.customerId, i.sku)} fx={lineFx} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
+          <LineEditor side="sell" lines={elines} onChange={setElines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, pick.customerId, i.sku)} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
           {elines.length > 0 && <QuoteTotals lines={elines} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td>{l.sku} <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
@@ -195,7 +204,7 @@ export function QuoteNew({ fromEnquiry, customerId }: { fromEnquiry?: string; cu
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
         </div>
-        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} fx={lineFx} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
+        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(idx.data, f.customerId, i.sku)} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
         {lines.length > 0 && <QuoteTotals lines={lines} />}
         {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}

@@ -52,7 +52,9 @@ export function buyTaxDefault(itemCode: string | undefined, supVat: string | und
 export function taxChoices(codes: TaxCodeRow[], side: 'sell' | 'buy', partyVat: string | undefined): TaxCodeRow[] {
   const live = codes.filter(c => c.active)
   if (side === 'sell') return live.filter(c => c.kind !== 'reverse' && !(partyVat === 'zero' && c.kind === 'standard'))
-  if (partyVat === 'overseas') return live.filter(c => c.code === 'RC')
+  // client answer 15 Dec (4.8, 16 Dec 3.3): an import is VAT-RCM IMPORT by default, and may also be VAT 0% or UNREG (or
+  // out of scope); never the UAE standard rate or exempt, which only a UAE supplier charges
+  if (partyVat === 'overseas') return live.filter(c => c.kind === 'reverse' || c.kind === 'zero' || c.kind === 'out')
   return live.filter(c => c.kind !== 'reverse')
 }
 
@@ -62,5 +64,8 @@ export function rateOf(codes: TaxCodeRow[] | null, code: string | undefined): nu
   return c ? Number(c.rate) / 100 : undefined
 }
 
-/** One option's words, code then taxability: "SR · Standard rated 5%", "ZR · Zero rated", "EX · Exempt". */
-export const taxLabel = (c: TaxCodeRow, t: (s: string) => string = s => s) => `${c.code} · ${t(TAXABILITY[c.kind])}${Number(c.rate) > 0 ? ` ${Number(c.rate)}%` : ''}`
+/** One option's words. Client answer 15 Dec (4.8): the client's own names (VAT 5%, VAT 0%, VAT-RCM IMPORT, UNREG) are what
+ *  the screens show. A code whose name is still a long description keeps the old words: code then taxability. */
+export const taxLabel = (c: TaxCodeRow, t: (s: string) => string = s => s) => c.name && c.name.length <= 20 ? c.name : `${c.code} · ${t(TAXABILITY[c.kind])}${Number(c.rate) > 0 ? ` ${Number(c.rate)}%` : ''}`
+/** A line's tax code as the screens show it: the code's name from the master, or the code when the master is not loaded. */
+export const taxNameOf = (codes: TaxCodeRow[] | null | undefined, code: string | undefined) => { const c = code ? codes?.find(x => x.code === code) : undefined; return c ? taxLabel(c) : code ?? '' }

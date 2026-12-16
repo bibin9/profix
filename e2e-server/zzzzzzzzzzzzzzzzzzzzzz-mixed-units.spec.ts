@@ -117,6 +117,7 @@ test('the storekeeper receives the order and Finance records the bill: both show
   await page.goto('/#/procurement/orders')
   await page.getByRole('row', { name: new RegExp(po.docNo) }).first().click()
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   await expect(page.getByTestId('po-receive')).toHaveCount(0)
   await shot(page, 'mx-04-po-received-by-storekeeper')
@@ -160,6 +161,7 @@ test('Owner orders 40 CTN into Dubai Main: a line in a single pack still shows t
   await shot(page, 'mx-06-po-40-ctn-and-plain-line')
   // the Owner receives it into Dubai Main, where Sales sells from
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
 })
 

@@ -127,6 +127,7 @@ test('BR-55/54 (owner): receive part, then from the goods receipt to the bill an
   await page.getByText(cwPo.docNo).first().click()
   await page.getByTestId(`po-receive-${SKU}`).fill('3')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/GRN|received|Goods receipt/i)
   const grn = (await apiGet<Row[]>(page, '/goods-receipts')).filter(g => (g.poId === cwPo.id) || (g.orders ?? []).some((o: Row) => o.id === cwPo.id))[0]!
   await drawer(page).getByRole('button', { name: grn.docNo }).first().click()
@@ -180,6 +181,7 @@ test('BR-55/58 (warehouse): receives the rest but is never offered the bill', as
   await page.goto('/#/procurement/orders')
   await page.getByText(cwPo.docNo).first().click()
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/GRN|received|Goods receipt/i)
   const grns = (await apiGet<Row[]>(page, '/goods-receipts')).filter(g => g.poId === cwPo.id)
   const last = grns.sort((a, b) => String(b.docNo).localeCompare(String(a.docNo)))[0]!

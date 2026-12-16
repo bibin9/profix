@@ -7,11 +7,14 @@ export const DEFAULT_UOMS: [code: string, name: string, decimals: number][] = [
 ]
 
 export const DEFAULT_TAX_CODES: [code: string, name: string, rate: number, kind: string][] = [
-  ['SR', 'Standard rated 5%', 5, 'standard'],
-  ['ZR', 'Zero rated (exports, qualifying supplies)', 0, 'zero'],
-  ['EX', 'Exempt', 0, 'exempt'],
-  ['RC', 'Reverse charge 5% (imports of services and goods)', 5, 'reverse'],
-  ['OS', 'Out of scope', 0, 'out'],
+  // client answer 15 Dec (4.8): the names are the client's own list; the codes behind them stay
+  ['SR', 'VAT 5%', 5, 'standard'],
+  ['ZR', 'VAT 0%', 0, 'zero'],
+  ['EX', 'EXEMPT', 0, 'exempt'],
+  ['RC', 'VAT-RCM IMPORT', 5, 'reverse'],
+  ['OS', 'OUT OF SCOPE', 0, 'out'],
+  // a supplier not registered for VAT: no VAT charged, outside the return
+  ['UNREG', 'UNREG', 0, 'out'],
 ]
 
 /** Accounts the posting engine needs are marked with their purpose and are system accounts. */

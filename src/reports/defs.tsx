@@ -183,7 +183,7 @@ function LedgerSummaryTable({ rows, open }: { rows: LedgerSummary[]; open: Build
 /* ---------- Stock in Transit ---------- */
 const inTransit: ReportDef = {
   id: 'in-transit', title: 'Stock in Transit', short: 'In Transit',
-  description: 'Dispatched transfers not yet fully received, plus transfers completed in the last 14 days.',
+  description: 'Dispatched transfers not yet fully received, plus transfers completed in the last 14 days, and imports billed by the supplier but not yet received.',
   method: 'Outstanding = dispatched − received as of the selected date. Value at moving average cost. A branch filter matches the origin or destination.',
   filters: ['asOf', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
@@ -195,11 +195,24 @@ const inTransit: ReportDef = {
       return { _id: l.transfer.id + l.sku, _uom: it.uom, _tid: l.transfer.id, transfer: l.transfer.no, status: l.outstanding > 0 ? (l.received > 0 ? 'Partially Received' : 'In Transit') : 'Received', from: idx.whs.get(l.transfer.fromWh)?.name ?? l.transfer.fromName ?? l.transfer.fromWh, to: idx.whs.get(l.transfer.toWh)?.name ?? l.transfer.toName ?? l.transfer.toWh,
         dispatched_on: l.dispatchDate, days: daysBetween(l.dispatchDate, f.asOf), sku: l.sku, name: it.name, dispatched: l.dispatched, received: l.received, outstanding: l.outstanding, value: round2(l.outstanding * avg), uom: it.uom }
     })
+    // Client answer 15 Dec (3.1): imports billed by the overseas supplier and not yet received are Goods in Transit too.
+    // Live figures from the order (transit = billed ahead, not yet received); value at what the bill charged for them.
+    for (const po of idx.data.pos) {
+      if (po.cancelled || !whs.has(po.wh)) continue
+      const billed = idx.data.bills.filter(b => b.poId === po.id || b.poIds?.includes(po.id)).map(b => b.date).sort()
+      for (const l of po.lines) {
+        const q = l.transitQty ?? 0, it = idx.items.get(l.sku)
+        if (q <= 0.00001 || !it || !itemOk(it, f)) continue
+        const since = billed[0] ?? po.date
+        rows.push({ _id: po.id + l.sku, _uom: it.uom, _po: po.id, transfer: po.no, status: 'Billed, not received', from: idx.suppliers.get(po.supplierId)?.name ?? po.supplierId,
+          to: idx.whs.get(po.wh)?.name ?? po.wh, dispatched_on: since, days: daysBetween(since, f.asOf), sku: l.sku, name: it.name, dispatched: q, received: 0, outstanding: q, value: round2(l.transitValue ?? 0), uom: it.uom })
+      }
+    }
     return {
       rows, groupable: ['transfer', 'from', 'to', 'sku', 'status'],
       chart: { title: 'Outstanding quantity by destination', kind: 'bar', segmentKey: 'to', valueType: 'qty', data: chartFrom(rows, 'to', r => r.outstanding), whole: chartFrom(rows, 'to', r => r.outstanding, 500) },
-      cols: [{ key: 'transfer', label: 'Transfer', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'transfer', id: r._tid }) }}>{r.transfer}</button> },
-        { key: 'status', label: 'Status', render: r => <span className={`pill pill-${r.status === 'Received' ? 'green' : r.status === 'In Transit' ? 'blue' : 'amber'}`}>{rw(r.status)}</span> },
+      cols: [{ key: 'transfer', label: 'Transfer', render: r => <button className="link" data-testid={r._po ? `transit-po-${r.transfer}` : undefined} onClick={e => { e.stopPropagation(); open(r._po ? { kind: 'po', id: r._po } : { kind: 'transfer', id: r._tid }) }}>{r.transfer}</button> },
+        { key: 'status', label: 'Status', render: r => <span className={`pill pill-${r.status === 'Received' ? 'green' : r.status === 'In Transit' || r._po ? 'blue' : 'amber'}`}>{rw(r.status)}</span> },
         { key: 'from', label: 'Origin' }, { key: 'to', label: 'Destination' }, { key: 'dispatched_on', label: 'Dispatched', type: 'date' }, { key: 'days', label: 'Days', type: 'num', title: 'Days since dispatch' },
         skuCol(open), { key: 'name', label: 'Item' }, { key: 'dispatched', label: 'Dispatched qty', type: 'qty', total: true }, { key: 'received', label: 'Received qty', type: 'qty', total: true },
         { key: 'outstanding', label: 'Outstanding', type: 'qty', total: true }, { key: 'value', label: 'Value in transit', type: 'aed', total: true }],
@@ -207,7 +220,7 @@ const inTransit: ReportDef = {
       costCols: ['value'],
     }
   },
-  rowOpen: r => ({ kind: 'transfer', id: r._tid }),
+  rowOpen: r => r._po ? { kind: 'po', id: r._po } : { kind: 'transfer', id: r._tid },
 }
 
 /* ---------- Low Stock ---------- */

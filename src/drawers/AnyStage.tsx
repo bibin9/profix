@@ -229,6 +229,9 @@ export function GRNView({ id }: { id: string }) {
   // not the one-order bill showing only the first of them
   const ordersToBill = g.lines.some(l => l.poLineNo !== null) ? [...new Set([g.poId, ...(g.orders ?? []).map(o => o.id)].filter((x): x is string => !!x))].filter(pid => unbilledReceipts(idx.data, pid).length > 0) : []
   const orderToBill = ordersToBill[0]
+  // client feedback 16 Dec (2.4): freight, customs duty and clearing are added from the receipt itself, while it has none yet
+  // (a receipt of several orders takes its charges on the bill instead, as the server says)
+  const landedNow = !!idx.data.landedReceipts?.some(x => x.id === g.id) && (can('procurement', 'post') || can('procurement', 'create'))
   const q = (n: number, left: number) => qty[n] !== undefined ? Number(qty[n]) || 0 : left
   const pr = (n: number, cost: number) => price[n] !== undefined ? Number(price[n]) || 0 : cost
   const billNet = round2(billable.reduce((s, l) => s + q(l.lineNo!, l.toBill) * pr(l.lineNo!, l.cost), 0))
@@ -240,7 +243,8 @@ export function GRNView({ id }: { id: string }) {
       head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       // BRD v1.2, BR-55: from the goods receipt straight to its supplier bill, while any of its order goods are still to bill (the
       // bill opens with the order's received, unbilled lines); gone once they are billed. Goods off an order bill below.
-      footer={po || orderToBill ? <Actions>
+      footer={po || orderToBill || landedNow ? <Actions>
+        {landedNow && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'lcv-new', receiptNo: g.no, keep: true })} data-testid="grn-landed-cost">Add landed cost</Btn>}
         {orderToBill && <Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} onClick={() => openDrawer(ordersToBill.length > 1 ? { kind: 'bill-multi', supplierId: g.supplierId, poIds: ordersToBill, keep: true } : { kind: 'bill-new', poId: orderToBill, keep: true })} data-testid="grn-bill-order">Record supplier bill</Btn>}
         {po && <Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn>}</Actions> : undefined}>
       <KV items={[[g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
