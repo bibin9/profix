@@ -20,7 +20,7 @@ import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, GRNMulti, DirectReturnNew, DNNew } from './AnyStage'
 import { SalesMulti } from './SalesMulti'
-import { BillMulti, QuoteMulti } from './CombinePending'
+import { BillMulti, QuoteMulti, ReturnMulti } from './CombinePending'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
@@ -41,7 +41,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // sales
   'enquiry', 'enquiry-new', 'quote', 'quote-new', 'quote-multi', 'so', 'so-new', 'so-multi', 'invoice', 'invoice-new', 'dn-new', 'srn', 'srn-new',
   // purchase
-  'mr', 'mr-new', 'rfq', 'rfq-new', 'rfq-ask', 'po', 'po-new', 'grn', 'grn-new', 'grn-multi', 'bill', 'bill-new', 'bill-multi', 'prn', 'prn-new', 'ret-direct',
+  'mr', 'mr-new', 'rfq', 'rfq-new', 'rfq-ask', 'po', 'po-new', 'grn', 'grn-new', 'grn-multi', 'bill', 'bill-new', 'bill-multi', 'prn', 'prn-new', 'ret-direct', 'return-multi',
   // stock
   'transfer', 'transfer-new', 'ste', 'ste-new', 'lcv', 'lcv-new', 'opening',
   // finance
@@ -100,6 +100,7 @@ function one(d: DrawerSpec, k: string) {
     case 'so-multi': return <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} fromForm={d.fromForm} />
     case 'bill-multi': return <BillMulti key={k} supplierId={d.supplierId} poIds={d.poIds} fromForm={d.fromForm} />
     case 'quote-multi': return <QuoteMulti key={k} customerId={d.customerId} fromForm={d.fromForm} />
+    case 'return-multi': return <ReturnMulti key={k} side={d.side} partyId={d.partyId} fromForm={d.fromForm} />
     case 'lead': return <LeadView key={k} id={d.id} />
     case 'lead-new': return <LeadForm key={k} id={d.id} />
     case 'activity-new': return <ActivityForm key={k} id={d.id} type={d.type} related={d.related} />

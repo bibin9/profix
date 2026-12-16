@@ -107,7 +107,7 @@ export function takeAdvance(held: { branchId: string; amount: Decimal }[], docBr
 interface PRLine { lineNo: number; sku: string; name: string; qty: string; unitPrice: string; vatRate: string; taxCode: string; received: string; billed: string; returned: string; returnUnbilled: string }
 
 /** Send received goods back to the supplier: used by the purchase return screen and by quality (return to supplier). */
-export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string; date: string; reason: string; lines: { lineNo: number; qty: Decimal }[] }, ip?: string) {
+export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string; date: string; reason: string; lines: { lineNo: number; qty: Decimal }[] }, ip?: string, group?: string) {
   const po = (await tx.query<{ doc_no: string; supplier_id: string; wh: string; branch_id: string; doc_date: string }>(
     'SELECT doc_no, supplier_id, wh, branch_id, doc_date::text FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.poId])).rows[0]
   if (!po) throw notFound('Purchase order')
@@ -207,6 +207,8 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
   await recordHeldCredit(tx, p, { kind: 'supplier', partyId: po.supplier_id, branchId: po.branch_id, date: doc.date, amount: left, bankAccount: '',
     ref: `Debit note ${dnNo}`, note: `Debit note ${dnNo} on ${po.doc_no} above what its bills still owed` })
+  // Phase 3: returned together with other orders of the supplier in one step
+  if (group) await tx.query('UPDATE purchase_return SET return_group=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, group])
   await audit(tx, p, 'post', 'purchase_return', id, null, { docNo, debitNote: dnNo, poId: b.poId, total: debit.plus(grniValue).toFixed(2), lines: rows.map(r => ({ sku: r.l.sku, qty: r.qty.toFixed() })) }, ip)
   return { id, docNo, debitNoteNo: dnNo, left, journal: j?.docNo ?? null }
 }
@@ -364,7 +366,7 @@ export async function settleRoutes(app: FastifyInstance) {
   const readPR = async (tx: Tx, companyId: string, id?: string) => {
     const r = await tx.query(
       `SELECT r.id, r.doc_no AS "docNo", r.debit_note_no AS "debitNoteNo", r.doc_date AS date, r.po_id AS "poId", o.doc_no AS "poNo", r.supplier_id AS "supplierId", s.name AS "supplierName",
-              r.wh, r.branch_id AS "branchId", r.reason, r.net, r.vat, r.total, r.applied, r.unbilled, r.bill_id AS "billId", b.doc_no AS "billNo", r.posted_by AS "postedBy",
+              r.wh, r.branch_id AS "branchId", r.reason, r.net, r.vat, r.total, r.applied, r.unbilled, r.bill_id AS "billId", b.doc_no AS "billNo", r.posted_by AS "postedBy", r.return_group AS "returnGroup",
               COALESCE((SELECT json_agg(json_build_object('lineNo', l.po_line_no, 'ownLineNo', l.line_no, 'sku', l.sku, 'qty', l.qty, 'unbilledQty', l.unbilled_qty, 'unitPrice', l.unit_price, 'unitCost', l.unit_cost, 'value', l.value, 'net', l.net, 'vat', l.vat) ORDER BY l.po_line_no, l.line_no)
                           FROM purchase_return_line l WHERE l.company_id=r.company_id AND l.return_id=r.id), '[]') AS lines
          FROM purchase_return r LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
@@ -415,6 +417,44 @@ export async function settleRoutes(app: FastifyInstance) {
           }).parse(req.body), req.ip)
       const out = (await readPR(tx, p.companyId, r.id))[0]
       return { ...out, refundDue: r.left.toFixed(2), journal: r.journal }
+    })
+  })
+
+  /**
+   * One return over several purchase orders of a supplier (Phase 3, 16 Dec): what goes back from each order is chosen
+   * in one step, and one purchase return with its debit note is posted per order (each set off against that order's
+   * own bills), all in one transaction and linked by one return_group. The orders must be the supplier's, in one branch.
+   */
+  app.post('/purchase-returns/many', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'post')
+    const b = z.object({ supplierId: z.string().min(1, 'Choose the supplier.'), date: docDate,
+      reason: z.string().trim().min(3, 'Say why the goods are going back, for example damaged or wrong item.').max(300),
+      orders: z.array(z.object({ poId: z.string().min(1), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, false) })).min(1).max(500) }))
+        .min(2, 'Choose at least two orders; for one, use the return on that order.').max(30) }).parse(req.body)
+    if (new Set(b.orders.map(x => x.poId)).size !== b.orders.length) throw badRequest('An order is listed twice.')
+    return withCompany(db, p.companyId, async tx => {
+      await proc.requireStep(tx, p, 'purchase', 'purchase_return', null)
+      const sorted = [...b.orders].sort((a, c) => a.poId < c.poId ? -1 : 1)
+      let first: { branch: string; currency: string; docNo: string } | null = null
+      for (const x of sorted) {
+        const po = (await tx.query<{ doc_no: string; supplier_id: string; branch_id: string; currency: string | null; fx_rate: string | null }>(
+          'SELECT doc_no, supplier_id, branch_id, currency, fx_rate::text FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, x.poId])).rows[0]
+        if (!po) throw notFound('Purchase order')
+        requireBranch(p, po.branch_id)
+        if (po.supplier_id !== b.supplierId) throw badRequest(`Order ${po.doc_no} is for another supplier.`)
+        const cur = `${po.currency ?? ''}:${po.fx_rate ?? ''}`
+        if (!first) first = { branch: po.branch_id, currency: cur, docNo: po.doc_no }
+        else if (po.branch_id !== first.branch) throw badRequest(`Order ${po.doc_no} is for another branch than ${first.docNo}. Return it on its own.`)
+        else if (cur !== first.currency) throw badRequest(`Order ${po.doc_no} is in another currency or rate than ${first.docNo}. Return it on its own.`)
+      }
+      const group = randomUUID()
+      const made: { id: string; left: Decimal; journal: string | null }[] = []
+      for (const x of sorted) made.push(await postPurchaseReturn(tx, p, { poId: x.poId, date: b.date, reason: b.reason, lines: x.lines }, req.ip, group))
+      const returns = (await readPR(tx, p.companyId)).filter(r => made.some(m => m.id === r.id)).sort((a, c) => String(a.docNo).localeCompare(String(c.docNo)))
+      await audit(tx, p, 'post', 'purchase_return_group', group, null, { supplierId: b.supplierId, returns: returns.map(r => r.docNo), debitNotes: returns.map(r => r.debitNoteNo), reason: b.reason }, req.ip)
+      const total = returns.reduce((t, r) => t.plus(r.total), D(0)), refundDue = made.reduce((t, m) => t.plus(m.left), D(0))
+      return { group, returns, total: total.toFixed(2), refundDue: refundDue.toFixed(2) }
     })
   })
 }

@@ -571,7 +571,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.salesReturns = cns.map((c): SalesReturn => {
     const back = d.movements.filter(m => m.docId === c.id)
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
-      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total) }
+      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
   })
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
@@ -850,7 +850,7 @@ export async function partyStageOnServer(id: string, stage: NonNullable<Party['s
 }
 
 /* ---------------- sales returns (credit notes) ---------------- */
-export interface SCredit { id: string; docNo: string; date: string; invoiceId: string | null; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null
+export interface SCredit { id: string; docNo: string; date: string; invoiceId: string | null; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null; returnGroup?: string | null
   lines: { lineNo: number; sku: string; qty: string; returnedQty: string; net: string; vat: string }[] }
 /** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
 export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string) {
@@ -1174,6 +1174,14 @@ export async function quotesToOrderOnServer(b: { ids: string[]; wh?: string; cus
   }
   return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
 }
+/** Phase 3 (16 Dec): one return over several invoices of a customer; a credit note is posted per invoice, linked. */
+export const creditManyOnServer = (b: { customerId: string; date: string; reason: string; invoices: { invoiceId: string; lines: { lineNo: number; qty: number; back: number }[] }[] }) =>
+  api<{ group: string; creditNotes: { id: string; docNo: string; invoiceId: string; invoiceNo: string; total: string; refundDue: string }[]; total: string; refundDue: string }>('POST', '/credit-notes/many',
+    { customerId: b.customerId, date: b.date, reason: b.reason.trim(), invoices: b.invoices.map(x => ({ invoiceId: x.invoiceId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4), returnQty: dec(l.back, 4) })) })).filter(x => x.lines.length) })
+/** Phase 3: one return over several purchase orders of a supplier; a return with its debit note is posted per order, linked. */
+export const purchaseReturnManyOnServer = (b: { supplierId: string; date: string; reason: string; orders: { poId: string; lines: { lineNo: number; qty: number }[] }[] }) =>
+  api<{ group: string; returns: SPReturn[]; total: string; refundDue: string }>('POST', '/purchase-returns/many',
+    { supplierId: b.supplierId, date: b.date, reason: b.reason.trim(), orders: b.orders.map(x => ({ poId: x.poId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })).filter(x => x.lines.length) })
 /** 14 Dec: one supplier bill for goods received on several orders of the supplier, each line at the price billed. */
 export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; lines: { poId: string; lineNo: number; qty: number; price: number }[] }) =>
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,
@@ -1332,11 +1340,11 @@ export const advancesOnServer = (partyId: string) => api<{ customer: string; sup
 /** Apply the party's advance to an open invoice or bill (all that fits, or the amount given). */
 export const applyAdvanceOnServer = (kind: 'invoice' | 'bill', id: string, amount?: number) =>
   api<{ docNo: string; amount: string; outstanding: string; advanceLeft: string; journal: string | null }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${id}/apply-advance`, amount ? { amount: dec(amount, 2) } : {})
-export interface SPReturn { id: string; docNo: string; debitNoteNo: string; date: string; poId: string | null; supplierId: string; wh: string; reason: string; net: string; vat: string; total: string; applied: string; unbilled: string; billId: string | null; billNo: string | null; postedBy: string | null
+export interface SPReturn { id: string; docNo: string; debitNoteNo: string; date: string; poId: string | null; supplierId: string; wh: string; reason: string; net: string; vat: string; total: string; applied: string; unbilled: string; billId: string | null; billNo: string | null; postedBy: string | null; returnGroup?: string | null
   lines: { lineNo: number; sku: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number }[] }
 const mapPReturn = (r: SPReturn): PurchaseReturn => ({ id: r.id, no: r.docNo, date: String(r.date).slice(0, 10), poId: r.poId ?? '', supplierId: r.supplierId, wh: r.wh, reason: r.reason, by: r.postedBy ?? '',
   lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice) })), net: n(r.net), vat: n(r.vat), total: n(r.total), debitNoteNo: r.debitNoteNo,
-  ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill' })
+  ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill', ...(r.returnGroup ? { group: r.returnGroup } : {}) })
 /* ---------------- start at any stage (9 Dec) ---------------- */
 export interface SGrn { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; wh: string; branchId: string; deliveryNote: string
   lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string; poId?: string | null; poNo?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]

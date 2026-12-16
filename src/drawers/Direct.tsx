@@ -9,7 +9,7 @@ import { fmtFx } from '../lib/currency'
 import { Drawer, Field, Section } from '../components/ui'
 import { Btn, Actions, OverpayBox } from './common'
 import { overpaid } from '../lib/payDue'
-import { Plus, PackageCheck } from 'lucide-react'
+import { Plus, PackageCheck, Undo2 } from 'lucide-react'
 import { ACC, receiveFromCustomer } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { returnable } from '../lib/buying'
@@ -108,7 +108,9 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
         <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
           {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</Btn>
         {/* BR-40: one delivery that brings goods of several open orders of one supplier */}
-        {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>Receive several orders together</Btn>}</div>}
+        {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>Receive several orders together</Btn>}
+        {/* Phase 3: goods back from several invoices of a customer, or on several orders of a supplier, in one step */}
+        {kind !== 'grn' && rows.length > 1 && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'return-multi', side: kind === 'srn' ? 'customer' : 'supplier' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>{kind === 'srn' ? 'Return from several invoices' : 'Return on several orders'}</Btn>}</div>}
       {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? 'Or choose the invoice the goods were sold on (optional):' : kind === 'grn' ? 'Or choose the purchase order the goods came in on (optional):' : 'Or choose the purchase order whose goods go back (optional):'}</p>}
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
       {shown.length ? <table className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>{tx('Date')}</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>

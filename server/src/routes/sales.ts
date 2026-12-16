@@ -1616,7 +1616,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(`SELECT n.id, n.doc_no AS "docNo", n.doc_date AS date, n.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", n.customer_id AS "customerId",
-              n.reason, n.return_wh AS "returnWh", COALESCE(v.wh, n.return_wh) AS wh, COALESCE(v.branch_id, n.branch_id) AS "branchId", n.subtotal, n.vat, n.total, n.applied, n.posted_by AS "postedBy"
+              n.reason, n.return_wh AS "returnWh", COALESCE(v.wh, n.return_wh) AS wh, COALESCE(v.branch_id, n.branch_id) AS "branchId", n.subtotal, n.vat, n.total, n.applied, n.posted_by AS "postedBy", n.return_group AS "returnGroup"
           FROM credit_note n LEFT JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
          WHERE n.company_id=$1 AND ($2::text[] IS NULL OR COALESCE(v.branch_id, n.branch_id) = ANY($2)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
       const ids = h.map(x => x.id)
@@ -1626,113 +1626,155 @@ export async function salesRoutes(app: FastifyInstance) {
     })
   })
 
+  /** A credit note on one invoice (lines credited, goods taken back). One return over several invoices (Phase 3) posts
+   *  one of these per invoice in the same transaction, linked by return_group. */
+  type CreditIn = { date: string; reason: string; lines: { lineNo: number; qty: Decimal; returnQty: Decimal; returnBatches?: z.infer<typeof BatchInZ>[] }[] }
+  async function creditInvoice(tx: Tx, p: Principal, id: string, b: CreditIn, ip: string, group?: string) {
+    const v0 = await readInvoice(tx, p.companyId, id)
+    if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
+    await proc.requireStep(tx, p, 'sales', 'sales_return', v0.branchId)
+    await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+    const v = (await readInvoice(tx, p.companyId, id))!
+    // a credit note cannot come before the invoice it reduces (financial review 9 Dec): the customer's balance would dip below what they owed
+    if (b.date < v.date) throw badRequest(`The credit note cannot be dated before invoice ${v.docNo} (${v.date}).`)
+    const seen = new Set<number>()
+    const rows = []
+    for (const w of b.lines) {
+      if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
+      seen.add(w.lineNo)
+      const l = v.lines.find(x => x.lineNo === w.lineNo)
+      if (!l) throw badRequest(`Line ${w.lineNo} is not on this invoice.`)
+      if (w.qty.gt(l.toCredit)) throw conflict(`${l.sku}: only ${D(l.toCredit).toFixed()} can still be credited; you entered ${w.qty.toFixed()}.`)
+      const returnable = D(l.delivered).minus(l.returned)
+      if (w.returnQty.gt(w.qty)) throw badRequest(`${l.sku}: you cannot take back more than you credit.`)
+      if (w.returnQty.gt(returnable)) throw conflict(`${l.sku}: only ${returnable.toFixed()} was delivered and not yet returned.`)
+      // Credited without a return: first it cancels what is still undelivered; any rest is a price allowance on goods the customer keeps.
+      const cancelQty = Decimal.min(w.qty.minus(w.returnQty), D(l.toDeliver))
+      const last = w.qty.eq(l.toCredit)
+      const share = w.qty.div(l.qty)
+      const prior = (await tx.query(`SELECT COALESCE(sum(cl.net),0) AS net, COALESCE(sum(cl.vat),0) AS vat FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
+                                       WHERE cl.company_id=$1 AND cn.invoice_id=$2 AND cl.invoice_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
+      const net = last ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
+      const vat = last ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
+      rows.push({ ...l, take: w.qty, ret: w.returnQty, retBatches: w.returnBatches, cancelQty, netC: net, vatC: vat })
+    }
+    const subtotal = rows.reduce((s, r) => s.plus(r.netC), D(0)), vat = rows.reduce((s, r) => s.plus(r.vatC), D(0)), total = subtotal.plus(vat)
+    const applied = Decimal.min(total, D(v.outstanding))
+    const cid = randomUUID()
+    const docNo = await nextDocNo(tx, p.companyId, 'CN', b.date)
+    const anyReturn = rows.some(r => r.ret.gt(0))
+    await tx.query(`INSERT INTO credit_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, reason, return_wh, subtotal, vat, total, applied, posted_by, return_group)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [p.companyId, cid, docNo, b.date, id, v.customerId, b.reason, anyReturn ? v.wh : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), applied.toFixed(2), p.userId, group ?? null])
+    const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'CN', docId: cid, docNo, partyId: v.customerId }
+    let returnedValue = D(0)
+    const retBySku: { sku: string; value: Decimal }[] = []
+    for (const r of rows.sort(bySku)) {
+      await tx.query('INSERT INTO credit_note_line (company_id, credit_id, invoice_line_no, sku, qty, returned_qty, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [p.companyId, cid, r.lineNo, r.sku, r.take.toFixed(4), r.ret.toFixed(4), r.netC.toFixed(2), r.vatC.toFixed(2)])
+      await tx.query('UPDATE sales_invoice_line SET credited_qty = credited_qty + $4 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3', [p.companyId, id, r.lineNo, r.take.toFixed(4)])
+      if (r.ret.gt(0)) {
+        const unit = r4(D(r.deliveredValue).div(r.delivered))
+        // A batch item comes back into the batches named, or by default the batches this invoice delivered, latest first.
+        let batches = r.retBatches?.length ? r.retBatches : undefined
+        if (!batches) {
+          const out = (await tx.query<{ batch_no: string; qty: string }>(
+            `SELECT m.batch_no, sum(m.qty_out) - COALESCE((SELECT sum(r.qty_in) FROM stock_move r JOIN credit_note c ON c.company_id=r.company_id AND c.id=r.doc_id
+                                                            WHERE r.company_id=m.company_id AND c.invoice_id=$2 AND r.sku=m.sku AND r.batch_no=m.batch_no), 0) AS qty
+               FROM stock_move m JOIN delivery_note d ON d.company_id=m.company_id AND d.id=m.doc_id
+              WHERE m.company_id=$1 AND (d.invoice_id=$2 OR d.id IN (SELECT delivery_id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2)) AND m.sku=$3 AND m.batch_no IS NOT NULL GROUP BY m.company_id, m.sku, m.batch_no
+              ORDER BY max(m.id) DESC`,
+            [p.companyId, id, r.sku])).rows
+          if (out.length) {
+            batches = []
+            let need = r.ret
+            for (const x of out) {
+              if (need.lte(0)) break
+              const q = Decimal.min(need, D(x.qty))
+              if (q.gt(0)) { batches.push({ batchNo: x.batch_no, qty: q }); need = need.minus(q) }
+            }
+          }
+        }
+        const res = await stockIn(tx, doc, { sku: r.sku, wh: v.wh, qty: r.ret, unitCost: unit, kind: 'return_in', newStock: true, batches })
+        returnedValue = returnedValue.plus(res.value)
+        retBySku.push({ sku: r.sku, value: res.value })
+      }
+      // Credited and no longer to be delivered: release what the order still holds for it.
+      const undelivered = r.cancelQty
+      const rso = r.soId ?? v.soId // D14: the line's own order on an invoice of several orders
+      if (undelivered.gt(0) && rso && r.soLineNo) {
+        const res = (await tx.query(`SELECT reserved_qty FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3 FOR UPDATE`, [p.companyId, rso, r.soLineNo])).rows[0]
+        const rel = Decimal.min(undelivered, D(res?.reserved_qty ?? 0))
+        if (rel.gt(0)) {
+          await tx.query('SELECT 1 FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [p.companyId, r.sku, v.wh])
+          await tx.query('UPDATE stock_balance SET reserved = reserved - $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, r.sku, v.wh, rel.toFixed(4)])
+          await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, rso, r.soLineNo, rel.toFixed(4)])
+        }
+        // the rest of what was credited no longer waits for stock, and released stock goes to the next waiting orders
+        await reduceBackOrder(tx, p.companyId, rso, r.soLineNo, undelivered.minus(rel))
+        if (rel.gt(0)) await fillBackOrders(tx, p.companyId, r.sku, v.wh)
+      }
+    }
+    await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])
+    // sales and cost of sales are reversed on the cost centre of each item (else the customer's, else the branch's)
+    const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
+    const jl: PostLine[] = [
+      ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
+      { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
+    ]
+    const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
+      narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
+    await recordHeldCredit(tx, p, { kind: 'customer', partyId: v.customerId, branchId: v.branchId, date: b.date, amount: total.minus(applied), bankAccount: '',
+      ref: `Credit note ${docNo}`, note: `Credit note ${docNo} on invoice ${v.docNo} above what the invoice still owed` })
+    await audit(tx, p, 'credit', 'sales_invoice', id, null, { creditNote: docNo, total: total.toFixed(2), reason: b.reason }, ip)
+    const after = (await readInvoice(tx, p.companyId, id))!
+    return { ...after, actions: await invActs(tx, p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
+  }
+
   app.post('/sales-invoices/:id/credit-note', async req => {
     const p = me(req)
     if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, reason: z.string().trim().min(3).max(300),
       lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1) }).parse(req.body)
+    return withCompany(db, p.companyId, tx => creditInvoice(tx, p, id, b, req.ip))
+  })
+
+  /**
+   * One return over several invoices of a customer (Phase 3, 16 Dec): the user picks what comes back from each invoice
+   * in one step, and one credit note is posted per invoice (each stays tied to its own tax invoice for VAT), all in one
+   * transaction and linked by one return_group. The invoices must be the customer's, in one branch and one currency.
+   */
+  app.post('/credit-notes/many', async req => {
+    const p = me(req)
+    if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
+    const LineZ = z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })
+    const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), date: docDate, reason: z.string().trim().min(3).max(300),
+      invoices: z.array(z.object({ invoiceId: z.string().min(1), lines: z.array(LineZ).min(1).max(500) })).min(2, 'Choose at least two invoices; for one, use the credit note on that invoice.').max(30) }).parse(req.body)
+    if (new Set(b.invoices.map(x => x.invoiceId)).size !== b.invoices.length) throw badRequest('An invoice is listed twice.')
     return withCompany(db, p.companyId, async tx => {
-      const v0 = await readInvoice(tx, p.companyId, id)
-      if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
-      await proc.requireStep(tx, p, 'sales', 'sales_return', v0.branchId)
-      await tx.query('SELECT 1 FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
-      const v = (await readInvoice(tx, p.companyId, id))!
-      // a credit note cannot come before the invoice it reduces (financial review 9 Dec): the customer's balance would dip below what they owed
-      if (b.date < v.date) throw badRequest(`The credit note cannot be dated before invoice ${v.docNo} (${v.date}).`)
-      const seen = new Set<number>()
-      const rows = []
-      for (const w of b.lines) {
-        if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
-        seen.add(w.lineNo)
-        const l = v.lines.find(x => x.lineNo === w.lineNo)
-        if (!l) throw badRequest(`Line ${w.lineNo} is not on this invoice.`)
-        if (w.qty.gt(l.toCredit)) throw conflict(`${l.sku}: only ${D(l.toCredit).toFixed()} can still be credited; you entered ${w.qty.toFixed()}.`)
-        const returnable = D(l.delivered).minus(l.returned)
-        if (w.returnQty.gt(w.qty)) throw badRequest(`${l.sku}: you cannot take back more than you credit.`)
-        if (w.returnQty.gt(returnable)) throw conflict(`${l.sku}: only ${returnable.toFixed()} was delivered and not yet returned.`)
-        // Credited without a return: first it cancels what is still undelivered; any rest is a price allowance on goods the customer keeps.
-        const cancelQty = Decimal.min(w.qty.minus(w.returnQty), D(l.toDeliver))
-        const last = w.qty.eq(l.toCredit)
-        const share = w.qty.div(l.qty)
-        const prior = (await tx.query(`SELECT COALESCE(sum(cl.net),0) AS net, COALESCE(sum(cl.vat),0) AS vat FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
-                                         WHERE cl.company_id=$1 AND cn.invoice_id=$2 AND cl.invoice_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
-        const net = last ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
-        const vat = last ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
-        rows.push({ ...l, take: w.qty, ret: w.returnQty, retBatches: w.returnBatches, cancelQty, netC: net, vatC: vat })
+      // lock in a fixed order so two users returning on the same invoices cannot deadlock
+      const ids = b.invoices.map(x => x.invoiceId).sort()
+      let first: { branchId: string; currency: string | null; fxRate: string | null; docNo: string } | null = null
+      for (const id of ids) {
+        const v = await readInvoice(tx, p.companyId, id)
+        if (!v || !canBranch(p, v.branchId)) throw notFound('Invoice')
+        if (v.customerId !== b.customerId) throw badRequest(`Invoice ${v.docNo} is for another customer.`)
+        if (!first) first = { branchId: v.branchId, currency: v.currency, fxRate: v.fxRate, docNo: v.docNo }
+        else if (v.branchId !== first.branchId) throw badRequest(`Invoice ${v.docNo} is in another branch than ${first.docNo}. Return it on its own.`)
+        else if ((v.currency ?? '') !== (first.currency ?? '') || (v.fxRate ?? '') !== (first.fxRate ?? '')) throw badRequest(`Invoice ${v.docNo} is in another currency or rate than ${first.docNo}. Return it on its own.`)
       }
-      const subtotal = rows.reduce((s, r) => s.plus(r.netC), D(0)), vat = rows.reduce((s, r) => s.plus(r.vatC), D(0)), total = subtotal.plus(vat)
-      const applied = Decimal.min(total, D(v.outstanding))
-      const cid = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'CN', b.date)
-      const anyReturn = rows.some(r => r.ret.gt(0))
-      await tx.query(`INSERT INTO credit_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, reason, return_wh, subtotal, vat, total, applied, posted_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [p.companyId, cid, docNo, b.date, id, v.customerId, b.reason, anyReturn ? v.wh : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), applied.toFixed(2), p.userId])
-      const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'CN', docId: cid, docNo, partyId: v.customerId }
-      let returnedValue = D(0)
-      const retBySku: { sku: string; value: Decimal }[] = []
-      for (const r of rows.sort(bySku)) {
-        await tx.query('INSERT INTO credit_note_line (company_id, credit_id, invoice_line_no, sku, qty, returned_qty, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-          [p.companyId, cid, r.lineNo, r.sku, r.take.toFixed(4), r.ret.toFixed(4), r.netC.toFixed(2), r.vatC.toFixed(2)])
-        await tx.query('UPDATE sales_invoice_line SET credited_qty = credited_qty + $4 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3', [p.companyId, id, r.lineNo, r.take.toFixed(4)])
-        if (r.ret.gt(0)) {
-          const unit = r4(D(r.deliveredValue).div(r.delivered))
-          // A batch item comes back into the batches named, or by default the batches this invoice delivered, latest first.
-          let batches = r.retBatches?.length ? r.retBatches : undefined
-          if (!batches) {
-            const out = (await tx.query<{ batch_no: string; qty: string }>(
-              `SELECT m.batch_no, sum(m.qty_out) - COALESCE((SELECT sum(r.qty_in) FROM stock_move r JOIN credit_note c ON c.company_id=r.company_id AND c.id=r.doc_id
-                                                              WHERE r.company_id=m.company_id AND c.invoice_id=$2 AND r.sku=m.sku AND r.batch_no=m.batch_no), 0) AS qty
-                 FROM stock_move m JOIN delivery_note d ON d.company_id=m.company_id AND d.id=m.doc_id
-                WHERE m.company_id=$1 AND (d.invoice_id=$2 OR d.id IN (SELECT delivery_id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2)) AND m.sku=$3 AND m.batch_no IS NOT NULL GROUP BY m.company_id, m.sku, m.batch_no
-                ORDER BY max(m.id) DESC`,
-              [p.companyId, id, r.sku])).rows
-            if (out.length) {
-              batches = []
-              let need = r.ret
-              for (const x of out) {
-                if (need.lte(0)) break
-                const q = Decimal.min(need, D(x.qty))
-                if (q.gt(0)) { batches.push({ batchNo: x.batch_no, qty: q }); need = need.minus(q) }
-              }
-            }
-          }
-          const res = await stockIn(tx, doc, { sku: r.sku, wh: v.wh, qty: r.ret, unitCost: unit, kind: 'return_in', newStock: true, batches })
-          returnedValue = returnedValue.plus(res.value)
-          retBySku.push({ sku: r.sku, value: res.value })
-        }
-        // Credited and no longer to be delivered: release what the order still holds for it.
-        const undelivered = r.cancelQty
-        const rso = r.soId ?? v.soId // D14: the line's own order on an invoice of several orders
-        if (undelivered.gt(0) && rso && r.soLineNo) {
-          const res = (await tx.query(`SELECT reserved_qty FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3 FOR UPDATE`, [p.companyId, rso, r.soLineNo])).rows[0]
-          const rel = Decimal.min(undelivered, D(res?.reserved_qty ?? 0))
-          if (rel.gt(0)) {
-            await tx.query('SELECT 1 FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [p.companyId, r.sku, v.wh])
-            await tx.query('UPDATE stock_balance SET reserved = reserved - $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, r.sku, v.wh, rel.toFixed(4)])
-            await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, rso, r.soLineNo, rel.toFixed(4)])
-          }
-          // the rest of what was credited no longer waits for stock, and released stock goes to the next waiting orders
-          await reduceBackOrder(tx, p.companyId, rso, r.soLineNo, undelivered.minus(rel))
-          if (rel.gt(0)) await fillBackOrders(tx, p.companyId, r.sku, v.wh)
-        }
+      const group = randomUUID()
+      const notes: { id: string; docNo: string; invoiceId: string; invoiceNo: string; total: string; refundDue: string }[] = []
+      for (const x of [...b.invoices].sort((a, c) => a.invoiceId < c.invoiceId ? -1 : 1)) {
+        const r = await creditInvoice(tx, p, x.invoiceId, { date: b.date, reason: b.reason, lines: x.lines }, req.ip, group)
+        notes.push({ id: r.creditNote.id, docNo: r.creditNote.docNo, invoiceId: x.invoiceId, invoiceNo: r.docNo, total: r.creditNote.total, refundDue: r.creditNote.refundDue })
       }
-      await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])
-      // sales and cost of sales are reversed on the cost centre of each item (else the customer's, else the branch's)
-      const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
-      const jl: PostLine[] = [
-        ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
-        { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
-        { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
-      ]
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
-        narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
-      await recordHeldCredit(tx, p, { kind: 'customer', partyId: v.customerId, branchId: v.branchId, date: b.date, amount: total.minus(applied), bankAccount: '',
-        ref: `Credit note ${docNo}`, note: `Credit note ${docNo} on invoice ${v.docNo} above what the invoice still owed` })
-      await audit(tx, p, 'credit', 'sales_invoice', id, null, { creditNote: docNo, total: total.toFixed(2), reason: b.reason }, req.ip)
-      const after = (await readInvoice(tx, p.companyId, id))!
-      return { ...after, actions: await invActs(tx, p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
+      notes.sort((a, c) => a.docNo.localeCompare(c.docNo))
+      await audit(tx, p, 'post', 'credit_note_group', group, null, { customerId: b.customerId, creditNotes: notes.map(n => n.docNo), invoices: notes.map(n => n.invoiceNo), reason: b.reason }, req.ip)
+      const total = notes.reduce((t, n) => t.plus(n.total), D(0)), refundDue = notes.reduce((t, n) => t.plus(n.refundDue), D(0))
+      return { group, creditNotes: notes, total: total.toFixed(2), refundDue: refundDue.toFixed(2) }
     })
   })
 
