@@ -120,8 +120,9 @@ test('invoice on a phone: the share sheet gets the PDF file and the message toge
   await signIn(page, 'aisha')
   const opened = await catchWhatsApp(page)
   await openInvoice(page, inv.docNo)
-  // on a phone the footer keeps one button and puts the rest under More, as before
-  await page.locator('.drawer').last().getByRole('button', { name: 'More', exact: true }).click()
+  // 16 Dec: the next steps sit at the top of the panel; on a phone the rest go under More only when they do not fit on one row
+  const more = page.locator('.drawer').last().getByRole('button', { name: 'More', exact: true })
+  if (!(await page.getByTestId('inv-wa').isVisible()) && await more.count()) await more.click()
   await page.getByTestId('inv-wa').click()
   await expect(page.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('wa-pdf-how')).toContainText('PDF and the message together')

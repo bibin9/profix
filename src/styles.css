@@ -3869,9 +3869,10 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
 /* client feedback 16 Dec: a full-width panel opens under the app's top bar, which stays in view and usable (its menus
    open over the panel). Top menu layout: below the menu bar; side menu layout: below the top bar. Phones and tablets keep
    their own bars and are unchanged. */
-.app.top-layout .topnav { z-index: 55; }
+/* only while a full-width panel is the top layer: a Help panel or popup over it covers the bar as before */
+html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app.top-layout .topnav { z-index: 55; }
 .app.top-layout .drawer-wrap.drawer-wrap-page { top: 54px; }
-.app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar { z-index: 55; }
+html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar { z-index: 55; }
 .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .drawer-wrap.drawer-wrap-page { top: var(--top-h); }
 
 /* client feedback 16 Dec: a long chosen name (customer, supplier, item) wraps onto more lines and shows in full; a short one
