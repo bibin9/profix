@@ -16,6 +16,8 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 15_000 })
 }
 const top = (page: Page) => page.locator('.drawer').last()
+/** A voucher key opens its form; just after a page load the key can come before the app listens, so press again until it opens. */
+const press = async (page: Page, key: string) => { await expect(async () => { if (!await page.locator('.drawer').count()) await page.keyboard.press(key); await expect(page.locator('.drawer').last()).toBeVisible({ timeout: 1500 }) }).toPass({ timeout: 15_000 }) }
 
 /** In the open form, pick the longest choice in every dropdown of a table row, then check that each one is readable:
  *  the box is wide enough, or the full text shows over it inside the cell. Returns how many were checked and wrapped. */
@@ -76,7 +78,7 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
     if (only && only !== who) continue
     await page.goto('/')
     await expect(page.getByTestId('user-menu')).toBeVisible()
-    await page.keyboard.press(key)
+    await press(page, key)
     await expect(top(page)).toBeVisible()
     await prep(page)
     const r = await auditGrid(page)
@@ -98,7 +100,7 @@ for (const w of [1024, 1280, 1920]) test(`journal at ${w}px: a long account name
   const { code } = await r.json() as { code: string }
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible()
-  await page.keyboard.press('F7')
+  await press(page, 'F7')
   const acc = (i: number) => page.getByRole('combobox', { name: `Account line ${i}` })
   await page.getByTestId('jv-memo').fill(`Camp charges ${w} ${Date.now() % 100000}`)
   await acc(1).selectOption(code)
@@ -126,7 +128,7 @@ for (const w of [1024, 1280, 1920]) test(`journal at ${w}px: a long account name
 test('number boxes in lines: a click selects the number, typing replaces it (bill quantity and price, journal debit)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page, 'layla')
-  await page.keyboard.press('F9')
+  await press(page, 'F9')
   await page.getByTestId('bill-mode-items').click()
   await page.getByTestId('line-add-item').selectOption('LED-12')
   for (const [id, typed] of [['qty-LED-12', '4'], ['amt-LED-12', '7.25']] as const) {
@@ -141,7 +143,7 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
   await shot(page, 'number-box-click-replaces-bill')
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible()
-  await page.keyboard.press('F7')
+  await press(page, 'F7')
   const dr = page.getByTestId('jv-dr-0')
   await dr.fill('100'); await page.getByTestId('jv-memo').click()
   await dr.click(); await page.waitForTimeout(50); await page.keyboard.type('250')
@@ -163,8 +165,8 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
   }
   const skus = [PACKS[1], PACKS[0], 'LED-12', 'SWT-1G']
   for (const [name, open] of [
-    ['sales invoice', async () => { await page.keyboard.press('F8') }],
-    ['purchase bill', async () => { await page.keyboard.press('F9'); await top(page).getByTestId('bill-mode-items').click() }],
+    ['sales invoice', async () => { await press(page, 'F8') }],
+    ['purchase bill', async () => { await press(page, 'F9'); await top(page).getByTestId('bill-mode-items').click() }],
   ] as const) {
     await page.goto('/')
     await expect(page.getByTestId('user-menu')).toBeVisible()
