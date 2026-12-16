@@ -8,8 +8,8 @@ import { forgetBranches } from './branch-memory'
      that opened it. Checked on New customer, Edit customer, Edit supplier, Edit item and a new invoice, and on a phone.
    - UX-20261215-02: a unit rate keeps its precision: copy paper at AED 0.024 a sheet shows AED 0.024, not 0.02, and its
      300,000 sheets are worth AED 7,200.00. The CSV carries the plain number 0.024.
-   - UX-20261215-03: tabs follow the standard keys: one tab stop, arrows move and wrap, Home and End, each tab names its
-     panel; what was typed on one tab is still there after moving to another.
+   - UX-20261215-03: tabs follow the standard keys: one tab stop, arrows move and wrap, Home and End. Customer and supplier
+     forms are one page with a jump bar since round seven, so the keys are checked on Sales Performance's tabs.
    - The desktop top menu is kept: its groups open without leaving the page, and a leaf still goes straight to its page.
    - Protected: a sale of 31 where 30 are available is still refused. */
 const PW = 'Profix-e2e-2026'
@@ -81,26 +81,35 @@ test('a typed-in dialog asks Keep editing / Discard; both keep focus inside, and
   await expect(dlg).toHaveCount(0)
 })
 
-test('party form tabs: one tab stop, arrows wrap, Home/End, panels named, values kept', async ({ page }) => {
+test('tabs follow the standard keys (Sales Performance): one tab stop, arrows wrap, Home/End, the chosen tab is selected', async ({ page }) => {
   await signIn(page)
-  await page.goto('/#/masters/customers'); await settle(page)
-  await page.getByRole('button', { name: /New customer/ }).first().click()
-  const dlg = page.locator('.drawer[aria-modal="true"]').last()
-  await dlg.getByTestId('party-name').fill('R15 Tabs LLC')
-  const tabs = dlg.locator('[data-testid="party-tabs"] [role=tab]')
+  await page.goto('/#/reports/sales-performance'); await settle(page)
+  const tabs = page.locator('main [role=tablist][aria-label="Report"] [role=tab]')
   const n = await tabs.count(); expect(n).toBeGreaterThan(2)
   expect(await tabs.evaluateAll(b => b.filter(x => (x as HTMLElement).tabIndex === 0).length)).toBe(1)
   await tabs.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(tabs.nth(1)).toBeFocused(); await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
-  const panel = await tabs.nth(1).getAttribute('aria-controls'); expect(panel).toBeTruthy()
-  await expect(page.locator(`#${panel}`)).toHaveAttribute('role', 'tabpanel')
   await page.keyboard.press('End'); await expect(tabs.nth(n - 1)).toBeFocused()
   await page.keyboard.press('ArrowRight'); await expect(tabs.first()).toBeFocused()
   await page.keyboard.press('ArrowLeft'); await expect(tabs.nth(n - 1)).toBeFocused()
-  await page.keyboard.press('Home'); await expect(tabs.first()).toBeFocused()
+  await page.keyboard.press('Home'); await expect(tabs.first()).toBeFocused(); await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+  expect(await tabs.evaluateAll(b => b.filter(x => (x as HTMLElement).tabIndex === 0).length)).toBe(1)
   await shot(page, 'r15-after-tabs-keys')
-  await expect(dlg.getByTestId('party-name')).toHaveValue('R15 Tabs LLC')
+})
+
+test('the one-page customer form (round seven) keeps its jump bar as plain buttons; typed values stay while jumping', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/#/masters/customers'); await settle(page)
+  await page.getByRole('button', { name: /New customer/ }).first().click()
+  const dlg = page.locator('.drawer[aria-modal="true"]').last()
+  await dlg.getByTestId('party-name').fill('R15 Jump LLC')
+  await expect(dlg.locator('[role=tablist]')).toHaveCount(0)
+  const jump = dlg.getByTestId('form-jump').getByRole('button')
+  expect(await jump.count()).toBeGreaterThan(2)
+  await jump.last().click(); await jump.first().click()
+  await expect(dlg.getByTestId('party-name')).toHaveValue('R15 Jump LLC')
+  expect(await focusInTop(page)).toBe(true)
   await page.keyboard.press('Escape'); await page.getByTestId('discard-yes').click()
 })
 
