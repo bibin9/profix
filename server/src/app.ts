@@ -1,3 +1,4 @@
+import { registerBodyLimits } from './bodyLimits.js'
 import { randomUUID } from 'node:crypto'
 import { constants as zlibConstants } from 'node:zlib'
 import path from 'node:path'
@@ -199,6 +200,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     return reply.status(500).send({ error: 'server_error', message: 'Something went wrong. It has been logged.' })
   })
 
+  // absurd quantities, money figures and dates are refused on every save, whatever the screen (round 16)
+  registerBodyLimits(app)
   // a save sent twice is posted once (financial review 9 Dec)
   registerSaveOnce(app, db)
 

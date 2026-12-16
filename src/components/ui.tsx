@@ -381,6 +381,7 @@ export function Field({ label, children, hint, wide, required, help, helpId }: {
   return <label ref={box} className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}{fh && <FieldHelp label={t(label)} text={fh.text} hkey={fh.key} />}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
 }
 /** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
+let errSeq = 0
 export function missingFields(pairs: [string, unknown][]): string[] {
   return pairs.filter(([, v]) => v === undefined || v === null || (typeof v === 'string' && !v.trim())).map(([l]) => l)
 }
@@ -409,8 +410,13 @@ function markInvalidFields(text: string) {
     f.classList.add('field-invalid'); c?.setAttribute('aria-invalid', 'true')
     const msg = document.createElement('span'); msg.className = 'field-error-msg'; msg.setAttribute('role', 'note')
     msg.textContent = wanted ? 'Required' : text
+    // round 16: the message is linked to its field (read out with the field), ahead of the field's help text
+    msg.id = `field-err-${++errSeq}`
+    const before = c?.getAttribute('aria-describedby') ?? ''
+    c?.setAttribute('aria-describedby', [msg.id, before].filter(Boolean).join(' '))
     f.appendChild(msg)
-    const clear = () => { f.classList.remove('field-invalid'); c?.removeAttribute('aria-invalid'); msg.remove(); f.removeEventListener('input', clear); f.removeEventListener('change', clear); f.removeEventListener('click', later) }
+    const unlink = () => { if (!c) return; const left = (c.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(x => x && x !== msg.id).join(' '); if (left) c.setAttribute('aria-describedby', left); else c.removeAttribute('aria-describedby') }
+    const clear = () => { f.classList.remove('field-invalid'); c?.removeAttribute('aria-invalid'); unlink(); msg.remove(); f.removeEventListener('input', clear); f.removeEventListener('change', clear); f.removeEventListener('click', later) }
     // a picker without a text box (city, branch) clears once something is picked in it
     const later = () => setTimeout(() => { const v = f.querySelector<HTMLInputElement | HTMLSelectElement>('input, select'); if (!v || v.value) clear() }, 400)
     f.addEventListener('input', clear); f.addEventListener('change', clear); f.addEventListener('click', later)

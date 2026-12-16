@@ -23,6 +23,8 @@ import App from './App'
 import { SelectSearch } from './components/SelectSearch'
 import { FieldHelpHost } from './components/FieldHelp'
 import { installNumberInputs } from './lib/numberInputs'
+import { installLineLimits } from './lib/lineLimits'
+import { installFieldLimits } from './lib/fieldLimits'
 import { installStaleBuildReload } from './lib/staleBuild'
 import { installDialogLayer } from './lib/dialogLayer'
 import { installTabsA11y } from './lib/tabsA11y'
@@ -30,6 +32,8 @@ import { installPwa } from './lib/pwa'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 
 installNumberInputs()
+installLineLimits()
+installFieldLimits()
 installStaleBuildReload()
 installDialogLayer()
 installTabsA11y()

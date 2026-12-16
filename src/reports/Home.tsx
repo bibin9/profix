@@ -1,14 +1,15 @@
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { lazy, Suspense } from 'react'
+import { createPortal } from 'react-dom'
 // the dashboard's charts load after the rest of Home (redesign 9 Dec)
 const Overview = lazy(() => import('./Overview').then(m => ({ default: m.Overview })))
 // the Home dashboard's charts and the Customize panel load after the header and the cards (home redesign 10 Dec)
 const HomeDash = lazy(() => import('./home/HomeDash').then(m => ({ default: m.HomeDash })))
 const CustomizePanel = lazy(() => import('./home/CustomizePanel').then(m => ({ default: m.CustomizePanel })))
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, CheckSquare, ClipboardList, Database, FileText, HandCoins,
-  IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, RefreshCw, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
+  ChevronDown, IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, RefreshCw, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
 import { ScopeBadge } from '../components/ui'
@@ -79,6 +80,15 @@ const QUICK: Record<string, string[]> = {
   owner: ['delivery-invoice', 'quotation', 'receipt', 'purchase-order'], finance: ['receipt', 'delivery-invoice', 'purchase-order'],
   warehouse: ['goods-receipt', 'transfer', 'purchase-order'], sales: ['quotation', 'sales-order', 'delivery-invoice'], hr: [],
 }
+/** Round 16 (usability brief A): the other everyday starts, one tap behind "More" in the same header, so receiving
+ *  goods, a stock transfer or a return starts in two taps from Home (was three, through the top menu and the list's New).
+ *  Each shows only with the right to create it, and never twice (an id already on the header is skipped). */
+const QUICK_MORE: Record<string, string[]> = {
+  owner: ['goods-receipt', 'transfer', 'sales-return', 'purchase-return', 'sales-order', 'payment'],
+  finance: ['payment', 'sales-return', 'journal'], warehouse: ['material-issue', 'purchase-return'],
+  sales: ['receipt', 'sales-return'], hr: ['leave'],
+}
+const MORE_LABEL: Record<string, string> = { 'goods-receipt': 'Receive goods', transfer: 'Transfer stock', 'sales-return': 'Sales return', 'purchase-return': 'Purchase return', payment: 'Pay a supplier', 'material-issue': 'Issue material' }
 const MAX_BUTTONS = 12
 const MAX_KPIS = 8
 // today's date in the same style as every other date ("Friday, 11 Dec 2026"), in Arabic too (review 11 Dec, batch 6)
@@ -296,6 +306,45 @@ export function HomePage({ search }: { search?: ReactNode }) {
     ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
   ]
   const quick = (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
+  const quickMore = (QUICK_MORE[focus] ?? []).filter(id => !quick.some(q => q!.id === id)).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page))
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef<HTMLDivElement>(null)
+  const moreListRef = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (!moreOpen) return
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (!moreRef.current?.contains(t) && !moreListRef.current?.contains(t)) setMoreOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMoreOpen(false); moreRef.current?.querySelector<HTMLButtonElement>('.hd-more-btn')?.focus() } }
+    // the list floats over the page, so it closes when the page scrolls or the window changes size
+    const gone = (e: Event) => { if (!moreListRef.current?.contains(e.target as Node)) setMoreOpen(false) }
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', esc)
+    window.addEventListener('scroll', gone, true); window.addEventListener('resize', gone)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', gone, true); window.removeEventListener('resize', gone) }
+  }, [moreOpen])
+  // keep the opened list inside the screen (on a phone the More button can sit at either edge)
+  // the header clips what overflows it, so the list is drawn over the page, just under More, and kept inside the screen
+  useLayoutEffect(() => {
+    const ul = moreListRef.current, btn = moreRef.current?.querySelector<HTMLElement>('.hd-more-btn')
+    if (!moreOpen || !ul || !btn) return
+    const b = btn.getBoundingClientRect(), w = document.documentElement.clientWidth, pad = 8, lw = ul.offsetWidth
+    const rtl = document.documentElement.dir === 'rtl'
+    const left = Math.min(Math.max(pad, rtl ? b.right - lw : b.left), w - lw - pad)
+    // below More when it fits, otherwise on whichever side has more room, scrolling inside if it is still too tall
+    ul.style.maxHeight = ''
+    const vh = document.documentElement.clientHeight, h = ul.offsetHeight, below = vh - b.bottom - 6 - pad, above = b.top - 6 - pad
+    const up = h > below && above > below, room = Math.max(120, up ? above : below)
+    ul.style.maxHeight = `${Math.round(room)}px`
+    ul.style.top = `${Math.round(up ? b.top - 6 - Math.min(h, room) : b.bottom + 6)}px`; ul.style.left = `${Math.round(left)}px`
+    ul.querySelector<HTMLButtonElement>('button')?.focus()
+  }, [moreOpen])
+  // inside the list: up and down move between the starts; Tab past either end closes it and carries on from More
+  const moreKeys = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+    const i = items.indexOf(document.activeElement as HTMLButtonElement)
+    const btn = moreRef.current?.querySelector<HTMLButtonElement>('.hd-more-btn')
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus() }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1]?.focus() }
+    else if (e.key === 'Tab' && ((!e.shiftKey && i === items.length - 1) || (e.shiftKey && i === 0))) { setMoreOpen(false); btn?.focus(); if (e.shiftKey) e.preventDefault() }
+  }
   const kpiCols = board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
     ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
@@ -322,6 +371,12 @@ export function HomePage({ search }: { search?: ReactNode }) {
         </div>
         <div className="hd-actions">
           {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : newLabel(x!.label)}</button>)}
+          {quickMore.length > 0 && <div className="hd-qmore" ref={moreRef}>
+            <button type="button" className="hd-quick hd-more-btn" aria-expanded={moreOpen} aria-controls="hd-more-list" onClick={() => setMoreOpen(o => !o)} data-testid="home-quick-more"><Plus size={15} aria-hidden /> {tr('More')}<ChevronDown size={14} aria-hidden /></button>
+            {moreOpen && createPortal(<ul id="hd-more-list" ref={moreListRef} className="hd-more-list" aria-label={tr('More ways to start')} onKeyDown={moreKeys} data-testid="home-quick-more-list">
+              {quickMore.map(x => <li key={x!.id}><button type="button" onClick={() => { setMoreOpen(false); openDrawer(x!.create!.spec) }} data-testid={`home-quick-more-${x!.id}`}>{tr(MORE_LABEL[x!.id] ?? (x!.create!.label ?? newLabel(x!.label)))}<span className="muted small">{tr(x!.blurb)}</span></button></li>)}
+            </ul>, document.body)}
+          </div>}
           {!editing && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
         </div>
       </header>

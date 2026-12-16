@@ -66,6 +66,9 @@ test('D14: on a phone each item in Stock by Location is a card with one line per
 
 test('D8: Purchase Orders opens with a summary strip: still to receive, late deliveries, ordered this month', async ({ page }) => {
   await signIn(page, 'layla')
+  // the strip shows once there are orders: raise one here, so the test does not rely on earlier tests having made some
+  const r = await page.request.post('/api/purchase-orders', { data: { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: 20 }] } })
+  expect(r.status(), await r.text()).toBe(200)
   await page.goto('/#/procurement/orders')
   await expect(page.getByTestId('po-summary')).toBeVisible()
   await expect(page.getByTestId('po-sum-open')).toBeVisible()
