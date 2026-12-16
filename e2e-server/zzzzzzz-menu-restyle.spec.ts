@@ -40,7 +40,7 @@ test('Transactions: wide panel, areas listed once in the rail with counts, one a
   await expect(page.getByTestId('tnav-item-purchase-order')).toBeVisible()
   await expect(page.getByTestId('tnav-item-purchase-order').locator('.tn-blurb')).not.toBeEmpty()
   // the menu item's name is the screen's name alone (the description is not read out as part of it)
-  await expect(menu(page).getByRole('menuitem', { name: 'Purchase Order', exact: true })).toHaveCount(1)
+  await expect(menu(page).getByRole('button', { name: 'Purchase Order', exact: true })).toHaveCount(1)
   // opening another area closes the first
   await page.getByTestId('tnav-sales').click()
   await expect(page.getByTestId('tnav-sales')).toHaveAttribute('aria-expanded', 'true')
@@ -322,8 +322,8 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
   await signIn(page, 'layla')
   await page.getByTestId('topnav-setup').click()
   await page.getByTestId('snav-people').click()
-  await expect(menu(page).getByRole('menuitem', { name: 'Users & Roles', exact: true })).toBeVisible()
-  await expect(menu(page).getByRole('menuitem', { name: 'Company Profile', exact: true })).toHaveCount(0)
+  await expect(menu(page).locator('.tn-pane').getByRole('button', { name: 'Users & Roles', exact: true })).toBeVisible()
+  await expect(menu(page).locator('.tn-pane').getByRole('button', { name: 'Company Profile', exact: true })).toHaveCount(0)
   await page.getByTestId('saside-company').click()
   await expect(page).toHaveURL(/#\/settings\/company/)
   await page.getByTestId('topnav-insights').click()
@@ -376,13 +376,13 @@ test('All menus layout: every module menu opens the same panel, All first, each 
   // Operations: All shows every module; a module on the left shows only its screens; More opens the folded ones
   await page.getByTestId('topnav-operations').click()
   await expect(page.getByTestId('pnav-all')).toHaveAttribute('aria-expanded', 'true')
-  await expect(menu(page).getByRole('menuitem', { name: 'Purchase Orders', exact: true })).toBeVisible()
-  await expect(menu(page).getByRole('menuitem', { name: 'Quotations', exact: true })).toBeVisible()
+  await expect(menu(page).getByRole('button', { name: 'Purchase Orders', exact: true })).toBeVisible()
+  await expect(menu(page).getByRole('button', { name: 'Quotations', exact: true })).toBeVisible()
   await page.getByTestId('pnav-mod-procurement').click()
-  await expect(menu(page).getByRole('menuitem', { name: 'Quotations', exact: true })).toHaveCount(0)
+  await expect(menu(page).getByRole('button', { name: 'Quotations', exact: true })).toHaveCount(0)
   const more = page.getByTestId('more-procurement')
-  if (await more.count()) { const before = await menu(page).getByRole('menuitem').count(); await more.click(); expect(await menu(page).getByRole('menuitem').count()).toBeGreaterThan(before) }
-  await menu(page).getByRole('menuitem', { name: 'Purchase Orders', exact: true }).click()
+  if (await more.count()) { const before = await menu(page).getByRole('button').count(); await more.click(); expect(await menu(page).getByRole('button').count()).toBeGreaterThan(before) }
+  await menu(page).getByRole('button', { name: 'Purchase Orders', exact: true }).click()
   await expect(page).toHaveURL(/#\/procurement\/orders/)
   await expect(page.locator('.tn-menu')).toHaveCount(0)
   // Edit menu in this layout: the panel keeps an eye on each module and screen; hiding one hides it, showing it brings it back

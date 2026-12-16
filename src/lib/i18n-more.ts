@@ -3011,4 +3011,8 @@ export const MORE_AR: Record<string, string> = {
   'No brand yet: pick one. Items with no brand show as "No brand" in the stock reports': 'لا توجد علامة تجارية بعد: اختر واحدة. تظهر الأصناف بلا علامة تجارية باسم "No brand" في تقارير المخزون',
   'Unit Quantity Code of the stock unit, for e-invoices': 'رمز كمية وحدة المخزون، للفواتير الإلكترونية',
   'Saving changes the UQC of {unit} in Units of Measure, for every item that uses {unit} ({n} now).': 'الحفظ يغيّر رمز UQC للوحدة {unit} في وحدات القياس، لكل صنف يستخدم {unit} ({n} حاليًا).',
+  // what the Alerts and Client Demo buttons say beyond their own words (accessibility, 16 Dec)
+  'Notifications: {n} unread': 'الإشعارات: {n} غير مقروءة',
+  'Notifications: none unread': 'الإشعارات: لا يوجد غير مقروء',
+  'Three steps, with the full walkthrough behind them. {done} of {total} start steps done.': 'ثلاث خطوات، وخلفها الجولة الكاملة. تم {done} من {total} من خطوات البداية.',
 }

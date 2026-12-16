@@ -57,13 +57,13 @@ class Meter {
       // Start new shows while no area is open; the menu reopens on the area used last, which the user folds first
       const open = this.page.locator('[data-testid^="tnav-"][aria-expanded="true"]')
       if (await open.count()) await this.click(open.first())
-      await this.click(this.page.getByRole('menuitem', { name: new RegExp(`^\\s*${entry}\\s*$`) }).or(this.page.getByRole('button', { name: new RegExp(`^\\s*${entry}\\s*$`) })).first()); return
+      await this.click(this.page.locator('.tn-menu').getByRole('button', { name: new RegExp(`^\\s*${entry}\\s*$`) }).first()); return
     }
     // the menu remembers the area opened last time: a click on an open area would fold it again
     const a = this.page.getByTestId(`tnav-${area.toLowerCase()}`)
     if ((await a.getAttribute('aria-expanded')) !== 'true') await this.click(a)
     // an entry reads its name then a one-line description ("Purchase OrderOrder goods, with...")
-    await this.click(this.page.getByRole('menuitem', { name: new RegExp(`^\\s*${entry}(?![a-z ])`) }).first())
+    await this.click(this.page.locator('.tn-menu').getByRole('button', { name: new RegExp(`^\\s*${entry}(?![a-z ])`) }).first())
   }
   /** A stage is done: note it, how many menu visits it took, and take its picture. */
   async stage(name: string) {

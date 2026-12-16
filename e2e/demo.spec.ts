@@ -18,7 +18,7 @@ const cell = (page: Page, id: string) => page.getByTestId(id)
 async function menu(page: Page, group: string, item: string) {
   await page.locator('nav.topnav .tn-btn', { hasText: group }).click()
   // a Masters group shows its count beside its name ("Inventory 7")
-  const it = page.getByRole('menuitem', { name: new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\d+)?$`) }).first()
+  const it = page.locator('.tn-menu').getByRole('button', { name: new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\d+)?$`) }).first()
   if (!(await it.isVisible())) for (const m of await page.locator('.tn-menu [data-testid^="more-"]').all()) if ((await m.getAttribute('aria-expanded')) !== 'true') await m.click()
   // the Reports menu shows one area at a time (UAT review 11 Dec): open each area until the entry shows
   if (!(await it.isVisible())) for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) { await a.click(); if (await it.isVisible()) break }
@@ -365,7 +365,7 @@ test('switch between left and top menu; top menu groups are configurable', async
   await page.getByTestId('topnav-operations').click()
   await shot(page, `21-top-menu-open-${info.project.name}`)
   // exact: Transfers now has List and + Create beside it, named "Transfers: List" and "Transfers: Create" (13 Dec, menus like Masters)
-  await page.getByRole('menuitem', { name: 'Transfers', exact: true }).click()
+  await page.locator('.tn-menu').getByRole('button', { name: 'Transfers', exact: true }).click()
   await expect(page).toHaveURL(/inventory\/transfers/)
   // configure: move CRM into Operations and rename the group, then reload
   await page.goto('/#/settings/navigation')
@@ -375,7 +375,7 @@ test('switch between left and top menu; top menu groups are configurable', async
   await expect(page.locator('nav.topnav')).toBeVisible()
   await page.getByTestId('topnav-operations').click()
   await expect(page.getByTestId('topnav-operations')).toContainText('Trade')
-  await expect(page.getByRole('menuitem', { name: 'Sales Pipeline', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Sales Pipeline', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('/#/reports/low-stock')
   await shot(page, `22-top-menu-report-${info.project.name}`)
@@ -492,7 +492,7 @@ test('edit menu: hide a screen or module from your own menu and bring it back', 
   await shot(page, `86-edit-menu-top-${info.project.name}`)
   await page.getByTestId('menu-edit').click()
   await page.getByTestId('topnav-operations').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Transfers' })).toHaveCount(0)
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Transfers' })).toHaveCount(0)
   await expect(page.getByTestId('menu-edit')).toContainText('1 hidden')
   // side menu: hide a module, then restore both
   await page.keyboard.press('Escape')
@@ -1823,7 +1823,7 @@ test('AI highlights: badge in the menu, highlights strip on home jumps to each f
   await expect(page.locator('#ai-bank')).toBeInViewport()
   await page.getByTestId('topnav-insights').click()
   await page.getByTestId('rarea-overview').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: /PROfix Assist/ }).locator('.ai-badge')).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: /PROfix Assist/ }).locator('.ai-badge')).toBeVisible()
   await shot(page, `155-ai-badge-menu-${info.project.name}`)
   await page.keyboard.press('Escape')
   await page.goto('/#/reports/insights')
@@ -1885,10 +1885,10 @@ test('small company menus: rarely used screens fold under More, Starter leaves o
   await page.getByTestId('topnav-insights').click()
   // Reports by area (UAT review 11 Dec): Stock lists its main reports, then More in this area and its page of every stock report
   await page.getByTestId('rarea-stock').click()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock on Hand & Valuation', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Stock on Hand & Valuation', exact: true })).toBeVisible()
   // the Stock area's main reports were set on 11 Dec (lib/reportMenu.ts) and include Stock Ageing; the rest sit under More in this area
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'Stock Ageing', exact: true })).toBeVisible()
-  await expect(page.locator('.tn-menu').getByRole('menuitem', { name: 'All stock reports', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Stock Ageing', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'All stock reports', exact: true })).toBeVisible()
   await expect(page.getByTestId('rmore-stock')).toBeVisible()
   await shot(page, `162-menu-more-${info.project.name}`)
   await page.keyboard.press('Escape')
@@ -2312,15 +2312,15 @@ test('masters: one menu for master data; add a customer and an item from inside 
   await shot(page, `180-masters-${info.project.name}`)
   // the menu lists them once, under Masters, and each opens at its usual address
   await page.getByTestId('topnav-masters').click()
-  await expect(page.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Customers', exact: true })).toHaveCount(0)
   // Customers are under Accounts since the user's 9 Dec ask (they used to be under CRM)
-  await page.getByRole('menuitem', { name: /^Accounts( \d+)?$/ }).click() // the group shows its count
-  await page.getByRole('menuitem', { name: 'Customers', exact: true }).click()
+  await page.locator('.tn-menu').getByRole('button', { name: /^Accounts( \d+)?$/ }).click() // the group shows its count
+  await page.locator('.tn-menu').getByRole('button', { name: 'Customers', exact: true }).click()
   await expect(page).toHaveURL(/#\/crm\/customers/)
   await expect(page.getByTestId('breadcrumbs')).toContainText('Masters')
   await page.getByTestId('topnav-money').click()
-  await expect(page.getByRole('menuitem', { name: 'Customers', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: 'Sales Pipeline', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Customers', exact: true })).toHaveCount(0)
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Sales Pipeline', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   // a sales order: pick the warehouse, then the customer (BRD BR-07: customers are set up in Masters, so the order offers no "+ New customer")
   await page.goto('/#/sales/orders')

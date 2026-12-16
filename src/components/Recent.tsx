@@ -76,11 +76,11 @@ export function RecentButton() {
   const clear = () => { saveRecent(user.id, []); setList([]) }
   return (
     <div className="recent" ref={box}>
-      <button className={'btn btn-ghost recent-btn' + (open ? ' btn-on' : '')} onClick={toggle} title={t("Recent")} aria-label={t("Recent")} aria-expanded={open} aria-haspopup="menu" data-testid="recent-btn"><Clock size={16} aria-hidden /><span>{t('Recent')}</span></button>
-      {open && <div className="recent-menu" role="menu" aria-label={t('Recently opened')} data-testid="recent-menu">
+      <button className={'btn btn-ghost recent-btn' + (open ? ' btn-on' : '')} onClick={toggle} title={t("Recent")} aria-label={t("Recent")} aria-expanded={open} data-testid="recent-btn"><Clock size={16} aria-hidden /><span>{t('Recent')}</span></button>
+      {open && <div className="recent-menu" role="group" aria-label={t('Recently opened')} data-testid="recent-menu">
         <div className="recent-head"><b>{t('Recently opened')}</b>{list.length > 0 && <button className="link" onClick={clear} data-testid="recent-clear">{t('Clear')}</button>}</div>
         {list.length === 0 ? <p className="muted small recent-empty">{t('Records you open will show here.')}</p>
-          : <ul>{list.map(e => <li key={e.at + e.title}><button role="menuitem" onClick={() => { setOpen(false); closeAllDrawers(); openDrawer(e.spec) }} data-testid="recent-row">
+          : <ul>{list.map(e => <li key={e.at + e.title}><button onClick={() => { setOpen(false); closeAllDrawers(); openDrawer(e.spec) }} data-testid="recent-row">
             <b>{e.title}</b><span>{t(e.type)} · {when(e.at)}</span></button></li>)}</ul>}
       </div>}
     </div>
