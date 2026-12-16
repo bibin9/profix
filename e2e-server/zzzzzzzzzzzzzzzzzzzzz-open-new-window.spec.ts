@@ -29,13 +29,24 @@ const openRow = async (page: Page, route: string, text: string) => {
   await page.getByRole('row', { name: new RegExp(text) }).first().locator('td').first().click()
   await expect(top(page)).toContainText(text)
 }
+/** A separate window is what window.open makes when it is given a size (width=, height=); a link or window.open without a
+ *  size opens a tab. Count the sized ones this page asks for, so a test can show the button never asks for one. */
+const watchSizedWindows = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { __sizedWindows?: number; __openWatched?: boolean }
+  w.__sizedWindows = 0
+  if (w.__openWatched) return
+  w.__openWatched = true
+  const orig = window.open.bind(window)
+  window.open = (url?: string | URL, target?: string, features?: string) => { if (/\b(width|height)=/.test(features ?? '')) w.__sizedWindows!++; return orig(url, target, features) }
+})
+const expectNoSizedWindow = async (page: Page) => expect(await page.evaluate(() => (window as unknown as { __sizedWindows?: number }).__sizedWindows)).toBe(0)
 /** a plain click on the button: a new tab opens on the same record (16 Dec: a tab, not a separate sized popup window) */
 const openNew = async (context: BrowserContext, page: Page) => {
+  await watchSizedWindows(page)
   const [win] = await Promise.all([context.waitForEvent('page'), nw(page).click()])
   await win.waitForLoadState()
   await expect(win.getByTestId('user-menu')).toBeVisible({ timeout: 20000 })
-  // a popup window opened with a size has no address bar or toolbar (BarProp visible false); a normal tab has them
-  expect(await win.evaluate(() => ({ address: window.locationbar.visible, toolbar: window.toolbar.visible }))).toEqual({ address: true, toolbar: true })
+  await expectNoSizedWindow(page)
   return win
 }
 const freshAs = async (browser: Browser, who: string) => {
@@ -228,9 +239,10 @@ test('the preview details panel offers New window beside Open full record', asyn
   await expect(panel.getByTestId('open-new-window')).toBeVisible()
   await expect(panel.getByTestId('open-new-window')).toHaveText('New tab')
   await shot(page, 'nw-13-preview-panel-new-window')
+  await watchSizedWindows(page)
   const [win] = await Promise.all([context.waitForEvent('page'), panel.getByTestId('open-new-window').click()])
   await expect(top(win)).toContainText('LED-12', { timeout: 20000 })
-  expect(await win.evaluate(() => window.locationbar.visible)).toBe(true)
+  await expectNoSizedWindow(page)
   // the preview panel here is untouched
   await expect(panel).toBeVisible()
   await win.close()
