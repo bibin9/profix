@@ -432,6 +432,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Part delivery is switched off in Process Setup')
   await shot(page, 'ps-32-owner-part-delivery-refused')
+  await page.getByTestId('review-back').click() // the review stays open on a refusal; close it to change the order's quantities
   await page.getByTestId('so-part-TUB-T8').fill('')
   await page.getByTestId('so-send-dn').click()
   await page.getByTestId('review-post').click()

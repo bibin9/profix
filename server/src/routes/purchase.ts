@@ -111,7 +111,8 @@ async function receiveCost(tx: Tx, companyId: string, poId: string, pl: POLine, 
   const rest = take.minus(fromTransit)
   const restVal = r2(rest.mul(given ?? D(pl.netUnit)))
   const adj = given ? restVal.minus(r2(rest.mul(pl.netUnit))) : D(0)
-  const unitCost = transitVal.plus(restVal).div(take).toDecimalPlaces(4)
+  // nothing from transit: the unit cost is the order's (or the Admin's) own, exactly as before; a mix is averaged
+  const unitCost = fromTransit.isZero() ? (given ?? D(pl.netUnit)) : transitVal.plus(restVal).div(take).toDecimalPlaces(4)
   if (!fromTransit.isZero() || !adj.isZero())
     await tx.query('UPDATE purchase_order_line SET transit_qty = transit_qty - $4, transit_value = transit_value - $5, recv_cost_adj = recv_cost_adj + $6 WHERE company_id=$1 AND po_id=$2 AND line_no=$3',
       [companyId, poId, pl.lineNo, fromTransit.toFixed(4), transitVal.toFixed(2), adj.toFixed(2)])

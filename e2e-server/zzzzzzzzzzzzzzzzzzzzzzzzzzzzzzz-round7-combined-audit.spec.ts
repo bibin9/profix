@@ -203,8 +203,11 @@ test('Warehouse (Sharjah): receives part; Partially received; no Edit order for 
   await shot(page, 'r7-11-warehouse-part-received-no-edit')
 })
 
-test('Finance: Edit order after receipt: the received line keeps its price, unit and tax code; the other line can change its code', async ({ page }) => {
+test('Admin: Edit order after receipt: the received line keeps its price, unit and tax code; the other line can change its code (Finance no longer may: 15 Dec 4.9)', async ({ page }) => {
   await signIn(page, 'arjun')
+  await openPO(page, po.docNo)
+  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0)
+  await signIn(page, 'layla')
   await openPO(page, po.docNo)
   await drawer(page).locator('.drawer-head').getByTestId('po-amend').click()
   const d = drawer(page)
@@ -245,7 +248,7 @@ test('Finance: receive the rest, bill from the order: the codes come across; Clo
   await openPO(page, po.docNo)
   await expect(drawer(page).locator('.badge').first()).toHaveText(/Pending billing/)
   await expect(drawer(page).getByTestId('po-bill')).toBeVisible()
-  await expect(drawer(page).locator('.drawer-head').getByTestId('po-amend')).toBeVisible()
+  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0) // Admin only once goods are in (15 Dec 4.9)
   await shot(page, 'r7-14-finance-pending-billing-next-step-bill')
   await page.goto('/#/finance/bills')
   await page.getByTestId('bill-new').click()

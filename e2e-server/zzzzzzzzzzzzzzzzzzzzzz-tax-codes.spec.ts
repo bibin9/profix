@@ -49,7 +49,7 @@ test('sales: a new sales order shows a Tax code column; a line changed to ZR dro
   await expect(totals).toContainText('23.00') // VAT 5% of 400 + 60
   await shot(page, 'tax-01-so-new-tax-column-default-sr')
   await page.getByTestId('tax-LED-12').selectOption('ZR')
-  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('Zero rated')
+  await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('VAT 0%')
   await expect(totals.locator('.pt-grand')).toContainText('463.00') // 460 + VAT 3.00 on MCB-32 only
   await shot(page, 'tax-02-so-line-changed-to-zr-vat-updated')
   const sent: Row[] = []
@@ -96,7 +96,7 @@ test('sales: quotation to sales order: the order opens with each line\'s code, a
   await expect(page.getByTestId('so-from-quote')).toContainText(q.docNo)
   await expect(page.getByTestId('tax-LED-12')).toHaveValue('SR')
   await page.getByTestId('tax-MCB-32').selectOption('EX')
-  await expect(page.getByTestId('tax-MCB-32').locator('option:checked')).toContainText('Exempt')
+  await expect(page.getByTestId('tax-MCB-32').locator('option:checked')).toContainText('EXEMPT')
   await shot(page, 'tax-05-quote-to-so-line-changed-to-ex')
   await page.getByTestId('so-save').click()
   await expect(toast(page)).toContainText(new RegExp(`${q.docNo} accepted`))

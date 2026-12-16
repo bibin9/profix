@@ -75,8 +75,13 @@ test('Sharjah storekeeper: receives part; the order reads Partially received; no
   await shot(page, 'g-03-warehouse-part-received-no-change-order')
 })
 
-test('finance: changes the part-received order: received line locked to its price and quantity floor, a line added', async ({ page }) => {
+test('owner (Admin): changes the part-received order: received line locked to its price and quantity floor, a line added; finance no longer may (client answer 15 Dec 4.9)', async ({ page }) => {
+  // 16 Dec 2.3, answered 15 Dec 4.9 "Admin with full power": once goods are in, only an Admin changes the order
   await signIn(page, 'arjun')
+  await openPO(page, sharjah.docNo)
+  await expect(badge(page)).toHaveText(/Partially received/)
+  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0)
+  await signIn(page, 'layla')
   await openPO(page, sharjah.docNo)
   await expect(badge(page)).toHaveText(/Partially received/)
   await drawer(page).getByTestId('po-amend').click()
@@ -123,8 +128,8 @@ test('storekeeper receives the rest; Pending billing; finance bills; Closed (bil
   await signIn(page, 'arjun')
   await openPO(page, sharjah.docNo)
   await expect(badge(page)).toHaveText(/Pending billing/)
-  // everything is in and nothing billed: Change order still shows (lines can be added), and Record supplier bill is the next step
-  await expect(drawer(page).getByTestId('po-amend')).toBeVisible()
+  // everything is in and nothing billed: Record supplier bill is the next step; Change order is for an Admin only now (15 Dec 4.9)
+  await expect(drawer(page).getByTestId('po-amend')).toHaveCount(0)
   await expect(drawer(page).getByTestId('po-bill')).toBeVisible()
   await shot(page, 'g-09-finance-pending-billing')
   await api(page, 'POST', '/purchase-bills', { supplierId: 's2', supplierInvoiceNo: `G-${Date.now()}`, poId: sharjah.id, date: today(), lines: [{ poLineNo: 1, qty: '12' }, { poLineNo: 2, qty: '5' }, { poLineNo: 3, qty: '6' }] })
@@ -178,7 +183,7 @@ test('sales sees no purchase orders and the server refuses a change from them', 
 
 test('phone: the change form after receipt fits a 390 px screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await signIn(page, 'arjun')
+  await signIn(page, 'layla')
   await openPO(page, dubai.docNo)
   // on a phone the footer keeps its first steps in view and the rest under More
   const b = drawer(page).getByTestId('po-amend')
