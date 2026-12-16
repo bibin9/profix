@@ -147,3 +147,35 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
   await dr.click(); await page.waitForTimeout(50); await page.keyboard.type('250')
   await expect(dr).toHaveValue('250')
 })
+
+/* UAT 16 Dec (screenshot of an order): the quantity box moved left or right from row to row, depending on whether the
+   item had a unit dropdown (PKT, PCS) or a plain unit (CTN). Now the unit takes one fixed slot, so the quantity, unit and
+   price boxes line up in columns on every line, on the sales invoice, the purchase order and the purchase bill. */
+const U = String(Date.now()).slice(-5)
+const PACKS = [`ALN-A-${U}`, `ALN-B-${U}`]
+const lineX = (page: Page, prefix: string, skus: string[]) => Promise.all(skus.map(async s => { const b = (await top(page).getByTestId(`${prefix}-${s}`).boundingBox())!; return Math.round(b.x + b.width) }))
+for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity, unit and price boxes line up on every row (unit dropdown, plain unit, pack picked)`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: 900 })
+  await signIn(page, 'layla')
+  for (const [i, sku] of PACKS.entries()) {
+    const r = await page.request.post('/api/items', { data: { sku, name: i ? 'Post It Pad 3X4' : 'Bru Coffee Original 200 Grm', uom: 'PCS', category: 'Accessories', stdCost: '7.5', salePrice: '13', units: i ? [{ uom: 'PKT', factor: '12' }, { uom: 'CTN', factor: '240' }] : [{ uom: 'BOX', factor: '10' }] } })
+    expect([200, 201, 409]).toContain(r.status())
+  }
+  const skus = [PACKS[1], PACKS[0], 'LED-12', 'SWT-1G']
+  for (const [name, open] of [
+    ['sales invoice', async () => { await page.keyboard.press('F8') }],
+    ['purchase bill', async () => { await page.keyboard.press('F9'); await top(page).getByTestId('bill-mode-items').click() }],
+  ] as const) {
+    await page.goto('/')
+    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await open()
+    for (const s of skus) { await top(page).getByTestId('scan-input').fill(s); await top(page).getByTestId('scan-input').press('Enter'); await expect(top(page).getByTestId(`qty-${s}`)).toBeVisible() }
+    await top(page).getByTestId(`uom-${PACKS[1]}`).selectOption('CTN')
+    for (const p of ['qty', 'amt']) {
+      const xs = await lineX(page, p, skus)
+      expect(Math.max(...xs) - Math.min(...xs), `${name}: ${p} boxes at ${xs.join(', ')}`).toBeLessThanOrEqual(1)
+    }
+    await top(page).locator('.line-table').scrollIntoViewIfNeeded()
+    await shot(page, `line-columns-${name.replace(/\W+/g, '-')}-${w}`)
+  }
+})

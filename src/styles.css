@@ -3903,3 +3903,15 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .perm-mod-btn .perm-fold.open { transform: rotate(90deg); }
 .perm-matrix tr.perm-screen td:first-child { padding-left: 34px; font-size: 13px; color: var(--ink-2, #475467); }
 .perm-matrix tr.perm-screen { background: var(--bg-2, #f8fafc); }
+
+/* UAT 16 Dec: in a line table the quantity box sits in the same place on every row, whether the item has a unit dropdown,
+   a plain unit (CTN) or a unit hint. The unit slot has one fixed width, a dropdown and plain text alike, and the hint
+   ("= 12 PCS") goes under the quantity instead of beside it. */
+@media (min-width: 761px) {
+  .line-table .qty-in { flex-wrap: wrap; justify-content: flex-end; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { flex: none; box-sizing: border-box; width: 7.5em; min-width: 7.5em; max-width: 7.5em; margin-left: 4px; text-align: start; }
+  .line-table .qty-in > .uom-eq { flex-basis: 100%; text-align: end; }
+}
+@media (min-width: 761px) and (max-width: 1199px) {
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 5.6em; min-width: 5.6em; max-width: 5.6em; }
+}
