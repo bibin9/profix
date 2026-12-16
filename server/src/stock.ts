@@ -1,5 +1,5 @@
 import type { Tx } from './db.js'
-import { D, r2, r4, Decimal } from './money.js'
+import { D, r2, r4, Decimal, QTY_MAX, qtyTooLarge } from './money.js'
 import { badRequest, conflict, notFound } from './access.js'
 import { fillBackOrders } from './backorders.js'
 
@@ -32,6 +32,7 @@ export async function stockItem(tx: Tx, companyId: string, sku: string) {
 
 /** A quantity checked against the unit's decimals (PCS whole numbers, MTR 2, KG 3). */
 export function checkQty(qty: Decimal, decimals: number, sku: string) {
+  if (qty.abs().gt(QTY_MAX)) throw badRequest(`${sku}: ${qtyTooLarge('The quantity')}.`)
   if (qty.decimalPlaces() > decimals) throw badRequest(decimals === 0 ? `${sku} is counted in whole units.` : `${sku} allows at most ${decimals} decimals.`)
 }
 
