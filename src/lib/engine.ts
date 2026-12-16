@@ -465,6 +465,7 @@ export function buildIndex(data: Data): Index {
   const fifo = data.company.valuation === 'fifo'
   const state = new Map<string, { qty: number; avg: number; layers: { qty: number; cost: number }[] }>()
   const movCost = new Map<string, number>()
+  const sentAt = new Map<string, number>()
   const avgTimeline = new Map<string, { date: string; avg: number }[]>()
   const bal = new Map<string, number>()
   // landed cost: freight, duty and clearing spread over the receipt raise its unit cost
@@ -514,8 +515,14 @@ export function buildIndex(data: Data): Index {
       movCost.set(m.id, c)
       st.qty += m.qty
       if (fifo) { const q = st.layers.reduce((s, l) => s + l.qty, 0); if (q > 0) st.avg = st.layers.reduce((s, l) => s + l.qty * l.cost, 0) / q }
+    } else if (m.kind === 'TRANSFER_IN' && sentAt.has(`${m.docType}|${m.docId}|${m.sku}`)) {
+      // 16 Dec: goods arrive at the cost they left with (Goods in transit holds that value), not at the average of the
+      // day they arrive; otherwise a purchase made while they were on the road leaves a gap in transit and Inventory (1300)
+      // drifts away from the stock value
+      movCost.set(m.id, sentAt.get(`${m.docType}|${m.docId}|${m.sku}`)!)
     } else {
       movCost.set(m.id, st.avg)
+      if (m.kind === 'TRANSFER_OUT') sentAt.set(`${m.docType}|${m.docId}|${m.sku}`, st.avg)
     }
     state.set(m.sku, st)
     const tl = avgTimeline.get(m.sku) ?? []

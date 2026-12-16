@@ -56,7 +56,10 @@ const SURFACE_KEYS = ['--bg', '--card', '--surface', '--surface-2', '--surface-3
 export function applyTheme(t: Theme, dark = false) {
   const a = t.accent
   const dk = dark || !!t.darkSurface
-  const base = t.surface?.['--card'] ?? (dk ? '#151d29' : '#ffffff')
+  // 16 Dec: a light full-look theme with the user's dark mode on keeps the dark workspace (see below), so its soft tints are
+  // mixed with the dark card, not the theme's light one (they were light pills with faint text, 1.6:1)
+  const lightOverDark = dark && !t.darkSurface
+  const base = (lightOverDark ? undefined : t.surface?.['--card']) ?? (dk ? '#151d29' : '#ffffff')
   const pal = t.palette
   Object.assign(chart, pal
     ? { accent: pal[0], dark: pal[1], mid: pal[2], muted: pal[3], light: mix(pal[0], dk ? '#000000' : '#ffffff', 0.35), logoLine: mix(pal[0], '#ffffff', 0.6) }
@@ -71,6 +74,10 @@ export function applyTheme(t: Theme, dark = false) {
     '--teal-light': chart.light, '--teal-hover': mix(a, base, dk ? 0.86 : 0.95),
     '--accent-bright': t.id === 'qanat' ? '#2dd4bf' : t.id === 'teal' ? '#5eead4' : mix(a, '#ffffff', 0.35),
   }
+  // 16 Dec: in the user's dark mode the accent is lightened for text on the dark workspace, which leaves white letters on it
+  // below 4.5:1 (avatars, the sales funnel bands). Those take the accent darkened until white reads on it
+  let solid = a; for (let i = 0; i < 10 && contrastWithWhite(solid) < 4.5; i++) solid = mix(solid, '#000000', 0.12)
+  v['--teal-solid'] = lightOverDark ? solid : v['--teal']!
   for (const k of SURFACE_KEYS) r.removeProperty(k)
   if (t.primary) Object.assign(v, { '--primary': t.primary, '--primary-2': mix(t.primary, dk ? '#ffffff' : '#000000', 0.18), '--on-primary': t.onPrimary ?? '#ffffff' })
   if (t.onAccent) v['--on-accent'] = t.onAccent

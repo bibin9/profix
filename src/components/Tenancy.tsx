@@ -57,7 +57,7 @@ export const openAdmin = () => { location.hash = '#/admin' }
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()
 export function OrgAvatar({ t, size = 28 }: { t: Pick<Tenant, 'name' | 'brandColor' | 'logo'>; size?: number }) {
   if (t.logo) return <CompanyLogo logo={t.logo} name={t.name} size={size} />
-  return <span className="org-av" style={{ width: size, height: size, background: t.brandColor || 'var(--teal)', fontSize: size * 0.4 }} aria-hidden>{initials(t.name)}</span>
+  return <span className="org-av" style={{ width: size, height: size, background: t.brandColor || 'var(--teal-solid, var(--teal))', fontSize: size * 0.4 }} aria-hidden>{initials(t.name)}</span>
 }
 const planName = (p: EditionId) => EDITIONS.find(e => e.id === p)?.name ?? p
 export function StatusChip({ t }: { t: Tenant }) {
