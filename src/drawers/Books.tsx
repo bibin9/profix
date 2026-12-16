@@ -120,14 +120,14 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   // 16 Dec (UAT feedback): the item lines are entered as on a purchase order, with the same line editor (scan, Add item, Find items)
   const [glines, setGlines] = useState<EditLine[]>([])
   const gnet = round2(glines.reduce((t, l) => t + l.qty * (l.amount ?? 0), 0))
-  // VAT as the server works it out: 5% on standard-rated items, none from an overseas (reverse charge) or unregistered supplier
-  const gsup = idx.data.suppliers.find(x => x.id === sup)
-  const gvat = gsup?.vatTreatment === 'overseas' || gsup?.vatTreatment === 'zero' || gsup?.vatStatus === 'unregistered' ? 0
-    : round2(glines.reduce((t, l) => { const tc = idx.items.get(l.sku)?.taxCode; return t + (!tc || tc === 'SR' ? l.qty * (l.amount ?? 0) * VAT_RATE : 0) }, 0))
   const [po, setPo] = useState(poId ?? supBillable[0]?.id ?? '')
   const [ref, setRef] = useState('')
   const [date, setDate] = useState(today())
   const [sup, setSup] = useState(supplierId ?? idx.data.suppliers[0]?.id ?? '')
+  // VAT as the server works it out: 5% on standard-rated items, none from an overseas (reverse charge) or unregistered supplier
+  const gsup = idx.data.suppliers.find(x => x.id === sup)
+  const gvat = gsup?.vatTreatment === 'overseas' || gsup?.vatTreatment === 'zero' || gsup?.vatStatus === 'unregistered' ? 0
+    : round2(glines.reduce((t, l) => { const tc = idx.items.get(l.sku)?.taxCode; return t + (!tc || tc === 'SR' ? l.qty * (l.amount ?? 0) * VAT_RATE : 0) }, 0))
   const [account, setAccount] = useState('6200')
   const [net, setNet] = useState('')
   const [memo, setMemo] = useState('')

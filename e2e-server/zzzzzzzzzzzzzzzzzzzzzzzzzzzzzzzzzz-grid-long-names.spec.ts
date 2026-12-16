@@ -173,11 +173,11 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
     await open()
     for (const s of skus) { await top(page).getByTestId('scan-input').fill(s); await top(page).getByTestId('scan-input').press('Enter'); await expect(top(page).getByTestId(`qty-${s}`)).toBeVisible() }
     await top(page).getByTestId(`uom-${PACKS[1]}`).selectOption('CTN')
+    await top(page).locator('.line-table').scrollIntoViewIfNeeded()
+    await shot(page, `line-columns-${name.replace(/\W+/g, '-')}-${w}`)
     for (const p of ['qty', 'amt']) {
       const xs = await lineX(page, p, skus)
       expect(Math.max(...xs) - Math.min(...xs), `${name}: ${p} boxes at ${xs.join(', ')}`).toBeLessThanOrEqual(1)
     }
-    await top(page).locator('.line-table').scrollIntoViewIfNeeded()
-    await shot(page, `line-columns-${name.replace(/\W+/g, '-')}-${w}`)
   }
 })

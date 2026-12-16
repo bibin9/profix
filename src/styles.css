@@ -3909,11 +3909,13 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
    ("= 12 PCS") goes under the quantity instead of beside it. */
 @media (min-width: 761px) {
   .line-table .qty-in { flex-wrap: wrap; justify-content: flex-end; }
-  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { flex: none; box-sizing: border-box; width: 7.5em; min-width: 7.5em; max-width: 7.5em; margin-left: 4px; text-align: start; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { flex: none; box-sizing: border-box; width: 104px; min-width: 104px; max-width: 104px; margin-left: 4px; text-align: start; }
   .line-table .qty-in > .uom-eq { flex-basis: 100%; text-align: end; }
+  /* "per CTN" under the price, not beside it, so the price box stays in its column too */
+  .line-table td.lc-amt > .uom-eq { display: block; margin-inline-start: 0; }
 }
 @media (min-width: 761px) and (max-width: 1199px) {
-  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 5.6em; min-width: 5.6em; max-width: 5.6em; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 80px; min-width: 80px; max-width: 80px; }
 }
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
