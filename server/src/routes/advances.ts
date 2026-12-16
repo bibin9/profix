@@ -5,11 +5,11 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
-import { D, parseDec, Decimal } from '../money.js'
+import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
-import { advanceByBranch, lockAdvance, takeAdvance } from './settle.js'
+import { advanceByBranch, lockAdvance, takeAdvance, depositVatShare, vatOnDepositBack } from './settle.js'
 
 /* Supplier advances (Procurement > Supplier Advances) and customer advances (Finance > Customer Advances).
    Paying or receiving one posts it to the party's advance account; it is then set off against their bills or invoices
@@ -29,12 +29,12 @@ const money = (field: string) => z.union([z.string(), z.number()]).transform((v,
 })
 
 type Kind = 'customer' | 'supplier'
-interface AdvRow { id: string; docNo: string; kind: Kind; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null; ref: string; note: string; postedBy: string | null }
-interface UseRow { id: string; advanceId: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; applicationNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }
+interface AdvRow { vat: string; id: string; docNo: string; kind: Kind; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null; ref: string; note: string; postedBy: string | null }
+interface UseRow { vat: string; id: string; advanceId: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; applicationNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }
 
 async function readAdvances(tx: Tx, companyId: string, kind: Kind, id?: string) {
   const a = (await tx.query<AdvRow>(
-    `SELECT a.id, a.doc_no AS "docNo", a.kind, to_char(a.doc_date,'YYYY-MM-DD') AS date, a.party_id AS "partyId", a.branch_id AS "branchId", a.amount, a.bank_account AS "bankAccount",
+    `SELECT a.vat, a.id, a.doc_no AS "docNo", a.kind, to_char(a.doc_date,'YYYY-MM-DD') AS date, a.party_id AS "partyId", a.branch_id AS "branchId", a.amount, a.bank_account AS "bankAccount",
             a.recovery_pct AS "recoveryPct", a.order_id AS "orderId", COALESCE(po.doc_no, so.doc_no) AS "orderNo", a.ref, a.note, a.posted_by AS "postedBy"
        FROM party_advance a
        LEFT JOIN purchase_order po ON a.kind='supplier' AND po.company_id=a.company_id AND po.id=a.order_id
@@ -42,16 +42,18 @@ async function readAdvances(tx: Tx, companyId: string, kind: Kind, id?: string) 
       WHERE a.company_id=$1 AND a.kind=$2 AND ($3::text IS NULL OR a.id=$3) ORDER BY a.doc_date, a.doc_no`, [companyId, kind, id ?? null])).rows
   if (!a.length) return []
   const u = (await tx.query<UseRow>(
-    `SELECT u.id, u.advance_id AS "advanceId", u.kind, u.doc_id AS "docId", COALESCE(b.doc_no, i.doc_no) AS "docNo", x.doc_no AS "applicationNo", to_char(u.doc_date,'YYYY-MM-DD') AS date, u.amount, u.bank_account AS "bankAccount", u.reason
+    `SELECT u.vat, u.id, u.advance_id AS "advanceId", u.kind, u.doc_id AS "docId", COALESCE(b.doc_no, i.doc_no) AS "docNo", x.doc_no AS "applicationNo", to_char(u.doc_date,'YYYY-MM-DD') AS date, u.amount, u.bank_account AS "bankAccount", u.reason
        FROM party_advance_use u
        LEFT JOIN purchase_bill b ON b.company_id=u.company_id AND b.id=u.doc_id
        LEFT JOIN sales_invoice i ON i.company_id=u.company_id AND i.id=u.doc_id
        LEFT JOIN advance_application x ON x.company_id=u.company_id AND x.id=u.application_id
       WHERE u.company_id=$1 AND u.advance_id = ANY($2) ORDER BY u.doc_date, u.posted_at`, [companyId, a.map(x => x.id)])).rows
   return a.map(x => {
-    const uses = u.filter(y => y.advanceId === x.id).map(y => ({ id: y.id, kind: y.kind, docId: y.docId, docNo: y.docNo, applicationNo: y.applicationNo, date: y.date, amount: y.amount, bankAccount: y.bankAccount, reason: y.reason }))
+    const uses = u.filter(y => y.advanceId === x.id).map(y => ({ id: y.id, kind: y.kind, docId: y.docId, docNo: y.docNo, applicationNo: y.applicationNo, date: y.date, amount: y.amount, bankAccount: y.bankAccount, reason: y.reason, vat: y.vat }))
     const used = uses.reduce((s, y) => s.plus(y.amount), D(0))
-    return { ...x, uses, used: used.toFixed(2), left: D(x.amount).minus(used).toFixed(2) }
+    const vatUsed = uses.reduce((s, y) => s.plus(y.vat), D(0))
+    // vatLeft: VAT inside the deposit not yet taken back (client feedback 16 Dec)
+    return { ...x, uses, used: used.toFixed(2), left: D(x.amount).minus(used).toFixed(2), vatLeft: D(x.vat).minus(vatUsed).toFixed(2) }
   })
 }
 
@@ -93,7 +95,10 @@ export async function advanceRoutes(app: FastifyInstance) {
       const b = z.object({
         partyId: z.string().min(1), amount: money('Advance amount'), bankAccount: z.string().min(1), date: docDate, branchId: z.string().optional(),
         orderId: z.string().optional(), recoveryPct: z.union([z.string(), z.number()]).optional(), ref: z.string().trim().max(60).default(''), note: z.string().trim().max(300).default(''),
+        // client feedback 16 Dec (sheet 4.3): a customer deposit may include VAT at the standard rate (optional)
+        withVat: z.boolean().optional(),
       }).parse(req.body)
+      if (b.withVat && kind !== 'customer') throw badRequest('VAT is included only on a deposit received from a customer.')
       return withCompany(db, p.companyId, async tx => {
         const pt = await party(tx, p.companyId, b.partyId, kind)
         await bankAccount(tx, p.companyId, b.bankAccount, kind === 'supplier' ? 'paid from' : 'received into')
@@ -123,17 +128,27 @@ export async function advanceRoutes(app: FastifyInstance) {
         if (!branchId) throw badRequest('Choose the branch for this advance.')
         requireBranch(p, branchId)
         if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, branchId])).rowCount) throw notFound('Branch')
+        // the VAT inside a deposit received with VAT: amount × rate ÷ (100 + rate), at the standard rate (SR)
+        let vat = D(0)
+        if (b.withVat) {
+          const sr = (await tx.query<{ rate: string }>(`SELECT rate FROM tax_code WHERE company_id=$1 AND code='SR' AND active`, [p.companyId])).rows[0]
+          if (!sr || !D(sr.rate).gt(0)) throw badRequest('No standard VAT rate (SR) is set up, so VAT cannot be included. Ask Finance to check the tax codes.')
+          vat = r2(b.amount.times(sr.rate).div(D(100).plus(sr.rate)))
+          if (!vat.gt(0)) throw badRequest('The deposit is too small to include VAT.')
+        }
         const id = randomUUID()
         const docNo = await nextDocNo(tx, p.companyId, kind === 'supplier' ? 'SADV' : 'CADV', b.date)
-        await tx.query(`INSERT INTO party_advance (company_id, id, doc_no, kind, doc_date, party_id, branch_id, amount, bank_account, recovery_pct, order_id, ref, note, posted_by)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-          [p.companyId, id, docNo, kind, b.date, pt.id, branchId, b.amount.toFixed(2), b.bankAccount, pct?.toFixed(2) ?? null, b.orderId ?? null, b.ref, b.note, p.userId])
+        await tx.query(`INSERT INTO party_advance (company_id, id, doc_no, kind, doc_date, party_id, branch_id, amount, bank_account, recovery_pct, order_id, ref, note, posted_by, vat)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+          [p.companyId, id, docNo, kind, b.date, pt.id, branchId, b.amount.toFixed(2), b.bankAccount, pct?.toFixed(2) ?? null, b.orderId ?? null, b.ref, b.note, p.userId, vat.toFixed(2)])
+        // with VAT: the VAT is due now (VAT Output), held against 1415 VAT on Customer Deposits until the invoice charges it
         const lines = kind === 'supplier'
           ? [{ purpose: 'supplier_advance', debit: b.amount, partyId: pt.id }, { account: b.bankAccount, credit: b.amount }]
-          : [{ account: b.bankAccount, debit: b.amount }, { purpose: 'customer_advance', credit: b.amount, partyId: pt.id }]
+          : [{ account: b.bankAccount, debit: b.amount }, { purpose: 'customer_advance', credit: b.amount, partyId: pt.id },
+            ...(vat.gt(0) ? [{ purpose: 'vat_on_advance', debit: vat }, { purpose: 'vat_out', credit: vat }] : [])]
         const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: kind === 'supplier' ? 'supplier_advance' : 'customer_advance', sourceId: id,
           narration: `${kind === 'supplier' ? 'Advance paid to' : 'Advance received from'} ${pt.name} (${docNo})${b.ref ? ` ${b.ref}` : ''}`, lines })
-        await audit(tx, p, 'post', `${kind}_advance`, id, null, { docNo, partyId: pt.id, amount: b.amount.toFixed(2), orderId: b.orderId ?? null, recoveryPct: pct?.toFixed(2) ?? null }, req.ip)
+        await audit(tx, p, 'post', `${kind}_advance`, id, null, { docNo, partyId: pt.id, amount: b.amount.toFixed(2), orderId: b.orderId ?? null, recoveryPct: pct?.toFixed(2) ?? null, ...(vat.gt(0) ? { vat: vat.toFixed(2) } : {}) }, req.ip)
         return { ...(await readAdvances(tx, p.companyId, kind, id))[0]!, journal: j?.docNo ?? null }
       })
     })
@@ -173,12 +188,13 @@ export async function advanceRoutes(app: FastifyInstance) {
         const docNo = await nextDocNo(tx, p.companyId, 'ADV', date)
         await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
           [p.companyId, aid, docNo, kind, a.partyId, b.docId, date, doc.branch_id, b.amount.toFixed(2), p.userId])
-        await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8)`,
-          [p.companyId, randomUUID(), a.id, b.docId, aid, date, b.amount.toFixed(2), p.userId])
+        const vatBack = kind === 'customer' ? depositVatShare(a, b.amount) : D(0)
+        await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by, vat) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8,$9)`,
+          [p.companyId, randomUUID(), a.id, b.docId, aid, date, b.amount.toFixed(2), p.userId, vatBack.toFixed(2)])
         await tx.query(`UPDATE ${table} SET paid = paid + $3 WHERE company_id=$1 AND id=$2`, [p.companyId, b.docId, b.amount.toFixed(2)])
         const lines = kind === 'supplier'
           ? [{ purpose: 'ap', debit: b.amount, partyId: a.partyId }, ...takeAdvance(held, doc.branch_id, b.amount, 'supplier', a.partyId)]
-          : [...takeAdvance(held, doc.branch_id, b.amount, 'customer', a.partyId), { purpose: 'ar', credit: b.amount, partyId: a.partyId }]
+          : [...takeAdvance(held, doc.branch_id, b.amount, 'customer', a.partyId), { purpose: 'ar', credit: b.amount, partyId: a.partyId }, ...vatOnDepositBack(vatBack)]
         const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: doc.branch_id, sourceType: 'advance_application', sourceId: aid,
           narration: `${a.docNo} set against ${kind === 'supplier' ? 'bill' : 'invoice'} ${doc.doc_no} (${docNo})`, lines })
         await audit(tx, p, 'apply_advance', table, b.docId, null, { docNo, advance: a.docNo, amount: b.amount.toFixed(2) }, req.ip)
@@ -206,12 +222,14 @@ export async function advanceRoutes(app: FastifyInstance) {
       if (b.amount.gt(avail)) throw conflict(`The customer's advance account holds only AED ${avail.toFixed(2)}.`)
       const date = b.date < a.date ? a.date : b.date
       const id = randomUUID()
-      await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_date, amount, bank_account, reason, posted_by) VALUES ($1,$2,$3,'refund',$4,$5,$6,$7,$8)`,
-        [p.companyId, id, a.id, date, b.amount.toFixed(2), b.bankAccount, b.reason, p.userId])
+      // a refund of a deposit received with VAT takes back its share of that VAT (client feedback 16 Dec)
+      const vatBack = depositVatShare(a, b.amount)
+      await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_date, amount, bank_account, reason, posted_by, vat) VALUES ($1,$2,$3,'refund',$4,$5,$6,$7,$8,$9)`,
+        [p.companyId, id, a.id, date, b.amount.toFixed(2), b.bankAccount, b.reason, p.userId, vatBack.toFixed(2)])
       // the refund's journal points at the advance, so the ledger opens the advance it came from
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: a.branchId, sourceType: 'customer_advance', sourceId: a.id,
         narration: `Refund of ${a.docNo}: ${b.reason}`,
-        lines: [...takeAdvance(held, a.branchId, b.amount, 'customer', a.partyId), { account: b.bankAccount, credit: b.amount }] })
+        lines: [...takeAdvance(held, a.branchId, b.amount, 'customer', a.partyId), { account: b.bankAccount, credit: b.amount }, ...vatOnDepositBack(vatBack)] })
       await audit(tx, p, 'refund', 'customer_advance', a.id, null, { amount: b.amount.toFixed(2), reason: b.reason }, req.ip)
       return { ...(await readAdvances(tx, p.companyId, 'customer', advId))[0]!, journal: j?.docNo ?? null }
     })

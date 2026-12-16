@@ -165,8 +165,8 @@ for (const who of ['aisha', 'yousuf'] as const) {
           expect(box.x + box.width).toBeLessThanOrEqual(391)
         }
         // footer: one row inside the screen; when buttons run past it, More shows them all in rows
-        const foot = top(page).locator('.drawer-foot')
-        if (await foot.count()) {
+        // client feedback 16 Dec: a saved document has two such rows, its next steps at the top and Delete at the bottom
+        for (const foot of await top(page).locator('.drawer-foot').all()) {
           const fb = (await foot.boundingBox())!
           expect(fb.x).toBeGreaterThanOrEqual(0)
           expect(fb.x + fb.width).toBeLessThanOrEqual(391)

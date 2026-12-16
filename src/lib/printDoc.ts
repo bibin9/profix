@@ -17,7 +17,7 @@ const TITLE: Record<DocKind, [string, string]> = {
 }
 /** Arabic beside each English label, as UAE tax invoices are usually printed. */
 const AR: Record<string, string> = {
-  'Bill to': 'فاتورة إلى', 'Deliver to': 'التسليم إلى', Document: 'المستند', Number: 'الرقم', Date: 'التاريخ', Item: 'الصنف', Qty: 'الكمية', 'Unit price': 'سعر الوحدة',
+  'Bill to': 'فاتورة إلى', 'Customer LPO no.': 'رقم أمر شراء العميل', 'Deliver to': 'التسليم إلى', Document: 'المستند', Number: 'الرقم', Date: 'التاريخ', Item: 'الصنف', Qty: 'الكمية', 'Unit price': 'سعر الوحدة',
   'Taxable amount': 'المبلغ الخاضع للضريبة', 'VAT rate': 'نسبة الضريبة', VAT: 'الضريبة', Total: 'الإجمالي', 'Total excluding VAT': 'الإجمالي بدون الضريبة',
   'Total including VAT': 'الإجمالي شامل الضريبة', 'Prepared by': 'أعدّه', 'Authorised signatory': 'المفوض بالتوقيع', 'Bank details': 'التفاصيل المصرفية', 'Received by (name, signature, date)': 'استلمه (الاسم والتوقيع والتاريخ)',
   'Statement of Account': 'كشف حساب', 'Opening balance': 'الرصيد الافتتاحي', 'Closing balance': 'الرصيد الختامي', Debit: 'مدين', Credit: 'دائن', Balance: 'الرصيد', Details: 'التفاصيل',

@@ -313,7 +313,7 @@ export function SOSupplierQuotes({ so }: { so: SalesOrder }) {
   if (!r.canAsk && !r.linked.length) return null
   return (
     <Section title="Supplier quotes">
-      {r.canAsk && <p className="small muted" data-testid="so-rfq-hint">{idx.whs.get(so.wh)?.name} is short of {r.short.map(a => `${a.backOrdered} × ${a.sku}`).join(', ')} for this order, and nothing is on order for it yet. Use <b>Request supplier quotes</b> below to ask two or more suppliers to price it, then award the best offer.</p>}
+      {r.canAsk && <p className="small muted" data-testid="so-rfq-hint">{idx.whs.get(so.wh)?.name} is short of {r.short.map(a => `${a.backOrdered} × ${a.sku}`).join(', ')} for this order, and nothing is on order for it yet. Use <b>Request supplier quotes</b> at the top of this order to ask two or more suppliers to price it, then award the best offer.</p>}
       {r.linked.length > 0 && <table className="dt" data-testid="so-rfqs"><thead><tr><th>{tx('Request')}</th><th>{tx('Status')}</th><th>{tx('Quotes in')}</th><th>{tx('Purchase order')}</th></tr></thead>
         <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td><StatusBadge status={q.status} /></td><td>{q.quoted} of {q.suppliers}</td><td>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
     </Section>

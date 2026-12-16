@@ -180,7 +180,7 @@ interface SDeal { id: string; docNo: string; title: string; customerId: string; 
 interface SReceipt { advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
-interface SSO { salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
+interface SSO { customerRef?: string; salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 interface SPO { approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string; taxCode?: string
     discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
@@ -545,6 +545,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: s.status === 'draft' && s.approval ? (s.approval.status === 'pending' ? 'Awaiting approval' : 'Draft') : SO_STATUS[s.status] ?? 'Confirmed', ...procOf(s), lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...(l.net != null ? { lineNet: n(l.net) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...soLineBackOrder(l), ...unitIn(l) })), ...fxOf(s),
     // round 8: the salesman saved on the order (none: Not tagged)
     ...(s.salesmanId ? { salesmanId: s.salesmanId } : {}),
+    // client feedback 16 Dec (5b): the customer's LPO number
+    ...(s.customerRef ? { customerRef: s.customerRef } : {}),
     ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) })) } } : {}),
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
@@ -751,16 +753,17 @@ export const skipRecurringOnServer = (id: string) => api<SRecurring>('POST', `/r
 
 /* ---------------- supplier and customer advances ---------------- */
 export interface SAdvance { id: string; docNo: string; kind: 'customer' | 'supplier'; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null
-  ref: string; note: string; postedBy: string | null; left: string; uses: { id: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }[] }
+  ref: string; note: string; postedBy: string | null; left: string; vat?: string; vatLeft?: string; uses: { id: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }[] }
 export const mapSupplierAdvance = (a: SAdvance): SupplierAdvance => ({ id: a.id, no: a.docNo, date: a.date, supplierId: a.partyId, ...(a.orderId ? { poId: a.orderId } : {}), amount: n(a.amount), bankAccount: a.bankAccount,
   recoveryPct: n(a.recoveryPct ?? 100), note: a.note, by: a.postedBy ?? '', recoveries: a.uses.filter(u => u.kind === 'apply').map(u => ({ id: u.id, billId: u.docId ?? '', date: u.date, amount: n(u.amount) })) })
 export const mapCustomerAdvance = (a: SAdvance): CustomerAdvance => ({ id: a.id, no: a.docNo, date: a.date, customerId: a.partyId, amount: n(a.amount), bankAccount: a.bankAccount, ref: a.ref, note: a.note, by: a.postedBy ?? '',
+  ...(n(a.vat ?? 0) > 0 ? { vat: n(a.vat) } : {}),
   ...(a.orderId ? { soId: a.orderId } : {}), applied: a.uses.filter(u => u.kind === 'apply').map(u => ({ id: u.id, invoiceId: u.docId ?? '', date: u.date, amount: n(u.amount) })),
   refunds: a.uses.filter(u => u.kind === 'refund').map(u => ({ id: u.id, date: u.date, amount: n(u.amount), bankAccount: u.bankAccount ?? '', reason: u.reason })) })
 /** Pay an advance to a supplier, or receive one from a customer. Against an order it takes the order's branch. */
-export const partyAdvanceOnServer = (kind: 'supplier' | 'customer', b: { partyId: string; amount: number; bankAccount: string; branchId?: string; orderId?: string; recoveryPct?: number; ref?: string; note?: string }) =>
+export const partyAdvanceOnServer = (kind: 'supplier' | 'customer', b: { partyId: string; amount: number; bankAccount: string; branchId?: string; orderId?: string; recoveryPct?: number; ref?: string; note?: string; withVat?: boolean }) =>
   api<SAdvance>('POST', `/${kind}-advances`, { partyId: b.partyId, amount: dec(b.amount, 2), bankAccount: b.bankAccount, ...(b.orderId ? { orderId: b.orderId } : { branchId: b.branchId }),
-    ...(kind === 'supplier' ? { recoveryPct: b.recoveryPct ?? 100 } : {}), ref: (b.ref ?? '').trim(), note: (b.note ?? '').trim() })
+    ...(kind === 'supplier' ? { recoveryPct: b.recoveryPct ?? 100 } : {}), ...(kind === 'customer' && b.withVat ? { withVat: true } : {}), ref: (b.ref ?? '').trim(), note: (b.note ?? '').trim() })
 /** Set part of an advance against one of the party's open bills (supplier) or invoices (customer). */
 export const applyPartyAdvanceOnServer = (kind: 'supplier' | 'customer', id: string, docId: string, amount: number) => api<SAdvance>('POST', `/${kind}-advances/${id}/apply`, { docId, amount: dec(amount, 2) })
 export const refundCustomerAdvanceOnServer = (id: string, b: { amount: number; bankAccount: string; reason: string }) => api<SAdvance>('POST', `/customer-advances/${id}/refund`, { amount: dec(b.amount, 2), bankAccount: b.bankAccount, reason: b.reason.trim() })
@@ -900,10 +903,10 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
 /** Accepted: a sales order with the quoted lines, from the quoted warehouse, then confirmed like any new order (stock
  *  reserved). Only an order over the customer's credit limit stays on credit hold (UAT review F04): a customer with no
  *  limit is never held. */
-export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string }) {
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
-  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...x })))
+  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
   if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
   try { const c = await orApproval('sales_order', so.id, () => api('POST', `/sales-orders/${so.id}/confirm`, {})); if (c.waiting !== undefined) return { ...so, held: undefined as string | undefined, waiting: c.waiting as string | undefined } }
@@ -1096,17 +1099,17 @@ const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0
 const pctLine = (l: { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })
 const saleBody = (ls: SaleLine[], docDisc = 0) => ({ lines: ls.map(pctLine), ...(docDisc > 0 ? { docDiscount: dec(docDisc, 2) } : {}) })
 /** Change a confirmed order before anything went out or was invoiced (10 Dec): its lines replaced, confirmed again. */
-export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string }) {
+export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; customerRef?: string }) {
   const cur = await api<{ version: number; status: string; customerId: string; wh: string; date: string; customerRef?: string; notes?: string }>('GET', `/sales-orders/${id}`)
   // Process Setup: an order still in draft (sent back, rejected or not yet sent for approval) is changed as a draft;
   // if it no longer needs approval after the change it is confirmed, otherwise it says what it needs
   if (cur.status === 'draft') {
-    const r = await withFields(x => api<{ id: string; docNo: string; approval?: ApprovalView }>('PUT', `/sales-orders/${id}`, { customerId: cur.customerId, wh: cur.wh, date: String(cur.date).slice(0, 10), customerRef: cur.customerRef ?? '', notes: cur.notes ?? '', ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...('salesmanId' in edited ? { salesmanId: edited.salesmanId || null } : {}), ...x }))
+    const r = await withFields(x => api<{ id: string; docNo: string; approval?: ApprovalView }>('PUT', `/sales-orders/${id}`, { customerId: cur.customerId, wh: cur.wh, date: String(cur.date).slice(0, 10), customerRef: edited.customerRef !== undefined ? edited.customerRef.trim() : cur.customerRef ?? '', notes: cur.notes ?? '', ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...('salesmanId' in edited ? { salesmanId: edited.salesmanId || null } : {}), ...x }))
     if (r.approval) return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: r.approval.message as string | undefined }
     const c = await api<{ shortages?: string[] }>('POST', `/sales-orders/${id}/confirm`, edited.riskReason ? { riskReason: edited.riskReason } : {})
     return { id: r.id, docNo: r.docNo, shortages: c.shortages ?? [], approvalNeeded: undefined as string | undefined }
   }
-  return api<{ id: string; docNo: string; shortages: string[]; approvalNeeded?: string }>('POST', `/sales-orders/${id}/amend`, { ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...(edited.riskReason ? { riskReason: edited.riskReason } : {}) })
+  return api<{ id: string; docNo: string; shortages: string[]; approvalNeeded?: string }>('POST', `/sales-orders/${id}/amend`, { ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...(edited.riskReason ? { riskReason: edited.riskReason } : {}), ...(edited.customerRef !== undefined ? { customerRef: edited.customerRef.trim() } : {}) })
 }
 /** The net and VAT the server will save for these lines, worked out its way in whole fils (half up): the line discount % on the
  *  rounded line amount, then the document discount spread by each line's net with the fils left on the last line, VAT per line. */
@@ -1201,9 +1204,11 @@ export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedB
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
-export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx }) {
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string }) {
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
-  const so = await withFields(x => api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...x }))
+  // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
+  const ref = (p.customerRef ?? '').trim()
+  const so = await withFields(x => api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...x }))
   let c: { status: string }
   try {
     const g = await orApproval('sales_order', so.id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}))

@@ -25,6 +25,7 @@ import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
+import { OrderAdvanceNew } from './OrderAdvance'
 import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
@@ -47,7 +48,9 @@ const TXN = new Set<DrawerSpec['kind']>([
   // finance
   'receipt-new', 'supplier-pay', 'payment', 'journal', 'journal-new', 'pdc', 'pdc-new', 'claim', 'claim-new',
   // the first step of a goods receipt or a return: pick the order or invoice it comes from
-  'doc-pick'])
+  'doc-pick',
+  // client feedback 16 Dec (4d): the item, customer, supplier and employee profiles open at the full window width too
+  'item', 'party', 'profile', 'employee'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
@@ -162,5 +165,6 @@ function one(d: DrawerSpec, k: string) {
     case 'leave-new': return <LeaveNew key={k} empId={d.empId} />
     case 'payroll': return <PayrollView key={k} id={d.id} />
     case 'payslip': return <Payslip key={k} runId={d.runId} empId={d.empId} />
+    case 'order-advance': return <OrderAdvanceNew key={k} side={d.side} id={d.id} />
   }
 }

@@ -161,6 +161,8 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
 }
 /** full: a master form opened from a menu or master screen fills the screen. quick: the small popup that "+ New" beside a
  *  dropdown opens, with only the key fields. */
+/** Views of saved documents (client feedback 16 Dec, 4a): their next-step buttons show at the top of the panel. */
+const SAVED_DOC_VIEWS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'mr', 'rfq', 'po', 'grn', 'bill', 'prn', 'transfer', 'ste', 'lcv', 'opening', 'payment', 'journal', 'pdc', 'claim'])
 export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
   top?: ReactNode
@@ -219,6 +221,9 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const fullCtx = useContext(DrawerFull)
   full = full || fullCtx
   const txn = useContext(DrawerTxn) && !quick
+  // client feedback 16 Dec (4a): on a saved document the next-step buttons (Record supplier bill, Receive goods, Create
+  // invoice…) sit at the top, under its title and stepper, the same on every document; Delete stays at the bottom
+  const nextTop = txn && !reset && !cancel && !!footer && !!specOf && SAVED_DOC_VIEWS.has(specOf.kind)
   const ref = useRef<HTMLDivElement>(null)
   // phones (UAT 11 Dec): a line table marked dt-stack shows one card per line, each figure under its column's name
   useEffect(() => {
@@ -293,13 +298,14 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
           <button className="icon-btn" onClick={closeAllDrawers} aria-label={t('Close')}><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
+        {nextTop && <div className={cx(footCls, 'drawer-next')} ref={footRef as React.RefObject<HTMLDivElement>} data-testid="drawer-next">{footer}{more}</div>}
         {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide')}><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
             <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
-          : del ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div>{more}</footer>
-          : footer && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
+          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div>{nextTop ? null : more}</footer>
+          : footer && !nextTop && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
         <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>

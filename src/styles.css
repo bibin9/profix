@@ -3841,3 +3841,18 @@ html.dark :is(.portal-head, .role-dot.role-teal) { background: var(--teal-solid,
 html.dark .role-dot.role-blue { background: #3a63c4; }
 html.dark .role-dot.role-amber { background: #9a5b0c; }
 
+
+/* Client feedback 16 Dec (4a): a saved document's next-step buttons sit at the top, under its title and stepper, on every
+   document. The bar keeps the footer's own button styles; it does not stick to the bottom on a phone. */
+.drawer-foot.drawer-next { border-top: 0; border-bottom: 1px solid var(--line); padding: 10px 18px; }
+.drawer.drawer-txn .drawer-foot.drawer-next { padding-inline: 18px; }
+.drawer-foot.drawer-next .foot-more-list { bottom: auto; top: calc(100% + 6px); }
+@media (max-width: 760px) {
+  /* at the top the buttons wrap onto a second row instead of scrolling sideways, so More's list can open under them */
+  .drawer-foot.drawer-next { position: static; padding: 8px 12px; flex-wrap: wrap; overflow: visible; }
+  .drawer-foot.drawer-next .drawer-foot-row, .drawer-foot.drawer-next .drawer-actions { flex-wrap: wrap; }
+  .drawer-foot.drawer-next .foot-more-list { position: absolute; top: calc(100% + 6px); bottom: auto; inset-inline: 0 auto; min-width: 230px; }
+}
+
+/* client feedback 16 Dec: the foreign amount under an AED amount on a line */
+.fx-amt { display: block; }

@@ -64,7 +64,9 @@ const expectFits = async (table: Locator) => {
 const stepNames = async (stepper: Locator) => (await stepper.locator('li .ds-text b').allInnerTexts()).map(s => s.replace(/ · .*$/, ''))
 /** 3: every visible footer button sits on one row. */
 const footerOneRow = async (page: Page) => {
-  const tops = await drawer(page).locator('.drawer-foot-row').evaluate(el => [...el.querySelectorAll('button')]
+  // client feedback 16 Dec: on a saved document the next-step buttons are a row at the top (drawer-next)
+  const nextRow = drawer(page).getByTestId('drawer-next')
+  const tops = await (await nextRow.count() ? nextRow : drawer(page).locator('.drawer-foot-row')).evaluate(el => [...el.querySelectorAll('button')]
     .filter(b => b.offsetParent !== null && !b.closest('[hidden]')).map(b => Math.round(b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2)))
   expect(tops.length).toBeGreaterThan(0)
   expect(Math.max(...tops) - Math.min(...tops), 'the footer wraps onto a second row').toBeLessThanOrEqual(6)

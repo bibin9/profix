@@ -29,6 +29,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '1350', name: 'Goods in Transit', type: 'Asset', purpose: 'transit' },
   { code: '1360', name: 'Inter-branch Clearing', type: 'Asset', purpose: 'inter_branch' },
   { code: '1410', name: 'VAT Input (Recoverable)', type: 'Asset', purpose: 'vat_in' },
+  { code: '1415', name: 'VAT on Customer Deposits', type: 'Asset', purpose: 'vat_on_advance' },
   { code: '1450', name: 'Prepaid Expenses', type: 'Asset' },
   { code: '1500', name: 'Furniture & Equipment', type: 'Asset' },
   { code: '1510', name: 'Vehicles', type: 'Asset' },

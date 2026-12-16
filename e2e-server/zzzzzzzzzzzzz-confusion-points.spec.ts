@@ -145,7 +145,8 @@ test.describe('phone', () => {
     const first = page.locator('.dt tbody tr').first()
     test.skip((await first.locator('.empty-cell').count()) > 0, 'no invoice in this data')
     await first.click()
-    const foot = top(page).locator('.drawer-foot')
+    // client feedback 16 Dec: a saved document's next steps sit in a row at the top; Delete stays at the bottom
+    const foot = top(page).locator('.drawer-next, .drawer-foot:not(:has(.drawer-del))').first()
     const box = await foot.boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.height).toBeLessThan(110)

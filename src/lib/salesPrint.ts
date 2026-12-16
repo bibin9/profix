@@ -13,6 +13,6 @@ export function printQuote(d: Data, q: Quotation) {
 }
 export function printSalesOrder(d: Data, so: SalesOrder) {
   const q = d.quotations.find(x => x.id === so.quoteId)
-  printDocument(d, { kind: 'sales-order', no: so.no, date: so.date, customerId: so.customerId, lines: so.lines, meta: [...(q ? [['Quotation', q.no] as [string, string]] : []), ['Ship from', d.warehouses.find(w => w.id === so.wh)?.name ?? ''], ['Status', so.status]], note: 'Order confirmation. The tax invoice is issued with or after delivery.', ...(so.fx ? { fx: so.fx } : {}) })
+  printDocument(d, { kind: 'sales-order', no: so.no, date: so.date, customerId: so.customerId, lines: so.lines, meta: [...(so.customerRef ? [['Customer LPO no.', so.customerRef] as [string, string]] : []), ...(q ? [['Quotation', q.no] as [string, string]] : []), ['Ship from', d.warehouses.find(w => w.id === so.wh)?.name ?? ''], ['Status', so.status]], note: 'Order confirmation. The tax invoice is issued with or after delivery.', ...(so.fx ? { fx: so.fx } : {}) })
 }
 

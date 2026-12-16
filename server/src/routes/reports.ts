@@ -102,7 +102,8 @@ export async function reportRoutes(app: FastifyInstance) {
   })
 
   /**
-   * UAE VAT return (form VAT 201) for a tax period, from invoices, credit notes, bills and inter-company charges with VAT dated in it.
+   * UAE VAT return (form VAT 201) for a tax period, from invoices, credit notes, bills and inter-company charges with VAT dated in it,
+   * and customer deposits received with VAT (less the share taken back when they are used or refunded).
    * Box 1 is split by emirate from the selling branch's city. Reverse-charge purchases appear in box 3
    * (VAT due) and box 10 (VAT recoverable). Opening balances imported from another system are left out.
    * The ledger check compares the return with the movement on the VAT accounts.
@@ -134,7 +135,14 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
         WHERE n.company_id=$1 AND n.invoice_id IS NULL AND n.doc_date BETWEEN $2 AND $3
        UNION ALL
        -- inter-company charges with VAT (sister companies with their own TRNs) are standard-rated supplies
-       SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
+       SELECT c.branch_id, 'SR', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='out' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3
+       UNION ALL
+       -- client feedback 16 Dec: a customer deposit received with VAT is a standard-rated supply when it is received ...
+       SELECT a.branch_id, 'SR', a.amount - a.vat, a.vat FROM party_advance a WHERE a.company_id=$1 AND a.kind='customer' AND a.vat > 0 AND a.doc_date BETWEEN $2 AND $3
+       UNION ALL
+       -- ... and its share comes off again when the deposit is set against the invoice (which charges VAT in full) or refunded
+       SELECT a.branch_id, 'SR', -(u.amount - u.vat), -u.vat FROM party_advance_use u JOIN party_advance a ON a.company_id=u.company_id AND a.id=u.advance_id
+        WHERE u.company_id=$1 AND u.vat > 0 AND u.doc_date BETWEEN $2 AND $3) x
        JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
      GROUP BY b.id, b.name, b.city, t.kind ORDER BY b.name`, [companyId, from, to])).rows
   const buys = (await tx.query<{ kind: string; net: string; vat: string }>(

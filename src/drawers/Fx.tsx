@@ -152,3 +152,10 @@ export function FxLine({ fx, total, what = 'document' }: { fx?: DocFx; total: nu
   if (!fx) return null
   return <div className="banner info fx-line" data-testid="fx-line"><Globe2 size={15} aria-hidden /> {tfParts<ReactNode>(currencyCode() === 'AED' ? 'This {what} is in {cur} at {rate} AED for 1 {cur2}: total {total}' : 'This {what} is in {cur} at {rate} {base} for 1 {cur2}: total {total}', { base: currencyCode(), what: tr(what), cur: <b>{fx.currency}</b>, rate: fx.rate, cur2: fx.currency, total: <b>{fmtFx(round2(total / fx.rate), fx.currency)}</b> }).map((x, i) => <Fragment key={i}>{x}</Fragment>)} <span className="muted">({tf('{amount} in the books', { amount: fmtAED(total) })})</span></div>
 }
+/** 16 Dec (client): a line amount in AED with the same amount in the document's currency under it, muted.
+ *  Nothing extra when the document is in the home currency. */
+export function FxAmt({ aed, fx, testid }: { aed: number; fx?: { currency: string; rate: number } | null; testid?: string }) {
+  const r = Number(fx?.rate)
+  if (!fx || fx.currency === currencyCode() || !(r > 0)) return <>{fmtAED(aed)}</>
+  return <>{fmtAED(aed)}<span className="muted small fx-amt" data-testid={testid}>{fmtFx(round2(aed / r), fx.currency)}</span></>
+}

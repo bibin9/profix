@@ -41,10 +41,12 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
   const qtyCell = (l: PLine) => l.mixText ? `${esc(l.mixText)}<br><span class="m">${esc(l.qty)} ${esc(l.stockUom)}</span>` : l.factor !== 1 && l.uom !== l.stockUom
     ? `${esc(+(l.qty / l.factor).toFixed(4))} ${esc(l.uom)}<br><span class="m">${esc(l.qty)} ${esc(l.stockUom)} · ${esc(l.factor)} ${esc(l.stockUom)} per ${esc(l.uom)}</span>`
     : `${esc(l.qty)} ${esc(l.uom)}`
+  // client feedback 16 Dec (3a): on a foreign-currency order each amount also in that currency, under the AED amount
+  const fxu = (v: number) => fx && fx.rate > 0 ? `<br><span class="m" data-print="fx">${esc(fx.currency)} ${aed(Math.round(v / fx.rate * 100) / 100)}</span>` : ''
   const rows = lines.map((l, i) => `<tr data-line="${esc(l.sku)}"><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(l.name)}</span>${l.description && l.description !== l.name ? `<br><span class="m">${esc(l.description)}</span>` : ''}</td>
-    <td class="n">${qtyCell(l)}</td><td class="n">${aed(l.price)}${l.factor !== 1 && l.uom !== l.stockUom ? `<br><span class="m">${aed(l.price * l.factor)} per ${esc(l.uom)}</span>` : ''}</td>
+    <td class="n">${qtyCell(l)}</td><td class="n">${aed(l.price)}${fxu(l.price)}${l.factor !== 1 && l.uom !== l.stockUom ? `<br><span class="m">${aed(l.price * l.factor)} per ${esc(l.uom)}</span>` : ''}</td>
     ${anyDisc ? `<td class="n">${l.discount > 0 ? `${l.discPct ? `${esc(l.discPct)}%<br>` : ''}−${aed(l.discount)}` : ''}</td>` : ''}
-    <td class="n">${aed(l.net)}</td><td class="n">${Math.round(l.rate * 10000) / 100}%</td><td class="n">${aed(l.vat)}</td><td class="n">${aed(l.net + l.vat)}</td></tr>`).join('')
+    <td class="n">${aed(l.net)}${fxu(l.net)}</td><td class="n">${Math.round(l.rate * 10000) / 100}%</td><td class="n">${aed(l.vat)}${fxu(l.vat)}</td><td class="n">${aed(l.net + l.vat)}${fxu(l.net + l.vat)}</td></tr>`).join('')
   const terms = sup?.creditDays ? `${sup.creditDays} days from the supplier's invoice` : 'As agreed'
   const meta: [string, string][] = [['Number', po.no], ['Date', dmy(po.date)], ['Delivery by', dmy(po.expected)], ...(po.supplierRef || s?.supplierRef ? [['Your quotation', s?.supplierRef || po.supplierRef || ''] as [string, string]] : []),
     ['Payment terms', terms], ['Currency', fx ? `${fx.currency} (1 ${fx.currency} = AED ${fx.rate})` : cur]]

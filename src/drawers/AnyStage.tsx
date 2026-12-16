@@ -18,6 +18,7 @@ import { pageState, toggle as toggleSel } from '../lib/selection'
 /** An open order's state, as the receipt screen names it. */
 const PO_STATE: Record<string, string> = { open: 'Pending receipt', partly_received: 'Partly received', draft: 'Draft' }
 import { MasterSelect } from '../components/MasterSelect'
+import { FxAmt } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
@@ -218,6 +219,8 @@ export function GRNView({ id }: { id: string }) {
   const [price, setPrice] = useState<Record<number, string>>({})
   if (!g) return <Drawer title="Goods receipt not found"><p>This receipt no longer exists.</p></Drawer>
   const po = g.poId ? idx.data.pos.find(p => p.id === g.poId) : undefined
+  // client feedback 16 Dec (3a/3b): each line's amount also in the currency of the order it came in on
+  const lineFx = (poId?: string) => (poId ? idx.data.pos.find(p => p.id === poId) : po)?.fx
   const billable = g.lines.filter(l => l.poLineNo === null && l.toBill > 0)
   const canBill = billable.length > 0 && can('finance', 'create')
   // the order (or the first of several orders) on this receipt with goods received and not billed yet
@@ -243,16 +246,17 @@ export function GRNView({ id }: { id: string }) {
       <Section title="Lines">
         <table className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
-            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.value)}</td>
+            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num"><FxAmt aed={l.cost} fx={lineFx(l.poId)} testid={`grn-fx-cost-${l.sku}`} /></td><td className="num"><FxAmt aed={l.value} fx={lineFx(l.poId)} testid={`grn-fx-value-${l.sku}`} /></td>
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
       </Section>
       {canBill && <Section title="Bill the supplier for these goods">
+        {/* client feedback 16 Dec (4b): the supplier's invoice number first, above the lines */}
+        <div className="form-grid"><Field label="Supplier invoice number" required><input value={ref} onChange={e => setRef(e.target.value)} data-testid="grn-bill-ref" /></Field></div>
         <table className="dt" data-testid="grn-bill"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Still to bill')}</th><th className="num">{tx('Bill now')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{billable.map(l => <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.toBill)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={l.toBill} value={qty[l.lineNo!] ?? l.toBill} onChange={e => setQty(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`grn-bill-qty-${l.sku}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step={0.01} value={price[l.lineNo!] ?? l.cost} onChange={e => setPrice(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`grn-bill-price-${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>
-        <div className="form-grid"><Field label="Supplier invoice number" required><input value={ref} onChange={e => setRef(e.target.value)} data-testid="grn-bill-ref" /></Field></div>
         <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Post bill</Btn></Actions>
         <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
       </Section>}
