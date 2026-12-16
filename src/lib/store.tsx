@@ -20,6 +20,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
+import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
@@ -168,6 +169,8 @@ interface Ctx {
   pagesOf: (m: ModuleId) => { id: string; label: string }[]; defaultPage: (m: ModuleId) => string
   /** Module allowed for this company and role, even if the user hid it from their own menu. */
   available: (m: ModuleId) => boolean; allPagesOf: (m: ModuleId) => { id: string; label: string }[]
+  /** Screen-level access (16 Dec): may this person's role open the screen? Always true for a role with no screen list. */
+  screenOpen: (m: ModuleId | string, page: string) => boolean
   signedIn: boolean; signIn: (userId: string, o?: { noTour?: boolean }) => void; signOut: () => void
   tour: boolean; setTour: (on: boolean) => void
   /** Server mode: the books live in the PROfix server's database (see lib/server.ts). */
@@ -282,6 +285,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { save(ss, 'qanat.demo', demoProgress) }, [demoProgress])
   // the screen each open panel was opened on, so a change of address closes the panels of the screen before (UX review 11 Dec)
   const drawerOn = useRef(new WeakMap<DrawerSpec, string>())
+  // the signed-in role, for the panel opener (screen-level access, 16 Dec)
+  const roleRef = useRef<Role | undefined>(undefined)
   const landingRef = useRef(prefs.landing)
   useEffect(() => { landingRef.current = prefs.landing }, [prefs.landing])
   const drawersNow = useRef(drawers)
@@ -384,9 +389,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const markDemo = useCallback((k: string) => setDemoProgress(p => (p[k] ? p : { ...p, [k]: true })), [])
 
   const openDrawer = useCallback((d: DrawerSpec, replace?: boolean) => {
+    // screen-level access (16 Dec): a form or record of a screen the role may not open is not opened from anywhere
+    if (!roleOpensDrawer(roleRef.current, d)) { toast('err', 'Your role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.'); return }
     drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
     setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
-  }, [])
+  }, [toast])
   // round 8: closing or cancelling a form takes its error message away with it
   const closeDrawer = useCallback(() => { setDrawers(s => s.slice(0, -1)); setToasts(withoutErrors) }, [])
   const closeAllDrawers = useCallback(() => { setDrawers([]); setToasts(withoutErrors) }, [])
@@ -401,21 +408,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useMemo(() => applyTheme((prefs.look ?? 'daylight') !== 'company' ? resolveTheme(prefs.look ?? 'daylight') : resolveTheme(data.company.theme, data.company.brandColor), !!prefs.dark), [data.company.theme, data.company.brandColor, prefs.dark, prefs.look])
   const user = curUser(data, prefs.currentUser)
   const role = roleOf(data, user)
+  roleRef.current = role
+  const screenOpen = useCallback((m: ModuleId | string, page: string) => !roleHidesPage(role, m, page), [role])
   const can = useCallback((m: ModuleId, a: PermAction) => (m === 'masters' ? MASTERS.some(x => canFn(data, prefs.currentUser, x.module, a)) : m === 'transactions' ? TRANSACTIONS.some(x => canFn(data, prefs.currentUser, x.module, a)) : canFn(data, prefs.currentUser, m, a)), [data, prefs.currentUser])
   const branchesAllowed = allowedBranches(data, prefs.currentUser)
   const co = data.company
   // Masters: a master screen shows when its own module and screen are open to this user and company
-  const masterList = useCallback(() => MASTERS.filter(x => !companyHidesModule(co, x.module) && can(x.module, 'view') && !companyHidesPage(co, x.module, x.page)), [can, co])
+  const masterList = useCallback(() => MASTERS.filter(x => !companyHidesModule(co, x.module) && can(x.module, 'view') && !companyHidesPage(co, x.module, x.page) && !roleHidesPage(role, x.module, x.page)), [can, co, role])
   // Transactions: an entry screen shows when its own module and screen are open to this user and company
-  const txList = useCallback(() => TRANSACTIONS.filter(x => !companyHidesModule(co, x.module) && can(x.module, 'view') && !companyHidesPage(co, x.module, x.page)), [can, co])
-  const shown = useCallback((m: ModuleId) => !prefs.hidden.includes(m) && (m === 'masters' ? masterList().some(x => !prefs.hidden.includes(x.module)) : m === 'transactions' ? txList().some(x => !prefs.hidden.includes(x.module)) : !companyHidesModule(co, m) && can(m, 'view')), [prefs.hidden, can, co, masterList, txList])
-  const available = useCallback((m: ModuleId) => (m === 'masters' ? masterList().length > 0 : m === 'transactions' ? txList().length > 0 : !companyHidesModule(co, m) && can(m, 'view')), [can, co, masterList, txList])
+  const txList = useCallback(() => TRANSACTIONS.filter(x => !companyHidesModule(co, x.module) && can(x.module, 'view') && !companyHidesPage(co, x.module, x.page) && !roleHidesPage(role, x.module, x.page)), [can, co, role])
+  // a role limited to some screens (16 Dec) has a module only where it has one of that module's screens; Reports keeps Home
+  const hasScreenIn = useCallback((m: ModuleId) => !isScreenBased(role.perms) || m === 'reports' || permsCan(role.perms, m, 'view'), [role])
+  const shown = useCallback((m: ModuleId) => !prefs.hidden.includes(m) && (m === 'masters' ? masterList().some(x => !prefs.hidden.includes(x.module)) : m === 'transactions' ? txList().some(x => !prefs.hidden.includes(x.module)) : !companyHidesModule(co, m) && can(m, 'view') && hasScreenIn(m)), [prefs.hidden, can, co, masterList, txList, hasScreenIn])
+  const available = useCallback((m: ModuleId) => (m === 'masters' ? masterList().length > 0 : m === 'transactions' ? txList().length > 0 : !companyHidesModule(co, m) && can(m, 'view') && hasScreenIn(m)), [can, co, masterList, txList, hasScreenIn])
   const allPagesOf = useCallback((m: ModuleId) => (m === 'masters' ? [moduleById(m).pages[0], ...MASTER_GROUPS.filter(g => masterList().some(x => x.group === g.id)), ...masterList().map(x => ({ id: x.id, label: x.label }))]
     : m === 'transactions' ? moduleById(m).pages.filter(p => p.id === 'home' || txList().some(x => x.group === p.id))
     // Data tools (Sample Data, Danger zone) are for the Owner only; the Danger zone holds the server's Factory reset (review 11 Dec, batch 6)
-    : moduleById(m).pages.filter(p => !(m === 'settings' && (p.id === 'demo' || p.id === 'danger') && (role.id !== 'owner' || (p.id === 'danger' && !SERVER))) && !(m === 'settings' && p.id === 'assist' && !SERVER) && !companyHidesPage(co, m, p.id) && !(m === 'reports' && p.id === 'home' && !SERVER) && !(m === 'reports' && p.id === 'overview' && SERVER) && !(m === 'reports' && p.id === 'insights' && !can('finance', 'view'))
+    : moduleById(m).pages.filter(p => !roleHidesPage(role, m, p.id) && !(m === 'settings' && (p.id === 'demo' || p.id === 'danger') && (role.id !== 'owner' || (p.id === 'danger' && !SERVER))) && !(m === 'settings' && p.id === 'assist' && !SERVER) && !companyHidesPage(co, m, p.id) && !(m === 'reports' && p.id === 'home' && !SERVER) && !(m === 'reports' && p.id === 'overview' && SERVER) && !(m === 'reports' && p.id === 'insights' && !can('finance', 'view'))
       // BR-30: category and brand reports read the server's books, for a role that sees sales or stock
-      && !(m === 'reports' && p.id === 'category-brand' && (!SERVER || (!can('sales', 'view') && !can('finance', 'view') && !can('inventory', 'view')))) && !(m === 'reports' && REPORT_GROUP_MODULES[p.id] && !REPORT_GROUP_MODULES[p.id].some(x => x === 'reports' || (!companyHidesModule(co, x) && can(x, 'view')))))), [can, co, masterList, txList, role.id])
+      && !(m === 'reports' && p.id === 'category-brand' && (!SERVER || (!can('sales', 'view') && !can('finance', 'view') && !can('inventory', 'view')))) && !(m === 'reports' && REPORT_GROUP_MODULES[p.id] && !REPORT_GROUP_MODULES[p.id].some(x => x === 'reports' || (!companyHidesModule(co, x) && can(x, 'view')))))), [can, co, masterList, txList, role])
   const pagesOf = useCallback((m: ModuleId) => allPagesOf(m).filter(p => !(prefs.hiddenPages ?? []).includes(`${m}:${p.id}`)), [allPagesOf, prefs.hiddenPages])
   // on the server everyone starts on Home (8 Dec request); the offline demo keeps Company Insights or the role dashboard
   const defaultPage = useCallback((m: ModuleId) => (m === 'reports' ? (SERVER && pagesOf('reports').some(p => p.id === 'home')) ? 'home' : (role.id === 'owner' && can('finance', 'view') && pagesOf('reports').some(p => p.id === 'insights') ? 'insights' : 'overview') : (pagesOf(m)[0] ?? moduleById(m).pages[0]).id), [role.id, can, pagesOf])
@@ -535,7 +546,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     data, idx, prefs, views, route, navigate, drawers,
     openDrawer, closeDrawer, closeAllDrawers,
-    picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf,
+    picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, screenOpen,
     signedIn, signIn, signOut, tour, setTour,
     server: SERVER, serverReady, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, switchCompany,
   }

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { requirePerm, requireBranch, canBranch, can, screenCan, seesStockCost, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
@@ -85,8 +85,8 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
 
 /** The next valid steps for this user on a transfer, so screens show only buttons that will work. */
 function transferActions(p: Principal, t: { status: string; fromBranch: string; toBranch: string }) {
-  const post = (p.perms.inventory ?? []).includes('post')
-  const create = (p.perms.inventory ?? []).includes('create')
+  const post = screenCan(p.perms, 'inventory:transfers', 'post')
+  const create = screenCan(p.perms, 'inventory:transfers', 'create')
   const a: string[] = []
   if (t.status === 'draft' && create && (canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) a.push('edit', 'cancel')
   if (t.status === 'draft' && post && canBranch(p, t.fromBranch)) a.push('dispatch')
@@ -95,7 +95,7 @@ function transferActions(p: Principal, t: { status: string; fromBranch: string; 
 }
 
 /** Stock cost and value: finance viewers, or inventory with export rights. Everyone else sees quantities only. */
-const seesCost = (p: Principal) => (p.perms.finance ?? []).includes('view') || (p.perms.inventory ?? []).includes('export')
+const seesCost = seesStockCost
 
 /** A stock adjustment as posted (also the variance of a stock count). */
 const AdjIn = z.object({

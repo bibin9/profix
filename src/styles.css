@@ -3841,3 +3841,12 @@ html.dark :is(.portal-head, .role-dot.role-teal) { background: var(--teal-solid,
 html.dark .role-dot.role-blue { background: #3a63c4; }
 html.dark .role-dot.role-amber { background: #9a5b0c; }
 
+
+/* Screen-level access in Users & Roles (16 Dec): the screens a role may open, in a group per module */
+.perm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 10px; }
+.perm-tools input[type=search] { width: 220px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; padding: 6px 10px; }
+.perm-mod-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.perm-mod-btn .perm-fold { transition: transform .15s; }
+.perm-mod-btn .perm-fold.open { transform: rotate(90deg); }
+.perm-matrix tr.perm-screen td:first-child { padding-left: 34px; font-size: 13px; color: var(--ink-2, #475467); }
+.perm-matrix tr.perm-screen { background: var(--bg-2, #f8fafc); }

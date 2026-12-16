@@ -6,14 +6,15 @@
  * stock in transit as AED 0. A withheld cost is not a zero cost: the screens say "Restricted" instead, and never show a
  * figure worked out from it (gross profit, margin, markup, stock value).
  */
-import type { Data } from './types'
+import type { Data, Perms } from './types'
+import { permsCan } from './screens'
 
 /** True when the signed-in user may not see stock cost on these books. */
 export const costRestricted = (d: Pick<Data, 'costRestricted'>): boolean => d.costRestricted === true
 
 /** The server's rule (server/src/access.ts seesStockCost): finance viewers and those who may export inventory. */
 export const seesStockCostPerms = (perms: Partial<Record<string, readonly string[]>> | undefined): boolean =>
-  !!perms && ((perms.finance ?? []).includes('view') || (perms.inventory ?? []).includes('export'))
+  !!perms && (permsCan(perms as Perms, 'finance', 'view') || permsCan(perms as Perms, 'inventory', 'export'))
 
 /** The server's signal: it sent null where a cost would be. One withheld cost means the role cannot see cost. */
 export function serverWithheldCost(items: { stdCost: unknown }[] | null | undefined, moves: { unitCost: unknown }[] | null | undefined): boolean {

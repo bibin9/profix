@@ -35,7 +35,7 @@ interface TxRow { date: string; kind: string; no: string; party?: string; amount
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
 export function ProfileView({ of }: { of: ProfileOf }) {
-  const { idx, openDrawer, can, toast } = useApp()
+  const { idx, openDrawer, can, toast, screenOpen } = useApp()
   const d = idx.data
   const [filter, setFilter] = useState<string>('All')
   // round 3: the 360 view narrows the Transactions list to the documents behind a figure (open documents, an age band, a month)
@@ -79,7 +79,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       actions = <>
         {!p.inactive && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new', customerId: p.id })} data-testid="profile-new-invoice">New invoice</Btn>}
         {!p.inactive && <Btn perm={['sales', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote-new', customerId: p.id })}>New quotation</Btn>}
-        {due > 0 && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'receipt-new', customerId: p.id })} data-testid="profile-receive">Receive payment</Btn>}
+        {due > 0 && screenOpen('finance', 'receipts') && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'receipt-new', customerId: p.id })} data-testid="profile-receive">Receive payment</Btn>}
       </>
     } else {
       const bills = d.bills.filter(b => b.supplierId === p.id)

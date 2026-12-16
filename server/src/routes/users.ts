@@ -3,18 +3,26 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, notFound, badRequest, conflict, forbidden, MODULES, ACTIONS, type Principal, type Perms } from '../access.js'
+import { requirePerm, screenCan, notFound, badRequest, conflict, forbidden, MODULES, ACTIONS, type Principal, type Perms } from '../access.js'
 import type { Tx } from '../db.js'
 import { hashPassword, chosenPasswordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { me } from '../app.js'
 
 const UserIn = z.object({
-  email: z.string().email(), name: z.string().trim().min(1).max(120), roleId: z.string().min(1),
+  // an email, a username or both (16 Dec): someone without a work email signs in with a short username alone
+  email: z.union([z.string().trim().email(), z.literal('')]).optional(),
+  username: z.union([z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/, 'A username is 3 to 40 letters or numbers, and may have . _ or - after the first one.'), z.literal('')]).optional(),
+  name: z.string().trim().min(1).max(120), roleId: z.string().min(1),
   branches: z.union([z.literal('all'), z.array(z.string()).min(1)]),
   password: z.string(),
-})
-const PermsIn = z.partialRecord(z.enum(MODULES), z.array(z.enum(ACTIONS)))
+}).refine(u => !!u.email || !!u.username, { message: 'Give an email or a username, so they can sign in.' })
+/** A role's rights: a module key ("sales") covers every screen of the module; a screen key ("sales:invoices") gives
+ *  rights on that screen alone (16 Dec, like WB ERP). */
+const PERM_KEY = new RegExp(`^(${MODULES.join('|')})(:[a-z0-9-]{1,40})?$`)
+const PermsIn = z.record(z.string().regex(PERM_KEY, 'Unknown module or screen.'), z.array(z.enum(ACTIONS)))
+  .refine(o => Object.keys(o).length <= 600, 'Too many screens.')
+  .transform(o => o as Perms)
 
 /*
  * No one gives rights they do not hold (security review B20 to B22). Only an Owner makes or changes an Owner. Anyone
@@ -22,7 +30,8 @@ const PermsIn = z.partialRecord(z.enum(MODULES), z.array(z.enum(ACTIONS)))
  * their own role, branches or active flag.
  */
 const isOwner = (p: Principal) => p.roleId === 'owner'
-const covers = (mine: Perms, want: Perms) => Object.entries(want).every(([m, acts]) => (acts ?? []).every(a => (mine as Record<string, string[] | undefined>)[m]?.includes(a)))
+const covers = (mine: Perms, want: Perms) => Object.entries(want).every(([k, acts]) => (acts ?? []).every(a =>
+  k.includes(':') ? screenCan(mine, k, a) : (mine as Record<string, string[] | undefined>)[k]?.includes(a)))
 async function roleWithin(tx: Tx, p: Principal, roleId: string) {
   if (isOwner(p)) return
   if (roleId === 'owner') throw forbidden('Only an Owner can make someone an Owner.')
@@ -38,7 +47,7 @@ export async function userRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'settings', 'view')
     const r = await cq(db, p.companyId, 
-      `SELECT u.id, u.email, u.name, u.role_id AS "roleId", u.active, u.all_branches AS "allBranches",
+      `SELECT u.id, COALESCE(u.email, '') AS email, u.username, u.name, u.role_id AS "roleId", u.active, u.all_branches AS "allBranches",
               COALESCE((SELECT array_agg(branch_id ORDER BY branch_id) FROM user_branch b WHERE b.company_id=u.company_id AND b.user_id=u.id), '{}') AS branches
          FROM app_user u WHERE u.company_id=$1 AND NOT u.agent ORDER BY u.name`, [p.companyId])
     return r.rows
@@ -49,22 +58,25 @@ export async function userRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'settings', 'create')
     const body = UserIn.parse(req.body)
+    const email = body.email ? body.email.toLowerCase() : null, username = body.username ? body.username : null
     const id = randomUUID()
     return withCompany(db, p.companyId, async tx => {
       await roleWithin(tx, p, body.roleId)
       // someone who already signs in to another company of the group keeps their one password
-      const g = (await tx.query<{ password_hash: string; must_change_pw: boolean; company_name: string }>('SELECT * FROM group_user_hash($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), body.email])).rows[0]
+      const g = email ? (await tx.query<{ password_hash: string; must_change_pw: boolean; company_name: string }>('SELECT * FROM group_user_hash($1,$2)', [sha256(req.cookies[SESSION_COOKIE] ?? ''), email])).rows[0] : undefined
       if (!g) {
         const company = (await tx.query<{ name: string }>('SELECT name FROM company WHERE id=$1', [p.companyId])).rows[0]?.name
-        const problem = chosenPasswordProblem(body.password, [company, body.name, body.email]); if (problem) throw badRequest(problem)
+        const problem = chosenPasswordProblem(body.password, [company, body.name, email, username]); if (problem) throw badRequest(problem)
       }
-      if ((await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, body.email])).rowCount) throw conflict('That email already signs in to this company.')
+      if (email && (await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, email])).rowCount) throw conflict('That email already signs in to this company.')
+      if (username && (await tx.query('SELECT 1 FROM app_user WHERE lower(username)=lower($1)', [username])).rowCount) throw badRequest('That username is taken. Choose another.')
       try {
         await tx.query(
-          `INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [p.companyId, id, body.email.toLowerCase(), body.name, body.roleId, body.branches === 'all', g?.password_hash ?? await hashPassword(body.password), g ? g.must_change_pw : true])
+          `INSERT INTO app_user (company_id, id, email, username, name, role_id, all_branches, password_hash, must_change_pw) VALUES ($1,$2,$3,$9,$4,$5,$6,$7,$8)`,
+          [p.companyId, id, email, body.name, body.roleId, body.branches === 'all', g?.password_hash ?? await hashPassword(body.password), g ? g.must_change_pw : true, username])
       } catch (e) {
         // the same answer as any other unusable email, so adding users cannot be used to find out who uses PROfix elsewhere (C11)
+        if ((e as { code?: string; constraint?: string }).code === '23505' && (e as { constraint?: string }).constraint === 'app_user_username') throw badRequest('That username is taken. Choose another.')
         if ((e as { code?: string }).code === '23505') throw badRequest('That email cannot be used here. Use another email, such as a work email for this company.')
         throw e
       }
