@@ -163,7 +163,9 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
 export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
-  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number } & LineUnit & POLineDiscount & LineTax)[]
+  status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number
+    /** Server mode, client answer 15 Dec (3.1): an import line billed before it arrived: units and value in Goods in Transit */
+    transitQty?: number; transitValue?: number } & LineUnit & POLineDiscount & LineTax)[]
   /** Server mode, BR-42: a discount on the whole order (spread over the lines by net), and the order's own net, VAT and total */
   docDiscount?: number; amounts?: { net: number; vat: number; total: number }
   /** Server mode: the supplier's quotation reference and the order's notes, for the printed order */

@@ -83,6 +83,7 @@ test('owner and warehouse: the PO shows created, confirmed and goods received; t
   await signIn(page, 'yousuf')
   await openRow(page, '/#/procurement/orders', po.docNo)
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(page.locator('.toast').last()).toContainText('Goods received')
   await expect(page.getByTestId('po-receive')).toHaveCount(0)
   await showHistory(page)

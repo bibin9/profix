@@ -50,6 +50,7 @@ test('a draft purchase order is confirmed from its own screen, then received; an
   await expect(page.getByTestId('po-receive')).toBeVisible() // the next step
   await shot(page, 'ua-02-po-confirmed-receive-next')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await okToast(page, 'Goods received')
   await page.keyboard.press('Escape')
 

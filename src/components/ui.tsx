@@ -346,13 +346,15 @@ export function useFocusInside(ref: { current: HTMLElement | null }) {
     ;(f ?? el).focus()
   }, [ref])
 }
-export function Modal({ title, children, onClose, actions, onEscape }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void }) {
+export function Modal({ title, children, onClose, actions, onEscape, wide, testid }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
+  /** 16 Dec 2.2: a popup with document lines to review (the goods receipt and delivery review) is wider */
+  wide?: boolean; testid?: string }) {
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal" role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1}>
+      <div className={cx('modal', wide && 'modal-wide')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
         <h2>{t(title)}</h2>
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{saveFirst(actions)}</div>

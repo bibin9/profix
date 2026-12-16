@@ -73,8 +73,14 @@ test('purchase order to bill: the order line\'s code comes to the bill and can b
   assert.deepEqual(bl.map(l => l.taxCode).sort(), ['EX', 'ZR'])
 })
 
-test('an overseas supplier stays reverse charge whatever code a line is given', async () => {
-  const po = await send('POST', '/api/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: '20', taxCode: 'SR' }] }, OWN)
+// client answer 15 Dec (4.8, 16 Dec 3.3): an import is reverse charge unless VAT 0% or UNREG is chosen; never VAT 5%
+test('an overseas supplier is reverse charge by default, may be VAT 0% or UNREG, never the UAE standard rate', async () => {
+  const po = await send('POST', '/api/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: '20' }] }, OWN)
   assert.equal(po.statusCode, 200, po.body)
   assert.equal(po.json().lines[0].taxCode, 'RC'); assert.equal(po.json().total, '100.00')
+  const sr = await send('POST', '/api/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: '20', taxCode: 'SR' }] }, OWN)
+  assert.equal(sr.statusCode, 400, sr.body); assert.match(sr.json().message, /VAT-RCM IMPORT, VAT 0% or UNREG/)
+  const zr = await send('POST', '/api/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: '20', taxCode: 'ZR' }, { sku: 'LED-06', qty: 5, unitPrice: '10', taxCode: 'UNREG' }] }, OWN)
+  assert.equal(zr.statusCode, 200, zr.body)
+  assert.deepEqual(zr.json().lines.map((l: Line) => l.taxCode), ['ZR', 'UNREG']); assert.equal(zr.json().vat, '0.00')
 })

@@ -151,6 +151,7 @@ test('warehouse (yousuf): the purchase order fits 1440 with Receive now, one pur
   await footerOneRow(page)
   await shot(page, 't10-04-po-receive-yousuf')
   await dr.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/GRN-|received/i)
   await expect(dr).not.toContainText('No finance postings yet')
   await expect(dr.getByTestId('postings-where')).toContainText(/GRN-/)

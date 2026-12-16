@@ -114,6 +114,7 @@ async function buy(page: Page, route: 'menu' | 'in place', ref: string) {
   await m.stage('order issued')
   if (route === 'menu') { await closeAll(m); await m.menu('transactions', 'Purchase', 'Purchase Order'); await m.click(page.getByRole('row', { name: new RegExp(po.docNo) }).first()) }
   await m.click(page.getByTestId('po-receive'))
+  await m.click(page.getByTestId('review-post'))
   await expect(toast(page)).toContainText('Goods received')
   await m.stage('goods received')
   if (route === 'menu') {
@@ -159,6 +160,7 @@ async function sell(page: Page, route: 'menu' | 'in place') {
   // Deliver and invoice together: the delivery note and the tax invoice in one step
   await expect(page.getByTestId('so-deliver')).toBeEnabled()
   await m.click(page.getByTestId('so-deliver'))
+  await m.click(page.getByTestId('review-post'))
   await expect(toast(page)).toContainText(/INV-\d{4}-\d{5}/)
   await m.stage('invoiced and delivered')
   const inv = (await api<{ id: string; docNo: string; customerName: string }[]>(page, '/sales-invoices')).find(i => i.customerName === 'Desert Rose Interiors')!

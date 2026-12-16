@@ -44,4 +44,12 @@ export function can(d: Data, userId: string, m: ModuleId, a: PermAction): boolea
   // a module tick, or a tick on any of its screens (16 Dec, like WB ERP); each screen is then checked on its own
   return permsCan(roleOf(d, u).perms, m, a)
 }
+/** Client answer 15 Dec (4.9): "Admin with full power" is the Owner, or a role that holds every right in every module.
+ *  Only they change a purchase order after goods came in on it, or the cost goods come in at on a receipt (16 Dec 2.3). */
+export function isFullAdmin(d: Data, userId: string): boolean {
+  const u = currentUser(d, userId)
+  if (u.roleId === 'owner') return true
+  const p = roleOf(d, u).perms as Record<string, PermAction[] | undefined>
+  return (['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'projects', 'manufacturing', 'branches', 'settings'] as const).every(m => (['view', 'create', 'post', 'export'] as const).every(a => p[m]?.includes(a)))
+}
 export function allowedBranches(d: Data, userId: string): string[] | 'all' { return currentUser(d, userId).branches }

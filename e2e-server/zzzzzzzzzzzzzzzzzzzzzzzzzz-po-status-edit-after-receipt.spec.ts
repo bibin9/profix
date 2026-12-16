@@ -65,6 +65,7 @@ test('Sharjah storekeeper: receives part; the order reads Partially received; no
   await drawer(page).getByTestId('po-receive-LED-06').fill('4')
   await drawer(page).getByTestId('po-receive-LED-18').fill('0')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   const po = await api(page, 'GET', `/purchase-orders/${sharjah.id}`)
   expect(po.lines.map((l: Row) => Number(l.received))).toEqual([4, 0])

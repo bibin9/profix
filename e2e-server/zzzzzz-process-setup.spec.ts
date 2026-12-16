@@ -429,10 +429,12 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await page.getByRole('row', { name: new RegExp(so!.docNo) }).first().click()
   await page.getByTestId('so-part-TUB-T8').fill('5')
   await page.getByTestId('so-dn-part').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Part delivery is switched off in Process Setup')
   await shot(page, 'ps-32-owner-part-delivery-refused')
   await page.getByTestId('so-part-TUB-T8').fill('')
   await page.getByTestId('so-send-dn').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/Delivery note DN-\S+ created/)
   await closeAll(page)
   // enquiries are switched off

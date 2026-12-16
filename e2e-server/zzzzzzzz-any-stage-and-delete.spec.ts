@@ -109,6 +109,7 @@ test('owner: an order received in part with an item the order did not have; the 
   await addItem(page, 'TUB-T8', 3, 12)
   await shot(page, 'as-04-po-receive-partial-plus-extra')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/1 item\(s\) not on the order came in on the same receipt; the order itself is unchanged/)
   const o = await api<{ status: string; lines: { sku: string; qty: string; received: string; toReceive: string }[]; grns: { id: string; docNo: string }[] }>(page, 'GET', `/purchase-orders/${po.id}`)
   expect(o.status).toBe('partly_received')

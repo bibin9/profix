@@ -202,6 +202,12 @@ export const conflict = (msg: string) => new HttpError(409, msg, 'conflict')
  *  inventory (they adjust and value stock). The same rule as the stock screens (security review B18, BRD BR-33). */
 export const seesStockCost = (p: Principal) => permsCan(p.perms, 'finance', 'view') || permsCan(p.perms, 'inventory', 'export')
 
+/** Client answer 15 Dec (4.9): "Admin with full power". The Owner, or a role that holds every right in every module. Only
+ *  they change a purchase order after goods are received on it, or the cost goods come in at on a goods receipt (16 Dec 2.3). */
+export function isFullAdmin(p: Principal): boolean {
+  return p.roleId === 'owner' || MODULES.every(m => ACTIONS.every(a => acts(p.perms, m).includes(a)))
+}
+
 export function requirePerm(p: Principal, m: ModuleId, a: PermAction) {
   if (!can(p, m, a)) throw forbidden(`Your role cannot ${a} in ${m}.`)
 }
