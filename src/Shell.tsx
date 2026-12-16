@@ -4,7 +4,7 @@ import { FIELD_HELP } from './lib/help/fields'
 import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft, CalendarDays } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
@@ -982,6 +982,31 @@ const settingsMenuSubs = new Set<() => void>()
 const tellSettingsMenu = (v: boolean | undefined) => { settingsMenuOpen = v; settingsMenuSubs.forEach(f => f()) }
 const useSettingsMenuOpen = () => useSyncExternalStore(f => { settingsMenuSubs.add(f); return () => { settingsMenuSubs.delete(f) } }, () => settingsMenuOpen)
 
+/** Fits the top bar to the room it has: marks it data-fit="1 2 …" one step at a time (see styles.css) until its menus end
+ *  before the Edit menu button. Measured again whenever the bar is drawn or changes size, so nothing covers anything. */
+const FIT_STEPS = 7
+function useBarFit(ref: React.RefObject<HTMLElement | null>) {
+  const fit = useRef(() => {
+    const nav = ref.current, items = nav?.querySelector<HTMLElement>('.tn-items')
+    if (!nav || !items) return
+    const fits = () => {
+      const box = items.getBoundingClientRect(), kids = [...items.children].map(c => c.getBoundingClientRect()).filter(r => r.width)
+      return !kids.length || Math.max(...kids.map(r => r.right)) - Math.min(...kids.map(r => r.left)) <= box.width
+    }
+    const steps: number[] = []
+    nav.dataset.fit = ''
+    while (!fits() && steps.length < FIT_STEPS) { steps.push(steps.length + 1); nav.dataset.fit = steps.join(' ') }
+  })
+  useLayoutEffect(() => { fit.current() })
+  useEffect(() => {
+    const run = () => fit.current()
+    const ro = new ResizeObserver(run)
+    if (ref.current) ro.observe(ref.current)
+    void document.fonts?.ready.then(run)
+    return () => ro.disconnect()
+  }, [ref])
+}
+
 /**
  * Horizontal top menu: one dropdown per menu group, same order, hiding and grouping as the sidebar.
  * For assistive technology each dropdown is a disclosure, not an ARIA menu: its button says open or closed (aria-expanded,
@@ -1014,6 +1039,7 @@ export function TopNav() {
     return () => window.removeEventListener(OPEN_MENU, h)
   })
   const ref = useRef<HTMLElement>(null)
+  useBarFit(ref)
   // the control outside this bar that opened the menu (the header Settings button); null when the menu's own button did
   const opener = useRef<HTMLElement | null>(null)
   const settingsOpen = !!open && !!menuSections(prefs).find(x => x.id === open)?.modules.includes('settings')

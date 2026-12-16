@@ -19,6 +19,7 @@ import './styles.css'
 import './components/fieldHelp.css'
 import './components/busy.css'
 import './components/r8-fit.css'
+import './lib/spellCheck.css'
 import App from './App'
 import { SelectSearch } from './components/SelectSearch'
 import { FieldHelpHost } from './components/FieldHelp'
@@ -29,6 +30,7 @@ import { installStaleBuildReload } from './lib/staleBuild'
 import { installDialogLayer } from './lib/dialogLayer'
 import { installTabsA11y } from './lib/tabsA11y'
 import { installPwa } from './lib/pwa'
+import { installSpellCheck } from './lib/spellCheck'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 
 installNumberInputs()
@@ -37,6 +39,7 @@ installFieldLimits()
 installStaleBuildReload()
 installDialogLayer()
 installTabsA11y()
+installSpellCheck()
 installPwa(import.meta.env.PROD && import.meta.env.VITE_SERVER === '1')
 
 createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /><FieldHelpHost /></StrictMode>)
