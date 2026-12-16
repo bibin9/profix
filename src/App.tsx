@@ -81,7 +81,7 @@ function ServerWait() {
 function Gate() {
   const { signedIn, server, serverReady, sessionHeld } = useApp()
   // the session ended with work open: the screen stays mounted (and inert) behind the sign-in, so nothing typed is lost (UX-022)
-  if (server && serverReady && (signedIn || sessionHeld)) return <><Main held={sessionHeld} />{sessionHeld && <div className="session-held" data-testid="session-held" onKeyDown={e => e.stopPropagation()}><ServerLogin /></div>}</>
+  if (server && serverReady && (signedIn || sessionHeld)) return <><Main held={sessionHeld} />{sessionHeld && <div className="session-held" data-testid="session-held" role="dialog" aria-modal="true" aria-label={t('Sign in again')} onKeyDown={e => e.stopPropagation()}><ServerLogin /></div>}</>
   if (server) return !serverReady ? <ServerWait /> : <><ServerLogin /><Toasts /></>
   return <DemoGate signedIn={signedIn} />
 }

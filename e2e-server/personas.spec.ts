@@ -310,7 +310,7 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
   }
   // an expense bill with no PO, to Sharjah
   await page.keyboard.press('F9')
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   let dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Amount before VAT' }).locator('input').fill('1200')
   await dr.locator('.field', { hasText: 'Description' }).locator('input').fill('Sharjah warehouse electricity, November')

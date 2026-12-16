@@ -13,7 +13,7 @@ export function emptyColumns(cols: ColLike[], rows: (Record<string, unknown> & {
     if (c.locked || (c.render && !c.value)) continue
     const blank = rows.every(r => {
       const v = c.value ? c.value(r) : r[c.key]
-      return v == null || v === '' || (c.type === 'aed' && !c.total && v === 0)
+      return v == null || v === '' || ((c.type === 'aed' || c.type === 'rate') && !c.total && v === 0)
     })
     if (blank) out.add(c.key)
   }
@@ -29,7 +29,7 @@ export function shownColumns(cols: (ColLike & { defaultHidden?: boolean })[], em
 
 /** Share of blank rows at which a sparse column starts hidden. */
 export const SPARSE_SHARE = 0.8
-const isBlank = (c: ColLike, r: Record<string, unknown> & { _id: string }) => { const v = c.value ? c.value(r) : r[c.key]; return v == null || v === '' || (c.type === 'aed' && !c.total && v === 0) }
+const isBlank = (c: ColLike, r: Record<string, unknown> & { _id: string }) => { const v = c.value ? c.value(r) : r[c.key]; return v == null || v === '' || ((c.type === 'aed' || c.type === 'rate') && !c.total && v === 0) }
 /** Columns marked sparse that are blank in at least SPARSE_SHARE of the rows (a few filled rows do not bring them back
  *  for everyone; the user can still tick them in Columns). */
 export function sparseColumns(cols: ColLike[], rows: (Record<string, unknown> & { _id: string })[], share = SPARSE_SHARE): Set<string> {

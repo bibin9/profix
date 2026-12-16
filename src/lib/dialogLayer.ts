@@ -1,0 +1,180 @@
+/* Round 15 (accessibility brief UX-20261215-01): one shared rule for every popup that says it is modal
+   (aria-modal="true"): the side panels and full-screen forms (Drawer), the small questions (Modal), Find items,
+   Find a process, Quick Actions, the phone menu and the rest.
+
+   - Tab and Shift+Tab stay inside the popup on top and wrap round. The list of stops is worked out at each key
+     press, so a tab that was switched, a field that appeared, a message or a button that was turned off counts.
+   - Everything behind the popup on top is made inert (it can't be clicked, focused or read out), not only marked
+     aria-modal. Only the popup on top takes part: a panel under another panel, or under a "Discard?" question, waits.
+   - When a popup closes and the cursor would be lost, it goes back to the button or field that opened it, or, if
+     that has gone, to the popup now on top, or to the page's main content.
+
+   Left alone: the searchable list (SelectSearch), field help and other small helpers that sit on the page's body
+   next to the app, and the messages (toasts), so an error's Dismiss still works while a form is open. */
+
+const TABBABLE = 'a[href], area[href], button, input, select, textarea, iframe, summary, [tabindex], [contenteditable="true"]'
+const LAYER = '[aria-modal="true"]'
+/** Never made inert: page-level helpers and messages. */
+const KEEP = '.toasts, .ss-pop, .ss-backdrop, .fh-pop, [role="tooltip"], .popover, .rp-tip, script, style, template'
+
+const visible = (el: Element) => {
+  const h = el as HTMLElement
+  if (h.closest('[hidden], [inert]')) return false
+  if (!h.getClientRects().length) return false
+  const s = getComputedStyle(h)
+  return s.visibility !== 'hidden' && s.display !== 'none'
+}
+
+/** The stops Tab visits inside a popup, in page order. A radio group is one stop (its checked button). */
+export function tabStops(root: Element): HTMLElement[] {
+  const out: HTMLElement[] = []
+  const radios = new Set<string>()
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>(TABBABLE))) {
+    if ((el as HTMLButtonElement).disabled) continue
+    if (el.tabIndex < 0) continue
+    if (el instanceof HTMLInputElement && el.type === 'hidden') continue
+    if (!visible(el)) continue
+    if (el instanceof HTMLInputElement && el.type === 'radio' && el.name) {
+      const group = Array.from(root.querySelectorAll<HTMLInputElement>(`input[type=radio][name="${CSS.escape(el.name)}"]`))
+      const pick = group.find(r => r.checked) ?? group[0]
+      if (pick !== el || radios.has(el.name)) continue
+      radios.add(el.name)
+    }
+    out.push(el)
+  }
+  return out
+}
+
+/** A popup kept inside a folded section (a closed <details>) is not on screen for anyone: it must not take the keyboard. */
+function inClosedDetails(el: Element): boolean {
+  for (let d = el.closest('details'); d; d = d.parentElement ? d.parentElement.closest('details') : null) {
+    const summary = Array.from(d.children).find(c => c.tagName === 'SUMMARY')
+    if (!(d as HTMLDetailsElement).open && !(summary && summary.contains(el))) return true
+  }
+  return false
+}
+
+/** The popups that are open and showing, lowest first; the last one is on top. */
+export function openLayers(doc: Document = document): HTMLElement[] {
+  return Array.from(doc.querySelectorAll<HTMLElement>(LAYER)).filter(el => el.isConnected && el.getClientRects().length > 0 && !el.closest('[hidden]') && !inClosedDetails(el))
+}
+
+/** The popup that takes the keyboard: the last one shown (a later popup is drawn over an earlier one). */
+export function topLayer(doc: Document = document): HTMLElement | null {
+  const all = openLayers(doc)
+  return all.length ? all[all.length - 1]! : null
+}
+
+/** Where Tab (or Shift+Tab) goes from here inside the popup: the next stop in page order, wrapping round. */
+export function nextStop(stops: HTMLElement[], from: Element | null, back: boolean): HTMLElement | null {
+  if (!stops.length) return null
+  const i = from ? stops.indexOf(from as HTMLElement) : -1
+  if (i >= 0) return stops[(i + (back ? -1 : 1) + stops.length) % stops.length]!
+  if (from) {
+    // the cursor is on something that is not a stop (the popup itself, a panel with tabindex -1): go to the stop after it
+    const after = stops.findIndex(s => !!(from.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) && !from.contains(s))
+    const inside = stops.findIndex(s => from.contains(s))
+    if (!back) return stops[inside >= 0 ? inside : after >= 0 ? after : 0]!
+    const before = [...stops].reverse().find(s => !!(from.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_PRECEDING) && !s.contains(from))
+    return before ?? stops[stops.length - 1]!
+  }
+  return back ? stops[stops.length - 1]! : stops[0]!
+}
+
+let installed = false
+const ours = new Set<HTMLElement>()
+const openers = new WeakMap<HTMLElement, HTMLElement>()
+let known: HTMLElement[] = []
+const recent: HTMLElement[] = []
+
+/** Make a block wait, except the messages inside it: then only its other parts wait. */
+function wait(s: HTMLElement, want: Set<HTMLElement>) {
+  if (s.matches(KEEP)) return
+  if (!s.querySelector('.toasts')) { want.add(s); return }
+  for (const c of Array.from(s.children) as HTMLElement[]) wait(c, want)
+}
+
+function setInert(top: HTMLElement | null) {
+  const want = new Set<HTMLElement>()
+  if (top) {
+    let n: HTMLElement | null = top
+    while (n && n.parentElement && n !== document.body) {
+      const parent: HTMLElement = n.parentElement
+      for (const s of Array.from(parent.children) as HTMLElement[]) {
+        if (s === n) continue
+        // on the page's body only the app itself waits; the helpers beside it (lists, help, tips) stay live
+        if (parent === document.body && s.id !== 'root') continue
+        wait(s, want)
+      }
+      n = parent
+    }
+  }
+  for (const el of ours) if (!want.has(el)) { el.removeAttribute('inert'); ours.delete(el) }
+  for (const el of want) if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); ours.add(el) }
+}
+
+function lastFocusedOutside(layer: HTMLElement): HTMLElement | null {
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const el = recent[i]!
+    if (el.isConnected && !layer.contains(el) && el !== document.body) return el
+  }
+  return null
+}
+
+function focusable(el: HTMLElement | null | undefined): el is HTMLElement {
+  return !!el && el.isConnected && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0 && !(el as HTMLButtonElement).disabled
+}
+
+function refresh() {
+  const layers = openLayers()
+  const top = layers.length ? layers[layers.length - 1]! : null
+  for (const l of layers) if (!known.includes(l)) { const o = lastFocusedOutside(l); if (o) openers.set(l, o) }
+  const gone = known.filter(l => !layers.includes(l))
+  known = layers
+  setInert(top)
+  if (gone.length) {
+    const back = openers.get(gone[gone.length - 1]!)
+    // after the closing popup's own clean-up: put the cursor back only if it was lost
+    setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null
+      const lost = !a || a === document.body || !a.isConnected || !!a.closest('[inert]')
+      if (!lost) return
+      const nowTop = topLayer()
+      if (focusable(back) && (!nowTop || nowTop.contains(back))) { back.focus({ preventScroll: true }); return }
+      if (nowTop) { (tabStops(nowTop)[0] ?? nowTop).focus({ preventScroll: true }); return }
+      document.getElementById('main')?.focus({ preventScroll: true })
+    }, 40)
+  }
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+  const top = topLayer()
+  if (!top) return
+  const a = document.activeElement as HTMLElement | null
+  // a list or help that sits next to the popup on the page's body keeps its own Tab (it closes itself)
+  if (a && a !== document.body && !top.contains(a) && !a.closest('[inert]')) return
+  e.preventDefault()
+  const to = nextStop(tabStops(top), a && top.contains(a) ? a : null, e.shiftKey)
+  ;(to ?? top).focus()
+}
+
+function onFocusIn(e: FocusEvent) {
+  const el = e.target as HTMLElement
+  if (!(el instanceof HTMLElement)) return
+  recent.push(el); if (recent.length > 20) recent.shift()
+  // focus that lands behind the popup on top (a script, a click that slipped through) goes back into it
+  const top = topLayer()
+  if (top && !top.contains(el) && el.closest('[inert]')) (tabStops(top)[0] ?? top).focus()
+}
+
+export function installDialogLayer() {
+  if (installed || typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
+  installed = true
+  let queued = false
+  const mo = new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; refresh() }) })
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden', 'open'] })
+  window.addEventListener('keydown', onKey, true)
+  document.addEventListener('focusin', onFocusIn, true)
+  refresh()
+}

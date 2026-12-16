@@ -24,11 +24,15 @@ import { SelectSearch } from './components/SelectSearch'
 import { FieldHelpHost } from './components/FieldHelp'
 import { installNumberInputs } from './lib/numberInputs'
 import { installStaleBuildReload } from './lib/staleBuild'
+import { installDialogLayer } from './lib/dialogLayer'
+import { installTabsA11y } from './lib/tabsA11y'
 import { installPwa } from './lib/pwa'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 
 installNumberInputs()
 installStaleBuildReload()
+installDialogLayer()
+installTabsA11y()
 installPwa(import.meta.env.PROD && import.meta.env.VITE_SERVER === '1')
 
 createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /><FieldHelpHost /></StrictMode>)

@@ -42,7 +42,7 @@ for (const who of ['layla', 'arjun', 'yousuf', 'aisha', 'mariam']) {
       // a bill has three ways in, each with its own lists
       const tabs = id === 'tx-new-purchase-bill' ? ['Match a purchase order', 'Expense (no PO)', 'Items (no PO)'] : ['']
       for (const tab of tabs) {
-        if (tab) await doc.getByRole('button', { name: tab }).click()
+        if (tab) await doc.getByRole('tab', { name: tab }).click() // round 15: the bill's three ways in are tabs
         const lists = doc.locator(`select:has(option[value="${NEW}"])`)
         const n = await lists.count()
         for (let i = 0; i < n; i++) {

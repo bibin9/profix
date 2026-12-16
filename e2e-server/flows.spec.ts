@@ -583,7 +583,7 @@ test('customer that is also a supplier on the server: the owner links it, financ
 test('expense bill on the server (no PO): finance records it from the popup against the branch chosen; the storekeeper has no new-bill key', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   const dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Amount before VAT' }).locator('input').fill('500')
   await dr.locator('.field', { hasText: 'Description' }).locator('input').fill('Sharjah warehouse electricity')

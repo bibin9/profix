@@ -14,7 +14,7 @@ import { addMonths, areaOf, daysInMonth, regionOf, salesFacts, targetOf } from '
 import { salesmenOf } from '../lib/trade'
 import { poStatusOf } from '../lib/docFacts'
 
-export type FieldType = 'text' | 'date' | 'aed' | 'qty' | 'num' | 'pct'
+export type FieldType = 'text' | 'date' | 'aed' | 'rate' | 'qty' | 'num' | 'pct'
 export interface Field { key: string; label: string; type?: FieldType; /** A rate or size: never added up. */ noSum?: boolean }
 export type Row = Record<string, any>
 export interface Source {
@@ -22,7 +22,7 @@ export interface Source {
   fields: Field[]; defaults: string[]; rows: (idx: Index) => Row[]
 }
 
-export const isNumeric = (t?: FieldType) => t === 'aed' || t === 'qty' || t === 'num' || t === 'pct'
+export const isNumeric = (t?: FieldType) => t === 'aed' || t === 'rate' || t === 'qty' || t === 'num' || t === 'pct'
 const month = (d?: string) => (d ? d.slice(0, 7) : '')
 const status = (outstanding: number, total: number, due: string) =>
   outstanding <= 0.005 ? 'Paid' : outstanding < total - 0.005 ? (due < today() ? 'Partly paid, overdue' : 'Partly paid') : due < today() ? 'Overdue' : 'Unpaid'
@@ -165,7 +165,7 @@ export const SOURCES: Source[] = [
   {
     id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin',
     fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('brand', 'Brand'),
-      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), F('available', 'Available', 'qty'), F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'aed'), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
+      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), F('available', 'Available', 'qty'), F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'rate', true), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
     defaults: ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value'],
     rows: idx => {
       const st = stockAsOf(idx, today()); const out: Row[] = []

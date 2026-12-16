@@ -79,7 +79,7 @@ export function SelectBar({ sel, shown, matching, noun = ['record', 'records'], 
 /** Export the ticked rows (that the filters show) to CSV, with the columns on screen. */
 export function exportSelectedCsv(cols: readonly Col[], rows: readonly Row[], title: string) {
   const use = cols.filter(c => !c.noCsv && c.label)
-  const head = use.map(c => csvEscape(c.label + (c.type === 'aed' ? ' (AED)' : ''))).join(',')
+  const head = use.map(c => csvEscape(c.label + (c.type === 'aed' || c.type === 'rate' ? ' (AED)' : ''))).join(',')
   const body = rows.map(r => use.map(c => { const v = cellValue(c, r); return csvEscape(typeof v === 'number' || typeof v === 'string' ? v : '') }).join(','))
   downloadText(`${title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-selected-${today()}.csv`, [head, ...body].join('\r\n') + '\r\n')
 }

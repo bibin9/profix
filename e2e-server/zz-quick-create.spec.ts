@@ -167,7 +167,7 @@ test('finance: receipt bank account and bill supplier and expense account as pop
   // bill: finance may add accounts but not suppliers (suppliers are CRM masters, view only for finance)
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
   // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   await expect(page.getByTestId('bill-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
   await page.getByTestId('bill-supplier').selectOption({ index: 1 })
   const acc = page.locator('.drawer').last().locator('select:has(option[value="__new__"])', { hasText: 'New account' }).first()
@@ -235,7 +235,7 @@ test('owner: a purchase bill picks its supplier and offers no "+ New supplier" (
   await signIn(page, 'layla')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
   // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   // BRD BR-07: the bill picks a supplier set up in Masters; there is no "+ New supplier" on it
   await expect(page.getByTestId('bill-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
   void n
@@ -280,7 +280,7 @@ test('owner: + New branch on the purchase bill and the journal is a popup and th
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   await page.getByTestId('bill-branch').selectOption(NEW)
   await popupOver(page, 'New branch', 'New purchase bill', ['Branch code', 'Branch name', 'City / emirate'])
   await popup(page).getByTestId('br-code').fill(`Q${n.slice(-4)}`)
@@ -296,7 +296,7 @@ test('owner: + New branch on the purchase bill and the journal is a popup and th
   await signOut(page)
   await signIn(page, 'arjun')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
-  await page.getByRole('button', { name: 'Expense (no PO)' }).click()
+  await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
   await expect(page.getByTestId('bill-branch').locator(`option[value="${NEW}"]`)).toHaveCount(0)
 })
 

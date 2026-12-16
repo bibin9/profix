@@ -4,7 +4,7 @@
 import { cellValue, fmtCell, type Col, type Row } from '../components/DataTable'
 import { isNumeric, monthLabel, type BuilderOut } from './builder'
 import type { BuilderSpec } from '../lib/types'
-import { round2 } from '../lib/util'
+import { rateOut, round2 } from '../lib/util'
 import { writeSheet, type XRow } from '../lib/xlsx'
 
 export type TableKind = 'records' | 'groups' | 'levels' | 'pivot'
@@ -73,11 +73,12 @@ export function tableXlsx(name: string, title: string[], t: OutTable): Uint8Arra
     const v = cellValue(c, r)
     if (v == null || v === '') return ''
     if (c.type === 'pct' && typeof v === 'number') return round2(v * 100)
+    if (c.type === 'rate' && typeof v === 'number') return rateOut(v)
     if (c.type && c.type !== 'text' && c.type !== 'date' && typeof v === 'number') return round2(v)
     return String(v)
   }
   const rows: XRow[] = t.rows.map(r => ({ cells: cols.map(c => val(c, r)), bold: t.bold(r) }))
   const hasTotals = cols.some(c => c.total)
   const footer = hasTotals ? cols.map((c, i) => c.total ? (c.totalFn ? c.totalFn(t.rows) : round2(t.rows.reduce((s, r) => s + (Number(cellValue(c, r)) || 0), 0))) : i === 0 ? 'Total' : '') : undefined
-  return writeSheet(name, title, cols.map(c => c.label + (c.type === 'aed' ? ' (AED)' : c.type === 'pct' ? ' %' : '')), rows, footer)
+  return writeSheet(name, title, cols.map(c => c.label + (c.type === 'aed' || c.type === 'rate' ? ' (AED)' : c.type === 'pct' ? ' %' : '')), rows, footer)
 }

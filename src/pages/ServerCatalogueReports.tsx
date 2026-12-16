@@ -13,7 +13,7 @@ import { useOnReportBar, usePageExport } from '../lib/exportActions'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Badge, Btn, EmptyState, PageHeader, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { cx, csvEscape, downloadText, fmtAEDShort, fmtDate, fmtQty, today } from '../lib/util'
+import { cx, csvEscape, downloadText, fmtAEDShort, fmtDate, fmtQty, fmtRate, rateOut, today } from '../lib/util'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
 const NONE = '__none'
@@ -108,7 +108,7 @@ export function ServerCatalogueReportsPage() {
     ...(sales && cost && f.report !== 'stock' && f.report !== 'valuation' ? [{ key: 'pending', label: 'Not yet delivered', type: 'aed', total: true, defaultHidden: f.report !== 'profit' } as Col, { key: 'cost', label: 'Cost of goods', type: 'aed', total: true, defaultHidden: f.report !== 'profit' } as Col, { key: 'profit', label: 'Gross profit', type: 'aed', total: true, defaultHidden: f.report !== 'profit' && f.report !== 'families' } as Col, { key: 'marginPct', label: 'Margin', type: 'pct', defaultHidden: f.report !== 'profit' } as Col] : []),
     ...(stock ? [{ key: 'onHand', label: 'On hand', type: 'qty', total: true } as Col, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: f.report !== 'stock' } as Col, { key: 'available', label: 'Available', type: 'qty', defaultHidden: f.report !== 'stock' } as Col, { key: 'reorderLevel', label: 'Reorder level', type: 'qty', defaultHidden: f.report !== 'stock' } as Col] : []),
     ...(stock && f.report === 'stock' ? [{ key: 'below', label: 'Below reorder', render: (x: Row) => (x.belowReorder ? <Badge tone="amber">Below</Badge> : ''), value: (x: Row) => (x.belowReorder ? 'Yes' : '') } as Col] : []),
-    ...(stock && cost ? [{ key: 'avgCost', label: 'Average cost', type: 'aed', defaultHidden: f.report !== 'valuation' } as Col, { key: 'value', label: 'Stock value', type: 'aed', total: true } as Col] : []),
+    ...(stock && cost ? [{ key: 'avgCost', label: 'Average cost', type: 'rate', defaultHidden: f.report !== 'valuation' } as Col, { key: 'value', label: 'Stock value', type: 'aed', total: true } as Col] : []),
     ...(f.report === 'movers' ? [{ key: 'perMonth', label: 'Sold a month', type: 'qty' } as Col, { key: 'coverMonths', label: 'Months of stock', type: 'num' } as Col, { key: 'lastSold', label: 'Last sold', type: 'date' } as Col,
       { key: 'movement', label: 'Movement', render: (x: Row) => (x.movement ? <Badge tone={MOVE[x.movement]!.tone}>{MOVE[x.movement]!.label}</Badge> : ''), value: (x: Row) => MOVE[x.movement]?.label ?? '' } as Col] : []),
     ...(f.report === 'customers' ? [{ key: 'lastDate', label: 'Last bought', type: 'date' } as Col] : []),
@@ -128,22 +128,22 @@ export function ServerCatalogueReportsPage() {
     f.catId ? `category ${f.catId === NONE ? 'none' : opts.data?.categories.find(c => c.id === f.catId)?.path ?? ''}` : '', f.brand ? `brand ${f.brand === NONE ? 'none' : f.brand}` : '', f.family ? `family ${f.family === NONE ? 'none' : f.family}` : '',
     f.attrName && f.attrValue ? `${f.attrName} ${f.attrValue === NONE ? 'not set' : f.attrValue}` : '', f.branchId ? `branch ${opts.data?.branches.find(b => b.id === f.branchId)?.name ?? ''}` : '', f.wh ? `warehouse ${opts.data?.warehouses.find(w => w.id === f.wh)?.name ?? ''}` : '',
     group ? `group ${group.customer ? group.customer + ' · ' : ''}${group.label}` : ''].filter(Boolean).join(' · ')
-  const cell = (c: Col, x: Row) => { const v = c.value ? c.value(x) : x[c.key]; return v == null ? '' : c.type === 'pct' && typeof v === 'number' ? `${(v * 100).toFixed(1)}%` : c.type === 'aed' && typeof v === 'number' ? v.toFixed(2) : String(v) }
+  const cell = (c: Col, x: Row) => { const v = c.value ? c.value(x) : x[c.key]; return v == null ? '' : c.type === 'pct' && typeof v === 'number' ? `${(v * 100).toFixed(1)}%` : c.type === 'aed' && typeof v === 'number' ? v.toFixed(2) : c.type === 'rate' && typeof v === 'number' ? String(rateOut(v)) : String(v) }
   const shown = (cols: Col[]) => cols.filter(c => !c.noCsv && !c.defaultHidden)
   const exportCsv = () => {
     if (!tbl.rows.length) return
     const cols = shown(tbl.cols)
-    downloadText(`${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}.csv`, [cols.map(c => csvEscape(c.label + (c.type === 'aed' ? ' (AED)' : ''))).join(','), ...tbl.rows.map(x => cols.map(c => csvEscape(cell(c, x))).join(','))].join('\r\n') + '\r\n')
+    downloadText(`${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}.csv`, [cols.map(c => csvEscape(c.label + (c.type === 'aed' || c.type === 'rate' ? ' (AED)' : ''))).join(','), ...tbl.rows.map(x => cols.map(c => csvEscape(cell(c, x))).join(','))].join('\r\n') + '\r\n')
     toast('ok', `Exported ${def.name} to CSV.`)
   }
   const print = () => {
     if (!tbl.rows.length) return
-    const cols = shown(tbl.cols), num = (c: Col) => c.type === 'aed' || c.type === 'qty' || c.type === 'num' || c.type === 'pct'
+    const cols = shown(tbl.cols), num = (c: Col) => c.type === 'aed' || c.type === 'rate' || c.type === 'qty' || c.type === 'num' || c.type === 'pct'
     const tot = (c: Col) => (c.total && c.type === 'aed' ? aed(tbl.rows.reduce((t, x) => t + n(x[c.key]), 0)) : '')
     printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.name)}</title><style>${STYLE(idx.data.company.brandColor ?? '#0f766e')} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
       ${header(idx.data, [def.name, 'تقارير الفئات والعلامات التجارية'])}<p class="m" style="margin:10px 0">${esc(filterText)} · amounts in base currency, net of VAT</p>
       <table><thead><tr>${cols.map(c => `<th${num(c) ? ' class="n"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
-      ${tbl.rows.map(x => `<tr>${cols.map(c => `<td${num(c) ? ' class="n"' : ''}>${esc(c.type === 'aed' ? aed(n(x[c.key])) : c.type === 'date' ? fmtDate(String(x[c.key] ?? '')) : cell(c, x))}</td>`).join('')}</tr>`).join('')}
+      ${tbl.rows.map(x => `<tr>${cols.map(c => `<td${num(c) ? ' class="n"' : ''}>${esc(c.type === 'aed' ? aed(n(x[c.key])) : c.type === 'rate' ? fmtRate(n(x[c.key])) : c.type === 'date' ? fmtDate(String(x[c.key] ?? '')) : cell(c, x))}</td>`).join('')}</tr>`).join('')}
       <tr class="grand">${cols.map((c, i) => `<td${num(c) ? ' class="n"' : ''}>${i === 0 ? 'Total' : esc(tot(c))}</td>`).join('')}</tr></tbody></table>
       ${r ? `<p class="note">${esc(r.notes.join(' '))}</p>` : ''}<div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${fmtDate(today())}</div></body></html>`, 'report')
   }
