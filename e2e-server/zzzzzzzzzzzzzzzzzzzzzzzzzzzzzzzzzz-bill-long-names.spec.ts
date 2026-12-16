@@ -47,8 +47,9 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   await expect(page.getByTestId('bill-items-total')).toContainText('29.00')
   // UAT 16 Dec: each line's net, and the sum, VAT and total in a panel, as on the sales order
   await expect(page.getByTestId('net-LED-12')).toContainText('29.00')
-  await expect(page.getByTestId('bill-items-vat')).toContainText('1.45')
-  await expect(page.getByTestId('bill-items-grand')).toContainText('30.45')
+  // Brightway is an overseas supplier: reverse charge, so no VAT is added to the bill
+  await expect(page.getByTestId('bill-items-vat')).toContainText('0.00')
+  await expect(page.getByTestId('bill-items-grand')).toContainText('29.00')
   await page.getByTestId('bill-ref').fill(`LN-${who}-${w}-${Date.now() % 100000}`)
   await page.getByTestId('bill-wh').scrollIntoViewIfNeeded()
   await shot(page, `bill-long-names-${who}-${w}`)
