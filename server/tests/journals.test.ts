@@ -42,8 +42,10 @@ test('a manual journal is refused when it does not balance, has one line, mixes 
   assert.match(await bad(jv([{ account: '6300', debit: '100' }, { account: '1300', credit: '100' }])), /kept by its own documents/)
   assert.match(await bad(jv([{ account: '9999', debit: '100' }, { account: '1110', credit: '100' }])), /No account 9999/)
   assert.match(await bad({ narration: 'x', lines: [{ account: '6300', debit: '1' }, { account: '1110', credit: '1' }] }, OWN), /Choose the branch/)
-  assert.match(await bad(jv([{ account: '6300', debit: '1' }, { account: '1110', credit: '1' }], { date: '2099-01-01' })), /future/)
-  // round 16: a year past 2100 is refused sooner, by the date limits on every entry screen
+  // A date after today, but inside the 1900–2100 range every save allows (round 16), so the journal's own future-date rule answers
+  const nextYear = `${new Date().getUTCFullYear() + 1}-01-01`
+  assert.match(await bad(jv([{ account: '6300', debit: '1' }, { account: '1110', credit: '1' }], { date: nextYear })), /future/)
+  // A year past 2100 is refused before that, by the check in front of every save
   assert.match(await bad(jv([{ account: '6300', debit: '1' }, { account: '1110', credit: '1' }], { date: '2999-01-01' })), /between 1900 and 2100/)
 })
 

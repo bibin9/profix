@@ -512,7 +512,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .deal { background: var(--card); border-radius: 10px; padding: 10px 11px; box-shadow: 0 1px 2px rgba(15, 27, 45, .1); border: 1px solid var(--line-2); cursor: grab; display: flex; flex-direction: column; gap: 3px; position: relative; }
 .deal:hover { box-shadow: 0 6px 16px rgba(15, 27, 45, .14); }
 .deal.dragging { opacity: .45; }
-.deal.closed { cursor: pointer; opacity: .85; }
+.deal.closed { cursor: pointer; border-style: dashed; } /* 16 Dec: dashed, not faded (faded text was below 4.5:1) */
 .deal-top { display: flex; justify-content: space-between; align-items: center; }
 .deal-no { font-size: .78em; color: var(--muted); font-weight: 600; }
 .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 10px; display: grid; place-items: center; font-weight: 700; }
@@ -1331,7 +1331,7 @@ h4.mt { margin-top: 14px; }
 .portal-chrome .dots { display: inline-flex; gap: 5px; } .portal-chrome .dots i { width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; display: block; }
 .portal-url { flex: 1; background: var(--card); border-radius: 6px; padding: 3px 10px; font-size: 12px; color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; }
 .portal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: var(--teal); color: var(--on-accent, #fff); }
-.portal-head .muted { color: rgba(255, 255, 255, .8); }
+.portal-head .muted { color: rgba(255, 255, 255, .95); }
 .portal-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .portal-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 10px; cursor: pointer; color: var(--text-2); display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
 .portal-tabs button.on { border-bottom-color: var(--teal); color: var(--teal); font-weight: 600; }
@@ -3823,3 +3823,21 @@ html.dark .line-limit-error { color: #fca5a5; }
     white-space: pre-line; text-align: start; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
   }
 }
+
+/* 16 Dec: contrast in dark mode (axe colour-contrast, every screen). Light mode is unchanged.
+   - warning text was the light-mode amber (3.1:1 on the dark cards): it takes the dark-mode amber
+   - white on the lightened accent was 3.9:1 (avatars, sales funnel bands): those sit on --teal-solid (4.8:1)
+   - the Alerts count was white on the light dark-mode red (2.8:1): a deeper red (5.4:1)
+   - the chosen phone tab was the accent on the dark bar (4.3:1): the lighter accent text (7.6:1) */
+html.dark .warn-text { color: var(--amber); }
+html.dark .avatar.big { background: var(--teal-solid, var(--teal)); }
+html.dark .fn-band { background: color-mix(in srgb, var(--teal-solid, var(--teal)) calc(100% - var(--i) * 17%), var(--navy-3)); }
+html.dark .notif-count { background: #c4372b; }
+html.dark .mob-tab.on { color: var(--teal-2); }
+/* the same in the places a full sweep of every screen found: accent text on the dark card takes the lighter accent;
+   white on the accent, blue or amber takes a deeper shade */
+html.dark :is(.portal-tabs button.on, .how-toggle summary, .bank-card.on) { color: var(--teal-2); }
+html.dark :is(.portal-head, .role-dot.role-teal) { background: var(--teal-solid, var(--teal)); }
+html.dark .role-dot.role-blue { background: #3a63c4; }
+html.dark .role-dot.role-amber { background: #9a5b0c; }
+

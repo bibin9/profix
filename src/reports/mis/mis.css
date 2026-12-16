@@ -135,6 +135,8 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 .mis .mis-table-head { padding: 12px 16px 0; }
 .mis .dt thead th { background: var(--mis-th); color: var(--mis-text); position: sticky; top: 0; z-index: 1; }
 .mis .dt tfoot td { background: color-mix(in srgb, var(--mis-th) 60%, var(--mis-panel)); font-weight: 750; border-top: 2px solid var(--mis-text-2); }
+/* 16 Dec: on a report page the navy total row's white text was left on this light total row (1.1:1) */
+.rx .mis .dt tfoot td, .mis .dt tfoot td { color: var(--mis-text); }
 .mis .neg-val { color: var(--mis-neg); font-weight: 650; }
 .mis .flag { display: inline-flex; gap: 4px; align-items: center; font-size: .78em; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--mis-line); white-space: nowrap; }
 .mis .flag.warn { border-color: var(--mis-amber); color: var(--mis-amber-text); } .mis .flag.bad { border-color: var(--mis-neg); color: var(--mis-neg); } .mis .flag.est { border-style: dashed; }
@@ -151,7 +153,7 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 /* round 8: the chosen report is teal, the selection colour, like the chosen page in the menus (it was the violet primary) */
 .mis-views button[aria-current='page'] { background: var(--select-soft); color: var(--select-2); font-weight: 700; box-shadow: inset 3px 0 0 var(--select); }
 [dir='rtl'] .mis-views button[aria-current='page'] { box-shadow: inset -3px 0 0 var(--select); }
-.mis-views .tag-need { font-size: .72em; border: 1px dashed currentColor; border-radius: 999px; padding: 0 6px; opacity: .8; white-space: nowrap; }
+.mis-views .tag-need { font-size: .72em; border: 1px dashed currentColor; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .mis-view-pick { display: none; }
 
 /* report library (hub) */

@@ -18,6 +18,10 @@
   --zero: #5b6678;
 }
 html.dark { --zero: #a9b6ca; }
+/* 16 Dec: in dark mode the chosen tab or chip sits on the accent white text can read on (4.8:1; the lightened accent was 3.9:1) */
+html.dark { --select: var(--teal-solid, var(--teal)); }
+/* a quieter word inside the chosen tab takes the tab's own text colour (grey on the accent was 2.6:1) */
+.seg button.on .muted { color: inherit; }
 
 /* ---------- type: tabular figures wherever numbers line up ---------- */
 .num, .dt td.num, .dt th.num, .kpi-value, .hk-value, .dt tfoot td { font-variant-numeric: tabular-nums; }
