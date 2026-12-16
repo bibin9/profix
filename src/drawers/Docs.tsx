@@ -71,6 +71,7 @@ import { itemAttention, transferable } from '../lib/itemChecks'
 import { RecordInfo } from '../components/RecordPreview'
 import { lineStockBadges } from '../lib/stockstatus'
 import { orderAllocation } from '../lib/backorders'
+import { RecordDetails } from '../components/RecordDetails'
 
 function useStock() {
   const { idx } = useApp()
@@ -438,10 +439,10 @@ export function TransferView({ id }: { id: string }) {
         {canReceive && <p className="muted small">{tx('Enter a lower quantity for a partial receipt. The remainder stays in transit.')}</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
-      <Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={tx(t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')} />
+      <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={tx(t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')} />
         : server ? <p className="muted small" data-testid="postings-where">{tx(t.dispatch ? (t.status === 'In Transit' ? 'Its dispatch is posted to the ledger: the value moved from stock to goods in transit. The receipt posts when the goods arrive. The ledger itself is open to Finance.' : 'Its dispatch and receipt are posted to the ledger under this transfer\'s number. The ledger itself is open to Finance.') : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')}</p>
         : <Postings sourceId={t.id} empty={t.dispatch ? undefined : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} />}</Section>
-      <History docId={t.id} kind="transfer" />
+<History docId={t.id} kind="transfer" /></RecordDetails>
     </Drawer>
   )
 }
@@ -700,15 +701,15 @@ export function POView({ id }: { id: string }) {
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small" data-testid="po-unbilled-note">{tf('{n} goods receipt(s) not yet billed.', { n: unbilledReceipts(idx.data, po.id).length })} {can('finance', 'create') ? tx('Record the supplier bill from the top of this order.') : ''}</p>
           : !idx.data.bills.some(b => b.poId === po.id || !!b.poIds?.includes(po.id)) && <p className="muted small">{tx('Bills can be recorded once goods are received.')}</p>}
       </Section>
-      <Section title={productWording('Finance posting (illustrative)')}>{(() => {
+      <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
+      <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
+      <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{(() => {
         // UAT 11 Dec (5c): the order posts nothing itself; its goods receipts, bills and the payments of those bills do
         const poBills = idx.data.bills.filter(b => b.poId === po.id || !!b.poIds?.includes(po.id))
         const docs = chainPostingDocs({ grns: (po.grns ?? []).map(g => ({ id: g.id, no: g.no })), bills: poBills, payments: idx.data.payments.filter(x => x.kind === 'supplier') }).map(linkOpen)
         return <LinkedPostings ownId={po.id} docs={docs} what="purchase order" none="Nothing posts for an order itself: its goods receipts and bills post when they are made." />
       })()}</Section>
-      <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
-      <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
-      <History docId={po.id} kind="purchase_order" />
+<History docId={po.id} kind="purchase_order" /></RecordDetails>
     </Drawer>
   )
 }
@@ -1182,16 +1183,16 @@ export function SOView({ id }: { id: string }) {
             <td>{inv && <button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button>}</td>
             <td><button className="link small" onClick={() => printDocument(idx.data, { kind: 'delivery-note', no: x.event.no, date: x.event.date, customerId: so.customerId, lines: x.event.lines, meta: [['Sales order', so.no], ['From', idx.whs.get(so.wh)?.name ?? '']] })}>{tx('Print')}</button></td></tr> })}</tbody></table>
       </Section>}
-      <Section title={productWording('Finance posting (illustrative)')}>{(() => {
-        // UAT 11 Dec (5c): the order posts nothing itself; its delivery notes, invoices and the receipts against them do
-        const docs = chainPostingDocs({ deliveries: dels.map(x => ({ id: x.event.id, no: x.event.no })), invoices: invs, payments: idx.data.payments.filter(x => x.kind === 'receipt') }).map(linkOpen)
-        return <LinkedPostings ownId={so.id} docs={docs} what="sales order" none="Nothing posts for a sales order itself: its delivery notes and invoices post when they are made." />
-      })()}</Section>
       <CustomFieldsSection doctype="so" id={so.id} perm={['sales', 'create']} />
       <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
       {/* BRD v1.3, BR-79: the signed delivery note and other papers, on each delivery note of the order */}
       {server && <DeliveryNoteDocs notes={dels.map(x => ({ id: x.event.id, no: x.event.no }))} />}
-      <History docId={so.id} kind="sales_order" />
+      <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{(() => {
+        // UAT 11 Dec (5c): the order posts nothing itself; its delivery notes, invoices and the receipts against them do
+        const docs = chainPostingDocs({ deliveries: dels.map(x => ({ id: x.event.id, no: x.event.no })), invoices: invs, payments: idx.data.payments.filter(x => x.kind === 'receipt') }).map(linkOpen)
+        return <LinkedPostings ownId={so.id} docs={docs} what="sales order" none="Nothing posts for a sales order itself: its delivery notes and invoices post when they are made." />
+      })()}</Section>
+<History docId={so.id} kind="sales_order" /></RecordDetails>
     </Drawer>
   )
 }
@@ -1295,7 +1296,7 @@ export function InvoiceView({ id }: { id: string }) {
       <Attachments docType="sales_invoice" docId={inv.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       {/* BR-79: the invoice's own delivery notes (an invoice with goods to follow has no order to show them on) */}
       {server && detail && <DeliveryNoteDocs notes={detail.deliveries.map(x => ({ id: x.id, no: x.docNo }))} />}
-      <History docId={inv.id} kind="sales_invoice" />
+      <RecordDetails ledger={false}><History docId={inv.id} kind="sales_invoice" /></RecordDetails>
     </Drawer>
   )
 }

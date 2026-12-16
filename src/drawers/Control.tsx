@@ -12,6 +12,7 @@ import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
+import { RecordDetails } from '../components/RecordDetails'
 
 export function AssetView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
@@ -108,10 +109,10 @@ export function ClaimView({ id }: { id: string }) {
         <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
-      {server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
       <KV items={[['Employee', emp?.name ?? ''], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />
-      <History docId={c.id} />
+      <RecordDetails ledger={server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected'}>{server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
+      <History docId={c.id} /></RecordDetails>
     </Drawer>
   )
 }

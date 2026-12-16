@@ -9,6 +9,7 @@ import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 import { issuePdcOnServer, pdcStepOnServer, receivePdcOnServer } from '../lib/server'
+import { RecordDetails } from '../components/RecordDetails'
 
 export function PDCView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
@@ -56,8 +57,8 @@ export function PDCView({ id }: { id: string }) {
         <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Replaced by a bank transfer…" data-testid="pdc-reason" /></Field>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
-      <Section title="Finance posting"><Postings sourceId={c.id} /></Section>
-      <History docId={c.id} kind="pdc" />
+      <RecordDetails><Section title="Finance posting"><Postings sourceId={c.id} /></Section>
+      <History docId={c.id} kind="pdc" /></RecordDetails>
     </Drawer>
   )
 }

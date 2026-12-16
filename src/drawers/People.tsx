@@ -10,6 +10,7 @@ import { gratuity, fixedPay, requestLeave, approvePayroll, payPayroll, recalcPay
 import { ACC, monthName } from '../lib/accounting'
 import { downloadText, fmtAED, fmtNum, fmtDate, today, addDays, daysBetween } from '../lib/util'
 import type { LeaveType } from '../lib/types'
+import { RecordDetails } from '../components/RecordDetails'
 
 export function EmployeeView({ id }: { id: string }) {
   const { idx, openDrawer } = useApp()
@@ -91,7 +92,7 @@ export function PayrollView({ id }: { id: string }) {
           <td><button className="link small" onClick={() => openDrawer({ kind: 'payslip', runId: r.id, empId: l.empId })}>{tx('Payslip')}</button></td></tr>)}</tbody>
         <tfoot><tr><td>Total ({r.lines.length})</td><td className="num">{fmtNum(r.lines.reduce((s, l) => s + l.basic, 0))}</td><td className="num">{fmtNum(r.lines.reduce((s, l) => s + l.housing + l.transport + l.other, 0))}</td><td className="num">{fmtNum(t.overtime)}</td>{t.commission > 0 && <td className="num">{fmtNum(t.commission)}</td>}<td /><td className="num">{fmtNum(t.deductions)}</td><td className="num">{fmtNum(t.net)}</td><td /></tr></tfoot>
       </table></div>
-      {r.status !== 'Draft' && <Section title="Finance posting"><Postings sourceId={r.id} /></Section>}
+      {r.status !== 'Draft' && <RecordDetails system={false}><Section title="Finance posting"><Postings sourceId={r.id} /></Section></RecordDetails>}
     </Drawer>
   )
 }

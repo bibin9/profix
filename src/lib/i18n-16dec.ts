@@ -2,6 +2,11 @@
 // top, foreign currency on lines). English strings are the keys, as in i18n.ts.
 export const DEC16_AR: Record<string, string> = {
   'Customer LPO no.': 'رقم أمر شراء العميل',
+  'Ledger entries and system information': 'القيود المحاسبية ومعلومات النظام',
+  'System information': 'معلومات النظام',
+  'Ledger entries': 'القيود المحاسبية',
+  'Finance posting, who made and changed it': 'القيد المحاسبي، ومن أنشأه وعدّله',
+  'Who made and changed it': 'من أنشأه وعدّله',
   'VAT on Customer Deposits': 'ضريبة القيمة المضافة على عربون العملاء',
   'Optional': 'اختياري',
   'Record the supplier bill from the top of this order.': 'سجّل فاتورة المورد من أعلى هذا الأمر.',

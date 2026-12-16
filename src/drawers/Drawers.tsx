@@ -50,7 +50,12 @@ const TXN = new Set<DrawerSpec['kind']>([
   // the first step of a goods receipt or a return: pick the order or invoice it comes from
   'doc-pick',
   // client feedback 16 Dec (4d): the item, customer, supplier and employee profiles open at the full window width too
-  'item', 'party', 'profile', 'employee'])
+  'item', 'party', 'profile', 'employee',
+  // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
+  // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
+  'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'unit-new', 'branch-new', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
+  'deal', 'deal-new', 'lead', 'lead-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
+  'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */

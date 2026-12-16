@@ -276,7 +276,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [closeDrawer, top])
   return (
-    <div className="drawer-wrap" role="presentation">
+    <div className={cx('drawer-wrap', ((full && !quick) || txn) && 'drawer-wrap-page')} role="presentation">
       <div className="drawer-backdrop" onClick={closeAllDrawers} />
       <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', txn && 'drawer-txn', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >

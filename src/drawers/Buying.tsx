@@ -25,6 +25,7 @@ import { liveSource, orderAllocation } from '../lib/backorders'
 import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { poStatusOf } from '../lib/docFacts'
+import { RecordDetails } from '../components/RecordDetails'
 
 const csv = (name: string, rows: (string | number)[][]) => {
   const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
@@ -91,7 +92,7 @@ export function MRView({ id }: { id: string }) {
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
         <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
       </Section>}
-      <History docId={mr.id} kind="material_request" />
+      <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
     </Drawer>
   )
 }
@@ -209,7 +210,7 @@ export function RFQView({ id }: { id: string }) {
         </table></div>
         {rfq.status === 'Open' && <p className="muted small">Type each supplier's price and lead time as their quote comes in. The lowest price per item is marked; the highlighted column is the lowest complete offer.</p>}
       </Section>
-      <History docId={rfq.id} kind="rfq" />
+      <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
     </Drawer>
   )
 }
@@ -266,10 +267,10 @@ export function PRNView({ id }: { id: string }) {
         <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
       <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />
-      <History docId={r.id} kind="purchase_return" />
+      <RecordDetails><Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
+      <History docId={r.id} kind="purchase_return" /></RecordDetails>
     </Drawer>
   )
 }

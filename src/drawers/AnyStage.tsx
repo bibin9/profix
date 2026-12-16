@@ -24,6 +24,7 @@ import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, m
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import { unbilledReceipts } from '../lib/accounting'
+import { RecordDetails } from '../components/RecordDetails'
 
 /** The ledger entry a server document posted, read from the server. */
 export function ServerPostings({ sourceId, sourceIds, empty }: { sourceId?: string; sourceIds?: string[]; empty?: string }) {
@@ -262,7 +263,7 @@ export function GRNView({ id }: { id: string }) {
       </Section>}
       {/* BRD v1.3, BR-79: the documents dropbox on the goods receipt (the supplier's delivery note, photos) */}
       <Attachments docType="goods_receipt" docId={g.id} canAdd={can('procurement', 'post') || can('procurement', 'create') || can('inventory', 'create')} />
-      <Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section>
+      <RecordDetails system={false}><Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section></RecordDetails>
     </Drawer>
   )
 }

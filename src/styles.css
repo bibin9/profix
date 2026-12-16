@@ -3856,3 +3856,21 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
 
 /* client feedback 16 Dec: the foreign amount under an AED amount on a line */
 .fx-amt { display: block; }
+
+/* client feedback 16 Dec: ledger entries and system information, closed by default at the bottom of a saved document */
+.record-details { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
+.record-details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-weight: 600; flex-wrap: wrap; }
+.record-details > summary::-webkit-details-marker { display: none; }
+.record-details > summary .muted { font-weight: 400; }
+.record-details > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 12px; }
+.record-details .rd-chev { transition: transform .15s ease; flex: none; }
+.record-details[open] .rd-chev { transform: rotate(90deg); }
+.record-details-body { padding: 0 12px 12px; }
+
+/* client feedback 16 Dec: a full-width panel opens under the app's top bar, which stays in view and usable (its menus
+   open over the panel). Top menu layout: below the menu bar; side menu layout: below the top bar. Phones and tablets keep
+   their own bars and are unchanged. */
+.app.top-layout .topnav { z-index: 55; }
+.app.top-layout .drawer-wrap.drawer-wrap-page { top: 54px; }
+.app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar { z-index: 55; }
+.app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .drawer-wrap.drawer-wrap-page { top: var(--top-h); }

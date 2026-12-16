@@ -227,3 +227,53 @@ test('a USD order: the dollar amount shows under the AED amount on the order, re
   await expect(drawer(page).getByTestId(`pay-fx-alloc-${bill.docNo}`)).toHaveText('USD 42.00')
   await shot(page, '20-usd-payment')
 })
+
+test('ledger entries and system information are one closed section at the bottom of every saved document, opened when needed', async ({ page }) => {
+  await signIn(page, 'arjun')
+  const grn = (await api<Row[]>(page, 'GET', '/goods-receipts'))[0]
+  const bill = (await api<Row[]>(page, 'GET', '/purchase-bills'))[0]
+  const pay = (await api<Row[]>(page, 'GET', '/supplier-payments'))[0]
+  const inv = (await api<Row[]>(page, 'GET', '/sales-invoices'))[0]
+  const docs: [object, string, string, boolean, boolean?][] = [
+    [{ kind: 'so', id: so.id }, '#/sales/orders', 'sales-order', true], [{ kind: 'po', id: po.id }, '#/procurement/orders', 'purchase-order', true],
+    [{ kind: 'grn', id: grn.id }, '#/procurement/receipts', 'goods-receipt', true, false], [{ kind: 'bill', id: bill.id }, '#/finance/bills', 'bill', true],
+    [{ kind: 'payment', id: pay.id }, '#/finance/bills', 'payment', true], ...(inv ? [[{ kind: 'invoice', id: inv.id }, '#/sales/invoices', 'invoice', false] as [object, string, string, boolean]] : [])]
+  for (const [spec, hash, name, ledger, system = true] of docs) {
+    await openPanel(page, spec, hash)
+    const box = drawer(page).getByTestId('record-details')
+    await expect(box, name).toHaveCount(1)
+    await expect(box, name).not.toHaveAttribute('open')
+    await expect(box.getByTestId('record-details-toggle'), name).toContainText(ledger && system ? 'Ledger entries and system information' : ledger ? 'Ledger entries' : 'System information')
+    if (system) await expect(box.getByTestId('history'), name).toBeHidden()
+    if (name === 'sales-order') await shot(page, '26-so-details-closed')
+    await box.getByTestId('record-details-toggle').click()
+    await expect(box, name).toHaveAttribute('open')
+    if (ledger) await expect(box.getByRole('heading', { name: /Finance posting/ }).first(), name).toBeVisible()
+    if (system) await expect(box.getByTestId('history'), name).toBeVisible()
+    await box.getByTestId('record-details-toggle').evaluate(el => el.scrollIntoView({ block: 'start' }))
+    await shot(page, `27-${name}-details-open`)
+  }
+})
+
+test('full-width screens keep the top menu bar in view and usable; every other record opens at the full width too', async ({ page }) => {
+  await signIn(page, 'layla')
+  const vw = page.viewportSize()!.width
+  const tp = await api(page, 'POST', '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', date: today(), lines: [{ sku: 'LED-06', qty: '3', unitPrice: '12' }] })
+  await openPanel(page, { kind: 'po', id: tp.id }, '#/procurement/orders')
+  const nb = (await page.locator('.topnav').boundingBox())!, db = (await drawer(page).boundingBox())!
+  expect(db.y).toBeGreaterThanOrEqual(nb.y + nb.height - 1)
+  expect(Math.round(db.width)).toBe(vw)
+  await page.locator('.topnav').getByRole('button', { name: /Masters/ }).first().click()
+  await expect(page.locator('.topnav [aria-expanded="true"]').first()).toBeVisible()
+  await shot(page, '29-topbar-menu-over-panel')
+  await page.locator('.tn-menu').getByRole('button', { name: /^Items/ }).first().click()
+  await expect(page).toHaveURL(/inventory/)
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  // masters and other records (here a ledger account) open at the full width under the bar
+  for (const [spec, hash, name] of [[{ kind: 'account', code: '1110' }, '#/finance/accounts', 'account']] as const) {
+    await openPanel(page, spec, hash)
+    expect(Math.round((await drawer(page).boundingBox())!.width), name).toBe(vw)
+    await expect(page.locator('.topnav')).toBeVisible()
+    await shot(page, `30-full-width-${name}`)
+  }
+})

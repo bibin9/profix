@@ -30,6 +30,7 @@ import { t } from '../lib/i18n'
 import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
 import { buyTaxDefault, rateOf, taxChoices, useTaxCodes } from '../lib/taxCodes'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
+import { RecordDetails } from '../components/RecordDetails'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
@@ -94,9 +95,9 @@ export function BillView({ id }: { id: string }) {
       {/* UAT retest (4): each payment opens in its own panel, like the other document links */}
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><button className="link" onClick={() => openDrawer({ kind: 'payment', id: p.id })} data-testid={`bill-payment-${p.no}`}>{p.no}</button> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       {/* UAT retest (4): the bill's own journal and the journals of the payments made against it */}
-      <Section title="Finance posting"><Postings sourceId={b.id} sourceIds={pays.map(p => p.id)} /></Section>
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
-      <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} />
+      <RecordDetails><Section title="Finance posting"><Postings sourceId={b.id} sourceIds={pays.map(p => p.id)} /></Section>
+      <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} /></RecordDetails>
     </Drawer>
   )
 }
@@ -373,9 +374,9 @@ export function PaymentView({ id }: { id: string }) {
           {left > 0.005 && <span className="small muted">{p.kind === 'supplier' ? 'Paid in advance to the supplier: set off against their next bill.' : "Kept on the customer's account as an advance: set off against their next invoice."}</span>}</div>
       })()}
       {p.kind === 'payroll' && <p><button className="link" onClick={() => openDrawer({ kind: 'payroll', id: p.partyId })}>{tx('Open payroll run')}</button></p>}
-      <Section title="Finance posting"><Postings sourceId={p.id} /></Section>
       {(p.kind === 'receipt' || p.kind === 'supplier') && <Attachments docType={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} docId={p.id} canAdd={can('finance', 'create')} />}
-      {(p.kind === 'receipt' || p.kind === 'supplier') && <History docId={p.id} kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} />}
+      <RecordDetails><Section title="Finance posting"><Postings sourceId={p.id} /></Section>
+      {(p.kind === 'receipt' || p.kind === 'supplier') && <History docId={p.id} kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} />}</RecordDetails>
     </Drawer>
   )
 }
@@ -391,7 +392,7 @@ export function JournalView({ id }: { id: string }) {
     <Postings sourceId={j.id} />
     {/* BRD v1.3, BR-79: the documents dropbox on the journal (the bill, the calculation behind an accrual) */}
     <Attachments docType="journal" docId={j.id} canAdd={can('finance', 'create') || can('finance', 'post')} />
-    <History docId={j.id} kind="journal" /></Drawer>
+    <RecordDetails ledger={false}><History docId={j.id} kind="journal" /></RecordDetails></Drawer>
 }
 
 export function JournalNew() {

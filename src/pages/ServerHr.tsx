@@ -18,6 +18,7 @@ import { blankEmp, type EmpForm } from '../lib/empform'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { markCreated } from '../lib/masterSave'
+import { RecordDetails } from '../components/RecordDetails'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
    salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
@@ -400,7 +401,7 @@ export function ServerPayrollPage() {
             {run.actions.includes('sif') && <Btn icon={<Download size={15} />} disabled={busy} onClick={() => { downloadSif(run.id).then(name => toast('ok', `Salary file ${name} downloaded.`), (e: Error) => toast('err', e.message)) }} data-testid="pr-sif">Download WPS salary file</Btn>}
           </div>}
           {run.status === 'Draft' && !run.actions.includes('approve') && run.actions.length > 0 && <p className="small muted" data-testid="pr-waiting">Finance checks and approves this payroll.</p>}
-          <History docId={run.id} kind="payroll_run" />
+          <RecordDetails ledger={false}><History docId={run.id} kind="payroll_run" /></RecordDetails>
         </div>
       </Section>}
       <div className="card table-card" data-testid="pr-list"><DataTable tools rows={(d?.rows ?? []).map(r => ({ _id: r.id, no: r.docNo, month: monthLabel(r.month), employees: r.employees, gross: n(r.gross), net: n(r.net), status: r.status, by: r.createdByName ?? '', ap: r.approvedByName ?? '' }))}
