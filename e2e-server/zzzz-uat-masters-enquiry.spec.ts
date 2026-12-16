@@ -387,6 +387,7 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await shot(page, 'uat-23-sales-order-steps')
   // deliver and invoice: the invoice shows every step done, each a link back
   await page.getByTestId('so-deliver').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/INV-/)
   await closeAll(page)
   const so = (await apiGet<{ id: string; docNo: string }[]>(page, '/sales-orders')).find(x => x.docNo === soNo)

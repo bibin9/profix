@@ -107,6 +107,7 @@ test('R01 owner: sends part on a delivery note, then delivers and invoices the r
   await dr.getByTestId('so-part-SWT-1G').fill('1')
   await shot(page, '724-so-owner-part-delivery')
   await dr.getByTestId('so-dn-part').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/Delivery note DN-\d{4}-\d{5} created. Stock issued from Dubai/)
   // delivered and not invoiced: the invoice is now a next step, with the delivery note for the rest
   await expect(drawer(page).getByTestId('so-invoice')).toHaveText('Invoice delivered goods')
@@ -116,6 +117,7 @@ test('R01 owner: sends part on a delivery note, then delivers and invoices the r
   await expect(drawer(page).locator('.drawer-head h2')).not.toContainText('Delivered') // case-sensitive: Partly delivered is fine
   await shot(page, '725-so-owner-delivered-not-invoiced')
   await drawer(page).getByTestId('so-deliver').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/Delivered and invoiced: INV-\d{4}-\d{5} with delivery note DN-\d{4}-\d{5}/)
   const o = await apiGet<SO>(page, `/sales-orders/${so.id}`)
   expect(o.status).toBe('invoiced')
@@ -158,6 +160,7 @@ test('R01 warehouse: the Sharjah storekeeper sends the delivery note from the or
   await expect(dr.getByTestId('so-deliver')).toHaveCount(0)
   await shot(page, '728-so-warehouse-send-dn')
   await dr.getByTestId('so-send-dn').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/Delivery note DN-\d{4}-\d{5} created/)
   expect(before - await onHand(page, 'LED-12', 'WH-SHJ')).toBe(1)
   await expect(drawer(page).getByTestId('so-send-dn')).toHaveCount(0)
@@ -196,6 +199,7 @@ test('R02: the purchase order shows each goods receipt with its own number, date
   await openPO(page, po.docNo)
   await drawer(page).getByTestId('po-receive-LED-12').fill('1')
   await drawer(page).getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   const grns = drawer(page).getByTestId('po-grns')
   await expect(grns.locator('tbody tr')).toHaveCount(2)

@@ -229,6 +229,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'starts': 'The date the campaign starts.',
   'status': 'Where the record stands now, such as Draft, Open or Closed. It decides which actions are offered next.',
   'step': 'A step of the route the item goes through.',
+  'still-due': 'Ordered quantity not yet received or delivered. The review shows it before you post.',
   'still-open': 'Quantity not yet ordered or moved.',
   'still-to-bill': 'Received quantity the supplier has not billed yet.',
   'still-to-come': 'Quantity not yet received.',

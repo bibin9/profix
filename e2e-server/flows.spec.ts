@@ -170,6 +170,7 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   await page.getByRole('row', { name: new RegExp(po.docNo) }).first().click()
   await shot(page, 'srv-07-po-to-receive-warehouse-role')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(page.locator('.toast').last()).toContainText('Goods received into Sharjah Branch Warehouse')
   const shjAfter = (await apiGet<{ sku: string; wh: string; onHand: string }[]>(page, '/stock')).find(r => r.sku === 'LED-12' && r.wh === 'WH-SHJ')!
   expect(Number(shjAfter.onHand) - Number(shjBefore?.onHand ?? 0)).toBe(10)
@@ -1541,6 +1542,7 @@ test('opening stock page and goods receipt with batches on the server: several i
   await page.getByTestId('po-exp-CRT-1').fill('2027-10-01')
   await shot(page, 'srv-70-receive-with-batch')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(page.locator('.toast').last()).toContainText('Goods received into Sharjah Branch Warehouse')
   const lots2 = await apiGet<{ batchNo: string; wh: string; expiryDate: string | null }[] | { rows: { batchNo: string; wh: string; expiryDate: string | null }[] }>(page, '/stock/batches?sku=CRT-1')
   const r2 = (Array.isArray(lots2) ? lots2 : lots2.rows).find(r => r.batchNo === 'C-2502')

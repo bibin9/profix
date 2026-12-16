@@ -45,8 +45,10 @@ test('after a part receipt: add a line and raise a quantity, then receive the ne
   await refused(amend(po.id, [{ sku: 'LED-06', qty: 12, unitPrice: '14' }, { sku: 'LED-18', qty: 5, unitPrice: '29' }], WH), 403, /./)
   await refused(amend(po.id, [{ sku: 'LED-06', qty: 12, unitPrice: '14' }, { sku: 'LED-18', qty: 5, unitPrice: '29' }], SAL), 403, /./)
 
-  // finance (who may raise orders) raises LED-06, lowers LED-18 (nothing received on it) and adds TUB-T8
-  const after1 = await ok(amend(po.id, [{ sku: 'LED-06', qty: 12, unitPrice: '14' }, { sku: 'LED-18', qty: 3, unitPrice: '30' }, { sku: 'TUB-T8', qty: 6, unitPrice: '11' }], FIN, { notes: 'Supplier adds tubes' }))
+  // client answer 15 Dec (4.9): once goods are in, only an Admin with full power changes the order; finance may not
+  await refused(amend(po.id, [{ sku: 'LED-06', qty: 12, unitPrice: '14' }, { sku: 'LED-18', qty: 3, unitPrice: '30' }, { sku: 'TUB-T8', qty: 6, unitPrice: '11' }], FIN), 403, /only an Admin/)
+  // the Owner raises LED-06, lowers LED-18 (nothing received on it) and adds TUB-T8
+  const after1 = await ok(amend(po.id, [{ sku: 'LED-06', qty: 12, unitPrice: '14' }, { sku: 'LED-18', qty: 3, unitPrice: '30' }, { sku: 'TUB-T8', qty: 6, unitPrice: '11' }], OWN, { notes: 'Supplier adds tubes' }))
   assert.equal(after1.status, 'partly_received')
   assert.deepEqual(after1.lines.map((l: Row) => [l.lineNo, l.sku, Number(l.qty), Number(l.received)]), [[1, 'LED-06', 12, 4], [2, 'LED-18', 3, 0], [3, 'TUB-T8', 6, 0]])
   assert.equal(Number(after1.lines[1].unitPrice), 30)

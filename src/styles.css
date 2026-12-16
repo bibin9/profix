@@ -328,6 +328,9 @@ html.presentation .dt { font-size: 1em; }
 .modal-body p { margin: 0 0 10px; }
 /* 15 Dec: a popup opened from a table row (row Delete) inherited the cell's nowrap, so its text ran past the edge */
 .modal { white-space: normal; }
+/* 16 Dec 2.2: the goods receipt and delivery review popups hold the document's lines */
+.modal.modal-wide { width: min(980px, 94vw); margin-top: 6vh; }
+.modal.modal-wide .dt input.amt { width: 96px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .kv dt { color: var(--muted); font-size: .84em; } .kv dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }

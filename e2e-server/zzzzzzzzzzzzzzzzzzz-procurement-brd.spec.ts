@@ -97,6 +97,7 @@ test('warehouse, Sharjah: part receipt of 4 of the 10 boxes; stock comes in at t
   await page.getByTestId('po-receive-SWT-1G').fill('0')
   await shot(page, 'brd-b-04-po-part-receipt-before')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText(/Goods received into Sharjah Branch Warehouse/)
   const full = await apiGet<Row>(page, `/purchase-orders/${po1.id}`)
   expect(full.status).toBe('partly_received'); expect(full.lines[0].received).toBe('40.0000')

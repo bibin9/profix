@@ -106,6 +106,7 @@ test('item 7: a purchase order shows Partly received only after goods arrive (Sh
   await shot(page, 'rm-05-po-open-nothing-received')
   await page.getByTestId('po-receive-MCB-32').fill('2')
   await page.getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(page.locator('.toast').last()).toContainText('Goods received into')
   const drawer = page.locator('.drawer').last()
   await expect(drawer).toContainText(/Partially received/i)

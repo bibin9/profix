@@ -123,7 +123,7 @@ export function takeAdvance(held: { branchId: string; amount: Decimal }[], docBr
   return lines
 }
 
-interface PRLine { lineNo: number; sku: string; name: string; qty: string; unitPrice: string; vatRate: string; taxCode: string; received: string; billed: string; returned: string; returnUnbilled: string }
+interface PRLine { lineNo: number; sku: string; name: string; qty: string; unitPrice: string; vatRate: string; taxCode: string; received: string; billed: string; returned: string; returnUnbilled: string; transit?: string }
 
 /** Send received goods back to the supplier: used by the purchase return screen and by quality (return to supplier). */
 export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string; date: string; reason: string; lines: { lineNo: number; qty: Decimal }[] }, ip?: string, group?: string) {
@@ -134,7 +134,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
   const sup = (await tx.query<{ name: string; vat_treatment: string }>('SELECT name, vat_treatment FROM party WHERE company_id=$1 AND id=$2', [p.companyId, po.supplier_id])).rows[0]!
   const pl = (await tx.query<PRLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.net_unit AS "unitPrice", l.vat_rate AS "vatRate", l.tax_code AS "taxCode", l.received_qty AS received, l.billed_qty AS billed,
-            l.returned_qty AS returned, l.return_unbilled_qty AS "returnUnbilled"
+            l.returned_qty AS returned, l.return_unbilled_qty AS "returnUnbilled", l.transit_qty AS transit
        FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 ORDER BY l.line_no FOR UPDATE OF l`, [p.companyId, b.poId])).rows
   const want = b.lines.filter(l => l.qty.gt(0))
   if (!want.length) throw badRequest('Enter a return quantity above zero for at least one line.')
@@ -155,7 +155,8 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     const left = D(l.received).minus(l.returned)
     if (x.qty.gt(left)) throw conflict(`${l.sku}: only ${left.toFixed()} was received on ${po.doc_no} and not yet returned; you entered ${x.qty.toFixed()}.`)
     // not billed yet first (it simply comes off the bill), then what was billed (a debit note)
-    const notBilled = D(l.received).minus(l.billed).minus(l.returnUnbilled)
+    // units billed ahead of arrival (an import in Goods in Transit, 15 Dec 3.1) are not billed for what was received
+    const notBilled = D(l.received).minus(l.billed).plus(l.transit ?? 0).minus(l.returnUnbilled)
     const unbilled = Decimal.min(x.qty, Decimal.max(notBilled, 0))
     const billedQty = x.qty.minus(unbilled)
     // the billed part at the average price billed for this line (it may differ from the order price)
@@ -254,10 +255,12 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
     const it = await stockItem(tx, p.companyId, x.sku)
     checkQty(x.qty, it.decimals, x.sku)
     const itemTax = (await tx.query<{ tax_code: string }>('SELECT tax_code FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, x.sku])).rows[0]?.tax_code || 'SR'
-    const code = sup.vat_treatment === 'overseas' ? 'RC' : (x.taxCode ?? itemTax)
+    // client answer 15 Dec (4.8): an import is reverse charge unless VAT 0% or UNREG is chosen; never the UAE standard rate
+    const code = sup.vat_treatment === 'overseas' ? (x.taxCode ?? 'RC') : (x.taxCode ?? itemTax)
     if (code === 'RC' && sup.vat_treatment !== 'overseas') throw badRequest('Reverse charge applies only to overseas suppliers.')
     const t = (await tx.query<{ rate: string; kind: string; active: boolean }>('SELECT rate, kind, active FROM tax_code WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
     if (!t || !t.active) throw badRequest(`VAT code ${code} does not exist.`)
+    if (sup.vat_treatment === 'overseas' && (t.kind === 'standard' || t.kind === 'exempt')) throw badRequest(`An overseas supplier does not charge UAE VAT: choose VAT-RCM IMPORT, VAT 0% or UNREG, not ${code}.`)
     const out = await stockOut(tx, doc, { sku: x.sku, wh: b.wh, qty: x.qty, kind: 'return_out', leavesCompany: true, whName: w.name })
     const net = r2(x.qty.mul(x.unitPrice)), vat = r2(net.mul(D(t.rate).div(100)))
     rows.push({ sku: x.sku, qty: x.qty, price: x.unitPrice, value: out.value, unitCost: out.unitCost, net, vat, reverse: t.kind === 'reverse', taxCode: code })

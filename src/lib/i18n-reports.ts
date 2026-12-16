@@ -410,6 +410,7 @@ export const REPORTS_AR: Record<string, string> = {
   'Ask a question about your books in plain words.': 'اسأل عن دفاترك بكلمات بسيطة.',
   'Every stock movement, with opening and closing quantity.': 'كل حركة مخزون، مع الكمية الافتتاحية والختامية.',
   'Transfers dispatched but not yet received.': 'تحويلات أُرسلت ولم تُستلم بعد.',
+  'Transfers dispatched but not yet received, and imports billed but not yet received.': 'تحويلات أُرسلت ولم تُستلم بعد، وواردات مفوترة لم تُستلم بعد.',
   'Orders, receipts and bills, and what is still open.': 'الأوامر والاستلامات والفواتير، وما زال مفتوحاً منها.',
   'How long stock has been sitting, by age band.': 'المدة التي بقي فيها المخزون دون حركة، حسب فئة العمر.',
   'Name, logo, TRN, address and the look of documents.': 'الاسم والشعار والرقم الضريبي والعنوان وشكل المستندات.',

@@ -282,7 +282,7 @@ export async function procReportRoutes(app: FastifyInstance) {
       // an order line is billed as a whole (billed_qty on the order line): its billed quantity goes to its receipts oldest first
       const poKeys = [...new Set(lines.filter(l => l.poId).map(l => l.poId!))]
       const pol = poKeys.length ? (await tx.query<{ poId: string; lineNo: number; billed: string }>(
-        `SELECT po_id AS "poId", line_no AS "lineNo", billed_qty AS billed FROM purchase_order_line WHERE company_id=$1 AND po_id = ANY($2)`, [p.companyId, poKeys])).rows : []
+        `SELECT po_id AS "poId", line_no AS "lineNo", billed_qty - transit_qty AS billed FROM purchase_order_line WHERE company_id=$1 AND po_id = ANY($2)`, [p.companyId, poKeys])).rows : []
       const allRec = poKeys.length ? (await tx.query<{ poId: string; poLineNo: number; receiptId: string; qty: string }>(
         `SELECT COALESCE(gl.po_id, g.po_id) AS "poId", gl.po_line_no AS "poLineNo", gl.receipt_id AS "receiptId", gl.qty FROM goods_receipt_line gl JOIN goods_receipt g ON g.company_id=gl.company_id AND g.id=gl.receipt_id
           WHERE gl.company_id=$1 AND gl.po_line_no IS NOT NULL AND COALESCE(gl.po_id, g.po_id) = ANY($2) ORDER BY g.doc_date, g.doc_no`, [p.companyId, poKeys])).rows : []

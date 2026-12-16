@@ -132,6 +132,7 @@ test('Record supplier bill sits at the top of the order once goods are received,
   await openPanel(page, { kind: 'po', id: poRec.id }, '#/procurement/orders')
   await expect(drawer(page).getByTestId('po-bill')).toHaveCount(0) // nothing received yet
   await next(page).getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   const bill = next(page).getByTestId('po-bill')
   await expect(bill).toBeVisible()
@@ -195,6 +196,7 @@ test('a USD order: the dollar amount shows under the AED amount on the order, re
   expect(html).toContain('data-print="fx">USD 40.00')
   // receive: the receipt lines show USD under AED
   await next(page).getByTestId('po-receive').click()
+  await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   const grn = (await api<Row[]>(page, 'GET', '/goods-receipts')).find(g => g.poId === usd.id || (g.orders ?? []).some((o: Row) => o.id === usd.id))!
   await openPanel(page, { kind: 'grn', id: grn.id }, '#/procurement/receipts')

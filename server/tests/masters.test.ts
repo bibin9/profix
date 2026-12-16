@@ -27,7 +27,7 @@ test('sample company has the prototype items, customers, suppliers and the defau
   const sup = (await get('/api/suppliers', OWN)).json().rows
   assert.equal(sup.find((s: { code: string }) => s.code === 'S-001').vatTreatment, 'overseas')
   const tax = (await get('/api/tax-codes', OWN)).json()
-  assert.deepEqual(tax.map((t: { code: string }) => t.code), ['EX', 'OS', 'RC', 'SR', 'ZR'])
+  assert.deepEqual(tax.map((t: { code: string }) => t.code), ['EX', 'OS', 'RC', 'SR', 'UNREG', 'ZR'])
   assert.equal(tax.find((t: { code: string }) => t.code === 'SR').rate, '5.000')
   const acc = (await get('/api/accounts', FIN)).json()
   for (const purpose of ['ar', 'ap', 'inventory', 'grni', 'vat_in', 'vat_out', 'sales', 'cogs', 'transit'])
@@ -153,7 +153,7 @@ test('a new company starts with its own units, VAT codes and accounts, and never
   assert.equal((await get('/api/barcodes/100002', c)).statusCode, 404)
   assert.equal((await get('/api/customers', c)).json().total, 0)
   assert.ok((await get('/api/uoms', c)).json().length >= 10)
-  assert.equal((await get('/api/tax-codes', c)).json().length, 5)
+  assert.equal((await get('/api/tax-codes', c)).json().length, 6)
   // The same SKU and barcode can exist in two companies.
   assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku: 'LED-12', name: 'Their own panel', barcode: '100002', uom: 'PCS' }, c)).statusCode, 200)
   assert.equal((await get('/api/items/LED-12', OWN)).json().name, 'LED Panel 12W')

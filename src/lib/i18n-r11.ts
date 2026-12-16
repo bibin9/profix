@@ -47,6 +47,8 @@ export const R11_AR: Record<string, string> = {
   'Quantity and value on hand at each location on the as-of date.': 'الكمية والقيمة الموجودة في كل موقع في تاريخ التقرير.',
   'Every posted stock movement in the date range, with opening and closing quantity per SKU and location.': 'كل حركة مخزون مرحّلة ضمن الفترة، مع الكمية الافتتاحية والختامية لكل صنف وموقع.',
   'Dispatched transfers not yet fully received, plus transfers completed in the last 14 days.': 'التحويلات المرسلة التي لم تُستلم بالكامل، إضافة إلى التحويلات المكتملة خلال آخر 14 يوماً.',
+  'Dispatched transfers not yet fully received, plus transfers completed in the last 14 days, and imports billed by the supplier but not yet received.': 'التحويلات المرسلة التي لم تُستلم بالكامل، إضافة إلى التحويلات المكتملة خلال آخر 14 يوماً، والواردات التي فوترها المورد ولم تُستلم بعد.',
+  'Billed, not received': 'مفوترة، لم تُستلم',
   'Locations where available stock is below the reorder level, with stock at other locations to transfer from.': 'المواقع التي يقل فيها المخزون المتاح عن حد إعادة الطلب، مع المخزون في المواقع الأخرى للتحويل منها.',
   'Purchase order lines with ordered, received and outstanding quantities. Includes every open order plus orders raised in the date range.': 'بنود أوامر الشراء مع الكميات المطلوبة والمستلمة والمعلقة. يشمل كل أمر مفتوح والأوامر الصادرة ضمن الفترة.',
   'Unpaid customer invoices grouped by how far past their due date they are.': 'فواتير العملاء غير المدفوعة مجمعة حسب مدة تأخرها عن تاريخ الاستحقاق.',
