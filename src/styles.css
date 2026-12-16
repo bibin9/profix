@@ -569,17 +569,10 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 
 /* ---------- narrow windows (small laptops, preview panes) ---------- */
 @media (max-width: 1100px) {
-  .tn-logo .logo-text, .dp-label { display: none; }
-  .tn-btn { padding: 8px 9px; gap: 5px; }
+  .dp-label { display: none; }
   .pins { display: none; }
 }
-/* every module menu on: up to nine entries, so tighten the bar on laptop widths */
-@media (max-width: 1440px) {
-  .topnav.tn-full .tn-btn { padding: 8px 8px; gap: 5px; }
-  .topnav.tn-full .tn-btn > svg:first-child:not(:last-child) { display: none; }
-}
 @media (max-width: 860px) {
-  .tn-btn > svg:first-child:not(:last-child) { display: none; }
   .topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; row-gap: 8px; }
   .top-actions { margin-inline-start: 0; }
 }
@@ -1096,7 +1089,7 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .menu-edit-note { margin: 8px 14px 4px; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #e2e8f0; background: rgba(255,255,255,.08); }
 .menu-edit-btn { display: flex; align-items: center; gap: 8px; margin: 6px 12px; padding: 7px 10px; border-radius: 8px; border: 1px dashed rgba(255,255,255,.25); background: transparent; color: #cbd5e1; font-size: 12.5px; cursor: pointer; }
 .menu-edit-btn:hover, .menu-edit-btn.on { border-style: solid; color: #fff; background: rgba(255,255,255,.08); }
-.tn-edit { margin: 0 8px 0 0; }
+.tn-edit { position: relative; flex: none; white-space: nowrap; margin: 0; margin-inline-end: 8px; }
 .tn-row { display: flex; align-items: center; gap: 4px; }
 .tn-row > button:not(.menu-eye, .menu-more) { flex: 1; min-width: 0; }
 .tn-row .menu-eye { color: var(--muted); }
@@ -2652,7 +2645,6 @@ html.dark .einv-key { background: #2a2007; border-color: #854d0e; }
 .sb-mobile .logo, .login-logo { --wm-accent: #2f8383; }
 .login-logo-lg svg.wordmark { width: auto; }
 @media (max-width: 900px) { .login-logo-lg svg.wordmark { width: auto; height: 44px; } }
-@media (max-width: 1100px) { .tn-logo .logo:has(> .logo-text) > .logo-mark { display: block; } }
 
 /* full-look themes: brief, light motion; tables flat with clear row lines; print always light */
 html[data-theme="daylight"] .card, html[data-theme="midnight"] .card { border-radius: var(--radius); }
@@ -3273,17 +3265,26 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .tn-logo:hover .logo .wordmark, .sb-logo:hover .logo .wordmark,
 .tn-logo:focus-visible .logo .wordmark, .sb-logo:focus-visible .logo .wordmark { transform: translateY(-1px); }
 .tn-logo { padding-top: 2px; padding-bottom: 2px; }
-/* Every-module menus: the full name shows from 1280px up (a little smaller below 1366px), because "ix" alone does not say
-   PROfix. Where the menus need the room (narrower, or a company logo beside it below 1366px) the square mark stays. */
-@media (max-width: 1365px) {
-  .topnav.tn-full .tn-logo .logo-text .wordmark { height: 24px; }
-  .topnav.tn-full .tn-logo .logo:has(> .logo-co) > .logo-text { display: none; }
-  .topnav.tn-full .tn-logo .logo:has(> .logo-co) > .logo-mark { display: block; }
-}
-@media (max-width: 1279px) {
-  .topnav.tn-full .tn-logo .logo-text { display: none; }
-  .topnav.tn-full .tn-logo .logo:has(> .logo-text) > .logo-mark { display: block; }
-}
+/* The top bar fits itself to the room it has (useBarFit in Shell.tsx): the menus, the company logo, Client Demo, hidden-screen
+   counts and the language all change its length, so it is measured, not guessed from the window width. Each step gives up a
+   little more and only when the step before did not fit; the menu names always stay.
+   1 menu icons · 2 a smaller PROfix name · 3 the words on Edit menu (its pencil and tooltip stay) · 4 arrows and spacing ·
+   5 the square mark instead of the name · 6 Client Demo as its icon and count (small tablets) ·
+   7 the company logo (the company switcher under the bar still shows it) */
+.topnav[data-fit~="1"] .tn-btn { padding: 8px 8px; gap: 5px; }
+.topnav[data-fit~="1"] .tn-btn > svg:first-child:not(:last-child) { display: none; }
+.topnav[data-fit~="2"] .tn-logo .logo-text .wordmark { height: 24px; }
+.topnav[data-fit~="3"] .tn-edit > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.topnav[data-fit~="4"] { gap: 4px; padding: 0 10px; }
+.topnav[data-fit~="4"] .tn-btn { padding: 8px 6px; font-size: 13.5px; }
+.topnav[data-fit~="4"] .tn-btn > svg.lucide-chevron-down { display: none; }
+.topnav[data-fit~="5"] .tn-logo .logo-text { display: none; }
+.topnav[data-fit~="5"] .tn-logo .logo:has(> .logo-text) > .logo-mark { display: block; }
+.topnav[data-fit~="6"] .tn-btn { padding: 8px 5px; }
+.topnav[data-fit~="6"] .demo-nav > .dn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.topnav[data-fit~="6"] .demo-nav > svg:first-child:not(:last-child) { display: block; }
+.topnav[data-fit~="7"] { gap: 2px; padding: 0 6px; }
+.topnav[data-fit~="7"] .tn-logo .logo-co { display: none; }
 /* the light side menu on phones and the phone top bar: a lighter teal edge so it reads on white */
 .sb-mobile .logo .wordmark, .mob-logo .wordmark {
   filter:
@@ -3591,14 +3592,6 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 .tn-grid > .tn-row > .msub-acts { flex: none; display: flex; gap: 10px; align-items: center; padding-inline-end: 8px; align-self: center; }
 .tn-grid > .tn-row > .msub-acts .link { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 
-/* Every-module menus on a tablet (13 Dec: they are the default now): seven menus fit an 820-wide screen; the arrows
-   and the Edit menu words go (its pencil stays, with its title), the names stay */
-@media (max-width: 1024px) {
-  .topnav.tn-full { gap: 4px; padding: 0 10px; }
-  .topnav.tn-full .tn-btn { padding: 8px 6px; font-size: 13.5px; }
-  .topnav.tn-full .tn-btn > svg.lucide-chevron-down { display: none; }
-  .topnav.tn-full .tn-edit > span { display: none; }
-}
 /* item form in tabs (13 Dec): one row of tabs above the form; a tab with a field to fix is marked red */
 .item-tabs { display: flex; flex-wrap: wrap; margin: 0 0 14px; position: sticky; top: 0; z-index: 2; }
 .item-tabs .seg-btn { padding: 7px 14px; }

@@ -203,7 +203,7 @@ export function DemoGuide({ collapsed, nav }: { collapsed: boolean; nav?: boolea
         </div>
       )}
       {(!open || nav) && (
-        nav ? <button className={cx('tn-btn demo-nav', startLeft && 'pending')} onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} /> {label} <span className="demo-n">{count}</span></button>
+        nav ? <button className={cx('tn-btn demo-nav', startLeft && 'pending')} onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} /> <span className="dn-label">{label}</span> <span className="demo-n">{count}</span></button>
           : <button className="demo-pill" onClick={() => setOpen(true)} aria-label={`${label} ${count}`} title={about} data-testid="demo-guide"><ListChecks size={15} />{!collapsed && <><span className="dp-label"> {label}</span> <span className="demo-n">{count}</span></>}</button>
       )}
     </div>
