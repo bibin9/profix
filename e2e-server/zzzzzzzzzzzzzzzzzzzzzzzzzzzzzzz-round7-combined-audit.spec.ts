@@ -284,7 +284,8 @@ test('Owner: a new customer and a new item from the masters: one page with the d
   await page.getByRole('button', { name: 'New item' }).click()
   await expect(drawer(page).getByTestId('form-jump')).toBeVisible()
   await expect(drawer(page).locator('.att-drop').first()).toBeAttached()
-  await expect(drawer(page)).not.toHaveClass(/drawer-txn/)
+  // 16 Dec: the client asked for every screen at full width, the new-item form included
+  await expect(drawer(page)).toHaveClass(/drawer-txn/)
   await drawer(page).locator('.att-drop').first().scrollIntoViewIfNeeded()
   await shot(page, 'r7-18-owner-item-one-page-dropbox')
   // a file picked on the new item goes up when the item is saved

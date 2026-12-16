@@ -28,7 +28,8 @@ const focusInTop = (page: Page) => page.evaluate(() => {
   return !!top && !!a && a !== document.body && top.contains(a)
 })
 /** The page behind (main content and the top menu) is inert: it takes no focus and no click. */
-const behindInert = (page: Page) => page.evaluate(() => !!document.querySelector('#main')?.closest('[inert]') && !!document.querySelector('nav.topnav, .mobile-top, header')?.closest('[inert]'))
+// 16 Dec: a full-width panel opens below the top menu, which the client asked to keep usable; any other dialog makes it inert too
+const behindInert = (page: Page) => page.evaluate(() => !!document.querySelector('#main')?.closest('[inert]') && (!!document.querySelector('nav.topnav, .mobile-top, header')?.closest('[inert]') || !!document.querySelector('.drawer-wrap-page')))
 const tabRound = async (page: Page, key: 'Tab' | 'Shift+Tab', presses = 40) => {
   for (let i = 0; i < presses; i++) { await page.keyboard.press(key); expect(await focusInTop(page), `${key} #${i + 1} left the dialog`).toBe(true) }
 }
