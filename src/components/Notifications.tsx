@@ -45,11 +45,11 @@ export function Notifications() {
   }, [server, idx.data, prefs.branch])
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState<string[]>(() => { try { return JSON.parse(ls.get(SEEN) || '[]') } catch { return [] } })
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
     const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
     document.addEventListener('mousedown', h); document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
   }, [open])
@@ -92,10 +92,14 @@ export function Notifications() {
   const isRead = (n: Note) => n.srvRead ?? seen.includes(n.id)
   const unread = notes.filter(n => !isRead(n)).length
   const markAll = () => { const ids = notes.map(n => n.id); setSeen(ids); if (srv.some(s => !s.read)) void readNotificationsOnServer().then(() => setSrv(x => x.map(y => ({ ...y, read: true }))), () => undefined); try { ls.set(SEEN, JSON.stringify(ids)) } catch { /* ignore */ } }
+  // the button's name is the words and number on it (on a narrow screen the word is hidden, the name keeps it); the exact
+  // unread count and what opens are its description (QA-A11Y-004)
+  const label = t('Alerts'), count = unread > 99 ? '99+' : String(unread)
+  const about = unread ? tf('Notifications: {n} unread', { n: unread }) : t('Notifications: none unread')
   return (
     <div className="notif" ref={ref}>
-      <button className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={tf('Notifications, {n} unread', { n: unread })} title={t('Notifications')} data-testid="notif-btn">
-        <Bell size={18} /><span className="hide-sm">{t('Alerts')}</span>{unread > 0 && <span className="notif-count" data-testid="notif-count">{unread > 99 ? '99+' : unread}</span>}
+      <button ref={btn} className="btn btn-ghost layout-toggle notif-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={unread > 0 ? `${label} ${count}` : label} title={about} data-testid="notif-btn">
+        <Bell size={18} /><span className="hide-sm">{label}</span>{unread > 0 && <> <span className="notif-count" data-testid="notif-count">{count}</span></>}
       </button>
       {open && (
         <div className="notif-pop" role="dialog" aria-label="Notifications">

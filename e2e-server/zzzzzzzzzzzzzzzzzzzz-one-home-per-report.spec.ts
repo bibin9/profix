@@ -153,7 +153,7 @@ for (const who of ['layla', 'arjun', 'aisha', 'yousuf', 'mariam']) {
       const items = menu(page).locator('.tn-pane .tn-page.msub-item')
       expect(await items.count()).toBeGreaterThan(0)
       for (const b of await items.all()) await expect(b.locator('.tn-blurb'), await b.innerText()).not.toBeEmpty()
-      for (const [, label] of STATEMENTS) await expect(menu(page).getByRole('menuitem', { name: label, exact: true })).toHaveCount(0)
+      for (const [, label] of STATEMENTS) await expect(menu(page).getByRole('button', { name: label, exact: true })).toHaveCount(0)
       await shot(page, `oh-10-${who}-every-module-${mod.slice(8)}`)
       await page.keyboard.press('Escape')
     }
@@ -174,8 +174,8 @@ test('Finance, every-module menus: reports are under Reports only, and each stil
   await setFull(page, true)
   await page.getByTestId('topnav-money').click()
   for (let i = 0; i < 6; i++) { const m = menu(page).locator('.menu-more:has-text("More")').first(); if (await m.count()) await m.click(); else break }
-  for (const n of ['General Ledger', 'Financial Statements', 'Monthly Ageing', 'Payables Ageing', 'Statements of Account', 'CRM Reports']) await expect(menu(page).getByRole('menuitem', { name: n, exact: true })).toHaveCount(0)
-  for (const n of ['Purchase Bills', 'Customer Receipts', 'VAT Return (VAT 201)', 'Journal Entries']) await expect(menu(page).getByRole('menuitem', { name: n, exact: true })).toBeVisible()
+  for (const n of ['General Ledger', 'Financial Statements', 'Monthly Ageing', 'Payables Ageing', 'Statements of Account', 'CRM Reports']) await expect(menu(page).getByRole('button', { name: n, exact: true })).toHaveCount(0)
+  for (const n of ['Purchase Bills', 'Customer Receipts', 'VAT Return (VAT 201)', 'Journal Entries']) await expect(menu(page).getByRole('button', { name: n, exact: true })).toBeVisible()
   await shot(page, 'oh-12-finance-module-menu-work-screens')
   await page.keyboard.press('Escape')
   await page.getByTestId('topnav-insights').click()

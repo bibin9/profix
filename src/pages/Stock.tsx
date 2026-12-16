@@ -1,7 +1,7 @@
 import { tStatus } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { compoundHint, parseQty } from '../lib/units'
+import { compoundHint, growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { countSheet, postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
@@ -68,7 +68,7 @@ export function StockCountPage() {
         {shown.map(s => { const c = counts[s.sku]; const it = idx.items.get(s.sku); const packed = !!it?.uoms?.length; const n = read(s.sku); const diff = n === null ? null : n - s.book; const bad = c !== undefined && c !== '' && n === null
           return <tr key={s.sku} className={diff ? 'row-warn' : undefined}><td><b>{s.sku}</b></td><td>{s.name}</td><td>{s.uom}{packed && <div className="muted small">{it!.uoms!.map(u => `${u.uom} ${u.factor}`).join(' · ')}</div>}</td>{!blind && <td className="num">{s.book}{packed && compoundHint(it, s.book) && <div className="muted small">{compoundHint(it, s.book)}</div>}</td>}
             <td className="num">{packed
-              ? <><input className={cx('amt qty-mix', bad && 'input-bad')} value={c ?? ''} placeholder={`e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} />{n !== null && /[a-z]/i.test(c ?? '') && <div className="muted small" data-testid={`count-eq-${s.sku}`}>= {n} {it!.uom}</div>}</>
+              ? <><span className="qty-mix-wrap"><input className={cx('amt qty-mix', bad && 'input-bad')} value={c ?? ''} placeholder={`e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} title={qtyTip(it, n ?? 0, { mix: true })} style={growChars(c ?? '', `e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`)} onFocus={growOnFocus} /></span>{n !== null && /[a-z]/i.test(c ?? '') && <div className="muted small" data-testid={`count-eq-${s.sku}`}>= {n} {it!.uom}</div>}</>
               : <input type="number" min={0} className="amt" value={c ?? ''} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} />}</td>
             {!blind && <td className={cx('num', !!diff && diff < 0 && 'bad-text')}>{diff === null ? '' : diff > 0 ? `+${diff}` : diff}</td>}{!blind && <td className="num">{diff ? fmtAED(diff * s.cost) : ''}</td>}</tr> })}
       </tbody></table></div>

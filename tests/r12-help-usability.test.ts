@@ -117,7 +117,7 @@ test('5. the pie works out its "Others" slice again on a language switch, and sc
   assert.match(pie, /\[parts, max, first, lang\]/)
   assert.match(pie, /labelOf = t/)
   for (const [file, re] of [
-    ['src/components/Notifications.tsx', /tf\('Notifications, \{n\} unread'/],
+    ['src/components/Notifications.tsx', /tf\('Notifications: \{n\} unread'/],
     ['src/Shell.tsx', /t\(home \? 'Search everything' : 'Global search'\)/],
     ['src/components/ReportShare.tsx', /t\('Share this report'\)/],
     ['src/components/TableBits.tsx', /t\('Table density'\)/],
@@ -127,7 +127,7 @@ test('5. the pie works out its "Others" slice again on a language switch, and sc
   inAr(() => {
     for (const k of ['Notifications', 'Global search', 'Search everything', 'Share this report', 'Table density', 'Row actions', 'Active branch and warehouse',
       'Open the item profile', 'Open the customer profile', 'Open the supplier profile', 'Others']) assert.match(t(k), ARABIC, k)
-    assert.match(tf('Notifications, {n} unread', { n: 3 }), /3/)
+    assert.match(tf('Notifications: {n} unread', { n: 3 }), /3/)
   })
 })
 

@@ -449,7 +449,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .top-layout .topbar { top: 54px; }
 .top-layout .table-wrap { max-height: calc(100vh - 290px); }
 .top-layout .report .table-wrap { max-height: calc(100vh - 214px); }
-.tn-logo { background: none; border: 0; cursor: pointer; padding: 4px 14px 4px 0; margin-inline-end: 6px; border-inline-end: 1px solid var(--navy-3); }
+.tn-logo { background: none; border: 0; cursor: pointer; padding: 4px 0; padding-inline-end: 14px; margin-inline-end: 6px; border-inline-end: 1px solid var(--navy-3); }
 .tn-logo .logo-text { font-size: 15px; } .tn-logo .logo-org { display: none; }
 .tn-items { display: flex; gap: 2px; align-items: center; flex: 1; min-width: 0; }
 .tn-group { position: relative; }
@@ -575,7 +575,6 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 }
 /* every module menu on: up to nine entries, so tighten the bar on laptop widths */
 @media (max-width: 1440px) {
-  .topnav.tn-full .tn-logo .logo-text { display: none; }
   .topnav.tn-full .tn-btn { padding: 8px 8px; gap: 5px; }
   .topnav.tn-full .tn-btn > svg:first-child:not(:last-child) { display: none; }
 }
@@ -1099,7 +1098,7 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .menu-edit-btn:hover, .menu-edit-btn.on { border-style: solid; color: #fff; background: rgba(255,255,255,.08); }
 .tn-edit { margin: 0 8px 0 0; }
 .tn-row { display: flex; align-items: center; gap: 4px; }
-.tn-row > button[role=menuitem] { flex: 1; min-width: 0; }
+.tn-row > button:not(.menu-eye, .menu-more) { flex: 1; min-width: 0; }
 .tn-row .menu-eye { color: var(--muted); }
 
 /* Buying */
@@ -2654,7 +2653,6 @@ html.dark .einv-key { background: #2a2007; border-color: #854d0e; }
 .login-logo-lg svg.wordmark { width: auto; }
 @media (max-width: 900px) { .login-logo-lg svg.wordmark { width: auto; height: 44px; } }
 @media (max-width: 1100px) { .tn-logo .logo:has(> .logo-text) > .logo-mark { display: block; } }
-@media (max-width: 1440px) { .topnav.tn-full .tn-logo .logo:has(> .logo-text) > .logo-mark { display: block; } }
 
 /* full-look themes: brief, light motion; tables flat with clear row lines; print always light */
 html[data-theme="daylight"] .card, html[data-theme="midnight"] .card { border-radius: var(--radius); }
@@ -2846,7 +2844,7 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 .tn-menu .tn-pmod .tn-pane-head .tn-mod svg { color: var(--teal); }
 .tn-menu .tn-pmod .tn-pane-head .tn-mod:hover, .tn-menu .tn-pmod .tn-pane-head .tn-mod.active { color: var(--teal-2); background: var(--teal-soft); }
 .tn-grid > .tn-more-row { grid-column: 1 / -1; }
-.tn-grid .menu-more { width: auto; color: var(--teal-2); font-weight: 600; }
+.tn-grid .menu-more { width: auto; color: var(--teal-2); font-weight: 600; opacity: 1; } /* full strength: faded to .8 it read 4.12:1 */
 .tn-pmod.menu-off .tn-pane-head { opacity: .55; }
 .tn-aside-row + .tn-aside-title { margin-top: 12px; }
 .tn-aside-title svg { vertical-align: -1px; }
@@ -3275,6 +3273,17 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .tn-logo:hover .logo .wordmark, .sb-logo:hover .logo .wordmark,
 .tn-logo:focus-visible .logo .wordmark, .sb-logo:focus-visible .logo .wordmark { transform: translateY(-1px); }
 .tn-logo { padding-top: 2px; padding-bottom: 2px; }
+/* Every-module menus: the full name shows from 1280px up (a little smaller below 1366px), because "ix" alone does not say
+   PROfix. Where the menus need the room (narrower, or a company logo beside it below 1366px) the square mark stays. */
+@media (max-width: 1365px) {
+  .topnav.tn-full .tn-logo .logo-text .wordmark { height: 24px; }
+  .topnav.tn-full .tn-logo .logo:has(> .logo-co) > .logo-text { display: none; }
+  .topnav.tn-full .tn-logo .logo:has(> .logo-co) > .logo-mark { display: block; }
+}
+@media (max-width: 1279px) {
+  .topnav.tn-full .tn-logo .logo-text { display: none; }
+  .topnav.tn-full .tn-logo .logo:has(> .logo-text) > .logo-mark { display: block; }
+}
 /* the light side menu on phones and the phone top bar: a lighter teal edge so it reads on white */
 .sb-mobile .logo .wordmark, .mob-logo .wordmark {
   filter:
@@ -3786,3 +3795,37 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 .line-limit-check { color: #92400e; }
 html.dark .line-limit-check { color: #fbbf24; }
 html.dark .line-limit-error { color: #fca5a5; }
+/* 16 Dec (UAT): a quantity in mixed units ("2 CTN 3 PKT 5 PCS") was cut off in its box. The column keeps its width; the
+   box is laid over its place while it has focus and grows to the left (its wrapper keeps the resting size, so nothing
+   else moves), and the hover help (title) gives the whole quantity and what it comes to. --qb is the box's resting
+   width, read on focus; --qty-ch is set from what is typed. Phones keep their full-width line cards. */
+.qty-mix-wrap { display: inline-block; position: relative; vertical-align: middle; }
+@media (max-width: 760px) {
+  .line-cards .qty-in:has(> .qty-mix-wrap) { flex-wrap: wrap; }
+  .line-cards .qty-in > .qty-mix-wrap { flex: 1 1 55%; min-width: 0; }
+  .line-cards .qty-in > .qty-mix-wrap > input { width: 100%; }
+}
+@media (min-width: 761px) {
+  .qty-mix-wrap[data-grow]:focus-within { width: var(--qb, auto); height: var(--qh, auto); }
+  .qty-mix-wrap[data-grow]:focus-within > input.qty-mix, .line-table .qty-in .qty-mix-wrap[data-grow]:focus-within > input.qty-mix, .doc-lines .dt .qty-mix-wrap[data-grow]:focus-within > input.qty-mix {
+    position: absolute; top: 0; inset-inline-end: 0; z-index: 3; margin: 0; height: var(--qh, auto);
+    width: max(var(--qb, 64px), calc(var(--qty-ch, 12) * 1ch + 20px)); max-width: none;
+    background: var(--card, #fff); box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); text-align: start;
+  }
+}
+/* a tablet: the lines scroll sideways inside their card, so a box growing to the left was cut at the card edge; there it
+   grows to the right, over the unit box, while typed */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .line-table .qty-in .qty-mix-wrap[data-grow]:focus-within > input.qty-mix { inset-inline-end: auto; inset-inline-start: 0; }
+}
+/* On a touch screen there is no hover: the same help shows under the quantity while it is tapped, over the next line,
+   and goes when the box loses focus. With a mouse it stays hidden and the hover text does the job. */
+.qty-in { position: relative; }
+.qty-tip { display: none; }
+@media (hover: none) {
+  .qty-in:focus-within > .qty-tip {
+    display: block; position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 4; width: max-content; max-width: min(320px, 90vw);
+    padding: 6px 8px; border-radius: 7px; background: #1e293b; color: #fff; font-size: 12px; line-height: 1.4;
+    white-space: pre-line; text-align: start; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  }
+}
