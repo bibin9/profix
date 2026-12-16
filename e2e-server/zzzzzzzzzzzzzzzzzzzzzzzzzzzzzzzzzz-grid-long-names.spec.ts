@@ -121,3 +121,29 @@ for (const w of [1024, 1280, 1920]) test(`journal at ${w}px: a long account name
   await page.getByTestId('jv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Journal .+ posted/)
 })
+
+/* UAT 16 Dec: a click on a number box that already holds a number selects it, so typing replaces it with no backspace */
+test('number boxes in lines: a click selects the number, typing replaces it (bill quantity and price, journal debit)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, 'layla')
+  await page.keyboard.press('F9')
+  await page.getByTestId('bill-mode-items').click()
+  await page.getByTestId('line-add-item').selectOption('LED-12')
+  for (const [id, typed] of [['qty-LED-12', '4'], ['amt-LED-12', '7.25']] as const) {
+    const box = page.getByTestId(id)
+    await expect(box).not.toHaveValue('')
+    await box.click()
+    await page.waitForTimeout(50)
+    await page.keyboard.type(typed)
+    await expect(box).toHaveValue(typed)
+  }
+  await expect(page.getByTestId('bill-items-total')).toContainText('29.00')
+  await shot(page, 'number-box-click-replaces-bill')
+  await page.goto('/')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.keyboard.press('F7')
+  const dr = page.getByTestId('jv-dr-0')
+  await dr.fill('100'); await page.getByTestId('jv-memo').click()
+  await dr.click(); await page.waitForTimeout(50); await page.keyboard.type('250')
+  await expect(dr).toHaveValue('250')
+})
