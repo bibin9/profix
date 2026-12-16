@@ -163,21 +163,23 @@ export async function userRoutes(app: FastifyInstance) {
   app.get('/roles', async req => {
     const p = me(req)
     requirePerm(p, 'settings', 'view')
-    return (await cq(db, p.companyId, 'SELECT id, name, description, locked, perms FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
+    return (await cq(db, p.companyId, 'SELECT id, name, description, locked, perms, role_docs_only AS "roleDocsOnly" FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
   })
 
   app.put('/roles/:id', async req => {
     const p = me(req)
     requirePerm(p, 'settings', 'create')
     const { id } = req.params as { id: string }
-    const body = z.object({ name: z.string().trim().min(1).max(60), description: z.string().max(300).default(''), perms: PermsIn }).parse(req.body)
+    const body = z.object({ name: z.string().trim().min(1).max(60), description: z.string().max(300).default(''), perms: PermsIn, roleDocsOnly: z.boolean().optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const cur = (await tx.query<{ locked: boolean; perms: Perms }>('SELECT name, description, locked, perms FROM role WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      const cur = (await tx.query<{ locked: boolean; perms: Perms; role_docs_only: boolean }>('SELECT name, description, locked, perms, role_docs_only FROM role WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (cur?.locked) throw conflict('This role is locked and cannot be changed.')
       if (!isOwner(p) && (!covers(p.perms, body.perms) || (cur && !covers(p.perms, cur.perms))))
         throw forbidden('Only an Owner can give a role rights you do not have yourself, or change a role that has them.')
-      if (cur) await tx.query('UPDATE role SET name=$3, description=$4, perms=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])
-      else await tx.query('INSERT INTO role (company_id, id, name, description, perms) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms)])
+      // documents by role (16 Dec): a save that does not mention it keeps the role's setting
+      const docsOnly = body.roleDocsOnly ?? cur?.role_docs_only ?? false
+      if (cur) await tx.query('UPDATE role SET name=$3, description=$4, perms=$5, role_docs_only=$6 WHERE company_id=$1 AND id=$2', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms), docsOnly])
+      else await tx.query('INSERT INTO role (company_id, id, name, description, perms, role_docs_only) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, body.name, body.description, JSON.stringify(body.perms), docsOnly])
       await audit(tx, p, cur ? 'update' : 'create', 'role', id, cur ?? null, body, req.ip)
       return { ok: true }
     })

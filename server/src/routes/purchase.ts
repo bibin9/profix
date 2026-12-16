@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { requirePerm, requireBranch, canBranch, can, roleDocsSql, docVisible, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, calcDocument, Decimal, r4 } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
@@ -1188,7 +1188,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
               -- 14 Dec: every order the bill pays for (more than one when several orders were billed together)
               ARRAY(SELECT DISTINCT COALESCE(l.po_id, b.po_id) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id AND l.po_line_no IS NOT NULL) AS "poIds"
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
-        WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)
+        WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)${roleDocsSql(p, 'b')}
         ORDER BY b.due_date, b.doc_no`, [p.companyId, q.supplierId ?? null, q.open == null ? null : q.open === 'true'])).rows
   })
 
@@ -1200,7 +1200,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const id = z.string().min(1).max(100).parse((req.params as { id: string }).id)
     return withCompany(db, p.companyId, async tx => {
       const bill = (await tx.query<{ branchId: string }>('SELECT branch_id AS "branchId" FROM purchase_bill WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
-      if (!bill || !canBranch(p, bill.branchId)) throw notFound('Bill')
+      if (!bill || !canBranch(p, bill.branchId) || !(await docVisible(tx, p, 'purchase_bill', id))) throw notFound('Bill')
       return (await tx.query(
         `SELECT l.line_no AS "lineNo", l.sku, i.name AS "itemName", l.account, a.name AS "accountName", l.charge_type AS "chargeType", l.description,
                 l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.net, l.vat, g.doc_no AS "receiptNo",
@@ -1220,7 +1220,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     return withCompany(db, p.companyId, async tx => {
       const bill = (await tx.query('SELECT id, doc_no AS "docNo", branch_id AS "branchId", allocate_by AS "allocateBy" FROM purchase_bill WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
-      if (!bill || !canBranch(p, bill.branchId)) throw notFound('Bill')
+      if (!bill || !canBranch(p, bill.branchId) || !(await docVisible(tx, p, 'purchase_bill', id))) throw notFound('Bill')
       const charges = (await tx.query(
         `SELECT c.id, c.doc_no AS "docNo", c.supplier_id AS "supplierId", s.name AS "supplierName", c.supplier_invoice_no AS "supplierInvoiceNo", l.charge_type AS "chargeType",
                 c.subtotal, c.vat, c.total, c.paid

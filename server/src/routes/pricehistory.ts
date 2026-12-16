@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
-import { can, forbidden, type Principal } from '../access.js'
+import { can, forbidden, roleDocsSql, isScreenBased, screenCan, type Principal } from '../access.js'
 import { me } from '../app.js'
 
 /*
@@ -67,7 +67,7 @@ export async function priceHistoryRoutes(app: FastifyInstance) {
           FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id
           JOIN party pt ON pt.company_id=v.company_id AND pt.id=v.customer_id
          WHERE l.company_id=$1 AND l.sku=$2 AND ($3::text IS NULL OR v.customer_id=$3) AND ($4::date IS NULL OR v.doc_date >= $4) AND ($5::date IS NULL OR v.doc_date <= $5)
-           AND ($6::text[] IS NULL OR v.branch_id = ANY($6)) AND NOT v.opening`
+           AND ($6::text[] IS NULL OR v.branch_id = ANY($6)) AND NOT v.opening${roleDocsSql(p, 'v')}`
         : `
         SELECT * FROM (
           SELECT o.doc_date::text AS date, 'purchase_order' AS "docType", o.id AS "docId", o.doc_no AS "docNo", o.supplier_id AS "partyId", pt.name AS "partyName",
@@ -76,14 +76,14 @@ export async function priceHistoryRoutes(app: FastifyInstance) {
             FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id
             JOIN party pt ON pt.company_id=o.company_id AND pt.id=o.supplier_id
            WHERE l.company_id=$1 AND l.sku=$2 AND o.status NOT IN ('draft','cancelled') AND ($3::text IS NULL OR o.supplier_id=$3)
-             AND ($4::date IS NULL OR o.doc_date >= $4) AND ($5::date IS NULL OR o.doc_date <= $5) AND ($6::text[] IS NULL OR o.branch_id = ANY($6))
+             AND ($4::date IS NULL OR o.doc_date >= $4) AND ($5::date IS NULL OR o.doc_date <= $5) AND ($6::text[] IS NULL OR o.branch_id = ANY($6))${p.roleDocsOnly || (isScreenBased(p.perms) && !screenCan(p.perms, 'procurement:orders', 'view')) ? ' AND false' : ''}
           UNION ALL
           SELECT b.doc_date::text, 'purchase_bill', b.id, b.doc_no, b.supplier_id, pt.name, b.branch_id, l.qty::text, l.uom, l.uom_factor::text,
                  COALESCE(b.currency, $8), b.fx_rate::text, l.unit_price, (l.line_discount + l.doc_discount), l.net, b.posted_at
             FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id
             JOIN party pt ON pt.company_id=b.company_id AND pt.id=b.supplier_id
            WHERE l.company_id=$1 AND l.sku=$2 AND l.qty > 0 AND ($3::text IS NULL OR b.supplier_id=$3)
-             AND ($4::date IS NULL OR b.doc_date >= $4) AND ($5::date IS NULL OR b.doc_date <= $5) AND ($6::text[] IS NULL OR b.branch_id = ANY($6)) AND NOT b.opening
+             AND ($4::date IS NULL OR b.doc_date >= $4) AND ($5::date IS NULL OR b.doc_date <= $5) AND ($6::text[] IS NULL OR b.branch_id = ANY($6)) AND NOT b.opening${roleDocsSql(p, 'b')}
         ) x`
       const rows = (await tx.query<Omit<PriceRow, 'gross' | 'discount' | 'net' | 'netBase'> & { g: string; d: string; n: string }>(
         `${sql} ORDER BY date DESC, at DESC, "docNo" DESC LIMIT $7`, [...params, base])).rows

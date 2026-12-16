@@ -3843,6 +3843,8 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
 
 
 /* Screen-level access in Users & Roles (16 Dec): the screens a role may open, in a group per module */
+.role-docs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; margin: 6px 0 4px; }
+.role-docs .field { min-width: 320px; margin: 0; }
 .perm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0 10px; }
 .perm-tools input[type=search] { width: 220px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; padding: 6px 10px; }
 .perm-mod-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }

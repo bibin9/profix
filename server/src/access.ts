@@ -25,6 +25,8 @@ export interface Principal {
   username?: string | null
   /** The role's name, for the screens of a user who does not read the role list. */
   roleName?: string
+  /** The role sees only the sales invoices and purchase bills posted by users with that same role (16 Dec). */
+  roleDocsOnly?: boolean
 }
 
 /** Does a role give rights screen by screen (16 Dec, like WB ERP)? A role with module rights only works as before. */
@@ -167,6 +169,21 @@ export function requireScreenForPath(p: Principal, method: string, url: string) 
   if (!screen) return
   if (!screenCan(p.perms, screen, 'view')) throw forbidden('Your role cannot open this screen.')
   p.screen = screen
+}
+
+/*
+ * Documents by role (16 Dec, the owner's "role wise"): a role set to it sees only the sales invoices and purchase bills
+ * posted by users who have that same role, in lists, panels, search and price history. Other roles see every document.
+ */
+const lit = (s: string) => `'${s.replace(/'/g, "''")}'`
+/** A SQL condition (starting with AND) for a document alias with posted_by and company_id; empty for other roles. */
+export const roleDocsSql = (p: Principal, alias: string) => p.roleDocsOnly
+  ? ` AND ${alias}.posted_by IN (SELECT ru.id FROM app_user ru WHERE ru.company_id=${alias}.company_id AND ru.role_id=${lit(p.roleId)})` : ''
+
+/** May this person open that one document? Always, unless their role sees documents by role and another role posted it. */
+export async function docVisible(tx: { query: (sql: string, params: unknown[]) => Promise<{ rows: unknown[] }> }, p: Principal, table: 'sales_invoice' | 'purchase_bill', id: string): Promise<boolean> {
+  if (!p.roleDocsOnly) return true
+  return (await tx.query(`SELECT 1 FROM ${table} d WHERE d.company_id=$1 AND d.id=$2${roleDocsSql(p, 'd')}`, [p.companyId, id])).rows.length > 0
 }
 
 export function canBranch(p: Principal, branchId: string): boolean {
