@@ -278,6 +278,7 @@ test('Masters: Customers, Suppliers and Salesmen are under Accounts, not CRM, in
   await expect(page.getByTestId('ms-new-customers')).toHaveCount(0)
 })
 
+// the "No access" screen, not the "No access" label that Users & Roles shows for a module a role cannot open (16 Dec)
 test('Reports and Settings: the same wide panel in both looks, every screen still listed and opening, as every role; Edit menu keeps its eyes', async ({ page }) => {
   test.setTimeout(300_000)
   const names = async () => menu(page).locator('[data-testid^="pnav-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!))
@@ -300,7 +301,7 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
       for (const a of areas) { if (await page.getByTestId(n).count()) break; await page.getByTestId(a).click() }
       await page.getByTestId(n).click()
       await expect(page.locator('.tn-menu')).toHaveCount(0)
-      await expect(page.getByText(/^No access/)).toHaveCount(0)
+      await expect(page.locator('.empty-title', { hasText: /^No access/ })).toHaveCount(0)
     }
     // Settings, for the roles that have it
     if (await page.getByTestId('topnav-setup').count()) {
@@ -314,7 +315,7 @@ test('Reports and Settings: the same wide panel in both looks, every screen stil
         await page.getByTestId('topnav-setup').click()
         await page.getByTestId(n).click()
         await expect(page.locator('.tn-menu')).toHaveCount(0)
-        await expect(page.getByText(/^No access/)).toHaveCount(0)
+        await expect(page.locator('.empty-title', { hasText: /^No access/ })).toHaveCount(0)
       }
     }
   }
