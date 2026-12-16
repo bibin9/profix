@@ -19,6 +19,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { takeFocusRfq } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { useStartTab } from '../lib/startTab'
+import { RecordDetails } from '../components/RecordDetails'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -84,7 +85,7 @@ export function ServerMaterialRequestsPage() {
             {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
             {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
           </div>}
-          <History docId={mr.id} kind="material_request" />
+          <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
         </div>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{MR_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
@@ -164,7 +165,7 @@ export function ServerSupplierQuotesPage() {
             <Btn variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen || (notBest && reason.trim().length < 3)} onClick={award} data-testid="rfq-award">Award and raise PO</Btn>
             {rfq.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => cancelRfqOnServer(rfq.id), `${rfq.docNo} cancelled.`).then(r => { if (r) void reload() })} data-testid="rfq-cancel">Cancel RFQ</Btn>}
           </div>}
-          <History docId={rfq.id} kind="rfq" />
+          <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
         </div>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{RFQ_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>

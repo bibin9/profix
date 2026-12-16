@@ -90,3 +90,6 @@
   .ip-foot { flex-wrap: wrap; }
   .ip-foot [data-testid="ip-add-selected"] { flex: 1 1 100%; min-height: 48px; font-size: 16px; justify-content: center; }
 }
+
+/* 16 Dec: a long item name wraps so it shows in full */
+.ip-what > b { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }

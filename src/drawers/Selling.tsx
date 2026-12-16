@@ -16,6 +16,7 @@ import { printDocument } from '../lib/printDoc'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import { EInvoicePanel } from '../pages/EInvoicing'
+import { RecordDetails } from '../components/RecordDetails'
 
 export function SRNNew({ invoiceId }: { invoiceId: string }) {
   const { idx, act, openDrawer, user, server, serverAct } = useApp()
@@ -66,10 +67,10 @@ export function SRNView({ id }: { id: string }) {
         <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
-      <Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.id} />}</Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
-      <History docId={r.id} kind="credit_note" />
+      <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.id} />}</Section>
+      <History docId={r.id} kind="credit_note" /></RecordDetails>
     </Drawer>
   )
 }

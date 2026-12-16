@@ -87,16 +87,22 @@ const openers = new WeakMap<HTMLElement, HTMLElement>()
 let known: HTMLElement[] = []
 const recent: HTMLElement[] = []
 
-/** Make a block wait, except the messages inside it: then only its other parts wait. */
-function wait(s: HTMLElement, want: Set<HTMLElement>) {
+/** Client feedback 16 Dec: a full-width panel opens under the app's top bar, which stays in view; its menus stay usable
+ *  (top menu layout: the menu bar; side menu layout: the top bar). Phones and tablets keep their own bars over the panel. */
+const BAR = '.app.top-layout .topnav, .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar'
+
+/** Make a block wait, except the messages inside it (and the top bar beside a full-width panel): then only its other parts wait. */
+function wait(s: HTMLElement, want: Set<HTMLElement>, bar = false) {
   if (s.matches(KEEP)) return
-  if (!s.querySelector('.toasts')) { want.add(s); return }
-  for (const c of Array.from(s.children) as HTMLElement[]) wait(c, want)
+  if (bar && s.matches(BAR)) return
+  if (!s.querySelector('.toasts') && !(bar && s.querySelector(BAR))) { want.add(s); return }
+  for (const c of Array.from(s.children) as HTMLElement[]) wait(c, want, bar)
 }
 
 function setInert(top: HTMLElement | null) {
   const want = new Set<HTMLElement>()
   if (top) {
+    const bar = !!top.closest('.drawer-wrap-page')
     let n: HTMLElement | null = top
     while (n && n.parentElement && n !== document.body) {
       const parent: HTMLElement = n.parentElement
@@ -104,7 +110,7 @@ function setInert(top: HTMLElement | null) {
         if (s === n) continue
         // on the page's body only the app itself waits; the helpers beside it (lists, help, tips) stay live
         if (parent === document.body && s.id !== 'root') continue
-        wait(s, want)
+        wait(s, want, bar)
       }
       n = parent
     }

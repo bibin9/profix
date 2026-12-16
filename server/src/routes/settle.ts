@@ -56,19 +56,38 @@ export async function recordHeldCredit(tx: Tx, p: Principal, x: { kind: 'custome
  * their advances, oldest first, so the Advances screens show what is really left.
  */
 export async function markAdvancesUsed(tx: Tx, p: Principal, x: { kind: 'customer' | 'supplier'; partyId: string; amount: Decimal; docId: string; applicationId: string; date: string }) {
-  const open = (await tx.query<{ id: string; left: string }>(
-    `SELECT a.id, a.amount - COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=a.company_id AND u.advance_id=a.id), 0) AS left
+  const open = (await tx.query<{ id: string; amount: string; vat: string; left: string; vatLeft: string }>(
+    `SELECT a.id, a.amount, a.vat, a.amount - COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=a.company_id AND u.advance_id=a.id), 0) AS left,
+            a.vat - COALESCE((SELECT sum(u.vat) FROM party_advance_use u WHERE u.company_id=a.company_id AND u.advance_id=a.id), 0) AS "vatLeft"
        FROM party_advance a WHERE a.company_id=$1 AND a.kind=$2 AND a.party_id=$3 ORDER BY a.doc_date, a.doc_no`, [p.companyId, x.kind, x.partyId])).rows
-  let need = x.amount
+  let need = x.amount, vatBack = D(0)
   for (const a of open) {
     if (!need.gt(0)) break
     const q = Decimal.min(need, D(a.left))
     if (!q.gt(0)) continue
     need = need.minus(q)
-    await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8)`,
-      [p.companyId, randomUUID(), a.id, x.docId, x.applicationId, x.date, q.toFixed(2), p.userId])
+    const v = depositVatShare(a, q)
+    vatBack = vatBack.plus(v)
+    await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by, vat) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8,$9)`,
+      [p.companyId, randomUUID(), a.id, x.docId, x.applicationId, x.date, q.toFixed(2), p.userId, v.toFixed(2)])
   }
+  // the VAT on deposits used here (client feedback 16 Dec): the caller takes it back in the same journal (vatOnDepositBack)
+  return vatBack
 }
+
+/**
+ * Client feedback 16 Dec (5a): the share of a deposit's VAT that goes with `q` of it: in proportion, and all that is left
+ * when the rest of the deposit is used, so the deposit's VAT is taken back exactly once in total.
+ */
+export function depositVatShare(a: { amount: string; vat: string; left: string; vatLeft: string }, q: Decimal) {
+  const vatLeft = D(a.vatLeft)
+  if (!vatLeft.gt(0)) return D(0)
+  if (q.gte(a.left)) return vatLeft
+  return Decimal.min(vatLeft, r2(D(a.vat).times(q).div(a.amount)))
+}
+
+/** The journal lines that take back VAT on deposits once the deposit is set against an invoice or refunded. */
+export const vatOnDepositBack = (v: Decimal): PostLine[] => v.gt(0) ? [{ purpose: 'vat_out', debit: v }, { purpose: 'vat_on_advance', credit: v }] : []
 
 /** What a party holds in an advance account (customer_advance: credit balance; supplier_advance: debit balance), by branch. */
 export async function advanceByBranch(tx: Tx, companyId: string, partyId: string, kind: 'customer' | 'supplier') {
@@ -318,10 +337,10 @@ export async function settleRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by) VALUES ($1,$2,$3,'customer',$4,$5,$6,$7,$8,$9)`,
         [p.companyId, aid, docNo, inv.customer_id, id, date, inv.branch_id, amount.toFixed(2), p.userId])
       await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, amount.toFixed(2)])
-      await markAdvancesUsed(tx, p, { kind: 'customer', partyId: inv.customer_id, amount, docId: id, applicationId: aid, date })
+      const vatBack = await markAdvancesUsed(tx, p, { kind: 'customer', partyId: inv.customer_id, amount, docId: id, applicationId: aid, date })
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: inv.branch_id, sourceType: 'advance_application', sourceId: aid,
         narration: `Advance applied to invoice ${inv.doc_no} (${docNo})`,
-        lines: [...takeAdvance(held, inv.branch_id, amount, 'customer', inv.customer_id), { purpose: 'ar', credit: amount, partyId: inv.customer_id }] })
+        lines: [...takeAdvance(held, inv.branch_id, amount, 'customer', inv.customer_id), { purpose: 'ar', credit: amount, partyId: inv.customer_id }, ...vatOnDepositBack(vatBack)] })
       await audit(tx, p, 'apply_advance', 'sales_invoice', id, null, { docNo, amount: amount.toFixed(2) }, req.ip)
       return { id: aid, docNo, amount: amount.toFixed(2), outstanding: open.minus(amount).toFixed(2), advanceLeft: avail.minus(amount).toFixed(2), journal: j?.docNo ?? null }
     })

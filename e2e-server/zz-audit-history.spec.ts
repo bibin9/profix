@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Locator } from '@playwright/test'
 
 /* The audit log on each transaction screen (server build): who created, changed, confirmed, posted, received and paid
    a document, in which role, when and what changed, on the document itself. Each role sees it on the documents it may
@@ -19,7 +19,9 @@ const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 const hist = (page: Page) => page.locator('.drawer').last().getByTestId('history')
 /** scroll the history into view so the screenshot shows it */
-const showHistory = async (page: Page) => { await hist(page).scrollIntoViewIfNeeded(); await expect(hist(page)).toBeVisible() }
+/** client feedback 16 Dec: the history sits in the closed "System information" section at the bottom: open it first */
+const openDetails = async (scope: Locator) => { const d = scope.getByTestId('record-details').last(); if (await d.count() && (await d.getAttribute('open')) === null) await d.getByTestId('record-details-toggle').click() }
+const showHistory = async (page: Page) => { await openDetails(page.locator('.drawer').last()); await hist(page).scrollIntoViewIfNeeded(); await expect(hist(page)).toBeVisible() }
 const openRow = async (page: Page, route: string, docNo: string, branch?: string) => {
   await page.goto(route)
   if (branch) await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: branch })
@@ -140,6 +142,7 @@ test('journal and payroll: finance and HR see who posted, prepared, approved and
   test.skip(!runs.length, 'no payroll run made by the payroll spec')
   await page.goto('/#/hr/payroll')
   await page.getByTestId('pr-list').getByText(runs[0]!.docNo, { exact: true }).click()
+  await openDetails(page.getByTestId('pr-panel'))
   const h = page.getByTestId('pr-panel').getByTestId('history')
   await h.scrollIntoViewIfNeeded()
   await expect(h.locator('[data-action="create"]')).toContainText('Mariam Saeed (HR & Payroll Officer)')

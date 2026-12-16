@@ -131,6 +131,8 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
   | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'time-new'; projectId?: string } | { kind: 'service'; id: string } | { kind: 'service-new' }
   | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
+  // client feedback 16 Dec: Pay advance from a purchase order, Collect deposit from a sales order (a popup over the order)
+  | { kind: 'order-advance'; side: 'po' | 'so'; id: string }
   | { kind: 'employee'; id: string } | { kind: 'leave-new'; empId?: string } | { kind: 'payroll'; id: string } | { kind: 'payslip'; runId: string; empId: string }
   | { kind: 'lead'; id: string } | { kind: 'lead-new'; id?: string } | { kind: 'activity-new'; id?: string; type?: import('./crm').ActivityType; related?: { kind: import('./crm').RelatedKind; id: string } }
   | { kind: 'invoice-new'; customerId?: string } | { kind: 'receipt-new'; customerId?: string; full?: boolean; invoiceIds?: string[] } | { kind: 'doc-pick'; for: 'grn' | 'srn' | 'prn' }

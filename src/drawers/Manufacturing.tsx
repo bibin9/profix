@@ -10,6 +10,7 @@ import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
 import { addBOM, setDefaultBOM, bomCost, opsMinutes, createWorkOrder, woNeeds, produced, produce, requestShortages, cancelWorkOrder, closeShort } from '../lib/manufacturing'
 import { fmtAED, fmtDate, today } from '../lib/util'
+import { RecordDetails } from '../components/RecordDetails'
 
 export function BOMView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer } = useApp()
@@ -108,8 +109,8 @@ export function WOView({ id }: { id: string }) {
       {wo.entries.length > 0 && <Section title="Production runs">
         {wo.entries.map(e => <div key={e.id} className="wh-row small"><span><b>{e.no}</b> · {fmtDate(e.date)} · {e.qty} made at {fmtAED(e.unitCost)} each{e.inspection ? ` · QC ${e.inspection.passed ? 'passed' : 'failed'}${e.inspection.note ? `: ${e.inspection.note}` : ''}` : ''}</span><span>{fmtAED(e.qty * e.unitCost)}</span></div>)}
       </Section>}
-      <Section title="Finance posting"><Postings sourceId={wo.id} /></Section>
-      <History docId={wo.id} />
+      <RecordDetails><Section title="Finance posting"><Postings sourceId={wo.id} /></Section>
+      <History docId={wo.id} /></RecordDetails>
     </Drawer>
   )
 }

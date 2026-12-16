@@ -217,6 +217,8 @@ export interface SalesOrder {
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
   inAed?: boolean
+  /** Client feedback 16 Dec (5b): the customer's own purchase order (LPO) number, optional; copied to the order's invoices. */
+  customerRef?: string
 }
 
 /* ---------- Enquiry → quotation → order ---------- */

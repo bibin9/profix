@@ -12,6 +12,7 @@ import { createStockEntry, createLandedCost, landedReceipts, tracking, STOCK_ACC
 import { balance, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
 import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
+import { RecordDetails } from '../components/RecordDetails'
 
 export function STEView({ id }: { id: string }) {
   const { idx, openDrawer, can } = useApp()
@@ -32,9 +33,9 @@ export function STEView({ id }: { id: string }) {
             {count && <td className="num">{fmtQty(l.book ?? 0)}</td>}{count && <td className="num">{fmtQty(l.counted ?? 0)}</td>}
             <td className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td className="num">{m ? fmtAED(c) : ''}</td><td className="num">{m ? fmtAED(Math.abs(m.qty) * c) : ''}</td>
             <td className="small">{lots || (units?.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
-      <Section title="Finance posting"><Postings sourceId={e.id} /></Section>
       <Attachments docType="adjustment" docId={e.id} canAdd={can('inventory', 'create')} />
-      <History docId={e.id} kind="adjustment" />
+      <RecordDetails><Section title="Finance posting"><Postings sourceId={e.id} /></Section>
+      <History docId={e.id} kind="adjustment" /></RecordDetails>
     </Drawer>
   )
 }
@@ -95,7 +96,7 @@ export function LCVView({ id }: { id: string }) {
       <Section title="Charges"><table className="dt"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
       <Section title="Added to the cost of each item"><table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
         <tbody>{l.alloc.map(a => { const m = idx.data.movements.find(x => x.id === a.movementId); return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtAED(a.unitCost ?? m?.unitCost ?? 0)}</td><td className="num">+{fmtAED(a.perUnit)}</td><td className="num"><b>{fmtAED((a.unitCost ?? m?.unitCost ?? 0) + a.perUnit)}</b></td></tr> })}</tbody></table></Section>
-      <History docId={l.id} />
+      <RecordDetails ledger={false}><History docId={l.id} /></RecordDetails>
     </Drawer>
   )
 }

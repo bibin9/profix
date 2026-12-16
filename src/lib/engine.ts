@@ -244,7 +244,7 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
   const cheques = (d.pdcs ?? []).filter(c => c.direction === 'in' && c.partyId === customerId && (c.status === 'In hand' || c.status === 'Deposited')).reduce((s, c) => s + c.amount, 0)
   return round2(owed + open + cheques)
 }
-export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string | null; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string } }): SalesOrder {
+export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string | null; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string }; customerRef?: string }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
   // the customer's rating from their own history: grade D under the block policy needs Finance and a reason
@@ -261,7 +261,9 @@ export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({
   // round 8: null is "Not tagged" on the form: the order, and so its invoice, has no salesman (left out: the customer's)
   const salesmanId = p.salesmanId === null ? undefined : p.salesmanId ?? salesmanForCustomer(d, cust.id)
   const so: SalesOrder = { id: uid('so'), no: nextNo(d, 'SO'), date: p.date ?? today(), customerId: p.customerId, wh: p.wh, status: 'Confirmed', lines: lines.map(l => ({ ...l, price: round4(l.price) })), createdBy: p.by,
-    ...(p.discount ? { discount: Math.round(p.discount * 100) / 100 } : {}), ...(salesmanId ? { salesmanId } : {}), ...orderFx(p.fx, cust) }
+    ...(p.discount ? { discount: Math.round(p.discount * 100) / 100 } : {}), ...(salesmanId ? { salesmanId } : {}), ...orderFx(p.fx, cust),
+    // client feedback 16 Dec (5b): the customer's LPO number, optional
+    ...(p.customerRef?.trim() ? { customerRef: p.customerRef.trim().slice(0, 60) } : {}) }
   d.salesOrders.push(so)
   if (risk && 'override' in risk && risk.override) d.audit.push({ id: uid('aud'), at: new Date().toISOString(), userId: p.by ?? '', roleId: d.users.find(u => u.id === p.by)?.roleId ?? '', docId: so.id, docNo: so.no, action: 'Risk override', detail: `Customer rated D (score ${risk.rating!.score}): ${p.risk!.reason!.trim()}` })
   // an account on stop after a final notice: every new order waits for Finance (Starter has no approvals, so it is refused)

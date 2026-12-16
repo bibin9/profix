@@ -182,6 +182,8 @@ export function runNow(d: Data, id: string, by: string, on = today()) {
 export interface CustomerAdvance {
   id: string; no: string; date: string; customerId: string; amount: number; bankAccount: string; ref: string; note: string; by: string
   soId?: string; projectId?: string
+  /** Client feedback 16 Dec: the VAT inside a deposit received with VAT (server); none when received without. */
+  vat?: number
   applied: { id: string; invoiceId: string; date: string; amount: number }[]
   refunds: { id: string; date: string; amount: number; bankAccount: string; reason: string }[]
 }

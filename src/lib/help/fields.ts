@@ -51,6 +51,7 @@ export const NOT_A_FIELD: Record<string, string> = {
   'fill-in-the-required-fields': 'An error message, not a field.',
   'saved': 'A confirmation message, not a field.',
   'advance': 'A column heading in the list of advances held (party Finance block), not a field.',
+  'vat-inside': 'A column heading in the list of deposits on a sales order, not a field.',
   'left': 'A column heading in the list of advances held (party Finance block), not a field.',
   'template-added': 'A confirmation message, not a field.',
   'template-sent-to-meta-for-review-it-is-usually-approved-within-minutes': 'A confirmation message, not a field.',

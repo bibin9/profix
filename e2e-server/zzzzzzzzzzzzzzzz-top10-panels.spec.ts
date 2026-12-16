@@ -28,6 +28,8 @@ const signIn = async (page: Page, who: string) => {
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 const drawer = (page: Page) => page.locator('.drawer').last()
+// 16 Dec: finance postings and history sit in the closed "Ledger entries and system information" section: open it first
+const openDetails = async (scope: Locator) => { const d = scope.getByTestId('record-details').last(); if ((await d.getAttribute('open')) === null) await d.getByTestId('record-details-toggle').click() }
 const toast = (page: Page) => page.locator('.toast').last()
 const pickBranch = async (page: Page, branch?: string) => {
   const b = page.getByRole('combobox', { name: 'Branch' })
@@ -64,7 +66,9 @@ const expectFits = async (table: Locator) => {
 const stepNames = async (stepper: Locator) => (await stepper.locator('li .ds-text b').allInnerTexts()).map(s => s.replace(/ · .*$/, ''))
 /** 3: every visible footer button sits on one row. */
 const footerOneRow = async (page: Page) => {
-  const tops = await drawer(page).locator('.drawer-foot-row').evaluate(el => [...el.querySelectorAll('button')]
+  // client feedback 16 Dec: on a saved document the next-step buttons are a row at the top (drawer-next)
+  const nextRow = drawer(page).getByTestId('drawer-next')
+  const tops = await (await nextRow.count() ? nextRow : drawer(page).locator('.drawer-foot-row')).evaluate(el => [...el.querySelectorAll('button')]
     .filter(b => b.offsetParent !== null && !b.closest('[hidden]')).map(b => Math.round(b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2)))
   expect(tops.length).toBeGreaterThan(0)
   expect(Math.max(...tops) - Math.min(...tops), 'the footer wraps onto a second row').toBeLessThanOrEqual(6)
@@ -126,6 +130,7 @@ test('finance (arjun): the part-delivered order shows the journals of its delive
   await expect(dr).not.toContainText('No finance postings yet')
   await expect(dr.getByTestId('postings-where')).toContainText(/DN-/)
   await expect(dr.getByTestId('postings-where')).toContainText(/INV-/)
+  await openDetails(dr)
   await expect(dr.getByTestId('server-postings').first()).toBeVisible()
   await expectFits(dr.getByTestId('so-lines'))
   await shot(page, 't10-03-so-postings-arjun')
@@ -213,6 +218,7 @@ test('finance (arjun): a part-paid bill says Partly paid in the list, on the bil
   await openRow(page, '/#/procurement/orders', po.docNo, 'Sharjah')
   await expect(drawer(page).getByTestId('po-bill-status')).toHaveText(/Partly paid/)
   await expect(drawer(page)).not.toContainText('No finance postings yet')
+  await openDetails(drawer(page))
   await expect(drawer(page).getByTestId('server-postings').first()).toBeVisible()
   await shot(page, 't10-10-po-bill-partly-paid-arjun')
 })

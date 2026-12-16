@@ -32,6 +32,7 @@ import { fail } from '../lib/engine'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForQuote } from '../lib/whatsapp'
 import { round2 } from '../lib/util'
+import { RecordDetails } from '../components/RecordDetails'
 
 export const quoteStatus = (q: Quotation) => (quoteExpired(q) ? 'Expired' : q.status)
 
@@ -84,7 +85,7 @@ export function EnquiryView({ id }: { id: string }) {
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the enquiry too (the customer's request, drawings, an LPO) */}
       <Attachments docType="enquiry" docId={e.id} canAdd={can('sales', 'create')} />
-      <History docId={e.id} kind="enquiry" />
+      <RecordDetails ledger={false}><History docId={e.id} kind="enquiry" /></RecordDetails>
     </Drawer>
   )
 }
@@ -260,7 +261,7 @@ export function QuoteView({ id }: { id: string }) {
         {st === 'Draft' && <p className="small muted">{tf('Your discount limit is {pct}%.', { pct: (mine.limit * 100).toFixed(0) })} {mine.reasons.length ? <b>{mine.reasons.join('. ')}. {tx('Sending will ask for approval.')}</b> : tx('Within your limits: it goes straight to the customer.')}</p>}
       </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
-      <History docId={q.id} kind="quotation" />
+      <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">{tx('This quotation has passed its validity date.')}</p>}
     </Drawer>
   )

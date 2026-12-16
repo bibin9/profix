@@ -1274,14 +1274,15 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot change sales orders.')
     const id = (req.params as { id: string }).id
-    const b = z.object({ lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, version: z.number().int().positive(), riskReason: RiskZ.optional() }).parse(req.body)
+    // client feedback 16 Dec (5b): the customer's LPO number can be corrected when the order is changed (left out: kept as it is)
+    const b = z.object({ lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, version: z.number().int().positive(), riskReason: RiskZ.optional(), customerRef: z.string().trim().max(60).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       requireBranch(p, o.branchId)
       if (o.status !== 'confirmed') throw conflict(`A ${o.status.replace('_', ' ')} order cannot be changed here.`)
       if (o.lines.some(l => D(l.delivered).gt(0) || D(l.invoiced).gt(0))) throw conflict('Goods on this order have been delivered or invoiced. Add items on its invoice instead (Invoice with changes).')
-      const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1 WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version])
+      const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1, customer_ref=COALESCE($4, customer_ref) WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version, b.customerRef ?? null])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await releaseReservations(tx, p.companyId, o)
       const c = await customer(tx, p.companyId, o.customerId)
