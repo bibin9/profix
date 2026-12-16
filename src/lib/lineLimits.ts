@@ -45,7 +45,8 @@ function noteFor(box: HTMLInputElement, v: Verdict) {
       if (left) box.setAttribute('aria-describedby', left); else box.removeAttribute('aria-describedby')
       delete box.dataset.limitNote
     }
-    if (box.dataset.limitBad) { box.removeAttribute('aria-invalid'); box.classList.remove('input-bad'); delete box.dataset.limitBad }
+    // the field limits may still hold the box as wrong (below zero, too many decimals): leave it marked for them
+    if (box.dataset.limitBad) { delete box.dataset.limitBad; if (!box.dataset.fieldBad) { box.removeAttribute('aria-invalid'); box.classList.remove('input-bad') } }
     return
   }
   if (!note) {
@@ -61,7 +62,7 @@ function noteFor(box: HTMLInputElement, v: Verdict) {
   note.setAttribute('data-testid', v.level === 'error' ? 'line-limit-error' : 'line-limit-check')
   note.textContent = v.text
   if (v.level === 'error') { box.setAttribute('aria-invalid', 'true'); box.classList.add('input-bad'); box.dataset.limitBad = '1' }
-  else if (box.dataset.limitBad) { box.removeAttribute('aria-invalid'); box.classList.remove('input-bad'); delete box.dataset.limitBad }
+  else if (box.dataset.limitBad) { delete box.dataset.limitBad; if (!box.dataset.fieldBad) { box.removeAttribute('aria-invalid'); box.classList.remove('input-bad') } }
 }
 
 /** Check one line (a table row, or the box alone outside a table) and put each note under the box it is about. */

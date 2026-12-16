@@ -45,3 +45,57 @@ test('the notes read in Arabic too, with the same figures', () => {
   assert.match(verdict('qty', 232222222222, null, true)!.text, /9,999,999/)
   assert.match(verdict('qty', 0, 1_500_000, true)!.text, /راجع الكمية والسعر/)
 })
+
+/* Round 16, every entry screen: the field limits on screen (src/lib/fieldLimits.ts) and the same ceiling in front of every
+   save on the server (server/src/bodyLimits.ts). */
+import { numberProblem, dateProblem, kindOf, MONEY_MAX as F_MONEY, YEAR_MIN as F_YMIN, YEAR_MAX as F_YMAX } from '../src/lib/fieldLimits'
+import { bodyProblem, realDate, MONEY_MAX as B_MONEY, YEAR_MIN as B_YMIN, YEAR_MAX as B_YMAX } from '../server/src/bodyLimits'
+
+test('every screen: the screen and the server use the same money and date limits', () => {
+  assert.equal(B_MONEY.toNumber(), F_MONEY)
+  assert.equal(B_YMIN, F_YMIN)
+  assert.equal(B_YMAX, F_YMAX)
+})
+
+test('every screen: a box is read as money, a quantity or neither from its label', () => {
+  for (const l of ['Amount', 'Basic salary (AED a month)', 'Bottom price (AED)', 'Housing allowance', 'Opening balance', 'Credit limit', 'Debit', 'Cost', 'Payment amount']) assert.equal(kindOf(l), 'money', l)
+  for (const l of ['Quantity', 'Reorder level', 'Opening stock', 'Units']) assert.equal(kindOf(l), 'qty', l)
+  for (const l of ['Credit days', 'Exchange rate', 'VAT %', 'Payment terms (days)', 'Labour card number', 'Notice period (months)']) assert.equal(kindOf(l), null, l)
+})
+
+test('every screen: absurd, negative, over-precise and unreadable figures get a plain note; ordinary ones none', () => {
+  assert.match(numberProblem('2322222222222', { kind: 'money' })!, /at most 999,999,999\.99/)
+  assert.equal(numberProblem('999999999.99', { kind: 'money' }), null)
+  assert.match(numberProblem('10000000', { kind: 'qty' })!, /at most 9,999,999/)
+  assert.equal(numberProblem('2322222222222', { kind: null }), null, 'a box that is neither keeps its own rules')
+  assert.match(numberProblem('-50', { kind: 'money', min: 0 })!, /below zero/)
+  assert.equal(numberProblem('-50', { kind: 'money', min: null }), null, 'a box that may go below zero (an adjustment) is left alone')
+  assert.match(numberProblem('12.345', { kind: 'money', step: '0.01' })!, /at most 2 decimal/)
+  assert.equal(numberProblem('3.6725', { kind: null, step: '0.0001' }), null)
+  assert.equal(numberProblem('2.5', { kind: null, step: '0.5' }), null)
+  assert.match(numberProblem('', { kind: 'money', badInput: true })!, /Enter a number/)
+  assert.equal(numberProblem('1500', { kind: 'money', min: 0, step: '0.01' }), null)
+  assert.match(numberProblem('-5', { kind: 'money', min: 0 }, true)!, /صفر/)
+})
+
+test('every screen: dates must be real days between 1900 and 2100', () => {
+  assert.equal(dateProblem('2026-12-16'), null)
+  assert.match(dateProblem('0202-12-16')!, /between 1900 and 2100/)
+  assert.match(dateProblem('20266-01-01')!, /real date/)
+  assert.match(dateProblem('', true)!, /real date/)
+  assert.equal(dateProblem(''), null)
+  assert.equal(realDate('2026-02-29'), false)
+  assert.equal(realDate('2028-02-29'), true)
+  assert.equal(realDate('9999-12-31'), false)
+})
+
+test('every screen: the server names the field and the line it refuses, and passes ordinary bodies', () => {
+  assert.match(bodyProblem({ partyId: 'x', amount: 2322222222222 })!, /^Amount is too large/)
+  assert.match(bodyProblem({ lines: [{ qty: 1 }, { qty: '232222222222' }] })!, /^Line 2: Qty is too large/)
+  assert.match(bodyProblem({ basicSalary: '5000000000' })!, /^Basic salary is too large/)
+  assert.match(bodyProblem({ lines: [{ debit: 0, credit: -1e12 }] })!, /Credit is too large/)
+  assert.match(bodyProblem({ date: '2026-02-31' })!, /Date is not a real date/)
+  assert.match(bodyProblem({ dueDate: '0026-01-01' })!, /Due date is not a real date/)
+  assert.equal(bodyProblem({ date: '2026-12-16', amount: '1500.00', lines: [{ qty: 6, unitPrice: 7.25 }], trn: '100234567800003', phone: '971500000001', laborCardNo: '10000000000099' }), null)
+  assert.equal(bodyProblem({ createdAt: '9999-12-31T00:00:00Z', note: 'amount 99999999999' }), null)
+})
