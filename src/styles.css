@@ -3908,14 +3908,17 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
    a plain unit (CTN) or a unit hint. The unit slot has one fixed width, a dropdown and plain text alike, and the hint
    ("= 12 PCS") goes under the quantity instead of beside it. */
 @media (min-width: 761px) {
-  .line-table .qty-in { flex-wrap: wrap; justify-content: flex-end; }
-  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { flex: none; box-sizing: border-box; width: 104px; min-width: 104px; max-width: 104px; margin-left: 4px; text-align: start; }
-  .line-table .qty-in > .uom-eq { flex-basis: 100%; text-align: end; }
+  .line-table .qty-in { justify-content: flex-end; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { flex: none; box-sizing: border-box; width: 128px; min-width: 128px; max-width: 128px; margin-left: 4px; text-align: start; }
   /* "per CTN" under the price, not beside it, so the price box stays in its column too */
   .line-table td.lc-amt > .uom-eq { display: block; margin-inline-start: 0; }
 }
+@media (min-width: 1200px) {
+  .line-table .qty-in:has(> .uom-eq) { flex-wrap: wrap; }
+  .line-table .qty-in > .uom-eq { flex-basis: 100%; text-align: end; }
+}
 @media (min-width: 761px) and (max-width: 1199px) {
-  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 80px; min-width: 80px; max-width: 80px; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 84px; min-width: 84px; max-width: 84px; }
 }
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
