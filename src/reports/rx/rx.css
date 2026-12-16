@@ -357,3 +357,8 @@ html.dark .thin-trend-when, html.dark .thin-trend-fig .l, html.dark .thin-trend-
 .mis-metric.rich.is-loss .mis-metric-value, .mis-metric.rich.is-warn .mis-metric-value, .mis-metric.rich.is-zero .mis-metric-value { color: #fff; }
 html.dark .mis-metric.is-loss:not(.rich) .mis-metric-value { color: #FF8A80; }
 html.dark .mis-metric.is-warn:not(.rich) .mis-metric-value { color: #F2C46B; }
+
+/* 16 Dec: the ledger check's warning on the tinted analysis card was 4.4:1 in light mode: a deeper amber (6.2:1) */
+.rx .extra-card .warn-text, .rx .note-card .warn-text, .rx .rx-ana .warn-text { color: #92400E; }
+html.dark .rx .extra-card .warn-text, html.dark .rx .note-card .warn-text, html.dark .rx .rx-ana .warn-text { color: var(--amber); }
+
