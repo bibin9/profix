@@ -18,7 +18,7 @@ import { LIST_SOURCE, openListAsReport } from '../reports/builder'
 import { useFinancialStatements } from './statementTabs'
 import { busyLabel, clearPressed, isPressed, markPressed } from '../lib/busy'
 import { FootSaving } from './footSaving'
-import { isFromLink, isMissingTitle, newWindowFeatures, NOT_AVAILABLE, NOT_ON_SERVER, panelHref } from '../lib/panelLink'
+import { isFromLink, isMissingTitle, NOT_AVAILABLE, NOT_ON_SERVER, panelHref } from '../lib/panelLink'
 import { SERVER } from '../lib/server'
 
 export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
@@ -128,19 +128,21 @@ export const DrawerTop = createContext(true)
 /** Entry screens with lines (vouchers) open full screen, as in Tally; views and small forms stay side panels. */
 export const DrawerFull = createContext(false)
 
-/** Open in new window, in a record panel's header: a plain click opens a new window the size of this one; Ctrl, Cmd,
- *  Shift or a middle click opens a new tab, as any link does. Shown only for a saved record, never on a form. */
+/** Open in new tab, in a record panel's header (was Open in new window, 15 Dec; 16 Dec request: a new browser tab is
+ *  enough). A plain link to the record's address: any click opens it in a new tab of this browser window, as any link
+ *  does. Shown only for a saved record, never on a form. */
 function NewWindowLink() {
   const spec = useContext(DrawerSpecOf)
   return spec ? <OpenInNewWindow spec={spec} /> : null
 }
-/** The Open in new window link for one record panel: an icon in a panel header, or a button with words (text) in a footer. */
+/** The Open in new tab link for one record panel: an icon in a panel header, or a button with words (text) in a footer. */
 export function OpenInNewWindow({ spec, text }: { spec: { kind: string } & Record<string, unknown>; text?: boolean }) {
   const href = typeof location !== 'undefined' && !(SERVER && NOT_ON_SERVER.includes(spec.kind)) ? panelHref(spec, { href: location.href, hash: location.hash }) : null
   if (!href) return null
-  const label = t('Open in new window')
-  return <a className={text ? 'btn rp-new-window' : 'icon-btn drawer-new-window'} href={href} target="_blank" rel="noopener" aria-label={label} title={t('Open this record in a new window. Ctrl+click opens a new tab.')} data-testid={text ? 'open-new-window' : 'drawer-new-window'}
-    onClick={e => { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.open(href, '_blank', newWindowFeatures(window)) }}><ExternalLink size={text ? 15 : 18} aria-hidden />{text && <> {t('New window')}</>}</a>
+  const label = t('Open in new tab')
+  // no window.open with a size: the browser opens the link in a new tab (16 Dec). Class names and test ids stay as before.
+  return <a className={text ? 'btn rp-new-window' : 'icon-btn drawer-new-window'} href={href} target="_blank" rel="noopener" aria-label={label} title={t('Open this record in a new tab.')} data-testid={text ? 'open-new-window' : 'drawer-new-window'}
+    ><ExternalLink size={text ? 15 : 18} aria-hidden />{text && <> {t('New tab')}</>}</a>
 }
 /** BR-90 (client list, 15 Dec): a sales, purchase, stock or finance document, new or saved, uses the whole window width.
  *  "+ New" popups and master forms keep their own sizes. */

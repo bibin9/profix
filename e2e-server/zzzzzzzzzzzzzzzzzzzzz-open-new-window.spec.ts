@@ -1,6 +1,10 @@
 import { test, expect, type Page, type BrowserContext, type Browser } from '@playwright/test'
 
 /*
+ * 16 Dec: the button now opens the record in a new browser TAB (the user's request: "open in new tab is fine"), not a
+ * separate window sized like this one. Every other behaviour below is unchanged; test names keep "window" where the
+ * check is about the record opening separately, and openNew also checks that it is a tab, not a popup window.
+ *
  * Open in new window (15 Dec request): a saved record's side panel has an Open in new window button in its header, so a
  * user can keep several records open at the same time. The new window opens signed in, on the same screen, with that
  * record on top; the window it came from stays as it was. Forms and "+ New" popups have none, so no typing is lost.
@@ -25,11 +29,13 @@ const openRow = async (page: Page, route: string, text: string) => {
   await page.getByRole('row', { name: new RegExp(text) }).first().locator('td').first().click()
   await expect(top(page)).toContainText(text)
 }
-/** a plain click on the button: a separate window opens on the same record */
+/** a plain click on the button: a new tab opens on the same record (16 Dec: a tab, not a separate sized popup window) */
 const openNew = async (context: BrowserContext, page: Page) => {
   const [win] = await Promise.all([context.waitForEvent('page'), nw(page).click()])
   await win.waitForLoadState()
   await expect(win.getByTestId('user-menu')).toBeVisible({ timeout: 20000 })
+  // a popup window opened with a size has no address bar or toolbar (BarProp visible false); a normal tab has them
+  expect(await win.evaluate(() => ({ address: window.locationbar.visible, toolbar: window.toolbar.visible }))).toEqual({ address: true, toolbar: true })
   return win
 }
 const freshAs = async (browser: Browser, who: string) => {
@@ -56,7 +62,8 @@ test('owner: the invoice panel opens in a new window on the same record; this wi
   await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().locator('td').first().click()
   await expect(top(page)).toContainText(inv.docNo)
   await expect(nw(page)).toBeVisible()
-  await expect(nw(page)).toHaveAttribute('aria-label', 'Open in new window')
+  await expect(nw(page)).toHaveAttribute('aria-label', 'Open in new tab')
+  await expect(nw(page)).toHaveAttribute('title', 'Open this record in a new tab.')
   await expect(nw(page)).toHaveAttribute('target', '_blank')
   invLink = await linkOf(page)
   expect(invLink).toContain('#/sales/invoices')
@@ -64,7 +71,7 @@ test('owner: the invoice panel opens in a new window on the same record; this wi
   await shot(page, 'nw-01-owner-invoice-button-in-header')
   const win = await openNew(context, page)
   await expect(top(win)).toContainText(inv.docNo)
-  // a separate window, not this one's tab: no link back to this window, and the same size
+  // a new tab with no link back to this one (noopener)
   expect(await win.evaluate(() => window.opener)).toBeNull()
   // the address no longer asks for the panel, so a reload or Back does not open it again; the company is kept
   expect(win.url()).not.toContain('panel=')
@@ -127,7 +134,7 @@ test('owner: new forms and "+ New" popups have no Open in new window, so typing 
   await shot(page, 'nw-05-owner-new-po-form-no-button')
 })
 
-test('owner: Ctrl+click opens a new tab instead of a window', async ({ page, context }) => {
+test('owner: Ctrl+click also opens a new tab', async ({ page, context }) => {
   await signIn(page, 'layla')
   await openRow(page, '/#/procurement/orders', po.docNo)
   const [tab] = await Promise.all([context.waitForEvent('page'), nw(page).click({ modifiers: ['ControlOrMeta'] })])
@@ -217,9 +224,11 @@ test('the preview details panel offers New window beside Open full record', asyn
   const panel = page.getByTestId('record-details')
   await expect(panel.getByTestId('rp-open-full')).toBeVisible()
   await expect(panel.getByTestId('open-new-window')).toBeVisible()
+  await expect(panel.getByTestId('open-new-window')).toHaveText('New tab')
   await shot(page, 'nw-13-preview-panel-new-window')
   const [win] = await Promise.all([context.waitForEvent('page'), panel.getByTestId('open-new-window').click()])
   await expect(top(win)).toContainText('LED-12', { timeout: 20000 })
+  expect(await win.evaluate(() => window.locationbar.visible)).toBe(true)
   // the preview panel here is untouched
   await expect(panel).toBeVisible()
   await win.close()
@@ -231,7 +240,7 @@ test('Arabic and phone: the button is translated; a phone leaves it out so its h
   if ((await page.locator('html').getAttribute('dir')) !== 'rtl') await page.getByTestId('lang-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await openRow(page, '/#/sales/invoices', inv.docNo)
-  await expect(nw(page)).toHaveAttribute('aria-label', 'فتح في نافذة جديدة')
+  await expect(nw(page)).toHaveAttribute('aria-label', 'فتح في علامة تبويب جديدة')
   await shot(page, 'nw-14-arabic')
   await page.keyboard.press('Escape')
   await page.getByTestId('lang-toggle').click()
