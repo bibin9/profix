@@ -897,9 +897,9 @@ test('a bill with items and no PO, from the bill popup: it receives the stock; f
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
-  await page.getByTestId('bill-item-0').selectOption('LED-12')
-  await page.getByTestId('bill-qty-0').fill('6')
-  await page.getByTestId('bill-price-0').fill('7.25')
+  await page.getByTestId('line-add-item').selectOption('LED-12')
+  await page.getByTestId('qty-LED-12').fill('6')
+  await page.getByTestId('amt-LED-12').fill('7.25')
   const ref = `MKT-${Date.now() % 100000}`
   await page.getByTestId('bill-ref').fill(ref)
   await expect(page.getByTestId('bill-items-total')).toContainText('43.50')
