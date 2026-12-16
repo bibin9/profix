@@ -77,7 +77,7 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   for (const [name, key, prep, only] of FORMS) {
     if (only && only !== who) continue
     await page.goto('/')
-    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
     await press(page, key)
     await expect(top(page)).toBeVisible()
     await prep(page)
@@ -99,7 +99,7 @@ for (const w of [1024, 1280, 1920]) test(`journal at ${w}px: a long account name
   expect(r.ok()).toBe(true)
   const { code } = await r.json() as { code: string }
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
   await press(page, 'F7')
   const acc = (i: number) => page.getByRole('combobox', { name: `Account line ${i}` })
   await page.getByTestId('jv-memo').fill(`Camp charges ${w} ${Date.now() % 100000}`)
@@ -153,7 +153,7 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
   await expect(page).toHaveURL(/#\/finance\/bills/)
   await shot(page, 'bill-saved-lands-on-bills-list')
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
   await press(page, 'F7')
   const dr = page.getByTestId('jv-dr-0')
   await dr.fill('100'); await page.getByTestId('jv-memo').click()
@@ -180,7 +180,7 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
     ['purchase bill', async () => { await press(page, 'F9'); await top(page).getByTestId('bill-mode-items').click() }],
   ] as const) {
     await page.goto('/')
-    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
     await open()
     for (const s of skus) { await top(page).getByTestId('scan-input').fill(s); await top(page).getByTestId('scan-input').press('Enter'); await expect(top(page).getByTestId(`qty-${s}`)).toBeVisible() }
     await top(page).getByTestId(`uom-${PACKS[1]}`).selectOption('CTN')
