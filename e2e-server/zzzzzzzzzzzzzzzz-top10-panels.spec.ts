@@ -128,6 +128,9 @@ test('finance (arjun): the part-delivered order shows the journals of its delive
   await expect(dr).not.toContainText('No finance postings yet')
   await expect(dr.getByTestId('postings-where')).toContainText(/DN-/)
   await expect(dr.getByTestId('postings-where')).toContainText(/INV-/)
+  // 16 Dec: the postings sit in the closed "Ledger entries and system information" section: open it first
+  const details = dr.getByTestId('record-details').last()
+  if ((await details.getAttribute('open')) === null) await details.getByTestId('record-details-toggle').click()
   await expect(dr.getByTestId('server-postings').first()).toBeVisible()
   await expectFits(dr.getByTestId('so-lines'))
   await shot(page, 't10-03-so-postings-arjun')

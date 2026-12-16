@@ -38,3 +38,38 @@ for (const [w, h] of [[390, 844], [1000, 900], [1280, 900]] as const) test(`long
   await item.scrollIntoViewIfNeeded()
   await shot(page, `long-names-wrap-${w}`)
 })
+
+// the unit box beside a quantity wraps the same way, keeps its place and width, and stays centred on the quantity row
+for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, false]] as const) test(`a long unit (BOX = 24 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h })
+  await page.goto('/#/sales/orders')
+  await page.getByRole('button', { name: 'New sales order' }).click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Blue Dhow Hospitality Group' })
+  await page.getByTestId('line-add-item').selectOption({ label: '+ New item…' })
+  const itf = page.getByRole('dialog', { name: 'New item' })
+  await itf.getByLabel('SKU').fill('CBL-TIE-24')
+  await itf.getByLabel('Item name').fill('Cable tie 200 mm, black')
+  await itf.getByLabel('List price (AED)').fill('0.5')
+  await page.getByTestId('iu-add').click()
+  await page.getByTestId('iu-uom-0').selectOption('BOX')
+  await page.getByTestId('iu-factor-0').fill('24')
+  await page.getByTestId('item-sell-uom').selectOption('BOX')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  const unit = page.getByTestId('uom-CBL-TIE-24')
+  await expect(unit).toHaveValue('BOX')
+  const full = page.getByTestId('uom-CBL-TIE-24-full')
+  if (!wraps) { await expect(full).toHaveCount(0); return }
+  await expect(full).toHaveText('BOX = 24 PCS')
+  const [u, f, q] = [await unit.boundingBox(), await full.boundingBox(), await page.getByTestId('qty-CBL-TIE-24').boundingBox()]
+  // the full text sits inside the unit box, and the box is centred on the quantity box beside it
+  expect(f!.x).toBeGreaterThanOrEqual(u!.x - 1); expect(f!.x + f!.width).toBeLessThanOrEqual(u!.x + u!.width + 1)
+  expect(f!.y).toBeGreaterThanOrEqual(u!.y - 1); expect(f!.y + f!.height).toBeLessThanOrEqual(u!.y + u!.height + 1)
+  expect(Math.abs((u!.y + u!.height / 2) - (q!.y + q!.height / 2))).toBeLessThanOrEqual(2)
+  // the list still opens and changes the unit
+  await unit.selectOption('PCS')
+  await expect(full).toHaveCount(0)
+  await unit.scrollIntoViewIfNeeded()
+  await unit.selectOption('BOX')
+  await expect(full).toBeVisible()
+  await shot(page, `long-unit-wrap-${w}`)
+})

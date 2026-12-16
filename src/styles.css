@@ -3887,3 +3887,6 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
    An item name on a document line wraps onto more lines at every width (it was cut with "…" and shown only on hover);
    a short name stays on one line. Customer, supplier and other picked names wrap the same way (MasterSelect .ms-sel-text). */
 .line-table td.lc-item, .line-cards td.lc-item { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+/* the unit box beside a quantity: the same wrap (WrapSelect). The box keeps its place and width; only a long unit makes it taller */
+.qty-in:has(> .wrap-sel-text) { position: relative; }
+.wrap-sel-text { display: flex; align-items: center; justify-content: flex-start; text-align: start; pointer-events: none; white-space: normal; overflow-wrap: anywhere; color: var(--text); z-index: 1; min-width: 0; }

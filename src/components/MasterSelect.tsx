@@ -58,6 +58,47 @@ function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string
   return long
 }
 
+/** A plain dropdown whose chosen text wraps onto more lines when it is longer than the box (16 Dec), like MasterSelect.
+ *  The select stays where it was, with its own class, so every layout rule written for it still applies: the full text
+ *  is laid over it, and the select grows only in height, to fit that text. */
+const ARROW = 20
+export function WrapSelect({ children, style, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  const ref = useRef<HTMLSelectElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+  const baseH = useRef(0)
+  const long = useLongChoice(ref)
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const place = () => {
+    const el = ref.current, tx = textRef.current
+    if (!el || !tx || !long) { setBox(b => (b ? null : b)); return }
+    const cs = getComputedStyle(el)
+    const bw = parseFloat(cs.borderTopWidth) || 0
+    if (!box) baseH.current = el.offsetHeight
+    const endGap = ARROW // the select's own text runs up to its arrow: cover all of it
+    const textH = tx.offsetHeight
+    // the select grows to hold the wrapped text; the text sits inside its border, centred, leaving the arrow uncovered
+    const need = Math.max(baseH.current, Math.ceil(textH + 2 * bw))
+    const selH = Math.max(el.offsetHeight, need)
+    const next = { left: el.offsetLeft, top: Math.round(el.offsetTop + (selH - textH) / 2 - bw), width: Math.max(0, el.offsetWidth - bw - endGap), height: need }
+    setBox(b => (b && b.left === next.left && b.top === next.top && b.width === next.width && b.height === next.height ? b : next))
+  }
+  useLayoutEffect(place)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => place()); ro.observe(el); if (el.parentElement) ro.observe(el.parentElement)
+    return () => ro.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- place reads the elements each time
+  }, [])
+  const testid = (rest as { 'data-testid'?: string })['data-testid']
+  const minH = box ? Math.max(box.height, 0) : 0
+  return <>
+    <select ref={ref} {...rest} style={long && box ? { ...style, height: 'auto', minHeight: minH } : style}>{children}</select>
+    {long && <span ref={textRef} className="ms-sel-text wrap-sel-text" aria-hidden="true" data-testid={testid ? `${testid}-full` : undefined}
+      style={{ ...long.style, marginInlineEnd: ARROW, position: 'absolute', left: box?.left ?? 0, top: box?.top ?? 0, width: box ? box.width : undefined, boxSizing: 'border-box', visibility: box ? 'visible' : 'hidden' }}>{long.text}</span>}
+  </>
+}
+
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
  *  (it opens on top, and is selected once saved); Open shows the chosen record's full details. */
 export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, allowNew, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {

@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
 import { ScanLine, Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
@@ -215,14 +215,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                       onChange={e => { const n = Math.max(0, Number(e.target.value)); setLine(i, { qty: (whole || f > 1 ? Math.floor(n) : Math.round(n * 1000) / 1000) * f }) }} />
                       <button type="button" className="qty-step" disabled={!!lk?.all} onClick={() => setLine(i, { qty: (Math.round(l.qty / f * 10000) / 10000 + 1) * f })} aria-label={`${tr('One more')} ${l.sku}`} data-testid={`qty-inc-${l.sku}`}><Plus size={16} /></button>
                     </>}
-                  {it?.uoms?.length ? <select className="uom-sel" disabled={!!(lk?.all || lk?.unit)} title={hint || undefined} value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
+                  {it?.uoms?.length ? <WrapSelect className="uom-sel" disabled={!!(lk?.all || lk?.unit)} title={hint || undefined} value={l.mix ? MIX : l.uom ?? it.uom} aria-label={`Unit for ${l.sku}`} data-testid={`uom-${l.sku}`} onChange={e => {
                     const v = e.target.value
                     if (v === MIX) { setLine(i, { mix: true, uom: it.uom }); return }
                     const nf = factorOf(it, v)
                     setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it) : l.amount) })
                   }}>
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
-                    <option value={MIX}>{tr('Mixed units…')}</option></select> : <span className="muted">{it?.uom}</span>}
+                    <option value={MIX}>{tr('Mixed units…')}</option></WrapSelect> : <span className="muted">{it?.uom}</span>}
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}
                   {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span></td>
