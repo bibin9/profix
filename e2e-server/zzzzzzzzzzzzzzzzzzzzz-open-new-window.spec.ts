@@ -151,7 +151,8 @@ test('a link opened while signed out asks for sign-in, then opens the record', a
 
 test('warehouse (Sharjah): a Dubai invoice link says it is not available; its own Sharjah order opens in a new window', async ({ browser }) => {
   const p = await freshAs(browser, 'yousuf')
-  await p.goto(invLink); await p.reload()
+  // the app takes the record out of the address once it opens it, so no reload here: a reload would open nothing
+  await p.goto(invLink)
   await expect(top(p).locator('h2')).toHaveText('Record not available')
   await expect(top(p).getByTestId('panel-not-available')).toContainText('not available to you')
   await expect(p.getByTestId('drawer-new-window')).toHaveCount(0)
@@ -167,7 +168,8 @@ test('warehouse (Sharjah): a Dubai invoice link says it is not available; its ow
 
 test('HR: an invoice link opens nothing of it; the employee preview offers no new window', async ({ browser }) => {
   const p = await freshAs(browser, 'mariam')
-  await p.goto(invLink); await p.reload()
+  // the app takes the record out of the address once it opens it, so no reload here: a reload would open nothing
+  await p.goto(invLink)
   await expect(top(p).locator('h2')).toHaveText('Record not available')
   await expect(p.getByTestId('drawer-new-window')).toHaveCount(0)
   await shot(p, 'nw-09-hr-invoice-link-not-available')

@@ -21,7 +21,7 @@ const QTY_KEY = /^(qty|quantity)$|(Qty|Quantity)$/
 const MONEY_KEY = /^(amount|price|cost|total|net|gross|debit|credit|balance|salary|basic|paid|fee|charge|rent|deposit|advance|bonus|deduction|overtime)$|(Amount|Price|Cost|Total|Debit|Credit|Balance|Salary|Allowance|Fee|Charge|Limit|Budget|Deduction|Advance|Bonus|Rent|Deposit|Paid)$/
 const DATE_KEY = /(^date$|Date$|^(dueOn|validUntil|expiresOn|joinedOn|startOn|endOn)$)/
 
-const words = (k: string) => { const w = k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1) }
+const words = (k: string) => { const w = k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/\bqty\b/, 'quantity'); return w.charAt(0).toUpperCase() + w.slice(1) }
 const grouped = (d: Decimal, dp: number) => d.toFixed(dp).replace(/\.0+$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const asNumber = (v: unknown): Decimal | null => {
   if (typeof v === 'number') return Number.isFinite(v) ? new Decimal(v) : null
@@ -51,7 +51,8 @@ export function bodyProblem(body: unknown): string | null {
     if (!key) return null
     if (QTY_KEY.test(key)) {
       const d = asNumber(v)
-      if (d && d.abs().gt(QTY_MAX)) return `${where}${words(key)} is too large. It can be at most ${grouped(QTY_MAX.floor(), 0)}.`
+      // worded as the document routes word it (qtyTooLarge in money.ts), so a line says the same whichever check meets it first
+      if (d && d.abs().gt(QTY_MAX)) return `${where}${words(key)} is too large: one line can hold at most ${grouped(QTY_MAX.floor(), 0)}.`
     } else if (MONEY_KEY.test(key)) {
       const d = asNumber(v)
       if (d && d.abs().gt(MONEY_MAX)) return `${where}${words(key)} is too large. It can be at most ${grouped(MONEY_MAX, 2)}.`

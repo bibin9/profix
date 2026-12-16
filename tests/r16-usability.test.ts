@@ -91,7 +91,7 @@ test('every screen: dates must be real days between 1900 and 2100', () => {
 
 test('every screen: the server names the field and the line it refuses, and passes ordinary bodies', () => {
   assert.match(bodyProblem({ partyId: 'x', amount: 2322222222222 })!, /^Amount is too large/)
-  assert.match(bodyProblem({ lines: [{ qty: 1 }, { qty: '232222222222' }] })!, /^Line 2: Qty is too large/)
+  assert.match(bodyProblem({ lines: [{ qty: 1 }, { qty: '232222222222' }] })!, /^Line 2: Quantity is too large/)
   assert.match(bodyProblem({ basicSalary: '5000000000' })!, /^Basic salary is too large/)
   assert.match(bodyProblem({ lines: [{ debit: 0, credit: -1e12 }] })!, /Credit is too large/)
   assert.match(bodyProblem({ date: '2026-02-31' })!, /Date is not a real date/)
