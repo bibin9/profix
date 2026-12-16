@@ -1,4 +1,5 @@
 /* CRM › Forecast & Targets, and CRM › Lead Scoring & Assignment. */
+import { WrapSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { Copy, Gauge, Route, Save, Target, TrendingUp, Trophy, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -120,7 +121,7 @@ export function LeadRulesPage() {
               <table className="dt line-table" data-testid="lr-cities"><thead><tr><th>City / emirate</th><th>Goes to</th><th aria-label="Remove" /></tr></thead><tbody>
                 {f.cities.map((c, i) => <tr key={i}>
                   <td><input value={c.city} disabled={!canEdit} onChange={e => setF({ ...f, cities: f.cities.map((x, j) => j === i ? { ...x, city: e.target.value } : x) })} aria-label={`City ${i + 1}`} data-testid={`lr-city-${i}`} /></td>
-                  <td><select value={c.owner} disabled={!canEdit} onChange={e => setF({ ...f, cities: f.cities.map((x, j) => j === i ? { ...x, owner: e.target.value } : x) })} aria-label={`Owner ${i + 1}`} data-testid={`lr-city-owner-${i}`}>{all.map(o => <option key={o}>{o}</option>)}</select></td>
+                  <td><WrapSelect value={c.owner} disabled={!canEdit} onChange={e => setF({ ...f, cities: f.cities.map((x, j) => j === i ? { ...x, owner: e.target.value } : x) })} aria-label={`Owner ${i + 1}`} data-testid={`lr-city-owner-${i}`}>{all.map(o => <option key={o}>{o}</option>)}</WrapSelect></td>
                   <td>{canEdit && <Btn size="sm" variant="ghost" onClick={() => setF({ ...f, cities: f.cities.filter((_, j) => j !== i) })}>Remove</Btn>}</td>
                 </tr>)}
               </tbody></table>

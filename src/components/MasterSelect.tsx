@@ -65,7 +65,7 @@ function useLongChoice(ref: RefObject<HTMLSelectElement | null>): { text: string
 /** A plain dropdown whose chosen text wraps onto more lines when it is longer than the box (16 Dec), like MasterSelect.
  *  The select stays where it was, with its own class, so every layout rule written for it still applies: the full text
  *  is laid over it, and the select grows only in height, to fit that text. */
-export function WrapSelect({ children, style, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function WrapSelect({ children, style, selRef, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { selRef?: { current: HTMLSelectElement | null } }) {
   const ref = useRef<HTMLSelectElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
   const baseH = useRef(0)
@@ -96,7 +96,7 @@ export function WrapSelect({ children, style, ...rest }: SelectHTMLAttributes<HT
   const testid = (rest as { 'data-testid'?: string })['data-testid']
   const minH = box ? Math.max(box.height, 0) : 0
   return <>
-    <select ref={ref} {...rest} style={long && box ? { ...style, height: 'auto', minHeight: minH } : style}>{children}</select>
+    <select ref={el => { ref.current = el; if (selRef) selRef.current = el }} {...rest} style={long && box ? { ...style, height: 'auto', minHeight: minH } : style}>{children}</select>
     {long && <span ref={textRef} className="ms-sel-text wrap-sel-text" aria-hidden="true" data-testid={testid ? `${testid}-full` : undefined}
       style={{ ...long.style, marginInlineEnd: ARROW, position: 'absolute', left: box?.left ?? 0, top: box?.top ?? 0, width: box ? box.width : undefined, boxSizing: 'border-box', visibility: box ? 'visible' : 'hidden' }}>{long.text}</span>}
   </>

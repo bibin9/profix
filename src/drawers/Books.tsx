@@ -7,7 +7,7 @@ import { ProfileLink } from '../components/ProfileLink'
 import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useMemo, useState } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { costCentres, HO } from '../lib/control'
 import { ListSelect } from '../components/ListSelect'
@@ -258,7 +258,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
                   <td><MasterSelect kind="supplier" value={c.supplierId} onChange={v => cset(i, { supplierId: v })} aria-label={`Charge supplier ${i + 1}`} testid={`bill-charge-sup-${i}`}><option value="">Choose…</option>{idx.data.suppliers.filter(x => x.id !== poDoc?.supplierId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
                   <td><input value={c.supplierRef} onChange={e => cset(i, { supplierRef: e.target.value })} placeholder="e.g. FRT-5521" aria-label={`Charge invoice no. ${i + 1}`} data-testid={`bill-charge-ref-${i}`} /></td>
                   <td><ListSelect list="landed_charge" value={c.chargeType} onChange={v => cset(i, { chargeType: v })} blank={false} testid={`bill-charge-type-${i}`} /></td>
-                  <td><select value={c.taxCode ?? 'SR'} onChange={e => cset(i, { taxCode: e.target.value })} aria-label={`Charge VAT ${i + 1}`} data-testid={`bill-charge-tax-${i}`}><option value="SR">5%</option><option value="ZR">Zero rated</option><option value="EX">Exempt</option><option value="OS">Out of scope</option></select></td>
+                  <td><WrapSelect value={c.taxCode ?? 'SR'} onChange={e => cset(i, { taxCode: e.target.value })} aria-label={`Charge VAT ${i + 1}`} data-testid={`bill-charge-tax-${i}`}><option value="SR">5%</option><option value="ZR">Zero rated</option><option value="EX">Exempt</option><option value="OS">Out of scope</option></WrapSelect></td>
                   <td className="num"><input type="number" min={0} step="0.01" className="amt" value={c.amount} onChange={e => cset(i, { amount: e.target.value })} aria-label={`Charge amount ${i + 1}`} data-testid={`bill-charge-amt-${i}`} /></td>
                   <td><button className="icon-btn" onClick={() => setCharges(cs => cs.filter((_, j) => j !== i))} aria-label={`Remove charge ${i + 1}`} data-testid={`bill-charge-remove-${i}`}><Trash2 size={16} /></button></td></tr>)}</tbody></table>
               <div className="row small" style={{ gap: 12, alignItems: 'center' }}>

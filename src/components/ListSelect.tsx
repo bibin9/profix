@@ -5,6 +5,7 @@ import type { Data, ListValue } from '../lib/types'
 import { Btn, Field, Modal } from './ui'
 import { listCreated, newOptionText } from '../lib/masterSave'
 import { currencyDp } from '../lib/currency'
+import { WrapSelect } from './MasterSelect'
 
 const NEW = '__new__'
 export const listDef = (d: Data, list: string) => d.lists?.defs.find(x => x.list === list)
@@ -46,7 +47,7 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
   }
   return (
     <span className="ms-pick">
-      <select {...rest} ref={selRef} value={value} data-testid={testid} title={def?.canCreate ? `Alt+C: add to ${label}` : undefined}
+      <WrapSelect {...rest} selRef={selRef} value={value} data-testid={testid} title={def?.canCreate ? `Alt+C: add to ${label}` : undefined}
         onKeyDown={e => { if (e.altKey && e.code === 'KeyC' && def?.canCreate) { e.preventDefault(); setAdding({ name: '', code: '' }) } rest.onKeyDown?.(e) }}
         onChange={e => { if (e.target.value === NEW) setAdding({ name: e.target.dataset.typed?.trim() ?? '', code: '' }); else onChange(e.target.value) }}>
         {blank !== false && <option value="">{blank}</option>}
@@ -56,7 +57,7 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
           if (def?.canCreate) rows.splice(blank === false ? Math.min(1, rows.length) : 0, 0, <option key={NEW} value={NEW}>{newOptionText(one)}</option>)
           return rows
         })()}
-      </select>
+      </WrapSelect>
       {adding && <Modal title={`New ${one}`} onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!adding.name.trim() || (def?.enterCode && !adding.code.trim()) || (!!def?.parent && !parent)} onClick={save} data-testid={testid ? `${testid}-new-save` : 'lv-new-save'}>Add</Btn>

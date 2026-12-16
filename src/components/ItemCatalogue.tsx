@@ -1,3 +1,4 @@
+import { WrapSelect } from './MasterSelect'
 import { useApp } from '../lib/store'
 import { attrHelp } from '../lib/help/fields'
 import { effectiveAttrs, familyRows, previewProblems, specValue, type FamilyState, type VariantAxis, type VariantRow } from '../lib/catalogue'
@@ -89,7 +90,7 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
             {r.on && problems[r.key] && <span className="field-error-msg" role="note" data-testid={`variant-problem-${i}`}>{problems[r.key]}</span>}</td>
           <td><input value={r.name} disabled={!r.on} onChange={e => edit(r.key, { name: e.target.value })} aria-label={`Name of ${r.key}`} data-testid={`variant-name-${i}`} /></td>
           <td><input value={r.barcode} disabled={!r.on} onChange={e => edit(r.key, { barcode: e.target.value })} aria-label={`Barcode of ${r.name}`} data-testid={`variant-barcode-${i}`} style={{ width: 110 }} /></td>
-          <td><select value={r.uom} disabled={!r.on} onChange={e => edit(r.key, { uom: e.target.value })} aria-label={`Unit of ${r.name}`} data-testid={`variant-uom-${i}`}>{simpleUnits(d).map(u => <option key={u.code} value={u.code}>{u.code}</option>)}</select></td>
+          <td><WrapSelect value={r.uom} disabled={!r.on} onChange={e => edit(r.key, { uom: e.target.value })} aria-label={`Unit of ${r.name}`} data-testid={`variant-uom-${i}`}>{simpleUnits(d).map(u => <option key={u.code} value={u.code}>{u.code}</option>)}</WrapSelect></td>
           <td className="num"><input type="number" min={0} step={0.01} value={r.cost} disabled={!r.on} onChange={e => edit(r.key, { cost: e.target.value })} aria-label={`Cost of ${r.name}`} data-testid={`variant-cost-${i}`} style={{ width: 80 }} /></td>
           <td className="num"><input type="number" min={0} step={0.01} value={r.price} disabled={!r.on} onChange={e => edit(r.key, { price: e.target.value })} aria-label={`Price of ${r.name}`} data-testid={`variant-price-${i}`} style={{ width: 80 }} /></td>
         </tr>)}</tbody></table></div>}
