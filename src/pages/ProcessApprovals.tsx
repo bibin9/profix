@@ -6,7 +6,8 @@ import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
 import { approvalsOnServer, decideApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcDocType } from '../lib/process'
 
-const DRAWER: Record<ProcDocType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }) }
+const DRAWER: Record<ProcDocType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
+  sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }) }
 const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue' }
 const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back' }
 const when = (iso: string) => companyWhen(iso, { year: false })

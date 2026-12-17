@@ -20,7 +20,8 @@ const PO_STATE: Record<string, string> = { open: 'Pending receipt', partly_recei
 import { MasterSelect } from '../components/MasterSelect'
 import { FxAmt } from './Fx'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL } from '../lib/server'
+import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest } from '../lib/server'
+import { WarrantyTick } from './ReturnRequest'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import { unbilledReceipts } from '../lib/accounting'
@@ -279,6 +280,7 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
   const [party, setParty] = useState(partyId ?? '')
   const [wh, setWh] = useState(first)
   const [reason, setReason] = useState('')
+  const [warranty, setWarranty] = useState(false)
   const [lines, setLines] = useState<EditLine[]>([])
   const prn = kind === 'prn'
   const att = usePendingFiles(prn ? 'buy' : 'sell')
@@ -286,12 +288,12 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
   const ready = !!party && !!wh && reason.trim().length >= 3 && lines.some(l => l.sku && l.qty > 0)
   const save = () => {
     const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 }))
-    if (prn) void serverAct(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, lines: ls }),
+    if (prn) void serverAct(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, warranty, lines: ls }),
       r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
-      .then(async r => { if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
-    else void serverAct(() => directCreditNoteOnServer({ customerId: party, wh, reason, lines: ls }),
+      .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
+    else void serverAct(() => directCreditNoteOnServer({ customerId: party, wh, reason, warranty, lines: ls }),
       r => `Goods received back. Credit note ${r.docNo} issued; ${fmtAED(Number(r.refundDue))} is held as the customer's credit: Apply advance on their next invoice uses it.`)
-      .then(async r => { if (r) { await att.uploadTo('credit_note', r.id); openDrawer({ kind: 'srn', id: r.id }, true) } })
+      .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.id); openDrawer({ kind: 'srn', id: r.id }, true) } })
   }
   return (
     <Drawer wide title={prn ? 'New purchase return without a purchase order' : 'New sales return without an invoice'}
@@ -303,6 +305,7 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
           : <MasterSelect kind="customer" value={party} onChange={setParty} testid="ret-party"><option value="">Choose…</option>{idx.data.customers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
         <Field label={prn ? 'Goods leave from' : 'Goods come back to'} required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="ret-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged, wrong item, surplus" data-testid="ret-reason" /></Field>
+        <WarrantyTick value={warranty} set={setWarranty} />
       </div>
       {/* Phase 3: goods from several invoices or orders of this party go back in one step */}
       {party && <PendingForParty kind={prn ? 'preturn' : 'creturn'} partyId={party} />}

@@ -23,6 +23,7 @@ import { SalesMulti } from './SalesMulti'
 import { BillMulti, QuoteMulti, ReturnMulti } from './CombinePending'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
+import { ReturnRequestView } from './ReturnRequest'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { OrderAdvanceNew } from './OrderAdvance'
@@ -122,6 +123,7 @@ function one(d: DrawerSpec, k: string) {
     case 'rfq-new': return <RFQNew key={k} />
     case 'rfq-ask': return <RFQNew key={k} preset={d.preset} />
     case 'prn': return <PRNView key={k} id={d.id} />
+    case 'retreq': return <ReturnRequestView key={k} id={d.id} />
     case 'ste': return <STEView key={k} id={d.id} />
     case 'ste-new': return <STENew key={k} purpose={d.purpose} />
     case 'lcv': return <LCVView key={k} id={d.id} />

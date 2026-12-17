@@ -95,6 +95,8 @@ test('owner: the quick "+ New item" popup over a document keeps its short form, 
 
 test('owner: a new item with its data sheet; a file type the server refuses is named and left out', async ({ page }) => {
   await signIn(page, 'layla')
+  // Brand is required on a stock item (BR-84): make sure the Brands list has one, also when this spec runs on its own
+  await page.request.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = drawer(page)

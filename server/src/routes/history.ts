@@ -38,6 +38,8 @@ export const DOCS = {
   purchase_bill: { table: 'purchase_bill', entities: ['purchase_bill'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
   supplier_payment: { table: 'supplier_payment', entities: ['supplier_payment'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
   purchase_return: { table: 'purchase_return', entities: ['purchase_return'], view: ['procurement'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
+  // 16 Dec 8.2: a return request, with its approval steps (recorded under the return's approval document type)
+  return_request: { table: 'return_request', entities: ['return_request', 'sales_return', 'purchase_return'], view: ['finance', 'sales', 'procurement'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
   transfer: { table: 'transfer', entities: ['transfer'], view: ['inventory'], branches: `ARRAY[${WH('from_wh')}, ${WH('to_wh')}]`, stamps: [['created_by', 'created_at', 'create']] },
   adjustment: { table: 'stock_adjustment', entities: ['adjustment'], view: ['inventory'], branches: `ARRAY[${WH('wh')}]`, stamps: [['posted_by', 'posted_at', 'post']] },
   journal: { table: 'journal', entities: ['journal'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
