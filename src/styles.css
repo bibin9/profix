@@ -3944,3 +3944,11 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
   .line-table > tbody > tr > td.lc-item { min-width: 260px; }
 }
 @media (min-width: 1600px) { .line-table .qty-in input { width: 96px; } }
+/* UAT 17 Dec: the quantity column is centred (its heading, the box with its unit, and the number in the box); prices and
+   amounts stay right-aligned so their decimals line up */
+@media (min-width: 761px) {
+  .line-table th.lc-qty-h, .line-table > tbody > tr > td.lc-qty { text-align: center; }
+  .line-table td.lc-qty .qty-in { justify-content: center; }
+  .line-table .qty-in > .uom-eq, .line-table .qty-in > .line-limit-note { text-align: center; }
+}
+.line-table .qty-in input[type=number], .line-table .qty-in input.qty-mix { text-align: center; }
