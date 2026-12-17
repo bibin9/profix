@@ -3923,5 +3923,19 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 @media (min-width: 761px) and (max-width: 1199px) {
   .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 84px; min-width: 84px; max-width: 84px; }
 }
+/* UAT 17 Dec: every heading of a line table sits over its own box. The quantity box has the unit slot after it (one
+   fixed width since 16 Dec) and the rate box has the price history button after it, so their right-aligned headings
+   ended over the unit and the button instead. Each heading now keeps the same room free at its end, so "Quantity"
+   ends where the quantity box ends and "Unit price" where the price box ends, in English and Arabic alike. Only the
+   heading moves: the boxes, units, buttons and columns stay where they were. Phones show cards with no headings. */
+@media (min-width: 761px) {
+  .line-table { --lh-unit-room: 136px; --lh-tools-room: 34px; }
+  .line-table th.lh-qty::after, .line-table th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: middle; }
+  .line-table th.lh-qty::after { width: var(--lh-unit-room); }
+  .line-table th.lh-amt-tools::after { width: var(--lh-tools-room); }
+}
+@media (min-width: 761px) and (max-width: 1199px) {
+  .line-table { --lh-unit-room: 92px; }
+}
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
