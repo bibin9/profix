@@ -194,11 +194,11 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
     await top(page).getByTestId('qty-LED-12').fill('100000')
     await top(page).getByTestId('amt-LED-12').fill('15')
     await expect(top(page).locator('.line-limit-note').first()).toBeVisible()
+    await shot(page, `line-columns-big-line-${name.replace(/\W+/g, '-')}-${w}`)
     const xs2 = await lineX(page, 'qty', skus)
     expect(Math.max(...xs2) - Math.min(...xs2), `${name}: qty boxes with a note at ${xs2.join(', ')}`).toBeLessThanOrEqual(1)
     const q = (await top(page).getByTestId('qty-LED-12').boundingBox())!, note = (await top(page).locator('.line-limit-note').first().boundingBox())!
     expect(note.y).toBeGreaterThanOrEqual(q.y + q.height - 1)
     expect(await top(page).getByTestId('qty-LED-12').evaluate(e => (e as HTMLInputElement).scrollWidth <= (e as HTMLInputElement).clientWidth + 1)).toBe(true)
-    await shot(page, `line-columns-big-line-${name.replace(/\W+/g, '-')}-${w}`)
   }
 })

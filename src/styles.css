@@ -3940,4 +3940,7 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
   .line-table > tbody > tr > td.lc-qty, .line-table > tbody > tr > td.lc-amt, .line-table > tbody > tr > td.lc-disc, .line-table > tbody > tr > td.lc-net { width: 1%; white-space: nowrap; }
   .line-table td.lc-item { width: auto; }
 }
+@media (min-width: 1200px) {
+  .line-table > tbody > tr > td.lc-item { min-width: 260px; }
+}
 @media (min-width: 1600px) { .line-table .qty-in input { width: 96px; } }
