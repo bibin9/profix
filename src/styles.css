@@ -3927,6 +3927,24 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 @media (min-width: 761px) and (max-width: 1199px) {
   .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 84px; min-width: 84px; max-width: 84px; }
 }
+/* UAT 17 Dec: a price heading sits over its own box. The rate box of a line has the price history button after it, so
+   the right-aligned "Unit price" / "Unit cost" heading ended over the button instead. The heading now keeps the same
+   room free at its end, so it ends where the price box ends, in English and Arabic alike. Only the heading moves. The
+   bill matched to a purchase order has the same button in its own table, which stays a table on phones, where the
+   button is a larger tap target (44px). (Quantity is left-aligned with its box, see below.) */
+th.lh-amt-tools { --lh-tools-room: 34px; }
+th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: middle; width: var(--lh-tools-room); }
+@media (max-width: 760px) {
+  th.lh-amt-tools { --lh-tools-room: 48px; }
+}
+/* a tablet (761 to 1199 wide) has no spare width: the room above was added to a one-line heading and pushed the
+   invoice lines 5px past the card at 820 wide. There the heading may wrap, and keeps the room as padding on every line,
+   so each line of it still ends where the price box ends. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .dt th.lh-amt-tools { white-space: normal; padding-inline-end: calc(12px + var(--lh-tools-room)); }
+  .line-table th.lh-amt-tools { padding-inline-end: calc(8px + var(--lh-tools-room)); }
+  th.lh-amt-tools::after { display: none; }
+}
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
 
