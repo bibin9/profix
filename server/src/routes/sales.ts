@@ -18,6 +18,7 @@ import { recordHeldCredit } from './settle.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import * as proc from '../process/engine.js'
 import { lineUnitOf } from './purchase.js'
+import { posters, returnOrRequest, type RetLine } from './returns.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -1733,13 +1734,20 @@ export async function salesRoutes(app: FastifyInstance) {
     return { ...after, actions: await invActs(tx, p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
   }
 
+  const CreditOneZ = z.object({ invoiceId: z.string().min(1), date: docDate, reason: z.string().trim().min(3).max(300),
+    lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1) })
+  /* 16 Dec 8.2: the sales returns, callable from a return request once approved (routes/returns.ts) */
+  posters.invoice = async (tx, p, raw, ip) => {
+    const { invoiceId, ...b } = CreditOneZ.parse(raw)
+    const r = await creditInvoice(tx, p, invoiceId, b, ip)
+    const lines = b.lines.map(l => ({ sku: r.lines.find(x => x.lineNo === l.lineNo)?.sku ?? '', qty: l.qty.toFixed(), back: l.returnQty.toFixed(), ref: r.docNo }))
+    return { result: r, branchId: r.branchId, partyId: r.customerId, total: r.creditNote.total, lines, refs: [r.docNo], docs: [{ type: 'credit_note', id: r.creditNote.id, docNo: r.creditNote.docNo }] }
+  }
   app.post('/sales-invoices/:id/credit-note', async req => {
     const p = me(req)
     if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
     const id = (req.params as { id: string }).id
-    const b = z.object({ date: docDate, reason: z.string().trim().min(3).max(300),
-      lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1) }).parse(req.body)
-    return withCompany(db, p.companyId, tx => creditInvoice(tx, p, id, b, req.ip))
+    return withCompany(db, p.companyId, tx => returnOrRequest(tx, p, 'invoice', { ...(req.body as object), invoiceId: id }, req.ip))
   })
 
   /**
@@ -1747,14 +1755,11 @@ export async function salesRoutes(app: FastifyInstance) {
    * in one step, and one credit note is posted per invoice (each stays tied to its own tax invoice for VAT), all in one
    * transaction and linked by one return_group. The invoices must be the customer's, in one branch and one currency.
    */
-  app.post('/credit-notes/many', async req => {
-    const p = me(req)
-    if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
+  const creditMany = async (tx: Tx, p: Principal, raw: unknown, ip: string) => {
     const LineZ = z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })
     const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), date: docDate, reason: z.string().trim().min(3).max(300),
-      invoices: z.array(z.object({ invoiceId: z.string().min(1), lines: z.array(LineZ).min(1).max(500) })).min(2, 'Choose at least two invoices; for one, use the credit note on that invoice.').max(30) }).parse(req.body)
+      invoices: z.array(z.object({ invoiceId: z.string().min(1), lines: z.array(LineZ).min(1).max(500) })).min(2, 'Choose at least two invoices; for one, use the credit note on that invoice.').max(30) }).parse(raw)
     if (new Set(b.invoices.map(x => x.invoiceId)).size !== b.invoices.length) throw badRequest('An invoice is listed twice.')
-    return withCompany(db, p.companyId, async tx => {
       // lock in a fixed order so two users returning on the same invoices cannot deadlock
       const ids = b.invoices.map(x => x.invoiceId).sort()
       let first: { branchId: string; currency: string | null; fxRate: string | null; docNo: string } | null = null
@@ -1768,15 +1773,23 @@ export async function salesRoutes(app: FastifyInstance) {
       }
       const group = randomUUID()
       const notes: { id: string; docNo: string; invoiceId: string; invoiceNo: string; total: string; refundDue: string }[] = []
+      const lines: RetLine[] = []
       for (const x of [...b.invoices].sort((a, c) => a.invoiceId < c.invoiceId ? -1 : 1)) {
-        const r = await creditInvoice(tx, p, x.invoiceId, { date: b.date, reason: b.reason, lines: x.lines }, req.ip, group)
+        const r = await creditInvoice(tx, p, x.invoiceId, { date: b.date, reason: b.reason, lines: x.lines }, ip, group)
         notes.push({ id: r.creditNote.id, docNo: r.creditNote.docNo, invoiceId: x.invoiceId, invoiceNo: r.docNo, total: r.creditNote.total, refundDue: r.creditNote.refundDue })
+        for (const l of x.lines) lines.push({ sku: r.lines.find(y => y.lineNo === l.lineNo)?.sku ?? '', qty: l.qty.toFixed(), back: l.returnQty.toFixed(), ref: r.docNo })
       }
       notes.sort((a, c) => a.docNo.localeCompare(c.docNo))
-      await audit(tx, p, 'post', 'credit_note_group', group, null, { customerId: b.customerId, creditNotes: notes.map(n => n.docNo), invoices: notes.map(n => n.invoiceNo), reason: b.reason }, req.ip)
+      await audit(tx, p, 'post', 'credit_note_group', group, null, { customerId: b.customerId, creditNotes: notes.map(n => n.docNo), invoices: notes.map(n => n.invoiceNo), reason: b.reason }, ip)
       const total = notes.reduce((t, n) => t.plus(n.total), D(0)), refundDue = notes.reduce((t, n) => t.plus(n.refundDue), D(0))
-      return { group, creditNotes: notes, total: total.toFixed(2), refundDue: refundDue.toFixed(2) }
-    })
+      return { result: { group, creditNotes: notes, total: total.toFixed(2), refundDue: refundDue.toFixed(2) }, branchId: first!.branchId, partyId: b.customerId, total: total.toFixed(2),
+        lines, refs: notes.map(n => n.invoiceNo), docs: notes.map(n => ({ type: 'credit_note', id: n.id, docNo: n.docNo })) }
+  }
+  posters.invoices = creditMany
+  app.post('/credit-notes/many', async req => {
+    const p = me(req)
+    if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
+    return withCompany(db, p.companyId, tx => returnOrRequest(tx, p, 'invoices', req.body, req.ip))
   })
 
   /**
@@ -1785,13 +1798,10 @@ export async function salesRoutes(app: FastifyInstance) {
    * (held for the customer, to set against their invoices or refund). Goods taken back come in at the item's current
    * cost: Dr Inventory, Cr Cost of sales. No minimum price applies: it is a credit, not a sale.
    */
-  app.post('/credit-notes', async req => {
-    const p = me(req)
-    if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
+  const creditDirect = async (tx: Tx, p: Principal, raw: unknown, ip: string) => {
     const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), date: docDate, reason: z.string().trim().min(3).max(300), wh: z.string().optional(), branchId: z.string().optional(),
       lines: z.array(z.object({ sku: z.string().trim().min(1), description: z.string().max(300).default(''), qty: decIn('Quantity', 4, true), unitPrice: decIn('Price', 4, false),
-        taxCode: z.string().trim().toUpperCase().optional(), returnQty: decIn('Returned quantity', 4, false).optional(), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1).max(500) }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+        taxCode: z.string().trim().toUpperCase().optional(), returnQty: decIn('Returned quantity', 4, false).optional(), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1).max(500) }).parse(raw)
       const c = await customer(tx, p.companyId, b.customerId, true)
       const w = b.wh ? await warehouse(tx, p.companyId, b.wh) : null
       const branchId = w?.branchId ?? b.branchId
@@ -1848,9 +1858,15 @@ export async function salesRoutes(app: FastifyInstance) {
         narration: `Credit note ${docNo} for ${c.name} (no invoice): ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, c.id), lines: jl })
       await recordHeldCredit(tx, p, { kind: 'customer', partyId: c.id, branchId, date: b.date, amount: total, bankAccount: '',
         ref: `Credit note ${docNo}`, note: `Credit note ${docNo} without an invoice` })
-      await audit(tx, p, 'post', 'credit_note', cid, null, { docNo, invoiceId: null, total: total.toFixed(2), reason: b.reason, lines: rows.map(r => ({ sku: r.sku, qty: r.qty.toFixed(), returned: r.ret.toFixed() })) }, req.ip)
-      return { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.toFixed(2), journal: j?.docNo ?? null }
-    })
+      await audit(tx, p, 'post', 'credit_note', cid, null, { docNo, invoiceId: null, total: total.toFixed(2), reason: b.reason, lines: rows.map(r => ({ sku: r.sku, qty: r.qty.toFixed(), returned: r.ret.toFixed() })) }, ip)
+      return { result: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.toFixed(2), journal: j?.docNo ?? null },
+        branchId, partyId: c.id, total: total.toFixed(2), lines: rows.map(r => ({ sku: r.sku, qty: r.qty.toFixed(), back: r.ret.toFixed() })), refs: [], docs: [{ type: 'credit_note', id: cid, docNo }] }
+  }
+  posters.direct = creditDirect
+  app.post('/credit-notes', async req => {
+    const p = me(req)
+    if (!can(p, 'finance', 'create')) throw forbidden('Your role cannot issue credit notes.')
+    return withCompany(db, p.companyId, tx => returnOrRequest(tx, p, 'direct', req.body, req.ip))
   })
 
   // ---- Customer receipts ---------------------------------------------------

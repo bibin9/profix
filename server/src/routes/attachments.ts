@@ -38,6 +38,8 @@ const TYPES = {
   enquiry: ['enquiry', 'sales', ['sales'], 'wh'],
   delivery_note: ['delivery_note', 'sales', ['sales', 'inventory'], 'wh'],
   purchase_return: ['purchase_return', 'procurement', ['procurement', 'finance'], true],
+  // 16 Dec 8.2: the customer's return note or photos, kept on a return request until it is posted
+  return_request: ['return_request', 'finance', ['finance', 'procurement'], true],
 } as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean | 'wh']>
 type DocType = keyof typeof TYPES
 const DocTypeZ = z.enum(Object.keys(TYPES) as [DocType, ...DocType[]])

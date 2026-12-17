@@ -4,8 +4,8 @@ import { api, ApiError } from './server'
 
 export type Flow = 'sales' | 'purchase' | 'transfer'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
-export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer'
-export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean }
+export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
 export interface Level { name: string; need: 'any' | 'all'; roles: string[]; users: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string }
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }

@@ -11,7 +11,7 @@ import { ATTACH_KINDS, kindName, fileTypeName, type AttachKind } from '../lib/at
 export type AttachDocType = 'quotation' | 'sales_order' | 'sales_invoice' | 'credit_note' | 'customer_receipt' | 'purchase_order' | 'purchase_bill' | 'goods_receipt'
   | 'supplier_payment' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'item' | 'customer' | 'supplier'
   // BRD v1.3, BR-79: the documents dropbox on the screens that had none
-  | 'enquiry' | 'delivery_note' | 'purchase_return'
+  | 'enquiry' | 'delivery_note' | 'purchase_return' | 'return_request'
 interface Att { id: string; fileName: string; mime: string; size: number; note: string; kind?: AttachKind | null; uploadedAt: string; uploadedBy: string | null; canRemove: boolean }
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xls,.docx,.doc,.csv,.txt'

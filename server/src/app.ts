@@ -49,6 +49,7 @@ import { crmRoutes } from './routes/crm.js'
 import { contraRoutes } from './routes/contra.js'
 import { intercoRoutes } from './routes/interco.js'
 import { settleRoutes } from './routes/settle.js'
+import { returnRoutes } from './routes/returns.js'
 import { advanceRoutes } from './routes/advances.js'
 import { recurringRoutes } from './routes/recurring.js'
 import { amortizationRoutes } from './routes/amortization.js'
@@ -243,6 +244,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(contraRoutes, { prefix: '/api' })
   await app.register(intercoRoutes, { prefix: '/api' })
   await app.register(settleRoutes, { prefix: '/api' })
+  await app.register(returnRoutes, { prefix: '/api' })
   await app.register(advanceRoutes, { prefix: '/api' })
   await app.register(recurringRoutes, { prefix: '/api' })
   await app.register(amortizationRoutes, { prefix: '/api' })
