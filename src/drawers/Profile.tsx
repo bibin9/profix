@@ -23,6 +23,7 @@ import { phoneShown } from '../lib/phone'
 import { partyShownName } from '../lib/partyRules'
 import { LicenceWarning, PartyFinance } from './PartyFinance'
 import { poStatusOf } from '../lib/docFacts'
+import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -102,13 +103,13 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   } else {
     const it = idx.items.get(of.id)
     if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
-    title = `${it.sku} · ${it.name}`; sub = [it.category, it.group, `Unit ${it.uom}`, it.barcode ? `Barcode ${it.barcode}` : ''].filter(Boolean).join(' · ')
+    title = `${it.sku} · ${it.name}`; sub = [itemCatPath(d, it), `Unit ${it.uom}`, it.barcode ? `Barcode ${it.barcode}` : ''].filter(Boolean).join(' · ')
     edit = { kind: 'item-edit', sku: it.sku }
     const onHand = d.warehouses.reduce((s, w) => s + (idx.balance.get(key(it.sku, w.id)) ?? 0), 0)
     const reserved = d.warehouses.reduce((s, w) => s + (idx.reserved.get(key(it.sku, w.id)) ?? 0), 0)
     const avg = avgCostAsOf(idx, it.sku, today())
     tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(onHand - reserved)} ${it.uom}`, onHand - reserved < it.reorderLevel ? 'neg' : ''], ['On order', `${fmtQty(onOrderQty(d, it.sku))} ${it.uom}`], ['Average cost', costRestricted(d) ? 'Restricted' : fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED(onHand * avg)]]
-    facts = [...(it.description ? [['Description', it.description] as [string, string]] : []), ['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : '—'], ['HS code', it.hsCode || '—'],
+    facts = [...(it.description ? [['Description', it.description] as [string, string]] : []), ...itemAttrRows(d, it), ['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : '—'], ['HS code', it.hsCode || '—'],
       ['Stock by warehouse', d.warehouses.map(w => [w.name.replace(' Warehouse', ''), idx.balance.get(key(it.sku, w.id)) ?? 0] as const).filter(([, q]) => q).map(([n, q]) => `${n} ${fmtQty(q)}`).join(' · ') || 'None']]
     const moveDoc = (m: { docType: string; docId: string }): DrawerSpec => m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'INV' ? { kind: 'invoice', id: m.docId } : { kind: 'item', sku: it.sku }
     const KIND: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST: 'Adjustment' }

@@ -162,6 +162,9 @@ html.dark .mob-logo .wordmark { color: var(--text); }
 .cat-tree .cat-leaf { display: inline-block; width: 24px; text-align: center; color: var(--muted, #888); }
 .var-axis { margin: 6px 0; }
 .var-axis .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-start: 26px; }
+/* the variant preview: the name column takes the spare width, so a full name such as "Hammermill Copy Paper 80 A3" shows uncut */
+[data-testid="variant-preview"] .var-name { width: 100%; min-width: 260px; }
+[data-testid="variant-preview"] .var-name input { width: 100%; }
 .check-row.inline { display: inline-flex; margin-inline-end: 14px; }
 
 /* 17 Dec: amount box per open invoice or bill on Receive payment and Pay supplier */

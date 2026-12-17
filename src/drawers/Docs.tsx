@@ -21,6 +21,7 @@ import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
 import { compound, compoundHint, factorOf, nestedLabel, unitDef, unitPrice, unitsOf } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
+import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
@@ -178,7 +179,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const tabLabel = { moves: 'Recent movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
   const coming = openPOLines(idx.data, sku)
   return (
-    <Drawer wide del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={<>Barcode {it.barcode} · {it.category} › {it.group} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
+    <Drawer wide del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={<>{it.barcode ? `Barcode ${it.barcode} · ` : ''}{itemCatPath(idx.data, it)} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
       head={<div className="item-head" data-testid="item-head">
         <div><span>Average cost</span><b>{fmtAED(avg)}</b></div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
@@ -190,6 +191,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
       aside={<>
         {/* BR-59: the item's picture (or its family's), with a larger preview on click */}
         {server && pictureOf(it) && <AsideBlock title="Picture"><div className="item-pic-aside" data-testid="item-view-picture"><ItemThumb sku={sku} size={150} />{!it.pictureId && <p className="small muted">{tx('Product family picture')}</p>}</div></AsideBlock>}
+        {/* the values its category asks for (GSM 80, Size A3), so they are seen without opening Edit */}
+        {itemAttrRows(idx.data, it).length > 0 && <AsideBlock title="Attributes"><div data-testid="item-view-attrs">{itemAttrRows(idx.data, it).map(([k, v]) => <AsideRow key={k} label={k}>{v}</AsideRow>)}</div></AsideBlock>}
         <AsideBlock title="Stock position">
           <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}</AsideRow>
           <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>

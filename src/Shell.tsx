@@ -1,4 +1,5 @@
 import { TallyKeys } from './components/TallyKeys'
+import { itemCatPath } from './lib/catalogue'
 import { FieldHelp } from './components/FieldHelp'
 import { FIELD_HELP } from './lib/help/fields'
 import { CompanyLogo } from './components/LogoField'
@@ -711,7 +712,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     // several words match anywhere, in any order: "panel led" finds LED Panel 12W (UAT 8 Dec: "searching in between")
     const words = s.split(/\s+/).filter(Boolean)
     const hit = (...t: string[]) => { const x = t.join(' ').toLowerCase(); return x.includes(s) || (words.length > 1 && words.every(w => x.includes(w))) }
-    for (const i of idx.data.items) if (hit(i.sku, i.name) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${i.category}`, open: go({ kind: 'item', sku: i.sku }) })
+    for (const i of idx.data.items) if (hit(i.sku, i.name) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${itemCatPath(idx.data, i)}`, open: go({ kind: 'item', sku: i.sku }) })
     for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${customerStage(c)}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
     for (const c of idx.data.suppliers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
     for (const p of [...idx.data.pos].reverse()) if (p.no.toLowerCase().includes(s) || (idx.suppliers.get(p.supplierId)?.name.toLowerCase().includes(s) && s.length > 3)) out.push({ group: 'Purchase orders', label: p.no, sub: `${idx.suppliers.get(p.supplierId)?.name} · ${p.status}`, open: go({ kind: 'po', id: p.id }) })
