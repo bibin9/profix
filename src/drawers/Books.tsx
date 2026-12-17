@@ -104,7 +104,7 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast, screenOpen, navigate } = useApp()
+  const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed, toast, screenOpen } = useApp()
   const att = usePendingFiles('bill')
   // a role limited to chosen screens without Purchase Orders (16 Dec) records bills without an order only
   const poTab = screenOpen('procurement', 'orders')
