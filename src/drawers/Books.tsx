@@ -104,7 +104,7 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed, toast, screenOpen, navigate } = useApp()
+  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen } = useApp()
   const att = usePendingFiles('bill')
   // a role limited to chosen screens without Purchase Orders (16 Dec) records bills without an order only
   const poTab = screenOpen('procurement', 'orders')
@@ -209,7 +209,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
         // UAT 16 Dec: once saved, the user lands on the purchase bills list, where the new bill is listed
-        .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); closeDrawer(); navigate({ module: 'finance', page: 'bills' }) } })
+        .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); if (drawers.length > 1) closeDrawer(); else openDrawer({ kind: 'bill', id: r.id }, true) } })
       return
     }
     let id = '', held = false

@@ -3925,3 +3925,38 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 }
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
+
+/* UAT 17 Dec: the "check the quantity and price" note on a big line goes under the quantity, across the cell, instead of
+   squeezing in beside the box and pushing it away from its column; the quantity box holds a 6-digit number on a wide screen */
+.qty-in:has(> .line-limit-note) { flex-wrap: wrap; }
+.qty-in > .line-limit-note { order: 99; flex: 0 0 100%; max-width: none; text-align: end; }
+@media (min-width: 1200px) { .line-table .qty-in input { width: 84px; } }
+@media (min-width: 761px) and (max-width: 1199px) { .line-table .qty-in input { width: 88px; } }
+/* UAT 17 Dec: in a line table every box of a row sits on the same top line (a unit hint or a check note under one box no
+   longer pushes the others down to its middle), and the number columns take only the room they need, the item name the rest */
+@media (min-width: 761px) {
+  .line-table > tbody > tr > td { vertical-align: top; }
+  .line-table > tbody > tr > td.lc-item, .line-table > tbody > tr > td.lc-remove, .line-table > tbody > tr > td.num:not(:has(input)) { padding-top: 12px; }
+  .line-table > tbody > tr > td.lc-qty, .line-table > tbody > tr > td.lc-amt, .line-table > tbody > tr > td.lc-disc, .line-table > tbody > tr > td.lc-net { width: 1%; white-space: nowrap; }
+  .line-table td.lc-item { width: auto; }
+}
+@media (min-width: 1200px) {
+  .line-table > tbody > tr > td.lc-item { min-width: 260px; }
+}
+@media (min-width: 1600px) { .line-table .qty-in input { width: 96px; } }
+/* UAT 17 Dec: the quantity column is centred (its heading, the box with its unit, and the number in the box); prices and
+   amounts stay right-aligned so their decimals line up */
+@media (min-width: 761px) {
+  .line-table th.lc-qty-h, .line-table > tbody > tr > td.lc-qty { text-align: center; }
+  .line-table td.lc-qty .qty-in { justify-content: center; }
+  .line-table .qty-in > .uom-eq, .line-table .qty-in > .line-limit-note { text-align: center; }
+}
+.line-table .qty-in input[type=number], .line-table .qty-in input.qty-mix { text-align: center; }
+
+/* phone line cards: the tax code box shrinks to its half of the card instead of pushing past the screen edge */
+@media (max-width: 760px) {
+  .line-cards tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .line-cards td { min-width: 0; }
+  .line-cards td .tax-cell { display: block; max-width: 100%; }
+  .line-cards td .tax-cell .tax-sel { width: 100%; max-width: 100%; }
+}

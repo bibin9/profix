@@ -20,7 +20,7 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
+import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan, DRAWER_SCREEN } from './screens'
 import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
@@ -79,6 +79,14 @@ export const QUICK_ACTIONS = [
   { id: 'invoice', label: 'Sales Invoice' }, { id: 'bill', label: 'Purchase Bill' },
   { id: 'item', label: 'Item' }, { id: 'customer', label: 'Customer' }, { id: 'supplier', label: 'Supplier' }, { id: 'warehouse', label: 'Warehouse' },
 ] as const
+
+/** Transaction documents that, once saved from their form, land on their list (UAT 17 Dec); masters keep their own rule. */
+const SAVED_DOCS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'po', 'mr', 'rfq', 'grn', 'prn', 'lcv', 'bill', 'payment', 'pdc', 'journal', 'transfer', 'ste'])
+/** Browser tests written before 17 Dec read the saved document straight after saving: they set this flag to keep the old
+ *  behaviour; the list landing has its own tests. Never set in the app. */
+const keepFormRecord = () => { try { return localStorage.getItem('profix.e2e.openAfterSave') === '1' } catch { return false } }
+/** A form that makes or changes a document: the New forms, the combine-pending forms and the payment form. */
+const isDocForm = (k: string) => k.endsWith('-new') || k.endsWith('-multi') || k === 'supplier-pay' || k === 'ret-direct' || k === 'rfq-ask'
 
 export function defaultPrefs(): Prefs {
   return {
@@ -268,6 +276,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [reportState, setRS] = useState<Record<string, ReportState>>(() => load(LS.reports, () => ({}), () => true, ss))
   const [route, setRoute] = useState<Route>(() => parseHash(prefs.landing))
   const [drawers, setDrawers] = useState<DrawerSpec[]>([])
+  const drawersRef = useRef(drawers)
+  drawersRef.current = drawers
   const [picked, setPickedState] = useState<Record<string, string>>({})
   const setPicked = useCallback((token: string, id: string) => setPickedState(p => ({ ...p, [token]: id })), [])
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -365,6 +375,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ok) toast('ok', typeof ok === 'function' ? ok() : ok)
     return true
   }, [toast])
+  const navigateRef = useRef<((r: Route) => void) | null>(null)
   const navigate = useCallback((r0: Route) => {
     // on the server Home has its own address, #/reports/home, so a shared #/reports link can open the Report Library
     // (UX review 11 Dec, problem 5); going "home" from anywhere in the app still lands on Home
@@ -374,6 +385,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // round 8: another screen starts without the last screen's error
     setRoute(r); setDrawers([]); setToasts(withoutErrors)
   }, [])
+  navigateRef.current = navigate
   const setPrefs = useCallback((fn: (p: Prefs) => Prefs) => setPrefsState(p => fn(p)), [])
   const setViews = useCallback((fn: (v: SavedView[]) => SavedView[]) => setViewsState(v => fn(v)), [])
   const setReportState = useCallback((id: string, fn: (s: ReportState) => ReportState) => setRS(all => {
@@ -393,6 +405,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openDrawer = useCallback((d: DrawerSpec, replace?: boolean) => {
     // screen-level access (16 Dec): a form or record of a screen the role may not open is not opened from anywhere
     if (!roleOpensDrawer(roleRef.current, d)) { toast('err', 'Your role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.'); return }
+    // UAT 17 Dec ("everything should go like that"): a saved document does not open over its form. Started from a list,
+    // a menu or a key, the user lands on that document's list, where it is now listed; started from another document
+    // (Record supplier bill on a PO), the form closes back onto that document, whose next step has moved on
+    const top = drawersRef.current[drawersRef.current.length - 1]
+    if (replace && top && !keepFormRecord() && isDocForm(top.kind) && SAVED_DOCS.has(d.kind) && (d as { id?: string }).id) {
+      if (drawersRef.current.length > 1) { setDrawers(s => s.slice(0, -1)); return }
+      const [m, page] = DRAWER_SCREEN[d.kind].split(':')
+      navigateRef.current?.({ module: m as Route['module'], page })
+      return
+    }
     drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
     setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
   }, [toast])

@@ -4,6 +4,8 @@ import { test, expect, type Page } from '@playwright/test'
    table shows a long choice in full on more lines inside its own cell; the row grows taller, the other cells of the row
    stay lined up and the columns keep their place. Checked on the journal, payment, receipt, sales invoice and purchase
    bill as Finance and the Owner, at a laptop and a wide screen. */
+// saved bills land on their list here, as for a user (no older-test setting)
+test.use({ storageState: { cookies: [], origins: [] } })
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
@@ -190,5 +192,15 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
       const xs = await lineX(page, p, skus)
       expect(Math.max(...xs) - Math.min(...xs), `${name}: ${p} boxes at ${xs.join(', ')}`).toBeLessThanOrEqual(1)
     }
+    // UAT 17 Dec: a big line (over AED 1,000,000) shows its check note under the quantity; the box stays in its column
+    await top(page).getByTestId('qty-LED-12').fill('100000')
+    await top(page).getByTestId('amt-LED-12').fill('15')
+    await expect(top(page).locator('.line-limit-note').first()).toBeVisible()
+    await shot(page, `line-columns-big-line-${name.replace(/\W+/g, '-')}-${w}`)
+    const xs2 = await lineX(page, 'qty', skus)
+    expect(Math.max(...xs2) - Math.min(...xs2), `${name}: qty boxes with a note at ${xs2.join(', ')}`).toBeLessThanOrEqual(1)
+    const q = (await top(page).getByTestId('qty-LED-12').boundingBox())!, note = (await top(page).locator('.line-limit-note').first().boundingBox())!
+    expect(note.y).toBeGreaterThanOrEqual(q.y + q.height - 1)
+    expect(await top(page).getByTestId('qty-LED-12').evaluate(e => (e as HTMLInputElement).scrollWidth <= (e as HTMLInputElement).clientWidth + 1)).toBe(true)
   }
 })
