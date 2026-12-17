@@ -85,10 +85,53 @@ function checkLine(from: HTMLInputElement): boolean {
 const container = (el: Element) => el.closest<HTMLElement>('.drawer, [aria-modal="true"], main') ?? document.body
 const guarded = (root: ParentNode) => [...root.querySelectorAll<HTMLInputElement>('input')].filter(x => isNum(x) && (isQtyBox(x) || isPriceBox(x)))
 
+/**
+ * 17 Dec (screen recording of a purchase bill): a line's quantity or price box is narrow, so a long number showed only
+ * its last digits ("000000") and the user could not see what they had typed. While such a box has focus and its number
+ * is longer than the box, the box widens over its neighbour, as the mixed-units box does, and goes back on leaving it.
+ * Its place in the row keeps its width (a negative margin takes back what it grew), so no column moves. Not on a phone,
+ * where the line cards give the box the whole width. The mixed-units box has its own growth and is left alone.
+ */
+let measure: CanvasRenderingContext2D | null | undefined
+function textWidth(box: HTMLInputElement, text: string) {
+  const cs = getComputedStyle(box)
+  try { measure ??= document.createElement('canvas').getContext('2d') } catch { measure = null }
+  if (!measure) return text.length * (parseFloat(cs.fontSize) || 13) * 0.62
+  measure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  return measure.measureText(text).width
+}
+export function shrinkBox(box: HTMLInputElement) {
+  if (!box.classList.contains('line-box-grown')) return
+  box.classList.remove('line-box-grown')
+  box.style.removeProperty('width'); box.style.removeProperty('margin-inline-start'); box.style.removeProperty('margin-inline-end')
+}
+export function growBox(box: HTMLInputElement) {
+  if (box.classList.contains('qty-mix') || !box.closest('tr') || (box.ownerDocument.defaultView?.innerWidth ?? 0) <= 760) { shrinkBox(box); return }
+  const grown = box.classList.contains('line-box-grown')
+  const rest = grown ? Number(box.dataset.restWidth) || box.offsetWidth : box.offsetWidth
+  if (!rest) return
+  box.dataset.restWidth = String(rest)
+  const cs = getComputedStyle(box)
+  // padding, border and the number spinner, with a little room for the caret
+  const frame = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0) + (box.type === 'number' ? 22 : 6)
+  const need = Math.ceil(textWidth(box, String(box.value)) + frame)
+  if (need <= rest) { shrinkBox(box); return }
+  const width = Math.min(need, 360)
+  box.classList.add('line-box-grown')
+  box.style.width = `${width}px`
+  // a tablet scrolls the lines sideways, so a box growing to the start was cut at the card edge: there it grows to the end
+  const tablet = (box.ownerDocument.defaultView?.innerWidth ?? 0) < 1200
+  box.style.removeProperty(tablet ? 'margin-inline-start' : 'margin-inline-end')
+  box.style.setProperty(tablet ? 'margin-inline-end' : 'margin-inline-start', `${rest - width}px`)
+}
+
 export function installLineLimits(doc: Document = document) {
-  const onType = (e: Event) => { const t = e.target; if (isNum(t) && (isQtyBox(t) || isPriceBox(t))) checkLine(t) }
+  const lineBox = (t: EventTarget | null): t is HTMLInputElement => isNum(t) && (isQtyBox(t) || isPriceBox(t))
+  const onType = (e: Event) => { const t = e.target; if (lineBox(t)) { checkLine(t); if (t === doc.activeElement) growBox(t) } }
   doc.addEventListener('input', onType, true)
   doc.addEventListener('change', onType, true)
+  doc.addEventListener('focusin', e => { if (lineBox(e.target)) growBox(e.target) }, true)
+  doc.addEventListener('focusout', e => { if (e.target instanceof HTMLInputElement) shrinkBox(e.target) }, true)
   // the window's main buttons (save, post, create, approve…) wait until every line is within its limits
   doc.addEventListener('click', e => {
     const b = (e.target as Element | null)?.closest?.('button')

@@ -24,8 +24,11 @@ const odOk = async (page: Page) => { const od = page.getByTestId('pay-overdraft-
 const closeAll = async (page: Page) => { for (let i = 0; i < 5 && await page.locator('.drawer').count(); i++) await page.keyboard.press('Escape') }
 const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 86400000).toISOString().slice(0, 10) // Dubai date
 const n2 = (v: string | number) => Number(Number(v).toFixed(2))
-const CUST = { id: 'c8', name: 'Qasba Retail Fit-Out' }
-const SUP = { id: 's4', name: 'Lumenbay Accessories FZCO' }
+// a customer and a supplier of the test's own: other test files leave open invoices and bills on the sample parties,
+// which would change what "oldest first" and "due first" pick (17 Dec combined regression)
+const STAMP = Date.now() % 1e6
+const CUST = { id: '', name: `PP Fit-Out Customer ${STAMP}` }
+const SUP = { id: '', name: `PP Accessories Supplier ${STAMP}` }
 const made: { inv: Row[]; bills: Row[] } = { inv: [], bills: [] }
 const invNow = async (page: Page, id: string) => (await apiGet<Row[]>(page, '/sales-invoices')).find(i => i.id === id)!
 const billNow = async (page: Page, id: string) => (await apiGet<Row[]>(page, '/purchase-bills')).find(b => b.id === id)!
@@ -39,6 +42,8 @@ test.afterEach(() => forgetBranches())
 
 test('setup: three open invoices for a customer and three open bills for a supplier', async ({ page }) => {
   await signIn(page, 'layla')
+  CUST.id = (await post(page, '/customers', { name: CUST.name, phone: '+971 4 555 0177', city: 'Dubai', creditDays: 30, creditLimit: '0' })).id
+  SUP.id = (await post(page, '/suppliers', { name: SUP.name, phone: '+971 4 555 0178', city: 'Dubai', creditDays: 30 })).id
   for (const qty of [2, 3, 4]) made.inv.push(await post(page, '/sales-invoices', { customerId: CUST.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty }] }))
   for (const [k, price] of [[40, '300'], [20, '200'], [30, '100']] as const) made.bills.push(await post(page, '/purchase-bills', { supplierId: SUP.id, supplierInvoiceNo: `PP-${Date.now() % 1e7}-${k}`, dueDate: day(k), branchId: 'BR-DXB', lines: [{ account: '6200', unitPrice: price }] }))
   for (const i of made.inv) expect(n2((await invNow(page, i.id)).outstanding)).toBeGreaterThan(0)

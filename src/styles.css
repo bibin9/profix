@@ -302,6 +302,10 @@ html.presentation .dt { font-size: 1em; }
   .drawer-top-actions > .btn { flex: 1 1 0; justify-content: center; }
 }
 .drawer.drawer-quick { inset: 0; margin: auto; width: min(480px, 94vw); height: fit-content; max-height: 88vh; border-radius: 12px; overflow: hidden; animation: quick-pop .14s ease-out; box-shadow: 0 18px 48px rgba(15, 27, 45, .3); }
+/* UAT 17 Dec: Safari sized a small "+ New" popup by its body's zero flex basis, leaving the form ~30px tall behind a scrollbar.
+   Its body now takes its own height, and shrinks (scrolling) only when the popup reaches 88vh; title and buttons never shrink. */
+.drawer.drawer-quick:not(.drawer-quick-big) > .drawer-body { flex: 0 1 auto; min-height: 0; }
+.drawer.drawer-quick > .drawer-head, .drawer.drawer-quick > .drawer-foot, .drawer.drawer-quick > .drawer-strip { flex-shrink: 0; }
 .drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
 .drawer-quick .quick-note { margin: 0 0 10px; }
 /* the full form of a record opened from a document (More details): still a popup over the document, just bigger */
@@ -3999,3 +4003,20 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
   .dt td.qty-col input { text-align: start; }
   .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
 }
+
+/* 17 Dec (screen recording of a purchase bill): a line whose quantity or price is over its limit showed an amount of
+   AED 74,750,000,000,000,000.00, which pushed the columns out of line, and the Net, VAT and Total added it in.
+   While a box on a line is over its limit, that line's amount shows a dash, and the totals of the same window wait with
+   a note until every line is within its limits. Save is held back meanwhile (lineLimits.ts). */
+tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) { font-size: 0; }
+tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) > * { display: none; }
+tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount])::after { content: '—'; font-size: 13px; color: var(--muted); }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) { font-size: 0; }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) > * { display: none; }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total])::after {
+  content: 'Totals show once every line is within its limits.'; display: block; font-size: 13px; font-weight: 500; color: var(--red, #b42318);
+}
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]):lang(ar)::after { content: 'تظهر المجاميع عندما تكون كل الأسطر ضمن حدودها.'; }
+html.dark :is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total])::after { color: #fca5a5; }
+/* the box widened while a long number is typed (lineLimits.ts growBox): laid over its neighbour, which stays in place */
+input.line-box-grown { position: relative; z-index: 3; max-width: none; background: var(--card, #fff); box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); }

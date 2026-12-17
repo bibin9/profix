@@ -1,0 +1,25 @@
+// UAT 17 Dec ("some of the popup shows squeezed"): in Safari a small "+ New …" popup (bank account, warehouse, salesman …)
+// was sized from its body's zero flex basis, so the form showed ~30px tall behind a scrollbar. Chrome hid the fault.
+// The small popup's body must take its own height (flex-basis auto) and may shrink only when the popup hits its max height.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const css = readFileSync('src/styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const rule = (sel: string) => { const i = css.indexOf(sel + ' {'); assert.ok(i >= 0, `no rule for ${sel}`); return css.slice(i, css.indexOf('}', i)) }
+
+test('a small "+ New" popup sizes to its form, not to a zero-height body', () => {
+  const body = rule('.drawer.drawer-quick:not(.drawer-quick-big) > .drawer-body')
+  assert.match(body, /flex:\s*0 1 auto/)
+  assert.match(body, /min-height:\s*0/)
+  assert.match(rule('.drawer.drawer-quick'), /height:\s*fit-content;[^}]*max-height:\s*88vh/)
+})
+
+test('its title and buttons never shrink', () => {
+  assert.match(rule('.drawer.drawer-quick > .drawer-head, .drawer.drawer-quick > .drawer-foot, .drawer.drawer-quick > .drawer-strip'), /flex-shrink:\s*0/)
+})
+
+test('the big popup (More details, item, customer, supplier) keeps its fixed height and scrolling body', () => {
+  assert.match(rule('.drawer.drawer-quick.drawer-quick-big'), /height:\s*88vh/)
+  assert.match(rule('.drawer-quick-big .drawer-body'), /flex:\s*1/)
+})
