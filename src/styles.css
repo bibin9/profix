@@ -3931,3 +3931,4 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .qty-in:has(> .line-limit-note) { flex-wrap: wrap; }
 .qty-in > .line-limit-note { order: 99; flex: 0 0 100%; max-width: none; text-align: end; }
 @media (min-width: 1200px) { .line-table .qty-in input { width: 84px; } }
+@media (min-width: 761px) and (max-width: 1199px) { .line-table .qty-in input { width: 76px; } }
