@@ -105,7 +105,7 @@ async function buy(page: Page, route: 'menu' | 'in place', ref: string) {
   const dr = page.locator('.drawer').last()
   await m.pick(dr.getByRole('combobox').first(), { label: 'Coralline Cable Industries FZE' })
   await m.pick(dr.getByRole('combobox').nth(1), 'WH-DXB-MAIN')
-  await m.type(page.getByPlaceholder(/Scan or type/), 'LED-12'); await m.key('Enter')
+  await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.type(dr.locator('input[type=number]').first(), '10')
   await m.click(dr.getByRole('button', { name: 'Issue purchase order', exact: true }))
   const ask = page.getByTestId('buy-confirm-issue'); if (await ask.isVisible({ timeout: 2500 }).catch(() => false)) await m.click(ask)
@@ -150,7 +150,7 @@ async function sell(page: Page, route: 'menu' | 'in place') {
   await m.menu('transactions', null, 'New sales order')
   await m.pick(page.getByTestId('so-customer'), { label: 'Desert Rose Interiors' })
   await m.pick(page.getByTestId('so-wh'), 'WH-DXB-MAIN')
-  await m.type(page.getByPlaceholder(/Scan or type/), 'LED-12'); await m.key('Enter')
+  await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.click(page.getByTestId('so-save'))
   await expect(toast(page)).toContainText(/Sales order SO-\d{4}-\d{5} confirmed/)
   const so = (await api<{ id: string; docNo: string }[]>(page, '/sales-orders'))[0]!
@@ -188,7 +188,7 @@ async function quoteToOrder(page: Page, route: 'menu' | 'in place') {
   await m.menu('transactions', 'Sales', 'Quotation')
   await m.click(page.getByTestId('quote-new'))
   await m.pick(page.getByTestId('qn-customer'), { label: 'Blue Dhow Hospitality Group' })
-  await m.type(page.getByPlaceholder(/Scan or type/), 'LED-12'); await m.key('Enter')
+  await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.type(page.getByTestId('qty-LED-12'), '5')
   await m.click(page.getByTestId('qn-save'))
   await expect(toast(page)).toContainText(/Quotation QT-\S+ issued/)
@@ -228,7 +228,7 @@ async function leadToQuote(page: Page, route: 'menu' | 'in place') {
   }
   const cust = page.getByTestId('qn-customer')
   if (!(await cust.inputValue().catch(() => ''))) await m.pick(cust, { label: company })
-  await m.type(page.getByPlaceholder(/Scan or type/), 'LED-12'); await m.key('Enter')
+  await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.click(page.getByTestId('qn-save'))
   await expect(toast(page)).toContainText(/Quotation QT-\S+ issued/)
   await m.stage('quotation issued')
@@ -245,7 +245,7 @@ async function keyboardInvoice(page: Page) {
   const cust = page.getByTestId('so-customer')
   await m.tabTo(cust); await m.typeKeys('Desert'); await m.key('Enter')
   await expect(cust).not.toHaveValue('')
-  await m.tabTo(page.getByPlaceholder(/Scan or type/))
+  await m.tabTo(page.getByTestId('line-add-item')) // 17 Dec: Add item takes the typed SKU
   for (const sku of ['LED-12', 'BLB-09', 'MCB-32', 'SWT-1G', 'LED-12']) { await m.typeKeys(sku); await m.key('Enter') }
   await m.key('Control+a')
   await expect(toast(page)).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)

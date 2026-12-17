@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext, devices } from '@playwright/test'
+import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
 
 /* Round 13 (15 Dec): order screens on a phone, for a salesman using a normal phone.
@@ -27,7 +28,7 @@ const overflow = (page: Page, W: number) => page.evaluate(w => {
   for (const el of document.querySelectorAll('.drawer *')) { const r = el.getBoundingClientRect(); if (r.width && (r.right > w + 1 || r.left < -1)) out.push(`${el.tagName}.${String(el.className).slice(0, 40)} ${Math.round(r.left)}-${Math.round(r.right)}`) }
   return out
 }, W)
-const scan = async (page: Page, sku: string) => { const s = drawer(page).getByTestId('scan-input'); await s.fill(sku); await s.press('Enter'); await expect(drawer(page).getByTestId(`qty-${sku}`)).toBeVisible() }
+const scan = async (page: Page, sku: string) => { await addItem(drawer(page), sku); await expect(drawer(page).getByTestId(`qty-${sku}`)).toBeVisible() }
 const open = async (ctx: BrowserContext, who: string, route: string, button: RegExp) => {
   const page = await ctx.newPage()
   await signIn(page, who)
@@ -44,8 +45,8 @@ for (const name of ['iphone', 'android'] as const) {
     const opt = phoneOf(name); const ctx = await browser.newContext({ ...opt, timezoneId: 'Asia/Dubai' })
     const page = await open(ctx, 'aisha', '/#/sales/orders', /New sales order/)
     const dr = drawer(page)
-    // Find items comes first and full width, above the scan box
-    const fi = await dr.getByTestId('line-find-items').boundingBox(); const sc = await dr.getByTestId('scan-input').boundingBox()
+    // Find items comes first and full width, above Add item (17 Dec: the scan box is gone)
+    const fi = await dr.getByTestId('line-find-items').boundingBox(); const sc = await dr.getByTestId('line-add-item').boundingBox()
     expect(fi && sc && fi.y < sc.y).toBeTruthy()
     expect(fi!.width).toBeGreaterThan(opt.viewport.width * .7)
     expect(fi!.height).toBeGreaterThanOrEqual(44)
@@ -123,7 +124,7 @@ test('computer (owner): no − / + or Add buttons, Find items stays beside the s
   await scan(page, 'LED-12')
   await expect(dr.getByTestId('qty-inc-LED-12')).toBeHidden()
   await expect(dr.getByTestId('qty-dec-LED-12')).toBeHidden()
-  const fi = await dr.getByTestId('line-find-items').boundingBox(); const sc = await dr.getByTestId('scan-input').boundingBox()
+  const fi = await dr.getByTestId('line-find-items').boundingBox(); const sc = await dr.getByTestId('line-add-item').boundingBox()
   expect(Math.abs(fi!.y - sc!.y)).toBeLessThan(30)
   await dr.getByTestId('line-find-items').click()
   await page.locator('.ip-search input').first().fill('led')

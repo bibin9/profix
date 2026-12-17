@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
 
 /* Client notes 17 Dec, on the screens and as each role: Insert line (1.1), Delivery Note before Sales Invoice (1.2),
@@ -18,7 +19,7 @@ const signIn = async (page: Page, who: string) => {
 }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
-const scan = async (page: Page, sku: string) => { await page.getByTestId('scan-input').fill(sku); await page.getByTestId('scan-input').press('Enter'); await expect(page.getByTestId(`qty-${sku}`)).toBeVisible() }
+const scan = async (page: Page, sku: string) => { await addItem(page, sku); await expect(page.getByTestId(`qty-${sku}`)).toBeVisible() }
 const skus = (page: Page) => page.locator('tr[data-line] input[data-testid^="qty-"]').evaluateAll(els => els.map(e => e.getAttribute('data-testid')!.slice(4)))
 
 test.beforeEach(() => forgetBranches())
@@ -39,7 +40,7 @@ test('1.1 sales: Insert puts the next item above the chosen line, with the butto
   // the Insert key on a line does the same
   await page.getByTestId('qty-LED-12').focus(); await page.keyboard.press('Insert')
   await expect(page.getByTestId('line-insert-bar')).toContainText('above line 1')
-  await page.getByTestId('scan-input').press('Escape')
+  await page.getByTestId('line-add-item').press('Escape') // 17 Dec: Insert puts the cursor on Add item
   await expect(page.getByTestId('line-insert-bar')).toHaveCount(0)
   await scan(page, 'SWT-1G')
   expect(await skus(page)).toEqual(['LED-12', 'LED-06', 'MCB-32', 'SWT-1G'])
@@ -120,6 +121,12 @@ test('3.1 the item profile has no stock graph; the warehouse table is still ther
   await expect(drawer(page)).toContainText('LED-12')
   await expect(drawer(page).locator('.recharts-wrapper, [data-testid="stock-branch-chart"]')).toHaveCount(0)
   await shot(page, 'n17-10-item-profile-no-graph')
+  // and none on the Items list either (asked on 17 Dec): the item data checks stay
+  await page.keyboard.press('Escape')
+  await expect(page.locator('main tbody tr').first()).toBeVisible()
+  await expect(page.getByTestId('stock-chart')).toHaveCount(0)
+  await expect(page.getByText('Stock by branch, all items')).toHaveCount(0)
+  await shot(page, 'n17-11-items-list-no-graph')
 })
 
 test('4.1 Receivables Ageing: choose 15/30/45/60/90 or type custom limits; table, chips and chart follow; bad limits are refused', async ({ page }) => {
@@ -255,4 +262,82 @@ test('tax code: the direct Sales Invoice, a bill without a PO and returns withou
   await page.getByTestId('line-add-item').selectOption('LED-06')
   await expect(page.getByTestId('tax-LED-06')).toBeVisible()
   await shot(page, 'n17-21-purchase-return-tax-code')
+})
+
+/* 7.2 (asked in chat, 17 Dec): no "Scan or type barcode / SKU" box on the item lines; Add item fills the row up to the
+   buttons and takes a typed or scanned barcode or SKU itself. Find items (F2), Select lines and Insert line stay. */
+const addRowCheck = async (page: Page) => {
+  const d = drawer(page)
+  await expect(d.getByTestId('scan-input')).toHaveCount(0)
+  await expect(d.getByPlaceholder(/Scan or type/)).toHaveCount(0)
+  const add = await d.getByTestId('line-add-item').boundingBox(), fi = await d.getByTestId('line-find-items').boundingBox()
+  const row = await d.locator('.lines > .scan-row').boundingBox()
+  // Add item starts at the row's start and runs to the buttons (8px gap), on the same line
+  expect(Math.abs(add!.x - row!.x)).toBeLessThan(4)
+  expect(Math.abs(add!.y + add!.height / 2 - (fi!.y + fi!.height / 2))).toBeLessThan(6)
+  // the first button after it: Select lines (with two lines or more), else Find items
+  const sel = d.getByTestId('lines-select'), next = (await sel.count()) ? (await sel.boundingBox())! : fi!
+  expect(next.x - (add!.x + add!.width)).toBeLessThan(20)
+}
+test('7.2 Sales, sales order: no scan box, Add item fills the row; a barcode or SKU typed into it adds the item; F2 opens Find items', async ({ page }) => {
+  await signIn(page, 'aisha')
+  await page.goto('/#/sales/orders')
+  await page.getByRole('button', { name: 'New sales order' }).click()
+  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await addRowCheck(page)
+  await shot(page, 'n17-22-sales-order-add-item-full-row')
+  // a barcode (LED-12 is 100002) typed the way a scanner types it, then Enter
+  await addItem(page, '100002')
+  await expect(page.getByTestId('qty-LED-12')).toBeVisible()
+  // a SKU, and the same SKU again adds to its line, as the scan box did
+  await addItem(page, 'MCB-32'); await addItem(page, 'MCB-32')
+  await expect(page.getByTestId('qty-MCB-32')).toHaveValue(/^2/)
+  await addRowCheck(page) // with two lines Select lines shows too; Add item still fills up to the buttons
+  await shot(page, 'n17-23-sales-order-barcode-and-sku-added')
+  // F2 on Add item opens Find items
+  await page.getByTestId('line-add-item').focus(); await page.keyboard.press('F2')
+  await expect(page.locator('.ip-search input').first()).toBeVisible()
+  await page.getByTestId('ip-close').click()
+  // Insert goes to Add item; Esc there cancels the insert
+  await page.getByTestId('line-insert-MCB-32').click()
+  await expect(page.getByTestId('line-add-item')).toBeFocused()
+  await addItem(page, 'LED-06')
+  expect(await skus(page)).toEqual(['LED-12', 'LED-06', 'MCB-32'])
+  await shot(page, 'n17-24-insert-through-add-item')
+})
+
+test('7.2 Warehouse (Sharjah), stock transfer and Finance, purchase bill: Add item fills the row and takes the SKU', async ({ page }) => {
+  await signIn(page, 'yousuf')
+  await page.goto('/#/inventory/transfers')
+  await page.getByTestId('new-transfer').click()
+  await addRowCheck(page)
+  await addItem(page, 'LED-12')
+  await expect(page.getByTestId('qty-LED-12')).toBeVisible()
+  await shot(page, 'n17-25-warehouse-transfer-add-item')
+  await page.keyboard.press('Escape')
+  await signIn(page, 'arjun')
+  await page.keyboard.press('F9')
+  await page.getByTestId('bill-mode-items').click()
+  await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
+  await addRowCheck(page)
+  await addItem(page, 'SWT-1G')
+  await expect(page.getByTestId('qty-SWT-1G')).toBeVisible()
+  await shot(page, 'n17-26-finance-bill-add-item')
+})
+
+test('7.2 phone (390) and tablet (820): Add item takes the whole width on a phone, shares the row on a tablet', async ({ page }) => {
+  await signIn(page, 'aisha')
+  for (const [w, h, name] of [[390, 844, 'phone'], [820, 1180, 'tablet']] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto('/#/sales/orders')
+    await page.getByRole('button', { name: 'New sales order' }).click()
+    const d = drawer(page)
+    await expect(d.getByTestId('scan-input')).toHaveCount(0)
+    const add = await d.getByTestId('line-add-item').boundingBox(), row = await d.locator('.lines > .scan-row').boundingBox()
+    if (name === 'phone') expect(add!.width).toBeGreaterThan(row!.width - 8)
+    else expect(add!.width).toBeGreaterThan(row!.width * .6)
+    await shot(page, `n17-27-add-item-${name}`)
+    await page.keyboard.press('Escape')
+  }
 })

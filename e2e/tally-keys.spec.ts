@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
@@ -91,8 +92,7 @@ test('full-screen vouchers with Tally keys: F8 opens the sales invoice full scre
   const first = await page.getByTestId('so-customer').locator('option:not([value=""])').first().getAttribute('value')
   await page.getByTestId('so-customer').selectOption(first!)
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await expect(v.locator('.line-table')).toContainText('LED-12')
   await shot(page, `304-f8-full-screen-voucher-${info.project.name}`)
   // Ctrl+A posts it; the invoice opens as a side panel; Alt+P prints it; Esc closes it

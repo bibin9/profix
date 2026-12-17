@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Demo mode: a sale marked Cash on the new invoice shows on Sales › Cash Sales Collection until its money is in. */
 const SHOTS = process.env.SHOTS_DIR
@@ -18,8 +19,7 @@ test('Cash Sales Collection: a cash invoice is due today, shows as not collected
   await expect(page.getByTestId('inv-sale-type')).toHaveValue('credit')
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByRole('dialog').locator('input[type=number]').first().fill('2')
   await page.getByTestId('inv-sale-type').selectOption('cash')
   await page.getByTestId('inv-save').click()

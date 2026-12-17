@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* The functionality list's pending items, moved onto the server one by one. Every check reads back from the API. */
 const PW = 'Profix-e2e-2026'
@@ -71,8 +72,7 @@ test('price lists: Sales makes a list from Contractor, sets one price (never bel
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: cust })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await shot(page, '402-invoice-from-price-list')
   await page.getByTestId('inv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\S+ raised/)
@@ -133,8 +133,7 @@ test('payment terms: Finance makes 30/70 terms (a wrong split is refused), a cus
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: cust })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('inv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\S+ raised/)
   const inv = (await apiGet<{ id: string; docNo: string; customerName: string }[]>(page, '/sales-invoices')).find(i => i.customerName === cust)!

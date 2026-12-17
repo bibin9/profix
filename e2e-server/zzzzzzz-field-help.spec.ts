@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { partyTab } from './party-helpers'
+import { addItem } from './add-item'
 
 /*
  * BR-51 field help on the server build: the ? beside a field's name explains it by mouse, keyboard (F1, Esc) and
@@ -59,8 +60,7 @@ test('owner: sales order fields explain themselves by mouse and keyboard; Esc cl
   await expect(dr).toBeVisible()
   // line grid: the Quantity heading has help, from the mouse and by F1 from a box in that column
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-18')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-18')
   const qtyHead = dr.locator('thead th[data-fh="quantity"]').first()
   await expect(qtyHead).toBeVisible()
   await qtyHead.hover()

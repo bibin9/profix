@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
+import { addItem as typeItem } from './add-item'
 
 /* BRD v1.3, BR-79: the documents dropbox. Files are dropped or picked while a document or master is being created and go
    up once it is saved; the saved record lists them (name, document type, file type, size, who, when) with Open, Download
@@ -29,9 +30,7 @@ const shot = async (page: Page, name: string, el?: Locator) => {
 const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.4\n% ${name}\n%%EOF`) })
 const png = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
 const addItem = async (page: Page, sku: string, qty?: number, amount?: number) => {
-  const box = drawer(page).getByPlaceholder(/Scan or type/).last()
-  await box.fill(sku)
-  await box.press('Enter')
+  await typeItem(drawer(page), sku)
   if (qty !== undefined) await drawer(page).getByTestId(`qty-${sku}`).last().fill(String(qty))
   if (amount !== undefined) await drawer(page).getByTestId(`amt-${sku}`).last().fill(String(amount))
 }

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
+import { addItem } from './add-item'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -81,8 +82,7 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   dr = page.locator('.drawer').last()
   await dr.getByRole('combobox').first().selectOption({ label: 'Coralline Cable Industries FZE' })
   await dr.getByRole('combobox').nth(1).selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill(NEW_SKU)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, NEW_SKU)
   await dr.locator('input[type=number]').first().fill('20')
   await shot(page, 'trader', 'purchase-order')
   // a new item nobody holds or has ordered: no warning, so the order is issued straight away
@@ -140,7 +140,7 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Gulf Spark Contracting LLC' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  for (const sku of [NEW_SKU, SVC_SKU]) { await page.getByPlaceholder(/Scan or type/).fill(sku); await page.getByPlaceholder(/Scan or type/).press('Enter') }
+  for (const sku of [NEW_SKU, SVC_SKU]) { await addItem(page, sku) }
   await page.getByTestId(`qty-${NEW_SKU}`).fill('5')
   await page.getByTestId(`qty-${SVC_SKU}`).fill('5')
   await shot(page, 'trader', 'invoice-stock-and-service')
@@ -157,7 +157,7 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Al Majaz Electrical Works' })
   await page.getByTestId('so-wh').selectOption('WH-SHJ')
-  for (const sku of [NEW_SKU, SVC_SKU]) { await page.getByPlaceholder(/Scan or type/).fill(sku); await page.getByPlaceholder(/Scan or type/).press('Enter') }
+  for (const sku of [NEW_SKU, SVC_SKU]) { await addItem(page, sku) }
   await expect(page.getByTestId(`nostock-${SVC_SKU}`)).toContainText('Service: not kept in stock')
   await page.getByTestId(`qty-${NEW_SKU}`).fill('2')
   await expect(page.locator('.so-checks').first()).toContainText('short for delivery')
@@ -227,8 +227,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await expect(page.getByTestId('so-customer')).toHaveValue(c.id)
   // 50 panels at 49 = AED 2,572.50 with VAT: over the 1,000 limit
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-18')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('50')
   await shot(page, 'salesman', 'order-over-credit-limit')
   await page.getByTestId('so-save').click()
@@ -246,8 +245,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await page.getByTestId('enq-new').click()
   await page.getByTestId('enq-customer').selectOption('c2')
   await page.getByTestId('enq-subject').fill(`Show-room relighting ${T}`)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
   await expect(toast(page)).toContainText(/Enquiry ENQ-.+ recorded/)
   await page.getByTestId('enq-quote').click()
@@ -260,8 +258,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await page.goto('/#/sales/quotations')
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-customer').selectOption({ label: 'Desert Rose Interiors' })
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('8')
   await page.getByTestId('qn-save').click()
   await expect(toast(page)).toContainText(/Quotation QT-\S+ issued, valid until/)

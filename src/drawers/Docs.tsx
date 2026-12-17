@@ -1348,7 +1348,9 @@ export function InvoiceView({ id }: { id: string }) {
       <Attachments docType="sales_invoice" docId={inv.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       {/* BR-79: the invoice's own delivery notes (an invoice with goods to follow has no order to show them on) */}
       {server && detail && <DeliveryNoteDocs notes={detail.deliveries.map(x => ({ id: x.id, no: x.docNo }))} />}
-      <RecordDetails ledger={false}><History docId={inv.id} kind="sales_invoice" /></RecordDetails>
+      {/* 17 Dec: the invoice shows its own ledger entries too, as every posted document does (16 Dec, 7.1); for a user who may see the ledger */}
+      {(() => { const ledger = !server || can('finance', 'view'); return <RecordDetails ledger={ledger}>{ledger && <Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={inv.id} /> : <Postings sourceId={inv.id} />}</Section>}
+        <History docId={inv.id} kind="sales_invoice" /></RecordDetails> })()}
     </Drawer>
   )
 }
@@ -1417,6 +1419,8 @@ export function OpeningView({ id }: { id: string }) {
     <Drawer wide title={o ? `${o.no} · Opening stock` : 'Opening stock'} subtitle={o ? `Posted ${fmtDate(o.date)} · ${mv.length} lines` : ''}>
       <table className="dt"><thead><tr><th>{tx('SKU')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead>
         <tbody>{mv.map(m => <tr key={m.id}><td>{m.sku}</td><td>{idx.whs.get(m.wh)?.name}</td><td className="num">{fmtQty(m.qty)}</td><td className="num">{fmtAED(m.unitCost ?? 0)}</td></tr>)}</tbody></table>
+      {/* 17 Dec: opening stock posts to the books too: its ledger entries and system information, as on every document */}
+      <RecordDetails><Section title="Finance posting"><Postings sourceId={id} /></Section><History docId={id} /></RecordDetails>
     </Drawer>
   )
 }

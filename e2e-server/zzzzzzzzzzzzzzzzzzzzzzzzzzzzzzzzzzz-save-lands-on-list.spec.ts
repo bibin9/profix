@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* UAT 17 Dec ("everything should go like that"): a transaction opened directly (its list, the menu or a key) lands on its
    own list once saved, with the new document listed there; one started from another document (Record supplier bill on
@@ -70,8 +71,7 @@ test('Sales: a sales invoice from its list lands back on the Sales Invoices list
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('inv-save').click()
   const no = await onList(page, /#\/sales\/invoices/, /Sales invoice INV-\d{4}-\d{5} raised/)
   // the list follows the user's branch; the invoice is there on the server
@@ -85,8 +85,7 @@ test('Sales: a sales order from its list lands on the Sales Orders list', async 
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('so-save').click()
   const no = await onList(page, /#\/sales\/orders/, /Sales order SO-\S+/)
   expect((await api<Row[]>(page, 'GET', '/sales-orders')).some(o => o.docNo === no)).toBe(true)
@@ -98,7 +97,7 @@ test('Owner: a purchase order from its list lands on the Purchase Orders list', 
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await page.getByTestId('po-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
-  await page.getByTestId('scan-input').fill('SWT-1G'); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, 'SWT-1G')
   await page.getByTestId('qty-SWT-1G').fill('5')
   await page.getByTestId('po-issue').click()
   // the stock check may ask first: issue it anyway

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* BRD v1.3, stream G. BR-95: a purchase order shows Pending receipt once issued, Partially received while goods come in,
    Pending billing once everything is in and the bill is still to come, and Closed (billed) at the end, on the list and its
@@ -103,8 +104,7 @@ test('owner (Admin): changes the part-received order: received line locked to it
   // raise the received line, change the price of the line with nothing in, add an item
   await d.getByTestId('qty-LED-06').fill('12')
   await d.getByTestId('amt-LED-18').fill('30')
-  const box = d.getByPlaceholder(/Scan or type/).last()
-  await box.fill('TUB-T8'); await box.press('Enter')
+  await addItem(d, 'TUB-T8')
   await d.getByTestId('qty-TUB-T8').fill('6'); await d.getByTestId('amt-TUB-T8').fill('11')
   await shot(page, 'g-06-change-filled')
   await page.getByTestId('po-amend-save').click()

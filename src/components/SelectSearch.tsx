@@ -12,7 +12,8 @@ import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
  * select's value and fires the same change event the native list fires, so every form reacts exactly as before.
  * A select with the data-nosearch attribute, a multi-select or a list box (size > 1) keeps the browser's own list.
  */
-type Row = { key: string; value: string; label: string; disabled: boolean; group?: string; pinned: boolean; selected: boolean; /** label and group, lower case, for search */ hay: string }
+type Row = { key: string; value: string; label: string; disabled: boolean; group?: string; pinned: boolean; selected: boolean; /** label and group, lower case, for search */ hay: string
+  /** the option's own search words (data-keys: an item's SKU and barcodes), lower case: one typed in full puts the row first */ keys: string[] }
 
 const PHONE = '(max-width: 700px), (pointer: coarse)'
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
@@ -24,22 +25,29 @@ const isAction = (o: HTMLOptionElement) => o.value === '__new__' || /^\+\s/.test
 function readRows(el: HTMLSelectElement): Row[] {
   // a long list (LazyOptions) keeps only its chosen option in the page: its whole list goes where its marker is
   const long = lazyListOf(el)
-  const out: Omit<Row, 'hay'>[] = []
+  const out: (Omit<Row, 'hay' | 'keys'> & { k?: string })[] = []
   Array.from(el.options).forEach((o, i) => {
-    if (long && o.value === LAZY_MARK) { long.forEach((x, k) => out.push({ key: `L${k}`, value: x.value, label: x.label, disabled: false, pinned: false, selected: x.value === el.value })); return }
+    if (long && o.value === LAZY_MARK) { long.forEach((x, k) => out.push({ key: `L${k}`, value: x.value, label: x.label, k: x.keys, disabled: false, pinned: false, selected: x.value === el.value })); return }
     if (o.hidden || (long && o.hasAttribute('data-lazy-cur'))) return
-    out.push({ key: `${i}`, value: o.value, label: o.label, disabled: o.disabled,
+    out.push({ key: `${i}`, value: o.value, label: o.label, k: o.dataset.keys, disabled: o.disabled,
       group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
       pinned: isAction(o), selected: o.selected })
   })
-  return out.map(r => ({ ...r, hay: norm(`${r.label} ${r.group ?? ''}`) }))
+  return out.map(({ k, ...r }) => ({ ...r, hay: norm(`${r.label} ${r.group ?? ''} ${k ?? ''}`), keys: k ? norm(k).split(/\s+/).filter(Boolean) : [] }))
 }
 /** The field's own name, for the phone sheet's heading and for screen readers. */
 function nameOf(el: HTMLSelectElement) {
   const dt = el.closest('dd')?.previousElementSibling
   return (el.getAttribute('aria-label') || el.closest('label')?.querySelector('.field-label')?.textContent || (dt?.tagName === 'DT' ? dt.textContent : '') || '').replace(/\s*\*$/, '').trim()
 }
-const order = (rows: Row[], q: string) => { const words = norm(q).split(/\s+/).filter(Boolean); return [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned && matches(r.hay, words))] }
+const order = (rows: Row[], q: string) => {
+  const words = norm(q).split(/\s+/).filter(Boolean)
+  const hits = rows.filter(r => !r.pinned && matches(r.hay, words))
+  // a barcode or SKU typed in full (a scanner types it and presses Enter) puts its own row first, so Enter adds that one
+  const whole = words.length === 1 ? words[0] : ''
+  const exact = whole ? hits.filter(r => r.keys.includes(whole)) : []
+  return [...rows.filter(r => r.pinned), ...exact, ...(exact.length ? hits.filter(r => !exact.includes(r)) : hits)]
+}
 const norm = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
 /** Every word typed must appear somewhere in the row (or its group), in any order: "led 12" finds "LED-12 Panel 12W". */
 function matches(hay: string, words: string[]) {
@@ -50,8 +58,10 @@ function matches(hay: string, words: string[]) {
 const SHOW_AT_MOST = 300
 
 /** Sets the select's value the way a person picking from the list would, so React and any listener see a normal change. */
-function choose(el: HTMLSelectElement, value: string, typed = '') {
+function choose(el: HTMLSelectElement, value: string, typed = '', searched = '') {
   if (typed) el.dataset.typed = typed; else delete el.dataset.typed
+  // what was typed in the search when a row was picked (the Add item list reads a carton's barcode from it)
+  if (searched) el.dataset.searched = searched; else delete el.dataset.searched
   if (el.value === value) return
   // a long list's option that is not in the page: put it in for the change, React then draws the chosen one itself
   const temp = !Array.from(el.options).some(o => o.value === value) ? new Option(lazyListOf(el)?.find(x => x.value === value)?.label ?? value, value) : null
@@ -77,10 +87,12 @@ export function SelectSearch() {
   useLayoutEffect(() => { cur.current = el }, [el])
   const open = useCallback((s: HTMLSelectElement, typed = '') => {
     if (cur.current === s) { setEl(null); return } // a second click on the same field closes its list, as before
+    cur.current = s // at once, so the next keys typed (a scanner's) go into this search, not a second one
     setPhone(window.matchMedia(PHONE).matches)
     setQ(typed)
     const rows = order(readRows(s), typed)
-    const sel = rows.findIndex(r => r.selected && !r.pinned)
+    // Add item opened by typing: the first row that matches is the one Enter picks
+    const sel = typed && s.hasAttribute('data-type-opens') ? -1 : rows.findIndex(r => r.selected && !r.pinned)
     setActive(sel >= 0 ? sel : Math.max(0, rows.findIndex(r => !r.pinned && !r.disabled)))
     setEl(s)
   }, [])
@@ -116,9 +128,12 @@ export function SelectSearch() {
     const onKey = (e: KeyboardEvent) => {
       if (!searchable(e.target) || e.ctrlKey || e.metaKey) return
       const k = e.key
+      // keys a scanner types before the search box has taken the focus still go into the search
+      if (cur.current === e.target && k.length === 1 && !e.altKey) { e.preventDefault(); setQ(v => v + k); return }
       if ((k === ' ' && !e.altKey) || k === 'F4' || (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp'))) { e.preventDefault(); open(e.target) }
       // a long list (LazyOptions) is not all in the page, so a letter typed on it opens the search with that letter
-      else if (k.length === 1 && !e.altKey && lazyListOf(e.target)) { e.preventDefault(); open(e.target, k) }
+      // so does a list marked data-type-opens (Add item on a document's lines: a barcode or SKU is typed or scanned into it)
+      else if (k.length === 1 && !e.altKey && (lazyListOf(e.target) || e.target.hasAttribute('data-type-opens'))) { e.preventDefault(); open(e.target, k) }
     }
     document.addEventListener('mousedown', onMouseDown, true)
     document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
@@ -176,7 +191,7 @@ export function SelectSearch() {
   const pick = (r: Row) => {
     if (r.disabled) return
     // what was typed goes with "+ New …", so the new record's form can start with that name
-    choose(el, r.value, r.pinned ? q.trim() : ''); close()
+    choose(el, r.value, r.pinned ? q.trim() : '', q.trim()); close()
   }
   const step = (dir: 1 | -1) => {
     if (!pickable.length) return

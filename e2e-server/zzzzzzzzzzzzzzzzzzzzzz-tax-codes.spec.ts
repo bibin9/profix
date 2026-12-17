@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* BRD v1.3, stream E (BR-91, BR-97, BR-99): the tax code on sales order, purchase order and bill lines, from the Tax Codes
    master, on the screens and as each role: sales (sales orders, quotation to order), the owner (delivers and invoices,
@@ -21,7 +22,7 @@ const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('
 const post = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Row> }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
-const scan = async (page: Page, sku: string) => { await page.getByTestId('scan-input').fill(sku); await page.getByTestId('scan-input').press('Enter'); await expect(page.getByTestId(`qty-${sku}`)).toBeVisible() }
+const scan = async (page: Page, sku: string) => { await addItem(page, sku); await expect(page.getByTestId(`qty-${sku}`)).toBeVisible() }
 const aed = (s: string) => Number(s.replace(/[^0-9.-]/g, ''))
 
 let soNo = '', poId = '', poNo = ''

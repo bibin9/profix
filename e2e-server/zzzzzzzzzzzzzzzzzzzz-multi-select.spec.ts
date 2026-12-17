@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { addItem } from './add-item'
 
 /* BRD v1.2 stream G: multi-select and bulk actions (BR-62, BR-63, BR-65, BR-66), each role on the screens.
    - Draft lines: tick noncontiguous lines of a new purchase order, cancel, remove, totals follow, Undo, select all.
@@ -35,7 +36,7 @@ test('draft lines (finance, new purchase order): tick two lines that are not nex
   const dr = drawer(page)
   await page.getByTestId('po-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
   for (const [sku, qty, cost] of [['SWT-1G', '10', '6'], ['DB-12W', '2', '140'], ['SKT-13A', '20', '8.5'], ['LED-12', '5', '30']] as const) {
-    await page.getByTestId('scan-input').fill(sku); await page.getByTestId('scan-input').press('Enter')
+    await addItem(page, sku)
     await page.getByTestId(`qty-${sku}`).fill(qty); await page.getByTestId(`amt-${sku}`).fill(cost)
   }
   // 60 + 280 + 170 + 150 = 660

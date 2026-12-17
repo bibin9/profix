@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /*
  * UAT review, batch 6 (screens and consistency), 11 Dec. Each check signs in as the role that does that work:
@@ -97,8 +98,7 @@ test('review 6 and 7: a new quotation shows live totals; one New button on Quota
   // totals show as soon as there is a line (a direct quote here, so the check does not depend on an open enquiry)
   await top(page).getByTestId('qn-mode-direct').click()
   await top(page).getByTestId('qn-customer').selectOption({ label: 'Desert Rose Interiors' })
-  await top(page).getByPlaceholder(/Scan or type/).fill('LED-12')
-  await top(page).getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(top(page), 'LED-12')
   await expect(top(page).getByTestId('qn-totals')).toBeVisible()
   await expect(top(page).getByTestId('qn-totals')).toContainText('Total')
   await shot(page, 'rs-06-quote-totals')

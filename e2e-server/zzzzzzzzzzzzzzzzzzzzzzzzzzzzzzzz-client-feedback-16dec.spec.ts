@@ -238,8 +238,8 @@ test('ledger entries and system information are one closed section at the bottom
   const inv = (await api<Row[]>(page, 'GET', '/sales-invoices'))[0]
   const docs: [object, string, string, boolean, boolean?][] = [
     [{ kind: 'so', id: so.id }, '#/sales/orders', 'sales-order', true], [{ kind: 'po', id: po.id }, '#/procurement/orders', 'purchase-order', true],
-    [{ kind: 'grn', id: grn.id }, '#/procurement/receipts', 'goods-receipt', true, false], [{ kind: 'bill', id: bill.id }, '#/finance/bills', 'bill', true],
-    [{ kind: 'payment', id: pay.id }, '#/finance/bills', 'payment', true], ...(inv ? [[{ kind: 'invoice', id: inv.id }, '#/sales/invoices', 'invoice', false] as [object, string, string, boolean]] : [])]
+    [{ kind: 'grn', id: grn.id }, '#/procurement/receipts', 'goods-receipt', true] /* 17 Dec: with its system information */, [{ kind: 'bill', id: bill.id }, '#/finance/bills', 'bill', true],
+    [{ kind: 'payment', id: pay.id }, '#/finance/bills', 'payment', true], ...(inv ? [[{ kind: 'invoice', id: inv.id }, '#/sales/invoices', 'invoice', true] as [object, string, string, boolean]] /* 17 Dec: with its ledger entries (Finance) */ : [])]
   for (const [spec, hash, name, ledger, system = true] of docs) {
     await openPanel(page, spec, hash)
     const box = drawer(page).getByTestId('record-details')

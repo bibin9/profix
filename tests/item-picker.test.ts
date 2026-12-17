@@ -70,9 +70,11 @@ test('every document with a line editor gets Find items, and no document screen 
   const common = readFileSync('src/drawers/common.tsx', 'utf8')
   assert.match(common, /data-testid="line-find-items"/)
   assert.match(common, /<ItemPicker ctx=\{side\}/)
-  // the old ways in stay: the scan box and the Add item list
-  assert.match(common, /data-testid="scan-input"/)
+  // the Add item list stays; since 17 Dec it also takes a typed or scanned barcode or SKU, and the scan box is gone
+  assert.doesNotMatch(common, /data-testid="scan-input"/)
   assert.match(common, /testid="line-add-item"/)
+  assert.match(common, /data-type-opens=""/)
+  assert.match(common, /keys: \[i\.sku, i\.barcode/)
 })
 
 test('the demo lists who each item was bought from: last price, lowest and times, cancelled orders left out', async () => {

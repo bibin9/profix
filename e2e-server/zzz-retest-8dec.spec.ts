@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Open findings of the 8 December retest (server build), checked as each role:
    R01 a confirmed sales order is invoiced, delivered, or both together, from the order itself; each role sees only its steps.
@@ -243,8 +244,7 @@ test('R03: on a 390 wide phone Price history is a 44px tap, its text the same si
   const shipFrom235 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   if (shipFrom235) await page.getByTestId('so-wh').selectOption(shipFrom235)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   const ph = drawer(page).getByTestId('price-hist-LED-12')
   await ph.scrollIntoViewIfNeeded()
   expect((await ph.boundingBox())!.height).toBeGreaterThanOrEqual(44)

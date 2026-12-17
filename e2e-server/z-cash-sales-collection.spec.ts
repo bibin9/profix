@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* Cash sales that take time to be paid: the salesperson marks a sale Cash on the invoice, and Sales › Cash Sales
    Collection shows how many days each cash sale's money took to come in, by salesman, for each role.
@@ -40,7 +41,7 @@ test('sales: Aisha marks a counter sale as Cash on the new invoice; it is due to
   await expect(page.getByTestId('inv-sale-type')).toHaveValue('credit') // nothing changes unless Cash is picked
   await page.getByTestId('so-customer').selectOption({ label: 'Gulf Spark Contracting LLC' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12'); await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('2')
   await page.getByTestId('inv-sale-type').selectOption('cash')
   // round 2: the invoice credits the salesman on the form (none when it says Not tagged), so Aisha puts her own name on it
@@ -60,7 +61,7 @@ test('sales: Aisha marks a counter sale as Cash on the new invoice; it is due to
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Gulf Spark Contracting LLC' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12'); await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('1')
   await expect(page.getByTestId('inv-sale-type')).toHaveValue('credit')
   await page.getByTestId('inv-save').click()

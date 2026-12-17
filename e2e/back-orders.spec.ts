@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Back orders in the demo (Superfix parts-planning logic on sales orders): an order bigger than the warehouse's stock is
    held in part and back-ordered for the rest; Inventory › Back Orders sources it in one step from a popup; the goods that
@@ -11,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 })
 const as = async (page: Page, role: string) => { await page.goto('/#/reports'); await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + role).click() }
 const dialog = (page: Page) => page.getByRole('dialog').last()
-const addLine = async (page: Page, sku: string) => { await dialog(page).getByPlaceholder(/Scan or type/).fill(sku); await dialog(page).getByPlaceholder(/Scan or type/).press('Enter') }
+const addLine = async (page: Page, sku: string) => { await addItem(dialog(page), sku) }
 const okToast = async (page: Page, text: string | RegExp) => { const t = page.locator('.toast').last(); await expect(t).toContainText(text); await expect(t).not.toHaveClass(/err/) }
 /** A confirmed order for LED-12 (Sharjah has 6, Dubai Main 84); returns its number. */
 const order = async (page: Page, qty: number, wh = 'WH-SHJ', customer = 'c1') => {

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 // BR-48/49: a line's flags keep one row; those that do not fit wait behind "+N", which lays them all out when tapped
 const openFlags = async (page: Page, sku: string, flag: string) => {
   if (await page.getByTestId(flag).evaluate(e => getComputedStyle(e.closest('.lflag-wrap') ?? e).visibility !== 'hidden').catch(() => false)) return
@@ -15,7 +16,7 @@ const newPO = async (page: Page, wh: string, sku: string, qty: string) => {
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
   await page.getByTestId('po-supplier').selectOption({ label: 'Coralline Cable Industries FZE' })
   await page.getByRole('dialog').locator('select').nth(1).selectOption(wh)
-  await page.getByTestId('scan-input').fill(sku); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, sku)
   await page.getByTestId(`qty-${sku}`).fill(qty)
 }
 const issue = (page: Page) => page.getByRole('button', { name: 'Issue purchase order', exact: true }).click()

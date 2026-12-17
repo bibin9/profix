@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -310,7 +311,7 @@ test('after a popup saves or closes: no page reload, the cursor is back on the s
   const shipFrom314 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   if (shipFrom314) await page.getByTestId('so-wh').selectOption(shipFrom314)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12'); await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('7')
   // new item: saved, back on the "Add item" list
   await page.getByTestId('line-add-item').focus()

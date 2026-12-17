@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Functionality list, item 5: material requests, supplier quotes, supplier scorecards, letters of credit and trust
    receipts on the server. Each scenario is done through the screens by the role that does it, and read back from the API. */
@@ -28,8 +29,7 @@ test('material request: the Sharjah storekeeper asks for items; Finance approves
   await page.getByTestId('mr-new').click()
   await expect(page.getByTestId('mr-wh').locator('option')).toHaveText([/Sharjah/i]) // only his own branch's store
   await page.getByTestId('mr-purpose').fill('Al Qasimia school fit-out')
-  await page.getByTestId('scan-input').fill('LED-12')
-  await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('900')
   await shot(page, '458-mr-new-by-storekeeper')
   await page.getByTestId('mr-save').click()

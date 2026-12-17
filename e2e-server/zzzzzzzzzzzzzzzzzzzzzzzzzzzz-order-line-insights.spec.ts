@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* 15 Dec (compared with Business Central's sales order lines). Added, nothing removed:
    - Sales order view: To deliver per line; Margin % per line and the order's margin beside the totals, for Owner, Finance
@@ -93,8 +94,7 @@ test('New sales order: Owner sees a margin flag per line and the order margin; t
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption('c2')
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('3')
   await expect(page.getByTestId('margin-flag-LED-12')).toContainText(/Margin -?\d+\.\d%/)
   await expect(page.getByTestId('so-form-margin')).toContainText(/Margin -?\d+\.\d%/)
@@ -121,8 +121,7 @@ test('New sales order as Sales: held and coming show, no margin flag or order ma
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption('c2')
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await openFlag(page, 'LED-12', 'avail-LED-12')
   await expect(page.getByTestId('held-LED-12')).toBeVisible()
   await expect(page.getByTestId('coming-LED-12')).toContainText(/coming (in )?on purchase orders/i)

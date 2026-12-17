@@ -13,9 +13,10 @@ import { fmtAED, fmtDate, today, round2 } from '../lib/util'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
 import { RecordDetails } from '../components/RecordDetails'
+import { ServerPostings } from './AnyStage'
 
 export function AssetView({ id }: { id: string }) {
-  const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct, can } = useApp()
   const [date, setDate] = useState(today())
   const [proceeds, setProceeds] = useState('')
   const banks = idx.data.accounts.filter(x => x.bank)
@@ -47,7 +48,9 @@ export function AssetView({ id }: { id: string }) {
           ? void serverAct(() => disposeAssetOnServer(a.id, { date, proceeds: Number(proceeds) || 0, bankAccount: bank }), `${a.no} disposed of.`)
           : act(d => disposeAsset(d, a.id, { date, proceeds: Number(proceeds) || 0, bankAccount: ACC.bank }, user.id), `${a.no} disposed of.`)} data-testid="asset-dispose">Dispose of asset</Btn>
       </Section>}
-      <History docId={a.id} />
+      {/* 17 Dec: ledger entries and system information in one section, as on every document */}
+      <RecordDetails ledger={!server || can('finance', 'view')}>{(!server || can('finance', 'view')) && <Section title="Finance posting">{server ? <ServerPostings sourceId={a.id} /> : <Postings sourceId={a.id} />}</Section>}
+        <History docId={a.id} /></RecordDetails>
     </Drawer>
   )
 }

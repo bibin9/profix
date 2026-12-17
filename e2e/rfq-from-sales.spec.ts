@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
 async function stepInView(page: Page, id: string) {
@@ -26,7 +27,7 @@ const order = async (page: Page, qty: number) => {
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption('c1')
   await page.getByTestId('so-wh').selectOption('WH-SHJ')
-  await dialog(page).getByPlaceholder(/Scan or type/).fill('LED-12'); await dialog(page).getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(dialog(page), 'LED-12')
   await page.getByTestId('qty-LED-12').fill(String(qty))
   await page.getByTestId('so-save').click()
   await expect(page.getByTestId('so-invoice')).toBeVisible()

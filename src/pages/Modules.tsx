@@ -9,10 +9,9 @@ import { BankAccountsPage, CostCentresMaster, CustomerTypesPage, TitlesPage, Int
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useJustCreated } from '../components/justCreated'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
-const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
 import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -174,7 +173,7 @@ function Items() {
   // BR-60, BR-61: a picture column after the SKU when the administrator has switched pictures on for lists and reports
   const picsShown = usePicturesShown()
   return (
-    <ListPage flow notice={<><ItemDataChecks /><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><StockByBranchCard picker /></Suspense></>} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
+    <ListPage flow notice={<><ItemDataChecks />{/* 17 Dec (client note 3.1): no stock-by-branch graph on the Items list either */}</>} title="Items" sub="Inventory masters: SKU, barcode, unit, category, group, cost and reorder level. Double-click a price or reorder level to edit it." rows={rows} onRow={r => openDrawer({ kind: 'item', sku: r.sku })}
       rowActions={[
         { label: 'Open', icon: <Eye size={15} />, onClick: r => openDrawer({ kind: 'item', sku: r.sku }) },
         // round 2 (item 6): a service or non-stock item is never in stock, so it is not transferred or bought on a purchase order

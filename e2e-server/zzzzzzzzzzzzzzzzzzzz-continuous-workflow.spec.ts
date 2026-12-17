@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
 
 /* BRD v1.2 stream F, continuous workflow and price history, each role on the screens:
@@ -51,7 +52,7 @@ test('BR-49 and BR-52/53 (finance): a purchase order line is one row of flags; p
   const dr = drawer(page)
   await page.getByTestId('po-supplier').selectOption('s2')
   await dr.getByRole('combobox').nth(1).selectOption('WH-SHJ') // Sharjah, where the warehouse user works
-  await page.getByTestId('scan-input').fill(SKU); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`qty-${SKU}`).fill('7')
   // one row, as tall as every other document line (37px): the old warning box under the line made it about 150px tall
   const row = dr.locator('table.line-table tbody tr').first()
@@ -212,7 +213,7 @@ test('BR-49/52/53 (sales): an invoice line as flags; history of this customer, t
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByTestId('scan-input').fill(SKU); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, SKU)
   const dr = drawer(page)
   expect((await dr.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(38)
   await expect(page.getByTestId(`avail-${SKU}`)).toBeVisible()
@@ -253,10 +254,10 @@ test('BR-49 (owner): when posting is held by a short line, the reason under Post
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByTestId('scan-input').fill(SKU); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`qty-${SKU}`).fill('99999')
   await expect(page.getByTestId(`avail-${SKU}`)).toContainText('short for delivery')
-  await page.getByTestId('scan-input').focus()
+  await page.getByTestId('line-add-item').focus()
   await page.getByTestId('save-short-jump').click()
   await expect(page.getByTestId(`qty-${SKU}`)).toBeFocused()
   await shot(page, 'cw-16b-invoice-short-line-jump-owner')

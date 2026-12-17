@@ -7,6 +7,7 @@ import { ProfileLink } from '../components/ProfileLink'
 import { ProcessBox } from '../components/ProcessBox'
 import { Attachments } from '../components/Attachments'
 import { History } from '../components/Approvals'
+import { RecordDetails } from '../components/RecordDetails'
 import { procOf } from '../lib/process'
 import { fmtAED, fmtDate } from '../lib/util'
 import { returnRequestOnServer, returnRequestsOnServer, postReturnRequestOnServer, cancelReturnRequestOnServer, type SReturnRequest } from '../lib/server'
@@ -73,7 +74,7 @@ export function ReturnRequestView({ id }: { id: string }) {
             <tbody>{lines.map((l, i) => <tr key={i}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>{!!r.summary.refs?.length && <td>{l.ref ?? ''}</td>}<td className="num">{Number(l.qty)}</td>{sales && <td className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
       </Section>
       <Attachments docType="return_request" docId={r.id} canAdd={mayPost(can, r.kind) || r.createdBy !== null} />
-      <History docId={r.id} kind="return_request" />
+      <RecordDetails ledger={false}><History docId={r.id} kind="return_request" /></RecordDetails>
       {asking && <Modal title={`Cancel ${r.docNo}`} onClose={() => setAsking(false)} actions={<>
         <Btn variant="danger" disabled={busy || why.trim().length < 3} onClick={cancel} data-testid="rr-cancel-save">Cancel request</Btn>
         <Btn onClick={() => setAsking(false)}>Keep it</Btn></>}>

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { partyTab } from './party-helpers'
+import { addItem } from './add-item'
 
 /* Usability audit, round 2 (9 Dec, server build): every form asks before throwing typing away; a failed save marks the
    fields it names; a session that ends keeps the open work; a row opens its document; phone lists read as cards; three
@@ -58,8 +59,7 @@ test('UX-022: the session ends while a quotation is open: sign in again over it,
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   // the session ends (signed out elsewhere, or timed out)
   await page.context().clearCookies()
   await page.getByTestId('inv-save').click()

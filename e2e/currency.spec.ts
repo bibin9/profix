@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Currency on every money transaction: choose the currency and rate, type amounts in it, see the AED value,
    and carry it from quotation to order, invoice and receipt, and from purchase order to bill and payment. */
@@ -11,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 })
 const as = async (page: Page, role: string) => { await page.goto('/#/reports'); await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + role).click() }
 const dialog = (page: Page) => page.getByRole('dialog').last()
-const addLine = async (page: Page, sku: string) => { await dialog(page).getByPlaceholder(/Scan or type/).fill(sku); await dialog(page).getByPlaceholder(/Scan or type/).press('Enter') }
+const addLine = async (page: Page, sku: string) => { await addItem(dialog(page), sku) }
 
 test('sales in USD: order with prices typed in dollars, invoice, part delivery, then Finance receives the dollars from the receipt screen', async ({ page }, info) => {
   await as(page, 'sales')
