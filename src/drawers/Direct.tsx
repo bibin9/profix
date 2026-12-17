@@ -17,6 +17,7 @@ import { returnableOnInvoice } from '../lib/selling'
 import { fmtAED, fmtDate, round2, today } from '../lib/util'
 import { receiptOnServer } from '../lib/server'
 import { usePendingFiles } from '../components/Attachments'
+import { planPicks } from '../lib/payPick'
 
 /** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
 export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; invoiceIds?: string[] }) {
@@ -31,16 +32,20 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
   const [ref, setRef] = useState('')
   // BRD v1.3, BR-79: the bank slip or cheque copy, attached while the receipt is entered
   const att = usePendingFiles('books')
-  const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
+  const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
   const [ticked, setTicked] = useState<string[]>(() => open.filter(i => invoiceIds?.includes(i.id)).map(i => i.id))
   // UAT 11 Dec: the amount follows what is due (the ticked invoices, or all open ones) until the user types one
   const [amt, setAmt] = useState<string | null>(null)
   const [asAdvance, setAsAdvance] = useState(false)
   const owing = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
-  const selDue = round2(open.filter(i => ticked.includes(i.id)).reduce((s, i) => s + invoiceBalance(i), 0))
-  const auto = ticked.length ? selDue : owing
+  // 17 Dec: an amount can be typed against each invoice; the ticked ones without one are received in full
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const docs = open.map(i => ({ id: i.id, no: i.no, balance: invoiceBalance(i) }))
+  const auto = planPicks(docs, ticked, typed, null).needed
   const shown = amt ?? (auto > 0 ? auto.toFixed(2) : '')
   const amount = Number(shown || auto)
+  const plan = planPicks(docs, ticked, typed, amount)
+  const typeRow = (id: string, v: string) => { setTyped(t => ({ ...t, [id]: v })); if (Number(v) > 0) setTicked(t => t.includes(id) ? t : [...t, id]); setAmt(null); setAsAdvance(false) }
   // more than is due on the server is kept as the customer's advance: say so and ask first (only when something is due)
   const excess = server && open.length ? overpaid(amount, auto) : 0
   const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0.005))
@@ -49,16 +54,16 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
   const foreign = d.invoices.filter(i => i.customerId === cust && i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
   const saveOnServer = () => {
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
-    let left = round2(amount); const allocations: { invoiceId: string; amount: number }[] = []
-    for (const i of open.filter(i => !ticked.length || ticked.includes(i.id))) { if (left <= 0.005) break; const a = round2(Math.min(left, invoiceBalance(i))); allocations.push({ invoiceId: i.id, amount: a }); left = round2(left - a) }
+    // the ticked invoices (or all open ones) oldest first as far as the amount goes, or the amounts typed per invoice
+    const allocations = plan.rows.map(r => ({ invoiceId: r.id, amount: r.amount }))
     void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); closeDrawer() } })
   }
-  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
     <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0) || (excess > 0 && !asAdvance)} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0) || (excess > 0 && !asAdvance) || !!plan.error} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setAmt(null); setAsAdvance(false) }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        <Field label="Customer"><select value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setTyped({}); setAmt(null); setAsAdvance(false) }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           {noDue.length > 0 && <optgroup label="Nothing due: kept as an advance">{noDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</select></Field>
         <Field label="Received into"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
@@ -67,12 +72,14 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
       </div>
       {excess > 0 && <OverpayBox excess={excess} due={auto} checked={asAdvance} onChange={setAsAdvance} testid="rcpt" />}
       {cust && <Section title={`Open invoices (${open.length})`}>
-        {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th></tr></thead>
-          <tbody>{open.map(i => <tr key={i.id}><td><input type="checkbox" checked={ticked.includes(i.id)} onChange={e => setTicked(t => e.target.checked ? [...t, i.id] : t.filter(x => x !== i.id))} aria-label={`Receive against ${i.no}`} data-testid={`rcpt-tick-${i.no}`} /></td>
-            <td>{i.no}</td><td>{fmtDate(i.date)}</td><td className={i.dueDate < today() ? 'neg' : ''}>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
+        {open.length ? <table className="dt" data-testid="rcpt-invoices"><thead><tr><th aria-label="Pick" /><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th><th className="num">{tx('Amount to receive')}</th></tr></thead>
+          <tbody>{open.map(i => <tr key={i.id}><td><input type="checkbox" checked={ticked.includes(i.id)} onChange={e => { const on = e.target.checked; setTicked(t => on ? [...t, i.id] : t.filter(x => x !== i.id)); if (!on) setTyped(t => { const n = { ...t }; delete n[i.id]; return n }); setAmt(null); setAsAdvance(false) }} aria-label={`Receive against ${i.no}`} data-testid={`rcpt-tick-${i.no}`} /></td>
+            <td>{i.no}</td><td>{fmtDate(i.date)}</td><td className={i.dueDate < today() ? 'neg' : ''}>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td>
+            <td className="num"><input type="number" min={0} step={0.01} max={invoiceBalance(i)} className="pick-amt" value={typed[i.id] ?? ''} placeholder={plan.byRow ? '' : (plan.rows.find(r => r.id === i.id)?.amount.toFixed(2) ?? '')} onChange={e => typeRow(i.id, e.target.value)} aria-label={`Amount to receive against ${i.no}`} data-testid={`rcpt-row-amt-${i.no}`} /></td></tr>)}</tbody></table>
           : <p className="muted" data-testid="rcpt-nothing-due">Nothing due.{server && ' The amount received is kept as the customer\'s advance and set against their next invoice.'}</p>}
         {server && !open.length && myBranches.length > 1 && <div className="form-grid"><Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="rcpt-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field></div>}
-        <p className="small muted">Tick invoices to receive against them; leave all unticked to settle the oldest first. Foreign-currency invoices are received from the invoice itself.</p>
+        {plan.error && <p className="small bad-text" role="alert" data-testid="rcpt-pick-error">{plan.error}</p>}
+        <p className="small muted">Tick invoices to receive against them; leave all unticked to settle the oldest first. Type an amount in a row to receive only that much against it; a ticked row left blank is received in full. Foreign-currency invoices are received from the invoice itself.</p>
       </Section>}
       {cust && foreign.length > 0 && <Section title={`Invoices in other currencies (${foreign.length})`}>
         <p className="small muted" data-testid="rcpt-fx-note">Receive these in their own currency at today's rate, right here. The exchange gain or loss is posted for you.</p>

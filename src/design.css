@@ -163,3 +163,6 @@ html.dark .mob-logo .wordmark { color: var(--text); }
 .var-axis { margin: 6px 0; }
 .var-axis .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-start: 26px; }
 .check-row.inline { display: inline-flex; margin-inline-end: 14px; }
+
+/* 17 Dec: amount box per open invoice or bill on Receive payment and Pay supplier */
+.dt input.pick-amt { width: 120px; text-align: right; }

@@ -592,7 +592,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Pay this bill to pay it now.' },
     ] },
   ], flows: ['procure-to-pay', 'ai-bill'], terms: ['Purchase bill', 'Payables'] },
-  'finance:supplier-payments': { purpose: 'Payments you made to suppliers, allocated to their oldest open bills first.', steps: [
+  'finance:supplier-payments': { purpose: 'Payments you made to suppliers, allocated to the bills you tick, or to their oldest open bills first. You can type the amount to pay on each bill.', steps: [
     { title: 'Pay a supplier', clicks: [{ do: 'Click Pay supplier, choose the supplier and bank account, type the amount and click Record payment.' }] },
   ], flows: ['procure-to-pay'] },
   'finance:balances': { purpose: 'How much each customer owes in total and how much is overdue.', steps: [
