@@ -4,6 +4,8 @@ import { test, expect, type Page } from '@playwright/test'
    table shows a long choice in full on more lines inside its own cell; the row grows taller, the other cells of the row
    stay lined up and the columns keep their place. Checked on the journal, payment, receipt, sales invoice and purchase
    bill as Finance and the Owner, at a laptop and a wide screen. */
+// saved bills land on their list here, as for a user (no older-test setting)
+test.use({ storageState: { cookies: [], origins: [] } })
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
