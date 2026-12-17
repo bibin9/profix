@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
-import { ScanLine, Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock } from 'lucide-react'
+import { ScanLine, Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
 import { getLang, t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
@@ -94,11 +94,20 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     if (side === 'sell' && base != null && f > 1 && base === it.price && it.uoms?.find(x => x.uom === u)?.price != null) return Math.round(unitPrice(it, u) / f * 10000) / 10000
     return base
   }
+  /* client notes 17 Dec (1.1): Insert. "Insert line above" on a line (or the Insert key in it) marks where the next item goes;
+   * the next item scanned, picked or found goes in above that line instead of at the bottom. One line per item stays the
+   * rule: an item already on the document still has its quantity added to its own line. */
+  const [insertAt, setInsertAt] = useState<number | null>(null)
+  const at = insertAt != null && insertAt < lines.length ? insertAt : null
+  // a line added or removed some other way ends the insert, so it never lands above the wrong line
+  useEffect(() => { setInsertAt(null) }, [lines.length])
+  const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
-    else onChange([...lines, { sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)) }])
+    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)) }]))
+    setInsertAt(null)
   }
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
    *  an item already on the document gets the quantity added to its line. */
@@ -107,16 +116,20 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   const keep = useRef((b: Basket[]) => { kept.current = b }).current
   const addMany = (entries: PickEntry[]) => {
     let next = [...lines]
+    const fresh: EditLine[] = []
     const skipped: string[] = []
     for (const e of entries) {
       const it = idx.items.get(e.sku)
       if (!it || (pick && !pick(it))) { skipped.push(e.sku); continue }
       const f = factorOf(it, e.uom), qty = e.qty * f
       const ex = next.find(l => l.sku === it.sku)
+      const nf = fresh.find(l => l.sku === it.sku)
       if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
-      else next = [...next, { sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it)) }]
+      else if (nf) nf.qty += qty
+      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it)) })
     }
-    onChange(next)
+    onChange(placed(next, fresh))
+    setInsertAt(null)
     if (skipped.length) toast('err', `${tr('Not added')}: ${skipped.join(', ')}`)
     else toast('ok', `${entries.length} ${tr(entries.length === 1 ? 'item added' : 'items added')}`)
   }
@@ -157,7 +170,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
       <div className="scan-row">
         <label className="scan"><ScanLine size={16} aria-hidden />
           <input ref={scanBox} value={code} onChange={e => setCode(e.target.value)} placeholder={tr('Scan or type barcode / SKU, then Enter')} aria-label={tr('Scan or type barcode or SKU')}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } else if (e.key === 'F2') { e.preventDefault(); setFinding(true) } }} data-testid="scan-input" /></label>
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan() } else if (e.key === 'F2') { e.preventDefault(); setFinding(true) } else if (e.key === 'Escape' && at != null) { e.preventDefault(); e.stopPropagation(); setInsertAt(null) } }} data-testid="scan-input" /></label>
         <AddItemSelect items={idx.data.items} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} />
         {skus.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in the scan box)')} data-testid="line-find-items">Find items</Btn>
@@ -180,9 +193,19 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
         <p>{tr('These lines come off this draft. The quantities, discounts and totals are worked out again. Nothing is saved until you save the document.')}</p>
         <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}</li>)}</ul>
       </Modal>}
+      {at != null && <div className="sel-bar line-insert-bar" role="status" data-testid="line-insert-bar">
+        <BetweenHorizontalStart size={16} aria-hidden /> <span>{tfsel('The next item goes above line {n} ({sku}). Scan, pick or use Find items.', { n: at + 1, sku: lines[at]!.sku })}</span>
+        <button type="button" className="link small" onClick={() => setInsertAt(null)} data-testid="line-insert-cancel">{tr('Cancel')}</button>
+      </div>}
       {/* BR-50 (stream J): Enter in a line's box goes to the same box on the next line (Shift+Enter: the line above); on the
           last line it goes back to the scan box for the next item. Tab still moves along the line. */}
       <table className="dt line-table line-cards" onKeyDown={e => {
+        // client notes 17 Dec (1.1): Insert on a line: the next item goes in above it
+        if (e.key === 'Insert' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          const n = Number((e.target as HTMLElement).closest('tr')?.getAttribute('data-line'))
+          if (Number.isInteger(n) && n >= 0) { e.preventDefault(); setInsertAt(n); scanBox.current?.focus() }
+          return
+        }
         if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || !(e.target instanceof HTMLInputElement)) return
         const td = e.target.closest('td'), row = e.target.closest('tr')
         if (!td || !row) return
@@ -201,7 +224,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
             const lk = locks?.(l.sku)
             return (
-              <tr key={l.sku} className={ticked.has(l.sku) ? 'row-sel' : undefined}>
+              <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
                 <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
@@ -236,7 +259,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                 {taxCol && <td data-label={tr('Tax code')} className="lc-tax"><TaxCodeSelect all={taxCol.all} choices={taxCol.choices} locked={taxCol.locked} held={lk?.all || lk?.price ? lk.note : undefined} value={taxCol.locked ? taxCol.defaultFor(it, l.sku) : l.tax ?? taxCol.defaultFor(it, l.sku)}
                   onChange={v => setLine(i, { tax: v === taxCol.defaultFor(it, l.sku) ? undefined : v })} label={`${tr('Tax code')} ${l.sku}`} testid={`tax-${l.sku}`} /></td>}
                 {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
-                <td className="lc-remove">{lk?.keep ? <span className="icon-btn muted" title={lk.note} aria-label={`${l.sku}: ${tr('this line stays')}`} data-testid={`line-kept-${l.sku}`}><Lock size={14} aria-hidden /></span> : <button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}</td>
+                <td className="lc-remove"><button type="button" className="icon-btn line-insert-btn" aria-pressed={at === i} title={tr('Insert line above (Insert key)')} aria-label={`${tr('Insert line above')} ${l.sku}`} onClick={() => { setInsertAt(at === i ? null : i); scanBox.current?.focus() }} data-testid={`line-insert-${l.sku}`}><BetweenHorizontalStart size={16} /></button>{lk?.keep ? <span className="icon-btn muted" title={lk.note} aria-label={`${l.sku}: ${tr('this line stays')}`} data-testid={`line-kept-${l.sku}`}><Lock size={14} aria-hidden /></span> : <button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}</td>
               </tr>
             )
           })}
@@ -248,7 +271,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
 
 /** sourceIds: also the documents made from this one (its invoices, receipts, bills), whose postings are the chain's (UAT 11 Dec);
  *  empty: what to say when nothing has posted yet. */
-export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sourceIds?: string[]; empty?: string }) {
+export function Postings({ sourceId, sourceIds, empty, lineDetails }: { sourceId: string; sourceIds?: string[]; empty?: string
+  /** client notes 17 Dec: under each account, the line's customer or supplier and its own narration (manual journals) */
+  lineDetails?: boolean }) {
   const { idx } = useApp()
   // oldest first in posting order, so a payment never shows above the bill it pays (round 3)
   const entries = postingsOf(journalFor(idx), [sourceId, ...(sourceIds ?? [])])
@@ -261,7 +286,7 @@ export function Postings({ sourceId, sourceIds, empty }: { sourceId: string; sou
           <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {tMemo(e.memo)}</div>
           <table className="dt compact-table">
             <thead><tr><th>{tr('Account')}</th><th className="num">{tr('Debit')}</th><th className="num">{tr('Credit')}</th></tr></thead>
-            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(acc.get(l.account))}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
+            <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(acc.get(l.account))}{lineDetails && (l.party || l.note) ? <div className="small muted" data-testid={`jv-line-detail-${i}`}>{[l.party ? (idx.customers.get(l.party)?.name ?? idx.suppliers.get(l.party)?.name ?? l.party) : '', l.note ?? ''].filter(Boolean).join(' · ')}</div> : null}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
           </table>
         </div>
       ))}

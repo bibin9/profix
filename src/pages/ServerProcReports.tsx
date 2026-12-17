@@ -11,6 +11,8 @@ import { printHtml, STYLE, header, esc, aed, dmy } from '../lib/printDoc'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, EmptyState, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { boundsOf, isStd, keepBounds, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
 import { addDays, csvEscape, downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
@@ -57,17 +59,31 @@ export function ServerPayablesAgeingPage() {
   const onBar = useOnReportBar()
   const { idx, openDrawer } = useApp()
   const [asOf, setAsOf] = useState(today())
-  const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [cur, setCur] = useState(''), [bucket, setBucket] = useState<ApBucketId | ''>('')
+  const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [cur, setCur] = useState(''), [bucket, setBucket] = useState<string>('')
   const [drill, setDrill] = useState<string | null>(null)
-  const { data: r, err } = useLoad<SPayables>(() => payablesReportOnServer({ asOf, ...qs({ supplierId: sup, branchId: branch, currency: cur, bucket }) }), [asOf, sup, branch, cur, bucket, idx.data])
-  const buckets = r?.buckets ?? []
-  const rows: Row[] = (r?.suppliers ?? []).map(s => ({ _id: s.supplierId, name: s.name, code: s.code, cur: s.currencies.join(', '), ...Object.fromEntries(buckets.map(b => [b.id, n(s[b.id])])), total: n(s.total), docs: s.docs, oldest: s.oldestDays }))
-  const docs = (r?.docs ?? []).filter(d => !drill || d.supplierId === drill)
-  const overdue = r ? n(r.totals.d1_30) + n(r.totals.d31_60) + n(r.totals.d61_90) + n(r.totals.over90) : 0
-  const exportCsv = () => r && csv(`payables-ageing-${asOf}.csv`, ['Supplier', 'Code', ...buckets.map(b => b.label), 'Total', 'Documents'], r.suppliers.map(s => [s.name, s.code, ...buckets.map(b => s[b.id]), s.total, s.docs]))
-  const print = () => r && printPage(idx.data, ['Payables Ageing', 'أعمار الذمم الدائنة'], `As of ${fmtDate(asOf)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''} · amounts in base currency`,
-    `<table><thead><tr><th>Supplier</th>${buckets.map(b => `<th class="n">${esc(b.label)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${r.suppliers.map(s => `<tr><td>${esc(s.name)}</td>${buckets.map(b => `<td class="n">${aed(n(s[b.id]))}</td>`).join('')}<td class="n"><b>${aed(n(s.total))}</b></td></tr>`).join('')}
-     <tr class="grand"><td>Total</td>${buckets.map(b => `<td class="n">${aed(n(r.totals[b.id]))}</td>`).join('')}<td class="n">${aed(n(r.totals.total))}</td></tr></tbody></table>${n(r.advanceTotal) ? `<p class="note">Advances paid to suppliers, not yet applied: ${aed(n(r.advanceTotal))} (shown apart, not netted).</p>` : ''}`)
+  // client notes 17 Dec (4.1): the day limits the user chose; the standard 30, 60, 90 reads the server's own buckets as before
+  const [ageing, setAgeing] = useState<string | undefined>(() => lastBounds('ap'))
+  const custom = !isStd(ageing)
+  const bounds = boundsOf(ageing)
+  const { data: r, err } = useLoad<SPayables>(() => payablesReportOnServer({ asOf, ...qs({ supplierId: sup, branchId: branch, currency: cur, bucket: custom ? '' : bucket }) }), [asOf, sup, branch, cur, custom ? '' : bucket, idx.data])
+  const cbuckets = [{ id: 'not_due', label: 'Not due' }, { id: 'due_today', label: 'Due today' }, ...overdueLabels(bounds).map((label, i) => ({ id: `o${i}`, label }))]
+  const docBucket = (d: SPayDoc) => d.days < 0 ? 'not_due' : d.days === 0 ? 'due_today' : `o${overdueIndex(d.days, bounds)}`
+  const allDocs = custom ? (r?.docs ?? []).filter(d => !bucket || docBucket(d) === bucket) : (r?.docs ?? [])
+  const buckets: { id: string; label: string }[] = custom ? cbuckets : (r?.buckets ?? [])
+  const sums = (ds: SPayDoc[]) => Object.fromEntries(cbuckets.map(b => [b.id, ds.filter(d => docBucket(d) === b.id).reduce((t, d) => t + n(d.outstanding), 0)])) as Record<string, number>
+  const suppliers: { supplierId: string; name: string; code: string; currencies: string[]; total: number; docs: number; oldestDays: number; by: Record<string, number> }[] = !r ? [] : custom
+    ? [...new Set(allDocs.map(d => d.supplierId))].map(id => { const ds = allDocs.filter(d => d.supplierId === id), meta = r.suppliers.find(x => x.supplierId === id)
+      return { supplierId: id, name: meta?.name ?? ds[0].supplierName, code: meta?.code ?? '', currencies: meta?.currencies ?? [], total: ds.reduce((t, d) => t + n(d.outstanding), 0), docs: ds.length, oldestDays: Math.max(0, ...ds.map(d => d.days)), by: sums(ds) } }).sort((a, b) => b.total - a.total)
+    : r.suppliers.map(s => ({ supplierId: s.supplierId, name: s.name, code: s.code, currencies: s.currencies, total: n(s.total), docs: s.docs, oldestDays: s.oldestDays, by: Object.fromEntries(buckets.map(b => [b.id, n(s[b.id as ApBucketId])])) }))
+  const totals: { total: number; by: Record<string, number> } = !r ? { total: 0, by: {} } : custom ? { total: allDocs.reduce((t, d) => t + n(d.outstanding), 0), by: sums(allDocs) } : { total: n(r.totals.total), by: Object.fromEntries(buckets.map(b => [b.id, n(r.totals[b.id as ApBucketId])])) }
+  const rows: Row[] = suppliers.map(s => ({ _id: s.supplierId, name: s.name, code: s.code, cur: s.currencies.join(', '), ...Object.fromEntries(buckets.map(b => [b.id, s.by[b.id] ?? 0])), total: s.total, docs: s.docs, oldest: s.oldestDays }))
+  const docs = allDocs.filter(d => !drill || d.supplierId === drill)
+  const overdue = !r ? 0 : custom ? allDocs.filter(d => d.days > 0).reduce((t, d) => t + n(d.outstanding), 0) : n(r.totals.d1_30) + n(r.totals.d31_60) + n(r.totals.d61_90) + n(r.totals.over90)
+  const over90 = !r ? 0 : custom ? allDocs.filter(d => d.days > 90).reduce((t, d) => t + n(d.outstanding), 0) : n(r.totals.over90)
+  const exportCsv = () => r && csv(`payables-ageing-${asOf}.csv`, ['Supplier', 'Code', ...buckets.map(b => b.label), 'Total', 'Documents'], suppliers.map(s => [s.name, s.code, ...buckets.map(b => (s.by[b.id] ?? 0).toFixed(2)), s.total.toFixed(2), s.docs]))
+  const print = () => r && printPage(idx.data, ['Payables Ageing', 'أعمار الذمم الدائنة'], `As of ${fmtDate(asOf)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''}${custom ? ` · age buckets ${bounds.join(' / ')} days` : ''} · amounts in base currency`,
+    `<table><thead><tr><th>Supplier</th>${buckets.map(b => `<th class="n">${esc(b.label)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${suppliers.map(s => `<tr><td>${esc(s.name)}</td>${buckets.map(b => `<td class="n">${aed(s.by[b.id] ?? 0)}</td>`).join('')}<td class="n"><b>${aed(s.total)}</b></td></tr>`).join('')}
+     <tr class="grand"><td>Total</td>${buckets.map(b => `<td class="n">${aed(totals.by[b.id] ?? 0)}</td>`).join('')}<td class="n">${aed(totals.total)}</td></tr></tbody></table>${n(r.advanceTotal) ? `<p class="note">Advances paid to suppliers, not yet applied: ${aed(n(r.advanceTotal))} (shown apart, not netted).</p>` : ''}`)
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
   const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pa-export' })
   return (
@@ -75,15 +91,16 @@ export function ServerPayablesAgeingPage() {
       <PageHeader title="Payables Ageing" subtitle={<span className="muted">What the company owes each supplier on a date, by how long past the due date. Click a supplier to see the bills behind the figure; click a bill to open it.</span>}
         actions={<><Btn icon={<Printer size={16} />} onClick={print} disabled={!r} data-testid="pa-print">Print or PDF</Btn>{exportBtn}</>} />
       {r && <div className="kpis kpis-4">
-        <Kpi label="Payable" value={fmtAEDShort(n(r.totals.total))} sub={`${r.suppliers.length} suppliers · ${r.docs.length} bills`} icon={<Wallet size={18} />} />
-        <Kpi label="Overdue" value={fmtAEDShort(overdue)} sub={n(r.totals.total) ? `${(overdue / n(r.totals.total) * 100).toFixed(0)}% of what is owed` : ''} tone={overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
-        <Kpi label="Over 90 days" value={fmtAEDShort(n(r.totals.over90))} sub="Oldest bills" tone={n(r.totals.over90) ? 'red' : 'green'} icon={<CalendarClock size={18} />} />
+        <Kpi label="Payable" value={fmtAEDShort(totals.total)} sub={`${suppliers.length} suppliers · ${allDocs.length} bills`} icon={<Wallet size={18} />} />
+        <Kpi label="Overdue" value={fmtAEDShort(overdue)} sub={totals.total ? `${(overdue / totals.total * 100).toFixed(0)}% of what is owed` : ''} tone={overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
+        <Kpi label="Over 90 days" value={fmtAEDShort(over90)} sub="Oldest bills" tone={over90 ? 'red' : 'green'} icon={<CalendarClock size={18} />} />
         <Kpi label="Advances paid" value={fmtAEDShort(n(r.advanceTotal))} sub="Kept apart, not netted" tone="blue" icon={<Receipt size={18} />} />
       </div>}
       <div className="toolbar slim">
         <label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pa-asof" /></label>
         <PartyFilters sup={sup} setSup={v => { setSup(v); setDrill(null) }} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
-        <label className="tf"><span>Age</span><select value={bucket} onChange={e => setBucket(e.target.value as ApBucketId | '')} data-testid="pa-bucket"><option value="">All</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
+        <AgeBucketPicker key={ageing ?? ''} value={ageing} onChange={k => { keepBounds('ap', k); setAgeing(k); setBucket('') }} testid="pa-age-buckets" />
+        <label className="tf"><span>Age</span><select value={bucket} onChange={e => setBucket(e.target.value)} data-testid="pa-bucket"><option value="">All</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
       </div>
       {err && <p className="field-error" data-testid="pa-error">{err}</p>}
       <div className="card table-card" data-testid="pa-table"><DataTable rows={rows} onRowClick={x => setDrill(String(x._id) === drill ? null : String(x._id))} highlight={x => String(x._id) === drill}

@@ -17,6 +17,7 @@ import { Pager } from '../components/Pager'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { Party360 } from './Party360'
+import { StatementButton } from './PartyStatement'
 import { rowKey } from '../lib/party360'
 import { customerStage } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
@@ -150,6 +151,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       footer={<Actions>{actions}
         <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
+        {(of.type === 'customers' || of.type === 'suppliers') && <StatementButton side={of.type === 'customers' ? 'customer' : 'supplier'} id={of.id} />}
         <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
         {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}

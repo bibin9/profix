@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
+import { rateOf, useTaxCodes } from '../lib/taxCodes'
+import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, schedule, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
 import { invoiceBalance } from '../lib/engine'
 import { bankRuleOnServer, moveBankRuleOnServer, toggleBankRuleOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer, recurringOnServer, runRecurringOnServer, recurringStatusOnServer, skipRecurringOnServer } from '../lib/server'
 import { useRun } from '../lib/useRun'
@@ -19,6 +20,9 @@ export function RecurringPage() {
   const { idx, act, user, busy, can, openDrawer, server, serverAct } = useApp()
   const d = idx.data
   const T = today()
+  // a journal line's VAT is in what each run posts (client notes 17 Dec)
+  const taxCodes = useTaxCodes()
+  const vatRate = (code: string) => taxCodes?.find(c => c.code === code)?.kind === 'reverse' ? 0 : rateOf(taxCodes, code) ?? 0
   const list = [...recurring(d)].sort((a, b) => (a.status === 'Ended' ? 1 : 0) - (b.status === 'Ended' ? 1 : 0) || a.nextRun.localeCompare(b.nextRun))
   const due = list.filter(r => isDue(r, T))
   const canPost = can('finance', 'post')
@@ -33,8 +37,8 @@ export function RecurringPage() {
   const skip = (id: string) => server ? void serverAct(() => skipRecurringOnServer(id), 'Next date skipped.') : act(dd => skipNext(dd, id, user.id), 'Next date skipped.')
   const status = (id: string, st: 'Active' | 'Paused' | 'Ended', ok: string) => server ? void serverAct(() => recurringStatusOnServer(id, st), ok) : act(dd => setRecurStatus(dd, id, st, user.id), ok)
   const openDoc = (kind: RecurKind, id: string) => openDrawer(kind === 'invoice' ? { kind: 'invoice', id } : kind === 'bill' ? { kind: 'bill', id } : { kind: 'journal', id })
-  const monthly = list.filter(x => x.status === 'Active').reduce((s, x) => s + recurAmount(d, x) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
-  const inMonthly = list.filter(x => x.status === 'Active' && x.kind === 'invoice').reduce((s, x) => s + recurAmount(d, x) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
+  const monthly = list.filter(x => x.status === 'Active').reduce((s, x) => s + recurAmount(d, x, vatRate) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
+  const inMonthly = list.filter(x => x.status === 'Active' && x.kind === 'invoice').reduce((s, x) => s + recurAmount(d, x, vatRate) * (x.frequency === 'Weekly' ? 52 / 12 : x.frequency === 'Monthly' ? 1 : x.frequency === 'Quarterly' ? 1 / 3 : x.frequency === 'Half-yearly' ? 1 / 6 : 1 / 12), 0)
 
   return (
     <div>
@@ -56,13 +60,17 @@ export function RecurringPage() {
             <div><span className="muted small">Creates</span><b>{KIND_LABEL[r.kind]}</b></div>
             <div><span className="muted small">{r.kind === 'invoice' ? 'Customer' : r.kind === 'bill' ? 'Supplier' : 'Posting'}</span><b>{recurParty(d, r)}</b></div>
             <div><span className="muted small">Repeats</span><b>{r.frequency}, from {fmtDate(r.start)}{r.end ? ` to ${fmtDate(r.end)}` : ', no end date'}</b></div>
-            <div><span className="muted small">Each time</span><b>{fmtAED(recurAmount(d, r))}</b></div>
+            <div><span className="muted small">Each time</span><b>{fmtAED(recurAmount(d, r, vatRate))}</b></div>
           </div>
           {r.kind === 'invoice' && <DataTable compact cols={[{ key: 'description', label: 'Line' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'price', label: 'Price', type: 'aed' }, { key: 'amt', label: 'Amount', type: 'aed', total: true }]} rows={(r.lines ?? []).map((l, i) => ({ _id: String(i), ...l, amt: l.qty * l.price }))} />}
           {r.kind === 'bill' && <p className="small">Booked to <b>{r.account} {d.accounts.find(a => a.code === r.account)?.name}</b> · {fmtAED(r.net ?? 0)} before VAT · supplier reference <b>{r.supplierRef || r.no}/YYYY-MM</b></p>}
           {r.kind === 'journal' && <DataTable compact cols={[{ key: 'acc', label: 'Account' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]} rows={(r.journal ?? []).map((l, i) => ({ _id: String(i), acc: `${l.account} ${d.accounts.find(a => a.code === l.account)?.name ?? ''}`, debit: l.debit, credit: l.credit }))} />}
           <h4>Next dates</h4>
           <p data-testid="rec-upcoming">{upcoming(r).length ? upcoming(r).map(x => <Badge key={x} tone={x <= T ? 'amber' : 'blue'}>{fmtDate(x)}</Badge>) : <span className="muted">No more dates: the profile has ended.</span>}</p>
+          {/* client notes 17 Dec (6.5): every date from the first to the end date, not only the next few */}
+          {(() => { const sc = schedule(r, T); const tone = { made: 'green', skipped: 'neutral', due: 'amber', upcoming: 'blue', stopped: 'neutral' } as const; const word = { made: 'made', skipped: 'skipped', due: 'due', upcoming: 'to come', stopped: 'stopped' } as const
+            return <div data-testid="rec-schedule"><h4>{sc.endless ? `Schedule (no end date: the next ${sc.rows.filter(x => x.state !== 'made' && x.state !== 'skipped').length} shown)` : `Whole schedule to ${fmtDate(r.end!)} (${sc.rows.length + sc.more} dates)`}</h4>
+              <p className="rec-schedule">{sc.rows.map(x => <span key={x.date} data-testid={`rec-sched-${x.date}`} data-state={x.state}><Badge tone={tone[x.state]}>{fmtDate(x.date)} · {word[x.state]}{x.docNo ? ` · ${x.docNo}` : ''}</Badge></span>)}{sc.more ? <span className="muted small"> and {sc.more} more</span> : null}</p></div> })()}
           {canPost && <div className="inline-form">
             {isDue(r, T) && <Btn variant="primary" disabled={busy} icon={<Play size={14} />} onClick={() => runOneDue(r.id)} data-testid="rec-run-one">Create what is due</Btn>}
             {r.status === 'Active' && !isDue(r, T) && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => runEarly(r.id)} data-testid="rec-run-now">Create next one now</Btn>}
@@ -83,7 +91,7 @@ export function RecurringPage() {
           { key: 'no', label: 'Profile' }, { key: 'name', label: 'Name' }, { key: 'kind', label: 'Creates' }, { key: 'party', label: 'Customer / supplier' },
           { key: 'freq', label: 'Repeats' }, { key: 'next', label: 'Next date', render: x => x.status === 'Ended' ? <span className="muted">—</span> : <span>{fmtDate(String(x.next))} {x.due ? <Badge tone="amber">Due</Badge> : null}</span> },
           { key: 'amount', label: 'Each time', type: 'aed' }, { key: 'made', label: 'Created', type: 'num' }, { key: 'status', label: 'Status', render: x => <Badge tone={stTone(String(x.status))}>{String(x.status)}</Badge> },
-        ]} rows={list.map(x => ({ _id: x.id, no: x.no, name: x.name, kind: KIND_LABEL[x.kind], party: recurParty(d, x), freq: x.frequency, next: x.nextRun, due: isDue(x, T), amount: recurAmount(d, x), made: x.created.length, status: x.status }))}
+        ]} rows={list.map(x => ({ _id: x.id, no: x.no, name: x.name, kind: KIND_LABEL[x.kind], party: recurParty(d, x), freq: x.frequency, next: x.nextRun, due: isDue(x, T), amount: recurAmount(d, x, vatRate), made: x.created.length, status: x.status }))}
           onRowClick={x => { setSel(String(x._id)); setForm(null) }} rowName={x => String(x.no)} empty="No recurring profiles yet. Click New recurring profile to set up rent, a maintenance contract or a monthly accrual." /></div>
       </Section>
     </div>
@@ -101,7 +109,8 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
   const [lines, setLines] = useState<RecurLine[]>(ex?.lines ?? [{ description: '', qty: 1, price: 0 }])
   const [jl, setJl] = useState<{ account: string; debit: number; credit: number }[]>(ex?.journal ?? [{ account: '6700', debit: 0, credit: 0 }, { account: '1450', debit: 0, credit: 0 }])
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
-  const prev = upcoming({ nextRun: ex?.created.length ? ex.nextRun : f.start, frequency: f.frequency, end: f.end || undefined, status: 'Active' }, 5)
+  // client notes 17 Dec (6.5): with an end date the preview lists every date up to it (12 monthly dates for a year)
+  const prev = upcoming({ nextRun: ex?.created.length ? ex.nextRun : f.start, frequency: f.frequency, end: f.end || undefined, status: 'Active' }, f.end ? 120 : 5)
   // on the server a profile belongs to a branch (its documents post there) and each invoice line is billed as an item or service
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(ex?.branchId ?? (prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? ''))
@@ -150,7 +159,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           </tr>)}
           <tr><td colSpan={3}><button className="link small" onClick={() => setJl([...jl, { account: '6700', debit: 0, credit: 0 }])}>+ Add line</button></td></tr>
         </tbody></table>}
-        <p className="small muted" data-testid="rec-preview">Runs on: {prev.map(x => fmtDate(x)).join(', ')}{prev.length === 5 ? ' …' : ''}</p>
+        <p className="small muted" data-testid="rec-preview">Runs on{f.end && prev.length ? ` (${prev.length} date${prev.length === 1 ? '' : 's'})` : ''}: {prev.map(x => fmtDate(x)).join(', ')}{(!f.end && prev.length === 5) || prev.length === 120 ? ' …' : ''}</p>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="rec-save">{id ? 'Save profile' : 'Create profile'}</Btn></div>
       </div>
     </Section>

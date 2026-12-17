@@ -437,7 +437,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     only(inv, readItems, null),
     only(crm || sal, () => all<SParty>('/customers?active=all'), []),
     only(crm || proc, () => all<SParty>('/suppliers?active=all'), []),
-    only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null }[]>('GET', '/accounts'), []),
+    only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
     only(inv, readMoves, []),
@@ -473,7 +473,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.inactiveItems = held.inactive
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
-  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}) }))
+  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(a.purpose ? { purpose: a.purpose } : {}) }))
   if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}) }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
   // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from
@@ -746,16 +746,16 @@ export const postAmortizationOnServer = (month: string) => api<{ month: string; 
 /* ---------------- recurring invoices, bills and journals ---------------- */
 export interface SRecurring { id: string; no: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end: string | null; nextRun: string; status: RecurringProfile['status']; branchId: string; memo: string
   customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null
-  journal: { account: string; debit: string; credit: string }[] | null; createdBy: string | null; created: { forDate: string; date: string; docId: string; docNo: string; total: string }[] }
+  journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; createdBy: string | null; created: { forDate: string; date: string; docId: string; docNo: string; total: string }[] }
 export const mapRecurring = (r: SRecurring): RecurringProfile => ({ id: r.id, no: r.no, name: r.name, kind: r.kind, frequency: r.frequency, start: r.start, ...(r.end ? { end: r.end } : {}), nextRun: r.nextRun, status: r.status, branchId: r.branchId,
   memo: r.memo, by: r.createdBy ?? '', ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.lines ? { lines: r.lines.map(l => ({ sku: l.sku, description: l.description, qty: n(l.qty), price: n(l.price) })) } : {}),
-  ...(r.supplierId ? { supplierId: r.supplierId, account: r.account ?? '', net: n(r.net), supplierRef: r.supplierRef } : {}), ...(r.journal ? { journal: r.journal.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit) })) } : {}),
+  ...(r.supplierId ? { supplierId: r.supplierId, account: r.account ?? '', net: n(r.net), supplierRef: r.supplierRef } : {}), ...(r.journal ? { journal: r.journal.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}),
   created: r.created.map(c => ({ date: c.forDate, docId: c.docId, docNo: c.docNo, total: n(c.total) })) })
 export const recurringOnServer = (id: string | undefined, b: RecurInput & { branchId: string }) => api<SRecurring>(id ? 'PUT' : 'POST', id ? `/recurring/${id}` : '/recurring', {
   name: b.name.trim(), kind: b.kind, frequency: b.frequency, start: b.start, end: b.end || null, branchId: b.branchId, memo: (b.memo ?? '').trim(),
   ...(b.kind === 'invoice' ? { customerId: b.customerId, lines: (b.lines ?? []).filter(l => l.description.trim() || l.price || l.sku).map(l => ({ ...(l.sku ? { sku: l.sku } : {}), description: l.description.trim(), qty: dec(l.qty), price: dec(l.price, 2) })) } : {}),
   ...(b.kind === 'bill' ? { supplierId: b.supplierId, account: b.account, net: dec(b.net ?? 0, 2), supplierRef: (b.supplierRef ?? '').trim() } : {}),
-  ...(b.kind === 'journal' ? { journal: (b.journal ?? []).filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2) })) } : {}) })
+  ...(b.kind === 'journal' ? { journal: (b.journal ?? []).filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}) })
 type RecurMade = { made: { profile: string; forDate: string; date: string; docId: string; docNo: string; total: string }[] }
 export const runRecurringOnServer = (id?: string, mode: 'due' | 'now' = 'due') => api<RecurMade>('POST', id ? `/recurring/${id}/run` : '/recurring/run-due', id ? { mode } : {})
 export const recurringStatusOnServer = (id: string, status: RecurringProfile['status']) => api<SRecurring>('POST', `/recurring/${id}/status`, { status })
@@ -808,19 +808,19 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 }
 
 /* ---------------- the general ledger ---------------- */
-interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string }[] }
+interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string; narration?: string | null }[] }
 const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance', expense_claim: 'claim' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
 const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
-  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.costCentre ? { cc: l.costCentre } : {}), ...(l.branchId ? { br: l.branchId } : {}) })) })
+  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.costCentre ? { cc: l.costCentre } : {}), ...(l.branchId ? { br: l.branchId } : {}), ...(l.partyId ? { party: l.partyId } : {}), ...(l.narration ? { note: l.narration } : {}) })) })
 
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }
 /** A manual journal: debits must equal credits; the branch is the one in view, else the user's first. */
-export const journalOnServer = (j: { date: string; narration: string; branchId?: string; costCentre?: string; lines: { account: string; debit: number; credit: number }[]; fx?: { currency: string; rate: number } }) =>
+export const journalOnServer = (j: { date: string; narration: string; branchId?: string; costCentre?: string; lines: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]; fx?: { currency: string; rate: number } }) =>
   api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.costCentre ? { costCentre: j.costCentre } : {}),
-    lines: j.lines.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit, 2), credit: dec(l.credit, 2) })), ...(j.fx ? { fx: { currency: j.fx.currency, rate: String(j.fx.rate) } } : {}) })
+    lines: j.lines.filter(l => l.debit || l.credit).map(l => ({ account: l.account, debit: dec(l.debit, 2), credit: dec(l.credit, 2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration?.trim() ? { narration: l.narration.trim() } : {}) })), ...(j.fx ? { fx: { currency: j.fx.currency, rate: String(j.fx.rate) } } : {}) })
 
 /* ---------------- setup: branches, warehouses, accounts, units, users, roles ---------------- */
 /** The modules the server knows for permissions; other screens follow these. */
@@ -1348,9 +1348,9 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number }[]; fx?: DFx; costCentre?: string }) {
+export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string }[]; fx?: DFx; costCentre?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
-    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
+    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
 export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
@@ -1395,11 +1395,11 @@ export const billReceiptOnServer = (b: { supplierId: string; supplierInvoiceNo: 
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(),
     lines: b.lines.filter(l => l.qty > 0).map(l => ({ receiptId: l.receiptId, receiptLineNo: l.lineNo, qty: dec(l.qty), unitPrice: dec(l.price) })) })
 /** Goods back to a supplier without an order: each item at the price the supplier credits. */
-export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number }[] }) =>
-  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { supplierId: b.supplierId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...warrantyOf(b.warranty) })
+export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string }[] }) =>
+  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { supplierId: b.supplierId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...warrantyOf(b.warranty) })
 /** A sales return without an invoice: the customer, each item at the price credited, back into the store chosen. */
-export const directCreditNoteOnServer = (b: { customerId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number }[] }) =>
-  api<{ id: string; docNo: string; total: string; refundDue: string }>('POST', '/credit-notes', { customerId: b.customerId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...warrantyOf(b.warranty) })
+export const directCreditNoteOnServer = (b: { customerId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string }[] }) =>
+  api<{ id: string; docNo: string; total: string; refundDue: string }>('POST', '/credit-notes', { customerId: b.customerId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...warrantyOf(b.warranty) })
 
 /** Goods back to the supplier on a purchase order (lines by the order's line number); raises the debit note. */
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; warranty?: boolean; lines: { lineNo: number; qty: number }[] }) =>
@@ -1514,6 +1514,10 @@ export const stockCountOnServer = (wh: string, counts: { sku: string; qty: numbe
 export interface SStatementRow { partyId: string; name: string; open: string; overdue: string; pdcHeld: string }
 export interface SStatement { party: { id: string; name: string; contact: string; email: string; phone: string; creditDays: number }; from: string; to: string; opening: string; closing: string; debits: string; credits: string; pdcHeld: string
   lines: { date: string; doc: string; ref: string; sourceType: string; memo: string; debit: string; credit: string; balance: string }[]; aging: { current: string; d30: string; d60: string; d90: string; over: string } }
+/** client notes 17 Dec (2.1): only what is still unpaid on a date, with ageing and what the ledger holds on account */
+export interface SOutstanding { party: SStatement['party']; asOf: string; docs: { id: string; docNo: string; date: string; due: string; total: string; balance: string; days: number }[]
+  open: string; overdue: string; aging: SStatement['aging']; ledger: string; onAccount: string }
+export const outstandingOnServer = (kind: 'customer' | 'supplier', partyId: string, asOf: string) => api<SOutstanding>('GET', `/statements/${encodeURIComponent(partyId)}/outstanding?kind=${kind}&asOf=${asOf}`)
 export const statementsOnServer = (kind: 'customer' | 'supplier') => api<SStatementRow[]>('GET', `/statements?kind=${kind}`)
 export const statementOnServer = (kind: 'customer' | 'supplier', partyId: string, from: string, to: string) => api<SStatement>('GET', `/statements/${encodeURIComponent(partyId)}?kind=${kind}&from=${from}&to=${to}`)
 export interface SMonthlyAgeing { cols: string[]; rows: { partyId: string; name: string; creditDays: number; byMonth: string[]; older: string; total: string; overdue: string; docs: number }[]; totals: { byMonth: string[]; older: string; total: string; overdue: string } }

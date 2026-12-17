@@ -78,7 +78,9 @@ export const CHART: Account[] = [
 ]
 
 export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc' | 'prn' | 'claim'
-export interface JournalLine { account: string; debit: number; credit: number; cc?: string; br?: string }
+export interface JournalLine { account: string; debit: number; credit: number; cc?: string; br?: string
+  /** client notes 17 Dec: the customer or supplier of a receivable or payable line, and the line's own narration (server books) */
+  party?: string; note?: string }
 /** Journal lines of one branch (server books tag each line with its branch); 'all' or untagged books keep every line. */
 export function entriesForBranch(entries: JournalEntry[], branch: string): JournalEntry[] {
   if (!branch || branch === 'all' || !entries.some(e => e.lines.some(l => l.br))) return entries

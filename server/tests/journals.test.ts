@@ -37,8 +37,9 @@ test('a manual journal is refused when it does not balance, has one line, mixes 
   assert.match(await bad(jv([{ account: '6300', debit: '100' }, { account: '1110', credit: '90' }])), /must equal credits/)
   assert.match(await bad(jv([{ account: '6300', debit: '100' }])), /at least two lines/)
   assert.match(await bad(jv([{ account: '6300', debit: '100', credit: '100' }, { account: '1110', credit: '0' }])), /debit or a credit/)
-  assert.match(await bad(jv([{ account: '1200', debit: '100' }, { account: '1110', credit: '100' }])), /kept by its own documents/)
-  assert.match(await bad(jv([{ account: '6300', debit: '100' }, { account: '2100', credit: '100' }])), /kept by its own documents/)
+  // client notes 17 Dec (6.2): receivables and payables take a journal line now, but only with the customer or supplier it is for
+  assert.match(await bad(jv([{ account: '1200', debit: '100' }, { account: '1110', credit: '100' }])), /needs the customer/)
+  assert.match(await bad(jv([{ account: '6300', debit: '100' }, { account: '2100', credit: '100' }])), /needs the supplier/)
   assert.match(await bad(jv([{ account: '6300', debit: '100' }, { account: '1300', credit: '100' }])), /kept by its own documents/)
   assert.match(await bad(jv([{ account: '9999', debit: '100' }, { account: '1110', credit: '100' }])), /No account 9999/)
   assert.match(await bad({ narration: 'x', lines: [{ account: '6300', debit: '1' }, { account: '1110', credit: '1' }] }, OWN), /Choose the branch/)

@@ -342,6 +342,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'length': 'The length of the item in centimetres.',
   'level': 'The approval level or step.',
   'line-discount-above': 'Send for approval when any line has more discount than this percentage.',
+  'line-narration': 'A note for this line only, such as what the amount is for. It shows on the ledger and on the journal.',
   'line-total': 'The value of the line after discount, before VAT.',
   'line-value': 'The value of the line.',
   'linked-party-record': 'The record of the same business on the other side: their supplier record if this is a customer, or the other way round. Linking lets you see and set off both balances.',

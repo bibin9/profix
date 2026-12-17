@@ -36,6 +36,7 @@ import { Btn, Actions } from './common'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
 import { PartyStart } from './PartyStart'
+import { StatementButton } from './PartyStatement'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
@@ -942,6 +943,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
     <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<><span className="party-title-name" title={partyShownName(p)}>{partyShownName(p)}</span> {type === 'customers' && <StatusBadge status={customerStage(p, invs.length > 0 || idx.data.salesOrders.some(so => so.customerId === id))} />}</>} subtitle={`${p.code} · ${p.city}`}
       footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type, id } })} data-testid="party-profile">Profile</Btn>
+        <StatementButton side={type === 'customers' ? 'customer' : 'supplier'} id={p.id} />
         {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
         {type === 'customers' && !p.inactive && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}

@@ -59,7 +59,10 @@ export interface CatAttr { id: string; catId: string; name: string; unit: string
 export type AccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense'
 export interface Account { code: string; name: string; type: AccountType; bank?: boolean; system?: boolean
   /** The account group it sits under (Tally style). Blank: a default group from its code and type. */
-  groupId?: string }
+  groupId?: string
+  /** server books: what the system keeps the account for (ar, ap, inventory, vat_in …); client notes 17 Dec, the journal
+   *  asks for the customer on a receivable line and the supplier on a payable line */
+  purpose?: string }
 
 export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
 export interface Party {
@@ -592,6 +595,8 @@ export interface Filters {
   category: string; group: string; sku: string; customer: string
   /** Item brand on the stock reports (12 Dec). Optional so views saved before it still load; unset means all brands. */
   brand?: string
+  /** Client notes 17 Dec (4.1): the ageing reports' day limits, such as "15,30,45,60,90". Unset: the user's last choice, else 30, 60, 90. */
+  ageing?: string
   segment: { key: string; value: string; label: string } | null
 }
 export interface SavedView {

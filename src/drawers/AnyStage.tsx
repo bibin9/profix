@@ -1,4 +1,5 @@
 import { compound } from '../lib/units'
+import { buyTaxDefault, rateOf, saleTaxDefault, taxChoices, useTaxCodes } from '../lib/taxCodes'
 import { t as tx, tAccount, tMemo } from '../lib/i18n'
 import { PendingForParty } from './CombinePending'
 import { Attachments, usePendingFiles } from '../components/Attachments'
@@ -285,9 +286,18 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
   const prn = kind === 'prn'
   const att = usePendingFiles(prn ? 'buy' : 'sell')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  // client 17 Dec: a Tax code column on returns without a source document, as on the other sales and purchase screens;
+  // each line starts on the item's code (zero rated for an export customer, reverse charge from an overseas supplier)
+  const taxCodes = useTaxCodes()
+  const pv = prn ? idx.data.suppliers.find(x => x.id === party)?.vatTreatment : idx.data.customers.find(x => x.id === party)?.vatTreatment
+  const side = prn ? 'buy' as const : 'sell' as const
+  const taxDefault = (it: import('../lib/types').Item | undefined, sku: string) => { const c = (it ?? idx.items.get(sku))?.taxCode; return prn ? buyTaxDefault(c, pv) : saleTaxDefault(c, pv) }
+  const taxOk = (code: string) => !!taxCodes && taxChoices(taxCodes, side, pv).some(c => c.code === code)
+  const lineTax = (l: EditLine) => l.tax && taxOk(l.tax) ? l.tax : taxDefault(undefined, l.sku)
+  const vat = taxCodes?.length ? round2(lines.reduce((t, l) => { const c = lineTax(l); return t + (taxCodes.find(x => x.code === c)?.kind === 'reverse' ? 0 : l.qty * (l.amount ?? 0) * (rateOf(taxCodes, c) ?? 0)) }, 0)) : round2(net * VAT_RATE)
   const ready = !!party && !!wh && reason.trim().length >= 3 && lines.some(l => l.sku && l.qty > 0)
   const save = () => {
-    const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 }))
+    const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && taxOk(l.tax) ? { tax: l.tax } : {}) }))
     if (prn) void serverAct(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, warranty, lines: ls }),
       r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
       .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
@@ -310,8 +320,9 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
       {/* Phase 3: goods from several invoices or orders of this party go back in one step */}
       {party && <PendingForParty kind={prn ? 'preturn' : 'creturn'} partyId={party} />}
       <Section title={prn ? 'Items going back' : 'Items coming back'}>
-        <LineEditor side={prn ? 'buy' : 'sell'} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price} />
-        <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+        <LineEditor side={prn ? 'buy' : 'sell'} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price}
+          taxCol={taxCodes?.length ? { all: taxCodes, choices: taxChoices(taxCodes, side, pv), defaultFor: taxDefault, locked: prn && pv === 'overseas' } : undefined} />
+        <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(vat)}</span><b>{prn ? 'Debit note' : 'Credit note'} {fmtAED(net + vat)}</b></div>
       </Section>
       {att.picker}
     </Drawer>
