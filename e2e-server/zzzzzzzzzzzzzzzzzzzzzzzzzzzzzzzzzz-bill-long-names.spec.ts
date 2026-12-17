@@ -4,6 +4,8 @@ import { test, expect, type Page } from '@playwright/test'
    lines were not aligned, and the bill had an Open link the PO and SO forms do not need. Now the supplier and store take
    half a row each and a long name wraps to show in full; the lines use the same line editor as the PO; no Open link.
    Checked as Finance and the Owner, at a laptop and a wide screen, and the bill still saves and receives the stock. */
+// saved bills land on their list here, as for a user (no older-test setting)
+test.use({ storageState: { cookies: [], origins: [] } })
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
