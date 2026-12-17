@@ -3952,3 +3952,11 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
   .line-table .qty-in > .uom-eq, .line-table .qty-in > .line-limit-note { text-align: center; }
 }
 .line-table .qty-in input[type=number], .line-table .qty-in input.qty-mix { text-align: center; }
+
+/* phone line cards: the tax code box shrinks to its half of the card instead of pushing past the screen edge */
+@media (max-width: 760px) {
+  .line-cards tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .line-cards td { min-width: 0; }
+  .line-cards td .tax-cell { display: block; max-width: 100%; }
+  .line-cards td .tax-cell .tax-sel { width: 100%; max-width: 100%; }
+}
