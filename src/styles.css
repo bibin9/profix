@@ -3932,3 +3932,12 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .qty-in > .line-limit-note { order: 99; flex: 0 0 100%; max-width: none; text-align: end; }
 @media (min-width: 1200px) { .line-table .qty-in input { width: 84px; } }
 @media (min-width: 761px) and (max-width: 1199px) { .line-table .qty-in input { width: 76px; } }
+/* UAT 17 Dec: in a line table every box of a row sits on the same top line (a unit hint or a check note under one box no
+   longer pushes the others down to its middle), and the number columns take only the room they need, the item name the rest */
+@media (min-width: 761px) {
+  .line-table > tbody > tr > td { vertical-align: top; }
+  .line-table > tbody > tr > td.lc-item, .line-table > tbody > tr > td.lc-remove, .line-table > tbody > tr > td.num:not(:has(input)) { padding-top: 12px; }
+  .line-table > tbody > tr > td.lc-qty, .line-table > tbody > tr > td.lc-amt, .line-table > tbody > tr > td.lc-disc, .line-table > tbody > tr > td.lc-net { width: 1%; white-space: nowrap; }
+  .line-table td.lc-item { width: auto; }
+}
+@media (min-width: 1600px) { .line-table .qty-in input { width: 96px; } }
