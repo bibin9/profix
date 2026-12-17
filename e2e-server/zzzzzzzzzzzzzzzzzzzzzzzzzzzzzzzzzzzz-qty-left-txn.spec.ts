@@ -41,7 +41,7 @@ test('Owner: PO, receive now and bill from the PO show quantities on the left an
   expect(left).toContain(await align(page, `${t} th:nth-child(2)`))   // Ordered
   expect(left).toContain(await align(page, `${t} tbody td:nth-child(2)`))
   expect(left).toContain(await align(page, `${t} th:nth-child(4)`))   // Remaining
-  expect(right).toContain(await align(page, `${t} th:nth-child(5)`))  // Unit cost
+  expect(right).toContain(await drawer(page).locator(`${t} th`, { hasText: 'Unit cost' }).first().evaluate(e => getComputedStyle(e).textAlign))
   await shot(page, 'qty-left-01-po-view')
   await drawer(page).getByTestId('drawer-next').getByTestId('po-receive').click()
   await expect(drawer(page).getByTestId('po-receive-SWT-1G')).toBeVisible()
