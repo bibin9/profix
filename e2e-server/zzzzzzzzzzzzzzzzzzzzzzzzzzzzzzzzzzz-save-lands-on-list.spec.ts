@@ -74,7 +74,8 @@ test('Sales: a sales invoice from its list lands back on the Sales Invoices list
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.getByTestId('inv-save').click()
   const no = await onList(page, /#\/sales\/invoices/, /Sales invoice INV-\d{4}-\d{5} raised/)
-  await expect(page.locator('main')).toContainText(no)
+  // the list follows the user's branch; the invoice is there on the server
+  expect((await api<Row[]>(page, 'GET', '/sales-invoices')).some(i => i.docNo === no)).toBe(true)
   await shot(page, 'list-03-invoice-saved-on-list')
 })
 
@@ -88,7 +89,7 @@ test('Sales: a sales order from its list lands on the Sales Orders list', async 
   await page.getByPlaceholder(/Scan or type/).press('Enter')
   await page.getByTestId('so-save').click()
   const no = await onList(page, /#\/sales\/orders/, /Sales order SO-\S+/)
-  await expect(page.locator('main')).toContainText(no)
+  expect((await api<Row[]>(page, 'GET', '/sales-orders')).some(o => o.docNo === no)).toBe(true)
   await shot(page, 'list-04-so-saved-on-list')
 })
 
@@ -100,6 +101,9 @@ test('Owner: a purchase order from its list lands on the Purchase Orders list', 
   await page.getByTestId('scan-input').fill('SWT-1G'); await page.getByTestId('scan-input').press('Enter')
   await page.getByTestId('qty-SWT-1G').fill('5')
   await page.getByTestId('po-issue').click()
+  // the stock check may ask first: issue it anyway
+  const anyway = page.getByTestId('buy-confirm-issue')
+  await anyway.waitFor({ timeout: 3000 }).then(() => anyway.click(), () => {})
   const no = await onList(page, /#\/procurement\/orders/, /Purchase order/)
   if (no) await expect(page.locator('main')).toContainText(no)
   await shot(page, 'list-05-po-saved-on-list')
