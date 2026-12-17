@@ -36,6 +36,21 @@ export function effectiveAttrs(d: Data, id?: string | null): (CatAttr & { from: 
 }
 /** The value an item has for an attribute (names match without regard to capitals). */
 export const specValue = (spec: Record<string, string> | undefined, name: string) => Object.entries(spec ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1] ?? ''
+/** Where an item is filed, as its full path (Paper › Copy Paper › Photocopy paper); an item outside the tree shows its stock category and group. */
+export const itemCatPath = (d: Data, it: Pick<Item, 'catId' | 'category' | 'group'>) => catPath(d, it.catId) || [it.category, it.group].filter(Boolean).join(' › ')
+/** An item's attribute values to show: those its category asks for first, in that order and with their units (GSM 80, Tip size 0.7 mm), then any others it carries. */
+export function itemAttrRows(d: Data, it: Pick<Item, 'catId' | 'spec'>): [string, string][] {
+  const spec = it.spec ?? {}
+  const out: [string, string][] = []
+  const done = new Set<string>()
+  for (const a of effectiveAttrs(d, it.catId)) {
+    const v = specValue(spec, a.name)
+    if (v) out.push([a.name, a.unit ? `${v} ${a.unit}` : v])
+    done.add(a.name.toLowerCase())
+  }
+  for (const [k, v] of Object.entries(spec)) if (v && !done.has(k.toLowerCase())) out.push([k, v])
+  return out
+}
 /** Items whose category asks for a required value they do not have: shown on the category screen for review. */
 export function itemsToReview(d: Data, items: Item[] = d.items): { sku: string; name: string; missing: string[] }[] {
   return items.filter(i => i.catId && !i.variantOf).map(i => ({ sku: i.sku, name: i.name, missing: effectiveAttrs(d, i.catId).filter(a => a.required && !specValue(i.spec, a.name)).map(a => a.name) })).filter(r => r.missing.length)

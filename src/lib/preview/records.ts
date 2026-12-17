@@ -7,6 +7,7 @@ import type { Index } from '../engine'
 import { invoiceBalance, key } from '../engine'
 import { billBalance } from '../accounting'
 import { phoneShown } from '../phone'
+import { itemAttrRows, itemCatPath } from '../catalogue'
 import type { DrawerSpec } from '../store'
 import type { Employee, Item, ModuleId, Party, PermAction } from '../types'
 
@@ -103,7 +104,7 @@ function itemPreview(c: PreviewCtx, sku: string): RecordPreview | null {
   const avail = rows.reduce((s, r) => s + r.avail, 0)
   const top = [...rows].sort((a, b) => b.avail - a.avail)
   const whText = !stocked ? 'Not kept in stock' : top.length ? top.slice(0, 2).map(r => `${r.w.name} (${c.fmtQty(r.avail)})`).join(', ') + (top.length > 2 ? ` +${top.length - 2} more` : '') : null
-  const cat = [it.category, it.group].filter(Boolean).join(' › ')
+  const cat = itemCatPath(c.idx.data, it)
   const fields: PreviewField[] = [
     { label: 'SKU', value: it.sku, testid: 'pv-sku' },
     { label: 'Category', value: v(cat) },
@@ -116,6 +117,7 @@ function itemPreview(c: PreviewCtx, sku: string): RecordPreview | null {
   const sections: PreviewSection[] = [{ id: 'overview', title: 'Overview', rows: [
     { label: 'SKU', value: it.sku }, { label: 'Name', value: it.name }, { label: 'Type', value: kindName },
     { label: 'Category', value: v(cat) }, { label: 'Brand', value: v(it.brand) }, { label: 'Unit', value: v(it.uom) },
+    ...itemAttrRows(c.idx.data, it).map(([label, value]) => ({ label, value })),
     { label: 'Barcode', value: v(it.barcode) }, { label: 'Part number', value: v(it.partNumber) },
     { label: 'HS code', value: v(it.hsCode) }, { label: 'Country of origin', value: v(it.origin) },
     { label: 'Status', value: it.inactive ? 'Inactive' : 'Active' },
