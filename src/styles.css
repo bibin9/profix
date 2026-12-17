@@ -3933,6 +3933,14 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
 @media (max-width: 760px) {
   th.lh-amt-tools { --lh-tools-room: 48px; }
 }
+/* a tablet (761 to 1199 wide) has no spare width: the room above was added to a one-line heading and pushed the
+   invoice lines 5px past the card at 820 wide. There the heading may wrap, and keeps the room as padding on every line,
+   so each line of it still ends where the price box ends. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .dt th.lh-amt-tools { white-space: normal; padding-inline-end: calc(12px + var(--lh-tools-room)); }
+  .line-table th.lh-amt-tools { padding-inline-end: calc(8px + var(--lh-tools-room)); }
+  th.lh-amt-tools::after { display: none; }
+}
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
 
