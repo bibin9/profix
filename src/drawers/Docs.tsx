@@ -19,6 +19,7 @@ import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
 import { compound, compoundHint, factorOf, nestedLabel, unitDef, unitPrice, unitsOf } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
+import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
@@ -27,7 +28,7 @@ import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
-import { costRestricted } from '../lib/costAccess'
+import { costRestricted, RESTRICTED } from '../lib/costAccess'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
 import { defaultTransferTo, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, poStatusOf, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
@@ -173,14 +174,16 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const sales = idx.data.salesOrders.filter(so => so.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const buys = idx.data.pos.filter(po => po.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const margin = it.price ? (it.price - avg) / it.price : 0
+  const noCost = costRestricted(idx.data)
   const tabLabel = { moves: 'Recent movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
   const coming = openPOLines(idx.data, sku)
   return (
-    <Drawer wide del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={<>Barcode {it.barcode} · {it.category} › {it.group} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
+    <Drawer wide del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={<>{it.barcode ? `Barcode ${it.barcode} · ` : ''}{itemCatPath(idx.data, it)} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
       head={<div className="item-head" data-testid="item-head">
-        <div><span>Average cost</span><b>{fmtAED(avg)}</b></div>
+        {/* a withheld cost is not a zero cost: no average cost, margin or value worked out from it (costAccess.ts) */}
+        <div><span>Average cost</span>{noCost ? <b className="muted" data-testid="item-avg-restricted">{tx(RESTRICTED)}</b> : <b>{fmtAED(avg)}</b>}</div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
-        <div><span>Margin at list</span>{it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title="Set a list price to see the margin" data-testid="item-margin-none">No price</b>}</div>
+        <div><span>Margin at list</span>{noCost ? <b className="muted" data-testid="item-margin-restricted">{tx(RESTRICTED)}</b> : it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title="Set a list price to see the margin" data-testid="item-margin-none">No price</b>}</div>
         <div><span>Reorder level</span><b>{it.reorderLevel} {it.uom}</b></div>
         {it.minPrice ? <div><span>Bottom price</span><b data-testid="item-bottom">{fmtAED(it.minPrice)}</b></div> : null}
         <div className="item-flags">{low.length ? <span className="flag flag-red">Low at {low.length} location{low.length === 1 ? '' : 's'}</span> : <span className="flag flag-green">Stock healthy</span>}<span className="flag">Sold</span><span className="flag">Purchased</span><span className="flag">Stock tracked</span>{it.batchTracked && <span className="flag">Batch{it.shelfLifeDays ? `, ${it.shelfLifeDays}-day shelf life` : ''}</span>}{it.serialTracked && <span className="flag">Serial numbers</span>}{it.paper && <span className="flag" data-testid="item-paper-flag">{it.paper.gsm} gsm · {it.paper.widthCm} × {it.paper.lengthCm} cm · {paperFacts(it.paper).reamKg} kg a ream</span>}{it.uoms?.map(u => <span key={u.uom} className="flag">{nestedLabel(it, u)}</span>)}</div>
@@ -188,6 +191,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
       aside={<>
         {/* BR-59: the item's picture (or its family's), with a larger preview on click */}
         {server && pictureOf(it) && <AsideBlock title="Picture"><div className="item-pic-aside" data-testid="item-view-picture"><ItemThumb sku={sku} size={150} />{!it.pictureId && <p className="small muted">{tx('Product family picture')}</p>}</div></AsideBlock>}
+        {/* the values its category asks for (GSM 80, Size A3), so they are seen without opening Edit */}
+        {itemAttrRows(idx.data, it).length > 0 && <AsideBlock title="Attributes"><div data-testid="item-view-attrs">{itemAttrRows(idx.data, it).map(([k, v]) => <AsideRow key={k} label={k}>{v}</AsideRow>)}</div></AsideBlock>}
         <AsideBlock title="Stock position">
           <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}</AsideRow>
           <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>
@@ -195,7 +200,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
           <AsideRow label="Inbound in transit">{fmtQty(totTransit)}</AsideRow>
           <AsideRow label="On order (open POs)"><span data-testid="item-on-order">{fmtQty(onOrderQty(idx.data, sku))}</span></AsideRow>
           {it.paper && <AsideRow label="Weight on hand"><span data-testid="item-weight">{fmtQty(weightKg(it, totOn) ?? 0)} kg</span></AsideRow>}
-          <AsideRow label="Value at cost">{fmtAED(totOn * avg)}</AsideRow>
+          <AsideRow label="Value at cost">{noCost ? <span className="muted" data-testid="item-value-restricted">{tx(RESTRICTED)}</span> : fmtAED(totOn * avg)}</AsideRow>
         </AsideBlock>
         <AsideBlock title="Stocked at">
           <div className="aside-chips">{rows.filter(r => stocked.has(r.w.id)).map(r => <span key={r.w.id}>{r.w.name.replace(' Warehouse', '')}</span>)}</div>
