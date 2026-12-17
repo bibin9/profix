@@ -132,8 +132,7 @@ async function buy(page: Page, route: 'menu' | 'in place', ref: string) {
     await m.pick(page.getByTestId('pay-supplier'), { label: 'Coralline Cable Industries FZE' })
     // the amount starts at what is open on the supplier's bills, oldest first, so the user leaves it
   } else {
-    // UAT 16 Dec: a saved bill lands on the purchase bills list, so the bill is opened from its row there
-    if (!(await page.getByTestId('bill-pay').isVisible().catch(() => false))) await m.click(page.getByRole('row', { name: new RegExp(bill.docNo) }).first())
+    if (!(await page.getByTestId('bill-pay').isVisible().catch(() => false))) await m.click(page.getByRole('button', { name: bill.docNo }).first())
     await m.click(page.getByTestId('bill-pay'))
   }
   const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible({ timeout: 1500 }).catch(() => false)) await m.click(od)
