@@ -5,7 +5,8 @@ import { test, expect, type Page } from '@playwright/test'
    history button. Now every heading of a line table lines up with its own box: a right-aligned heading ends where its
    box ends, a left-aligned one starts where its box starts. Checked on every transaction screen that has a line table,
    in each role that can open it, at a wide screen, a laptop and a tablet, in English and in Arabic. Phones show each
-   line as a card with no headings. */
+   line as a card with no headings. The bill matched to a purchase order has its own table of received lines with the
+   same price history button; it stays a table on phones, so it is checked there too. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const signIn = async (page: Page, who: string, lang: 'en' | 'ar') => {
@@ -37,7 +38,7 @@ const measure = () => {
     return box
   }
   const out: { head: string; side: string; off: number }[] = []
-  drawer?.querySelectorAll('table.line-table, table.jv-table').forEach(t => {
+  drawer?.querySelectorAll('table.line-table, table.jv-table, [data-testid="bill-po-lines"] table').forEach(t => {
     const head = t.querySelector('thead'); if (!head || !vis(head)) return
     const row = [...t.querySelectorAll('tbody > tr')].find(r => vis(r) && r.children.length > 1 && !r.querySelector('td[colspan]'))
     if (!row) return
@@ -134,4 +135,27 @@ test('phone: lines stay cards with their own labels, no heading row to line up',
   await expect(top(page).locator('table.line-table tbody tr').first()).toBeVisible()
   await expect(top(page).locator('table.line-table thead')).toBeHidden()
   await expect(top(page).locator('td.lc-qty').first()).toHaveAttribute('data-label', 'Quantity')
+})
+
+test('bill matched to a purchase order: Unit price sits over the price box, not the history button', async ({ page }) => {
+  test.setTimeout(120_000)
+  await signIn(page, 'layla', 'en')
+  const post = async (path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<{ id: string; status?: string }> }
+  const po = await post('/purchase-orders', { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '4', unitPrice: '21.00' }] })
+  if (po.status === 'draft') await post(`/purchase-orders/${po.id}/confirm`, {})
+  await post(`/purchase-orders/${po.id}/receive`, {})
+  for (const [w, lang] of [[1440, 'en'], [1280, 'ar'], [768, 'en'], [390, 'en']] as const) {
+    await page.setViewportSize({ width: w, height: 900 })
+    if (lang === 'ar') await signIn(page, 'layla', 'ar')
+    await page.goto('/#/transactions'); await expect(page.getByTestId('tx-home')).toBeVisible()
+    await page.getByTestId('tx-new-purchase-bill').click()
+    await top(page).getByTestId('bill-po').selectOption(po.id)
+    await expect(top(page).locator('[data-testid="bill-po-lines"] tbody tr').first()).toBeVisible()
+    await top(page).locator('[data-testid="bill-po-lines"]').scrollIntoViewIfNeeded()
+    const m = await page.evaluate(measure)
+    expect(m.map(x => x.head), `${w} ${lang}`).toContain(lang === 'ar' ? 'سعر الوحدة' : 'Unit price')
+    expect(m.filter(x => Math.abs(x.off) > 2), `${w} ${lang}: ${JSON.stringify(m)}`).toEqual([])
+    if (SHOTS) await top(page).screenshot({ path: `${SHOTS}/grid-heads-bill-from-po-${lang}-${w}.png` })
+    if (lang === 'ar') await signIn(page, 'layla', 'en')
+  }
 })
