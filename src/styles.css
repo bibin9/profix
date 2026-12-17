@@ -3925,3 +3925,9 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 }
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
+
+/* UAT 17 Dec: the "check the quantity and price" note on a big line goes under the quantity, across the cell, instead of
+   squeezing in beside the box and pushing it away from its column; the quantity box holds a 6-digit number on a wide screen */
+.qty-in:has(> .line-limit-note) { flex-wrap: wrap; }
+.qty-in > .line-limit-note { order: 99; flex: 0 0 100%; max-width: none; text-align: end; }
+@media (min-width: 1200px) { .line-table .qty-in input { width: 84px; } }
