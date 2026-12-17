@@ -32,8 +32,11 @@ const NEW = '__new__'
 const BIG = '1000000000000'
 const HELD = '"Totals show once every line is within its limits."'
 const retype = async (box: Locator, text: string) => { await box.click(); await box.fill(''); await box.pressSequentially(text) }
-const CUST = { id: 'c8', name: 'Qasba Retail Fit-Out' }
-const SUP = { id: 's4', name: 'Lumenbay Accessories FZCO' }
+// a customer and a supplier of the test's own: other test files leave open invoices and bills on the sample parties,
+// which would change what "oldest first" and "due first" pick (17 Dec combined regression)
+const STAMP = Date.now() % 1e6
+const CUST = { id: '', name: `CR Fit-Out Customer ${STAMP}` }
+const SUP = { id: '', name: `CR Accessories Supplier ${STAMP}` }
 const made: { inv: Row[]; bills: Row[] } = { inv: [], bills: [] }
 const invNow = async (page: Page, id: string) => (await apiGet<Row[]>(page, '/sales-invoices')).find(i => i.id === id)!
 const billNow = async (page: Page, id: string) => (await apiGet<Row[]>(page, '/purchase-bills')).find(b => b.id === id)!
@@ -75,6 +78,8 @@ test.afterEach(() => forgetBranches())
 
 test('setup: open invoices and bills in Dubai and Abu Dhabi', async ({ page }) => {
   await signIn(page, 'layla')
+  CUST.id = (await post(page, '/customers', { name: CUST.name, phone: '+971 4 555 0177', city: 'Dubai', creditDays: 30, creditLimit: '0' })).id
+  SUP.id = (await post(page, '/suppliers', { name: SUP.name, phone: '+971 4 555 0178', city: 'Dubai', creditDays: 30 })).id
   for (const [qty, wh] of [[2, 'WH-DXB-MAIN'], [3, 'WH-AUH-MUS'], [4, 'WH-DXB-MAIN']] as const) made.inv.push(await post(page, '/sales-invoices', { customerId: CUST.id, wh, lines: [{ sku: 'LED-12', qty }] }))
   for (const [k, price, br] of [[40, '300', 'BR-DXB'], [20, '200', 'BR-AUH'], [30, '100', 'BR-DXB']] as const) made.bills.push(await post(page, '/purchase-bills', { supplierId: SUP.id, supplierInvoiceNo: `CR-${Date.now() % 1e7}-${k}`, dueDate: day(k), branchId: br, lines: [{ account: '6200', unitPrice: price }] }))
   for (const i of made.inv) expect(n2((await invNow(page, i.id)).outstanding)).toBeGreaterThan(0)
