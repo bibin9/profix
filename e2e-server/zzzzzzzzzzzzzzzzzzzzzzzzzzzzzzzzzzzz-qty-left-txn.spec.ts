@@ -48,6 +48,13 @@ test('Owner: PO, receive now and bill from the PO show quantities on the left an
   expect(left).toContain(await drawer(page).getByTestId('po-receive-SWT-1G').evaluate(e => getComputedStyle(e).textAlign))
   expect(left).toContain(await align(page, 'th.qty-col'))
   await shot(page, 'qty-left-02-po-receive-now')
+  // the goods receipt review shows its quantities on the left too, the cost on the right
+  const rv = page.getByTestId('review-lines')
+  await expect(rv).toBeVisible()
+  expect(left).toContain(await rv.locator('th:nth-child(2)').evaluate(e => getComputedStyle(e).textAlign))
+  expect(left).toContain(await rv.locator('tbody td:nth-child(5) input').first().evaluate(e => getComputedStyle(e).textAlign))
+  expect(right).toContain(await rv.locator('th:nth-child(6)').evaluate(e => getComputedStyle(e).textAlign))
+  await shot(page, 'qty-left-02b-receipt-review')
   await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
   await drawer(page).getByTestId('drawer-next').getByTestId('po-bill').click()

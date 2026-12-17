@@ -54,7 +54,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
     actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost} onClick={() => void post()} data-testid="review-post">{receipt ? 'Post goods receipt' : 'Post delivery note'}</Btn>
       <Btn onClick={onClose} data-testid="review-back">Cancel</Btn></>}>
     <p className="muted small" data-testid="review-intro">{intro}</p>
-    <table className="dt dt-stack" data-testid="review-lines">
+    <table data-qcols="2 3 4 5" className="dt dt-stack" data-testid="review-lines">
       <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx(receipt ? 'Received before' : 'Delivered before')}</th><th className="num">{tx('Still due')}</th>
         <th className="num">{tx(receipt ? 'Receive now' : 'Deliver now')}</th><th className="num">{tx(receipt ? 'Unit cost' : 'Unit price')}</th><th className="num">{tx('Value')}</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.key} data-testid={`review-row-${l.sku}`}>
