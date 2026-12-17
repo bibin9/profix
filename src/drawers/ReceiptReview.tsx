@@ -66,7 +66,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
         <td className="num">{costEditable && l.left > 0
           ? <input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} />
           : <FxAmt aed={l.price} fx={fx} />}</td>
-        <td className="num" data-testid={`review-value-${l.sku}`}>{fmtAED(round2(q(l) * c(l)))}</td>
+        <td className="num" data-line-amount data-testid={`review-value-${l.sku}`}>{fmtAED(round2(q(l) * c(l)))}</td>
       </tr>)}</tbody>
     </table>
     <div className="totals"><b data-testid="review-total">{tx('Total')} {fmtAED(total)}</b></div>

@@ -3981,3 +3981,20 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
   .dt td.qty-col input { text-align: start; }
   .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
 }
+
+/* 17 Dec (screen recording of a purchase bill): a line whose quantity or price is over its limit showed an amount of
+   AED 74,750,000,000,000,000.00, which pushed the columns out of line, and the Net, VAT and Total added it in.
+   While a box on a line is over its limit, that line's amount shows a dash, and the totals of the same window wait with
+   a note until every line is within its limits. Save is held back meanwhile (lineLimits.ts). */
+tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) { font-size: 0; }
+tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) > * { display: none; }
+tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount])::after { content: '—'; font-size: 13px; color: var(--muted); }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) { font-size: 0; }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) > * { display: none; }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total])::after {
+  content: 'Totals show once every line is within its limits.'; display: block; font-size: 13px; font-weight: 500; color: var(--red, #b42318);
+}
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]):lang(ar)::after { content: 'تظهر المجاميع عندما تكون كل الأسطر ضمن حدودها.'; }
+html.dark :is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total])::after { color: #fca5a5; }
+/* the box widened while a long number is typed (lineLimits.ts growBox): laid over its neighbour, which stays in place */
+input.line-box-grown { position: relative; z-index: 3; max-width: none; background: var(--card, #fff); box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); }
