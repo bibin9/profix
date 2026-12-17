@@ -168,7 +168,11 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
          JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
         WHERE r.company_id=$1 AND r.po_id IS NULL AND r.doc_date BETWEEN $2 AND $3
        UNION ALL
-       SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3) x
+       SELECT 'standard', c.net, c.vat FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3
+       UNION ALL
+       -- client notes 17 Dec (6.1): expense lines of manual journals with a tax code (box 9 when VAT is charged)
+       SELECT t.kind, x.net, x.vat FROM journal_tax_line x JOIN tax_code t ON t.company_id=x.company_id AND t.code=x.tax_code
+        WHERE x.company_id=$1 AND x.doc_date BETWEEN $2 AND $3) x
       GROUP BY kind`, [companyId, from, to])).rows
   const box = () => ({ amount: D(0), vat: D(0) })
   // each emirate also keeps what each of its branches sold, so the return can show that Dubai's box 1 is every branch in

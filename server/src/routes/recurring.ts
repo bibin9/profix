@@ -35,12 +35,14 @@ const ProfileIn = z.object({
   memo: z.string().trim().max(300).default(''),
   customerId: z.string().optional(), lines: z.array(z.object({ sku: z.string().trim().toUpperCase().optional(), description: z.string().trim().max(300), qty: amount('Quantity'), price: amount('Price') })).max(50).optional(),
   supplierId: z.string().optional(), account: z.string().optional(), net: amount('Amount').optional(), supplierRef: z.string().trim().max(40).default(''),
-  journal: z.array(z.object({ account: z.string().trim().min(1), debit: amount('Debit').default(D(0)), credit: amount('Credit').default(D(0)) })).max(50).optional(),
+  // client notes 17 Dec: a journal line may also name its customer or supplier, a tax code and its own narration
+  journal: z.array(z.object({ account: z.string().trim().min(1), debit: amount('Debit').default(D(0)), credit: amount('Credit').default(D(0)),
+    partyId: z.string().trim().max(60).nullish(), taxCode: z.string().trim().max(20).nullish(), narration: z.string().trim().max(300).nullish() })).max(50).optional(),
 })
 type ProfileInT = z.infer<typeof ProfileIn>
 
 interface Row { id: string; no: string; name: string; kind: 'invoice' | 'bill' | 'journal'; frequency: Frequency; start: string; end: string | null; nextRun: string; status: 'Active' | 'Paused' | 'Ended'; branchId: string; memo: string
-  customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null; journal: { account: string; debit: string; credit: string }[] | null; version: number; createdBy: string | null }
+  customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null; journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; version: number; createdBy: string | null }
 
 async function read(tx: Tx, companyId: string, id?: string) {
   const ps = (await tx.query<Row>(
@@ -94,7 +96,14 @@ async function check(tx: Tx, p: Principal, b: ProfileInT) {
     const a = (await tx.query<{ active: boolean }>('SELECT active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, l.account])).rows[0]
     if (!a || !a.active) throw badRequest(`Unknown account ${l.account}.`)
   }
-  const dr = ls.reduce((s, l) => s.plus(l.debit), D(0)), cr = ls.reduce((s, l) => s.plus(l.credit), D(0))
+  // a line with a tax code adds its VAT on its own side, as the journal posting does
+  let dr = D(0), cr = D(0)
+  for (const l of ls) {
+    const rate = l.taxCode ? (await tx.query<{ rate: string }>('SELECT rate FROM tax_code WHERE company_id=$1 AND code=$2 AND active', [p.companyId, l.taxCode])).rows[0]?.rate : '0'
+    if (rate == null) throw badRequest(`Unknown tax code ${l.taxCode}.`)
+    const vat = D(l.debit.plus(l.credit).mul(rate).div(100).toFixed(2))
+    if (l.debit.gt(0)) dr = dr.plus(l.debit).plus(vat); else cr = cr.plus(l.credit).plus(vat)
+  }
   if (!dr.eq(cr)) throw badRequest(`Debits (${dr.toFixed(2)}) and credits (${cr.toFixed(2)}) must be equal.`)
   return { journal: ls }
 }
@@ -103,7 +112,7 @@ const cols = (b: ProfileInT, c: Awaited<ReturnType<typeof check>>) => ({
   customer_id: b.kind === 'invoice' ? b.customerId! : null,
   lines: b.kind === 'invoice' ? JSON.stringify(c.lines!.map(l => ({ sku: l.sku, description: l.description, qty: l.qty.toFixed(), price: l.price.toFixed(2) }))) : null,
   supplier_id: b.kind === 'bill' ? b.supplierId! : null, account: b.kind === 'bill' ? b.account! : null, net: b.kind === 'bill' ? b.net!.toFixed(2) : null, supplier_ref: b.kind === 'bill' ? b.supplierRef : '',
-  journal: b.kind === 'journal' ? JSON.stringify(c.journal!.map(l => ({ account: l.account, debit: l.debit.toFixed(2), credit: l.credit.toFixed(2) }))) : null,
+  journal: b.kind === 'journal' ? JSON.stringify(c.journal!.map(l => ({ account: l.account, debit: l.debit.toFixed(2), credit: l.credit.toFixed(2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) }))) : null,
 })
 
 export async function recurringRoutes(app: FastifyInstance) {
@@ -226,7 +235,7 @@ export async function recurringRoutes(app: FastifyInstance) {
       call = { url: '/api/purchase-bills', payload: { supplierId: x.supplierId, supplierInvoiceNo: ref, date: docDate, branchId: x.branchId, notes: `${x.name} (${period})`,
         lines: [{ account: x.account, description: `${x.name} (${period})`, qty: 1, unitPrice: x.net }] } }
     } else {
-      call = { url: '/api/journals', payload: { date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit })) } }
+      call = { url: '/api/journals', payload: { date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } }
     }
     const r = await app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } })
     const body = r.json() as { id?: string; sourceId?: string; docNo?: string; total?: string; message?: string }
@@ -238,7 +247,8 @@ export async function recurringRoutes(app: FastifyInstance) {
       })
       throw new HttpError(r.statusCode >= 500 ? 500 : r.statusCode, `${x.no} for ${forDate}: ${body.message ?? 'the document could not be posted.'}`)
     }
-    const total = x.kind === 'journal' ? (x.journal ?? []).reduce((s, l) => s.plus(l.debit), D(0)).toFixed(2) : String(body.total ?? '0')
+    // a journal's total is the one it posted, with any VAT on its lines (client notes 17 Dec)
+    const total = x.kind === 'journal' ? (body.total ?? (x.journal ?? []).reduce((s, l) => s.plus(l.debit), D(0)).toFixed(2)) : String(body.total ?? '0')
     const docId = x.kind === 'journal' ? (body.sourceId ?? body.id ?? '') : (body.id ?? '')
     await withCompany(db, p.companyId, async tx => {
       await tx.query(`UPDATE recurring_run SET status='done', doc_id=$4, doc_no=$5, total=$6 WHERE company_id=$1 AND profile_id=$2 AND for_date=$3`, [p.companyId, id, forDate, docId, body.docNo ?? '', total])

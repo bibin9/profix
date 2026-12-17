@@ -121,15 +121,17 @@ test('sales: an export (zero-rated) customer\'s lines start as ZR and standard r
   await page.keyboard.press('Escape')
 })
 
-test('sales: the direct sales invoice is unchanged: no Tax code column', async ({ page }) => {
+// client notes 17 Dec: the direct sales invoice now has the Tax code column too, like the order and the purchase screens
+test('sales: the direct sales invoice has the Tax code column; the line starts on its item code', async ({ page }) => {
   await signIn(page, 'aisha')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await scan(page, 'LED-12')
-  await expect(page.getByTestId('line-tax-head')).toHaveCount(0)
-  await shot(page, 'tax-08-direct-invoice-no-tax-column')
+  await expect(page.getByTestId('line-tax-head')).toBeVisible()
+  await expect(page.getByTestId('tax-LED-12')).toHaveValue('SR')
+  await shot(page, 'tax-08-direct-invoice-tax-column')
 })
 
 test('owner: a purchase order line changed to EX adds no VAT; the order keeps EX', async ({ page }) => {

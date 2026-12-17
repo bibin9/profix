@@ -189,6 +189,41 @@ export async function closingRoutes(app: FastifyInstance) {
     })
   })
 
+  /** Client notes 17 Dec (2.1): the outstanding statement. Only what is still unpaid on the as-of date: each open invoice
+   *  (or bill) with its date, due date, total, what is left and days overdue, then the ageing, what the ledger holds on
+   *  account (advances, unapplied credit, journals to the party) and the balance. Same access as the ledger statement. */
+  app.get('/statements/:partyId/outstanding', async req => {
+    const p = me(req)
+    const partyId = (req.params as { partyId: string }).partyId
+    const q = z.object({ kind: z.enum(['customer', 'supplier']).default('customer'), asOf: dateStr.optional() }).parse(req.query)
+    requireStatements(p, q.kind)
+    const asOf = q.asOf ?? today()
+    return withCompany(db, p.companyId, async tx => {
+      const party = (await tx.query<{ name: string; kind: string; contact: string; email: string; phone: string; credit_days: number }>(
+        'SELECT name, kind, contact, email, phone, credit_days FROM party WHERE company_id=$1 AND id=$2', [p.companyId, partyId])).rows[0]
+      if (!party || party.kind !== q.kind) throw notFound(q.kind === 'customer' ? 'Customer' : 'Supplier')
+      const docs = await openDocs(tx, p, q.kind, partyId, asOf)
+      const totals = new Map((await tx.query<{ id: string; total: string }>(q.kind === 'customer'
+        ? 'SELECT id, total FROM sales_invoice WHERE company_id=$1 AND id = ANY($2)' : 'SELECT id, total FROM purchase_bill WHERE company_id=$1 AND id = ANY($2)', [p.companyId, docs.map(d => d.id)])).rows.map(r => [r.id, r.total]))
+      const aging = { current: D(0), d30: D(0), d60: D(0), d90: D(0), over: D(0) }
+      const rows = docs.map(o => {
+        const late = daysBetween(o.due, asOf)
+        const k = late <= 0 ? 'current' : late <= 30 ? 'd30' : late <= 60 ? 'd60' : late <= 90 ? 'd90' : 'over'
+        aging[k] = aging[k].plus(o.balance)
+        return { id: o.id, docNo: o.docNo, date: o.date, due: o.due, total: n2(D(totals.get(o.id) ?? o.balance)), balance: n2(D(o.balance)), days: Math.max(0, late) }
+      })
+      const open = rows.reduce((s, r) => s.plus(r.balance), D(0))
+      const sign = q.kind === 'customer' ? 1 : -1
+      const led = D((await tx.query<{ bal: string }>(
+        `SELECT COALESCE(sum(l.debit - l.credit),0) AS bal FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+          WHERE l.company_id=$1 AND l.party_id=$2 AND a.purpose = ANY($3) AND j.journal_date <= $4 AND ($5::text[] IS NULL OR l.branch_id = ANY($5))`,
+        [p.companyId, partyId, PURPOSES[q.kind], asOf, branchesOf(p)])).rows[0]!.bal).mul(sign)
+      return { party: { id: partyId, name: party.name, contact: party.contact, email: party.email, phone: party.phone, creditDays: party.credit_days }, asOf, docs: rows,
+        open: n2(open), overdue: n2(rows.filter(r => r.days > 0).reduce((s, r) => s.plus(r.balance), D(0))),
+        aging: Object.fromEntries(Object.entries(aging).map(([k, v]) => [k, n2(v)])), ledger: n2(led), onAccount: n2(led.minus(open)) }
+    })
+  })
+
   /** What is still open, split by the month each invoice or bill was raised, with the overdue part. */
   app.get('/monthly-ageing', async req => {
     const p = me(req)

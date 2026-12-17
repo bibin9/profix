@@ -4,7 +4,7 @@ import { tGoods } from '../lib/goodsWords'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ProfileLink } from '../components/ProfileLink'
-import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
+import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, recurringOnServer, supplierPaymentOnServer, type LandedChargeIn } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -28,7 +28,8 @@ import { PurchaseChain } from './Chain'
 import { VAT_RATE } from '../lib/engine'
 import { t } from '../lib/i18n'
 import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
-import { buyTaxDefault, rateOf, taxChoices, useTaxCodes } from '../lib/taxCodes'
+import { buyTaxDefault, rateOf, taxChoices, taxLabel, useTaxCodes } from '../lib/taxCodes'
+import { FREQUENCIES, nextDate, upcoming, type Frequency } from '../lib/books'
 import { aheadOf, canBillAhead } from '../lib/imports'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { RecordDetails } from '../components/RecordDetails'
@@ -129,7 +130,13 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
   const [sup, setSup] = useState(supplierId ?? idx.data.suppliers[0]?.id ?? '')
   // VAT as the server works it out: 5% on standard-rated items, none from an overseas (reverse charge) or unregistered supplier
   const gsup = idx.data.suppliers.find(x => x.id === sup)
+  // client 17 Dec: a bill without a PO has the Tax code column too; VAT follows each line's code (none on reverse charge)
+  const gTaxCodes = useTaxCodes()
+  const gTax = (it: import('../lib/types').Item | undefined, sku: string) => buyTaxDefault((it ?? idx.items.get(sku))?.taxCode, gsup?.vatTreatment)
+  const gTaxOk = (code: string) => gTaxCodes ? taxChoices(gTaxCodes, 'buy', gsup?.vatTreatment).some(c => c.code === code) : false
+  const gLineTax = (l: EditLine) => l.tax && gTaxOk(l.tax) ? l.tax : gTax(undefined, l.sku)
   const gvat = gsup?.vatTreatment === 'overseas' || gsup?.vatTreatment === 'zero' || gsup?.vatStatus === 'unregistered' ? 0
+    : server && gTaxCodes?.length ? round2(glines.reduce((t, l) => { const c = gLineTax(l), k = gTaxCodes.find(x => x.code === c); return t + (k?.kind === 'reverse' ? 0 : l.qty * (l.amount ?? 0) * (rateOf(gTaxCodes, c) ?? 0)) }, 0))
     : round2(glines.reduce((t, l) => { const tc = idx.items.get(l.sku)?.taxCode; return t + (!tc || tc === 'SR' ? l.qty * (l.amount ?? 0) * VAT_RATE : 0) }, 0))
   const [account, setAccount] = useState('6200')
   const [net, setNet] = useState('')
@@ -208,7 +215,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
         : mode === 'items' ? [['Supplier', sup], ['Supplier invoice no.', ref], ['Goods arrive in', wh], ['Item lines', glines.some(l => l.sku && l.qty > 0) ? 'ok' : '']]
         : [['Supplier', sup], ['Supplier invoice no.', ref], ['Expense account', account], ['Amount before VAT', Number(net) > 0 ? net : '']])
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
-      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
+      void serverAct(() => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && gTaxOk(l.tax) ? { tax: l.tax } : {}) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
         // UAT 16 Dec: once saved, the user lands on the purchase bills list, where the new bill is listed
         .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); if (drawers.length > 1) closeDrawer(); else openDrawer({ kind: 'bill', id: r.id }, true) } })
       return
@@ -235,7 +242,8 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
           <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen value={sup} onChange={v => setSup(v)} testid="bill-items-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Goods arrive in" required={server} wide hint="The bill receives them into stock: no PO or goods receipt needed"><MasterSelect kind="warehouse" noOpen value={wh} onChange={setWh} testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <div className="field-wide">
-            <div data-testid="bill-items"><LineEditor side="buy" withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => (sup ? lastPurchaseRate(idx.data, sup, i.sku)?.price : undefined) ?? i.cost} /></div>
+            <div data-testid="bill-items"><LineEditor side="buy" withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => (sup ? lastPurchaseRate(idx.data, sup, i.sku)?.price : undefined) ?? i.cost}
+              taxCol={server && gTaxCodes?.length ? { all: gTaxCodes, choices: taxChoices(gTaxCodes, 'buy', gsup?.vatTreatment), defaultFor: gTax, locked: gsup?.vatTreatment === 'overseas' } : undefined} /></div>
             {/* UAT 16 Dec: the sum of the lines, VAT and the total, in the same panel as the sales order */}
             <div className="paper-totals totals bill-totals" data-testid="bill-items-total">
               <div className="pt-row"><span>{tx('Net')}</span><span>{fmtAED(gnet)}</span></div>
@@ -416,44 +424,88 @@ export function JournalView({ id }: { id: string }) {
     {j.fx && <><FxLine fx={j.fx} total={round2(j.lines.reduce((s, l) => s + l.debit, 0))} what="journal" />
       <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>{tx('Account')}</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">{tx('Debit (AED)')}</th><th className="num">{tx('Credit (AED)')}</th></tr></thead>
         <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(idx.data.accounts.find(a => a.code === l.account)?.name)}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}
-    <Postings sourceId={j.id} />
+    <Postings sourceId={j.id} lineDetails />
     {/* BRD v1.3, BR-79: the documents dropbox on the journal (the bill, the calculation behind an accrual) */}
     <Attachments docType="journal" docId={j.id} canAdd={can('finance', 'create') || can('finance', 'post')} />
     <RecordDetails ledger={false}><History docId={j.id} kind="journal" /></RecordDetails></Drawer>
 }
 
 export function JournalNew() {
-  const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
+  const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
   const [date, setDate] = useState(today())
   const [memo, setMemo] = useState('')
   const [cc, setCc] = useState('')
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
-  const [lines, setLines] = useState([{ account: '6300', debit: '', credit: '' }, { account: ACC.bank as string, debit: '', credit: '' }])
+  /* client notes 17 Dec: on the server each line may also have its own narration (6.3), the customer or supplier of a
+   * receivable or payable line (6.2) and the tax code of an expense or asset line (6.1) */
+  type JLine = { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }
+  const [lines, setLines] = useState<JLine[]>([{ account: '6300', debit: '', credit: '' }, { account: ACC.bank as string, debit: '', credit: '' }])
   const [fxp, setFxp] = useState<FxPick>({ currency: currencyCode(), rate: '' })
   const att = usePendingFiles('books')
   const jfr = pickRate(fxp)
-  const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0)), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0))
-  const set = (i: number, k: 'account' | 'debit' | 'credit', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
-  const saveOnServer = () => void serverAct(() => journalOnServer({ date, narration: memo, branchId, costCentre: cc || undefined, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }), r => `Journal ${r.docNo} posted.`)
-    .then(async r => { if (r) { await att.uploadTo('journal', r.sourceId); openDrawer({ kind: 'journal', id: r.sourceId }, true) } })
+  const taxCodes = useTaxCodes()
+  const taxOptions = (taxCodes ?? []).filter(c => c.active && c.kind !== 'reverse')
+  const accOf = (code: string) => idx.data.accounts.find(a => a.code === code)
+  const partyKind = (code: string) => { const a = accOf(code); return a?.purpose === 'ar' ? 'customer' : a?.purpose === 'ap' ? 'supplier' : null }
+  const taxable = (code: string) => { const a = accOf(code); return !!a && !a.purpose && !a.bank && (a.type === 'Expense' || a.type === 'Asset') }
+  const vatOf = (l: JLine) => { if (!server || !l.tax || !taxable(l.account)) return 0; const r = rateOf(taxCodes, l.tax) ?? 0; return round2((Number(l.debit || 0) + Number(l.credit || 0)) * r) } // rateOf is already a fraction (0.05)
+  const vatDr = round2(lines.reduce((s, l) => s + (Number(l.debit || 0) > 0 ? vatOf(l) : 0), 0)), vatCr = round2(lines.reduce((s, l) => s + (Number(l.credit || 0) > 0 ? vatOf(l) : 0), 0))
+  const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0) + vatDr), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0) + vatCr)
+  const set = (i: number, k: keyof JLine, v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v, ...(k === 'account' && v !== l.account ? { party: undefined, tax: undefined } : {}) } : l)))
+  // client notes 17 Dec (6.4): "Make this recurring": posted now, then repeated from the next date on the schedule
+  const [rec, setRec] = useState<{ on: boolean; frequency: Frequency; end: string }>({ on: false, frequency: 'Monthly', end: '' })
+  const missingParty = lines.findIndex(l => (Number(l.debit || 0) || Number(l.credit || 0)) && partyKind(l.account) && !l.party)
+  const serverLines = () => lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0), ...(l.party && partyKind(l.account) ? { partyId: l.party } : {}), ...(l.tax && taxable(l.account) ? { taxCode: l.tax } : {}), ...(l.note?.trim() ? { narration: l.note.trim() } : {}) }))
+  const saveOnServer = () => {
+    if (missingParty >= 0) { toast('err', tf('Line {n}: choose the {who} for {acc}.', { n: missingParty + 1, who: tx(partyKind(lines[missingParty]!.account)!), acc: accOf(lines[missingParty]!.account)?.name ?? lines[missingParty]!.account })); return }
+    if (rec.on && rec.end && rec.end <= date) { toast('err', tx('The recurring end date must be after the journal date.')); return }
+    const jl = serverLines()
+    void serverAct(() => journalOnServer({ date, narration: memo, branchId, costCentre: cc || undefined, lines: jl, ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }), r => `Journal ${r.docNo} posted.`)
+      .then(async r => {
+        if (!r) return
+        await att.uploadTo('journal', r.sourceId)
+        if (rec.on) {
+          const made = await serverAct(() => recurringOnServer(undefined, { name: memo.trim() || tx('Recurring journal'), kind: 'journal', frequency: rec.frequency, start: nextDate(date, rec.frequency), end: rec.end || undefined, branchId, memo: memo.trim(), journal: jl.filter(l => l.debit || l.credit) }),
+            p => tf('Set to repeat {f}: profile {no}, next on {d}.', { f: tx(rec.frequency.toLowerCase()), no: p.no, d: fmtDate(nextDate(date, rec.frequency)) }))
+          if (!made) toast('err', tf('Journal {no} is posted, but the repeat was not set up. Set it up under Finance > Recurring Transactions.', { no: r.docNo }))
+        }
+        openDrawer({ kind: 'journal', id: r.sourceId }, true)
+      })
+  }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = addJournal(d, { date, memo, lines: lines.map(l => ({ account: l.account, debit: Number(l.debit || 0), credit: Number(l.credit || 0) })), costCentre: cc || undefined, ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) }).id }, 'Journal posted.')) openDrawer({ kind: 'journal', id }, true) }
+  const vatShown = server && lines.some(l => taxable(l.account))
   return (
     <Drawer wide title="New journal entry" subtitle="For accruals, corrections and costs without a document. Debits must equal credits."
-      footer={<Actions>{fxp.currency === currencyCode() ? <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{dr !== cr ? ` · difference ${fmtAED(dr - cr)}` : ''}</span>
-        : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtFx(dr, fxp.currency)} · Credits {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · difference ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(round2(dr * jfr))}</span> : null}</span>}<Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">Post journal</Btn></Actions>}>
+      footer={<Actions>{fxp.currency === currencyCode() ? <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtAED(dr)} · Credits {fmtAED(cr)}{vatDr || vatCr ? ` · ${tx('VAT included')} ${fmtAED(round2(vatDr + vatCr))}` : ''}{dr !== cr ? ` · difference ${fmtAED(round2(dr - cr))}` : ''}</span>
+        : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">Debits {fmtFx(dr, fxp.currency)} · Credits {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · difference ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(round2(dr * jfr))}</span> : null}</span>}<Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">{rec.on ? 'Post and set to repeat' : 'Post journal'}</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. DEWA bill for November" data-testid="jv-memo" /></Field>
         {server && <Field label="Cost centre" hint="Every line goes to it; blank: none"><ListSelect list="cost_centre" value={cc} onChange={setCc} blank="None" testid="jv-cc" /></Field>}
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">Head Office (default)</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
-      <table className="dt jv-table line-cards"><thead><tr><th>{tx('Account')}</th><th className="num">Debit{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th /></tr></thead>
-        <tbody>{lines.map((l, i) => <tr key={i}>
-          <td className="lc-item"><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
+      <table className="dt jv-table line-cards"><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">Debit{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">Credit{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
+        <tbody>{lines.map((l, i) => { const pk = server ? partyKind(l.account) : null; return <tr key={i}>
+          <td className="lc-item"><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
+            {pk && <div className="jv-party"><MasterSelect kind={pk} value={l.party ?? ''} onChange={v => set(i, 'party', v)} aria-label={`${tx(pk === 'customer' ? 'Customer' : 'Supplier')} line ${i + 1}`} testid={`jv-party-${i}`} required>
+              <option value="">{tx(pk === 'customer' ? 'Choose customer…' : 'Choose supplier…')}</option>{(pk === 'customer' ? idx.data.customers : idx.data.suppliers).filter(c => !c.inactive || c.id === l.party).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></div>}</td>
+          {server && <td data-label={tx('Line narration')}><input value={l.note ?? ''} maxLength={300} onChange={e => set(i, 'note', e.target.value)} placeholder={memo || tx('Same as the description')} aria-label={`Narration line ${i + 1}`} data-testid={`jv-note-${i}`} /></td>}
+          {vatShown && <td data-label={tx('Tax code')}>{taxable(l.account) ? <WrapSelect value={l.tax ?? ''} onChange={e => set(i, 'tax', e.target.value)} aria-label={`Tax code line ${i + 1}`} data-testid={`jv-tax-${i}`}><option value="">{tx('No VAT')}</option>{taxOptions.map(c => <option key={c.code} value={c.code}>{taxLabel(c, tx)}</option>)}</WrapSelect> : <span className="muted small">—</span>}</td>}
           <td className="num" data-label={`Debit${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.debit} onChange={e => set(i, 'debit', e.target.value)} aria-label={`Debit line ${i + 1}`} data-testid={`jv-dr-${i}`} /></td>
           <td className="num" data-label={`Credit${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={`Credit line ${i + 1}`} data-testid={`jv-cr-${i}`} /></td>
-          <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
+          {vatShown && <td className="num" data-label={tx('VAT')} data-testid={`jv-vat-${i}`}>{vatOf(l) ? (fxp.currency === currencyCode() ? fmtAED(vatOf(l)) : fmtFx(vatOf(l), fxp.currency)) : ''}</td>}
+          <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr> })}</tbody></table>
       <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> Add line</button>
+      {vatShown && (vatDr > 0 || vatCr > 0) && <p className="small muted" data-testid="jv-vat-note">{tf('VAT of {v} goes to VAT Input and is counted in the VAT return (box 9). The amounts typed are before VAT.', { v: fmtAED(round2(vatDr + vatCr)) })}</p>}
+      {server && <div className="jv-recur" data-testid="jv-recur">
+        <label className="check-row"><input type="checkbox" checked={rec.on} onChange={e => setRec({ ...rec, on: e.target.checked })} data-testid="jv-recur-on" /> {tx('Make this recurring')}</label>
+        {rec.on && <div className="form-grid">
+          <Field label="Repeats"><select value={rec.frequency} onChange={e => setRec({ ...rec, frequency: e.target.value as Frequency })} data-testid="jv-recur-freq">{FREQUENCIES.map(f => <option key={f} value={f}>{tx(f)}</option>)}</select></Field>
+          <Field label="Until" hint="Blank: no end date"><input type="date" value={rec.end} min={date} onChange={e => setRec({ ...rec, end: e.target.value })} data-testid="jv-recur-end" /></Field>
+          <p className="small muted" data-testid="jv-recur-note">{(() => { const ds = upcoming({ nextRun: nextDate(date, rec.frequency), frequency: rec.frequency, end: rec.end || undefined, status: 'Active' }, rec.end ? 120 : 3)
+            return ds.length ? tf('Posted now for {d0}, then on {ds}{more}. Manage it under Finance > Recurring Transactions.', { d0: fmtDate(date), ds: ds.map(fmtDate).join(', '), more: rec.end ? ` (${ds.length + 1} ${tx('in all')})` : ' …' }) : tx('No date after this one before the end date.') })()}</p>
+        </div>}
+      </div>}
       {att.picker}
     </Drawer>
   )

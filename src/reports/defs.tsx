@@ -15,8 +15,9 @@ import { backOrderedByLocation } from '../lib/backorders'
 import { stockStatus, type StockFigure } from '../lib/stockstatus'
 import { profitLines, type ProfitLine } from './mis/profit'
 import { poStatusOf } from '../lib/docFacts'
+import { boundsOf, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
 
-export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer'
+export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer' | 'buckets'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
   /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[]
   /** A group that can be left out of the bars when it dwarfs the rest, e.g. opening stock (round 12). */ outlier?: string }
@@ -348,24 +349,29 @@ const procurement: ReportDef = {
 /* ---------- Receivables Ageing ---------- */
 export const AR_BUCKETS = ['Current', '1–30 days', '31–60 days', '61–90 days', 'Over 90 days']
 export const arBucket = (late: number) => late <= 0 ? AR_BUCKETS[0] : late <= 30 ? AR_BUCKETS[1] : late <= 60 ? AR_BUCKETS[2] : late <= 90 ? AR_BUCKETS[3] : AR_BUCKETS[4]
+/** Client notes 17 Dec (4.1): the buckets for the day limits the user chose; 30, 60, 90 gives exactly AR_BUCKETS. */
+export const arBucketsFor = (bounds: number[]) => ['Current', ...overdueLabels(bounds)]
+export const arBucketBy = (late: number, bounds: number[]) => { const b = arBucketsFor(bounds); return late <= 0 ? b[0] : b[1 + overdueIndex(late, bounds)] }
 const receivables: ReportDef = {
   id: 'receivables-aging', title: 'Receivables Ageing', short: 'Receivables',
   description: 'Unpaid customer invoices grouped by how far past their due date they are.',
   method: 'Ageing by days past invoice due date (invoice date + customer credit days) on the as-of date. Balances include 5% VAT (demo scope). Payments are applied in full to the invoice they were recorded against.',
-  filters: ['asOf', 'branch', 'customer'],
+  filters: ['asOf', 'branch', 'customer', 'buckets'],
   build: ({ idx, f, open }) => {
+    const bounds = boundsOf(f.ageing ?? lastBounds('ar'))
+    const BUCKETS = arBucketsFor(bounds), firstOver = bounds[0], redOver = bounds[Math.min(1, bounds.length - 1)]
     const rows: Row[] = idx.data.invoices.filter(i => i.date <= f.asOf && invoiceBalance(i) > 0.005 && (f.branch === 'all' || i.branchId === f.branch) && (f.customer === 'all' || i.customerId === f.customer)).map(i => {
       const late = daysBetween(i.dueDate, f.asOf)
-      return { _id: i.id, _inv: i.id, invoice: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, _cid: i.customerId, branch: idx.branches.get(i.branchId)?.name, total: i.total, paid: i.paid, balance: invoiceBalance(i), late: Math.max(0, late), bucket: arBucket(late) }
+      return { _id: i.id, _inv: i.id, invoice: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, _cid: i.customerId, branch: idx.branches.get(i.branchId)?.name, total: i.total, paid: i.paid, balance: invoiceBalance(i), late: Math.max(0, late), bucket: arBucketBy(late, bounds) }
     })
-    const order = (n: string) => AR_BUCKETS.indexOf(n)
+    const order = (n: string) => BUCKETS.indexOf(n)
     return {
       rows, groupable: ['customer', 'bucket', 'branch'],
       chart: { title: 'Outstanding by age', kind: 'bar', segmentKey: 'bucket', valueType: 'aed', data: chartFrom(rows, 'bucket', r => r.balance).sort((a, b) => order(a.name) - order(b.name)) },
       cols: [{ key: 'invoice', label: 'Invoice', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'invoice', id: r._inv }) }}>{r.invoice}</button> }, { key: 'date', label: 'Invoice date', type: 'date' }, { key: 'due', label: 'Due date', type: 'date' },
         { key: 'customer', label: 'Customer', render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'party', type: 'customers', id: r._cid }) }}>{r.customer}</button> }, { key: 'branch', label: 'Branch' },
         { key: 'total', label: 'Invoice total', type: 'aed', total: true, defaultHidden: true }, { key: 'paid', label: 'Paid', type: 'aed', total: true, defaultHidden: true },
-        { key: 'late', label: 'Days overdue', type: 'num' }, { key: 'bucket', label: 'Age bucket', value: r => `${order(r.bucket)} ${r.bucket}`, render: r => <span className={`pill pill-${r.late > 60 ? 'red' : r.late > 0 ? 'amber' : 'green'}`}>{tAria(r.bucket)}</span> },
+        { key: 'late', label: 'Days overdue', type: 'num' }, { key: 'bucket', label: 'Age bucket', value: r => `${order(r.bucket)} ${r.bucket}`, render: r => <span className={`pill pill-${r.late > (bounds.length > 1 ? redOver : firstOver) ? 'red' : r.late > 0 ? 'amber' : 'green'}`}>{tAria(r.bucket)}</span> },
         { key: 'balance', label: 'Balance due', type: 'aed', total: true }],
       empty: 'No unpaid invoices for this selection.',
     }

@@ -1,4 +1,6 @@
 import { costRestricted, RESTRICTED_NOTE } from '../lib/costAccess'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { STD_BOUNDS, boundsKey, isStd, keepBounds, lastBounds, presetLabel } from '../lib/ageBuckets'
 import { DensityToggle } from '../components/TableBits'
 import { FieldLabel } from '../components/FieldHelp'
 import { ItemOptions } from '../components/LazyOptions'
@@ -57,6 +59,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
   if (f.group !== 'all' && def.filters.includes('group')) chips.push({ k: 'group', label: `${tr('Stock group')}: ${f.group}` })
   if (f.sku !== 'all' && def.filters.includes('sku')) chips.push({ k: 'sku', label: `${tr('SKU')}: ${names.sku}` })
   if (f.customer !== 'all' && def.filters.includes('customer')) chips.push({ k: 'customer', label: `${tr('Customer')}: ${names.customer}` })
+  if (def.filters.includes('buckets') && !isStd(f.ageing ?? lastBounds('ar'))) chips.push({ k: 'ageing', label: `${tr('Age buckets')}: ${presetLabel(f.ageing ?? lastBounds('ar'))}` })
   if (f.segment) chips.push({ k: 'segment', label: f.segment.label })
   return chips.map(c => ({ ...c, removable: !((c.k === 'asOf' && f.asOf === d.asOf) || (c.k === 'range' && f.from === d.from && f.to === d.to)) }))
 }
@@ -111,6 +114,7 @@ export function ReportView({ id }: { id: string }) {
     else if (k === 'warehouse') setPrefs(p => ({ ...p, warehouse: 'all' }))
     else if (k === 'asOf') setF({ asOf: d.asOf })
     else if (k === 'range') setF({ from: d.from, to: d.to })
+    else if (k === 'ageing') { keepBounds('ar', boundsKey(STD_BOUNDS)); setF({ ageing: boundsKey(STD_BOUNDS) }) }
     else setF({ [k]: k === 'segment' ? null : 'all' } as Partial<Filters>)
   }
   // round 12: an empty report says what to try next, with the step as a button (UAT 15 Dec)
@@ -122,7 +126,7 @@ export function ReportView({ id }: { id: string }) {
     <p className="muted small">{tr(canClear && widen ? 'Try a wider date range, or clear the filters.' : canClear ? 'Try clearing the filters.' : 'Try a wider date range.')}</p>
     <div className="rv-empty-acts">
       {widen && <button type="button" className="btn btn-sm" onClick={() => setF({ from: widen.from, to: widen.to })} data-testid="rv-empty-widen">{tr('Show the last 90 days')}</button>}
-      {canClear && <button type="button" className="btn btn-sm" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: defaultFilters() })) }} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
+      {canClear && <button type="button" className="btn btn-sm" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : defaultFilters() })) }} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
     </div></div> : out.empty
   const fileName = (ext: string) => `${fileStem(view?.name ?? def.title, today())}${match ? '-search' : ''}.${ext}`
   const exportCsv = () => {
@@ -249,6 +253,7 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">{tr('All SKUs')}</option><ItemOptions items={idx.data.items} value={f.sku} /></select></label>}
         {def.filters.includes('customer') && <label className="tf"><span>{tr('Customer')}</span><select value={f.customer} onChange={e => setF({ customer: e.target.value })}>
           <option value="all">{tr('All customers')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        {def.filters.includes('buckets') && <AgeBucketPicker key={f.ageing ?? lastBounds('ar') ?? ''} value={f.ageing ?? lastBounds('ar')} onChange={k => { keepBounds('ar', k); setF({ ageing: k }) }} />}
         <div className="toolbar-spacer" />
         <label className="tf"><span><Layers size={12} /> {tr('Group by')}</span><select value={rs.groupBy} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>
           <option value="">{tr('No grouping')}</option>{out.groupable.map(g => <option key={g} value={g}>{tr(out.cols.find(c => c.key === g)?.label ?? g)}</option>)}</select></label>
@@ -265,7 +270,7 @@ export function ReportView({ id }: { id: string }) {
             {c.label}{c.removable && <button aria-label={`${tAria('Remove filter')} ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
           </span>
         ))}
-        {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: defaultFilters() })) }}>{tr('Clear all')}</button>}
+        {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : defaultFilters() })) }}>{tr('Clear all')}</button>}
         <span className="chips-count">{tCount(rows.length, 'row', 'rows')}</span>
       </div>
 

@@ -31,7 +31,7 @@ export interface RecurringProfile {
   /** Bill: the supplier, the expense account and the amount before VAT. The supplier reference gets the period added. */
   supplierId?: string; account?: string; net?: number; supplierRef?: string
   /** Journal: balanced lines posted each time. */
-  journal?: { account: string; debit: number; credit: number }[]
+  journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]
   memo: string; by: string; created: { date: string; docId: string; docNo: string; total: number }[]
 }
 export const recurring = (d: Data) => d.recurring ?? []
@@ -45,6 +45,25 @@ const addMonths = (iso: string, n: number) => {
 export function nextDate(iso: string, f: Frequency) {
   return f === 'Weekly' ? addDays(iso, 7) : addMonths(iso, f === 'Monthly' ? 1 : f === 'Quarterly' ? 3 : f === 'Half-yearly' ? 6 : 12)
 }
+/** client notes 17 Dec (6.5): the whole schedule from the first date to the end date (12 monthly dates for a year), each
+ *  date marked: made (its document exists), skipped (passed over with Skip), due (today or earlier, not made yet) or
+ *  upcoming. A profile without an end date shows its next `open` dates after the ones already made. `cap` keeps a weekly
+ *  profile over many years readable; `more` says how many dates are left beyond it. */
+export type SchedState = 'made' | 'skipped' | 'due' | 'upcoming' | 'stopped'
+export function schedule(p: Pick<RecurringProfile, 'start' | 'nextRun' | 'frequency' | 'end' | 'status' | 'created'>, on: string, o: { open?: number; cap?: number } = {}) {
+  const open = o.open ?? 12, cap = o.cap ?? 120
+  const made = new Map(p.created.map(c => [c.date, c]))
+  const rows: { date: string; state: SchedState; docNo?: string; docId?: string }[] = []
+  let more = 0, ahead = 0
+  for (let x = p.start, n = 0; (!p.end || x <= p.end) && n < 2000; x = nextDate(x, p.frequency), n++) {
+    const m = made.get(x)
+    const state: SchedState = m ? 'made' : x < p.nextRun ? 'skipped' : p.status === 'Ended' ? 'stopped' : x <= on ? 'due' : 'upcoming'
+    if (!m && x >= p.nextRun && !p.end && ++ahead > open) break
+    if (rows.length >= cap) { more++; continue }
+    rows.push({ date: x, state, ...(m ? { docNo: m.docNo, docId: m.docId } : {}) })
+  }
+  return { rows, more, endless: !p.end }
+}
 /** The next few dates the profile will run on, for the preview. */
 export function upcoming(p: Pick<RecurringProfile, 'nextRun' | 'frequency' | 'end' | 'status'>, n = 4) {
   if (p.status === 'Ended') return []
@@ -52,10 +71,11 @@ export function upcoming(p: Pick<RecurringProfile, 'nextRun' | 'frequency' | 'en
   for (let x = p.nextRun; out.length < n && (!p.end || x <= p.end); x = nextDate(x, p.frequency)) out.push(x)
   return out
 }
-export const recurAmount = (d: Data, p: RecurringProfile) => {
+/** rate: the VAT fraction of a tax code (0.05 for SR); a journal line with a tax code adds its VAT (client notes 17 Dec). */
+export const recurAmount = (d: Data, p: RecurringProfile, rate?: (code: string) => number) => {
   if (p.kind === 'invoice') { const net = round2((p.lines ?? []).reduce((s, l) => s + l.qty * l.price, 0)); const zero = d.customers.find(c => c.id === p.customerId)?.vatTreatment === 'zero'; return round2(net * (zero ? 1 : 1.05)) }
   if (p.kind === 'bill') { const rcm = d.suppliers.find(s => s.id === p.supplierId)?.vatTreatment === 'overseas'; return round2((p.net ?? 0) * (rcm ? 1 : 1.05)) }
-  return round2((p.journal ?? []).reduce((s, l) => s + l.debit, 0))
+  return round2((p.journal ?? []).reduce((s, l) => s + l.debit + (l.taxCode && rate && l.debit > 0 ? round2(l.debit * rate(l.taxCode)) : 0), 0))
 }
 export const recurParty = (d: Data, p: RecurringProfile) =>
   p.kind === 'invoice' ? d.customers.find(c => c.id === p.customerId)?.name ?? '' : p.kind === 'bill' ? d.suppliers.find(s => s.id === p.supplierId)?.name ?? '' : 'Journal'
@@ -64,7 +84,7 @@ export const isDue = (p: RecurringProfile, on = today()) => p.status === 'Active
 export interface RecurInput {
   id?: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end?: string; branchId?: string; memo?: string
   customerId?: string; lines?: RecurLine[]; supplierId?: string; account?: string; net?: number; supplierRef?: string
-  journal?: { account: string; debit: number; credit: number }[]
+  journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]
 }
 function check(d: Data, p: RecurInput) {
   if (!p.name.trim()) fail('Give the profile a name, for example "Warehouse rent" or "AMC: Corniche Facilities".')

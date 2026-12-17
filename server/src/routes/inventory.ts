@@ -647,7 +647,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
 
   /**
    * A manual journal (accruals, corrections, costs without a document). Debits must equal credits.
-   * Receivable, payable and stock accounts are kept by their own documents, so they cannot be used here.
+   * Stock accounts are kept by their own documents, so they cannot be used here. Receivable and payable accounts can
+   * (client notes 17 Dec), each line naming its customer or supplier; an expense line can carry a tax code for its VAT.
    */
   app.post('/journals', async req => {
     const p = me(req)
@@ -657,7 +658,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     })
     const b = z.object({
       date: docDate, branchId: z.string().optional(), narration: z.string().trim().min(1, 'Describe the journal.').max(300),
-      lines: z.array(z.object({ account: z.string().trim().min(1), debit: money.default(D(0)), credit: money.default(D(0)), narration: z.string().max(300).optional(), costCentre: z.string().trim().max(40).nullish() })).min(2, 'A journal needs at least two lines.').max(100),
+      lines: z.array(z.object({ account: z.string().trim().min(1), debit: money.default(D(0)), credit: money.default(D(0)), narration: z.string().trim().max(300).optional(), costCentre: z.string().trim().max(40).nullish(),
+        // client notes 17 Dec (6.2): the customer or supplier of a receivable or payable line; (6.1): the tax code of an expense line
+        partyId: z.string().trim().max(60).nullish(), taxCode: z.string().trim().max(20).nullish() })).min(2, 'A journal needs at least two lines.').max(100),
       // the cost centre for every line that does not name its own
       costCentre: z.string().trim().max(40).nullish(),
       // entered in a foreign currency: the lines are in it; the books take them in AED at the rate
@@ -669,38 +672,74 @@ export async function inventoryRoutes(app: FastifyInstance) {
     b.lines.forEach((l, i) => {
       if (l.debit.gt(0) === l.credit.gt(0)) throw badRequest(`Line ${i + 1}: enter a debit or a credit, not both and not neither.`)
     })
-    const fdr = b.lines.reduce((s, l) => s.plus(l.debit), D(0)), fcr = b.lines.reduce((s, l) => s.plus(l.credit), D(0))
-    if (!fdr.eq(fcr)) throw badRequest(`Debits (${b.fx ? b.fx.currency + ' ' : ''}${fdr.toFixed(2)}) must equal credits (${b.fx ? b.fx.currency + ' ' : ''}${fcr.toFixed(2)}).`)
     return withCompany(db, p.companyId, async tx => {
+      /* client notes 17 Dec (6.1): an expense or asset line with a tax code that charges VAT adds its VAT (net x rate, to the
+         fils) to VAT Input on the same side. The lines typed are before VAT, so the VAT is part of what must balance. */
+      const codesIn = [...new Set(b.lines.map(l => l.taxCode).filter((x): x is string => !!x))]
+      const taxRows = codesIn.length ? (await tx.query<{ code: string; name: string; rate: string; kind: string; active: boolean }>('SELECT code, name, rate, kind, active FROM tax_code WHERE company_id=$1 AND code = ANY($2)', [p.companyId, codesIn])).rows : []
+      const lineVat = b.lines.map((l, i) => {
+        if (!l.taxCode) return D(0)
+        const t = taxRows.find(x => x.code === l.taxCode)
+        if (!t || !t.active) throw badRequest(`Line ${i + 1}: unknown tax code ${l.taxCode}.`)
+        if (t.kind === 'reverse') throw badRequest(`Line ${i + 1}: ${t.name} (reverse charge) is for imports on a supplier bill, not a journal.`)
+        return r2(l.debit.plus(l.credit).mul(t.rate).div(100))
+      })
+      const vatDr = b.lines.reduce((s, l, i) => l.debit.gt(0) ? s.plus(lineVat[i]!) : s, D(0)), vatCr = b.lines.reduce((s, l, i) => l.credit.gt(0) ? s.plus(lineVat[i]!) : s, D(0))
+      const fdr = b.lines.reduce((s, l) => s.plus(l.debit), D(0)).plus(vatDr), fcr = b.lines.reduce((s, l) => s.plus(l.credit), D(0)).plus(vatCr)
+      if (!fdr.eq(fcr)) throw badRequest(`Debits (${b.fx ? b.fx.currency + ' ' : ''}${fdr.toFixed(2)}${vatDr.gt(0) ? `, VAT included` : ''}) must equal credits (${b.fx ? b.fx.currency + ' ' : ''}${fcr.toFixed(2)}${vatCr.gt(0) ? `, VAT included` : ''}).`)
       const fx = await fxCols(tx, p.companyId, b.fx)
       if (fx[0]) {
         // convert each line at the rate; a fils or two of rounding goes on the largest line of the short side
         const rate = D(fx[1]!)
         for (const l of b.lines) { l.debit = r2(l.debit.mul(rate)); l.credit = r2(l.credit.mul(rate)) }
-        const gap = b.lines.reduce((s, l) => s.plus(l.debit).minus(l.credit), D(0))
-        if (!gap.isZero()) {
-          const side = gap.gt(0) ? 'credit' : 'debit'
+        for (let i = 0; i < lineVat.length; i++) lineVat[i] = r2(lineVat[i]!.mul(rate))
+        const gap2 = b.lines.reduce((s, l, i) => s.plus(l.debit).minus(l.credit).plus(l.debit.gt(0) ? lineVat[i]! : lineVat[i]!.neg()), D(0))
+        if (!gap2.isZero()) {
+          const side = gap2.gt(0) ? 'credit' : 'debit'
           const big = b.lines.filter(l => l[side].gt(0)).sort((x, y) => y[side].comparedTo(x[side]))[0]!
-          big[side] = big[side].plus(gap.abs())
+          big[side] = big[side].plus(gap2.abs())
         }
       }
-      const dr = b.lines.reduce((s, l) => s.plus(l.debit), D(0))
+      const dr = b.lines.reduce((s, l, i) => s.plus(l.debit).plus(l.debit.gt(0) ? lineVat[i]! : D(0)), D(0))
       const codes = [...new Set(b.lines.map(l => l.account))]
-      const accs = (await tx.query<{ code: string; name: string; active: boolean; purpose: string | null }>('SELECT code, name, active, purpose FROM account WHERE company_id=$1 AND code = ANY($2)', [p.companyId, codes])).rows
+      const accs = (await tx.query<{ code: string; name: string; active: boolean; purpose: string | null; type: string }>('SELECT code, name, active, purpose, type FROM account WHERE company_id=$1 AND code = ANY($2)', [p.companyId, codes])).rows
       for (const c of codes) {
         const a = accs.find(x => x.code === c)
         if (!a) throw badRequest(`No account ${c}.`)
         if (!a.active) throw badRequest(`${a.code} · ${a.name} is inactive.`)
-        if (a.purpose && ['ar', 'ap', 'inventory'].includes(a.purpose))
-          throw badRequest(`${a.code} · ${a.name} is kept by its own documents (${a.purpose === 'inventory' ? 'stock entries' : a.purpose === 'ar' ? 'invoices, receipts and credit notes' : 'bills and payments'}). Use those instead of a journal.`)
+        if (a.purpose === 'inventory')
+          throw badRequest(`${a.code} · ${a.name} is kept by its own documents (stock entries). Use those instead of a journal.`)
       }
+      /* client notes 17 Dec (6.2): a receivable line names its customer, a payable line its supplier. The amount goes on
+         that party's ledger and statement, on account (it is not set against a particular invoice or bill). */
+      const partyIds = [...new Set(b.lines.map(l => l.partyId).filter((x): x is string => !!x))]
+      const parties = partyIds.length ? (await tx.query<{ id: string; kind: string; name: string; active: boolean }>('SELECT id, kind, name, active FROM party WHERE company_id=$1 AND id = ANY($2)', [p.companyId, partyIds])).rows : []
+      b.lines.forEach((l, i) => {
+        const a = accs.find(x => x.code === l.account)!
+        const want = a.purpose === 'ar' ? 'customer' : a.purpose === 'ap' ? 'supplier' : null
+        if (want && !l.partyId) throw badRequest(`Line ${i + 1}: ${a.code} · ${a.name} needs the ${want} it is for.`)
+        if (!want && l.partyId) throw badRequest(`Line ${i + 1}: a customer or supplier can only be chosen on a receivable or payable account.`)
+        if (want) {
+          const pa = parties.find(x => x.id === l.partyId)
+          if (!pa || pa.kind !== want) throw badRequest(`Line ${i + 1}: choose a ${want} for ${a.name}.`)
+          if (!pa.active) throw badRequest(`Line ${i + 1}: ${pa.name} is inactive.`)
+        }
+        if (l.taxCode && !['Expense', 'Asset'].includes(a.type)) throw badRequest(`Line ${i + 1}: a tax code goes on an expense or asset line (input VAT), not on ${a.code} · ${a.name}.`)
+        if (l.taxCode && a.purpose) throw badRequest(`Line ${i + 1}: ${a.code} · ${a.name} cannot carry a tax code.`)
+      })
       const ccs = new Map<string, string>()
       for (const c of new Set([b.costCentre, ...b.lines.map(l => l.costCentre)].filter((x): x is string => !!x)))
         ccs.set(c, (await checkListValue(tx, p.companyId, 'cost_centre', c)).code)
       const ccOf = (l: { costCentre?: string | null }) => { const c = l.costCentre || b.costCentre; return c ? ccs.get(c)! : null }
       const id = randomUUID()
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'manual', sourceId: id, narration: b.narration,
-        lines: b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, costCentre: ccOf(l), ...(l.narration ? { narration: l.narration } : {}) })), ...(fx[0] ? { fx: { currency: fx[0], rate: fx[1]! } } : {}) })
+        lines: [...b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, costCentre: ccOf(l), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.narration ? { narration: l.narration } : {}) })),
+          ...b.lines.flatMap((l, i) => lineVat[i]!.gt(0) ? [{ purpose: 'vat_in', ...(l.debit.gt(0) ? { debit: lineVat[i]! } : { credit: lineVat[i]! }), narration: `VAT ${l.taxCode} on ${l.narration || b.narration}`.slice(0, 300) }] : [])],
+        ...(fx[0] ? { fx: { currency: fx[0], rate: fx[1]! } } : {}) })
+      // the VAT return reads these rows (box 9), one per line with a tax code, in AED
+      for (const [i, l] of b.lines.entries()) if (l.taxCode)
+        await tx.query('INSERT INTO journal_tax_line (company_id, journal_id, line_no, branch_id, account, tax_code, net, vat, doc_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+          [p.companyId, j!.id, i + 1, branchId, l.account, l.taxCode, (l.debit.gt(0) ? l.debit : l.credit.neg()).toFixed(2), (l.debit.gt(0) ? lineVat[i]! : lineVat[i]!.neg()).toFixed(2), b.date])
       await audit(tx, p, 'post', 'journal', id, null, { docNo: j?.docNo, narration: b.narration, total: dr.toFixed(2) }, req.ip)
       return { id: j!.id, docNo: j!.docNo, sourceId: id, total: dr.toFixed(2) }
     })
@@ -745,7 +784,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), postedSince: z.string().datetime({ offset: true }).optional() }).parse(req.query)
     const sql =
       `WITH src AS (${SOURCE_NOS}),
-            ln AS (SELECT l.journal_id, json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id) ORDER BY l.id) AS lines
+            ln AS (SELECT l.journal_id, json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id, 'narration', NULLIF(l.narration,'')) ORDER BY l.id) AS lines
                      FROM journal_line l WHERE l.company_id=$1 AND ($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4)) GROUP BY l.journal_id)
        SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
               s.no AS "sourceNo", ln.lines

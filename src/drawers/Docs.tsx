@@ -14,9 +14,7 @@ import { Attachments, usePendingFiles, DeliveryNoteDocs } from '../components/At
 import { ActiveToggle } from '../components/ActiveState'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, poForPrintOnServer, type SInvDetail } from '../lib/server'
 import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
-import { lazy, Suspense, useEffect, useState } from 'react'
-// four charts (12 Dec): the item's stock by branch loads with the chart library only when its panel opens
-const StockByBranchCard = lazy(() => import('../reports/charts/StockBranchChart'))
+import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
 import { compound, compoundHint, factorOf, nestedLabel, unitDef, unitPrice, unitsOf } from '../lib/units'
@@ -237,7 +235,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
           })}</tbody>
         </table>
       </Section>
-      {!it.kind && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><StockByBranchCard sku={sku} /></Suspense>}
+      {/* client notes 17 Dec (3.1): no stock-by-branch graph on the item profile; the warehouse table above has the figures */}
       {coming.length > 0 && <Section title={`On order (${coming.length} open purchase order${coming.length === 1 ? '' : 's'})`}>
         <table className="dt compact-table on-order-table" data-testid="item-on-order-table"><thead><tr><th>{tx('Order')}</th><th>{tx('Supplier')}</th><th>{tx('Deliver to')}</th><th>{tx('Raised')}</th><th>{tx('Expected')}</th><th className="num">{tx('Still to come')}</th></tr></thead>
           <tbody>{coming.map(o => <tr key={o.poId}><td><button className="link" onClick={() => openDrawer({ kind: 'po', id: o.poId })}>{o.no}</button><div><StatusBadge status={o.status} /></div></td><td className="wrap">{idx.suppliers.get(o.supplierId)?.name}</td><td className="wrap">{idx.whs.get(o.wh)?.name.replace(/ Warehouse$/, '')}</td>
@@ -809,11 +807,11 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const afterLine = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0)
   const docDisc = Math.max(0, Number(discount) || 0)
   const sum = discountSummary(lines.map(l => ({ qty: l.qty, list: l.amount ?? 0, disc: l.disc, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * (afterLine ? (afterLine - docDisc) / afterLine : 1) })), docDisc)
-  // BRD v1.3, stream E (BR-91): a sales order line's tax code can be chosen (not on the direct invoice). Until it is, the line
-  // shows the code the server gives it: the item's, zero rated for an export customer
+  // BRD v1.3, stream E (BR-91): a sales line's tax code can be chosen. Until it is, the line shows the code the server
+  // gives it: the item's, zero rated for an export customer. Client 17 Dec: on the direct Sales Invoice too, as on purchases
   const taxCodes = useTaxCodes()
   const custVat = d.customers.find(c => c.id === customerId)?.vatTreatment
-  const showTax = server && !direct && !!taxCodes?.length
+  const showTax = server && !!taxCodes?.length
   const saleTax = (it: import('../lib/types').Item | undefined, sku: string) => saleTaxDefault((it ?? idx.items.get(sku))?.taxCode, custVat)
   const lineRate = (l: EditLine) => showTax ? rateOf(taxCodes, l.tax ?? saleTax(undefined, l.sku)) : undefined
   // in the server version the totals are the server's own sum (whole fils, half up), so what is shown is what is saved
