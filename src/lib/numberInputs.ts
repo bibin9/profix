@@ -11,11 +11,17 @@ export function installNumberInputs(doc: Document = document) {
     const t = e.target
     if (!isNum(t)) return
     // after a click the browser places the caret on mouse-up, which would undo the selection: select once more just after
-    const sel = () => { if (doc.activeElement === t && t.value !== '') t.select() }
+    // once the user types or clears the box, nothing selects it again: on a slow machine a late select would swallow the
+    // digits already typed (typing 10 into an emptied box gave 0)
+    let typed = false
+    const onInput = () => { typed = true }
+    t.addEventListener('input', onInput)
+    t.addEventListener('blur', () => t.removeEventListener('input', onInput), { once: true })
+    const sel = () => { if (!typed && doc.activeElement === t && t.value !== '') t.select() }
     sel(); setTimeout(sel, 0)
     // a slow click lets go after that: the mouse-up that ends the click that focused the box keeps the selection
     const at = Date.now()
-    t.addEventListener('mouseup', ev => { if (Date.now() - at < 1000 && doc.activeElement === t) { ev.preventDefault(); sel() } }, { once: true })
+    t.addEventListener('mouseup', ev => { if (!typed && Date.now() - at < 1000 && doc.activeElement === t) { ev.preventDefault(); sel() } }, { once: true })
   })
   doc.addEventListener('input', e => {
     const t = e.target
