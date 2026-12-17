@@ -28,6 +28,9 @@ async function auditGrid(page: Page) {
   const n = await sels.count()
   let wrapped = 0
   for (let i = 0; i < n; i++) {
+    // a choice can add or take away dropdowns in the row (client notes 17 Dec: a receivable account adds the customer,
+    // a non-expense account drops the tax code), so the list is counted again before each one
+    if (i >= await sels.count()) break
     const s = sels.nth(i)
     if (await s.isDisabled()) continue
     const v = await s.evaluate(e => {

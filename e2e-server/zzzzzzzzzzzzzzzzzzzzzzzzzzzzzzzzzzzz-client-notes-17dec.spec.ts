@@ -149,13 +149,13 @@ test('4.1 Payables Ageing: the columns, totals and Age filter follow the chosen 
   await signIn(page, 'arjun')
   await page.goto('/#/finance/payables-ageing')
   await expect(page.getByTestId('pa-table')).toContainText('61–90 days')
-  const foot = page.getByTestId('pa-table').locator('tfoot')
-  const total0 = await foot.count() ? await foot.innerText() : ''
+  // the same amount is owed whatever the buckets: the Payable card does not change
+  const kpi = page.locator('main').getByText('Payable', { exact: true }).locator('..')
+  const total0 = await kpi.innerText()
   await page.getByTestId('pa-age-buckets').selectOption('30,60,90,120,180,365')
   await expect(page.getByTestId('pa-table')).toContainText('Over 365 days')
   await expect(page.getByTestId('pa-bucket').locator('option', { hasText: '181–365 days' })).toHaveCount(1)
-  const total1 = await foot.count() ? await foot.innerText() : ''
-  if (total0) expect(total1.split(/\s+/).filter(Boolean).at(-3)).toBe(total0.split(/\s+/).filter(Boolean).at(-3))
+  await expect(kpi).toHaveText(total0)
   await shot(page, 'n17-13-payables-custom-buckets')
   await page.getByTestId('pa-age-buckets').selectOption('30,60,90')
 })

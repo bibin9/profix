@@ -760,7 +760,7 @@ test('users and roles on the server: the Owner adds a user from a popup who then
   expect((await page.request.post('/api/users', { data: { name: 'x', email: 'x@y.example', roleId: 'sales', branches: 'all', password: 'Start-pass-2026' } })).status()).toBe(403)
 })
 
-test('manual journal on the server: finance posts from the F7 popup, it reads back and opens; an unbalanced one and a receivable line are refused; sales has no F7', async ({ page }) => {
+test('manual journal on the server: finance posts from the F7 popup, it reads back and opens; an unbalanced one and a receivable line without its customer are refused; sales has no F7', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.keyboard.press('F7')
   await expect(page.locator('.drawer.drawer-full')).toBeVisible()
@@ -774,9 +774,10 @@ test('manual journal on the server: finance posts from the F7 popup, it reads ba
   await page.getByTestId('jv-save').click()
   await expect(page.locator('.toast').last()).toContainText('must equal credits')
   await page.getByTestId('jv-cr-1').fill('4000')
+  // client notes 17 Dec (6.2): a receivable line is allowed now, but only with the customer it is for
   await page.getByRole('combobox', { name: 'Account line 2' }).selectOption('1200')
   await page.getByTestId('jv-save').click()
-  await expect(page.locator('.toast').last()).toContainText('kept by its own documents')
+  await expect(page.locator('.toast').last()).toContainText('choose the customer')
   await page.getByRole('combobox', { name: 'Account line 2' }).selectOption('1110')
   await shot(page, 'srv-29-manual-journal')
   await page.getByTestId('jv-save').click()
