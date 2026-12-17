@@ -34,6 +34,7 @@ function condWords(c: Cond, n: Names): string {
   if (c.branchIds?.length) out.push(`branch ${c.branchIds.map(n.branch).join(', ')}`)
   if (c.serviceOnly) out.push('services only')
   if (c.cashSale) out.push('cash sale')
+  if (c.warrantyCase) out.push('warranty case')
   return out.length ? out.join(' and ') : 'every document'
 }
 const levelWords = (l: Level, n: Names) => (l.name ? `${l.name}: ` : '') + [...l.roles.map(n.role), ...l.users.map(n.user)].join(l.need === 'all' ? ' and ' : ' or ') + (l.need === 'all' && l.roles.length + l.users.length > 1 ? ' (all must approve)' : '')
@@ -255,7 +256,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, onCl
 }
 
 /* ---------------- condition fields shared by rules and skips ---------------- */
-function CondFields({ c, onChange, setup, sales, forSkip, cash }: { c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean }) {
+function CondFields({ c, onChange, setup, sales, forSkip, cash, ret }: { c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
   const put = (patch: Cond) => { const n = { ...c, ...patch }; for (const k of Object.keys(n) as (keyof Cond)[]) { const v = n[k]; if (v === undefined || v === false || (Array.isArray(v) && !v.length)) delete n[k] } onChange(n) }
   const toggle = (list: string[] | undefined, v: string) => (list ?? []).includes(v) ? (list ?? []).filter(x => x !== v) : [...(list ?? []), v]
   return <>
@@ -269,6 +270,7 @@ function CondFields({ c, onChange, setup, sales, forSkip, cash }: { c: Cond; onC
       {sales && !forSkip && <label className="ps-check"><input type="checkbox" checked={!!c.overCreditLimit} onChange={e => put({ overCreditLimit: e.target.checked })} data-testid="ps-c-credit" /> Customer is over their credit limit</label>}
       {sales && forSkip && <label className="ps-check"><input type="checkbox" checked={!!c.serviceOnly} onChange={e => put({ serviceOnly: e.target.checked })} data-testid="ps-c-service" /> Services only (no stock items)</label>}
       {sales && forSkip && cash && <label className="ps-check"><input type="checkbox" checked={!!c.cashSale} onChange={e => put({ cashSale: e.target.checked })} data-testid="ps-c-cash" /> Cash sale</label>}
+      {ret && <label className="ps-check"><input type="checkbox" checked={!!c.warrantyCase} onChange={e => put({ warrantyCase: e.target.checked })} data-testid="ps-c-warranty" /> Warranty case (ticked on the return)</label>}
     </div>
     {setup.categories.length > 0 && <Field label="Only when it includes items of category" wide hint="None ticked means any item">
       <div className="ps-checks">{setup.categories.map(x => <label key={x} className="ps-check"><input type="checkbox" checked={(c.itemCategories ?? []).includes(x)} onChange={() => put({ itemCategories: toggle(c.itemCategories, x) })} data-testid={`ps-c-cat-${x}`} /> {x}</label>)}</div></Field>}
@@ -280,6 +282,7 @@ function CondFields({ c, onChange, setup, sales, forSkip, cash }: { c: Cond; onC
 function RulePop({ rule, isNew, docType, setup, onClose, onSave, taken }: { rule: ApprovalRule; isNew: boolean; docType: string; setup: Setup; onClose: () => void; onSave: (r: ApprovalRule) => void; taken: string[] }) {
   const [r, setR] = useState<ApprovalRule>(rule)
   const sales = docType === 'quotation' || docType === 'sales_order'
+  const ret = docType === 'sales_return' || docType === 'purchase_return'
   const setLevel = (i: number, patch: Partial<Level>) => setR(x => ({ ...x, levels: x.levels.map((l, j) => j === i ? { ...l, ...patch } : l) }))
   const tog = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v]
   const problems: string[] = []
@@ -298,7 +301,7 @@ function RulePop({ rule, isNew, docType, setup, onClose, onSave, taken }: { rule
         </div>
         <h4>When does it apply?</h4>
         <p className="small muted">Every condition you fill in must hold. Leave all empty to send every document for approval.</p>
-        <CondFields c={r.conditions} onChange={c => setR({ ...r, conditions: c })} setup={setup} sales={sales} />
+        <CondFields c={r.conditions} onChange={c => setR({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} />
         <h4>Who approves?</h4>
         <p className="small muted">Levels run one after the other. Inside a level, choose whether one approver is enough or all must approve.</p>
         {r.levels.map((l, i) => <div key={i} className="ps-level" data-testid={`ps-level-${i + 1}`}>

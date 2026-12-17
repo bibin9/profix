@@ -268,7 +268,8 @@ export async function processRoutes(app: FastifyInstance) {
   /** May this user take the gated step on this document themselves? (Only they can send it for approval.) */
   const mayAct = (p: Principal, docType: DocType) =>
     docType === 'quotation' || docType === 'sales_order' ? can(p, 'sales', 'create')
-      : docType === 'purchase_order' ? can(p, 'procurement', 'create') : can(p, 'inventory', 'post')
+      : docType === 'purchase_order' ? can(p, 'procurement', 'create')
+      : docType === 'sales_return' ? can(p, 'finance', 'create') : docType === 'purchase_return' ? can(p, 'procurement', 'post') : can(p, 'inventory', 'post')
 
   app.get('/approvals', async req => {
     const p = me(req)

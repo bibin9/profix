@@ -1,4 +1,5 @@
 import { DeleteRecord } from '../components/DeleteRecord'
+import { ReturnRequestList } from '../drawers/ReturnRequest'
 import { NotFoundPage } from '../components/NotFound'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
@@ -390,6 +391,7 @@ function PurchaseReturns() {
     _id: r.id, no: r.no, dn: r.debitNoteNo, date: r.date, po: idx.data.pos.find(p => p.id === r.poId)?.no, supplier: idx.suppliers.get(r.supplierId)?.name, reason: r.reason,
     lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill' }))
   return <ListPage title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
+    summary={server ? <ReturnRequestList kind="purchase" /> : undefined}
     bulk={{ noun: ['return', 'returns'], all: new Set(idx.data.purchaseReturns.map(x => x.id)) }}
     actions={<>{server && <Btn perm={['procurement', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'ret-direct', for: 'prn' })} data-testid="prn-direct">Return without a PO</Btn>}
       <Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'prn' })} data-testid="prn-new">New purchase return</Btn></>}

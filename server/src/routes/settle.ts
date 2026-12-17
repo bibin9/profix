@@ -10,6 +10,7 @@ import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
 import * as proc from '../process/engine.js'
+import { posters, returnOrRequest, type Posted } from './returns.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -421,25 +422,31 @@ export async function settleRoutes(app: FastifyInstance) {
    * rest is due back from the supplier as an advance), Cr VAT input. Any gap between the price and the stock cost
    * is a purchase price difference.
    */
-  app.post('/purchase-returns', async req => {
-    const p = me(req)
-    requirePerm(p, 'procurement', 'post')
+  const purchaseOne = async (tx: Tx, p: Principal, raw: unknown, ip: string): Promise<Posted> => {
     const reason = z.string().trim().min(3, 'Say why the goods are going back, for example damaged or wrong item.').max(300)
     // without an order (9 Dec): the supplier, the store and the items, each at the price the supplier credits
-    const direct = !(req.body as { poId?: unknown } | null)?.poId
-    return withCompany(db, p.companyId, async tx => {
+    const direct = !(raw as { poId?: unknown } | null)?.poId
       await proc.requireStep(tx, p, 'purchase', 'purchase_return', null)
       const r = direct
         ? await postDirectPurchaseReturn(tx, p, z.object({
             supplierId: z.string().min(1, 'Choose the supplier the goods go back to.'), wh: z.string().min(1, 'Choose the store the goods leave from.'), date: docDate, reason,
             lines: z.array(z.object({ sku: z.string().trim().min(1), qty: decIn('Quantity', 4, false), unitPrice: decIn('Price', 4, false), taxCode: z.string().trim().toUpperCase().optional() })).min(1).max(500),
-          }).parse(req.body), req.ip)
+          }).parse(raw), ip)
         : await postPurchaseReturn(tx, p, z.object({ poId: z.string().min(1), date: docDate, reason,
             lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, false) })).min(1).max(500),
-          }).parse(req.body), req.ip)
+          }).parse(raw), ip)
       const out = (await readPR(tx, p.companyId, r.id))[0]
-      return { ...out, refundDue: r.left.toFixed(2), journal: r.journal }
-    })
+      return { result: { ...out, refundDue: r.left.toFixed(2), journal: r.journal }, branchId: out.branchId, partyId: out.supplierId, total: String(out.total),
+        lines: (out.lines as { sku: string; qty: string }[]).map(l => ({ sku: l.sku, qty: String(l.qty), back: String(l.qty), ref: out.poNo ?? undefined })),
+        refs: out.poNo ? [out.poNo] : [], docs: [{ type: 'purchase_return', id: r.id, docNo: out.docNo }] }
+  }
+  posters.order = purchaseOne
+  posters.direct_purchase = purchaseOne
+  app.post('/purchase-returns', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'post')
+    const direct = !(req.body as { poId?: unknown } | null)?.poId
+    return withCompany(db, p.companyId, tx => returnOrRequest(tx, p, direct ? 'direct_purchase' : 'order', req.body, req.ip))
   })
 
   /**
@@ -447,15 +454,12 @@ export async function settleRoutes(app: FastifyInstance) {
    * in one step, and one purchase return with its debit note is posted per order (each set off against that order's
    * own bills), all in one transaction and linked by one return_group. The orders must be the supplier's, in one branch.
    */
-  app.post('/purchase-returns/many', async req => {
-    const p = me(req)
-    requirePerm(p, 'procurement', 'post')
+  const purchaseMany = async (tx: Tx, p: Principal, raw: unknown, ip: string): Promise<Posted> => {
     const b = z.object({ supplierId: z.string().min(1, 'Choose the supplier.'), date: docDate,
       reason: z.string().trim().min(3, 'Say why the goods are going back, for example damaged or wrong item.').max(300),
       orders: z.array(z.object({ poId: z.string().min(1), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, false) })).min(1).max(500) }))
-        .min(2, 'Choose at least two orders; for one, use the return on that order.').max(30) }).parse(req.body)
+        .min(2, 'Choose at least two orders; for one, use the return on that order.').max(30) }).parse(raw)
     if (new Set(b.orders.map(x => x.poId)).size !== b.orders.length) throw badRequest('An order is listed twice.')
-    return withCompany(db, p.companyId, async tx => {
       await proc.requireStep(tx, p, 'purchase', 'purchase_return', null)
       const sorted = [...b.orders].sort((a, c) => a.poId < c.poId ? -1 : 1)
       let first: { branch: string; currency: string; docNo: string } | null = null
@@ -472,12 +476,19 @@ export async function settleRoutes(app: FastifyInstance) {
       }
       const group = randomUUID()
       const made: { id: string; left: Decimal; journal: string | null }[] = []
-      for (const x of sorted) made.push(await postPurchaseReturn(tx, p, { poId: x.poId, date: b.date, reason: b.reason, lines: x.lines }, req.ip, group))
+      for (const x of sorted) made.push(await postPurchaseReturn(tx, p, { poId: x.poId, date: b.date, reason: b.reason, lines: x.lines }, ip, group))
       const returns = (await readPR(tx, p.companyId)).filter(r => made.some(m => m.id === r.id)).sort((a, c) => String(a.docNo).localeCompare(String(c.docNo)))
-      await audit(tx, p, 'post', 'purchase_return_group', group, null, { supplierId: b.supplierId, returns: returns.map(r => r.docNo), debitNotes: returns.map(r => r.debitNoteNo), reason: b.reason }, req.ip)
+      await audit(tx, p, 'post', 'purchase_return_group', group, null, { supplierId: b.supplierId, returns: returns.map(r => r.docNo), debitNotes: returns.map(r => r.debitNoteNo), reason: b.reason }, ip)
       const total = returns.reduce((t, r) => t.plus(r.total), D(0)), refundDue = made.reduce((t, m) => t.plus(m.left), D(0))
-      return { group, returns, total: total.toFixed(2), refundDue: refundDue.toFixed(2) }
-    })
+      return { result: { group, returns, total: total.toFixed(2), refundDue: refundDue.toFixed(2) }, branchId: first!.branch, partyId: b.supplierId, total: total.toFixed(2),
+        lines: returns.flatMap(r => (r.lines as { sku: string; qty: string }[]).map(l => ({ sku: l.sku, qty: String(l.qty), back: String(l.qty), ref: r.poNo ?? undefined }))),
+        refs: returns.map(r => r.poNo).filter(Boolean), docs: returns.map(r => ({ type: 'purchase_return', id: r.id, docNo: r.docNo })) }
+  }
+  posters.orders = purchaseMany
+  app.post('/purchase-returns/many', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'post')
+    return withCompany(db, p.companyId, tx => returnOrRequest(tx, p, 'orders', req.body, req.ip))
   })
 }
 
