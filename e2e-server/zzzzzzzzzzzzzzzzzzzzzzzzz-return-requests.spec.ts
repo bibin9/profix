@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem as typeItem } from './add-item'
 
 /* Return requests (client feedback 16 Dec, 8.2 to 8.5, first part). The Owner sets in Process Setup that every sales
    return is a request first, and that warranty cases wait for the Owner's approval. Finance raises a warranty return
@@ -27,9 +28,7 @@ const publish = async (page: Page, flow: string, definition: object, note: strin
 const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
 const stockAt = async (page: Page, sku: string, wh: string) => ((await get(page, '/stock')) as { sku: string; wh: string; onHand: string }[]).filter(r => r.sku === sku && r.wh === wh).reduce((t, r) => t + Number(r.onHand), 0)
 const addItem = async (page: Page, sku: string, qty: number, amount: number) => {
-  const box = drawer(page).getByPlaceholder(/Scan or type/).last()
-  await box.fill(sku)
-  await box.press('Enter')
+  await typeItem(drawer(page), sku)
   await drawer(page).getByTestId(`qty-${sku}`).last().fill(String(qty))
   await drawer(page).getByTestId(`amt-${sku}`).last().fill(String(amount))
 }

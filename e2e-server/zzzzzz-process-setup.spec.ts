@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
 async function stepInView(page: Page, id: string) {
@@ -96,8 +97,7 @@ test('standard flow: a sales order is confirmed straight away, with no approval 
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption({ label: CUST_NAME })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-18')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('200')
   await page.getByTestId('so-save').click()
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
@@ -166,8 +166,7 @@ test('approval, rework and approve: Sales saves an order above the limit and it 
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption({ label: CUST_NAME })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-18')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('150') // 150 × 49 = 7,350 + VAT = 7,717.50
   await page.getByTestId('so-save').click()
   await expect(toast(page)).toContainText(/Sales order SO-\S+ saved as draft\. Sent for approval\. Waiting for Finance Manager approval – total AED 7,717\.50 is above AED 5,000\.00/)
@@ -389,8 +388,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption({ label: CUST_NAME })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('TUB-T8')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'TUB-T8')
   await page.getByTestId('qty-TUB-T8').fill('20')
   await page.getByTestId('so-save').click()
   await expect(toast(page)).toContainText('Quotation is mandatory in Process Setup')
@@ -408,8 +406,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption({ label: CUST_NAME })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill(`SRV-PS${tag}`)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, `SRV-PS${tag}`)
   await page.getByTestId(`qty-SRV-PS${tag}`).fill('2')
   await page.getByTestId('so-save').click()
   await expect(page.getByTestId('proc-fields-message')).toContainText('Customer PO / reference is mandatory on a sales order')

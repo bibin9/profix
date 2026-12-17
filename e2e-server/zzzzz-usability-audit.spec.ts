@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { switchToFourMenus } from './menu-view'
+import { addItem } from './add-item'
 
 /* Usability audit (9 Dec, server build). A draft purchase order (from a supplier-quote award or a back order) can be
    confirmed or cancelled from its own screen, and the buttons go once the step is done; the real product does not call
@@ -102,8 +103,7 @@ test('the server build reads as the product: no "demo scope" or "illustrative" w
   // the connection drops while saving: plain words, and the form stays as typed
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await context.setOffline(true)
   await page.getByTestId('inv-save').click()
   await expect(page.locator('.toast').last()).toContainText('Could not reach the server. Check your internet connection, then try again.')

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /*
  * UAT review (11 Dec), money figures. Each scenario signs in as the role that does the work:
@@ -31,8 +32,7 @@ test('item 1: stock sent Dubai to Sharjah and received in two parts; the value c
   await page.getByTestId('new-transfer').click()
   await page.getByTestId('transfer-from').selectOption('WH-DXB-MAIN')
   await page.getByTestId('transfer-to').selectOption('WH-SHJ')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('3')
   await page.getByRole('button', { name: 'Save and dispatch' }).click()
   await expect(page.locator('.toast').last()).toContainText(/Transfer TRF-\S+ created and dispatched/)

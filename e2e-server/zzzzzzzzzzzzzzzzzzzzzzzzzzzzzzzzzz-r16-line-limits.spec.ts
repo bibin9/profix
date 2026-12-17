@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* Round 16, the user's bug of 16 Dec: on a new purchase bill (Items, no PO) the quantity box took 232,222,222,222 and
    the line showed AED 868,511,106,540.00, with Save bill still on. Now, on every document with lines:
@@ -73,7 +74,7 @@ test('Sales, quotation: the same note and hold on the shared line editor; an ord
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-customer').selectOption({ label: 'Blue Dhow Hospitality Group' })
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12'); await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   const qty = page.getByTestId('qty-LED-12')
   await qty.fill(BIG)
   await expect(qty).toHaveAttribute('aria-invalid', 'true')
@@ -94,7 +95,7 @@ test('Warehouse, stock transfer: a quantity over the limit is held on screen', a
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/transfers'); await page.waitForLoadState('networkidle')
   await page.getByTestId('new-transfer').click()
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12'); await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   const qty = page.getByTestId('qty-LED-12')
   await qty.fill('10000000')
   await expect(qty).toHaveAttribute('aria-invalid', 'true')

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Financial review 9 Dec: a save is posted once. A double click on Save, or a connection that drops after the server
    saved (the screen sends the change again with the same save key), gives one receipt or invoice, not two. */
@@ -58,8 +59,7 @@ test('sales: a double click on Post sales invoice raises one invoice', async ({ 
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByRole('dialog').locator('input[type=number]').first().fill('1')
   await shot(page, 'once-03-invoice-before-double-click')
   await page.getByTestId('inv-save').dblclick()

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 // BR-48/49: a line's flags keep one row; those that do not fit wait behind "+N", which lays them all out when tapped
 const openFlags = async (page: Page, sku: string, flag: string) => {
   if (await page.getByTestId(flag).evaluate(e => getComputedStyle(e.closest('.lflag-wrap') ?? e).visibility !== 'hidden').catch(() => false)) return
@@ -23,8 +24,7 @@ async function invoice(page: Page, customer: string, date?: string) {
   await pickCust(page, customer)
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   if (date) await page.getByTestId('inv-date').fill(date)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
 }
 
 test('customer rating: a slow payer is rated D; the salesman is warned, Refuse stops sales, Finance rights sell with a reason', async ({ page }, info) => {
@@ -62,8 +62,7 @@ test('customer rating: a slow payer is rated D; the salesman is warned, Refuse s
   await page.getByRole('button', { name: 'New sales order' }).click()
   await pickCust(page, 'Slow Payer Trading LLC')
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await expect(page.getByTestId('so-risk')).toContainText('Only Finance can sell')
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText('Only Finance')
@@ -75,8 +74,7 @@ test('customer rating: a slow payer is rated D; the salesman is warned, Refuse s
   await page.getByRole('button', { name: 'New sales order' }).click()
   await pickCust(page, 'Slow Payer Trading LLC')
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText('Give a reason')
   await page.getByTestId('so-risk-reason').fill('Advance cheque received')
@@ -134,8 +132,7 @@ test('buying and selling help: best supplier on a PO line, price history on an o
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   const po = page.locator('.drawer').last()
   await po.getByRole('combobox').first().selectOption({ label: 'Coralline Cable Industries FZE' })
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await expect(page.getByTestId('sup-pick-LED-12')).toContainText('Brightway')
   // BRD v1.2 BR-49: the best supplier is a compact flag on the line; a click pins its detail with Use this supplier
   await openFlags(page, 'LED-12', 'sup-flag-LED-12')
@@ -152,8 +149,7 @@ test('buying and selling help: best supplier on a PO line, price history on an o
   const shipFrom136 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   if (shipFrom136) await page.getByTestId('so-wh').selectOption(shipFrom136)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('price-hist-LED-12').click()
   // BRD v1.2 BR-52/53: price history is a side panel: this customer first, then all customers, then purchase prices
   await expect(page.getByTestId('price-hist')).toBeVisible()

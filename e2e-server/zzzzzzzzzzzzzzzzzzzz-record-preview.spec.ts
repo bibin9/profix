@@ -311,9 +311,8 @@ test('cut-off text shows its full words in a dark tip; tooltips use #0C1222 and 
   await page.mouse.move(5, 5)
   // a cut-off name: make the first item column narrow in a real list and point at it
   await page.goto('/#/inventory/items')
-  // the stock chart above the list loads first, so the list does not move under the pointer
-  await expect(page.getByTestId('stock-chart')).toBeVisible()
-  await expect(page.locator('.chart-loading')).toHaveCount(0)
+  // 17 Dec: no stock chart above the list any more (client note 3.1); wait for the list itself
+  await expect(page.locator('main tbody tr').first()).toBeVisible()
   // the Category column (not a record name: a record name gets its card instead)
   const td = page.locator('main tbody tr').first().locator('td').nth(6)
   const full = (await td.textContent())!.trim()

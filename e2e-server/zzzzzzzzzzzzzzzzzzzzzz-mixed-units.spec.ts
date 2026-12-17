@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* UAT 14 Dec: one item bought and sold in its packs and in mixed units on one line, such as 2 CTN 10 PKT, on every buying
    and selling document. The pack is set up once on the item (CTN holds 20 PKT). Each document keeps how the line was
@@ -36,8 +37,7 @@ const printed = async (page: Page, click: () => Promise<void>) => {
 }
 /** Add the test item to a document's lines and enter its quantity in mixed units. */
 const mixed = async (page: Page, text: string) => {
-  await page.getByPlaceholder(/Scan or type/).fill(SKU)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`uom-${SKU}`).selectOption({ label: 'Mixed units…' })
   await page.getByTestId(`qty-mix-${SKU}`).fill(text)
 }
@@ -85,8 +85,7 @@ test('Owner orders 2 CTN 10 PKT on one line; the order, its print and the receip
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await dr(page).getByRole('combobox').first().selectOption({ label: 'Coralline Cable Industries FZE' })
   await dr(page).getByRole('combobox').nth(1).selectOption('WH-SHJ')
-  await page.getByPlaceholder(/Scan or type/).fill(SKU)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, SKU)
   // the unit box lists the item's own packs and mixed units
   expect(await page.getByTestId(`uom-${SKU}`).locator('option').allTextContents()).toEqual(['PKT', 'CTN = 20 PKT', 'Mixed units…'])
   await page.getByTestId(`uom-${SKU}`).selectOption({ label: 'Mixed units…' })
@@ -145,13 +144,11 @@ test('Owner orders 40 CTN into Dubai Main: a line in a single pack still shows t
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await dr(page).getByRole('combobox').first().selectOption({ label: 'Coralline Cable Industries FZE' })
   await dr(page).getByRole('combobox').nth(1).selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill(SKU)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`uom-${SKU}`).selectOption('CTN')
   await page.getByTestId(`qty-${SKU}`).fill('40')
   await expect(page.getByTestId(`uom-eq-${SKU}`)).toHaveText('= 800 PKT')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await dr(page).getByRole('button', { name: 'Issue purchase order', exact: true }).click()
   const sure = page.getByTestId('buy-confirm-issue')
   if (await sure.isVisible({ timeout: 2000 }).catch(() => false)) await sure.click()
@@ -172,8 +169,7 @@ test('Sales records an enquiry in cartons, quotes it, and orders 1 CTN 5 PKT: ea
   await page.getByTestId('enq-new').click()
   await page.getByTestId('enq-customer').selectOption('c3')
   await page.getByTestId('enq-subject').fill(`Flags for the new office ${n}`)
-  await page.getByPlaceholder(/Scan or type/).fill(SKU)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`uom-${SKU}`).selectOption('CTN')
   await page.getByTestId(`qty-${SKU}`).fill('2')
   await expect(page.getByTestId(`uom-eq-${SKU}`)).toHaveText('= 40 PKT')

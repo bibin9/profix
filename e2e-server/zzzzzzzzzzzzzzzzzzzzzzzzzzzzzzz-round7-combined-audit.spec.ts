@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* Round seven combined regression (15 Dec): where the eight changes meet on one screen.
    - Customer and supplier one page (A) with the documents dropbox (B), opened from "+ New" on a full-width order (H).
@@ -32,8 +33,7 @@ const api = async <T = Row,>(page: Page, method: 'GET' | 'POST', path: string, d
 }
 const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
 const scan = async (page: Page, sku: string) => {
-  const box = drawer(page).getByPlaceholder(/Scan or type/).last()
-  await box.fill(sku); await box.press('Enter')
+  await addItem(drawer(page), sku)
   await expect(drawer(page).getByTestId(`qty-${sku}`)).toBeVisible()
 }
 const openPO = async (page: Page, no: string) => {

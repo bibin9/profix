@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
+import { addItem } from './add-item'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -291,8 +292,7 @@ test('salesmen as the Owner: a new person by name with no login, "+ New salesman
   await expect(page.locator('.drawer-quick')).toHaveCount(0)
   await expect(page.getByTestId('so-salesman').locator('option:checked')).toContainText(`Nadia Field ${n}`)
   // the invoice goes through with them as the salesman
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await shot(page, 'uat-17-invoice-with-new-salesman')
   await page.getByTestId('inv-save').click()
   await expect(toast(page)).toContainText(/Sales invoice INV-.+ raised/)
@@ -331,11 +331,9 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   // the customer's balance shows beside them
   await expect(page.getByTestId('party-balance-customers')).toContainText('Owes you')
   await page.getByTestId('enq-subject').fill(`Lighting for a warehouse fit-out ${n}`)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('20')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-18')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('5')
   await shot(page, 'uat-18-enquiry-new-with-balance')
   await page.getByTestId('enq-save').click()

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* UAT feedback, 16 Dec evening: in grid rows too, a long name in a dropdown was cut off. Now every dropdown in a line
    table shows a long choice in full on more lines inside its own cell; the row grows taller, the other cells of the row
@@ -187,7 +188,7 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
     await page.goto('/')
     await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
     await open()
-    for (const s of skus) { await top(page).getByTestId('scan-input').fill(s); await top(page).getByTestId('scan-input').press('Enter'); await expect(top(page).getByTestId(`qty-${s}`)).toBeVisible() }
+    for (const s of skus) { await addItem(top(page), s); await expect(top(page).getByTestId(`qty-${s}`)).toBeVisible() }
     await top(page).getByTestId(`uom-${PACKS[1]}`).selectOption('CTN')
     await top(page).locator('.line-table').scrollIntoViewIfNeeded()
     await shot(page, `line-columns-${name.replace(/\W+/g, '-')}-${w}`)

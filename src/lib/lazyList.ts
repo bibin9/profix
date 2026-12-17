@@ -7,7 +7,7 @@
  * which shows it, searches it and picks from it as before. A list shorter than LAZY_FROM is drawn as it always was.
  */
 export const LAZY_FROM = 1000
-export interface LazyOption { value: string; label: string }
+export interface LazyOption { value: string; label: string; /** more words the dropdown search finds the option by, not shown (an item's SKU and barcodes, 17 Dec) */ keys?: string }
 const lists = new WeakMap<HTMLSelectElement, LazyOption[]>()
 /** The whole list behind a long dropdown, or undefined for an ordinary one. */
 export const lazyListOf = (el: HTMLSelectElement) => lists.get(el)

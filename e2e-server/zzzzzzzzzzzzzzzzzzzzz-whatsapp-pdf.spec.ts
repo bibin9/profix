@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Download } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
+import { addItem } from './add-item'
 
 /* 13 Dec: WhatsApp on a document sends its PDF together with the message, not only the text. Every WhatsApp share on
    the server screens: the tax invoice, the quotation, the payment reminder letter and the reports. On a computer
@@ -146,8 +147,7 @@ test('quotation, Sales: the quotation PDF goes with the message', async ({ page 
   await page.goto('/#/sales/quotations')
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-customer').selectOption({ label: cust.name })
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('8')
   await page.getByTestId('qn-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ issued/)

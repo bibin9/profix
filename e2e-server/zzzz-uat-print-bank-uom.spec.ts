@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* UAT feedback of 8 Dec, second list, each from the first step to the last as the role that does it:
    the company's bank details, notes and authorised signature set once in Settings and printed on invoices,
@@ -52,8 +53,7 @@ test('Owner: bank details, notes and signature set once in Settings, kept after 
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('inv-save').click()
   await expect(toast(page)).toContainText(/Sales invoice INV-.+ raised/)
   await closeAll(page)

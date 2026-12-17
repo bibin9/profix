@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* BR-90 and BR-93 (client list, 15 Dec): every sales, purchase, stock and finance document opens at the full window width,
    when it is made and when it is opened saved, and its line table takes the extra width; "+ New" popups stay popups.
@@ -124,8 +125,7 @@ test('BR-90: a "+ New warehouse" popup on a full-width sales order stays a popup
   await fillsWindow(page, 'new sales order')
   await page.getByTestId('so-customer').selectOption('c1')
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  const box = top(page).getByPlaceholder(/Scan or type/).last()
-  await box.fill('LED-12'); await box.press('Enter')
+  await addItem(top(page), 'LED-12')
   await expect(top(page).getByTestId('qty-LED-12')).toBeVisible()
   await page.getByTestId('so-wh').selectOption('__new__')
   const pop = page.locator('.drawer.drawer-quick').last()

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Client answers of 15 Dec, built (16 Dec feedback 2.2, 2.3, 2.4, 3.3; 15 Dec 3.1, 4.2, 4.8, 4.9).
    - Receive goods and Deliver open a review popup filled from the order; the document posts from the popup (2.2).
@@ -46,7 +47,7 @@ test('owner: tax codes read VAT 5%, VAT 0%, VAT-RCM IMPORT and UNREG (3.3)', asy
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await page.getByTestId('po-supplier').selectOption({ value: 's2' })
-  await page.getByTestId('scan-input').fill('MCB-32'); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, 'MCB-32')
   await expect(page.getByTestId('tax-MCB-32')).toHaveValue('SR')
   const choices = await page.getByTestId('tax-MCB-32').locator('option').allInnerTexts()
   expect(choices).toEqual(expect.arrayContaining(['VAT 5%', 'VAT 0%', 'UNREG']))
@@ -214,8 +215,7 @@ test('sales: a quotation line carries a tax code, kept and shown on the quotatio
   await page.goto('/#/sales/quotations')
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-customer').selectOption({ value: 'c2' })
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('3')
   await expect(page.getByTestId('tax-LED-12')).toHaveValue('SR')
   await page.getByTestId('tax-LED-12').selectOption('ZR')

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* Combined regression, 17 Dec: three changes that meet on the same screens.
    1. Receive payment and Pay supplier: a tick box and an amount box on each open invoice or bill (PR 75, on UAT).
@@ -222,8 +223,7 @@ async function overLimitThenPopup(page: Page, o: { sku: string; name: string; to
   await shot(page, `c-${o.name}-fixed-after-popup`)
 }
 const addLine = async (page: Page, sku: string) => {
-  const scan = drawer(page).getByPlaceholder(/Scan or type/)
-  await scan.fill(sku); await scan.press('Enter')
+  await addItem(drawer(page), sku)
   await expect(drawer(page).getByTestId(`qty-${sku}`)).toBeVisible()
 }
 const firstNewList = (page: Page) => drawer(page).locator(`select:has(option[value="${NEW}"]):visible`).first()

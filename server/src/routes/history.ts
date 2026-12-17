@@ -40,6 +40,8 @@ export const DOCS = {
   purchase_return: { table: 'purchase_return', entities: ['purchase_return'], view: ['procurement'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
   // 16 Dec 8.2: a return request, with its approval steps (recorded under the return's approval document type)
   return_request: { table: 'return_request', entities: ['return_request', 'sales_return', 'purchase_return'], view: ['finance', 'sales', 'procurement'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
+  // 17 Dec: the goods receipt shows who received it and when (its system information), as every document does
+  goods_receipt: { table: 'goods_receipt', entities: ['goods_receipt'], view: ['procurement', 'inventory'], branches: `ARRAY[${WH('wh')}]`, stamps: [['posted_by', 'posted_at', 'post']] },
   transfer: { table: 'transfer', entities: ['transfer'], view: ['inventory'], branches: `ARRAY[${WH('from_wh')}, ${WH('to_wh')}]`, stamps: [['created_by', 'created_at', 'create']] },
   adjustment: { table: 'stock_adjustment', entities: ['adjustment'], view: ['inventory'], branches: `ARRAY[${WH('wh')}]`, stamps: [['posted_by', 'posted_at', 'post']] },
   journal: { table: 'journal', entities: ['journal'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },

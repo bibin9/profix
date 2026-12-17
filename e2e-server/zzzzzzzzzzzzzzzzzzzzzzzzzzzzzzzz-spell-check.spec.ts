@@ -130,7 +130,7 @@ test('Warehouse: transfer Note and damage Details are checked and corrected', as
   await page.getByRole('button', { name: /^New transfer$/ }).first().click()
   const t = box(dr(page), 'Note')
   await checked(t)
-  await notChecked(page.getByTestId('scan-input'))
+  await expect(page.getByTestId('scan-input')).toHaveCount(0) // 17 Dec: no scan box, Add item takes the code
   await typeIn(t, 'Stock for teh Sharjah site ')
   await expect(t).toHaveValue('Stock for the Sharjah site ')
   await shot(page, 'sc-08-warehouse-transfer-note-corrected')

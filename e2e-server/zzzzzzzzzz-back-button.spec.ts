@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Back on every screen (10 Dec request: "back button is missing on many screens", server build).
    Every screen but Home has a Back at the start of its top line. It returns to the screen the user came from; on the
@@ -98,8 +99,7 @@ test('side panels: a record opened from a list, a full-screen entry form, and a 
   const shipFrom95 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   if (shipFrom95) await page.getByTestId('so-wh').selectOption(shipFrom95)
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.locator('.drawer-full').getByTestId('drawer-back').click()
   await expect(page.getByTestId('discard-keep')).toBeVisible()
   await page.getByTestId('discard-keep').click()

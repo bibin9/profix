@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem as typeItem } from './add-item'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
 async function stepInView(page: Page, id: string) {
@@ -32,9 +33,7 @@ const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
 const addItem = async (page: Page, sku: string, qty?: number, amount?: number) => {
-  const box = drawer(page).getByPlaceholder(/Scan or type/).last()
-  await box.fill(sku)
-  await box.press('Enter')
+  await typeItem(drawer(page), sku)
   if (qty !== undefined) await drawer(page).getByTestId(`qty-${sku}`).last().fill(String(qty))
   if (amount !== undefined) await drawer(page).getByTestId(`amt-${sku}`).last().fill(String(amount))
 }

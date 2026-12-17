@@ -114,3 +114,20 @@ test('the role kept is the one at the time; documents with no trail show their s
   // payroll covers every branch: only users with all branches
   assert.equal((await get('/api/history/payroll_run/none', HR)).statusCode, 404)
 })
+
+test('17 Dec: a goods receipt shows who received it and in which role; HR is refused, another branch reads as not found', async () => {
+  const day = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10)
+  const po = await send('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', date: day, lines: [{ sku: 'LED-06', qty: '2', unitPrice: '12' }] }, OWN)
+  assert.equal(po.statusCode, 200, po.body)
+  const poId = po.json().id as string
+  await send('POST', `/api/purchase-orders/${poId}/confirm`, {}, FIN)
+  const rcv = await send('POST', `/api/purchase-orders/${poId}/receive`, {}, OWN)
+  assert.equal(rcv.statusCode, 200, rcv.body)
+  const list = (await get('/api/goods-receipts', OWN)).json() as { id: string; poId?: string; po_id?: string }[]
+  const g = list.find(x => (x.poId ?? x.po_id) === poId) ?? list[0]!
+  const gh = await hist('goods_receipt', g.id, OWN)
+  const own = gh.filter(h => !h.fromDoc)
+  assert.ok(own.some(h => h.action === 'post' && h.userName === 'Layla Haddad' && h.roleName === 'Owner'), JSON.stringify(own))
+  assert.equal((await get(`/api/history/goods_receipt/${g.id}`, HR)).statusCode, 403)
+  assert.equal((await get(`/api/history/goods_receipt/${g.id}`, WH)).statusCode, 404) // Sharjah storekeeper, Dubai store
+})

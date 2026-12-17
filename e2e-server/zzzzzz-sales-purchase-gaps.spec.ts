@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Sales and purchase flow check (9 Dec): only the valid next step shows, and messages say what really happened.
    The storekeeper and the sales role get no dead forms (sales return, customer payment); Finance, who issues credit
@@ -31,8 +32,7 @@ test('sales role: a direct invoice says the goods are still in the warehouse; no
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Mussafah Industrial Services' })
   await page.getByTestId('so-wh').selectOption('WH-AUH-MUS')
-  await page.getByPlaceholder(/Scan or type/).fill('CBL-25')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'CBL-25')
   await page.getByTestId('inv-save').click()
   await expect(toast(page)).toContainText(/Sales invoice INV-\S+ raised and the sale posted. The goods are still in the warehouse/)
   await expect(toast(page)).not.toContainText('Stock issued')
@@ -47,8 +47,7 @@ test('sales role: a direct invoice says the goods are still in the warehouse; no
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Mussafah Industrial Services' })
   await page.getByTestId('so-wh').selectOption('WH-AUH-MUS')
-  await page.getByPlaceholder(/Scan or type/).fill('CBL-25')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'CBL-25')
   await page.getByTestId('inv-save').click()
   await expect(toast(page)).toContainText(/Sales invoice INV-\S+ raised. Stock issued and the sale posted./)
   // finance sees the payment form on the unpaid invoice
@@ -175,8 +174,7 @@ test('enquiry to quotation: the message says the quotation is issued (it opens a
   await page.getByTestId('enq-new').click()
   await page.getByTestId('enq-customer').selectOption('c3')
   await page.getByTestId('enq-subject').fill('Panels for the lobby')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
   await page.getByTestId('enq-quote').click()
   // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)

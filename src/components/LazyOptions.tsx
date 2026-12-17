@@ -6,7 +6,7 @@ import { handLazyList, itemOptions, LAZY_FROM, LAZY_MARK, type ItemFormat, type 
 export function LazyOptions({ options, value }: { options: LazyOption[]; value: string }) {
   // the list is handed over again whenever it changes (a new callback is a new ref for React)
   const hand = useCallback((o: HTMLOptionElement | null) => { const s = o?.parentElement; if (s instanceof HTMLSelectElement) handLazyList(s, options) }, [options])
-  if (options.length < LAZY_FROM) return <>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</>
+  if (options.length < LAZY_FROM) return <>{options.map(o => <option key={o.value} value={o.value} data-keys={o.keys}>{o.label}</option>)}</>
   const cur = value ? options.find(o => o.value === value) : undefined
   return <>
     <option ref={hand} value={LAZY_MARK} hidden disabled>…</option>

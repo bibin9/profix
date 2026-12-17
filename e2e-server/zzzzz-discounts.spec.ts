@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* Financial review 9 Dec: discounts are worked out on the server. The screen sends the line discount % and the total
    discount as entered; the total shown before saving is the server's own sum, so the saved invoice matches it to the fil. */
@@ -23,8 +24,7 @@ test('sales: 12.5% off a line and AED 1.11 off the invoice; the saved invoice eq
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByRole('dialog').locator('input[type=number]').first().fill('3')
   await page.getByTestId('disc-LED-12').fill('12.5')
   await page.getByTestId('so-discount').fill('1.11')

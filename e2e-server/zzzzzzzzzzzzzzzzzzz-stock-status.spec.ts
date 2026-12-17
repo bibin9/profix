@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* BRD v1.3, BR-89 and BR-94 (stream D). One test item at two warehouses, each case of the BRD's test plan:
    part stock and zero stock (Sharjah: two orders, the second waits in full), stock reserved elsewhere (Dubai: an order
@@ -153,8 +154,7 @@ test('Sales (Dubai and Abu Dhabi): a new order line beyond stock shows 3 availab
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-customer').selectOption('c2')
   await page.getByTestId('so-wh').selectOption(DXB)
-  await page.getByPlaceholder(/Scan or type/).fill(SKU)
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`qty-${SKU}`).fill('2')
   await expect(page.getByTestId(`avail-${SKU}`)).toContainText('3 available')
   await expect(page.getByTestId(`backordered-${SKU}`)).toHaveCount(0)

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* 17 Dec, the user's screen recording of a new purchase bill (Items, no PO): a quantity of about a trillion was caught
    ("Too large. One line can hold at most 9,999,999.") but
@@ -33,8 +34,7 @@ const openNew = async (page: Page, route: string) => {
 /** empties a box without Ctrl+A, which is the app's "Accept: save the open form" key */
 const retype = async (page: Page, box: import('@playwright/test').Locator, text: string) => { await box.click(); await box.fill(''); await box.pressSequentially(text) }
 const addLine = async (page: Page, sku: string) => {
-  const scan = drawer(page).getByPlaceholder(/Scan or type/)
-  await scan.fill(sku); await scan.press('Enter')
+  await addItem(drawer(page), sku)
   await expect(drawer(page).getByTestId(`qty-${sku}`)).toBeVisible()
 }
 const after = (page: Page, testid: string) => drawer(page).getByTestId(testid).evaluate(e => getComputedStyle(e, '::after').content)

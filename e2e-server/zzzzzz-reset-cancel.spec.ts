@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* 9 Dec request: every screen that creates a transaction has Reset and Cancel beside Save.
    Reset clears what was entered (asking first) and keeps the form open; Cancel closes it without saving.
@@ -24,7 +25,14 @@ const textBox = async (page: Page) => {
   const body = top(page).locator('.drawer-body')
   const txt = body.locator('input:not([type]):visible:enabled:not([readonly]), input[type=text]:visible:enabled:not([readonly]), textarea:visible:enabled').first()
   if (await txt.count()) return { box: txt, v: MARK }
-  return { box: body.locator('input[type=number]:visible:enabled:not([readonly])').first(), v: NUM }
+  const num = body.locator('input[type=number]:visible:enabled:not([readonly])').first()
+  // 17 Dec: a quotation's only free text box was the scan box, now gone; add a line and type in its quantity instead
+  if (!(await num.count()) && await top(page).getByTestId('line-add-item').count()) {
+    await addItem(top(page), 'LED-12')
+    // the line's quantity box takes whole units here
+    return { box: top(page).getByTestId('qty-LED-12'), v: '44' }
+  }
+  return { box: num, v: NUM }
 }
 const anyHas = (page: Page, v: string) => page.evaluate(v => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('aside.drawer input, aside.drawer textarea, main input, main textarea')].some(e => e.value === v), v)
 
@@ -147,8 +155,7 @@ test('saved documents and "+ New" master popups do not get Reset or Cancel', asy
   await expect(page.getByTestId('enq-subject')).toHaveValue('')
   await page.getByTestId('enq-customer').selectOption('c3')
   await page.getByTestId('enq-subject').fill('Reset check: LED panels after a reset')
-  await page.getByPlaceholder(/Scan or type/).fill('LED-12')
-  await page.getByPlaceholder(/Scan or type/).press('Enter')
+  await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Enquiry ENQ-.+ recorded/)
   await expect(top(page)).toContainText('Reset check: LED panels after a reset')

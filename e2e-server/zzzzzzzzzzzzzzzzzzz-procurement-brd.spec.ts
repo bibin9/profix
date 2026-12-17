@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
+import { addItem } from './add-item'
 
 /* BRD v1.2 stream B (procurement), each role on the screens: a purchase order in boxes with a line discount and a
    discount on the whole order (BR-38, BR-42), its print and PDF (BR-36), a part receipt, two orders of one supplier
@@ -41,12 +42,12 @@ test('finance raises an order in boxes with 10% off a line and AED 104 off the w
   const dr = drawer(page)
   await page.getByTestId('po-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
   await dr.getByRole('combobox').nth(1).selectOption('WH-SHJ')
-  await page.getByTestId('scan-input').fill(SKU); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, SKU)
   await page.getByTestId(`uom-${SKU}`).selectOption('BOX')
   await page.getByTestId(`qty-${SKU}`).fill('10') // 10 boxes = 100 pieces
   await page.getByTestId(`amt-${SKU}`).fill('200') // AED 200 a box = 20 a piece
   await page.getByTestId(`disc-${SKU}`).fill('10')
-  await page.getByTestId('scan-input').fill('SWT-1G'); await page.getByTestId('scan-input').press('Enter')
+  await addItem(page, 'SWT-1G')
   await page.getByTestId('qty-SWT-1G').fill('50')
   await page.getByTestId('amt-SWT-1G').fill('6')
   await page.getByTestId('po-doc-discount').fill('104')

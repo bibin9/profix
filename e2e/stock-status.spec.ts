@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { addItem } from './add-item'
 
 /* BRD v1.3, BR-89 and BR-94 in the demo: the Item Stock Status report worked out in the browser, and the Backordered and
    On order badges on sales order lines. Sharjah has 6 of LED-12 and Dubai Main 84 in the seed. */
@@ -10,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 })
 const as = async (page: Page, role: string) => { await page.goto('/#/reports'); await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + role).click() }
 const dialog = (page: Page) => page.getByRole('dialog').last()
-const addLine = async (page: Page, sku: string) => { await dialog(page).getByPlaceholder(/Scan or type/).fill(sku); await dialog(page).getByPlaceholder(/Scan or type/).press('Enter') }
+const addLine = async (page: Page, sku: string) => { await addItem(dialog(page), sku) }
 const num = (s: string) => Number(s.replace(/[^\d.-]/g, ''))
 
 test('a Sharjah order beyond stock: Backordered on the line, then the report shows held, back order and Available never below 0', async ({ page }, info) => {
