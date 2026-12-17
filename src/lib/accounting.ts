@@ -485,7 +485,23 @@ export function createExpenseBill(d: Data, p: { supplierId: string; supplierRef:
 }
 const bankOk = (d: Data, code: string) => d.accounts.find(a => a.code === code && a.bank) ?? fail('Choose a bank or cash account.')
 /** Pay one or more bills of a supplier, oldest due first. */
-export function paySupplier(d: Data, p: { supplierId: string; amount: number; bankAccount: string; date?: string; ref?: string; billIds?: string[] }): Payment {
+/** Amounts chosen per document (17 Dec): each must be open on that document, and together they make up the amount. */
+function explicitAllocations<T extends { no: string }>(rows: { id: string; amount: number }[], amount: number, find: (id: string) => T | undefined, open: (doc: T) => number, apply: (doc: T, amount: number) => void) {
+  const seen = new Set<string>(); let sum = 0
+  const picked = rows.map(r => {
+    if (seen.has(r.id)) fail('A document is listed twice.')
+    seen.add(r.id)
+    const doc = find(r.id) ?? fail('A document picked is not open for this party.')
+    const a = round2(r.amount)
+    if (!(a > 0)) fail(`Enter an amount above zero for ${doc.no}.`)
+    if (a > open(doc) + 0.001) fail(`${doc.no} has only AED ${open(doc).toFixed(2)} open; AED ${a.toFixed(2)} was entered.`)
+    sum = round2(sum + a)
+    return { doc, a }
+  })
+  if (Math.abs(sum - round2(amount)) > 0.005) fail(`The amounts per document add up to AED ${sum.toFixed(2)}, not the AED ${round2(amount).toFixed(2)} entered.`)
+  for (const { doc, a } of picked) apply(doc, a)
+}
+export function paySupplier(d: Data, p: { supplierId: string; amount: number; bankAccount: string; date?: string; ref?: string; billIds?: string[]; allocations?: { id: string; amount: number }[] }): Payment {
   bankOk(d, p.bankAccount)
   assertVatOpen(d, p.date ?? today(), 'The payment')
   const held = d.bills.find(b => b.supplierId === p.supplierId && b.hold && p.billIds?.includes(b.id))
@@ -495,7 +511,9 @@ export function paySupplier(d: Data, p: { supplierId: string; amount: number; ba
   if (!(p.amount > 0)) fail('Enter a payment amount above zero.')
   if (p.amount > due + 0.001) fail(`Payment exceeds the open bills of AED ${due.toFixed(2)}.`)
   let left = round2(p.amount); const allocations: Payment['allocations'] = []
-  for (const b of open) { if (left <= 0) break; const a = Math.min(left, billBalance(b)); b.paid = round2(b.paid + a); left = round2(left - a); allocations.push({ docId: b.id, amount: round2(a) }) }
+  // 17 Dec: amounts chosen per bill are used as they are
+  if (p.allocations?.length) explicitAllocations(p.allocations, p.amount, id => open.find(b => b.id === id), billBalance, (b, a) => { b.paid = round2(b.paid + a); allocations.push({ docId: b.id, amount: a }) })
+  else for (const b of open) { if (left <= 0) break; const a = Math.min(left, billBalance(b)); b.paid = round2(b.paid + a); left = round2(left - a); allocations.push({ docId: b.id, amount: round2(a) }) }
   const pay: Payment = { id: uid('pay'), no: nextNo(d, 'PV'), date: p.date ?? today(), kind: 'supplier', partyId: p.supplierId, bankAccount: p.bankAccount, amount: round2(p.amount), ref: p.ref ?? allocations.map(a => d.bills.find(b => b.id === a.docId)?.supplierRef).join(', '), allocations }
   d.payments.push(pay)
   return pay
@@ -515,7 +533,7 @@ export function receiveCustomer(d: Data, invoiceId: string, amount: number, bank
 }
 export const recordPayment = (d: Data, invoiceId: string, amount: number) => receiveCustomer(d, invoiceId, amount)
 /** One customer receipt allocated over several invoices: the ones ticked, or the oldest first. */
-export function receiveFromCustomer(d: Data, p: { customerId: string; amount: number; bankAccount: string; date?: string; ref?: string; invoiceIds?: string[] }): Payment {
+export function receiveFromCustomer(d: Data, p: { customerId: string; amount: number; bankAccount: string; date?: string; ref?: string; invoiceIds?: string[]; allocations?: { id: string; amount: number }[] }): Payment {
   const date = p.date ?? today()
   bankOk(d, p.bankAccount)
   assertVatOpen(d, date, 'The receipt')
@@ -527,7 +545,9 @@ export function receiveFromCustomer(d: Data, p: { customerId: string; amount: nu
   const total = round2(open.reduce((s, i) => s + due(i), 0))
   if (p.amount > total + 0.001) fail(`That is more than the AED ${total.toFixed(2)} due on the ${p.invoiceIds?.length ? 'invoices ticked' : 'open invoices'}.`)
   let left = round2(p.amount); const allocations: Payment['allocations'] = []
-  for (const i of open) { if (left <= 0) break; const a = Math.min(left, due(i)); i.paid = round2(i.paid + a); left = round2(left - a); allocations.push({ docId: i.id, amount: round2(a) }) }
+  // 17 Dec: amounts chosen per invoice are used as they are
+  if (p.allocations?.length) explicitAllocations(p.allocations, p.amount, id => open.find(i => i.id === id), due, (i, a) => { i.paid = round2(i.paid + a); allocations.push({ docId: i.id, amount: a }) })
+  else for (const i of open) { if (left <= 0) break; const a = Math.min(left, due(i)); i.paid = round2(i.paid + a); left = round2(left - a); allocations.push({ docId: i.id, amount: round2(a) }) }
   const pay: Payment = { id: uid('rcpt'), no: nextNo(d, 'RV'), date, kind: 'receipt', partyId: p.customerId, bankAccount: p.bankAccount, amount: round2(p.amount), ref: p.ref?.trim() || allocations.map(a => d.invoices.find(i => i.id === a.docId)?.no).join(', '), allocations }
   d.payments.push(pay)
   return pay

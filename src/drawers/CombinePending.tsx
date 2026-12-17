@@ -14,7 +14,8 @@ import { t as tr, tf } from '../lib/i18n'
 import { SelCheck } from '../components/Selection'
 import { pageState, toggle as toggleSel } from '../lib/selection'
 import { MasterSelect } from '../components/MasterSelect'
-import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer } from '../lib/server'
+import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer, isReturnRequest } from '../lib/server'
+import { WarrantyTick } from './ReturnRequest'
 import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
 import { unbilledReceipts } from '../lib/accounting'
@@ -314,6 +315,7 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
   }, [party, ids, key, cust])
   const [picked, setPicked] = useState<string[]>([])
   const [qty, setQty] = useState<Record<string, string>>({})
+  const [warranty, setWarranty] = useState(false)
   const [reason, setReason] = useState('')
   const [date, setDate] = useState(today())
   const pickParty = (v: string) => { setParty(v); setPicked([]); setQty({}) }
@@ -337,13 +339,13 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
   const t = (x: string) => tr(x)
   const save = () => {
     const by = sendingDocs.map(id => ({ id, lines: sending.filter(r => r.docId === id) }))
-    if (cust) void serverAct(() => creditManyOnServer({ customerId: party, date, reason, invoices: by.map(x => ({ invoiceId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r), back: r.stock ? q(r) : 0 })) })) }),
+    if (cust) void serverAct(() => creditManyOnServer({ customerId: party, date, reason, warranty, invoices: by.map(x => ({ invoiceId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r), back: r.stock ? q(r) : 0 })) })) }),
       r => tf('Goods received back on {n} invoices. Credit notes {nos} issued: {total}.', { n: r.creditNotes.length, nos: r.creditNotes.map(c => c.docNo).join(', '), total: fmtAED(Number(r.total)) })
         + (Number(r.refundDue) > 0 ? ' ' + tf("{amt} more than the invoices still owed is held as the customer's credit.", { amt: fmtAED(Number(r.refundDue)) }) : ''))
-      .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'srn', id: r.creditNotes[0]!.id }, !fromForm) } })
-    else void serverAct(() => purchaseReturnManyOnServer({ supplierId: party, date, reason, orders: by.map(x => ({ poId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r) })) })) }),
+      .then(r => { if (r && isReturnRequest(r)) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, !fromForm); return } if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'srn', id: r.creditNotes[0]!.id }, !fromForm) } })
+    else void serverAct(() => purchaseReturnManyOnServer({ supplierId: party, date, reason, warranty, orders: by.map(x => ({ poId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r) })) })) }),
       r => tf('Goods sent back on {n} orders. Returns {nos} posted with their debit notes: {total}.', { n: r.returns.length, nos: r.returns.map(c => c.docNo).join(', '), total: fmtAED(Number(r.total)) }))
-      .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'prn', id: r.returns[0]!.id }, !fromForm) } })
+      .then(r => { if (r && isReturnRequest(r)) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, !fromForm); return } if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'prn', id: r.returns[0]!.id }, !fromForm) } })
   }
   const docWord = cust ? t('Invoice') : t('Purchase order')
   return (
@@ -357,6 +359,7 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
           : <MasterSelect kind="supplier" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="ret-multi-date" /></Field>
         <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged, wrong item, surplus" data-testid="ret-multi-reason" /></Field>
+        <WarrantyTick value={warranty} set={setWarranty} />
       </div>
       {party && rows === null && <p className="muted" aria-busy="true">{t('Loading documents…')}</p>}
       {party && rows && !sources.length && <p className="muted" data-testid="ret-multi-none">{t(cust ? 'No invoice of this customer has goods that can come back in your branches.' : 'No order of this supplier has goods that can go back in your branches.')}</p>}
@@ -371,7 +374,7 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
             <td className="small">{(rows ?? []).filter(r => r.docId === o.docId).map(r => `${fmtQty(r.max)} × ${r.sku}`).join(', ')}</td></tr> })}</tbody></table>
       </Section>}
       {chosen.length > 0 && <Section title="What comes back">
-        <table className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
+        <table data-qcols="3 4" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} data-testid={`ret-multi-line-${r.docNo}-${r.lineNo}`}>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span>{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td>
             <td className="num">{fmtQty(r.max)}</td>

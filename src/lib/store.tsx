@@ -20,8 +20,8 @@ import { autoSend as autoSendEInvoices } from './einvoice'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGroupLabel } from './transactions'
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
-import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
-import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer } from './server'
+import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan, DRAWER_SCREEN } from './screens'
+import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -80,6 +80,14 @@ export const QUICK_ACTIONS = [
   { id: 'item', label: 'Item' }, { id: 'customer', label: 'Customer' }, { id: 'supplier', label: 'Supplier' }, { id: 'warehouse', label: 'Warehouse' },
 ] as const
 
+/** Transaction documents that, once saved from their form, land on their list (UAT 17 Dec); masters keep their own rule. */
+const SAVED_DOCS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'po', 'mr', 'rfq', 'grn', 'prn', 'lcv', 'bill', 'payment', 'pdc', 'journal', 'transfer', 'ste'])
+/** Browser tests written before 17 Dec read the saved document straight after saving: they set this flag to keep the old
+ *  behaviour; the list landing has its own tests. Never set in the app. */
+const keepFormRecord = () => { try { return localStorage.getItem('profix.e2e.openAfterSave') === '1' } catch { return false } }
+/** A form that makes or changes a document: the New forms, the combine-pending forms and the payment form. */
+const isDocForm = (k: string) => k.endsWith('-new') || k.endsWith('-multi') || k === 'supplier-pay' || k === 'ret-direct' || k === 'rfq-ask'
+
 export function defaultPrefs(): Prefs {
   return {
     // every-module menus in the order the user asked for (13 Dec): Masters, Transactions, Operations, Finance &
@@ -123,7 +131,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string } & (
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }
   | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string; customerId?: string; amend?: string } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
-  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'quote-new'; fromEnquiry?: string; customerId?: string } | { kind: 'quote'; id: string }
+  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'retreq'; id: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'quote-new'; fromEnquiry?: string; customerId?: string } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean } | { kind: 'grni' } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
@@ -268,6 +276,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [reportState, setRS] = useState<Record<string, ReportState>>(() => load(LS.reports, () => ({}), () => true, ss))
   const [route, setRoute] = useState<Route>(() => parseHash(prefs.landing))
   const [drawers, setDrawers] = useState<DrawerSpec[]>([])
+  const drawersRef = useRef(drawers)
+  drawersRef.current = drawers
   const [picked, setPickedState] = useState<Record<string, string>>({})
   const setPicked = useCallback((token: string, id: string) => setPickedState(p => ({ ...p, [token]: id })), [])
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -365,6 +375,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (ok) toast('ok', typeof ok === 'function' ? ok() : ok)
     return true
   }, [toast])
+  const navigateRef = useRef<((r: Route) => void) | null>(null)
   const navigate = useCallback((r0: Route) => {
     // on the server Home has its own address, #/reports/home, so a shared #/reports link can open the Report Library
     // (UX review 11 Dec, problem 5); going "home" from anywhere in the app still lands on Home
@@ -374,6 +385,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // round 8: another screen starts without the last screen's error
     setRoute(r); setDrawers([]); setToasts(withoutErrors)
   }, [])
+  navigateRef.current = navigate
   const setPrefs = useCallback((fn: (p: Prefs) => Prefs) => setPrefsState(p => fn(p)), [])
   const setViews = useCallback((fn: (v: SavedView[]) => SavedView[]) => setViewsState(v => fn(v)), [])
   const setReportState = useCallback((id: string, fn: (s: ReportState) => ReportState) => setRS(all => {
@@ -393,6 +405,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openDrawer = useCallback((d: DrawerSpec, replace?: boolean) => {
     // screen-level access (16 Dec): a form or record of a screen the role may not open is not opened from anywhere
     if (!roleOpensDrawer(roleRef.current, d)) { toast('err', 'Your role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.'); return }
+    // UAT 17 Dec ("everything should go like that"): a saved document does not open over its form. Started from a list,
+    // a menu or a key, the user lands on that document's list, where it is now listed; started from another document
+    // (Record supplier bill on a PO), the form closes back onto that document, whose next step has moved on
+    const top = drawersRef.current[drawersRef.current.length - 1]
+    if (replace && top && !keepFormRecord() && isDocForm(top.kind) && SAVED_DOCS.has(d.kind) && (d as { id?: string }).id) {
+      if (drawersRef.current.length > 1) { setDrawers(s => s.slice(0, -1)); return }
+      const [m, page] = DRAWER_SCREEN[d.kind].split(':')
+      navigateRef.current?.({ module: m as Route['module'], page })
+      return
+    }
     drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
     setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
   }, [toast])
@@ -536,8 +558,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const r = await fn()
       // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)
-      try { await reload() } catch { if (ok) toast('ok', `${typeof ok === 'function' ? ok(r) : ok} The screen could not refresh; reload the page to see it.`); return r }
-      if (ok) toast('ok', typeof ok === 'function' ? ok(r) : ok)
+      // a return kept as a return request (Process Setup): say so, not that the return was posted
+      const said = isReturnRequest(r) ? () => r.returnRequest.message : typeof ok === 'function' ? () => ok(r) : () => ok ?? ''
+      try { await reload() } catch { if (ok) toast('ok', `${said()} The screen could not refresh; reload the page to see it.`); return r }
+      if (ok) toast('ok', said())
       return r
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }

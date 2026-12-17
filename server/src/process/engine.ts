@@ -115,7 +115,7 @@ export async function docDef(tx: Tx, companyId: string, docType: DocType, id: st
 }
 
 /* ---- conditions ------------------------------------------------------------------------------------------ */
-export interface Facts { amount: number; maxDiscountPct: number; minMarginPct: number | null; overCreditLimit: boolean; categories: string[]; branchId: string; serviceOnly: boolean; cashSale: boolean }
+export interface Facts { amount: number; maxDiscountPct: number; minMarginPct: number | null; overCreditLimit: boolean; categories: string[]; branchId: string; serviceOnly: boolean; cashSale: boolean; warrantyCase?: boolean }
 const money = (n: number) => `AED ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const pct = (n: number) => `${Number(n.toFixed(1))}%`
 
@@ -132,6 +132,7 @@ export function matches(c: Cond, f: Facts, branchName?: (id: string) => string):
   if (c.branchIds?.length) { if (!c.branchIds.includes(f.branchId)) return no; reasons.push(`branch ${branchName?.(f.branchId) ?? f.branchId}`) }
   if (c.serviceOnly) { if (!f.serviceOnly) return no; reasons.push('services only') }
   if (c.cashSale) { if (!f.cashSale) return no; reasons.push('cash sale') }
+  if (c.warrantyCase) { if (!f.warrantyCase) return no; reasons.push('warranty case') }
   return { ok: true, reasons }
 }
 
@@ -208,6 +209,10 @@ const DOC_SQL: Record<DocType, string> = {
                   FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id WHERE o.company_id=$1 AND o.id = ANY($2)`,
   purchase_order: `SELECT o.id, o.doc_no AS "docNo", o.status, o.version, o.branch_id AS "branchId", o.total AS amount, o.supplier_id AS "partyId", s.name AS "partyName", o.created_by AS "createdBy", o.process_snapshot_id AS "snapshotId"
                      FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id WHERE o.company_id=$1 AND o.id = ANY($2)`,
+  sales_return: `SELECT r.id, r.doc_no AS "docNo", r.status, r.version, r.branch_id AS "branchId", r.amount, r.party_id AS "partyId", c.name AS "partyName", r.created_by AS "createdBy", r.process_snapshot_id AS "snapshotId"
+                   FROM return_request r JOIN party c ON c.company_id=r.company_id AND c.id=r.party_id WHERE r.company_id=$1 AND r.kind='sales' AND r.id = ANY($2)`,
+  purchase_return: `SELECT r.id, r.doc_no AS "docNo", r.status, r.version, r.branch_id AS "branchId", r.amount, r.party_id AS "partyId", c.name AS "partyName", r.created_by AS "createdBy", r.process_snapshot_id AS "snapshotId"
+                      FROM return_request r JOIN party c ON c.company_id=r.company_id AND c.id=r.party_id WHERE r.company_id=$1 AND r.kind='purchase' AND r.id = ANY($2)`,
   transfer: `SELECT t.id, t.doc_no AS "docNo", t.status, t.version, f.branch_id AS "branchId",
                     COALESCE((SELECT sum(l.qty * COALESCE(NULLIF(ic.avg_cost,0), i.std_cost)) FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
                                LEFT JOIN item_cost ic ON ic.company_id=l.company_id AND ic.sku=l.sku WHERE l.company_id=t.company_id AND l.transfer_id=t.id), 0)::numeric(18,2) AS amount,
@@ -246,6 +251,10 @@ async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, w
     }
   } else if (docType === 'purchase_order') {
     f.categories = (await tx.query<{ category: string }>(`SELECT DISTINCT i.category FROM purchase_order_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.po_id=$2 AND i.category <> ''`, [companyId, d.id])).rows.map(r => r.category)
+  } else if (docType === 'sales_return' || docType === 'purchase_return') {
+    const r = (await tx.query<{ categories: string[]; warranty: boolean }>('SELECT categories, warranty FROM return_request WHERE company_id=$1 AND id=$2', [companyId, d.id])).rows[0]
+    f.categories = r?.categories ?? []
+    f.warrantyCase = !!r?.warranty
   } else {
     f.categories = (await tx.query<{ category: string }>(`SELECT DISTINCT i.category FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 AND i.category <> ''`, [companyId, d.id])).rows.map(r => r.category)
   }

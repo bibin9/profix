@@ -7,7 +7,8 @@ import { useState } from 'react'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { Printer, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { creditNoteOnServer, productWording } from '../lib/server'
+import { creditNoteOnServer, productWording, isReturnRequest } from '../lib/server'
+import { WarrantyTick } from './ReturnRequest'
 import { Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
@@ -24,14 +25,15 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
   const can = inv ? returnableOnInvoice(idx.data, inv.id) : []
   const [qty, setQty] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
+  const [warranty, setWarranty] = useState(false)
   // BRD v1.3, BR-79: the customer's return note or photos, attached while the return is entered
   const att = usePendingFiles('sell')
   if (!inv) return <Drawer title="Invoice not found"><p>This invoice no longer exists.</p></Drawer>
   const net = can.reduce((s, l) => s + (Number(qty[l.sku]) || 0) * l.price, 0)
   const save = () => {
     if (server) {
-      void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim()), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
-        .then(async r => { if (r) { await att.uploadTo('credit_note', r.creditNote.id); openDrawer({ kind: 'srn', id: r.creditNote.id }, true) } })
+      void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim(), warranty), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
+        .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.creditNote.id); openDrawer({ kind: 'srn', id: r.creditNote.id }, true) } })
       return
     }
     let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
@@ -39,12 +41,13 @@ export function SRNNew({ invoiceId }: { invoiceId: string }) {
     <Drawer wide title={`Return goods on ${inv.no}`} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
       footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">Receive return and issue credit note</Btn></Actions>}>
       <Section title="What came back">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Return now')}</th></tr></thead>
+        <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Return now')}</th></tr></thead>
           <tbody>{can.map(l => <tr key={l.sku}><td><b><ProfileLink type="items" id={l.sku}>{l.sku}</ProfileLink></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
             <td className="num"><input type="number" min={0} max={l.left} value={qty[l.sku] ?? ''} placeholder="0" style={{ width: 80 }} disabled={!l.left} onChange={e => setQty({ ...qty, [l.sku]: e.target.value })} data-testid={`srn-qty-${l.sku}`} aria-label={`Return quantity for ${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>VAT 5% {fmtAED(net * VAT_RATE)}</span><b>{tx('Credit note')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged in delivery, wrong item, surplus" data-testid="srn-reason" /></Field></div>
+      <WarrantyTick value={warranty} set={setWarranty} />
       {att.picker}
     </Drawer>
   )
@@ -64,7 +67,7 @@ export function SRNView({ id }: { id: string }) {
       <ReturnedTogether side="customer" id={r.id} />
       <KV items={[['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} />
       <Section title="Goods back in stock">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
+        <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
           <tbody>{r.lines.map(l => <tr key={l.sku}><td><button className="link" onClick={() => openDrawer({ kind: 'item', sku: l.sku })}>{l.sku}</button> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />

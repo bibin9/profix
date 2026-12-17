@@ -145,7 +145,7 @@ export async function detectServer(): Promise<boolean> {
 export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
-  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run'
+  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request'
 export interface SHistory { at: string; action: string; entity: string; userName: string | null; roleName: string | null; before: unknown; after: unknown; fromDoc?: { kind: HistoryKind; id: string; docNo: string }; stamp?: true; dateOnly?: true }
 export const historyOnServer = (kind: HistoryKind, id: string) => api<SHistory[]>('GET', `/history/${kind}/${encodeURIComponent(id)}`)
 export const serverMe = () => api<Me>('GET', '/auth/me')
@@ -869,10 +869,10 @@ export async function partyStageOnServer(id: string, stage: NonNullable<Party['s
 export interface SCredit { id: string; docNo: string; date: string; invoiceId: string | null; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null; returnGroup?: string | null
   lines: { lineNo: number; sku: string; qty: string; returnedQty: string; net: string; vat: string }[] }
 /** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
-export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string) {
+export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string, warranty = false) {
   const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
   const want = inv.lines.map((l, i) => ({ lineNo: (l as { lineNo?: number }).lineNo ?? i + 1, q: lines.find(x => x.sku === l.sku)?.qty ?? 0 })).filter(l => l.q > 0)
-  return api<{ creditNote: { id: string; docNo: string; total: string; refundDue?: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: dec(l.q) })) })
+  return api<{ creditNote: { id: string; docNo: string; total: string; refundDue?: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: dec(l.q) })), ...warrantyOf(warranty) })
 }
 
 /* ---------------- quotations ---------------- */
@@ -1192,13 +1192,13 @@ export async function quotesToOrderOnServer(b: { ids: string[]; wh?: string; cus
   return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
 }
 /** Phase 3 (16 Dec): one return over several invoices of a customer; a credit note is posted per invoice, linked. */
-export const creditManyOnServer = (b: { customerId: string; date: string; reason: string; invoices: { invoiceId: string; lines: { lineNo: number; qty: number; back: number }[] }[] }) =>
+export const creditManyOnServer = (b: { customerId: string; date: string; reason: string; warranty?: boolean; invoices: { invoiceId: string; lines: { lineNo: number; qty: number; back: number }[] }[] }) =>
   api<{ group: string; creditNotes: { id: string; docNo: string; invoiceId: string; invoiceNo: string; total: string; refundDue: string }[]; total: string; refundDue: string }>('POST', '/credit-notes/many',
-    { customerId: b.customerId, date: b.date, reason: b.reason.trim(), invoices: b.invoices.map(x => ({ invoiceId: x.invoiceId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4), returnQty: dec(l.back, 4) })) })).filter(x => x.lines.length) })
+    { customerId: b.customerId, date: b.date, reason: b.reason.trim(), invoices: b.invoices.map(x => ({ invoiceId: x.invoiceId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4), returnQty: dec(l.back, 4) })) })).filter(x => x.lines.length), ...warrantyOf(b.warranty) })
 /** Phase 3: one return over several purchase orders of a supplier; a return with its debit note is posted per order, linked. */
-export const purchaseReturnManyOnServer = (b: { supplierId: string; date: string; reason: string; orders: { poId: string; lines: { lineNo: number; qty: number }[] }[] }) =>
+export const purchaseReturnManyOnServer = (b: { supplierId: string; date: string; reason: string; warranty?: boolean; orders: { poId: string; lines: { lineNo: number; qty: number }[] }[] }) =>
   api<{ group: string; returns: SPReturn[]; total: string; refundDue: string }>('POST', '/purchase-returns/many',
-    { supplierId: b.supplierId, date: b.date, reason: b.reason.trim(), orders: b.orders.map(x => ({ poId: x.poId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })).filter(x => x.lines.length) })
+    { supplierId: b.supplierId, date: b.date, reason: b.reason.trim(), orders: b.orders.map(x => ({ poId: x.poId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })).filter(x => x.lines.length), ...warrantyOf(b.warranty) })
 /** 14 Dec: one supplier bill for goods received on several orders of the supplier, each line at the price billed. */
 export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; lines: { poId: string; lineNo: number; qty: number; price: number }[] }) =>
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,
@@ -1395,15 +1395,15 @@ export const billReceiptOnServer = (b: { supplierId: string; supplierInvoiceNo: 
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(),
     lines: b.lines.filter(l => l.qty > 0).map(l => ({ receiptId: l.receiptId, receiptLineNo: l.lineNo, qty: dec(l.qty), unitPrice: dec(l.price) })) })
 /** Goods back to a supplier without an order: each item at the price the supplier credits. */
-export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; lines: { sku: string; qty: number; price: number }[] }) =>
-  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { supplierId: b.supplierId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })) })
+export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number }[] }) =>
+  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { supplierId: b.supplierId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...warrantyOf(b.warranty) })
 /** A sales return without an invoice: the customer, each item at the price credited, back into the store chosen. */
-export const directCreditNoteOnServer = (b: { customerId: string; wh: string; reason: string; lines: { sku: string; qty: number; price: number }[] }) =>
-  api<{ id: string; docNo: string; total: string; refundDue: string }>('POST', '/credit-notes', { customerId: b.customerId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })) })
+export const directCreditNoteOnServer = (b: { customerId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number }[] }) =>
+  api<{ id: string; docNo: string; total: string; refundDue: string }>('POST', '/credit-notes', { customerId: b.customerId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })), ...warrantyOf(b.warranty) })
 
 /** Goods back to the supplier on a purchase order (lines by the order's line number); raises the debit note. */
-export const purchaseReturnOnServer = (b: { poId: string; reason: string; lines: { lineNo: number; qty: number }[] }) =>
-  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })) })
+export const purchaseReturnOnServer = (b: { poId: string; reason: string; warranty?: boolean; lines: { lineNo: number; qty: number }[] }) =>
+  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })), ...warrantyOf(b.warranty) })
 
 export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
@@ -1929,3 +1929,24 @@ export interface SPOPrint { id: string; docNo: string; date: string; expectedDat
   supplierRef: string; notes: string; currency: string | null; fxRate: string | null; docDiscount?: string
   lines: { lineNo: number; sku: string; name: string; description: string; qty: string; unitPrice: string; taxCode: string; vatRate: string; net: string; vat: string; discountPct: string | null; lineDiscount: string; docDiscount: string; uom: string | null; uomFactor: string; uomMix?: boolean }[] }
 export const poForPrintOnServer = (id: string) => api<SPOPrint>('GET', `/purchase-orders/${encodeURIComponent(id)}`)
+
+/* ---------------- return requests (16 Dec 8.2 to 8.5, first part) ---------------- */
+/**
+ * When Process Setup asks for a return request (the request step set to mandatory, or an approval rule on returns),
+ * the return screens get this answer instead of the posted return: the request, and what happens to it next.
+ * The return calls above are typed as the posted return; check with isReturnRequest first.
+ */
+export interface ReturnRequestAnswer { returnRequest: { id: string; docNo: string; status: 'pending' | 'draft'; message: string } }
+export const isReturnRequest = (r: unknown): r is ReturnRequestAnswer => !!r && typeof r === 'object' && 'returnRequest' in r
+/** A return marked as a warranty case: approval rules can hold such returns for approval. */
+const warrantyOf = (w?: boolean) => w ? { warranty: true } : {}
+export interface SReturnRequest {
+  id: string; docNo: string; kind: 'sales' | 'purchase'; mode: string; date: string; partyId: string; partyName: string; branchId: string; branchName: string | null; reason: string; warranty: boolean
+  amount: string; categories: string[]; status: 'draft' | 'posted' | 'cancelled'; summary: { lines?: { sku: string; qty: string; back: string; ref?: string }[]; refs?: string[] }
+  postedDocs: { type: string; id: string; docNo: string }[]; createdAt: string; postedAt: string | null; cancelReason: string; createdBy: string | null; createdByName: string | null; postedByName: string | null
+  actions: string[]; approval?: import('./process').ApprovalView
+}
+export const returnRequestsOnServer = (kind: 'sales' | 'purchase') => api<SReturnRequest[]>('GET', `/return-requests?kind=${kind}`)
+export const returnRequestOnServer = (id: string) => api<SReturnRequest>('GET', `/return-requests/${encodeURIComponent(id)}`)
+export const postReturnRequestOnServer = (id: string) => api<{ request: SReturnRequest; result: unknown }>('POST', `/return-requests/${encodeURIComponent(id)}/post`, {})
+export const cancelReturnRequestOnServer = (id: string, reason: string) => api<SReturnRequest>('POST', `/return-requests/${encodeURIComponent(id)}/cancel`, { reason })

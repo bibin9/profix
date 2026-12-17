@@ -61,14 +61,14 @@ const ACTION: Record<string, string> = {
 const DOC_LABEL: Record<HistoryKind, string> = {
   sales_invoice: 'invoice', sales_order: 'sales order', quotation: 'quotation', credit_note: 'credit note', customer_receipt: 'receipt', enquiry: 'enquiry', deal: 'deal',
   purchase_order: 'purchase order', purchase_bill: 'bill', supplier_payment: 'payment', purchase_return: 'purchase return', transfer: 'transfer', adjustment: 'stock entry',
-  journal: 'journal', contra: 'set-off', pdc: 'cheque', material_request: 'material request', rfq: 'request for quotation', letter_of_credit: 'letter of credit', payroll_run: 'payroll',
+  journal: 'journal', contra: 'set-off', pdc: 'cheque', material_request: 'material request', rfq: 'request for quotation', letter_of_credit: 'letter of credit', payroll_run: 'payroll', return_request: 'return request',
 }
 const DRAWER: Partial<Record<HistoryKind, (id: string) => DrawerSpec>> = {
   sales_invoice: id => ({ kind: 'invoice', id }), sales_order: id => ({ kind: 'so', id }), quotation: id => ({ kind: 'quote', id }), credit_note: id => ({ kind: 'srn', id }),
   customer_receipt: id => ({ kind: 'payment', id }), supplier_payment: id => ({ kind: 'payment', id }), enquiry: id => ({ kind: 'enquiry', id }), deal: id => ({ kind: 'deal', id }),
   purchase_order: id => ({ kind: 'po', id }), purchase_bill: id => ({ kind: 'bill', id }), purchase_return: id => ({ kind: 'prn', id }), transfer: id => ({ kind: 'transfer', id }),
   adjustment: id => ({ kind: 'ste', id }), journal: id => ({ kind: 'journal', id }), pdc: id => ({ kind: 'pdc', id }), material_request: id => ({ kind: 'mr', id }), rfq: id => ({ kind: 'rfq', id }),
-  payroll_run: id => ({ kind: 'payroll', id }),
+  payroll_run: id => ({ kind: 'payroll', id }), return_request: id => ({ kind: 'retreq', id }),
 }
 const actionLabel = (a: string) => t(ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()))
 // round 8: field names and status codes in words (lib/historyText): "To warehouse", "Dispatched → Partly received"

@@ -359,6 +359,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'who': 'Who it is for or who did it.',
   'who-can-open-it': 'Who may open the saved report: only you, or everyone.',
   'who-decides-for-them': 'Who approves in their place while they are away.',
+  'why-is-it-cancelled': 'Why the return request is cancelled. Nothing was posted; it stays on the request for the record.',
   'why-is-it-rejected': 'Why it is rejected. The maker sees it on the document and in their notifications.',
   'width': 'The width of the item in centimetres.',
   'will-reach': 'How many people the campaign will reach.',

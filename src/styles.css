@@ -3923,24 +3923,71 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 @media (min-width: 761px) and (max-width: 1199px) {
   .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 84px; min-width: 84px; max-width: 84px; }
 }
-/* UAT 17 Dec: every heading of a line table sits over its own box. The quantity box has the unit slot after it (one
-   fixed width since 16 Dec) and the rate box has the price history button after it, so their right-aligned headings
-   ended over the unit and the button instead. Each heading now keeps the same room free at its end, so "Quantity"
-   ends where the quantity box ends and "Unit price" where the price box ends, in English and Arabic alike. Only the
-   heading moves: the boxes, units, buttons and columns stay where they were. Phones show cards with no headings.
-   The bill matched to a purchase order has the same price history button in its own table, which stays a table on
-   phones, where the button is a larger tap target (44px). */
+/* UAT 17 Dec: a price heading sits over its own box. The rate box of a line has the price history button after it, so
+   the right-aligned "Unit price" / "Unit cost" heading ended over the button instead. The heading now keeps the same
+   room free at its end, so it ends where the price box ends, in English and Arabic alike. Only the heading moves. The
+   bill matched to a purchase order has the same button in its own table, which stays a table on phones, where the
+   button is a larger tap target (44px). (Quantity is left-aligned with its box, see below.) */
 th.lh-amt-tools { --lh-tools-room: 34px; }
 th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: middle; width: var(--lh-tools-room); }
 @media (max-width: 760px) {
   th.lh-amt-tools { --lh-tools-room: 48px; }
 }
-@media (min-width: 761px) {
-  .line-table { --lh-unit-room: 136px; }
-  .line-table th.lh-qty::after { content: ''; display: inline-block; vertical-align: middle; width: var(--lh-unit-room); }
-}
-@media (min-width: 761px) and (max-width: 1199px) {
-  .line-table { --lh-unit-room: 92px; }
-}
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
 .bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
+
+/* UAT 17 Dec: the "check the quantity and price" note on a big line goes under the quantity, across the cell, instead of
+   squeezing in beside the box and pushing it away from its column; the quantity box holds a 6-digit number on a wide screen */
+.qty-in:has(> .line-limit-note) { flex-wrap: wrap; }
+.qty-in > .line-limit-note { order: 99; flex: 0 0 100%; max-width: none; text-align: end; }
+@media (min-width: 1200px) { .line-table .qty-in input { width: 84px; } }
+@media (min-width: 761px) and (max-width: 1199px) { .line-table .qty-in input { width: 88px; } }
+/* UAT 17 Dec: in a line table every box of a row sits on the same top line (a unit hint or a check note under one box no
+   longer pushes the others down to its middle), and the number columns take only the room they need, the item name the rest */
+@media (min-width: 761px) {
+  .line-table > tbody > tr > td { vertical-align: top; }
+  .line-table > tbody > tr > td.lc-item, .line-table > tbody > tr > td.lc-remove, .line-table > tbody > tr > td.num:not(:has(input)) { padding-top: 12px; }
+  .line-table > tbody > tr > td.lc-qty, .line-table > tbody > tr > td.lc-amt, .line-table > tbody > tr > td.lc-disc, .line-table > tbody > tr > td.lc-net { width: 1%; white-space: nowrap; }
+  .line-table td.lc-item { width: auto; }
+}
+@media (min-width: 1200px) {
+  .line-table > tbody > tr > td.lc-item { min-width: 260px; }
+}
+@media (min-width: 1600px) { .line-table .qty-in input { width: 96px; } }
+/* UAT 17 Dec: the quantity column is left-aligned (its heading, the box with its unit, and the number in the box); prices
+   and amounts stay right-aligned so their decimals line up. Phone cards keep their centred box between − and +. */
+@media (min-width: 761px) {
+  .line-table th.lc-qty-h, .line-table > tbody > tr > td.lc-qty { text-align: start; }
+  .line-table td.lc-qty .qty-in { justify-content: flex-start; }
+  .line-table .qty-in > .uom-eq, .line-table .qty-in > .line-limit-note { text-align: start; }
+  .line-table .qty-in input[type=number], .line-table .qty-in input.qty-mix { text-align: start; }
+}
+
+/* phone line cards: the tax code box shrinks to its half of the card instead of pushing past the screen edge */
+@media (max-width: 760px) {
+  .line-cards tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .line-cards td { min-width: 0; }
+  .line-cards td .tax-cell { display: block; max-width: 100%; }
+  .line-cards td .tax-cell .tax-sel { width: 100%; max-width: 100%; }
+}
+
+/* UAT 17 Dec: quantity columns are left-aligned on every transaction screen (receipts, returns, bills from a PO or receipt,
+   multi-document lists, transfers and saved documents), the same as the line grid. Money stays right-aligned. A table
+   names its quantity columns in data-qcols; a column that only shows sometimes carries qty-col. Phones keep their cards. */
+@media (min-width: 761px) {
+  .dt[data-qcols~="2"] > thead > tr > th:nth-child(2), .dt[data-qcols~="2"] > tbody > tr > td:nth-child(2),
+  .dt[data-qcols~="3"] > thead > tr > th:nth-child(3), .dt[data-qcols~="3"] > tbody > tr > td:nth-child(3),
+  .dt[data-qcols~="4"] > thead > tr > th:nth-child(4), .dt[data-qcols~="4"] > tbody > tr > td:nth-child(4),
+  .dt[data-qcols~="5"] > thead > tr > th:nth-child(5), .dt[data-qcols~="5"] > tbody > tr > td:nth-child(5),
+  .dt[data-qcols~="6"] > thead > tr > th:nth-child(6), .dt[data-qcols~="6"] > tbody > tr > td:nth-child(6),
+  .dt[data-qcols~="7"] > thead > tr > th:nth-child(7), .dt[data-qcols~="7"] > tbody > tr > td:nth-child(7),
+  .dt th.qty-col, .dt td.qty-col { text-align: start; }
+  .dt[data-qcols~="2"] > tbody > tr > td:nth-child(2) input,
+  .dt[data-qcols~="3"] > tbody > tr > td:nth-child(3) input,
+  .dt[data-qcols~="4"] > tbody > tr > td:nth-child(4) input,
+  .dt[data-qcols~="5"] > tbody > tr > td:nth-child(5) input,
+  .dt[data-qcols~="6"] > tbody > tr > td:nth-child(6) input,
+  .dt[data-qcols~="7"] > tbody > tr > td:nth-child(7) input,
+  .dt td.qty-col input { text-align: start; }
+  .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
+}

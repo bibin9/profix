@@ -6,8 +6,8 @@ import { z } from 'zod'
 export const FLOWS = ['sales', 'purchase', 'transfer'] as const
 export type Flow = typeof FLOWS[number]
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
-export type DocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer'
-export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer']
+export type DocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return']
 
 /** Where each document stops for approval: the action that waits, and what it is called on the screens. */
 export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; label: string; doc: string; table: string }> = {
@@ -15,6 +15,9 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   sales_order: { gate: 'sales_order.confirm', flow: 'sales', action: 'confirm', label: 'Confirm sales order', doc: 'Sales order', table: 'sales_order' },
   purchase_order: { gate: 'purchase_order.confirm', flow: 'purchase', action: 'confirm', label: 'Confirm purchase order', doc: 'Purchase order', table: 'purchase_order' },
   transfer: { gate: 'transfer.dispatch', flow: 'transfer', action: 'dispatch', label: 'Dispatch stock transfer', doc: 'Stock transfer', table: 'transfer' },
+  // client feedback 16 Dec (8.2, 8.5): a return request is approved before the return (credit or debit note) is posted
+  sales_return: { gate: 'sales_return.post', flow: 'sales', action: 'post', label: 'Post sales return (goods back and credit note)', doc: 'Sales return request', table: 'return_request' },
+  purchase_return: { gate: 'purchase_return.post', flow: 'purchase', action: 'post', label: 'Post purchase return (goods out and debit note)', doc: 'Purchase return request', table: 'return_request' },
 }
 export const gateDocType = (gate: string) => DOC_TYPES.find(t => GATES[t].gate === gate)
 
@@ -29,6 +32,8 @@ export const CondZ = z.object({
   branchIds: z.array(z.string().min(1)).max(100).optional(),
   serviceOnly: z.boolean().optional(),
   cashSale: z.boolean().optional(),
+  /** a return request marked as a warranty case (16 Dec 8.2) */
+  warrantyCase: z.boolean().optional(),
 }).strict()
 export type Cond = z.infer<typeof CondZ>
 
@@ -119,6 +124,8 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'delivery_receipt', label: 'Customer delivery receipt', modes: ['optional', 'disabled'], help: { optional: 'The customer\'s signed receipt can be recorded on the invoice.', disabled: 'Delivery receipts are not recorded.' } },
       { id: 'payment', label: 'Customer payment', modes: ['mandatory'], locked: 'Built in: Finance records the receipt against the invoice.', help: {} },
       { id: 'sales_return', label: 'Sales return / credit note', modes: ['optional', 'disabled'], help: { optional: 'Finance can issue credit notes and take goods back.', disabled: 'Credit notes are switched off.' } },
+      { id: 'sales_return_request', label: 'Sales return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'sales_return',
+        help: { optional: 'A return posts at once, unless an approval rule for returns holds it for approval first.', mandatory: 'Every sales return is raised as a return request first. It posts the goods back and the credit note once approved (where a rule applies).' } },
     ],
   },
   purchase: {
@@ -134,6 +141,8 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], locked: 'Built in: Finance enters the supplier\'s invoice against what was received.', help: {} },
       { id: 'payment', label: 'Supplier payment', modes: ['mandatory'], locked: 'Built in: Finance pays against the bill.', help: {} },
       { id: 'purchase_return', label: 'Purchase return', modes: ['optional', 'disabled'], help: { optional: 'Goods can be sent back to the supplier.', disabled: 'Purchase returns are switched off.' } },
+      { id: 'purchase_return_request', label: 'Purchase return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'purchase_return',
+        help: { optional: 'A purchase return posts at once, unless an approval rule for returns holds it for approval first.', mandatory: 'Every purchase return is raised as a return request first. It posts the goods out and the debit note once approved (where a rule applies).' } },
     ],
   },
   transfer: {
