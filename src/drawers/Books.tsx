@@ -32,6 +32,7 @@ import { buyTaxDefault, rateOf, taxChoices, useTaxCodes } from '../lib/taxCodes'
 import { aheadOf, canBillAhead } from '../lib/imports'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { RecordDetails } from '../components/RecordDetails'
+import { planPicks } from '../lib/payPick'
 
 const banks = (accounts: { code: string; name: string; bank?: boolean }[]) => accounts.filter(a => a.bank)
 
@@ -308,11 +309,22 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   // start at any stage (10 Dec, server): a supplier with no open bill can be paid in advance; it is set off against their next bill
   const noBills = server ? idx.data.suppliers.filter(s => !s.inactive && !withOpen.includes(s)) : []
   const [sup, setSup] = useState(supplierId ?? withOpen[0]?.id ?? '')
-  const open = idx.data.bills.filter(b => b.supplierId === sup && billBalance(b) > 0 && (!billId || b.id === billId)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-  const due = round2(open.reduce((s, b) => s + billBalance(b), 0))
+  const open = idx.data.bills.filter(b => b.supplierId === sup && billBalance(b) > 0 && (!billId || b.id === billId)).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.no.localeCompare(b.no))
+  const openDue = round2(open.reduce((s, b) => s + billBalance(b), 0))
+  // 17 Dec: bills can be ticked, like invoices on a customer receipt, and an amount typed against each one;
+  // nothing ticked or typed pays the bills due first, as before
+  const [ticked, setTicked] = useState<string[]>([])
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const docs = open.map(b => ({ id: b.id, no: b.no, balance: billBalance(b) }))
+  const due = open.length ? planPicks(docs, ticked, typed, null).needed : openDue
   // UAT 11 Dec: the amount starts at what is open on the supplier's bills until the user types one
   const [amt, setAmt] = useState<string | null>(null)
   const shown = amt ?? (due > 0 ? due.toFixed(2) : '')
+  const plan = planPicks(docs, ticked, typed, Number(shown || due))
+  const typeRow = (id: string, v: string) => { setTyped(t => ({ ...t, [id]: v })); if (Number(v) > 0) setTicked(t => t.includes(id) ? t : [...t, id]); setAmt(null); setAsAdvance(false) }
+  const picking = plan.byRow || ticked.length > 0
+  const pickedN = picking ? plan.rows.length : open.length
+  const tick = (id: string, on: boolean) => { setTicked(t => on ? [...t, id] : t.filter(x => x !== id)); if (!on) setTyped(t => { const n = { ...t }; delete n[id]; return n }); setAmt(null); setAsAdvance(false) }
   const [bank, setBank] = useState<string>(ACC.bank)
   const [date, setDate] = useState(today())
   const [ref, setRef] = useState('')
@@ -332,23 +344,23 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   const [odOkFor, setOdOkFor] = useState('')
   const odOk = odOkFor === `${bank}|${payAmt}`
   const saveOnServer = () => {
-    let left = round2(Number(shown || due)); const allocations: { billId: string; amount: number }[] = []
-    for (const b of open) { if (left <= 0.005) break; const a = round2(Math.min(left, billBalance(b))); allocations.push({ billId: b.id, amount: a }); left = round2(left - a) }
+    // the ticked bills (or all open ones) due first as far as the amount goes, or the amounts typed per bill
+    const allocations = plan.rows.map(r => ({ billId: r.id, amount: r.amount }))
     void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); closeDrawer() } })
   }
-  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : undefined }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
+  const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer wide title="Pay supplier" subtitle="Allocated to the oldest open bills first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance) || (od.overdrawn && !odOk)} data-testid="pay-save">Record payment of {fmtAED(Number(shown || due))}</Btn></Actions>}>
+    <Drawer wide title="Pay supplier" subtitle="Allocated to the bills you tick, or to the bills due first." footer={<Actions><Btn perm={['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance) || (od.overdrawn && !odOk) || !!plan.error} data-testid="pay-save">Record payment of {fmtAED(Number(shown || due))}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required={server} wide><select value={sup} onChange={e => { setSup(e.target.value); setAmt(null); setAsAdvance(false) }} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <Field label="Supplier" required={server} wide><select value={sup} onChange={e => { setSup(e.target.value); setTicked([]); setTyped({}); setAmt(null); setAsAdvance(false) }} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           {noBills.length > 0 && <optgroup label="No open bills: pay in advance">{noBills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}</select></Field>
         <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)}>{banks(idx.data.accounts).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Payment date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-        <Field label="Amount" hint={`Open: ${fmtAED(due)}`}><input type="number" min={0} step="0.01" value={shown} placeholder={due.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="pay-amount" /></Field>
+        <Field label="Amount" hint={`Open: ${fmtAED(openDue)}`}><input type="number" min={0} step="0.01" value={shown} placeholder={due.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="pay-amount" /></Field>
         <Field label="Reference" hint={t('Cheque no. or transfer reference')}><input value={ref} onChange={e => setRef(e.target.value)} maxLength={60} data-testid="pay-ref" /></Field>
       </div>
-      {excess > 0.005 && <div className="approval-box pending" data-testid="pay-excess"><div className="ab-head"><b>{fmtAED(excess)} more than the open bills</b></div>
-        <p className="small">{open.length ? <>{fmtAED(due)} settles {open.length === 1 ? 'the bill' : `the ${open.length} bills`}. The rest is paid in advance</> : <>The supplier has no open bill, so all of it is paid in advance</>}: it stays on the supplier's account and is set off against their next bill, or refunded by them.</p>
+      {excess > 0.005 && <div className="approval-box pending" data-testid="pay-excess"><div className="ab-head"><b>{fmtAED(excess)} more than {picking ? 'the bills picked' : 'the open bills'}</b></div>
+        <p className="small">{open.length ? <>{fmtAED(due)} settles {pickedN === 1 ? 'the bill' : `the ${pickedN} bills`}. The rest is paid in advance</> : <>The supplier has no open bill, so all of it is paid in advance</>}: it stays on the supplier's account and is set off against their next bill, or refunded by them.</p>
         <label className="check-row"><input type="checkbox" checked={asAdvance} onChange={e => setAsAdvance(e.target.checked)} data-testid="pay-as-advance" /> Pay {fmtAED(excess)} as an advance to the supplier</label>
         {open.length > 0 && <p className="small muted">Or lower the amount to {fmtAED(due)}.</p>}
         {!open.length && myBranches.length > 1 && <div className="form-grid"><Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="pay-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field></div>}</div>}
@@ -357,8 +369,11 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
         <label className="check-row"><input type="checkbox" checked={odOk} onChange={e => setOdOkFor(e.target.checked ? `${bank}|${payAmt}` : '')} data-testid="pay-overdraft-ok" /> {tx('Pay it anyway: the account goes overdrawn')}</label>
         <p className="small muted">{tx('Or pay from another account, or lower the amount.')}</p></div>}
       <Section title={`Open bills (${open.length})`}>
-        <table className="dt"><thead><tr><th>{tx('Bill')}</th><th>{tx('Supplier invoice')}</th><th>{tx('Due')}</th><th className="num">{tx('Balance')}</th></tr></thead>
-          <tbody>{open.map(b => <tr key={b.id}><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}{b.fx && <div className="muted small" data-testid={`pay-fx-${b.no}`}>{fmtFx(round2(billBalance(b) / b.fx.rate), b.fx.currency)}</div>}</td></tr>)}</tbody></table>
+        <table className="dt" data-testid="pay-bills"><thead><tr><th aria-label="Pick" /><th>{tx('Bill')}</th><th>{tx('Supplier invoice')}</th><th>{tx('Due')}</th><th className="num">{tx('Balance')}</th><th className="num">{tx('Amount to pay')}</th></tr></thead>
+          <tbody>{open.map(b => <tr key={b.id}><td><input type="checkbox" checked={ticked.includes(b.id)} onChange={e => tick(b.id, e.target.checked)} aria-label={`Pay ${b.no}`} data-testid={`pay-tick-${b.no}`} /></td><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}{b.fx && <div className="muted small" data-testid={`pay-fx-${b.no}`}>{fmtFx(round2(billBalance(b) / b.fx.rate), b.fx.currency)}</div>}</td>
+            <td className="num"><input type="number" min={0} step="0.01" max={billBalance(b)} className="pick-amt" value={typed[b.id] ?? ''} placeholder={plan.byRow ? '' : (plan.rows.find(r => r.id === b.id)?.amount.toFixed(2) ?? '')} onChange={e => typeRow(b.id, e.target.value)} aria-label={`Amount to pay on ${b.no}`} data-testid={`pay-row-amt-${b.no}`} /></td></tr>)}</tbody></table>
+        {plan.error && <p className="small bad-text" role="alert" data-testid="pay-pick-error">{plan.error}</p>}
+        {open.length > 1 && <p className="small muted">{tx('Tick bills to pay them; leave all unticked to pay the bills due first. Type an amount in a row to pay only that much on it; a ticked row left blank is paid in full.')}</p>}
       </Section>
       {open.filter(b => b.fx && !b.hold).map(b => <div key={b.id} data-testid={`pay-foreign-${b.no}`}><p className="small muted">{b.no} is in {b.fx!.currency}: pay it in {b.fx!.currency} at today's rate here, and the exchange difference is posted for you.</p><ForeignPanel kind="bill" id={b.id} /></div>)}
       {att.picker}
