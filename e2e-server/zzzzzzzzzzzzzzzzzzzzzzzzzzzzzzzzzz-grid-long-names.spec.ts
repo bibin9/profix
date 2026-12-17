@@ -202,5 +202,10 @@ for (const w of [1100, 1280, 1440, 1920]) test(`line columns at ${w}px: quantity
     const q = (await top(page).getByTestId('qty-LED-12').boundingBox())!, note = (await top(page).locator('.line-limit-note').first().boundingBox())!
     expect(note.y).toBeGreaterThanOrEqual(q.y + q.height - 1)
     expect(await top(page).getByTestId('qty-LED-12').evaluate(e => (e as HTMLInputElement).scrollWidth <= (e as HTMLInputElement).clientWidth + 1)).toBe(true)
+    // UAT 17 Dec: quantity heading and number are left-aligned; the price stays right-aligned
+    const align = (el: Element) => getComputedStyle(el).textAlign
+    expect(['start', 'left']).toContain(await top(page).getByTestId('qty-LED-12').evaluate(align))
+    expect(['start', 'left']).toContain(await top(page).locator('th.lc-qty-h').first().evaluate(align))
+    expect(['end', 'right']).toContain(await top(page).getByTestId('amt-LED-12').evaluate(align))
   }
 })
