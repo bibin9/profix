@@ -3960,3 +3960,24 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
   .line-cards td .tax-cell { display: block; max-width: 100%; }
   .line-cards td .tax-cell .tax-sel { width: 100%; max-width: 100%; }
 }
+
+/* UAT 17 Dec: quantity columns are left-aligned on every transaction screen (receipts, returns, bills from a PO or receipt,
+   multi-document lists, transfers and saved documents), the same as the line grid. Money stays right-aligned. A table
+   names its quantity columns in data-qcols; a column that only shows sometimes carries qty-col. Phones keep their cards. */
+@media (min-width: 761px) {
+  .dt[data-qcols~="2"] > thead > tr > th:nth-child(2), .dt[data-qcols~="2"] > tbody > tr > td:nth-child(2),
+  .dt[data-qcols~="3"] > thead > tr > th:nth-child(3), .dt[data-qcols~="3"] > tbody > tr > td:nth-child(3),
+  .dt[data-qcols~="4"] > thead > tr > th:nth-child(4), .dt[data-qcols~="4"] > tbody > tr > td:nth-child(4),
+  .dt[data-qcols~="5"] > thead > tr > th:nth-child(5), .dt[data-qcols~="5"] > tbody > tr > td:nth-child(5),
+  .dt[data-qcols~="6"] > thead > tr > th:nth-child(6), .dt[data-qcols~="6"] > tbody > tr > td:nth-child(6),
+  .dt[data-qcols~="7"] > thead > tr > th:nth-child(7), .dt[data-qcols~="7"] > tbody > tr > td:nth-child(7),
+  .dt th.qty-col, .dt td.qty-col { text-align: start; }
+  .dt[data-qcols~="2"] > tbody > tr > td:nth-child(2) input,
+  .dt[data-qcols~="3"] > tbody > tr > td:nth-child(3) input,
+  .dt[data-qcols~="4"] > tbody > tr > td:nth-child(4) input,
+  .dt[data-qcols~="5"] > tbody > tr > td:nth-child(5) input,
+  .dt[data-qcols~="6"] > tbody > tr > td:nth-child(6) input,
+  .dt[data-qcols~="7"] > tbody > tr > td:nth-child(7) input,
+  .dt td.qty-col input { text-align: start; }
+  .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
+}

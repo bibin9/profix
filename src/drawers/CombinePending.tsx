@@ -374,7 +374,7 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
             <td className="small">{(rows ?? []).filter(r => r.docId === o.docId).map(r => `${fmtQty(r.max)} × ${r.sku}`).join(', ')}</td></tr> })}</tbody></table>
       </Section>}
       {chosen.length > 0 && <Section title="What comes back">
-        <table className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
+        <table data-qcols="3 4" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} data-testid={`ret-multi-line-${r.docNo}-${r.lineNo}`}>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span>{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td>
             <td className="num">{fmtQty(r.max)}</td>
