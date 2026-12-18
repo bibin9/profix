@@ -128,6 +128,8 @@ export interface Movement {
   unitCost?: number; party?: string
   /** The stock move's number on the server, in posting order (server mode only): places a cost change between moves. */
   srvId?: number
+  /** The server's own document type (GRN, DN, BILL, CN, PRN, TRF, OPN, ADJ ...); docType groups these under the order types. Server mode only. */
+  src?: string
   /** Lot number and expiry given on entry (opening stock); otherwise worked out from the document. */
   batch?: string; expiry?: string
 }

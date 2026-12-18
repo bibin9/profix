@@ -25,6 +25,7 @@ import { partyShownName } from '../lib/partyRules'
 import { LicenceWarning, PartyFinance } from './PartyFinance'
 import { poStatusOf } from '../lib/docFacts'
 import { itemAttrRows, itemCatPath } from '../lib/catalogue'
+import { serverMoveDoc } from '../lib/movedoc'
 
 /**
  * One screen per customer, supplier or item: who or what it is, the money or stock position, every recent transaction
@@ -112,7 +113,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(onHand - reserved)} ${it.uom}`, onHand - reserved < it.reorderLevel ? 'neg' : ''], ['On order', `${fmtQty(onOrderQty(d, it.sku))} ${it.uom}`], ['Average cost', costRestricted(d) ? 'Restricted' : fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED(onHand * avg)]]
     facts = [...(it.description ? [['Description', it.description] as [string, string]] : []), ...itemAttrRows(d, it), ['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : '—'], ['HS code', it.hsCode || '—'],
       ['Stock by warehouse', d.warehouses.map(w => [w.name.replace(' Warehouse', ''), idx.balance.get(key(it.sku, w.id)) ?? 0] as const).filter(([, q]) => q).map(([n, q]) => `${n} ${fmtQty(q)}`).join(' · ') || 'None']]
-    const moveDoc = (m: { docType: string; docId: string }): DrawerSpec => m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'INV' ? { kind: 'invoice', id: m.docId } : { kind: 'item', sku: it.sku }
+    const moveDoc = (m: { docType: string; docId: string; sku: string; src?: string }): DrawerSpec => serverMoveDoc(d, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'INV' ? { kind: 'invoice', id: m.docId } : { kind: 'item', sku: it.sku })
     const KIND: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST: 'Adjustment' }
     rows = idx.sorted.filter(m => m.sku === it.sku).map((m): TxRow => ({ date: m.date, kind: KIND[m.kind] ?? m.kind, no: m.docNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) }))
     actions = <>

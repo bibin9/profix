@@ -7,6 +7,7 @@ import { phoneShown } from '../lib/phone'
 import { printSalesOrder } from '../lib/salesPrint'
 import { printPurchaseOrder } from '../lib/purchasePrint'
 import { returnable } from '../lib/buying'
+import { serverMoveDoc } from '../lib/movedoc'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
@@ -258,7 +259,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {tab === 'moves' && <table className="dt">
           <thead><tr><th>{tx('Date')}</th><th>{tx('Document')}</th><th>{tx('Movement')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></tr></thead>
           <tbody>{history.map(m => (
-            <tr key={m.id} className="clickable" onClick={() => openDrawer(m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : { kind: 'opening', id: m.docId })}>
+            <tr key={m.id} className="clickable" onClick={() => openDrawer(serverMoveDoc(idx.data, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : { kind: 'opening', id: m.docId }))}>
               <td>{fmtDate(m.date)}</td><td><span className="link">{m.docNo}</span> <span className="muted small">{m.refNo !== m.docNo ? m.refNo : ''}</span></td><td>{kindLabel[m.kind]}</td><td>{idx.whs.get(m.wh)?.name}</td>
               <td className={`num ${m.qty < 0 ? 'neg' : 'pos'}`}>{m.qty > 0 ? '+' : ''}{fmtQty(m.qty)}</td>
             </tr>))}</tbody>

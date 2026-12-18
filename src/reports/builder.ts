@@ -1,4 +1,5 @@
 import { ss } from '../lib/tenants'
+import { serverMoveDoc } from '../lib/movedoc'
 import { insideOf } from '../lib/oneHome'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Report builder: pick a data source, columns, filters, group by and a chart, then save it.
@@ -187,7 +188,7 @@ export const SOURCES: Source[] = [
       const K: Record<string, string> = { OPENING: 'Opening stock', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return' }
       return idx.sorted.map(m => {
         const it = idx.items.get(m.sku); const w = idx.whs.get(m.wh); const rate = idx.movCost.get(m.id) ?? m.unitCost ?? 0
-        const open: DrawerSpec | null = m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PRN' ? { kind: 'prn', id: m.docId } : { kind: 'item', sku: m.sku }
+        const open: DrawerSpec | null = serverMoveDoc(idx.data, m) ?? (m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PRN' ? { kind: 'prn', id: m.docId } : { kind: 'item', sku: m.sku })
         return { _id: m.id, _open: open, date: m.date, month: month(m.date), docNo: m.docNo, kind: K[m.kind] ?? m.kind, sku: m.sku, item: it?.name, category: it?.category, brand: it?.brand ?? '', branch: w ? idx.branches.get(w.branchId)?.name : '', warehouse: w?.name, party: m.party ?? '',
           qtyIn: m.qty > 0 ? m.qty : 0, qtyOut: m.qty < 0 ? -m.qty : 0, qty: m.qty, rate, value: round2(m.qty * rate) }
       })

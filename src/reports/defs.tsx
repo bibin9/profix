@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { serverMoveDoc } from '../lib/movedoc'
 import { displayCase } from '../lib/itemChecks'
 import { t as tAria, tf, getLang, isoLtr } from '../lib/i18n'
 import { R11_REPORT_WORDS_AR } from '../lib/i18n-r11'
@@ -139,7 +140,7 @@ const ledger: ReportDef = {
       else if (m.kind === 'TRANSFER_IN') s.tin += m.qty
       else s.tout += -m.qty
       const cost = idx.movCost.get(m.id) ?? 0
-      rows.push({ _id: m.id, _uom: it!.uom, _doc: docOpen(m.docType, m.docId), date: m.date, seq: m.seq, docNo: m.docNo, refNo: m.refNo, type: KIND_LABEL[m.kind], sku: m.sku, name: it!.name, category: it!.category, brand: brandOf(it),
+      rows.push({ _id: m.id, _uom: it!.uom, _doc: serverMoveDoc(idx.data, m) ?? docOpen(m.docType, m.docId), date: m.date, seq: m.seq, docNo: m.docNo, refNo: m.refNo, type: KIND_LABEL[m.kind], sku: m.sku, name: it!.name, category: it!.category, brand: brandOf(it),
         branch: idx.branches.get(idx.whs.get(m.wh)!.branchId)?.name, warehouse: idx.whs.get(m.wh)!.name, party: m.party ?? '', qtyIn: m.qty > 0 ? m.qty : 0, qtyOut: m.qty < 0 ? -m.qty : 0, balance: bal, cost, value: round2(m.qty * cost), uom: it!.uom })
     }
     const summary = [...sums.values()].filter(s => s.opening || s.receipts || s.issues || s.tin || s.tout || s.closing)

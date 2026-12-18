@@ -485,7 +485,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.users = us
   // the role's rule, and the server's own signal (a cost it sent as null): either way no figure is worked out from cost
   d.costRestricted = !seesStockCostPerms(me.perms) || serverWithheldCost(items ? [...items.bySku.values()] : [], moves)
-  d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), ...(m.batchNo ? { batch: m.batchNo } : {}) }))
+  d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), src: m.docType, ...(m.batchNo ? { batch: m.batchNo } : {}) }))
   // stock value changed without goods moving (bill price differences, landed charges): the screens' average cost and
   // stock value then match the ledger (retest 11 Dec: Items 3,000 against Inventory 3,024)
   d.costAdjustments = (await early.costAdj).map(a => ({ date: a.date, sku: a.sku, amount: n(a.amount), afterMoveId: Number(a.afterMoveId), source: a.sourceType, docNo: a.docNo }))
