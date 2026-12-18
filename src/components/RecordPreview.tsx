@@ -9,6 +9,7 @@ import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { previewCache, recordNamed, listKind, shortText, employeeCard, employeeFromServer, SEES, REC_KINDS, type EmployeeFacts, type PreviewCtx, type PreviewResult, type RecKind, type RecordPreview, type PreviewField } from '../lib/preview/records'
 import { ApiError, employeeOnServer } from '../lib/server'
 import { pictureUrl } from './ItemPicture'
+import { panelHref } from '../lib/panelLink'
 import { subscribe, getCard, getPanel, showPreview, hidePreview, openDetails, closeDetails, resetPreviews, type Card, type Panel } from '../lib/preview/state'
 
 /*
@@ -325,7 +326,7 @@ function PreviewCard({ c, ctx, cache, server, onDetails }: { c: Card; ctx: Previ
   const { res, retry } = useResult(ctx, cache, server, c.kind, c.id)
   const { ref, style } = usePlaced(c.anchor)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const viewRef = useRef<HTMLButtonElement>(null)
+  const viewRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
   // opened from the keyboard: focus moves into the card; Tab stays inside it until Esc or Close
   useEffect(() => {
     if (!c.pinned || !c.focus) return
@@ -354,8 +355,11 @@ function PreviewCard({ c, ctx, cache, server, onDetails }: { c: Card; ctx: Previ
     </div>, document.body)
 }
 
-function CardBody({ rec, server, onDetails, viewRef }: { rec: RecordPreview; server: boolean; onDetails: () => void; viewRef: React.RefObject<HTMLButtonElement | null> }) {
+function CardBody({ rec, server, onDetails, viewRef }: { rec: RecordPreview; server: boolean; onDetails: () => void; viewRef: React.RefObject<(HTMLButtonElement & HTMLAnchorElement) | null> }) {
   const desc = shortText(rec.description)
+  // client, 18 Dec: View details on an item's card opens the item in a new tab (from the item finder, a popup, the side
+  // panel could not show over it). Other records keep the details panel.
+  const itemTab = rec.open?.kind === 'item' && typeof location !== 'undefined' ? panelHref(rec.open as { kind: string } & Record<string, unknown>, { href: location.href, hash: location.hash }) : null
   return <>
     <div className="rp-head">
       <Avatar rec={rec} server={server} size={44} />
@@ -368,7 +372,9 @@ function CardBody({ rec, server, onDetails, viewRef }: { rec: RecordPreview; ser
     {desc && <p className="rp-desc" data-testid="rp-desc">{desc.text}{desc.cut && <> <span className="rp-more">{t('Full description in details')}</span></>}</p>}
     <dl className="rp-fields">{rec.fields.map(f => <div key={f.label} data-testid={f.testid}><dt>{t(f.label)}</dt><dd><Value f={f} /></dd></div>)}</dl>
     <div className="rp-foot">
-      <button ref={viewRef} type="button" className="rp-view" onClick={onDetails} data-testid="rp-view-details"><PanelRightOpen size={15} aria-hidden /> {t('View details')}</button>
+      {itemTab ? <a ref={viewRef} className="rp-view" href={itemTab} target="_blank" rel="noopener" title={t('Open this item in a new tab.')}
+          onClick={() => hidePreview()} data-testid="rp-view-details"><ExternalLink size={15} aria-hidden /> {t('View details')}</a>
+        : <button ref={viewRef} type="button" className="rp-view" onClick={onDetails} data-testid="rp-view-details"><PanelRightOpen size={15} aria-hidden /> {t('View details')}</button>}
     </div>
   </>
 }

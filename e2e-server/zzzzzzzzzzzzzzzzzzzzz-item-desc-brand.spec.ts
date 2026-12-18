@@ -92,16 +92,18 @@ test('Owner: edit LED-12: description typed on the first tab; item view and prof
   await shot(page, 'db-07-owner-item-profile-description')
 })
 
-test('Owner: hover card and details panel show the description', async ({ page }) => {
+test('Owner: hover card and the item opened from View details (a new tab, 18 Dec) show the description', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
   await page.locator('main button.link', { hasText: /^LED-12$/ }).first().hover()
   await expect(card(page)).toBeVisible()
   await expect(card(page).getByTestId('rp-desc')).toContainText('Slim LED panel')
   await shot(page, 'db-08-owner-hover-card-description')
-  await card(page).getByTestId('rp-view-details').click()
-  await expect(page.getByTestId('rp-full-desc')).toHaveText(DESC)
-  await shot(page, 'db-09-owner-details-panel-description')
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), card(page).getByTestId('rp-view-details').click()])
+  await tab.waitForLoadState()
+  await expect(tab.locator('.drawer').last()).toContainText(DESC)
+  await shot(tab, 'db-09-owner-item-new-tab-description')
+  await tab.close()
 })
 
 test('Owner: quick item popup from an invoice: Brand (required) before Category; saved and put on the line', async ({ page }) => {

@@ -64,6 +64,19 @@ test('words in any order and case, across name, brand, attributes and category',
   assert.equal((await find(OWN, { q: '%' })).total, 0, 'wildcards are taken literally')
 })
 
+test('18 Dec: the Deli pen as the client typed it, and the usual ways of typing (no spaces, plurals, a unit after a number)', async () => {
+  await ok(req('POST', '/api/items', OWN, { sku: 'DELI-GP-07', name: 'Deli Gel Writer', uom: 'PCS', brand: 'Deli', catId: BALL, spec: { 'Ink colour': 'Blue', 'Tip size': '0.7' }, salePrice: '3' }))
+  assert.deepEqual(skus(await find(OWN, { q: 'deli blue pen .7' })), ['DELI-GP-07'])
+  assert.deepEqual(skus(await find(OWN, { q: 'deli ballpen' })), ['DELI-GP-07'], '"ballpen" finds the category Ball Pen')
+  assert.deepEqual(skus(await find(OWN, { q: 'deli pens' })), ['DELI-GP-07'], 'a plural')
+  assert.deepEqual(skus(await find(OWN, { q: 'deli 0.7mm' })), ['DELI-GP-07'], 'a unit after the number')
+  assert.deepEqual(skus(await find(OWN, { q: 'deli 0.5mm' })), [])
+  assert.deepEqual(skus(await find(OWN, { q: 'deli staplers' })), ['DELI-ST10'])
+  assert.deepEqual(skus(await find(OWN, { q: 'papers 80gsm' })), ['A4-80'])
+  // what was found before still is
+  assert.deepEqual(skus(await find(OWN, { q: 'deli' })).sort(), ['DELI-GP-07', 'DELI-ST10', 'SVC-DELIVERY'])
+  await owner.query(`UPDATE item SET active = false WHERE sku = 'DELI-GP-07'`)
+})
 test('exact codes and barcodes come first, and a pack barcode says which pack was scanned', async () => {
   const r = await find(OWN, { q: '777010' })
   assert.equal(r.items[0].sku, 'FC-1423-BL'); assert.equal(r.items[0].exact, true)

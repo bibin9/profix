@@ -957,10 +957,14 @@ test('8 Dec request: customer, supplier and item names link to their profile pag
   await dv.getByTestId('profile-link-customers').first().click()
   await expect(profile).toBeVisible(); await expect(page.locator('.drawer').last()).toContainText('Desert Rose Interiors')
   await page.keyboard.press('Escape')
-  await page.locator('.drawer').last().getByTestId('profile-link-items').first().click()
-  await expect(page.locator('.drawer').last()).toContainText('LED-12')
-  await expect(profile).toContainText('On hand')
-  await shot(page, 'req-link-invoice-line-to-item-profile')
+  // 18 Dec (client): the item on a document line opens its profile in a new tab, so the document stays as it is
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.locator('.drawer').last().getByTestId('item-link').first().click()])
+  await tab.waitForLoadState()
+  await expect(tab.locator('.drawer').last()).toContainText('LED-12')
+  await expect(tab.getByTestId('profile')).toContainText('On hand')
+  await shot(tab, 'req-link-invoice-line-to-item-profile')
+  await tab.close()
+  await expect(page.locator('.drawer').last()).toContainText(inv.docNo)
   await closeAll(page)
   // bills: the supplier
   await page.goto('/#/finance/bills')

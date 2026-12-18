@@ -229,10 +229,10 @@ test('finance: a bill opens in a new window', async ({ browser }) => {
 
 test('the preview details panel offers New window beside Open full record', async ({ page, context }) => {
   await signIn(page, 'layla')
-  await page.goto('/#/inventory/items')
-  await page.locator('main input').first().fill('LED')
-  await page.waitForTimeout(300)
-  await page.locator('main button.link', { hasText: /^LED-12$/ }).first().hover()
+  // a customer's card (an item's View details opens the item in a new tab itself since 18 Dec)
+  await page.goto('/#/crm/customers')
+  await page.locator('main button.link').first().hover()
+  const who = (await page.getByTestId('record-preview').getByTestId('rp-name').textContent())!.trim()
   await page.getByTestId('record-preview').getByTestId('rp-view-details').click()
   const panel = page.getByTestId('record-details')
   await expect(panel.getByTestId('rp-open-full')).toBeVisible()
@@ -241,7 +241,7 @@ test('the preview details panel offers New window beside Open full record', asyn
   await shot(page, 'nw-13-preview-panel-new-window')
   await watchSizedWindows(page)
   const [win] = await Promise.all([context.waitForEvent('page'), panel.getByTestId('open-new-window').click()])
-  await expect(top(win)).toContainText('LED-12', { timeout: 20000 })
+  await expect(top(win)).toContainText(who, { timeout: 20000 })
   await expectNoSizedWindow(page)
   // the preview panel here is untouched
   await expect(panel).toBeVisible()

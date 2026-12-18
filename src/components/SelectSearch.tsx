@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { t, tf } from '../lib/i18n'
 import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
+import { compact, wordFound } from '../lib/searchWords'
 
 /**
  * Type-to-search for every dropdown in the app.
@@ -13,6 +14,7 @@ import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
  * A select with the data-nosearch attribute, a multi-select or a list box (size > 1) keeps the browser's own list.
  */
 type Row = { key: string; value: string; label: string; disabled: boolean; group?: string; pinned: boolean; selected: boolean; /** label and group, lower case, for search */ hay: string
+  /** the same with spaces and marks taken out (18 Dec: "ballpen" finds "Ball Pen") */ flat: string
   /** the option's own search words (data-keys: an item's SKU and barcodes), lower case: one typed in full puts the row first */ keys: string[] }
 
 const PHONE = '(max-width: 700px), (pointer: coarse)'
@@ -25,15 +27,15 @@ const isAction = (o: HTMLOptionElement) => o.value === '__new__' || /^\+\s/.test
 function readRows(el: HTMLSelectElement): Row[] {
   // a long list (LazyOptions) keeps only its chosen option in the page: its whole list goes where its marker is
   const long = lazyListOf(el)
-  const out: (Omit<Row, 'hay' | 'keys'> & { k?: string })[] = []
+  const out: (Omit<Row, 'hay' | 'flat' | 'keys'> & { k?: string; f?: string })[] = []
   Array.from(el.options).forEach((o, i) => {
-    if (long && o.value === LAZY_MARK) { long.forEach((x, k) => out.push({ key: `L${k}`, value: x.value, label: x.label, k: x.keys, disabled: false, pinned: false, selected: x.value === el.value })); return }
+    if (long && o.value === LAZY_MARK) { long.forEach((x, k) => out.push({ key: `L${k}`, value: x.value, label: x.label, k: x.keys, f: x.find, disabled: false, pinned: false, selected: x.value === el.value })); return }
     if (o.hidden || (long && o.hasAttribute('data-lazy-cur'))) return
-    out.push({ key: `${i}`, value: o.value, label: o.label, k: o.dataset.keys, disabled: o.disabled,
+    out.push({ key: `${i}`, value: o.value, label: o.label, k: o.dataset.keys, f: o.dataset.find, disabled: o.disabled,
       group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : undefined,
       pinned: isAction(o), selected: o.selected })
   })
-  return out.map(({ k, ...r }) => ({ ...r, hay: norm(`${r.label} ${r.group ?? ''} ${k ?? ''}`), keys: k ? norm(k).split(/\s+/).filter(Boolean) : [] }))
+  return out.map(({ k, f, ...r }) => { const hay = norm(`${r.label} ${r.group ?? ''} ${k ?? ''} ${f ?? ''}`); return { ...r, hay, flat: compact(hay), keys: k ? norm(k).split(/\s+/).filter(Boolean) : [] } })
 }
 /** The field's own name, for the phone sheet's heading and for screen readers. */
 function nameOf(el: HTMLSelectElement) {
@@ -42,16 +44,17 @@ function nameOf(el: HTMLSelectElement) {
 }
 const order = (rows: Row[], q: string) => {
   const words = norm(q).split(/\s+/).filter(Boolean)
-  const hits = rows.filter(r => !r.pinned && matches(r.hay, words))
+  const hits = rows.filter(r => !r.pinned && matches(r, words))
   // a barcode or SKU typed in full (a scanner types it and presses Enter) puts its own row first, so Enter adds that one
   const whole = words.length === 1 ? words[0] : ''
   const exact = whole ? hits.filter(r => r.keys.includes(whole)) : []
   return [...rows.filter(r => r.pinned), ...exact, ...(exact.length ? hits.filter(r => !exact.includes(r)) : hits)]
 }
 const norm = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
-/** Every word typed must appear somewhere in the row (or its group), in any order: "led 12" finds "LED-12 Panel 12W". */
-function matches(hay: string, words: string[]) {
-  return !words.length || words.every(w => hay.includes(w))
+/** Every word typed must appear somewhere in the row (or its group), in any order: "led 12" finds "LED-12 Panel 12W".
+ *  18 Dec: also without spaces and marks, as a plural, or as a number with its unit (lib/searchWords). */
+function matches(r: { hay: string; flat: string }, words: string[]) {
+  return !words.length || words.every(w => wordFound({ text: r.hay, flat: r.flat }, w))
 }
 /** Stream J (BR-50, BR-69): a list of thousands (50,000 items) shows its first rows that match, with a line saying how many
  *  more there are; typing narrows it. Drawing every row took over a second to open and slowed each key typed. */
@@ -150,7 +153,10 @@ export function SelectSearch() {
   // While open: a click elsewhere closes it, a scroll or resize moves it with its field, and it closes if the field goes.
   useEffect(() => {
     if (!el) return
-    const outside = (e: Event) => { if (box.current?.contains(e.target as Node) || e.target === el) return; close(false) }
+    // 18 Dec: a press on the card of a row's record (its View details) is not "elsewhere": closing here took the row away,
+    // the card with it, and View details never opened
+    const onCard = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-testid="record-preview"]')
+    const outside = (e: Event) => { if (box.current?.contains(e.target as Node) || e.target === el || onCard(e.target)) return; close(false) }
     const move = (e: Event) => { if (box.current?.contains(e.target as Node)) return; if (!el.isConnected) close(false); else tick(n => n + 1) }
     document.addEventListener('mousedown', outside, true)
     document.addEventListener('touchstart', outside, true)

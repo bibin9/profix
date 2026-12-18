@@ -1,3 +1,4 @@
+import { ItemLink } from '../components/ProfileLink'
 import { useState } from 'react'
 import { PackageCheck, Truck } from 'lucide-react'
 import { Btn, Modal, Field } from '../components/ui'
@@ -58,7 +59,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
       <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx(receipt ? 'Received before' : 'Delivered before')}</th><th className="num">{tx('Still due')}</th>
         <th className="num">{tx(receipt ? 'Receive now' : 'Deliver now')}</th><th className="num">{tx(receipt ? 'Unit cost' : 'Unit price')}</th><th className="num">{tx('Value')}</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.key} data-testid={`review-row-${l.sku}`}>
-        <td className="line-item"><b>{l.sku}</b> <span className="muted">{idx.items.get(l.sku)?.name}</span>
+        <td className="line-item"><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span>
           {!!l.fromTransit && q(l) > 0 && <div className="muted small" data-testid={`review-transit-${l.sku}`}>{tf('{n} already billed: they come out of Goods in Transit at the billed cost.', { n: fmtQty(Math.min(q(l), l.fromTransit)) })}</div>}</td>
         <td className="num">{fmtQty(l.ordered)}</td><td className="num">{fmtQty(l.done)}</td><td className="num"><b>{fmtQty(l.left)}</b></td>
         <td className="num">{l.left > 0 ? <QtyInput it={idx.items.get(l.sku)} max={l.left} value={q(l)} label={tf('{what} quantity for {sku}', { what: tx(receipt ? 'Receive' : 'Deliver'), sku: l.sku })} testid={`review-qty-${l.sku}`} onChange={n => setQty(x => ({ ...x, [l.key]: n }))} /> : <span className="muted">{tx('Done')}</span>}

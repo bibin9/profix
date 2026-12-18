@@ -1,5 +1,6 @@
 import type { CatNode, Item } from './types'
 import { api } from './server'
+import { wordFound } from './searchWords'
 
 /* Universal item search for the item picker (BRD v1.2, BR-22 to BR-25, BR-64). In the server build the search runs on the
    server (GET /api/item-search), so the browser never needs the whole item list to find an item. The browser demo searches
@@ -99,8 +100,9 @@ export function searchLocal(src: LocalSource, q: PickQuery): PickResult {
   const catKey = (it: Item) => it.catId ?? (it.category ? `cat:${it.category}` : '')
   const rows = src.items.filter(it => valid(it, q.ctx)).map(it => {
     const path = pathOf(src.nodes, it.catId, it)
-    return { it, path, attrs: attrsOf(it), doc: docOf(it, path) }
-  }).filter(r => ws.every(w => { const c = compact(w); return r.doc.includes(w) || (!!c && c !== w && r.doc.includes(c)) }))
+    const doc = docOf(it, path)
+    return { it, path, attrs: attrsOf(it), doc, flat: compact(doc) }
+  }).filter(r => ws.every(w => { const c = compact(w); return r.doc.includes(w) || (!!c && c !== w && r.doc.includes(c)) || wordFound({ text: r.doc, flat: r.flat }, w) }))
   const lower = (vs: string[]) => vs.map(v => v.toLowerCase())
   const pass = (r: typeof rows[number], except?: string) =>
     (except === 'brand' || !q.brands.length || lower(q.brands).includes((r.it.brand ?? '').toLowerCase()))

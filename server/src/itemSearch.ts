@@ -25,6 +25,19 @@ export interface Facet { key: string; label: string; values: FacetValue[] }
 export const words = (q: string | undefined) => (q ?? '').toLowerCase().normalize('NFKC').split(/\s+/).filter(Boolean).slice(0, 8)
 const likeSafe = (s: string) => s.replace(/[\\%_]/g, m => '\\' + m)
 const compact = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')
+/** The other spellings a typed word is found by: the same rules as the screens (src/lib/searchWords). */
+export function wordForms(w: string): string[] {
+  const out = [w]
+  const add = (x: string) => { if (x && !out.includes(x)) out.push(x) }
+  if (/\p{L}{3,}$/u.test(w)) {
+    if (w.endsWith('ies') && w.length > 4) add(w.slice(0, -3) + 'y')
+    if (/(ses|xes|zes|ches|shes)$/.test(w)) add(w.slice(0, -2))
+    if (w.endsWith('s') && !w.endsWith('ss')) add(w.slice(0, -1))
+  }
+  const u = /^(\d+(?:[.,]\d+)?)(mm|cm|m|ml|ltr|lt|l|kg|gm|g|gsm|mg|w|kw|v|a|mah|in|inch|ft|pcs|pc)$/.exec(w)
+  if (u) add(u[1]!.replace(',', '.'))
+  return out
+}
 
 /** The attributes an item is filtered by: its own attribute values, and its colour and size where it has no such attribute. */
 const ATTRS = `(jsonb_strip_nulls(jsonb_build_object('Colour', NULLIF(i.color, ''), 'Size', NULLIF(i.size, ''))) || COALESCE(i.spec, '{}'::jsonb))`
@@ -41,7 +54,12 @@ function where(s: Sql, companyId: string, inp: SearchIn, catIds: string[] | null
   for (const w of words(inp.q)) {
     const c = compact(w)
     const one = `i.search_doc LIKE ${s.p('%' + likeSafe(w) + '%')}`
-    out.push(c && c !== w ? `(${one} OR i.search_doc LIKE ${s.p('%' + likeSafe(c) + '%')})` : one)
+    const any = [c && c !== w ? `(${one} OR i.search_doc LIKE ${s.p('%' + likeSafe(c) + '%')})` : one]
+    // 18 Dec: a plural ("pens"), a number with its unit ("0.7mm") or a word run together ("ballpen" for the category
+    // "Ball Pen") is found too. Only widens: what was found before still is.
+    for (const f of wordForms(w).slice(1)) any.push(`i.search_doc LIKE ${s.p('%' + likeSafe(f) + '%')}`)
+    for (const f of wordForms(w)) { const fc = compact(f); if (fc.length > 1 && !/^[\d.,]+$/.test(f)) any.push(`regexp_replace(i.search_doc, '[^[:alnum:]]', '', 'g') LIKE ${s.p('%' + likeSafe(fc) + '%')}`) }
+    out.push(any.length > 1 ? `(${any.join(' OR ')})` : any[0]!)
   }
   if (inp.brands?.length && except !== 'brand') out.push(`lower(i.brand) = ANY(${s.p(inp.brands.map(b => b.toLowerCase()))}::text[])`)
   if (catIds && except !== 'cat') out.push(`i.cat_id = ANY(${s.p(catIds)}::text[])`)
