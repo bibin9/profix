@@ -9,4 +9,5 @@ export const WINDOW_AR: Record<string, string> = {
   'New tab': 'علامة تبويب جديدة',
   'Open in new tab': 'فتح في علامة تبويب جديدة',
   'Open this record in a new tab.': 'فتح هذا السجل في علامة تبويب جديدة.',
+  'Open this item in a new tab.': 'فتح هذا الصنف في علامة تبويب جديدة.',
 }

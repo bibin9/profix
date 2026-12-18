@@ -71,7 +71,7 @@ test('draft lines (finance, new purchase order): tick two lines that are not nex
   // Undo: back in their places with their quantities and prices
   await page.getByTestId('lines-undo').click()
   await expect(dr.locator('.totals').last()).toContainText('660.00')
-  const order = await dr.locator('.line-table tbody tr .lc-item b').allInnerTexts()
+  const order = await dr.locator('.line-table tbody tr .lc-item :is(b, .item-link)').allInnerTexts()
   expect(order).toEqual(['SWT-1G', 'DB-12W', 'SKT-13A', 'LED-12'])
   await expect(page.getByTestId('qty-DB-12W')).toHaveValue('2')
   await shot(page, 'sel-04-po-lines-undo')

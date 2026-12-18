@@ -4042,3 +4042,4 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .lines > .scan-row > .ms-pick { flex: 1 1 0; min-width: 0; width: auto; }
 .lines > .scan-row > .ms-pick select { width: 100%; }
 @media (max-width: 760px) { .lines > .scan-row > .ms-pick { flex-basis: 100%; } }
+.item-link-bold { font-weight: 700; }

@@ -1,3 +1,4 @@
+import { ItemLink } from '../components/ProfileLink'
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
@@ -14,7 +15,8 @@ import { SelCheck } from '../components/Selection'
 import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
-import type { Item } from '../lib/types'
+import type { CatNode, Item } from '../lib/types'
+import { itemFindText } from '../lib/itemFind'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import type { TaxCodeRow } from '../lib/taxCodes'
 import { compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
@@ -44,7 +46,7 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** The Add item list of a document's lines (stream J, BR-50 and BR-69): every item, with what the chosen store has.
  *  Drawn again only when the items, that stock or the language change, so typing in a 200-line document stays quick. */
-const AddItemSelect = memo(function AddItemSelect({ choices, avail, onPick, onKeyDown }: { items: Item[]; choices: Item[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
+const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown }: { items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
   // 17 Dec: the scan box is gone from the lines; Add item takes the whole row. A barcode or SKU typed (or scanned) into it
   // finds the item by its SKU and barcodes (keys); what was typed comes back with the pick, so a carton's barcode adds a carton
   const searched = useRef('')
@@ -52,10 +54,10 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, onPick, onKe
     <MasterSelect kind="item" value="" aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
       onInput={e => { searched.current = e.currentTarget.dataset.searched ?? '' }} onKeyDown={e => onKeyDown.current(e)}
       onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q) }} testid="line-add-item">
-      <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' ') } })} />
+      <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
     </MasterSelect>
   )
-}, (a, b) => a.items === b.items && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown)
+}, (a, b) => a.items === b.items && a.nodes === b.nodes && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown)
 /** Line entry. A barcode or SKU typed or scanned into Add item finds the item; Enter adds it (17 Dec: no separate scan box). A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
@@ -178,7 +180,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   return (
     <div className="lines" ref={linesBox}>
       <div className="scan-row">
-        <AddItemSelect items={idx.data.items} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey} />
+        <AddItemSelect items={idx.data.items} nodes={idx.data.catalogue?.nodes} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey} />
         {skus.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in Add item)')} data-testid="line-find-items">Find items</Btn>
       </div>
@@ -233,7 +235,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
             return (
               <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><b>{l.sku}</b> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
@@ -356,10 +358,10 @@ export function OverpayBox({ excess, due, checked, onChange, testid }: { excess:
 /** An item on a document line: the name first (it opens the item), with its code underneath in small grey
  *  (review 11 Dec, batch 6: transfer lines showed only codes). A code with no item record shows on its own. */
 export function ItemCell({ sku, name }: { sku: string; name?: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx } = useApp()
   const n = name ?? idx.items.get(sku)?.name
   return <span className="item-cell" data-testid={`item-cell-${sku}`}>
-    <button type="button" className="link item-cell-name" data-rec={`item:${sku}`} onClick={() => openDrawer({ kind: 'item', sku })}>{n || sku}</button>
+    <ItemLink sku={sku} className="item-cell-name">{n || sku}</ItemLink>
     {n && <span className="item-cell-code muted small">{sku}</span>}
   </span>
 }

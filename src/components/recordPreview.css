@@ -34,7 +34,7 @@
 .rp-neg { color: var(--red); font-weight: 600; } .rp-pos { color: var(--green); } .rp-muted { color: var(--muted); }
 .rp-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-2, var(--line)); display: flex; justify-content: flex-end; }
 .rp-view { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--teal-2, #115e59);
-  border-radius: 8px; padding: 6px 10px; font: inherit; font-weight: 600; cursor: pointer; min-height: 32px; }
+  border-radius: 8px; padding: 6px 10px; font: inherit; font-weight: 600; cursor: pointer; min-height: 32px; text-decoration: none; }
 .rp-view:hover { background: var(--teal-soft, #e6f4f2); }
 html.dark .rp-view { color: var(--accent-bright, #5eead4); }
 .rp-close { position: absolute; top: 8px; inset-inline-end: 8px; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
