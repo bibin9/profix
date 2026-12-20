@@ -25,7 +25,12 @@ test.beforeEach(() => forgetBranches())
 let soNo = '', dn1 = '', dn2 = ''
 test('Owner: an order delivered in two parts shows two notes, each with what is left', async ({ page }) => {
   await signIn(page, 'layla')
-  const so = await ok(page.request.post('/api/sales-orders', { data: { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10, unitPrice: '50' }] } }))
+  // its own item, bought into Dubai Main first, so the run never depends on what earlier tests left in stock
+  const sku = `DN-REG-${Date.now().toString(36).toUpperCase()}`
+  await ok(page.request.post('/api/items', { data: { brand: 'Generic', sku, name: 'Delivery notes check item', uom: 'PCS', salePrice: '50', reorderLevel: '1' } }))
+  const po = await ok(page.request.post('/api/purchase-orders', { data: { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 10, unitPrice: 5 }] } }))
+  await ok(page.request.post(`/api/purchase-orders/${po.id}/confirm`, { data: {} })); await ok(page.request.post(`/api/purchase-orders/${po.id}/receive`, { data: {} }))
+  const so = await ok(page.request.post('/api/sales-orders', { data: { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 10, unitPrice: '50' }] } }))
   soNo = so.docNo
   await ok(page.request.post(`/api/sales-orders/${so.id}/confirm`, { data: {} }))
   dn1 = (await ok(page.request.post(`/api/sales-orders/${so.id}/deliver`, { data: { lines: [{ lineNo: 1, qty: 4 }] } }))).delivery.docNo
