@@ -63,6 +63,9 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await expect(page.getByTestId('rb-step-1-toggle')).toContainText(lang === 'en' ? 'Step 1' : 'الخطوة')
       await shot(page, `steps-${tag}-01-open`)
 
+      // every step sits inside its card, in both languages and on every screen size
+      const inside = await page.evaluate(() => { const c = document.querySelector('[data-testid="rb-steps"]')!.getBoundingClientRect(); const b = document.querySelector('#rb-step-1')!.getBoundingClientRect(); return b.left >= c.left - 1 && b.right <= c.right + 1 })
+      expect(inside).toBe(true)
       // Step 1: the two lists. Add and remove are offered only once something is picked
       const disp0 = await values(page, 'rb-display')
       const avail0 = await values(page, 'rb-avail')

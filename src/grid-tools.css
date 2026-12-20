@@ -127,18 +127,18 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
 .rb-viewbtn + .rb-viewbtn { border-inline-start: 1px solid var(--line); }
 .rb-viewbtn.on { background: var(--teal-soft); color: var(--text); font-weight: 600; }
 .rb-viewbtn:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
-.rb-steps { padding: 0; display: grid; overflow: hidden; }
+.rb-steps { padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 .rb-step { border-block-end: 1px solid var(--line); }
 .rb-step-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; background: transparent; border: 0; font: inherit; text-align: start; cursor: pointer; color: var(--text); }
 .rb-step-head:hover { background: var(--surface-2); }
 .rb-step-head:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
 .rb-step-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rb-step-pm { margin-inline-start: auto; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 4px; flex: none; }
-.rb-step-body { padding: 4px 14px 14px; display: grid; gap: 10px; }
+.rb-step-body { padding: 4px 14px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .rb-step-body .rb-cond { max-width: 640px; }
 .rb-dual { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 10px; align-items: center; max-width: 820px; }
 .rb-dual-list { display: grid; gap: 4px; min-width: 0; }
-.rb-dual-list select { width: 100%; min-height: 200px; padding: 4px; }
+.rb-dual-list select { width: 100%; min-width: 0; min-height: 200px; padding: 4px; }
 .rb-dual-list option { padding: 3px 6px; }
 .rb-dual-mid { display: grid; gap: 6px; }
 .rb-dual-mid .btn { justify-content: center; gap: 0; }
