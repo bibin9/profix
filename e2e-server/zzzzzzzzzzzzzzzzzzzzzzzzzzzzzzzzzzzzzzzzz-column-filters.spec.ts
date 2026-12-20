@@ -31,7 +31,9 @@ async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
-const count = async (page: Page) => Number(((await page.getByTestId('list-count').textContent()) ?? '').replace(/[^\d]/g, '') || 'NaN')
+// Arabic screens write their counts in Arabic digits: read those as numbers too
+const digits = (x: string) => x.replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+const count = async (page: Page) => Number(digits((await page.getByTestId('list-count').textContent()) ?? '').replace(/[^\d]/g, '') || 'NaN')
 
 test.beforeAll(async ({ browser }) => { await seedGridDocs(browser) })
 
@@ -56,7 +58,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
         // Mine, where the list knows whose a record is
         const mine = page.getByTestId('list-mine')
         if (await mine.count()) {
-          const n = Number(await page.getByTestId('list-mine-count').textContent())
+          const n = Number(digits((await page.getByTestId('list-mine-count').textContent()) ?? ''))
           await mine.click()
           await expect(mine).toHaveAttribute('aria-pressed', 'true')
           expect(await count(page)).toBe(n)
@@ -75,14 +77,22 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
           : ((await page.locator('table.dt tbody tr').first().locator('td').first().textContent()) ?? '').trim()
         const box = page.locator('[data-testid^="colf-"]').first()
         const tag = firstNo.split(/\s+/)[0]!.slice(-3)
-        if (tag && (await box.evaluate(el => el.tagName)) === 'INPUT') {
-          await box.fill(tag)
+        const isInput = (await box.evaluate(el => el.tagName)) === 'INPUT'
+        if (isInput) {
+          if (tag) {
+            await box.fill(tag)
+            await expect.poll(() => count(page)).toBeLessThanOrEqual(total)
+            expect(await count(page)).toBeGreaterThan(0)
+          }
+          // a box that finds nothing says so, and Clear filters brings every record back
+          await box.fill('zzzz-no-such-thing')
+          await expect.poll(() => count(page)).toBe(0)
+        } else {
+          // a column with few values (here, few records) is a pick list: one value keeps only its records
+          await box.selectOption({ index: 1 })
           await expect.poll(() => count(page)).toBeLessThanOrEqual(total)
           expect(await count(page)).toBeGreaterThan(0)
         }
-        // a box that finds nothing says so, and Clear filters brings every record back
-        await box.evaluate(el => el.tagName) === 'INPUT' && await box.fill('zzzz-no-such-thing')
-        if ((await box.evaluate(el => el.tagName)) === 'INPUT') await expect.poll(() => count(page)).toBe(0)
         if (!shotDone) { await shot(page, `r3-${dev}-${who}-${lang}-${hash.split('/').pop()}-filtered`); shotDone = true }
         await page.getByTestId('list-clear-filters').click()
         await expect.poll(() => count(page)).toBe(total)
