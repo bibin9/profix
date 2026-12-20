@@ -1147,8 +1147,8 @@ export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; d
   if (cur.status === 'draft') {
     const r = await withFields(x => api<{ id: string; docNo: string; approval?: ApprovalView }>('PUT', `/sales-orders/${id}`, { customerId: cur.customerId, wh: cur.wh, date: String(cur.date).slice(0, 10), customerRef: edited.customerRef !== undefined ? edited.customerRef.trim() : cur.customerRef ?? '', notes: cur.notes ?? '', ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...('salesmanId' in edited ? { salesmanId: edited.salesmanId || null } : {}), ...x }))
     if (r.approval) return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: r.approval.message as string | undefined }
-    const c = await api<{ shortages?: string[] }>('POST', `/sales-orders/${id}/confirm`, edited.riskReason ? { riskReason: edited.riskReason } : {})
-    return { id: r.id, docNo: r.docNo, shortages: c.shortages ?? [], approvalNeeded: undefined as string | undefined }
+    // PROfix concept (20 Dec): a draft changed stays a draft; Submit on the order moves it on
+    return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: undefined as string | undefined, stillDraft: true }
   }
   return api<{ id: string; docNo: string; shortages: string[]; approvalNeeded?: string }>('POST', `/sales-orders/${id}/amend`, { ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...(edited.riskReason ? { riskReason: edited.riskReason } : {}), ...(edited.customerRef !== undefined ? { customerRef: edited.customerRef.trim() } : {}) })
 }
