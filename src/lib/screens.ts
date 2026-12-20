@@ -158,6 +158,9 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   // Reports: the report screens' own figures (Home reads the books the role already has)
   'reports': { screen: 'reports:report-hub', block: 'all' },
   'report-data': { screen: 'reports:report-hub', block: 'all' },
+  // 20 Dec: saved Report Builder reports and their folders (the same rule as the server's)
+  'custom-reports': { screen: 'reports:builder', block: 'write' },
+  'report-folders': { screen: 'reports:builder', block: 'write' },
   'insights': { screen: 'reports:report-hub', block: 'all' },
   'receivables': { screen: 'reports:receivables-aging', block: 'all' },
   'low-stock': { screen: 'reports:low-stock', block: 'all' },

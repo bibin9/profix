@@ -355,4 +355,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'lots-serials': 'The batch or serial numbers of the goods on this line.',
   'lowest-margin': 'Send for approval when the margin on the document falls below this percentage.',
   'lowest-paid': 'The lowest rate paid to this supplier for this item, before VAT.',
+  // report builder, round 4 (20 Dec): the matrix and folders
+  'columns': 'In a matrix, the field whose values run across the top, one column each.',
+  'folder': 'The folder in Saved reports that the report is kept in. Pick New folder to make one as you save.',
+  'folder-name': 'The name the folder shows under Saved reports.',
 }

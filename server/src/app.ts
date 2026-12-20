@@ -13,6 +13,7 @@ import { loadPrincipal, SESSION_COOKIE } from './session.js'
 import { takeRequest, endRequest } from './throttle.js'
 import { authRoutes } from './routes/auth.js'
 import { userSettingRoutes } from './routes/usersettings.js'
+import { customReportRoutes } from './routes/customreports.js'
 import { orgRoutes } from './routes/org.js'
 import { userRoutes } from './routes/users.js'
 import { auditRoutes } from './routes/audit.js'
@@ -218,6 +219,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(orgRoutes, { prefix: '/api' })
   await app.register(userRoutes, { prefix: '/api' })
   await app.register(userSettingRoutes, { prefix: '/api' })
+  await app.register(customReportRoutes, { prefix: '/api' })
   await app.register(auditRoutes, { prefix: '/api' })
   await app.register(historyRoutes, { prefix: '/api' })
   await app.register(masterRoutes, { prefix: '/api' })
