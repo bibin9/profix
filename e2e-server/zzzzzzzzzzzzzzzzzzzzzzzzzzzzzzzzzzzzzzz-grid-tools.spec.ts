@@ -1,4 +1,5 @@
 import { test, expect, devices, type Browser, type Page } from '@playwright/test'
+import { seedGridDocs } from './grid-seed'
 
 /* Grid and report tools, round 1 (20 Dec, from the ServiceDesk screens the user shared): each status tab shows how many
    records it holds, a Refresh button loads the list again from the server, Full screen gives a list or a report the whole
@@ -41,6 +42,8 @@ async function openList(page: Page, hash: string) {
   await page.goto('/' + hash)
   return page.getByTestId('list-count').waitFor({ timeout: 8_000 }).then(() => true, () => false)
 }
+
+test.beforeAll(async ({ browser }) => { await seedGridDocs(browser) })
 
 for (const dev of Object.keys(DEVICES) as Dev[]) {
   const phone = dev !== 'desktop'
