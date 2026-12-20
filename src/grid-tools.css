@@ -67,3 +67,16 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
 .colf-panel input, .colf-panel select { min-height: 44px; width: 100%; }
 @media (min-width: 761px) { .colf-panel { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
 @media print { .dt-filter-row, .colf-panel, .colf-toggle, .mine-chip { display: none !important; } }
+
+/* round 4 (20 Dec): saved reports in folders on All reports */
+.lib-saved .lib-folder + .lib-folder { margin-top: 10px; }
+.lib-folder-head { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 13.5px; font-weight: 600; }
+.lib-folder-head .small { font-weight: 400; }
+.lib-folder-acts { margin-inline-start: auto; display: inline-flex; gap: 2px; }
+.lib-folder-empty { margin: 2px 0 6px; }
+.lib-saved .lib-list li { align-items: center; }
+.lib-move { max-width: 150px; font-size: 12.5px; padding: 3px 6px; }
+@media (max-width: 760px) {
+  .lib-saved .lib-list li { flex-wrap: wrap; }
+  .lib-move { max-width: none; flex: 1 1 140px; min-height: 40px; }
+}

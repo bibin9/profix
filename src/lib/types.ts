@@ -372,6 +372,8 @@ export interface Data {
   bills: Bill[]; payments: Payment[]; journals: ManualJournal[]; bankRecs: Record<string, BankRec>
   /** Reports saved from the report builder, shared by everyone in the company. */
   customReports?: BuilderSpec[]
+  /** 20 Dec: folders for saved reports (everyone's, and this person's own), and whether this person may share reports. */
+  reportFolders?: ReportFolder[]; reportCanShare?: boolean
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
   grns?: GoodsReceiptDoc[]
@@ -439,6 +441,11 @@ export interface BuilderSpec {
   pivot?: { by: string; measure: string; fromYear?: number; toYear?: number; months?: number[]; trend?: boolean } | null
   /** How each total is worked out: sum (default), average, smallest, largest or count of records. */
   aggs?: Record<string, Agg>
+  /** 20 Dec: a matrix of one field down the side by another across the top, with a value (sum, average… or count) in
+   *  each cell and totals both ways. */
+  matrix?: { rows: string; cols: string; measure: string; agg?: Agg } | null
+  /** 20 Dec: the folder it is filed in, the server's copy number (so a stale copy cannot overwrite) and who made it. */
+  folderId?: string; version?: number; createdByName?: string
   /** Saved for everyone in the company (default) or only for the person who saved it. */
   visibility?: 'global' | 'private'
   createdBy?: string; createdAt?: string
@@ -673,3 +680,6 @@ export interface Role { id: string; name: string; description: string; locked?: 
   /** Sees only the sales invoices and purchase bills posted by users with this same role (16 Dec). */
   roleDocsOnly?: boolean }
 export interface AppUser { id: string; name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; active: boolean }
+
+/** A folder for saved reports (20 Dec): for everyone, or for the person who made it. */
+export interface ReportFolder { id: string; name: string; visibility: 'global' | 'private'; createdBy: string }
