@@ -491,6 +491,8 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Asset Depreciation Ledger', what: 'Fixed assets and depreciation.', target: P('assets', ['category', 'cost', 'accumulated', 'bookValue'], { groupBy: 'category', chart: 'bar' }) },
   ] },
   { area: 'Selling', module: 'sales', reports: [
+    // 20 Dec, BR-111: every sales document type on one page, each type a tab (Sales › Sales Register)
+    { name: 'Sales Register (all documents)', what: 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in a period, with where each came from and what followed, totalled by type.', target: { page: ['sales', 'register'] } },
     { name: 'Sales Reports', erp: 'Vertics Sale Reports', what: 'Every sales report on one screen: all types, cash, card and credit (POS and direct), customer, salesman, item, brand, category, month wise and trend. Detailed or Summary.', target: { page: ['reports', 'sales-reports'] } },
     { name: 'Category & Brand Reports', what: 'Sales, profitability, stock availability, variant valuation, family summary, fast and slow movers and customer purchases by category, brand, family or attribute, with drill-down to the item and its documents.', target: { page: ['reports', 'category-brand'] } },
     { name: 'Sales Performance', what: 'Targets and achievement, salesman leaderboard, revenue by region and area with the top salesman in each, what each customer type buys, and new, returning and slipping customers.', target: { page: ['reports', 'sales-performance'] } },
@@ -515,6 +517,8 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     ...SALES_REPORTS.map(r => ({ name: r.name, erp: 'Vertics', what: r.what, target: { preset: r.spec } as LibTarget })),
   ] },
   { area: 'Buying', module: 'procurement', reports: [
+    // 20 Dec, BR-111: every purchase document type on one page; the bill register (BR-45) and goods receipt register (BR-46) are its tabs
+    { name: 'Purchase Register (all documents)', what: 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in a period, with where each came from and what followed, totalled by type.', target: { page: ['procurement', 'register'] } },
     { name: 'Supplier Last Rates', what: 'Last price each supplier charged for each item.', target: { page: ['procurement', 'last-rates'] } },
     { name: 'Supplier Scorecards', what: 'On-time, quality and price per supplier.', target: { page: ['procurement', 'scorecards'] } },
     { name: 'Goods Receipt Register', what: 'Each goods receipt with its orders, warehouse, quantities, batches and what is billed.', target: { page: ['procurement', 'grn-register'] } },

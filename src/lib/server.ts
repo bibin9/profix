@@ -1979,3 +1979,14 @@ export const deleteCustomReportOnServer = (id: string) => api('DELETE', `/custom
 export const addReportFolderOnServer = (name: string, visibility: 'global' | 'private') => api<{ id: string }>('POST', '/report-folders', { name, visibility })
 export const renameReportFolderOnServer = (id: string, name: string) => api('PUT', `/report-folders/${encodeURIComponent(id)}`, { name })
 export const deleteReportFolderOnServer = (id: string) => api('DELETE', `/report-folders/${encodeURIComponent(id)}`)
+
+/* ---------------- BR-111: sales and purchase registers (every document type of the module on one page) ---------------- */
+export interface SRegLink { type: string; id: string; docNo: string }
+export interface SDocRegRow { type: string; id: string; docNo: string; date: string; partyId: string | null; partyName: string; branchId: string | null; branchName: string; wh: string | null; whName: string
+  personId: string | null; personName: string; ref: string; status: string; currency: string | null; net: string | null; vat: string | null; total: string | null; settled: string | null; balance: string | null
+  source: SRegLink[]; next: SRegLink[] }
+export interface SDocRegLine { type: string; id: string; docNo: string; date: string; partyName: string; branchName: string; status: string; lineNo: number | null; sku: string; item: string; qty: string | null; uom: string; rate: string | null; discount: string | null; net: string | null }
+export interface SDocRegType { id: string; label: string; drawer: string; count: number; net: string | null; vat: string | null; total: string | null; settled: string | null; balance: string | null }
+export interface SDocRegister { side: 'sales' | 'purchase'; from: string; to: string; prices: boolean; types: SDocRegType[]; rows: SDocRegRow[]; lines: SDocRegLine[]; people: { id: string; name: string }[]; statuses: string[]; truncated: boolean }
+export const docRegisterOnServer = (side: 'sales' | 'purchase', q: Record<string, string | undefined>) =>
+  api<SDocRegister>('GET', `/registers/${side}?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)

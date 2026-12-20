@@ -140,7 +140,7 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => {
     if (!insideTo) return
     let done = false
-    const go = () => { if (done) return; done = true; window.removeEventListener('hashchange', go); clearTimeout(timer); try { ls.set(FS_TAB_KEY, insideTo.tab) } catch { /* ignore */ } redirect({ module: insideTo.module, page: insideTo.page }) }
+    const go = () => { if (done) return; done = true; window.removeEventListener('hashchange', go); clearTimeout(timer); try { ls.set(insideTo.key ?? FS_TAB_KEY, insideTo.tab) } catch { /* ignore */ } redirect({ module: insideTo.module, page: insideTo.page }) }
     const timer = setTimeout(go, 60)
     window.addEventListener('hashchange', go)
     return () => { done = true; window.removeEventListener('hashchange', go); clearTimeout(timer) }
