@@ -26,7 +26,7 @@ const sql = (q: string, p: unknown[] = []) => owner.query(q, p)
 
 let quote = '', so = '', inv1 = ''
 
-test('sales raises a Dubai quotation; VAT is 5% per line; only Edit, Convert and Lost are offered; other roles and branches are refused', async () => {
+test('sales raises a Dubai quotation; VAT is 5% per line; only Edit, Send, Convert and Lost are offered; other roles and branches are refused', async () => {
   const r = await send('POST', '/api/quotations', {
     customerId: 'c1', branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 100 }, { sku: 'MCB-32', qty: 10, discount: '5' }],
   }, SAL)
@@ -36,7 +36,7 @@ test('sales raises a Dubai quotation; VAT is 5% per line; only Edit, Convert and
   assert.equal(r.json().subtotal, '4105.00') // 100 × 38 + (10 × 31 − 5)
   assert.equal(r.json().vat, '205.25')
   assert.equal(r.json().total, '4310.25')
-  assert.deepEqual(r.json().actions, ['edit', 'convert', 'lost'])
+  assert.deepEqual(r.json().actions, ['edit', 'send', 'convert', 'lost'])
   // HR cannot sell; the Dubai and Abu Dhabi salesperson cannot quote for Sharjah.
   assert.equal((await send('POST', '/api/quotations', { customerId: 'c1', branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 1 }] }, HR)).statusCode, 403)
   assert.equal((await send('POST', '/api/quotations', { customerId: 'c4', branchId: 'BR-SHJ', lines: [{ sku: 'LED-12', qty: 1 }] }, SAL)).statusCode, 403)

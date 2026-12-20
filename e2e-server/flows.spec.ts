@@ -434,7 +434,8 @@ test('quotations on the server: the sales role quotes direct, the customer accep
     return (await page.locator('.drawer').last().locator('h2').innerText()).split(/\s/)[0]!
   }
   const q1 = await quote('5')
-  await expect(page.locator('.drawer').last()).toContainText('Sent')
+  // BRD 20 Dec (BR-107): a prepared quotation is Ready to send; it is Sent only once it goes to the customer
+  await expect(page.locator('.drawer').last()).toContainText('Ready to send')
   await shot(page, 'srv-19-quotation-issued')
   await page.getByTestId('quote-accept').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)

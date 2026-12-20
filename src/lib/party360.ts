@@ -86,12 +86,12 @@ export const NEXT_LABEL: Record<NextStep, string> = {
 }
 
 /** A quotation is open while it is a draft, waiting for approval or sent and still valid. */
-export const quoteOpen = (status: string) => status === 'Draft' || status === 'Awaiting approval' || status === 'Sent'
+export const quoteOpen = (status: string) => status === 'Draft' || status === 'Awaiting approval' || status === 'Ready to send' || status === 'Sent'
 /** Draft: send it. Sent: make the order. Waiting for approval: nothing for this user to do here (the approver acts). */
 export function quoteNext(q: { status: string }, may: { create: boolean; convert?: boolean }): NextStep | undefined {
   if (!may.create) return undefined
   if (q.status === 'Draft') return 'send-quote'
-  if (q.status === 'Sent' && may.convert !== false) return 'make-order'
+  if ((q.status === 'Sent' || q.status === 'Ready to send') && may.convert !== false) return 'make-order'
   return undefined
 }
 

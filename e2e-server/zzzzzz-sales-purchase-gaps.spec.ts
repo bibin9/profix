@@ -167,7 +167,7 @@ test('a debit note above what the bills still owe is listed on Supplier Advances
   await expect(page.getByTestId('tx-new-landed-cost')).toBeVisible()
 })
 
-test('enquiry to quotation: the message says the quotation is issued (it opens as Sent, not as a draft)', async ({ page }) => {
+test('enquiry to quotation: the message says the quotation is issued (it opens as Ready to send, not as a draft)', async ({ page }) => {
   await signIn(page, 'aisha')
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   await page.goto('/#/sales/enquiries')
@@ -180,7 +180,8 @@ test('enquiry to quotation: the message says the quotation is issued (it opens a
   // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
   await page.getByTestId('qn-save').click()
   await expect(toast(page)).toContainText(/Quotation QT-\S+ issued from ENQ-\S+, valid until/)
-  await expect(drawer(page)).toContainText('Sent')
+  // BRD 20 Dec (BR-107): issued is Ready to send (not a draft); it is Sent once it goes to the customer
+  await expect(drawer(page)).toContainText('Ready to send')
   await expect(page.getByTestId('quote-accept')).toBeVisible()
   await shot(page, 'spg-06-quote-from-enquiry-issued')
 })

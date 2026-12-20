@@ -885,30 +885,41 @@ export async function creditNoteOnServer(invoiceId: string, lines: { sku: string
 }
 
 /* ---------------- quotations ---------------- */
-export interface SQuote { approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
+export interface SQuote { sentOn?: string | null; sentVia?: string | null; sentTo?: string | null; version?: number; approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
   lines?: { sku: string; qty: string; unitPrice: string; discount: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
-// on the server a quotation is issued as soon as it is saved: it waits for the customer ('Sent') until converted or lost
-const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Sent', accepted: 'Accepted', lost: 'Declined' }
+// BRD 20 Dec (BR-104, BR-107): a draft is submitted (ready to send), and is Sent only once it went to the customer
+const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Draft', ready: 'Ready to send', sent: 'Sent', accepted: 'Accepted', lost: 'Declined' }
 /** A document's currency as the screens keep it: nothing for AED. */
 const fxOf = (x: { currency?: string | null; fxRate?: string | null; fxTotal?: string | null }) => (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), ...(x.fxTotal != null ? { total: n(x.fxTotal) } : {}) } } : {})
 const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null }) =>
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
   return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
-    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q) }
+    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
+    ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}) }
 }
+/** BRD 20 Dec (BR-104): a draft quotation submitted, ready to send. */
+export const submitQuoteOnServer = (id: string) => api<SQuote>('POST', `/quotations/${id}/submit`, {})
+/** BRD 20 Dec (BR-107): the quotation went to the customer (email, WhatsApp, by hand, by phone or other). */
+export const markQuoteSentOnServer = (id: string, via: 'email' | 'whatsapp' | 'hand' | 'phone' | 'other', to = '', note = '') => api<SQuote>('POST', `/quotations/${id}/sent`, { via, to, note })
 /** A quotation to a customer, from the branch of the warehouse chosen. */
-export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }[]; fx?: { currency: string; rate: number } }) =>
+type QLineIn = { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }
+const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(l.tax ? { taxCode: l.tax } : {}) }))
+export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean }) =>
   // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: q.lines.map(l => ({ ...(l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(l.tax ? { taxCode: l.tax } : {}) })), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
+  // BRD 20 Dec (BR-104): draft saves it as a draft; left out, it is submitted (ready to send)
+  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}) })
+/** BRD 20 Dec (BR-105): change a quotation that is not accepted or declined; customer and branch stay, validity keeps its length. */
+export const updateQuoteOnServer = (id: string, q: { customerId: string; branchId: string; wh?: string; date: string; validDays: number; version: number; lines: QLineIn[]; fx?: { currency: string; rate: number } }) =>
+  api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
 export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/enquiries', { customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
 /** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
-export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[] }) {
-  const q = await quotationOnServer({ customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines })
+export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[]; draft?: boolean }) {
+  const q = await quotationOnServer({ customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines, draft: e.draft })
   await api('POST', `/enquiries/${e.id}/quoted`, { quoteId: q.id })
   return q
 }

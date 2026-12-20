@@ -55,6 +55,7 @@ const ACTION: Record<string, string> = {
   pay: 'Paid', receive: 'Received', dispatch: 'Dispatched', attach: 'Supporting document added', detach: 'Supporting document removed',
   apply_advance: 'Advance applied', credit_release: 'Released from credit hold', risk_override: 'Sold despite the credit risk', award: 'Awarded', quote: 'Quoted', open: 'Opened',
   settle: 'Settled', docs: 'Documents received', stage: 'Stage changed', transfer: 'Transfer raised', recalc: 'Recalculated', export_sif: 'WPS salary file exported',
+  submit: 'Submitted', sent: 'Sent to customer',
   discard: 'Discarded', decide: 'Decided', return: 'Returned', hold: 'Put on hold', release: 'Released',
   approval_request: 'Sent for approval', send_back: 'Sent back for revision', approval_cancel: 'Approval request cancelled', publish: 'Published', retire: 'Retired',
 }
