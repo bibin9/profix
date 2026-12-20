@@ -209,6 +209,11 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const [askEsc, setAskEsc] = useState(false)
   const closeDrawer = useCallback(() => { const esc = viaEsc.current; viaEsc.current = false; if (unsaved) { setAskEsc(esc); setAsk('top') } else closeTop() }, [unsaved, closeTop])
   const closeAllDrawers = useCallback(() => { if (unsaved) { setAskEsc(false); setAsk('all') } else closeAll() }, [unsaved, closeAll])
+  // 20 Dec (client): "when I am closing the customer screen the transaction screen also closes". A "+ New" popup over a
+  // document closes on its own with its × or a click beside it, as with Esc and Cancel: the document under it stays, with
+  // everything typed on it. Elsewhere × still closes every panel.
+  const overDoc = !!quick && drawers.length > 1
+  const shut = overDoc ? closeDrawer : closeAllDrawers
   const discard = () => { const a = ask; setAsk(null); setTyped(0); if (a === 'all') closeAll(); else closeTop() }
   // stream J: while unsaved, Back, the address bar and a reload ask first (lib/unsavedDrafts)
   useEffect(() => unsaved ? holdUnsaved() : undefined, [unsaved])
@@ -277,7 +282,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   }, [closeDrawer, top])
   return (
     <div className={cx('drawer-wrap', ((full && !quick) || txn) && 'drawer-wrap-page')} role="presentation">
-      <div className="drawer-backdrop" onClick={closeAllDrawers} />
+      <div className="drawer-backdrop" onClick={shut} />
       <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', txn && 'drawer-txn', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
@@ -295,7 +300,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
           {top && !quick && !missing && <NewWindowLink />}
-          <button className="icon-btn" onClick={closeAllDrawers} aria-label={t('Close')}><X size={20} /></button>
+          <button className="icon-btn" onClick={shut} aria-label={t('Close')} data-testid="drawer-close"><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {nextTop && <div className={cx(footCls, 'drawer-next')} ref={footRef as React.RefObject<HTMLDivElement>} data-testid="drawer-next">{footer}{more}</div>}

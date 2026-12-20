@@ -180,6 +180,8 @@ test('Settings switch on (BR-07): no role sees "+ New" for customers or supplier
 })
 
 test('long names in full: Home top customers, a phone invoice and customer panel, report and statement lists', async ({ page }) => {
+  // an invoice, Home, a phone view and two reports: past the default minute once a long run has filled the database
+  test.setTimeout(120_000)
   const n = uniq()
   await signIn(page, 'layla')
   const c = await (await page.request.post('/api/customers', { data: { name: LONG_C(n), phone: '+971 4 555 0177', city: 'Dubai', creditDays: 0 } })).json() as { id: string }
