@@ -39,7 +39,7 @@ export const DRAWER_SCREEN: Record<string, string> = {
   'transfer': 'inventory:transfers', 'transfer-new': 'inventory:transfers', 'ste': 'inventory:entries', 'ste-new': 'inventory:entries', 'stock-figure': 'inventory:stock',
   'party-new': 'crm:customers', 'party-edit': 'crm:customers', 'party': 'crm:customers',
   'lead': 'crm:leads', 'lead-new': 'crm:leads', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'activity-new': 'crm:activities',
-  'enquiry': 'sales:enquiries', 'enquiry-new': 'sales:enquiries', 'quote': 'sales:quotations', 'quote-new': 'sales:quotations', 'quote-edit': 'sales:quotations', 'quote-multi': 'sales:quotations',
+  'enquiry': 'sales:enquiries', 'enquiry-new': 'sales:enquiries', 'enquiry-edit': 'sales:enquiries', 'quote': 'sales:quotations', 'quote-new': 'sales:quotations', 'quote-edit': 'sales:quotations', 'quote-multi': 'sales:quotations',
   'so': 'sales:orders', 'so-new': 'sales:orders', 'so-multi': 'sales:orders', 'dn-new': 'sales:orders',
   'invoice': 'sales:invoices', 'invoice-new': 'sales:invoices', 'srn': 'sales:returns', 'srn-new': 'sales:returns', 'return-multi': 'sales:returns', 'ret-direct': 'sales:returns', 'salesman-new': 'sales:salesmen',
   'po': 'procurement:orders', 'po-new': 'procurement:orders', 'mr': 'procurement:requests', 'mr-new': 'procurement:requests',

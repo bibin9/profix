@@ -231,7 +231,7 @@ export interface SalesOrder {
 /* ---------- Enquiry → quotation → order ---------- */
 export const ENQUIRY_SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
 export type EnquirySource = typeof ENQUIRY_SOURCES[number]
-export type EnquiryStatus = 'Open' | 'Quoted' | 'Lost'
+export type EnquiryStatus = 'Draft' | 'Open' | 'Quoted' | 'Lost'
 export interface Enquiry {
   id: string; no: string; date: string; customerId: string; source: EnquirySource; subject: string; owner: string; wh: string
   lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: EnquiryStatus; quoteId?: string; lostReason?: string

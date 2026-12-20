@@ -33,6 +33,7 @@ test('material request: the Sharjah storekeeper asks for items; Finance approves
   await page.getByTestId('qty-LED-12').fill('900')
   await shot(page, '458-mr-new-by-storekeeper')
   await page.getByTestId('mr-save').click()
+  await page.getByTestId('mr-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await okToast(page, /MR-.*sent for approval/)
   await expect(mrCard(page)).toContainText('Awaiting approval')
   await expect(page.getByTestId('mr-approve')).toHaveCount(0) // he cannot approve his own request

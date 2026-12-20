@@ -39,7 +39,7 @@ import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, M
 import { ItemThumb, pictureOf } from '../components/ItemPicture'
 import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
-import { confirmSOOnServer } from '../lib/server'
+import { confirmSOOnServer, submitSOOnServer, ApiError } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, type LineLock, lineUnit, QtyShown, OverpayBox, ItemCell } from './common'
 import { canBillAhead } from '../lib/imports'
@@ -886,16 +886,21 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
   // the list price and line discount % as entered; the document discount goes with them and is spread over the lines on the way to the server
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) }))
-  const saveOnServer = (thenInvoice: boolean) => {
+  const saveOnServer = (thenInvoice: boolean, draft = false) => {
     const reason = riskReason.trim() || undefined
     if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo }),
       r => r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
+    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true),
+      r => r.waiting ? `${quote.no} is not accepted yet. ${r.waiting}` : `${quote.no} accepted. Sales order ${r.docNo} saved as a draft with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged. Submit it from the order.`)
+      .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
+    if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo, draft: true }),
+      r => `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
     void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo }),
       r => r.waiting ? `Sales order ${r.so.docNo} saved as draft. ${r.waiting}` : r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed${server ? ', delivered' : ''} and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.so.id); openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) } })
@@ -918,7 +923,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const post = () => { if (zeroWarn) { setZeroAsk('post'); return } save2(false) }
   const postAndInvoice = () => { if (zeroInvWarn) { setZeroAsk('invoice'); return } save2(true) }
   const save2 = (thenInvoice: boolean) => {
-    if (server) return saveOnServer(thenInvoice)
+    // 20 Dec (client): on the server a new order (also one from a quotation) is saved as a draft; Confirm on the order submits it
+    if (server) return saveOnServer(thenInvoice, !direct && !amendSo)
     if (!thenInvoice) return save()
     let id = '', invId = '', held = false
     const ok = act(dd => {
@@ -935,8 +941,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
         {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
         {!missing.length && !shortWhy && zeroWarn && <span className="small warn-text save-missing foot-reason" role="status" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
-        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : 'Confirm sales order'}</Btn>
-        {!direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
+        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
+        {!server && !direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>
       {zeroAsking && zeroInvWarn && <Modal title="Post with a price of 0?" onClose={() => setZeroAsk('')}
@@ -1038,6 +1044,7 @@ export function SOView({ id }: { id: string }) {
   const [dnReview, setDnReview] = useState<{ mode: 'dn' | 'both'; lines?: { sku: string; qty: number }[] } | null>(null)
   const viewCodes = useTaxCodes()
   const [invEdit, setInvEdit] = useState(false)
+  const [riskAsk, setRiskAsk] = useState<{ why: string; reason: string } | null>(null)
   // 15 Dec (compared with Business Central): margin per line and for the order, for roles that see finance only
   const seesMargin = useSeesMargin()
   const costs = useLineCosts(seesMargin && so ? so.lines.map(l => l.sku) : [])
@@ -1070,6 +1077,11 @@ export function SOView({ id }: { id: string }) {
   // server mode (9 Dec): the order goes order → delivery note → invoice. The server says which step is next for this user
   // and, per line, what is still to go out and what went out but is not invoiced yet.
   const flow = server ? so.serverFlow : undefined
+  // 20 Dec (PROfix concept): Submit on a draft. A customer rated D needs a reason to sell on credit: the box shows on the order
+  const submitSo = () => void serverAct(async () => {
+    try { return await submitSOOnServer(so.id, riskAsk?.reason.trim() || sessionStorage.getItem(`so-risk-${so.id}`) || undefined) }
+    catch (e) { if (e instanceof ApiError && e.code === 'customer_risk' && /give a reason/.test(e.message)) setRiskAsk({ why: e.message, reason: riskAsk?.reason ?? '' }); throw e }
+  }, r => { sessionStorage.removeItem(`so-risk-${so.id}`); return r.waiting ? `Sales order ${so.no} submitted. ${r.waiting}` : r.held ? `Sales order ${so.no} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.status !== 'confirmed' ? `Sales order ${so.no} submitted and waiting for Finance to release it.` : `Sales order ${so.no} confirmed. Stock is reserved until delivery.` }).then(r => { if (r) setRiskAsk(null) })
   const fl = (sku: string) => flow?.lines.find(x => x.sku === sku)
   const dnNext = !!flow?.actions.includes('deliver')
   const canInvoice = flow ? !!flow.actions.includes('invoice') : live && toInv.length > 0 && sellOk
@@ -1164,6 +1176,9 @@ export function SOView({ id }: { id: string }) {
       </>} subtitle={<><ProfileLink type="customers" id={so.customerId} /> · {tf('ship from {wh}', { wh: idx.whs.get(so.wh)?.name ?? '' })} · {tf('ordered {date}', { date: fmtDate(so.date) })}</>}
       // UAT 11 Dec: at most three steps in view; the delivery and invoice steps stay in view, the rest go under More
       footer={<SOFootActions so={so} first={[
+        // 20 Dec (client): a saved order is a draft; Submit confirms it (stock held, credit check), through the approval flow where one applies
+        server && so.status === 'Draft' && !!flow?.actions.includes('confirm') && !so.proc?.actions.includes('submit_approval') && <Btn key="submit" perm={['sales', 'create']} variant="primary" icon={<Send size={16} />} data-testid="so-submit"
+          disabled={busy || (!!riskAsk && riskAsk.reason.trim().length < 3)} onClick={submitSo}>Submit</Btn>,
         ...(dnOk ? pendingDn.map(i => <Btn key={i.id} perm={pp(['sales', 'post'])} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid={`so-send-dn-${i.no}`} onClick={() => sendDn(i.id)}>{tf('Send delivery note for {no}', { no: i.no })}</Btn>) : []),
         flow && dnNext && dnOk && !partOn && <Btn key="dn" variant={primary === 'deliver' ? 'primary' : undefined} icon={<Truck size={16} />} disabled={busy} data-testid="so-send-dn" onClick={() => sendOrderDn()}>{dels.length ? 'Deliver the rest' : 'Create delivery note'}</Btn>,
         canInvoice && invInFoot && !partOn && <Btn key="inv" perm={pp(['sales', 'post'])} variant={primary === 'invoice' ? 'primary' : undefined} icon={<FileText size={16} />} disabled={busy} data-testid="so-invoice" onClick={() => raise()}>{flow ? (toInvoiceDelivered ? 'Invoice delivered goods' : 'Create invoice') : invs.length ? 'Invoice the rest' : 'Create invoice'}</Btn>,
@@ -1200,6 +1215,9 @@ export function SOView({ id }: { id: string }) {
             return dnReview.mode === 'both' ? deliverNow(lines) : sendOrderDnNow(lines)
           }} />
       })()}
+      {server && riskAsk && so.status === 'Draft' && <div className="banner warn" data-testid="so-submit-risk">{riskAsk.why}
+        <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span>
+          <input value={riskAsk.reason} onChange={e => setRiskAsk({ ...riskAsk, reason: e.target.value })} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-submit-risk-reason" /></label></div>}
       {server && procDraft && <ProcessBox docType="sales_order" id={so.id} no={so.no} proc={so.proc} next={so.proc?.actions.includes('confirm') ? { label: 'Confirm sales order', run: () => confirmSOOnServer(so.id), done: `Sales order ${so.no} confirmed. Stock is reserved until delivery.` } : undefined} />}
       <FxLine fx={so.fx} total={round2(net + soVat)} what="sales order" />
       {invEdit && flow && <SOInvoiceEdit soId={so.id} onDone={() => setInvEdit(false)} />}

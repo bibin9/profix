@@ -232,6 +232,7 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await page.getByTestId('qty-LED-18').fill('50')
   await shot(page, 'salesman', 'order-over-credit-limit')
   await page.getByTestId('so-save').click()
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/credit hold/i)
   const so = (await apiGet<{ customerId: string; status: string; docNo: string }[]>(page, '/sales-orders')).find(o => o.customerId === c.id)!
   expect(so.status).toBe('draft')
@@ -248,11 +249,14 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await page.getByTestId('enq-subject').fill(`Show-room relighting ${T}`)
   await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
-  await expect(toast(page)).toContainText(/Enquiry ENQ-.+ recorded/)
+  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Enquiry ENQ-.+ submitted/)
   await page.getByTestId('enq-quote').click()
   // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
   await page.getByTestId('qn-save').click()
-  await expect(toast(page)).toContainText(/Quotation QT-\S+ issued from ENQ-/)
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ saved as a draft from ENQ-/)
+  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted, valid until/)
   await expect(page.getByTestId('enq-quote')).toHaveCount(0)
   await shot(page, 'salesman', 'enquiry-quoted')
   await closeAll(page)
@@ -262,12 +266,15 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('8')
   await page.getByTestId('qn-save').click()
-  await expect(toast(page)).toContainText(/Quotation QT-\S+ issued, valid until/)
+  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted, valid until/)
   await shot(page, 'salesman', 'quotation-issued')
   await page.getByTestId('quote-accept').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
-  await expect(toast(page)).toContainText(/accepted. Sales order SO-\S+ confirmed with the quoted lines/)
+  await expect(toast(page)).toContainText(/accepted. Sales order SO-\S+ saved as a draft with the quoted lines/)
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(page.locator('.toast').last()).toContainText(/Sales order SO-\S+ confirmed/)
   await expect(page.getByTestId('quote-accept')).toHaveCount(0)
   await shot(page, 'salesman', 'quotation-accepted-order')
   await closeAll(page)

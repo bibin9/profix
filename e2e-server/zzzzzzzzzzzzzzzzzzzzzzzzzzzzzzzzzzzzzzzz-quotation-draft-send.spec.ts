@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 
-/* BRD 20 Dec, stage 1 on the quotation (BR-104, BR-105, BR-107, BR-108): Save draft, Submit, Edit, then Sent only when it
+/* BRD 20 Dec, stage 1 on the quotation (BR-104, BR-105, BR-107, BR-108): one Save (always a draft), Submit, Edit, then Sent only when it
    goes out (Email, WhatsApp or Mark as sent). Each button shows only when it is the next valid step. Every check reads the
    server back. Screenshots go to SHOTS_DIR when it is set. */
 const PW = 'Profix-e2e-2026'
@@ -24,17 +24,17 @@ const noOf = async (page: Page) => (await drawer(page).locator('h2').innerText()
 const STEPS = ['quote-submit', 'quote-edit', 'quote-email', 'quote-wa', 'quote-mark-sent', 'quote-accept', 'quote-decline', 'quote-send']
 const shows = async (page: Page, want: string[]) => { for (const s of STEPS) await expect(page.getByTestId(s), s).toHaveCount(want.includes(s) ? 1 : 0) }
 
-test('sales: Save draft, Edit, Submit, Email (Sent), Edit again (Ready to send), Mark as sent, Make sales order: each button only at its step', async ({ page }) => {
+test('sales: Save (a draft), Edit, Submit, Email (Sent), Edit again (Ready to send), Mark as sent, Make sales order: each button only at its step', async ({ page }) => {
   await signIn(page, 'aisha')
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   await page.goto('/#/sales/quotations')
   await page.getByTestId('quote-new').click()
-  await expect(page.getByTestId('qn-save-draft')).toBeVisible()
+  await expect(page.getByTestId('qn-save')).toBeVisible()
   await page.getByTestId('qn-customer').selectOption({ label: 'Blue Dhow Hospitality Group' })
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('4')
-  await shot(page, 'qds-01-new-with-save-draft')
-  await page.getByTestId('qn-save-draft').click()
+  await shot(page, 'qds-01-new-with-one-save')
+  await page.getByTestId('qn-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ saved as a draft/)
   const no = await noOf(page)
   await expect(drawer(page)).toContainText('Draft')
@@ -133,7 +133,7 @@ test('sales: Save draft, Edit, Submit, Email (Sent), Edit again (Ready to send),
   expect((await apiQ(page, no)).status).toBe('accepted')
 })
 
-test('Prepare quotation still submits at once (Ready to send); a draft can be deleted; Customer declined ends it', async ({ page }) => {
+test('Save makes a draft (there is no separate Save draft button); Submit gives Ready to send; Customer declined ends it', async ({ page }) => {
   await signIn(page, 'aisha')
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   await page.goto('/#/sales/quotations')
@@ -141,9 +141,14 @@ test('Prepare quotation still submits at once (Ready to send); a draft can be de
   await page.getByTestId('qn-customer').selectOption({ label: 'Blue Dhow Hospitality Group' })
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('2')
+  await expect(page.getByTestId('qn-save')).toHaveText('Save')
+  await expect(page.getByTestId('qn-save-draft')).toHaveCount(0)
   await page.getByTestId('qn-save').click()
-  await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ issued, valid until/)
+  await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ saved as a draft/)
   const no = await noOf(page)
+  expect((await apiQ(page, no)).status).toBe('draft')
+  await shows(page, ['quote-submit', 'quote-edit'])
+  await page.getByTestId('quote-submit').click()
   await expect(drawer(page)).toContainText('Ready to send')
   await page.getByTestId('quote-decline').click()
   await expect(page.locator('.toast').last()).toContainText(`${no} marked as declined`)
