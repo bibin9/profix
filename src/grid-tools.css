@@ -46,3 +46,10 @@ html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
 .popover.menu .ts-pick button.ts-opt-1 { font-size: 16px; }
 .popover.menu .ts-pick button.ts-opt-2 { font-size: 19px; }
 .popover.menu .ts-pick button.ts-opt.on { border-color: var(--teal); background: var(--teal-soft); }
+
+/* round 2: Columns lists each column with Move up and Move down beside it */
+.col-chooser-pop .col-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.col-chooser-pop .col-row > label { flex: 1; min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; }
+.col-chooser-pop .col-move { display: inline-flex; gap: 2px; }
+.col-chooser-pop .col-move .btn { min-width: 28px; min-height: 28px; padding: 2px; justify-content: center; }
+@media (pointer: coarse), (max-width: 760px) { .col-chooser-pop .col-move .btn { min-width: 40px; min-height: 40px; } }
