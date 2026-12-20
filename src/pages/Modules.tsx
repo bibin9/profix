@@ -145,7 +145,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {g.dateBox}
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
         {(g.q.trim() || g.preset !== 'All dates') && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates') }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
-        <span className="chips-count" data-testid="list-count">{tCount(g.count, 'record', 'records')}</span>
+        <span className="chips-count" data-testid="list-count" data-count={g.count}>{tCount(g.count, 'record', 'records')}</span>
         {bulkAllowed && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick several rows to export or delete them together')} data-testid="list-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
         {phone && <SortPicker cols={lc.visibleCols} sort={g.sort} setSort={g.setSort} />}
         <DensityToggle />

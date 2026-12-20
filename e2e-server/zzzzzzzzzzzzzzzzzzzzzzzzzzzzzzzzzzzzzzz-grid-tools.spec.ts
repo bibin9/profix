@@ -78,7 +78,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
           await expect(tab).not.toHaveAccessibleName(/\d/)
           if (n > 0 && i < 4) {
             await tab.click()
-            await expect(page.getByTestId('list-count')).toHaveText(new RegExp(`(^|\\D)${n}(\\D|$)`))
+            await expect(page.getByTestId('list-count')).toHaveAttribute('data-count', String(n))
           }
         }
         // Refresh loads the list again from the server and the list is still there
