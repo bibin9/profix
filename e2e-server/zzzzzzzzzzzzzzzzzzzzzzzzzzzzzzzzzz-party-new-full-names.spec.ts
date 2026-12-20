@@ -124,14 +124,12 @@ test('roles: "+ New customer" / "+ New supplier" only for roles that may create 
   // Warehouse (Sharjah): no customer or supplier rights, so no "+ New" on a goods receipt
   await signIn(page, 'yousuf')
   await page.goto('/#/procurement/receipts')
-  const newGrn = page.getByRole('button', { name: /New goods receipt|Receive goods/ }).first()
-  if (await newGrn.count()) {
-    await newGrn.click()
-    const sup = page.getByTestId('grn-supplier')
-    if (await sup.count()) await expect(sup.locator(`option[value="${NEW}"]`)).toHaveCount(0)
-    await shot(page, 'pn-08-warehouse-grn-no-new-supplier')
-    await closeAll(page)
-  }
+  await page.getByTestId('grn-new').click()
+  await page.getByTestId('pick-without-btn').click()
+  await expect(page.getByTestId('grn-supplier')).toBeVisible()
+  await expect(page.getByTestId('grn-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  await shot(page, 'pn-08-warehouse-grn-no-new-supplier')
+  await closeAll(page)
   await signOut(page)
 })
 
