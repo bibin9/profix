@@ -3222,7 +3222,8 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .lt-filters { display: none; }
 @media (max-width: 760px) {
   .toolbar .lt-filters { display: inline-flex; align-items: center; gap: 6px; }
-  .toolbar.lt-folded > :not(.list-search):not(.chips-count):not(.lt-filters) { display: none !important; }
+  .toolbar.lt-folded > :not(.list-search):not(.chips-count):not(.lt-filters):not(.list-tools) { display: none !important; }
+  .toolbar.lt-folded > .list-tools > :not(.chips-count) { display: none !important; }
   .toolbar.slim:has(> .lt-filters) .seg { flex-wrap: wrap; }
 }
 /* Page not found: Home, the last page and a search, in a row under the message (review 11 Dec, batch 6 item 2) */

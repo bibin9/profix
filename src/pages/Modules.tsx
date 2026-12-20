@@ -152,6 +152,9 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
         {mine && <button type="button" className={cx('btn btn-default btn-sm mine-chip', mineOn && 'on')} aria-pressed={mineOn} onClick={() => setMineOn(v => !v)} title={t('Only the records you made or that are in your name')} data-testid="list-mine">{t('Mine')}<span className="tab-count" aria-hidden="true" data-testid="list-mine-count">{mineCount}</span></button>}
         {(g.q.trim() || g.preset !== 'All dates' || g.colFilters.count > 0 || mineOn) && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates'); g.colFilters.clear(); setMineOn(false) }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
+        {/* the count and the list tools stay together and keep to the end side when the toolbar wraps (21 Dec): before,
+            a lone Full screen or Refresh button could drop to the start of a second row, away from the others */}
+        <span className="list-tools" data-testid="list-tools">
         <span className="chips-count" data-testid="list-count" data-count={g.count}>{tCount(g.count, 'record', 'records')}</span>
         {bulkAllowed && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick several rows to export or delete them together')} data-testid="list-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
         {phone && <SortPicker cols={lc.visibleCols} sort={g.sort} setSort={g.setSort} />}
@@ -160,6 +163,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {lc.chooser}
         <RefreshButton />
         <FullViewButton />
+        </span>
       </div>
       {phone && g.colFilters.on && <div className="colf-panel" data-testid="colf-panel">{lc.visibleCols.map(c => g.colFilters.cell(c, true))}{g.colFilters.clearButton}</div>}
       {notice}
