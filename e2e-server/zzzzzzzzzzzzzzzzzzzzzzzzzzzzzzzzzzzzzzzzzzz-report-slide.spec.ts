@@ -108,3 +108,35 @@ test('the slide plays when motion is allowed, and ends with the bar away or back
   await expect(bar).not.toHaveClass(/rv-slide-(in|out)/)
   await ctx.close()
 })
+
+// found in the offline run (20 Dec): with the arrow's room at the end of the bar, a 1280-wide screen wraps the bar so that
+// Columns starts a line; its list must still open fully on the screen, in English and Arabic, at every common laptop width
+for (const lang of ['en', 'ar'] as const) {
+  test(`the Columns list stays on the screen when the bar wraps · ${lang}`, async ({ browser }) => {
+    const ctx = await browser.newContext({ baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
+    const page = await ctx.newPage()
+    await signIn(page, 'layla', lang)
+    for (const w of [1280, 1366, 1440, 1024]) {
+      await page.setViewportSize({ width: w, height: 800 })
+      for (const r of ['#/reports/stock-valuation', '#/reports/receivables-aging']) {
+        await page.goto(`/${r}`)
+        await expect(page.getByTestId('report-filters-slide')).toBeVisible({ timeout: 15_000 })
+        await page.locator('.report .toolbar .popover-anchor > button').first().click()
+        const pop = page.locator('.report .popover[role="dialog"]')
+        await expect(pop).toBeVisible()
+        const box = (await pop.boundingBox())!
+        expect(box.x, `${r} at ${w}`).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.width, `${r} at ${w}`).toBeLessThanOrEqual(w)
+        // a tick in the list lands
+        const first = pop.locator('input[type="checkbox"]:not([disabled])').first()
+        const was = await first.isChecked()
+        await first.click()
+        await expect(first).toBeChecked({ checked: !was })
+        await first.click()
+        if (w === 1280) await shot(page, `slide-columns-${lang}-${r.split('/').pop()}-${w}`)
+        await page.keyboard.press('Escape')
+      }
+    }
+    await ctx.close()
+  })
+}

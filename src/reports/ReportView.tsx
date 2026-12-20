@@ -7,7 +7,7 @@ import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { useSteadyChart } from '../lib/chartData'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
 import { reducedMotion } from '../lib/motion'
@@ -351,6 +351,12 @@ function ColumnPicker({ cols, visible, onChange, onClose, onReset }: { cols: Col
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
     setTimeout(() => document.addEventListener('mousedown', h)); return () => document.removeEventListener('mousedown', h)
   }, [onClose])
+  // 20 Dec: when the filter bar wraps and Columns starts a line, the list would open past the screen edge; line it up the other way then
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return
+    const r = el.getBoundingClientRect(), rtl = getComputedStyle(el).direction === 'rtl'
+    if (rtl ? r.right > window.innerWidth - 4 : r.left < 4) { el.style.insetInlineEnd = 'auto'; el.style.insetInlineStart = '0' }
+  }, [])
   return (
     <div className="popover" ref={ref} role="dialog" aria-label={tAria('Choose columns')}>
       <div className="popover-title">Columns</div>
