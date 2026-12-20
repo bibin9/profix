@@ -132,7 +132,8 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       }
       // Display: text size and Reset display
       const fs = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fs').trim())
-      const before = await fs()
+      // the standard size: what the page shows with no text size chosen (a size chosen earlier is kept per person, so read it from a page with none)
+      const before = await page.evaluate(() => { const h = document.documentElement, had = [...h.classList].filter(c => /^ts-/.test(c)); had.forEach(c => h.classList.remove(c)); const v = getComputedStyle(h).getPropertyValue('--fs').trim(); had.forEach(c => h.classList.add(c)); return v })
       await page.getByTestId('user-menu').click()
       await page.getByTestId('text-size-larger').click()
       await expect.poll(fs).toBe('18px')
@@ -142,10 +143,13 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await page.getByTestId('user-menu').click()
       await page.getByTestId('display-reset').click()
       await expect.poll(fs).toBe(before)
+      await expect(page.locator('html')).not.toHaveClass(/(^|\s)ts-large(r)?(\s|$)/)
       await expect(page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/)
       expect(errors, 'no script errors').toEqual([])
       // every role opens at least one list with tabs, except HR, whose screens have none
       if (who !== 'mariam') expect(lists).toBeGreaterThan(0)
+      // a display change is saved to the person a moment later; a real browser sends it as the tab closes, a test context does not
+      await page.waitForTimeout(800)
       await ctx.close()
     })
   }
