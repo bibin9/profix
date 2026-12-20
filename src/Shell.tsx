@@ -6,10 +6,10 @@ import { CompanyLogo } from './components/LogoField'
 import { OrgSwitcher } from './components/Tenancy'
 import { AiBadge, AI_PAGES } from './components/AiBadge'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft, CalendarDays } from 'lucide-react'
+import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft, CalendarDays, RotateCcw } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
-import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, type DrawerSpec } from './lib/store'
+import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, defaultPrefs, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
 import { cx, fmtDate, newLabel } from './lib/util'
 import { api, SERVER } from './lib/server'
@@ -850,7 +850,14 @@ function UserMenu() {
             {([['company', 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={(prefs.look ?? 'daylight') === id} className={cx('look-opt', `look-${id}`, (prefs.look ?? 'daylight') === id && 'on')}
               onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id}`}><i aria-hidden />{t(name)}</button>)}
           </div>
+          <div className="ts-pick" role="group" aria-label={t('Text size')} data-testid="text-size">
+            <span className="small muted">{t('Text size')}</span>
+            {([['normal', 'A', 'Normal text'], ['large', 'A', 'Large text'], ['larger', 'A', 'Larger text']] as const).map(([id, a, name], i) => <button key={id} type="button" role="menuitemradio" aria-checked={(prefs.textSize ?? 'normal') === id} aria-label={t(name)} title={t(name)}
+              className={cx('ts-opt', `ts-opt-${i}`, (prefs.textSize ?? 'normal') === id && 'on')} onClick={() => setPrefs(p => ({ ...p, textSize: id === 'normal' ? undefined : id }))} data-testid={`text-size-${id}`}>{a}</button>)}
+          </div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
+          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => { const d = defaultPrefs(); return { ...p, navLayout: d.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, textSize: undefined } }); toast('info', t('Display set back to the standard look.')) }}
+            title={t('Menu, colours, text size and table spacing go back to the standard look. Your data and reports are not changed.')} data-testid="display-reset"><RotateCcw size={15} /> {t('Reset display')}</button>
           <InstallAppItem onDone={close} />
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>
