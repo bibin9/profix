@@ -57,6 +57,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'notice-days-worked': 'How many days of the notice period the employee worked. Days not worked may be deducted.',
   'notice-period': 'The notice period in the contract, in days.',
   'old-code': 'The item\'s code in your old system, such as Tally. Search still finds it by this code.',
+  'on-this-note': 'On a delivery note: the quantity this note delivered.',
   'on-hand': 'The quantity physically in the warehouse now.',
   'only-if-it-changed': 'Fill only if the value changed.',
   'only-in-branch': 'Apply the rule only to documents of these branches. None ticked means every branch.',
