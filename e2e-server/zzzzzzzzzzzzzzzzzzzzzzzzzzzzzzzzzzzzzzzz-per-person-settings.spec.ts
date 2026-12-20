@@ -53,6 +53,13 @@ for (const who of ROLES) for (const lang of ['en', 'ar'] as const) {
     const other = who === 'aisha' ? 'layla' : 'aisha'
     // 1. on a desktop: dark mode, larger text, and a column moved up
     const A = await open(browser, 'desktop')
+    // start clean: anything this person kept from an earlier run is put away first
+    {
+      const c = await open(browser, 'desktop')
+      await c.ctx.request.post('/api/auth/login', { data: { email: `${who}@marwacoast.example`, password: PW } })
+      for (const k of Object.keys(await (await c.ctx.request.get('/api/me/settings')).json())) await c.ctx.request.put(`/api/me/settings/${k}`, { data: { json: 'null' } })
+      await c.ctx.close()
+    }
     await signIn(A.page, who, lang)
     await A.page.getByTestId('user-menu').click()
     await A.page.getByTestId('text-size-larger').click()

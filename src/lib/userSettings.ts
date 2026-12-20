@@ -12,6 +12,8 @@ let ready = false
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
+/** Changes made in the moment between sign-in and the settings arriving: kept, and sent once they have arrived. */
+const early = new Map<string, unknown>()
 
 /** A setting name the server takes: a word, then optionally a dot and a list's id (cut to 60 letters). */
 export const settingKey = (name: string, id?: string) => {
@@ -31,16 +33,24 @@ export async function loadUserSettings(userId: string): Promise<Record<string, u
 /** At sign-out: nothing of this person stays in memory for the next one. */
 export function forgetUserSettings() {
   for (const t of timers.values()) clearTimeout(t)
-  timers.clear(); cache = null; owner = null; ready = false; emit()
+  timers.clear(); early.clear(); cache = null; owner = null; ready = false; emit()
 }
 export const userSettingsOwner = () => (ready ? owner : null)
 /** The screens have applied what was loaded: from now on a change is kept, and the lists read their columns from it. */
-export function userSettingsApplied() { if (cache) { ready = true; emit() } }
+export function userSettingsApplied() {
+  if (!cache) return
+  ready = true
+  const due = [...early]; early.clear()
+  for (const [k, v] of due) saveUserSetting(k, v)
+  emit()
+}
 export function userSetting<T>(key: string): T | undefined { return cache?.[key] as T | undefined }
 
 /** Keeps a setting for this person (a short pause first, so a run of clicks sends one save). Null takes it away. */
 export function saveUserSetting(key: string, value: unknown) {
-  if (!SERVER || !cache || !ready) return
+  if (!SERVER) return
+  if (!ready) { early.set(key, value); return }
+  if (!cache) return
   if (JSON.stringify(cache[key] ?? null) === JSON.stringify(value ?? null)) return
   cache = { ...cache, [key]: value ?? undefined }
   if (value == null) delete cache[key]
@@ -50,8 +60,17 @@ export function saveUserSetting(key: string, value: unknown) {
     timers.delete(key)
     // a lost save only means the choice stays in this browser until the next change; it is never worth an error message
     void api('PUT', `/me/settings/${key}`, { json: JSON.stringify(value ?? null) }).catch(() => {})
-  }, 500))
+  }, 300))
 }
+/** A save still waiting when the page closes or reloads goes out anyway (the browser keeps it alive past the page). */
+function sendWaiting() {
+  if (!timers.size) return
+  for (const k of [...timers.keys()]) {
+    clearTimeout(timers.get(k)!); timers.delete(k)
+    try { void fetch(`/api/me/settings/${k}`, { method: 'PUT', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: JSON.stringify(cache?.[k] ?? null) }) }).catch(() => {}) } catch { /* the page is going */ }
+  }
+}
+if (typeof window !== 'undefined') { window.addEventListener('pagehide', sendWaiting); window.addEventListener('beforeunload', sendWaiting) }
 /** Sends any waiting save at once (before a sign-out or a page change that should not lose it). */
 export async function flushUserSettings() {
   const due = [...timers.keys()].map(k => [k, cache?.[k] ?? null] as const)
