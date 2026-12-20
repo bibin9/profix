@@ -85,8 +85,8 @@ test('owner: material request and RFQ offer "+ New warehouse"; a letter of credi
   await expect(page.getByTestId('rfq-wh').locator('option[value="__new__"]')).toHaveCount(1)
   await page.goto('/#/procurement/lcs')
   await page.getByTestId('lc-new').click()
-  // BRD BR-07: suppliers are picked, not created, on documents
-  await expect(page.getByTestId('lcf-supplier').locator('option[value="__new__"]')).toHaveCount(0)
+  // 20 Dec: "+ New supplier" is offered on documents again (BR-07 is a company switch, off by default)
+  await expect(page.getByTestId('lcf-supplier').locator('option[value="__new__"]')).toHaveCount(1)
   await expect(page.getByTestId('lcf-bank').locator('option[value="__new__"]')).toHaveText('+ New bank account…')
   await shot(page, 'gap-05-lc-new-supplier-bank')
 })

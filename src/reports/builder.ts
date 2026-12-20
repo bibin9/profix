@@ -4,7 +4,7 @@ import { insideOf } from '../lib/oneHome'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Report builder: pick a data source, columns, filters, group by and a chart, then save it.
 // The idea follows ERPNext's "Report Builder" (any list can become a report); no ERPNext code is used.
-import type { BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
+import type { Agg, BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
 export type { BuilderSpec, Cond, Op } from '../lib/types'
 import type { DrawerSpec } from '../lib/store'
 import { avgCostAsOf, customerExposure, invoiceBalance, invoiceLines, key, stockAsOf, type Index } from '../lib/engine'
@@ -329,7 +329,13 @@ export interface BuilderOut { rows: Row[]; fields: Field[]; groups: { name: stri
   /** Several group levels, or records under their group: one table with group rows, subtotals and the records (detailed) or totals only (summary). */
   levels: Field[]; flat: Row[] | null; sumFields: Field[]
   /** Month-wise view. */
-  pivot: PivotOut | null }
+  pivot: PivotOut | null
+  /** 20 Dec: a matrix of one field by another. */
+  matrix: MatrixOut | null }
+/** A matrix (20 Dec): rows by one field, columns by another, a value in each cell, totals both ways. Column keys are
+ *  c0, c1…; at most 24 columns, the rest added together under Other. */
+export interface MatrixOut { rows: Field; cols: Field; measure: Field | null; agg: Agg; colKeys: { key: string; label: string }[]; data: Row[]; totals: Record<string, number> }
+export const MATRIX_MAX_COLS = 24
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`
 /** Run a spec: filter, group and total. */
@@ -394,7 +400,35 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
     const totals = Object.fromEntries([...months, 'total', 'last', 'prev', 'change', 'avg'].map(k => [k, round2(list.reduce((t, r) => t + (r[k] ?? 0), 0))]))
     pivot = { by, measure, months, rows: list, totals, trend: !!pv.trend }
   }
-  return { rows, fields, groups, totals: sum(rows), levels, flat, sumFields: nums, pivot }
+  let matrix: MatrixOut | null = null
+  if (spec.matrix && fmap.has(spec.matrix.rows) && fmap.has(spec.matrix.cols) && spec.matrix.rows !== spec.matrix.cols) {
+    const mx = spec.matrix, rf = fmap.get(mx.rows)!, cf = fmap.get(mx.cols)!
+    const measure = mx.measure && mx.measure !== 'count' && fmap.has(mx.measure) ? fmap.get(mx.measure)! : null
+    const agg: Agg = measure ? mx.agg ?? 'sum' : 'count'
+    const val = (rs: Row[]) => {
+      if (agg === 'count' || !measure) return rs.length
+      const vs = rs.map(r => Number(r[measure.key]) || 0)
+      if (!vs.length) return 0
+      return agg === 'avg' ? round2(vs.reduce((t, v) => t + v, 0) / vs.length) : agg === 'min' ? Math.min(...vs) : agg === 'max' ? Math.max(...vs) : round2(vs.reduce((t, v) => t + v, 0))
+    }
+    const order = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => f.type === 'date' || f.key === 'month' || f.key === 'year' ? a[0].localeCompare(b[0]) : val(b[1]) - val(a[1]) || a[0].localeCompare(b[0]))
+    let colList = order(cf, bucket(rows, cf))
+    if (colList.length > MATRIX_MAX_COLS) {
+      const rest = colList.slice(MATRIX_MAX_COLS - 1).flatMap(([, rs]) => rs)
+      colList = [...colList.slice(0, MATRIX_MAX_COLS - 1), ['Other', rest]]
+    }
+    const colOf = new Map<Row, number>()
+    colList.forEach(([, rs], i) => { for (const r of rs) colOf.set(r, i) })
+    const colKeys = colList.map(([name], i) => ({ key: `c${i}`, label: name }))
+    const data: Row[] = order(rf, bucket(rows, rf)).map(([name, rs]) => {
+      const byCol: Row[][] = colKeys.map(() => [])
+      for (const r of rs) byCol[colOf.get(r) ?? 0]!.push(r)
+      return { _id: `m|${name}`, name, ...Object.fromEntries(colKeys.map((c, i) => [c.key, byCol[i]!.length ? val(byCol[i]!) : null])), total: val(rs) }
+    })
+    const totals: Record<string, number> = { ...Object.fromEntries(colKeys.map((c, i) => [c.key, val(colList[i]![1])])), total: val(rows) }
+    matrix = { rows: rf, cols: cf, measure, agg, colKeys, data, totals }
+  }
+  return { rows, fields, groups, totals: sum(rows), levels, flat, sumFields: nums, pivot, matrix }
 }
 
 /** ERPNext's standard reports, mapped to a screen here, a builder preset, or the roadmap. */

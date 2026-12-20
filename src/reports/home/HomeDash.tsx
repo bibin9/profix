@@ -33,6 +33,7 @@ import { select, transitAttention } from './data'
 import { apDueDetail, apDueTitle, attTitle, lowDetail, overdrawnDetail, overdueDetail, poDetail, transitDetail } from './attentionText'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
 import { ageingBoth } from '../charts/ageing'
+import { LINE_H, mostLines, WrapTick } from '../charts/WrapTick'
 import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
 
 /* ---------- formatting ---------- */
@@ -274,7 +275,10 @@ function SalesBreakW(p: WP) {
 
 /** Horizontal bars, largest first, with the value written at the end of each bar. */
 function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: { rows: Slice[]; color: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; dim: (s: Slice) => boolean; open?: (s: Slice) => void; testid: string; small?: boolean }) {
-  const h = rankBarsHeight(rows.length)
+  // 20 Dec: each name in full, on as many lines as it needs; the chart grows so the lines never overlap
+  const axisW = small ? 96 : 150
+  const lines = mostLines(rows.map(s => s.name), axisW - 6)
+  const h = Math.max(rankBarsHeight(rows.length), rows.length * (lines * LINE_H + 12) + 16)
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useSteadyChart(rows).anim
   return (
@@ -284,7 +288,7 @@ function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: {
           <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 52, bottom: 4, left: 4 }} accessibilityLayer>
             <CartesianGrid horizontal={false} stroke={C.grid} />
             <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
-            <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={axisTick} width={small ? 96 : 150} tickFormatter={(v: string) => clip(v, small ? 12 : 19)} interval={0} axisLine={false} tickLine={false} />
+            <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={t => <WrapTick {...t} axis="y" px={axisW} {...axisTick} />} width={axisW} interval={0} axisLine={false} tickLine={false} />
             <Tooltip content={tip} cursor={{ fill: 'rgba(112,81,217,.07)' }} />
             <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={22} cursor="pointer" onClick={(d: { payload?: Slice }) => d.payload && pick(d.payload)} {...anim}>
               {rows.map(s => <Cell key={s.key} fill={color} fillOpacity={dim(s) ? 0.3 : 1} stroke={isSel(s) ? 'var(--hd-sel)' : undefined} strokeWidth={isSel(s) ? 2 : 0} />)}
@@ -446,7 +450,7 @@ function FlowW(p: WP) {
 }
 
 /* What needs attention, each line with its next step. Only what the role may open. */
-interface Att { id: string; tone: 'red' | 'amber' | 'blue' | 'teal'; icon: ReactNode; title: string; detail: string; count: number; act?: { label: string; run: () => void }; open?: { label: string; run: () => void }[] }
+interface Att { id: string; tone: 'red' | 'amber' | 'blue' | 'teal'; icon: ReactNode; title: string; detail: string; count: number; act?: { label: string; run: () => void }; open?: { label: string; run: () => void; /** names a customer or supplier: shown in full, on more lines if needed (20 Dec) */ full?: boolean }[] }
 function AttentionW(p: WP) {
   const app = useApp()
   const { idx, data, can, shown, pagesOf, navigate, openDrawer, user } = app
@@ -462,7 +466,7 @@ function AttentionW(p: WP) {
       if (late.length) out.push({ id: 'overdue', tone: late.some(i => i.late > 60) ? 'red' : 'amber', icon: <Wallet size={17} />, title: attTitle(late.length, 'overdue invoice', 'overdue invoices'),
         detail: overdueDetail(money(late.reduce((a, i) => a + i.balance, 0)), late.slice().sort((a, b) => b.late - a.late)[0].no, late.slice().sort((a, b) => b.late - a.late)[0].late), count: late.length,
         act: { label: 'Receivables', run: () => goReport('receivables-aging', { branch: s.branch }) },
-        open: late.slice(0, 3).map(i => ({ label: `${i.no} · ${clip(i.customer, 18)} · ${short(i.balance)}`, run: () => openDrawer({ kind: 'invoice', id: i.id }) })) })
+        open: late.slice(0, 3).map(i => ({ label: `${i.no} · ${i.customer} · ${short(i.balance)}`, full: true, run: () => openDrawer({ kind: 'invoice', id: i.id }) })) })
       // a bank or cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
       const bal = balances(idx, journalFor(idx), null, s.today)
       const od = overdrawnAccounts(idx.data.accounts, c => bal.get(c)?.net ?? 0)
@@ -526,7 +530,7 @@ function AttentionW(p: WP) {
         {items.map(a => <li key={a.id} className={`att att-${a.tone}`} data-testid={`hw-att-${a.id}`}>
           <span className="att-icon" aria-hidden>{a.icon}</span>
           <div className="att-text"><b>{a.title}</b><span>{a.detail}</span>
-            {a.open?.length ? <span className="att-links">{a.open.map(o => <button key={o.label} type="button" className="att-link" title={o.label} onClick={o.run}>{o.label}</button>)}</span> : null}</div>
+            {a.open?.length ? <span className="att-links">{a.open.map(o => <button key={o.label} type="button" className={cx('att-link', o.full && 'att-link-full')} title={o.label} onClick={o.run}>{o.label}</button>)}</span> : null}</div>
           {a.act && <button type="button" className="att-act" onClick={a.act.run}>{tr(a.act.label)} <ExternalLink size={13} aria-hidden /></button>}
         </li>)}
       </ul>}

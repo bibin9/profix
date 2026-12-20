@@ -160,6 +160,9 @@ html.dark .mob-logo .wordmark { color: var(--text); }
 .cat-tree .cat-row.on { background: var(--accent-soft, rgba(59, 130, 246, .12)); }
 .cat-tree .cat-row.on > .link { font-weight: 600; }
 .cat-tree .cat-leaf { display: inline-block; width: 24px; text-align: center; color: var(--muted, #888); }
+/* 20 Dec: the search above the category tree; a found category is marked, the categories above it are shown plain */
+.dt-tools.cat-search { padding: 0 0 8px; border-bottom: 0; }
+.cat-tree .cat-row.found > .link { font-weight: 700; background: var(--teal-soft); border-radius: 4px; padding: 0 4px; }
 .var-axis { margin: 6px 0; }
 .var-axis .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-start: 26px; }
 /* the variant preview: the name column takes the spare width, so a full name such as "Hammermill Copy Paper 80 A3" shows uncut */

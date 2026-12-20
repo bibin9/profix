@@ -1,22 +1,26 @@
-import { isRtl, t as tAria } from '../lib/i18n'
+import { isRtl, t as tAria, tf } from '../lib/i18n'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, BookOpen, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, Download, Search, Mail, Plus, Printer, Save, Trash2, X, Wand2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, Grid3x3, Download, Search, Mail, Plus, Printer, Save, X, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import type { Agg, ModuleId } from '../lib/types'
+import type { Agg, ModuleId, ReportFolder } from '../lib/types'
+import { addReportFolderOnServer, saveCustomReportOnServer } from '../lib/server'
+import { foldersFor, seen } from './savedReports'
+import { SavedReports } from './SavedReports'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
-import { BUILDER_KEY as KEY, LIBRARY, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './builder'
+import { BUILDER_KEY as KEY, LIBRARY, MATRIX_MAX_COLS, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './builder'
 import { outTable, tableXlsx } from './outTable'
 import { downloadBytes } from '../lib/xlsx'
 import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
+import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
 
 const PIE = ['#0f766e', '#2a9d8f', '#5eb8ad', '#1e3a5f', '#8aa1bd', '#e9a23b', '#c2410c', '#7c3aed', '#64748b', '#99e0d6']
 const OPS: { op: Op; label: string }[] = [{ op: '=', label: 'is' }, { op: '!=', label: 'is not' }, { op: 'contains', label: 'contains' }, { op: '>', label: '>' }, { op: '>=', label: '≥' }, { op: '<', label: '<' }, { op: '<=', label: '≤' }]
@@ -33,7 +37,7 @@ const typeIcon = (t?: string) => (t === 'date' ? <Calendar size={13} aria-hidden
 
 export function ReportBuilder() {
   const app = useApp()
-  const { idx, can, available, openDrawer, toast, act, user, navigate } = app
+  const { idx, can, available, openDrawer, toast, act, user, navigate, server, serverAct } = app
   const sources = SOURCES.filter(s => available(s.module) && can(s.module, 'view'))
   const [spec, setSpecRaw] = useState<BuilderSpec>(() => { const s = initial(); return sources.some(x => x.id === s.source) ? s : blank(sources[0]?.id) })
   const setSpec = (fn: (s: BuilderSpec) => BuilderSpec) => setSpecRaw(s => { const n = fn(s); try { ss.set(KEY, JSON.stringify(n)) } catch { /* ignore */ } return n })
@@ -51,6 +55,8 @@ export function ReportBuilder() {
   const fmap = new Map(src.fields.map(f => [f.key, f]))
   const mine = (r: BuilderSpec) => r.visibility !== 'private' || r.createdBy === user.id
   const saved = (idx.data.customReports ?? []).filter(mine)
+  // on the server only a role that may share reports keeps one for everyone; the offline demo is as before
+  const canShare = server ? !!idx.data.reportCanShare : true
   const gField = fmap.get(spec.groupBy)
   // the chart plots the column the report asks for (chartOf), else the first numeric column, as before
   const firstNum = spec.chartOf === 'count' ? undefined : out.sumFields.find(f => f.key === spec.chartOf) ?? out.sumFields[0]
@@ -113,15 +119,38 @@ export function ReportBuilder() {
   const exportXlsx = () => { downloadBytes(`${fileName}-${today()}.xlsx`, tableXlsx(title, [`${idx.data.company.legalName} · ${title}`, subtitle, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${tableRows.length} rows to Excel.`) }
   // the formatted Excel and the CSV of this table go to the one Export button (9 Dec 2026)
   const files = tableRows.length ? { excel: exportXlsx, csv: exportCsv } : {}
-  const setPivot = (patch: Partial<NonNullable<BuilderSpec['pivot']>> | null) => setSpec(s => ({ ...s, pivot: patch === null ? null : { by: '', measure: numCols[0]?.key ?? '', ...(s.pivot ?? {}), ...patch } }))
+  const setPivot = (patch: Partial<NonNullable<BuilderSpec['pivot']>> | null) => setSpec(s => ({ ...s, matrix: patch === null ? s.matrix : null, pivot: patch === null ? null : { by: '', measure: numCols[0]?.key ?? '', ...(s.pivot ?? {}), ...patch } }))
+  // round 4 (20 Dec): a matrix, one field down and another across; month-wise and the matrix are one or the other
+  const setMatrix = (patch: Partial<NonNullable<BuilderSpec['matrix']>> | null) => setSpec(s => {
+    if (patch === null) return { ...s, matrix: null }
+    // the first rows offered: who or what the records are about (customer, supplier, item…), not each record's own number
+    const rows = patch.rows ?? s.matrix?.rows ?? (groupable.find(f => /^(customer|supplier|party|item|employee|branch)$/i.test(f.key)) ?? groupable.find(f => /customer|supplier|party|item|employee|branch/i.test(f.key)) ?? groupable[0])?.key ?? ''
+    const across = groupable.filter(f => f.key !== rows)
+    const want = patch.cols ?? s.matrix?.cols
+    const cols = want && want !== rows ? want : (across.find(f => f.key === 'month') ?? across[0])?.key ?? ''
+    return { ...s, pivot: null, matrix: { measure: 'count', ...(s.matrix ?? {}), ...patch, rows, cols } }
+  })
   const email = () => {
     const lines = [`${title} (${src.label}), ${today()}`, `${out.rows.length} records.`, ...Object.entries(out.totals).map(([k, v]) => `${fmap.get(k)?.label}: ${fmap.get(k)?.type === 'aed' ? fmtAED(v) : fmtQty(v)}`), '', 'The Excel export is attached separately.']
     location.href = `mailto:?subject=${encodeURIComponent(`${title} · ${idx.data.company.name}`)}&body=${encodeURIComponent(lines.join('\n'))}`
   }
-  const save = (name: string, asNew: boolean, visibility: 'global' | 'private') => {
+  const save = async (name: string, asNew: boolean, visibility: 'global' | 'private', folder: FolderPick) => {
+    const said = visibility === 'private' ? `Saved “${name}” for you only. Open it from All reports.` : `Saved “${name}”. Everyone in the company can open it from All reports.`
+    if (server) {
+      // round 4 (20 Dec): saved reports and folders are kept on the server, so they follow the person to every device
+      let folderId = folder.id || undefined
+      if (folder.newName) { const f = await serverAct(() => addReportFolderOnServer(folder.newName!, visibility)); if (!f) return; folderId = f.id }
+      const n: BuilderSpec = { ...spec, name, visibility, folderId }
+      const r = await serverAct(() => saveCustomReportOnServer(n, asNew), said)
+      if (r) { setSpec(() => ({ ...n, id: r.id, version: r.version, createdBy: !asNew && spec.createdBy ? spec.createdBy : user.id })); setSaving(false) }
+      return
+    }
     const id = !asNew && spec.id ? spec.id : uid('rep')
-    const n: BuilderSpec = { ...spec, id, name, visibility, createdBy: !asNew && spec.createdBy ? spec.createdBy : user.id, createdAt: !asNew && spec.createdAt ? spec.createdAt : new Date().toISOString() }
-    if (act(d => { d.customReports = [...(d.customReports ?? []).filter(r => r.id !== id), n] }, visibility === 'private' ? `Saved “${name}” for you only. Open it from All reports.` : `Saved “${name}”. Everyone in the company can open it from All reports.`)) setSpec(() => n)
+    let folderId = folder.id || undefined
+    const nf = folder.newName ? { id: uid('fld'), name: folder.newName, visibility, createdBy: user.id } : null
+    if (nf) folderId = nf.id
+    const n: BuilderSpec = { ...spec, id, name, visibility, folderId, createdBy: !asNew && spec.createdBy ? spec.createdBy : user.id, createdAt: !asNew && spec.createdAt ? spec.createdAt : new Date().toISOString() }
+    if (act(d => { if (nf) d.reportFolders = [...(d.reportFolders ?? []), nf]; d.customReports = [...(d.customReports ?? []).filter(r => r.id !== id), n] }, said)) setSpec(() => n)
     setSaving(false)
   }
   const drill = (g: string) => setSpec(s => ({ ...s, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
@@ -242,6 +271,20 @@ export function ReportBuilder() {
                 <label className="check"><input type="checkbox" checked={!!spec.pivot.trend} onChange={e => setPivot({ trend: e.target.checked })} data-testid="rb-trend" /> Show trend (average, change on last month)</label>
               </div>}
             </details>}
+            {groupable.length > 1 && <details className="rb-zone rb-mw" open={!!spec.matrix} data-testid="rb-matrix">
+              <summary className="rb-zone-head"><Grid3x3 size={14} aria-hidden /><label className="check" onClick={e => e.stopPropagation()}><input type="checkbox" checked={!!spec.matrix} onChange={e => setMatrix(e.target.checked ? {} : null)} data-testid="rb-matrix-on" /> <b>{tAria('Matrix')}</b></label><span className="small muted">{tAria('one field down, another across, totals both ways')}</span></summary>
+              {spec.matrix && <div className="rb-mw-body">
+                <label className="field"><FieldLabel text="Rows" />
+                  <select value={spec.matrix.rows} onChange={e => setMatrix({ rows: e.target.value })} data-testid="rb-matrix-rows">{groupable.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
+                <label className="field"><FieldLabel text="Columns" />
+                  <select value={spec.matrix.cols} onChange={e => setMatrix({ cols: e.target.value })} data-testid="rb-matrix-cols">{groupable.filter(f => f.key !== spec.matrix!.rows).map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
+                <label className="field"><FieldLabel text="Value" />
+                  <select value={spec.matrix.measure} onChange={e => setMatrix({ measure: e.target.value })} data-testid="rb-matrix-measure"><option value="count">{tAria('Count of records')}</option>{numCols.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
+                {spec.matrix.measure !== 'count' && <label className="field"><FieldLabel text="Worked out as" />
+                  <select value={spec.matrix.agg ?? 'sum'} onChange={e => setMatrix({ agg: e.target.value as Agg })} data-testid="rb-matrix-agg">{AGGS.filter(a => a.a !== 'count').map(a => <option key={a.a} value={a.a}>{tAria(a.label)}</option>)}</select></label>}
+                {out.matrix && out.matrix.colKeys.length >= MATRIX_MAX_COLS && <p className="small muted" data-testid="rb-matrix-other">{tf('Only the first {n} columns are shown; the rest are added together under Other.', { n: MATRIX_MAX_COLS - 1 })}</p>}
+              </div>}
+            </details>}
           </div>
 
           <div className="chips" aria-label={tAria('Applied filters')}>
@@ -249,11 +292,12 @@ export function ReportBuilder() {
             {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
             {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || '(blank)'}</span>)}
             {gField && <span className="chip">Grouped by {out.levels.map(l => l.label).join(' › ')}{spec.detail ? ', detailed' : ''}</span>}
-            {out.pivot && <span className="chip">Month wise{out.pivot.by ? ` by ${out.pivot.by.label}` : ''}, {out.pivot.measure.label}</span>}
+            {out.matrix && <span className="chip" data-testid="rb-matrix-chip">{tf('Matrix: {rows} by {cols}', { rows: out.matrix.rows.label, cols: out.matrix.cols.label })}</span>}
+            {out.pivot && !out.matrix && <span className="chip">Month wise{out.pivot.by ? ` by ${out.pivot.by.label}` : ''}, {out.pivot.measure.label}</span>}
             <span className="chips-count" data-testid="rb-count">{out.rows.length} {out.rows.length === 1 ? 'record' : 'records'}{gField ? ` in ${groupRows.length} groups` : ''}</span>
           </div>
-          {!out.pivot && <ReportViz rows={out.rows} fields={src.fields} dateField={src.dateField} groupKey={spec.groupBy || undefined} charts={false} testid="rb-viz" />}
-          {gField && !out.pivot && spec.chart !== 'none' && chartData.length > 0 && (
+          {!out.pivot && !out.matrix && <ReportViz rows={out.rows} fields={src.fields} dateField={src.dateField} groupKey={spec.groupBy || undefined} charts={false} testid="rb-viz" />}
+          {gField && !out.pivot && !out.matrix && spec.chart !== 'none' && chartData.length > 0 && (
             <div className="card chart-card" data-testid="rb-chartcard">
               <div className="card-head"><h3>{measure} by {gField.label.toLowerCase()}</h3><span className="muted small">{spec.chart === 'line' ? '' : 'Click to drill into a group'}</span></div>
               <ResponsiveContainer width="100%" height={220}>
@@ -268,7 +312,7 @@ export function ReportBuilder() {
                     <Line dataKey="value" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 3 }} {...anim} /></LineChart>
                 ) : (
                   <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
-                    <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} interval={0} tickFormatter={(v: string) => v.length > 14 ? v.slice(0, 13) + '…' : v} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
+                    <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#666" />} interval={0} height={8 + LINE_H * mostLines(chartData.map(x => String(x.name)), Math.max(56, 760 / Math.max(1, chartData.length)))} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
                     <Bar dataKey="value" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} onClick={(d: { name?: string }) => drill(String(d.name))} /></BarChart>
                 )}
               </ResponsiveContainer>
@@ -277,13 +321,13 @@ export function ReportBuilder() {
           <div className="card table-card" data-testid="rb-table">
             <DataTable cols={tableCols} rows={tableRows} sort={table.kind === 'levels' ? null : sort} onSort={table.kind === 'levels' ? undefined : setSort} caption={title}
               highlight={table.bold}
-              onRowClick={table.kind === 'groups' ? r => drill(String(r.group)) : table.kind === 'pivot' ? undefined : r => { if (table.clickable(r) && r._open) openDrawer(r._open) }}
+              onRowClick={table.kind === 'groups' ? r => drill(String(r.group)) : table.kind === 'pivot' || table.kind === 'matrix' ? undefined : r => { if (table.clickable(r) && r._open) openDrawer(r._open) }}
               empty={spec.columns.length ? 'No records match. Loosen a filter or widen the dates.' : 'Tick at least one column.'} />
           </div>
           {table.kind === 'groups' && <p className="small muted">Click a group to see its records.</p>}
         </section>
       </div>
-      {saving && <SaveModal initial={spec.name} existing={!!spec.id} visibility={spec.visibility ?? 'global'} onClose={() => setSaving(false)} onSave={save} />}
+      {saving && <SaveModal initial={spec.name} existing={!!spec.id} visibility={spec.visibility ?? (canShare ? 'global' : 'private')} canShare={canShare} folders={seen(idx.data.reportFolders, user.id)} folderId={spec.folderId} onClose={() => setSaving(false)} onSave={(n, a, v, f) => void save(n, a, v, f)} />}
     </div>
   )
 }
@@ -297,30 +341,46 @@ function CondValue({ rows, spec, cond, type, onChange, testId }: { rows: Record<
   return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder="Value" data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
 }
 
-function SaveModal({ initial, existing, visibility, onClose, onSave }: { initial: string; existing: boolean; visibility: 'global' | 'private'; onClose: () => void; onSave: (n: string, asNew: boolean, v: 'global' | 'private') => void }) {
+/** The folder a report is saved in: one that exists, or a new one made with it. */
+export interface FolderPick { id?: string; newName?: string }
+
+function SaveModal({ initial, existing, visibility, canShare, folders, folderId, onClose, onSave }: { initial: string; existing: boolean; visibility: 'global' | 'private'; canShare: boolean; folders: ReportFolder[]; folderId?: string; onClose: () => void; onSave: (n: string, asNew: boolean, v: 'global' | 'private', f: FolderPick) => void }) {
   const [name, setName] = useState(initial)
-  const [vis, setVis] = useState(visibility)
+  const [vis, setVis] = useState<'global' | 'private'>(canShare ? visibility : 'private')
+  const [fold, setFold] = useState(folderId && folders.some(f => f.id === folderId) ? folderId : '')
+  const [newName, setNewName] = useState('')
+  const choices = foldersFor(folders, vis)
+  const picked = fold === NEW_FOLDER ? { newName: newName.trim() } : { id: choices.some(f => f.id === fold) ? fold : '' }
+  const ready = !!name.trim() && (fold !== NEW_FOLDER || !!newName.trim())
+  const go = (asNew: boolean) => { if (ready) onSave(name.trim(), asNew, vis, picked) }
   return (
     <Modal title="Save report" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn>
-      {existing && <Btn disabled={!name.trim()} onClick={() => onSave(name.trim(), true, vis)}>Save as new</Btn>}
-      <Btn variant="primary" disabled={!name.trim()} onClick={() => onSave(name.trim(), false, vis)} data-testid="rb-save-confirm">{existing ? 'Update' : 'Save'}</Btn></>}>
-      <p className="muted">Saves the source, columns, rows, values and how they are totalled, filters, dates, sort, layout, month-wise settings and chart.</p>
+      {existing && <Btn disabled={!ready} onClick={() => go(true)} data-testid="rb-save-new">Save as new</Btn>}
+      <Btn variant="primary" disabled={!ready} onClick={() => go(false)} data-testid="rb-save-confirm">{existing ? 'Update' : 'Save'}</Btn></>}>
+      <p className="muted">Saves the source, columns, rows, values and how they are totalled, filters, dates, sort, layout, month-wise or matrix settings, chart and folder.</p>
       <label className="field"><FieldLabel text="Report name" />
-        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Overdue invoices by customer" data-testid="rb-name" onKeyDown={e => { if (e.key === 'Enter' && name.trim()) onSave(name.trim(), false, vis) }} /></label>
+        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Overdue invoices by customer" data-testid="rb-name" onKeyDown={e => { if (e.key === 'Enter') go(false) }} /></label>
       <fieldset className="rb-vis"><FieldLabel text="Who can open it" as="legend" />
-        <label className="check"><input type="radio" name="rb-vis" checked={vis === 'global'} onChange={() => setVis('global')} data-testid="rb-vis-global" /> <span><b>Everyone in the company</b><span className="small muted"> · listed under All reports for every user</span></span></label>
+        <label className="check"><input type="radio" name="rb-vis" checked={vis === 'global'} disabled={!canShare} onChange={() => setVis('global')} data-testid="rb-vis-global" /> <span><b>Everyone in the company</b><span className="small muted"> · listed under All reports for every user</span></span></label>
         <label className="check"><input type="radio" name="rb-vis" checked={vis === 'private'} onChange={() => setVis('private')} data-testid="rb-vis-private" /> <span><b>Only me</b><span className="small muted"> · only in your login</span></span></label>
+        {!canShare && <p className="small muted" data-testid="rb-vis-note">{tAria('Your role keeps reports for yourself. An administrator can let your role share them.')}</p>}
       </fieldset>
+      <label className="field"><FieldLabel text="Folder" />
+        <select value={fold} onChange={e => setFold(e.target.value)} data-testid="rb-folder">
+          <option value="">{tAria('No folder')}</option>{choices.map(f => <option key={f.id} value={f.id}>{f.name}{f.visibility === 'private' ? ` (${tAria('only me')})` : ''}</option>)}
+          <option value={NEW_FOLDER}>{tAria('New folder…')}</option></select></label>
+      {fold === NEW_FOLDER && <label className="field"><FieldLabel text="New folder name" />
+        <input value={newName} onChange={e => setNewName(e.target.value)} placeholder={tAria('e.g. Month-end')} data-testid="rb-folder-new" /></label>}
     </Modal>
   )
 }
+const NEW_FOLDER = '__new'
 
 /** Every standard report, grouped like ERPNext's report list, plus the company's saved reports. */
 export function ReportLibrary() {
-  const { idx, can, available, navigate, act, user, allPagesOf } = useApp()
+  const { can, available, navigate, allPagesOf } = useApp()
   const [q, setQ] = useState('')
   const [more, setMore] = useState<string[]>([])
-  const saved = (idx.data.customReports ?? []).filter(r => r.visibility !== 'private' || r.createdBy === user.id)
   const ok = (m: ModuleId) => available(m) && can(m, 'view')
   const pageOk = (m: ModuleId, p: string) => ok(m) || m === 'reports' ? allPagesOf(m).some(x => x.id === p) : false
   const openEntry = (e: LibEntry) => {
@@ -340,16 +400,7 @@ export function ReportLibrary() {
       <PageHeader title="All reports" subtitle={<span className="muted" data-testid="lib-count">{ready} of {total} {q ? 'matching ' : ''}standard reports ready{total > ready ? `, ${total - ready} off` : ''}, by area. Anything not here can be built in the report builder.</span>}
         actions={<><input className="lib-search" placeholder="Find a report…" value={q} onChange={e => setQ(e.target.value)} aria-label={tAria('Find a report')} data-testid="lib-search" />
           <Btn variant="primary" icon={<Wand2 size={16} />} onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder">Report builder</Btn></>} />
-      {saved.length > 0 && (
-        <section className="card lib-area">
-          <h3><BookOpen size={16} /> Saved reports</h3>
-          <ul className="lib-list">
-            {saved.filter(r => ok(sourceById(r.source)?.module ?? 'reports') && (!q || r.name.toLowerCase().includes(q.toLowerCase()))).map(r => (
-              <li key={r.id}><button className="lib-item" onClick={() => builderLink(r)} data-testid={`lib-saved-${r.name}`}><b>{r.name}</b><span className="small muted">{sourceById(r.source)?.label} · {r.visibility === 'private' ? 'only you' : `everyone · by ${idx.data.users.find(u => u.id === r.createdBy)?.name ?? 'someone'}`}</span></button>{r.visibility === 'private' && <span className="tag" data-testid={`lib-private-${r.name}`}>Only me</span>}
-                {(r.createdBy === user.id || user.roleId === 'owner') && <button className="icon-btn" aria-label={`${tAria('Delete')} ${r.name}`} onClick={() => act(d => { d.customReports = (d.customReports ?? []).filter(x => x.id !== r.id) }, `Deleted “${r.name}”.`)}><Trash2 size={14} /></button>}</li>))}
-          </ul>
-        </section>
-      )}
+      <SavedReports q={q} ok={ok} />
       <div className="lib-grid">
         {areas.map(a => {
           const all = a.reports.filter(match)

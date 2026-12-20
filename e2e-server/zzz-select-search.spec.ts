@@ -33,7 +33,7 @@ async function pick(page: Page, sel: Locator, typed: string, row: string | RegEx
 }
 const chosen = (sel: Locator) => sel.locator('option:checked')
 
-test('owner: a purchase order picked by search (supplier, warehouse, item); no "+ New supplier" (BRD BR-07); no match says so; the branch filter searches too', async ({ page }) => {
+test('owner: a purchase order picked by search (supplier, warehouse, item); "+ New supplier" offered (20 Dec); no match says so; the branch filter searches too', async ({ page }) => {
   await signIn(page, 'layla')
   // the top-bar branch list
   await pick(page, page.getByTestId('branch-select'), 'shar', 'Sharjah')
@@ -47,8 +47,8 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); no "
   const all = await supplier.locator('option').count()
   await supplier.click()
   await expect(pop(page).getByRole('option')).toHaveCount(all)
-  // BRD BR-07: suppliers are picked, never created here, so the list has no "+ New supplier" row
-  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toHaveCount(0)
+  // 20 Dec: the Owner may create suppliers, so the list has its "+ New supplier" row again
+  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toHaveCount(1)
   await searchBox(page).fill('zzqq')
   await expect(page.getByTestId('select-search-none')).toContainText('No match for')
   await shot(page, '700-search-no-match-new-stays')
@@ -72,18 +72,19 @@ test('owner: a purchase order picked by search (supplier, warehouse, item); no "
   await shot(page, '704-search-po-issued')
 })
 
-test('owner: the supplier search on an order offers no "+ New supplier" (BRD BR-07: suppliers are set up in Masters)', async ({ page }) => {
+test('owner: the supplier search on an order keeps "+ New supplier" (20 Dec); with no match, Enter opens it with the typed name', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   const supplier = page.locator('.drawer').first().getByRole('combobox').first()
   await supplier.click()
   await searchBox(page).fill('Gulf Star Trading')
-  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toHaveCount(0)
-  // Enter with no match opens nothing on top of the order
+  await expect(pop(page).getByRole('option', { name: /\+ New supplier/ })).toHaveCount(1)
+  // Enter with no match takes the only row left, "+ New supplier": the popup opens over the order with the typed name
   await page.keyboard.press('Enter')
-  await expect(page.locator('.drawer')).toHaveCount(1)
-  await shot(page, '705-search-no-new-supplier')
+  await expect(page.locator('.drawer.drawer-quick').last().locator('h2')).toHaveText('New supplier')
+  await expect(page.locator('.drawer.drawer-quick').last().locator('.field', { hasText: 'Company name' }).locator('input')).toHaveValue('Gulf Star Trading')
+  await shot(page, '705-search-no-match-new-supplier')
 })
 
 test('sales: a sales order by search (customer, warehouse, item) is confirmed on the server', async ({ page }) => {

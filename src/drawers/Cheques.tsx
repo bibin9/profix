@@ -10,6 +10,7 @@ import { invoiceBalance } from '../lib/engine'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 import { issuePdcOnServer, pdcStepOnServer, receivePdcOnServer } from '../lib/server'
 import { RecordDetails } from '../components/RecordDetails'
+import { WrapSelect } from '../components/MasterSelect'
 
 export function PDCView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer, server, serverAct } = useApp()
@@ -96,7 +97,7 @@ export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyI
     <Drawer title={inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque'} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label={inbound ? 'Customer' : 'Supplier'}><select value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
         {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder="Emirates NBD, ADCB, FAB…" data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>

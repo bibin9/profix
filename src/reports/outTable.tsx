@@ -7,7 +7,7 @@ import type { BuilderSpec } from '../lib/types'
 import { rateOut, round2 } from '../lib/util'
 import { writeSheet, type XRow } from '../lib/xlsx'
 
-export type TableKind = 'records' | 'groups' | 'levels' | 'pivot'
+export type TableKind = 'records' | 'groups' | 'levels' | 'pivot' | 'matrix'
 export interface OutTable { kind: TableKind; cols: Col[]; rows: Row[]; bold: (r: Row) => boolean; clickable: (r: Row) => boolean }
 
 const AGG_LABEL: Record<string, string> = { avg: 'average', min: 'lowest', max: 'highest', count: 'count' }
@@ -18,6 +18,18 @@ export function outTable(out: BuilderOut, spec: BuilderSpec): OutTable {
   const sumRecords = (key: string) => () => (key === 'count' ? out.rows.length : out.totals[key] ?? 0)
   const lab = (f: { key: string; label: string }) => { const a = spec.aggs?.[f.key]; return a && a !== 'sum' ? `${f.label} (${AGG_LABEL[a]})` : f.label }
   const typ = (f: { key: string; type?: Col['type'] }) => (spec.aggs?.[f.key] === 'count' ? 'num' : f.type)
+  // 20 Dec: a matrix of one field by another; each total is worked out over the records (an average stays an average)
+  if (out.matrix) {
+    const m = out.matrix
+    const type: Col['type'] = m.agg === 'count' || !m.measure ? 'num' : m.measure.type ?? 'num'
+    const what = m.measure ? `${m.measure.label}${m.agg !== 'sum' ? ` (${AGG_LABEL[m.agg]})` : ''}` : 'Count'
+    const cols: Col[] = [
+      { key: 'name', label: `${m.rows.label} by ${m.cols.label}` },
+      ...m.colKeys.map(c => ({ key: c.key, label: c.label, type, total: true, totalFn: () => m.totals[c.key] ?? 0 }) as Col),
+      { key: 'total', label: `Total ${what.toLowerCase()}`, type, total: true, totalFn: () => m.totals.total ?? 0 },
+    ]
+    return { kind: 'matrix', cols, rows: m.data as Row[], bold: () => false, clickable: () => false }
+  }
   if (out.pivot) {
     const p = out.pivot
     const cols: Col[] = [

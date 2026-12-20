@@ -369,4 +369,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'years-of-experience': 'How many years the candidate has worked in this field.',
   'years-of-experience-needed': 'The fewest years of experience a candidate needs.',
   'your-password': 'Your own password, to confirm it is you.',
+  // report builder, round 4 (20 Dec): the matrix and folders
+  'new-folder-name': 'The name of the folder made with this report.',
+  'worked-out-as': 'How each cell of the matrix is worked out from its records: sum, average, lowest or highest.',
 }

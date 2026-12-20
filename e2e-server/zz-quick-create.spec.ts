@@ -47,8 +47,8 @@ test('invoice: new customer and item open the whole form as a popup, the warehou
   const qc = await (await page.request.post('/api/customers', { data: { name: `Quick Customer ${n}`, phone: '+971 4 555 0101', city: 'Dubai', creditLimit: '25000' } })).json() as { id: string }
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
-  // customer: no "+ New customer" on the invoice
-  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  // 20 Dec: "+ New customer" is offered on the invoice again; this test picks one set up in Masters
+  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(1)
   await page.getByTestId('so-customer').selectOption(qc.id)
   await shot(page, 'qc-01-invoice-customer-picked-no-new')
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText(`Quick Customer ${n}`)
@@ -87,7 +87,7 @@ test('purchase order: new supplier and new item open the whole form as a popup s
   const qs = await (await page.request.post('/api/suppliers', { data: { name: `Quick Supplier ${n}`, phone: '+971 6 555 0102', city: 'Dubai' } })).json() as { id: string }
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
-  await expect(page.getByTestId('po-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  await expect(page.getByTestId('po-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(1) // 20 Dec: offered again
   await page.getByTestId('po-supplier').selectOption(qs.id)
   await shot(page, 'qc-04-po-supplier-picked-no-new')
   await expect(page.getByTestId('po-supplier').locator('option:checked')).toHaveText(`Quick Supplier ${n}`)
@@ -189,8 +189,8 @@ test('roles: "+ New …" only where the role may create it; the Sharjah storekee
   await signIn(page, 'aisha')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
-  // BRD BR-07: no "+ New customer" on the invoice for any role; sales still may not add items here
-  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  // 20 Dec: Sales may add customers, so "+ New customer" is on the invoice; Sales still may not add items here
+  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(1)
   await expect(page.getByTestId('line-add-item').locator(`option[value="${NEW}"]`)).toHaveCount(0)
   await shot(page, 'qc-09-sales-no-new-customer-no-new-item')
   await signOut(page)
@@ -231,14 +231,14 @@ test('phone: the popup fits a 390-wide screen and picks back', async ({ page }) 
   await expect(page.getByTestId(`qty-QM-${n}`)).toBeVisible()
 })
 
-test('owner: a purchase bill picks its supplier and offers no "+ New supplier" (BRD BR-07)', async ({ page }) => {
+test('owner: a purchase bill offers "+ New supplier" again (20 Dec)', async ({ page }) => {
   const n = uniq()
   await signIn(page, 'layla')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
   // with goods received but not billed the bill opens on Match a purchase order: an expense bill has the supplier list
   await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
-  // BRD BR-07: the bill picks a supplier set up in Masters; there is no "+ New supplier" on it
-  await expect(page.getByTestId('bill-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(0)
+  // 20 Dec: the Owner may create suppliers, so the bill offers "+ New supplier"
+  await expect(page.getByTestId('bill-supplier').locator(`option[value="${NEW}"]`)).toHaveCount(1)
   void n
   await shot(page, 'qc-13-bill-no-new-supplier')
   await closeAll(page)
@@ -248,9 +248,8 @@ test('"+ New …" is the first choice in the list, not buried under the records'
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
-  // BRD BR-07: the customer list has no "+ New" at all
-  await expect(page.getByTestId('so-customer').locator(`option[value="${NEW}"]`)).toHaveCount(0)
-  for (const id of ['so-wh', 'line-add-item']) {
+  // 20 Dec: the customer list has "+ New" again, near the top like the others
+  for (const id of ['so-customer', 'so-wh', 'line-add-item']) {
     const vals = await page.getByTestId(id).locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))
     // after the blank "Choose …" line, if the list has one
     expect(vals.indexOf(NEW), id).toBeLessThanOrEqual(1)

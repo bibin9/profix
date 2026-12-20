@@ -81,9 +81,9 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
   await expect(panel.getByTestId('rfq-sups-hint')).toBeVisible()
   await shot(page, 'rfq-so-02b-two-suppliers-needed')
   await boxes.nth(1).check(); await boxes.nth(2).check()
-  // BRD BR-07: suppliers are set up in Masters; the request only ticks them, with no "+ New supplier" beside the list
+  // 20 Dec: the Owner may create suppliers, so "+ New supplier" is beside the list again (BR-07 is a company switch, off by default)
   await panel.getByRole('row').filter({ hasText: A }).locator('input[type=number]').first().fill('4')
-  await expect(panel.getByTestId('rfq-new-supplier')).toHaveCount(0)
+  await expect(panel.getByTestId('rfq-new-supplier')).toHaveCount(1)
   await shot(page, 'rfq-so-02c-no-new-supplier')
   await panel.getByTestId('rfq-save').click()
   await okToast(page, /RFQ-.* sent to 3 suppliers/)

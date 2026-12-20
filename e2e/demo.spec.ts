@@ -1020,7 +1020,8 @@ test('buying: material request is approved, part transferred, rest quoted, compa
 test('buying: return goods with a debit note, and a mismatched supplier bill is held', async ({ page }, info) => {
   await page.goto('/#/procurement/orders')
   await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
-  await page.locator('.tabs button, [role=tab]', { hasText: /^Pending Receipt$/ }).first().click()
+  // the tab shows its count beside its name (20 Dec), so the name is followed by digits
+  await page.locator('.tabs button, [role=tab]', { hasText: /^Pending Receipt\d*$/ }).first().click()
   // the supplier's name is a link to its profile (8 Dec request): open the order from its number
   await page.locator('tbody tr').filter({ hasNotText: 'Awaiting' }).first().locator('td').first().click()
   await page.getByTestId('po-receive').click()
@@ -2332,12 +2333,12 @@ test('masters: one menu for master data; add a customer and an item from inside 
   await expect(page.locator('.tn-menu').getByRole('button', { name: 'Customers', exact: true })).toHaveCount(0)
   await expect(page.locator('.tn-menu').getByRole('button', { name: 'Sales Pipeline', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  // a sales order: pick the warehouse, then the customer (BRD BR-07: customers are set up in Masters, so the order offers no "+ New customer")
+  // a sales order: pick the warehouse, then the customer (20 Dec: the order offers "+ New customer" again; this one picks an existing customer)
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await expect(page.getByTestId('so-customer').locator('option', { hasText: '+ New customer' })).toHaveCount(0)
-  await page.getByTestId('so-customer').selectOption({ index: 1 })
+  await expect(page.getByTestId('so-customer').locator('option', { hasText: '+ New customer' })).toHaveCount(1)
+  await page.getByTestId('so-customer').selectOption((await page.getByTestId('so-customer').locator('option:not([value=""]):not([value="__new__"])').first().getAttribute('value'))!)
   await expect(page.getByTestId('so-customer')).toHaveValue(/.+/)
   const picked = (await page.getByTestId('so-customer').locator('option:checked').innerText()).trim()
   await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
@@ -2400,8 +2401,8 @@ test('units: bulbs bought by the carton and sold by the box, mixed units on a li
   // a carton's own barcode on a purchase order adds a carton
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
-  // a supplier: the first in the list (BRD BR-07: there is no "+ New supplier…" row on the order)
-  await page.getByRole('dialog').locator('select').first().selectOption({ index: 1 })
+  // a supplier: the first in the list (20 Dec: "+ New supplier…" is back near the top, so it is skipped)
+  await page.getByRole('dialog').locator('select').first().selectOption((await page.getByRole('dialog').locator('select').first().locator('option:not([value=""]):not([value="__new__"])').first().getAttribute('value'))!)
   await page.getByRole('dialog').locator('select').nth(1).selectOption('WH-DXB-MAIN')
   await addItem(page, '100010-240')
   await expect(page.getByTestId('uom-BLB-09')).toHaveValue('CTN')

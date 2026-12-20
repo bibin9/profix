@@ -42,3 +42,28 @@ export function sparseColumns(cols: ColLike[], rows: (Record<string, unknown> & 
   }
   return out
 }
+
+/** The shown columns in the person's own order (20 Dec): the order of their choice, where they made one; the first column
+ *  always stays first. A choice saved before columns could be moved is in the list's own order, so it shows as before. */
+export function orderShown(shown: string[], chosen: string[] | null): string[] {
+  if (!chosen || shown.length < 3) return shown
+  const at = new Map(chosen.map((k, i) => [k, i]))
+  const [first, ...rest] = shown
+  return [first!, ...rest.map((k, i) => ({ k, i })).sort((a, b) => (at.get(a.k) ?? 1e6 + a.i) - (at.get(b.k) ?? 1e6 + b.i)).map(x => x.k)]
+}
+/** Shows one more column, at its place in the list's own order among the columns shown (the others keep their order). */
+export function showColumn(all: string[], shown: string[], key: string): string[] {
+  if (shown.includes(key)) return shown
+  const pos = all.indexOf(key)
+  let at = shown.length
+  for (let i = shown.length - 1; i >= 0; i--) { const p = all.indexOf(shown[i]!); if (p >= 0 && p < pos) { at = i + 1; break } if (i === 0) at = 1 }
+  if (shown.length === 0) return [key]
+  return [...shown.slice(0, Math.max(1, at)), key, ...shown.slice(Math.max(1, at))]
+}
+/** Moves a shown column one place up (-1) or down (1). The first column never moves and nothing moves above it. */
+export function moveColumn(shown: string[], key: string, by: -1 | 1): string[] {
+  const i = shown.indexOf(key), j = i + by
+  if (i <= 0 || j <= 0 || j >= shown.length) return shown
+  const out = [...shown]; [out[i], out[j]] = [out[j]!, out[i]!]
+  return out
+}

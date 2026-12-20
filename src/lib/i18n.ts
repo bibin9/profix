@@ -2,6 +2,7 @@
 import { MORE_AR } from './i18n-more'
 import { ACCOUNT_AR, COUNT_AR, MEMO_AR, SCREENS_AR } from './i18n-screens'
 import { PICTURES_AR } from './i18n-pictures'
+import { PARTY_NEW_AR } from './i18n-party-new'
 import { DOCS_AR } from './i18n-docs'
 import { FLOW_AR } from './i18n-flow'
 import { BRD_AR } from './i18n-brd'
@@ -14,6 +15,7 @@ import { REPORTS_AR } from './i18n-reports'
 import { R8_AR, R8_COUNT_AR } from './i18n-r8'
 import { OLDER_AR, OLDER_COUNT_AR } from './i18n-older'
 import { DEC16_AR } from './i18n-16dec'
+import { GRID_AR } from './i18n-grid'
 import { R9A_AR, R9A_COUNT_AR, R9A_ROLE_AR } from './i18n-r9a'
 import { R10_AR, R10_COUNT_AR } from './i18n-r10'
 import { R11_AR } from './i18n-r11'
@@ -123,7 +125,7 @@ const MIS_AR: Record<string, string> = {
   'Not available': 'غير متاح', 'n/a': 'غير متاح', 'vs': 'مقابل', 'favourable': 'إيجابي', 'unfavourable': 'سلبي', 'Print': 'طباعة', 'Reports': 'التقارير',
   'Favourites': 'المفضلة', 'Recently opened': 'فُتحت مؤخراً', 'Search reports': 'ابحث في التقارير', 'Search every report: name, purpose or keyword…': 'ابحث في كل التقارير: الاسم أو الغرض أو كلمة…',
   'Needs data': 'يحتاج إلى بيانات', 'Limited': 'محدود', 'New': 'جديد', 'Builder': 'المنشئ', 'Report categories': 'فئات التقارير', 'All reports (classic list)': 'كل التقارير (القائمة الكلاسيكية)',
-  'Need something else?': 'تحتاج شيئاً آخر؟', 'Shortcuts': 'اختصارات', 'Add to favourites': 'إضافة إلى المفضلة', 'Remove from favourites': 'إزالة من المفضلة', 'Clear search': 'مسح البحث',
+  'Need something else?': 'تحتاج شيئاً آخر؟', 'Shortcuts': 'اختصارات', 'Add to favourites': 'إضافة إلى المفضلة', 'Remove from favourites': 'إزالة من المفضلة', 'Clear search': 'مسح البحث', 'Search categories': 'البحث في الفئات',
   'Customer': 'العميل', 'Salesperson': 'مندوب المبيعات', 'Category': 'الفئة', 'Brand': 'العلامة التجارية', 'Item': 'الصنف', 'Channel': 'القناة', 'Customer type': 'نوع العميل',
   'Back to': 'العودة إلى', 'Report': 'التقرير', 'lines': 'سطور', 'Finance access needed': 'يلزم صلاحية المالية', 'Reconciliation': 'المطابقة', 'Profit and loss': 'الأرباح والخسائر',
   'Branch profitability': 'ربحية الفروع', 'Item (SKU) gross profit': 'إجمالي الربح حسب الصنف', 'Customer gross profit': 'إجمالي الربح حسب العميل', 'Salesperson gross profit': 'إجمالي الربح حسب المندوب',
@@ -166,6 +168,7 @@ for (const [k, v] of Object.entries(DASH_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SCREENS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PICTURES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(PARTY_NEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DOCS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FLOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v
@@ -179,6 +182,7 @@ for (const [k, v] of Object.entries(R8_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R8_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(OLDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC16_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(GRID_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(OLDER_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(R9A_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R9A_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v

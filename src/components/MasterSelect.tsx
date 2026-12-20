@@ -11,7 +11,8 @@ export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'accou
 const NEW = '__new__'
 /** The kinds whose chosen record has a preview card (13 Dec). */
 const PREVIEW: Partial<Record<MasterKind, RecKind>> = { customer: 'customer', supplier: 'supplier', item: 'item', warehouse: 'warehouse' }
-const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; /** BRD BR-07: picked only, never created from a document; new ones are made in Masters. */ pickOnly?: boolean; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
+const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; /** BRD BR-07: picked only, never created from a document, when the company switches "+ New" off for customers and
+ *  suppliers (Settings › Customers and suppliers). 20 Dec: "+ New" is offered again unless that switch is off. */ pickOnly?: boolean; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
   customer: { label: 'customer', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
   supplier: { label: 'supplier', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
   item: { label: 'item', perm: ['inventory', 'create'], make: pick => ({ kind: 'item-new', pick }), open: sku => ({ kind: 'item', sku }) },
@@ -111,11 +112,13 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   /** BR-07 limits pick-only to documents: a CRM record (contact, task) keeps "+ New" for customers and suppliers. */
   allowNew?: boolean
 }) {
-  const { can: canFn, openDrawer, picked, server, drawers } = useApp()
+  const { can: canFn, openDrawer, picked, server, drawers, data } = useApp()
   const plain = (newOnServer || kind === 'bank') && !server
   const [token, setToken] = useState<string | null>(null)
   const k = KINDS[kind]
-  const can = (m: ModuleId, a: PermAction) => !plain && (allowNew || !k.pickOnly) && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
+  // BR-07 now a company switch (20 Dec): customers and suppliers are pick-only on documents only while it is on
+  const pickOnly = !!k.pickOnly && !!data.company.partyPickOnly
+  const can = (m: ModuleId, a: PermAction) => !plain && (allowNew || !pickOnly) && canFn(m, a) && (!k.also || canFn(k.also[0], k.also[1]))
   const got = token ? picked[token] : undefined
   // the popup saved (got) or was closed: the cursor goes back to this list, on the same document (8 Dec)
   const selRef = useRef<HTMLSelectElement>(null)

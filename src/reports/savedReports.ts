@@ -1,0 +1,31 @@
+import type { BuilderSpec } from './builder'
+import type { ReportFolder } from '../lib/types'
+
+/*
+ * Saved reports and their folders (20 Dec, round 4 of the ServiceDesk screens): who sees what, who may change what,
+ * and how the Report Library groups them. The server applies the same rules; these only decide what the screen offers.
+ */
+
+/** Reports and folders a person sees: everyone's, and their own "only me" ones. */
+export const seen = <T extends { visibility?: 'global' | 'private'; createdBy?: string }>(list: T[] | undefined, userId: string) =>
+  (list ?? []).filter(x => x.visibility !== 'private' || x.createdBy === userId)
+
+/** May this person change, move or remove it? Its maker always; one everyone sees, also whoever may share reports. */
+export const mayChange = (x: { visibility?: 'global' | 'private'; createdBy?: string }, userId: string, canShare: boolean) =>
+  x.createdBy === userId || (x.visibility !== 'private' && canShare)
+
+export interface FolderGroup { folder: ReportFolder | null; reports: BuilderSpec[] }
+
+/** Saved reports by folder: each folder in name order (empty ones too, so they can be filled or removed), then those in no folder. */
+export function byFolder(reports: BuilderSpec[], folders: ReportFolder[]): FolderGroup[] {
+  const known = new Set(folders.map(f => f.id))
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  const out: FolderGroup[] = [...folders].sort(byName).map(f => ({ folder: f, reports: reports.filter(r => r.folderId === f.id).sort(byName) }))
+  const loose = reports.filter(r => !r.folderId || !known.has(r.folderId)).sort(byName)
+  if (loose.length) out.push({ folder: null, reports: loose })
+  return out
+}
+
+/** The folders a report may go in: a report everyone sees may not hide in someone's own folder. */
+export const foldersFor = (folders: ReportFolder[], visibility: 'global' | 'private') =>
+  visibility === 'private' ? folders : folders.filter(f => f.visibility !== 'private')

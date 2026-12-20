@@ -20,6 +20,7 @@ import { fileStem, readReport, reportHtml, reportXlsx, type ShareReport } from '
 import { downloadBytes } from '../lib/xlsx'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
+import { FullViewButton } from '../components/FullView'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
@@ -34,6 +35,8 @@ import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
 import { t as tr, tf, isRtl, t as tAria, tCount } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
+import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
+import { WrapSelect } from '../components/MasterSelect'
 
 const NO_BARS: { name: string; value: number }[] = []
 
@@ -92,6 +95,8 @@ export function ReportView({ id }: { id: string }) {
   const [colsOpen, setColsOpen] = useState(false)
   const phone = useMedia('(max-width: 760px)')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  // 20 Dec: on a wider screen the filters fold away too, so the table gets the room (the chips above still name them)
+  const [filtersHidden, setFiltersHidden] = useState(false)
   // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
   const [chartsOpen, setChartsOpen] = useState(false)
   // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
@@ -219,6 +224,7 @@ export function ReportView({ id }: { id: string }) {
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
+          <FullViewButton testid="report-full-view" />
         </>} />
 
       <div className="print-header">
@@ -232,7 +238,8 @@ export function ReportView({ id }: { id: string }) {
       {phone && kpiBlock}
       {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {tr(filtersOpen ? 'Hide filters' : 'Filters')}{chips.length ? ` (${chips.length})` : ''}</button>}
       {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
-      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed')} role="search" aria-label={tAria('Report filters')}>
+      {!phone && <button type="button" className="btn btn-ghost btn-sm rv-filters-hide" aria-expanded={!filtersHidden} onClick={() => setFiltersHidden(h => !h)} data-testid="report-filters-hide"><SlidersHorizontal size={15} aria-hidden /> {tr(filtersHidden ? 'Show filters' : 'Hide filters')}{filtersHidden && chips.length ? ` (${chips.length})` : ''}</button>}
+      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off')} role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
@@ -251,8 +258,8 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">{tr('All groups')}</option>{groups.map(c => <option key={c}>{c}</option>)}</select></label>}
         {def.filters.includes('sku') && <label className="tf"><span>{tr('SKU')}</span><select value={f.sku} onChange={e => setF({ sku: e.target.value })}>
           <option value="all">{tr('All SKUs')}</option><ItemOptions items={idx.data.items} value={f.sku} /></select></label>}
-        {def.filters.includes('customer') && <label className="tf"><span>{tr('Customer')}</span><select value={f.customer} onChange={e => setF({ customer: e.target.value })}>
-          <option value="all">{tr('All customers')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        {def.filters.includes('customer') && <label className="tf"><span>{tr('Customer')}</span><WrapSelect value={f.customer} onChange={e => setF({ customer: e.target.value })}>
+          <option value="all">{tr('All customers')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</WrapSelect></label>}
         {def.filters.includes('buckets') && <AgeBucketPicker key={f.ageing ?? lastBounds('ar') ?? ''} value={f.ageing ?? lastBounds('ar')} onChange={k => { keepBounds('ar', k); setF({ ageing: k }) }} />}
         <div className="toolbar-spacer" />
         <label className="tf"><span><Layers size={12} /> {tr('Group by')}</span><select value={rs.groupBy} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>
@@ -288,7 +295,7 @@ export function ReportView({ id }: { id: string }) {
                 <BarChart data={plot} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
-                  <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12, fill: '#4a5568' }} interval={0} tickFormatter={(v: string) => { const s = rw(v); return s.length > 16 ? s.slice(0, 15) + '…' : s }} />
+                  <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#4a5568" format={rw} />} interval={0} height={8 + LINE_H * mostLines(plot.map(x => rw(String(x.name))), Math.max(56, 760 / Math.max(1, plot.length)))} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), tr(chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity')]} cursor={{ fill: '#f0f4f8' }} />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim}

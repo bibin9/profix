@@ -7,6 +7,7 @@ import { FieldLabel } from '../../components/FieldHelp'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowDown, ArrowUp, BarChart3, Check, CircleDot, ExternalLink, Filter, Hash, LayoutDashboard, List, Lock, MousePointerClick, Pencil, PieChart as PieIcon, Plus, Table2, Trash2, TrendingUp, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
+import { saveUserSetting, useUserSettings } from '../../lib/userSettings'
 import { ls } from '../../lib/tenants'
 import { t, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, today } from '../../lib/util'
@@ -32,8 +33,19 @@ const fmtFull = (m: MeasureDef, v: number | null) => v == null ? '' : m.kind ===
 
 function useBoards(userId: string, allowedTemplate: () => Dashboard) {
   const k = `${DASH_KEY}.${userId}`
-  const [st, setSt] = useState<DashStore>(() => parseStore(ls.get(k)) ?? (() => { const b = allowedTemplate(); return { boards: [b], active: b.id } })())
-  useEffect(() => { ls.set(k, JSON.stringify(st)) }, [k, st])
+  // 20 Dec: on the server the dashboards are kept with the person's login too, so they follow them to any device; the
+  // browser keeps its copy as before. The server's copy wins when there is one.
+  const mine = useUserSettings()
+  const [st, setSt] = useState<DashStore>(() => parseStore(mine?.dashboards == null ? null : JSON.stringify(mine.dashboards)) ?? parseStore(ls.get(k)) ?? (() => { const b = allowedTemplate(); return { boards: [b], active: b.id } })())
+  const took = useRef(!!mine)
+  useEffect(() => {
+    // the person's settings arrived after this screen opened: take theirs once
+    if (took.current || !mine) return
+    took.current = true
+    const fromServer = mine.dashboards == null ? null : parseStore(JSON.stringify(mine.dashboards))
+    if (fromServer) setSt(fromServer)
+  }, [mine])
+  useEffect(() => { ls.set(k, JSON.stringify(st)); if (took.current) saveUserSetting('dashboards', st) }, [k, st])
   return [st, setSt] as const
 }
 

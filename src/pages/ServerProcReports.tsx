@@ -14,6 +14,7 @@ import { Kpi } from '../components/Kpi'
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { boundsOf, isStd, keepBounds, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
 import { addDays, csvEscape, downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { WrapSelect } from '../components/MasterSelect'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
 const qs = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Record<string, string>
@@ -45,7 +46,7 @@ function PartyFilters({ sup, setSup, branch, setBranch, cur, setCur }: { sup: st
   const branches = idx.data.branches.filter(b => !user.branches || user.branches === 'all' || (user.branches as string[]).includes(b.id))
   const currencies = [...new Set(idx.data.suppliers.map(s => s.currency).filter(Boolean) as string[])]
   return <>
-    <label className="tf"><span>Supplier</span><select value={sup} onChange={e => setSup(e.target.value)} data-testid="pr-supplier"><option value="">All suppliers</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+    <label className="tf"><span>Supplier</span><WrapSelect value={sup} onChange={e => setSup(e.target.value)} data-testid="pr-supplier"><option value="">All suppliers</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</WrapSelect></label>
     <label className="tf"><span>Branch</span><select value={branch} onChange={e => setBranch(e.target.value)} data-testid="pr-branch"><option value="">All my branches</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     {setCur && <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="pr-currency"><option value="">All currencies</option><option value="BASE">Base currency only</option>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
   </>

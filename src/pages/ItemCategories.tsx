@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { catAttrNewOnServer, catAttrUpdateOnServer, catDeleteOnServer, catNewOnServer, catUpdateOnServer, type CatAttrIn } from '../lib/server'
 import { catNodes, effectiveAttrs, itemsToReview, subtreeIds, treeOrder } from '../lib/catalogue'
@@ -25,8 +25,24 @@ export function CategoryTree() {
   const [moving, setMoving] = useState<string | null>(null)
   const [attr, setAttr] = useState<(CatAttrIn & { id?: string; optionsText: string }) | null>(null)
   const [showOff, setShowOff] = useState(false)
+  // 20 Dec: search the tree. A category is found by any part of its name ("ball" finds Ball Pen); several words can be spread
+  // over its path, in any order ("pen ball"). The categories above a match stay, opened, so it shows where it sits.
+  const [q, setQ] = useState('')
+  const shown = (n: CatNode) => showOff || n.active || n.id === sel
+  const found = (() => {
+    const s = q.trim().toLowerCase()
+    if (!s) return null
+    const words = s.split(/\s+/).filter(Boolean)
+    const hit = (n: CatNode) => { const name = n.name.toLowerCase(), path = n.path.toLowerCase(); return name.includes(s) || (words.length > 1 && words.every(w => path.includes(w)) && words.some(w => name.includes(w))) }
+    const byId = new Map(all.map(n => [n.id, n]))
+    const matched = all.filter(n => shown(n) && hit(n))
+    const keep = new Set<string>()
+    for (const m of matched) { let n: CatNode | undefined = m; while (n && !keep.has(n.id)) { keep.add(n.id); n = n.parentId ? byId.get(n.parentId) : undefined } }
+    return { matched: new Set(matched.map(n => n.id)), keep }
+  })()
+  const total = all.filter(shown).length
   const cur = all.find(n => n.id === sel) ?? null
-  const kids = (p: string | null) => all.filter(n => n.parentId === p && (showOff || n.active || n.id === sel)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
+  const kids = (p: string | null) => all.filter(n => n.parentId === p && shown(n) && (!found || found.keep.has(n.id))).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
   const review = itemsToReview(d)
   const subCount = (id: string) => { const ids = subtreeIds(all, id); return d.items.filter(i => i.catId && ids.includes(i.catId)).length }
   const add = () => adding?.name.trim() && void serverAct(() => catNewOnServer(adding.name, adding.parentId), (r: CatNode) => `${r.path} added.`).then(r => { if (r) { setAdding(null); setSel(r.id); if (r.parentId) setOpen(o => ({ ...o, [r.parentId!]: true })) } })
@@ -40,10 +56,10 @@ export function CategoryTree() {
 
   const Row = ({ n, depth }: { n: CatNode; depth: number }) => {
     const ch = kids(n.id)
-    const isOpen = open[n.id] ?? depth < 1
+    const isOpen = found ? true : open[n.id] ?? depth < 1
     return <>
-      <li className={`cat-row${sel === n.id ? ' on' : ''}${n.active ? '' : ' muted'}`} style={{ paddingInlineStart: depth * 18 }} data-testid={`cat-${n.path}`}>
-        {ch.length ? <button className="icon-btn small" aria-label={isOpen ? `Fold ${n.name}` : `Open ${n.name}`} aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [n.id]: !isOpen }))}>{isOpen ? '▾' : '▸'}</button> : <span className="cat-leaf" aria-hidden="true">·</span>}
+      <li className={`cat-row${sel === n.id ? ' on' : ''}${n.active ? '' : ' muted'}${found?.matched.has(n.id) ? ' found' : ''}`} style={{ paddingInlineStart: depth * 18 }} data-testid={`cat-${n.path}`}>
+        {ch.length && !found ? <button className="icon-btn small" aria-label={isOpen ? `Fold ${n.name}` : `Open ${n.name}`} aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [n.id]: !isOpen }))}>{isOpen ? '▾' : '▸'}</button> : <span className="cat-leaf" aria-hidden="true">·</span>}
         <button className="link" onClick={() => setSel(n.id)} aria-pressed={sel === n.id}>{n.name}</button>
         <span className="muted small"> {subCount(n.id)} item{subCount(n.id) === 1 ? '' : 's'}{n.active ? '' : ' · inactive'}</span>
       </li>
@@ -63,8 +79,14 @@ export function CategoryTree() {
         <label className="check-row inline small"><input type="checkbox" checked={showOff} onChange={e => setShowOff(e.target.checked)} data-testid="cat-show-off" /> {tx('Show inactive')}</label>
         {canEdit && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdding({ parentId: null, name: '' })} data-testid="cat-new-top">New category</Btn>}</span>}>
         <p className="small muted">Categories can nest as deep as needed (Stationery › Pen › Ball Pen). Brand stays a separate field on the item; size, colour and model are attributes, not levels.</p>
+        {all.length > 0 && <div className="dt-tools cat-search" data-testid="cat-search-bar">
+          <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} placeholder={tx('Filter this list…')} aria-label={tx('Search categories')} data-testid="cat-search" /></label>
+          {q && <button className="icon-btn small" onClick={() => setQ('')} aria-label={tx('Clear search')} data-testid="cat-search-clear"><X size={14} aria-hidden /></button>}
+          {found && <span className="muted small" aria-live="polite" data-testid="cat-search-count">{found.matched.size} {tx('of')} {total}</span>}
+        </div>}
         <ul className="cat-tree" data-testid="cat-tree">{kids(null).map(n => <Row key={n.id} n={n} depth={0} />)}</ul>
         {!all.length && <p className="small muted">No categories yet.</p>}
+        {found && found.matched.size === 0 && <p className="small muted" data-testid="cat-search-none">No category matches “{q.trim()}”.{!showOff && all.some(n => !n.active) ? ' Tick Show inactive to search switched-off ones too.' : ''} <button className="link small" onClick={() => setQ('')}>Clear search</button></p>}
         {review.length > 0 && <p className="small warn-text" data-testid="cat-review-all">{review.length} item{review.length === 1 ? '' : 's'} lack a required attribute value. Pick a category to see them.</p>}
       </Section>
       <Section title={cur ? cur.path : 'Pick a category'}>
