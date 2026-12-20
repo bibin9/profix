@@ -52,6 +52,8 @@ const noSideScroll = async (page: Page, what: string) => {
   expect(sw, `${what}: page is ${sw}px wide in a ${vw}px window`).toBeLessThanOrEqual(vw + 2)
 }
 const pickFirst = async (sel: Locator) => {
+  // the list (brands, for one) loads after the form opens: wait for a real choice before picking
+  await expect.poll(() => sel.locator('option').evaluateAll(os => os.some(o => { const v = (o as HTMLOptionElement).value; return !!v && v !== '__new__' })), { timeout: 10_000 }).toBe(true)
   const v = await sel.locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value).find(v => v && v !== '__new__'))
   if (v) await sel.selectOption(v)
   return v
@@ -62,6 +64,14 @@ let po: Row, so: Row
 test.describe.configure({ mode: 'serial' })
 test.beforeEach(() => forgetBranches())
 test.afterAll(() => forgetBranches())
+// item catalogue (BR-15): a new item needs its brand. A fresh database has none, so add the one this file picks,
+// as the other specs do; before, this passed only when an earlier file had added one
+test.beforeAll(async ({ playwright }) => {
+  const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
+  await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: 'Profix-e2e-2026' } })
+  await r.post('/api/lists/brand', { data: { name: 'E2E Brand' } })
+  await r.dispose()
+})
 
 test('setup (Owner, API): an item with 3 in stock at Dubai and 0 at Sharjah', async ({ page }) => {
   await signIn(page, 'layla')
