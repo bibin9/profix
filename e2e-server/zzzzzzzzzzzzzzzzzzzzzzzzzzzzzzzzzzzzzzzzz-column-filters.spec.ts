@@ -68,7 +68,15 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
           await expect(mine).toHaveAttribute('aria-pressed', 'false')
           expect(await count(page)).toBe(total)
         }
-        if (total < 1) continue
+        if (total < 1) {
+          // nothing this role may see here (another branch's records): the filters still open, and say so
+          if (!shotDone && await page.getByTestId('col-filters-toggle').count()) {
+            await page.getByTestId('col-filters-toggle').click()
+            await shot(page, `r3-${dev}-${who}-${lang}-${hash.split('/').pop()}-empty`); shotDone = true
+            await page.getByTestId('col-filters-toggle').click()
+          }
+          continue
+        }
         await page.getByTestId('col-filters-toggle').click()
         if (phone) await expect(page.getByTestId('colf-panel')).toBeVisible()
         else await expect(page.getByTestId('dt-filter-row')).toBeVisible()
