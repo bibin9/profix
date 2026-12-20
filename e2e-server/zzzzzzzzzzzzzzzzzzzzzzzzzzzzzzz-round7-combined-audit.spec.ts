@@ -69,12 +69,12 @@ test('setup (Owner, API): an item with 3 in stock at Dubai and 0 at Sharjah', as
   await api(page, 'POST', '/adjustments', { wh: 'WH-DXB-MAIN', reason: 'found', lines: [{ sku: SKU, qty: 3, unitCost: 20 }] })
 })
 
-test('Owner: on a full-width sales order the customer is pick-only (BR-07); "+ New warehouse" is a popup and the line stays', async ({ page }) => {
+test('Owner: on a full-width sales order "+ New customer" is offered (20 Dec); "+ New warehouse" is a popup and the line stays', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: /^New sales order$/ }).click()
   await fillsWindow(page, 'new sales order')
-  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(0)
+  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(1)
   await page.getByTestId('so-customer').selectOption('c1')
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await scan(page, 'LED-12')
@@ -96,8 +96,8 @@ test('Owner: "+ New item" on a full-width purchase order: one-page form, Brand r
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
   await fillsWindow(page, 'new purchase order')
-  // customers and suppliers are pick-only on documents (BR-07); items keep "+ New"
-  await expect(page.getByTestId('po-supplier').locator('option[value="__new__"]')).toHaveCount(0)
+  // 20 Dec: customers and suppliers have "+ New" on documents again, like items
+  await expect(page.getByTestId('po-supplier').locator('option[value="__new__"]')).toHaveCount(1)
   await page.getByTestId('po-supplier').selectOption('s2')
   await scan(page, 'LED-12')
   await page.getByTestId('line-add-item').selectOption('__new__')

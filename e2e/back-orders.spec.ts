@@ -72,7 +72,8 @@ test('back orders: an order bigger than the stock waits; the warehouse asks Duba
   await page.goto('/#/inventory/back-orders')
   await expect(page.getByTestId(`bo-transfer-${b}-LED-12`)).toHaveCount(0)
   await page.getByTestId(`bo-po-${b}-LED-12`).click()
-  await page.getByTestId('bo-supplier').selectOption({ index: 1 })
+  // 20 Dec: the supplier list has "+ New supplier…" near the top; pick the first real supplier
+  await page.getByTestId('bo-supplier').selectOption((await page.getByTestId('bo-supplier').locator('option:not([value=""]):not([value="__new__"])').first().getAttribute('value'))!)
   await page.getByTestId('bo-cost').fill('22')
   if (big) await shot(page, 'bo-05-raise-po-popup')
   await page.getByTestId('bo-save').click()

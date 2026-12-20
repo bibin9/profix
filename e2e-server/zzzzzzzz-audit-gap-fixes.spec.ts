@@ -149,7 +149,7 @@ test('owner: a master\'s own New form has Cancel beside Save; Cancel with someth
   // warehouse "+ New" is the popup checked here)
   await page.goto('/#/sales/invoices')
   await page.locator('main').getByRole('button', { name: 'New invoice', exact: true }).first().click()
-  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(0)
+  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(1) // 20 Dec: offered again
   await page.getByTestId('so-wh').selectOption('__new__')
   await expect(page.locator('aside.drawer')).toHaveCount(2)
   await expect(page.locator('aside.drawer').last().getByTestId('master-cancel')).toHaveCount(0)

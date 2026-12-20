@@ -21,12 +21,14 @@ test('masters: New item and New customer from the screen open full screen; from 
   await page.keyboard.press('Escape')
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
-  // BRD BR-07: the order picks customers set up in Masters; there is no "+ New customer" and Alt+C opens nothing
-  await expect(page.getByTestId('so-customer').locator('option', { hasText: '+ New customer' })).toHaveCount(0)
+  // 20 Dec: "+ New customer" is back on the order (BR-07 is a company switch, off by default), and Alt+C opens it as a popup
+  await expect(page.getByTestId('so-customer').locator('option', { hasText: '+ New customer' })).toHaveCount(1)
   await page.getByTestId('so-customer').focus()
   await page.keyboard.press('Alt+c')
+  await expect(page.locator('.drawer.drawer-quick')).toHaveCount(1)
+  await shot(page, `301-customer-new-on-order-${info.project.name}`)
+  await page.keyboard.press('Escape')
   await expect(page.locator('.drawer.drawer-quick')).toHaveCount(0)
-  await shot(page, `301-customer-no-new-on-order-${info.project.name}`)
   // Alt+C on the item dropdown opens the whole New item form at once as a popup; Required fields only and More details keep what was typed
   await page.getByTestId('line-add-item').focus()
   await page.keyboard.press('Alt+c')
@@ -85,11 +87,13 @@ test('full-screen vouchers with Tally keys: F8 opens the sales invoice full scre
   const v = page.locator('.drawer.drawer-full')
   await expect(v).toBeVisible()
   expect((await v.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width - 4)
-  // BRD BR-07: Alt+C on the customer list opens nothing; the customer is picked from the list
+  // 20 Dec: Alt+C on the customer list opens the New customer popup; Escape returns to the order, then a customer is picked
   await page.getByTestId('so-customer').focus()
   await page.keyboard.press('Alt+c')
+  await expect(page.locator('.drawer-quick')).toHaveCount(1)
+  await page.keyboard.press('Escape')
   await expect(page.locator('.drawer-quick')).toHaveCount(0)
-  const first = await page.getByTestId('so-customer').locator('option:not([value=""])').first().getAttribute('value')
+  const first = await page.getByTestId('so-customer').locator('option:not([value=""]):not([value="__new__"])').first().getAttribute('value')
   await page.getByTestId('so-customer').selectOption(first!)
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await addItem(page, 'LED-12')

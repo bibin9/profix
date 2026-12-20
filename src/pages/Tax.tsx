@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ServerStatementsPage } from './ServerClosing'
@@ -84,7 +84,7 @@ function DemoStatementsPage() {
           {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to))} />}</> : undefined} />
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
-        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><select value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
       </div>

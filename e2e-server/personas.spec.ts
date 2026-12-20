@@ -218,7 +218,8 @@ test('UAE salesman: adds a new customer from the order popup with a credit limit
   await page.keyboard.press('Escape')
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
-  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(0)
+  // 20 Dec: Sales may create customers, so the order offers "+ New customer" again
+  await expect(page.getByTestId('so-customer').locator('option[value="__new__"]')).toHaveCount(1)
   const list = await apiGet<unknown>(page, `/customers?active=all&q=${encodeURIComponent(cust)}`)
   const rows = (Array.isArray(list) ? list : (list as { rows: unknown[] }).rows) as { id: string; name: string; creditLimit: string }[]
   const c = rows.find(x => x.name === cust)!

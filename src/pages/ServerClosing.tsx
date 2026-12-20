@@ -17,6 +17,7 @@ import { Btn, PageHeader, Section, Badge, Field, EmptyState } from '../component
 import { Kpi } from '../components/Kpi'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { partyShownName } from '../lib/partyRules'
+import { WrapSelect } from '../components/MasterSelect'
 
 /* Functionality list item 4 on the server: statements of account and monthly ageing read from the server's books,
    payment reminders and period close save there. The screens keep the demo's layout and test ids; each action
@@ -73,7 +74,7 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
       {err && <p className="banner warn small">{err}</p>}
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
-        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><select value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}

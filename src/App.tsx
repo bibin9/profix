@@ -69,6 +69,7 @@ import './r8-older.css'
 import './r9-look.css'
 import './r10-look.css'
 import './touch.css'
+import './full-names.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {

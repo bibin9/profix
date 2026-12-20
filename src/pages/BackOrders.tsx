@@ -9,6 +9,7 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Modal, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtDate, today } from '../lib/util'
+import { MasterSelect } from '../components/MasterSelect'
 
 const short = (wh: string) => wh.replace(/ (Branch )?Warehouse$/, '')
 /** One back-ordered order line, the same on the server and in the demo. */
@@ -131,7 +132,7 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
       <p className="small muted" data-testid="bo-pop-line">{r.soNo} · {r.customer} · {r.whName}: <b>{r.backOrdered} {r.uom}</b> of {r.sku} {r.name} waiting{r.allocated ? ` (${r.allocated} already held)` : ''}.</p>
       <div className="form-grid">
         {pop.kind === 'po' && <>
-          <Field label="Supplier" required hint={r.lastSupplier ? 'Last bought from this supplier.' : undefined}><select value={supplierId} onChange={e => setSupplierId(e.target.value)} data-testid="bo-supplier"><option value="">Choose a supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Supplier" required hint={r.lastSupplier ? 'Last bought from this supplier.' : undefined}><MasterSelect kind="supplier" noOpen value={supplierId} onChange={setSupplierId} testid="bo-supplier"><option value="">Choose a supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
           <Field label="Unit cost (AED)" required><input className="amt" value={cost} onChange={e => setCost(e.target.value)} inputMode="decimal" data-testid="bo-cost" /></Field>
           <Field label="Quantity"><input value={`${r.backOrdered} ${r.uom}`} readOnly /></Field>
         </>}

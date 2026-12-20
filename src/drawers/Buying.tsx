@@ -6,7 +6,7 @@ import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
 import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState, type ReactElement } from 'react'
 import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
@@ -191,8 +191,8 @@ export function RFQView({ id }: { id: string }) {
       </AsideBlock>}
       footer={<Actions>
         {rfq.status === 'Open' && <>
-          <select value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{c.suppliers.filter(s => s.complete).length === 0 && <option value="">No complete quote yet</option>}
-            {c.suppliers.filter(s => s.complete).map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(s.total)}</option>)}</select>
+          <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{c.suppliers.filter(s => s.complete).length === 0 && <option value="">No complete quote yet</option>}
+            {c.suppliers.filter(s => s.complete).map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(s.total)}</option>)}</WrapSelect>
           {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}
           <Btn perm={['procurement', 'create']} variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen} onClick={() => { let pid = ''; if (act(d => { pid = awardRFQ(d, rfq.id, chosen, reason, user.id).id }, 'Awarded. Purchase order raised at the quoted prices.')) openDrawer({ kind: 'po', id: pid }) }} data-testid="rfq-award">Award and raise PO</Btn>
           <Btn variant="ghost" icon={<X size={15} />} onClick={() => act(d => cancelRFQ(d, rfq.id, user.id), `${rfq.no} cancelled.`)}>Cancel RFQ</Btn>

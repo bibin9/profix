@@ -6,7 +6,7 @@ import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx, currencyCode } from '../lib/util'
@@ -218,6 +218,7 @@ export function CompanySettings() {
             help="An image of the authorised signature (and stamp, if you use one), printed above Authorised signatory. Keep it to the signature on a white or transparent background." />
         </Section>
         {server && <ItemPicturesSetting />}
+        <PartyNewSetting />
         <ThemePicker />
         <IndustryFeatures />
         <Section title="Modules in my menu">
@@ -383,6 +384,22 @@ function ItemPicturesSetting() {
       <label className="check"><input type="checkbox" checked={on} disabled={!admin} data-testid="company-item-pictures"
         onChange={e => void serverAct(() => itemPicturesInReportsOnServer(e.target.checked), e.target.checked ? 'Item pictures now show in item lists and item reports.' : 'Item pictures are no longer shown in lists and reports. The pictures stay on the items.')} /> {t('Show item pictures in item lists and reports')}</label>
       <p className="muted small">{t('A small picture beside each item on Items, stock and sales reports, for everyone in the company. Not printed and not exported. Pictures are added on the item itself (JPG, PNG or WebP).')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
+    </Section>
+  )
+}
+
+/** 20 Dec: "+ New customer" and "+ New supplier" on documents, for the whole company. On by default; switching it off
+ *  is BRD BR-07 (customers and suppliers are only picked on documents and made in Masters). Contacts and tasks always offer it. */
+function PartyNewSetting() {
+  const { data, act, server, serverAct, can } = useApp()
+  const on = !data.company.partyPickOnly
+  const admin = can('settings', 'create')
+  const msg = (v: boolean) => v ? 'Documents now offer "+ New customer" and "+ New supplier".' : 'Customers and suppliers are now only picked on documents. Add new ones in Masters.'
+  return (
+    <Section title="Customers and suppliers">
+      <label className="check"><input type="checkbox" checked={on} disabled={!admin} data-testid="company-party-new"
+        onChange={e => { const v = e.target.checked; if (server) void serverAct(() => partyPickOnlyOnServer(!v), msg(v)); else act(d => { d.company.partyPickOnly = !v || undefined }, msg(v)) }} /> {t('Allow "+ New customer" and "+ New supplier" on documents')}</label>
+      <p className="muted small">{t('Lets a user who may create customers or suppliers add one in a popup without leaving the invoice, order or bill. Switch it off to have them set up only in Masters.')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
     </Section>
   )
 }

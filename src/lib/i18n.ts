@@ -2,6 +2,7 @@
 import { MORE_AR } from './i18n-more'
 import { ACCOUNT_AR, COUNT_AR, MEMO_AR, SCREENS_AR } from './i18n-screens'
 import { PICTURES_AR } from './i18n-pictures'
+import { PARTY_NEW_AR } from './i18n-party-new'
 import { DOCS_AR } from './i18n-docs'
 import { FLOW_AR } from './i18n-flow'
 import { BRD_AR } from './i18n-brd'
@@ -166,6 +167,7 @@ for (const [k, v] of Object.entries(DASH_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SCREENS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PICTURES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(PARTY_NEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DOCS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FLOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v

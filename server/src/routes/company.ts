@@ -125,6 +125,22 @@ export async function companyRoutes(app: FastifyInstance) {
     })
   })
 
+  /** 20 Dec: BRD BR-07 as a company switch. pickOnly true: documents only pick customers and suppliers (made in Masters);
+   *  false: documents offer "+ New customer" and "+ New supplier" to roles that may create them. Kept with the features. */
+  app.put('/company/party-new', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const b = z.object({ pickOnly: z.boolean() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      const was = !!(cur.features as { partyPickOnly?: boolean } | null)?.partyPickOnly
+      await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify({ partyPickOnly: b.pickOnly })])
+      await audit(tx, p, 'update', 'company_party_new', p.companyId, { partyPickOnly: was }, { partyPickOnly: b.pickOnly }, req.ip)
+      return { partyPickOnly: b.pickOnly }
+    })
+  })
+
   /** Theme and brand colour for the whole company (UAT 14 Dec: picking one said "not connected to the server yet").
    *  Kept with the features, so it reaches every user of the company. Settings right (the Owner by default). */
   app.put('/company/theme', async req => {

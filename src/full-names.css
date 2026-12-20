@@ -1,0 +1,26 @@
+/* 20 Dec (client): customer and supplier names show in full on every screen. Where a name was cut with "…" to fit one
+   line, it now wraps onto as many lines as it needs. Labels that are never names (menu entries, KPI titles, company
+   switcher) keep their one line. Every selector starts with html so it wins over the rule it replaces, wherever that
+   rule's file is loaded. */
+
+/* top customers / suppliers lists, Home's overdue invoice links, dashboard tables and legends, Smart Alerts rows, Find a process results */
+html .rank-name,
+html .p360-top-name,
+html .dw-table .nm > span:first-child,
+html .dw-pick,
+html .hw-leg-name,
+html .rx-legend .nm,
+html .sa-row-t > span,
+html .fp-t small,
+html .hd .att-links .att-link.att-link-full { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* pie chart legends: all the lines a long name needs, not two */
+html .rx-pie-legend .nm { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  /* a document's subtitle on a phone (customer or supplier, date) wraps instead of ending in "…" */
+  html .drawer-sub:not(:has(> .scope-line)) { white-space: normal; overflow: visible; text-overflow: clip; display: block; -webkit-line-clamp: unset; overflow-wrap: anywhere; }
+  /* a customer's or supplier's own panel on a phone: the title is the full name, on more lines if needed */
+  html .drawer-head h2:has(> .party-title-name) { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
+  html .drawer-head h2 > .party-title-name { overflow: visible; text-overflow: clip; white-space: normal; }
+}

@@ -19,7 +19,7 @@ import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
 import { Trash2 } from 'lucide-react'
@@ -1276,9 +1276,9 @@ function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id:
     {linkOpen && <Modal title={cpw.also} onClose={() => setLinkOpen(false)} actions={<>
       <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
       <Btn variant="primary" data-testid="cp-link-save" onClick={() => { if (server) { const nm = d[otherType].find(x => x.id === linkTo)?.name; void serverAct(() => linkPartyOnServer(type, id, linkTo || undefined), () => linkTo ? `Linked to the ${otherLabel} ${nm}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`).then(r => { if (r) setLinkOpen(false) }); return } let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
-      <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`} helpId="linked-party-record"><select value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
+      <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`} helpId="linked-party-record"><WrapSelect value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
         <option value="">Create a new {otherLabel} with the same details</option>
-        {d[otherType].filter(x => !x.counterpartId).map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</select></Field>
+        {d[otherType].filter(x => !x.counterpartId).map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</WrapSelect></Field>
     </Modal>}
   </Section>
   const other = type === 'customers' ? nb.supplier : nb.customer
