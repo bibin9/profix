@@ -89,7 +89,7 @@ import { ALL_TAB, QUOTE_ACTION_TABS, QUOTE_START_TAB, QUOTE_TAB_KEY, actionTab, 
 import { stagesOf } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk, mine }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[]; /** how many records each tab holds, shown on the tab (20 Dec) */ count?: (o: string) => number }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
   /** A note between the tools and the table, e.g. the item data checks. */
@@ -109,8 +109,13 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
    *  deleted, through delete_draft_document (migration 105). all: the ids of every record of the list (every tab), so a ticked
    *  row stays ticked while another tab or search hides it; del: the record type that Delete selected deletes (server). */
   bulk?: { noun: [string, string]; all: ReadonlySet<string>; del?: string; delModule?: ModuleId }
+  /** 20 Dec: the records that are the signed-in person's own (they made it, or it is in their name). Given, a Mine button
+   *  with its count narrows the list to them. */
+  mine?: (r: Row) => boolean
 }) {
-  const g = useGridControls(rows, cols, { title, search })
+  const [mineOn, setMineOn] = useState(false)
+  const mineCount = mine ? rows.filter(mine).length : 0
+  const g = useGridControls(mine && mineOn ? rows.filter(mine) : rows, cols, { title, search })
   const lc = useListColumns(g.id, cols, colRows ?? rows)
   const { can, server } = useApp()
   const sel = useSelection(bulk ? id => bulk.all.has(id) : undefined)
@@ -144,25 +149,30 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
           return <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)} title={n != null ? tCount(n, 'record', 'records') : undefined}>{tStatus(o)}{n != null && <span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span>}</button> })}</div>}
         {g.dateBox}
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
-        {(g.q.trim() || g.preset !== 'All dates') && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates') }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
+        {mine && <button type="button" className={cx('btn btn-default btn-sm mine-chip', mineOn && 'on')} aria-pressed={mineOn} onClick={() => setMineOn(v => !v)} title={t('Only the records you made or that are in your name')} data-testid="list-mine">{t('Mine')}<span className="tab-count" aria-hidden="true" data-testid="list-mine-count">{mineCount}</span></button>}
+        {(g.q.trim() || g.preset !== 'All dates' || g.colFilters.count > 0 || mineOn) && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates'); g.colFilters.clear(); setMineOn(false) }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
         <span className="chips-count" data-testid="list-count" data-count={g.count}>{tCount(g.count, 'record', 'records')}</span>
         {bulkAllowed && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick several rows to export or delete them together')} data-testid="list-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
         {phone && <SortPicker cols={lc.visibleCols} sort={g.sort} setSort={g.setSort} />}
+        {g.colFilters.toggle}
         <DensityToggle />
         {lc.chooser}
         <RefreshButton />
         <FullViewButton />
       </div>
+      {phone && g.colFilters.on && <div className="colf-panel" data-testid="colf-panel">{lc.visibleCols.map(c => g.colFilters.cell(c, true))}{g.colFilters.clearButton}</div>}
       {notice}
       {bulkOn && bulk && <SelectBar sel={sel} shown={g.pageRows} matching={g.filtered} noun={bulk.noun}>
         <ListBulkActions sel={sel} rows={acting} cols={lc.visibleCols} title={title} exportOk={can('reports', 'export')} del={delType ? { type: delType, nameOf: r => String(r.no ?? r.name ?? r._id) } : null} />
       </SelectBar>}
-      <div className={cx('card table-card', flow && 'list-flow')}><DataTable select={bulkOn ? sel : undefined} cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
+      <div className={cx('card table-card', flow && 'list-flow')}><DataTable select={bulkOn ? sel : undefined} cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} headFilters={!phone && g.colFilters.on ? c => g.colFilters.cell(c) : undefined} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
         : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState> : undefined)}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
     </div>
   )
 }
+/** Is this name or user id the signed-in person's? (Mine, 20 Dec) */
+const sameUser = (who: string, user: { id: string; name: string; email?: string }) => { const w = who.trim().toLowerCase(); return !!w && (w === user.id.toLowerCase() || w === user.name.trim().toLowerCase() || (!!user.email && w === user.email.toLowerCase())) }
 const useWhScope = () => { const { idx, prefs } = useApp(); return new Set(whInScope(idx, prefs.branch, prefs.warehouse).map(w => w.id)) }
 
 /* ---------------- Inventory ---------------- */
@@ -282,13 +292,13 @@ function Transfers() {
 
 /* ---------------- Procurement ---------------- */
 function PurchaseOrders() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   // BR-95: the status words follow receipt and billing (Pending Receipt, Partially Received, Pending Billing, Closed (Billed))
   const shown = new Map(idx.data.pos.map(p => [p.id, poStatusOf(idx.data, p)]))
   const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || (!p.cancelled && shown.get(p.id) === tab))).map(p => ({
-    _id: p.id, no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: shown.get(p.id)!,
+    _id: p.id, _by: p.createdBy ?? '', no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: shown.get(p.id)!,
     value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
     overdue: !p.cancelled && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
   }))
@@ -306,6 +316,7 @@ function PurchaseOrders() {
   </div>
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
+    mine={r => !!r._by && sameUser(String(r._by), user)}
     tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
@@ -412,7 +423,7 @@ function PurchaseReturns() {
 
 const ENQ_TABS: readonly string[] = ['Open', 'Quoted', 'Lost', 'All']
 function Enquiries() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useStartTab('Open', ENQ_TABS, tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length)
   const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
@@ -423,6 +434,7 @@ function Enquiries() {
     quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
   return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
     bulk={{ noun: ['enquiry', 'enquiries'], all: new Set(idx.data.enquiries.map(x => x.id)), del: 'enquiry', delModule: 'sales' }}
+    mine={r => !!r.owner && sameUser(r.owner, user)}
     tabs={{ value: tab, set: setTab, options: [...ENQ_TABS], count: tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length }}
     firstUse={{ none: !idx.data.enquiries.some(e => scope.has(e.wh)), art: 'enquiry', title: 'No enquiries yet', text: 'When a customer asks for a price by phone, email, WhatsApp or in person, record it here and turn it into a quotation.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-first">Record the first enquiry</Btn> }}
@@ -434,7 +446,7 @@ function Enquiries() {
 }
 const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All']
 function Quotations() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
   // opens on the tab that needs action first (a draft, one awaiting approval, one sent), else on All (UX review 11 Dec: it
   // opened on Accepted when nothing was Sent; round 8); the tab the user last picked is kept for this browser tab
@@ -451,6 +463,7 @@ function Quotations() {
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
   return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     bulk={{ noun: ['quotation', 'quotations'], all: new Set(idx.data.quotations.map(x => x.id)), del: 'quotation', delModule: 'sales' }}
+    mine={r => !!r.owner && sameUser(r.owner, user)}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS], count: qCount }}
     firstUse={{ none: !all.length, art: 'quote', title: 'No quotations yet', text: 'Quote a customer from an enquiry or straight away. An accepted quote becomes the sales order.',
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-first">Make the first quotation</Btn> }}
