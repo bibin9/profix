@@ -20,6 +20,7 @@ import { fileStem, readReport, reportHtml, reportXlsx, type ShareReport } from '
 import { downloadBytes } from '../lib/xlsx'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
+import { FullViewButton } from '../components/FullView'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
@@ -94,6 +95,8 @@ export function ReportView({ id }: { id: string }) {
   const [colsOpen, setColsOpen] = useState(false)
   const phone = useMedia('(max-width: 760px)')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  // 20 Dec: on a wider screen the filters fold away too, so the table gets the room (the chips above still name them)
+  const [filtersHidden, setFiltersHidden] = useState(false)
   // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
   const [chartsOpen, setChartsOpen] = useState(false)
   // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
@@ -221,6 +224,7 @@ export function ReportView({ id }: { id: string }) {
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
+          <FullViewButton testid="report-full-view" />
         </>} />
 
       <div className="print-header">
@@ -234,7 +238,8 @@ export function ReportView({ id }: { id: string }) {
       {phone && kpiBlock}
       {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {tr(filtersOpen ? 'Hide filters' : 'Filters')}{chips.length ? ` (${chips.length})` : ''}</button>}
       {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
-      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed')} role="search" aria-label={tAria('Report filters')}>
+      {!phone && <button type="button" className="btn btn-ghost btn-sm rv-filters-hide" aria-expanded={!filtersHidden} onClick={() => setFiltersHidden(h => !h)} data-testid="report-filters-hide"><SlidersHorizontal size={15} aria-hidden /> {tr(filtersHidden ? 'Show filters' : 'Hide filters')}{filtersHidden && chips.length ? ` (${chips.length})` : ''}</button>}
+      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off')} role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>

@@ -1020,7 +1020,8 @@ test('buying: material request is approved, part transferred, rest quoted, compa
 test('buying: return goods with a debit note, and a mismatched supplier bill is held', async ({ page }, info) => {
   await page.goto('/#/procurement/orders')
   await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
-  await page.locator('.tabs button, [role=tab]', { hasText: /^Pending Receipt$/ }).first().click()
+  // the tab shows its count beside its name (20 Dec), so the name is followed by digits
+  await page.locator('.tabs button, [role=tab]', { hasText: /^Pending Receipt\d*$/ }).first().click()
   // the supplier's name is a link to its profile (8 Dec request): open the order from its number
   await page.locator('tbody tr').filter({ hasNotText: 'Awaiting' }).first().locator('td').first().click()
   await page.getByTestId('po-receive').click()

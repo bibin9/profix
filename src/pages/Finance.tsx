@@ -18,6 +18,9 @@ import { useJustCreated } from '../components/justCreated'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
 import { DensityToggle } from '../components/TableBits'
+import { RefreshButton } from '../components/ListTools'
+import { useListColumns } from '../components/ColumnChooser'
+import { FullViewButton } from '../components/FullView'
 import { Kpi, Spark } from '../components/Kpi'
 import { NOT_MEANINGFUL, marginMeaningful } from '../reports/mis/fmt'
 import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx, lastMonths, fmtRange } from '../lib/util'
@@ -408,6 +411,8 @@ export function Bills() {
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice', wrap: true }, { key: 'supplier', label: 'Supplier', wrap: true }, { key: 'source', label: 'Source', wrap: true }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
     { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]
   const g = useGridControls(rows, billCols, { title: 'Purchase Bills', dateKey: 'date' })
+  // 20 Dec: Columns, as on the other lists (shown and in which order, kept per person)
+  const lc = useListColumns(g.id, billCols, rows)
   const billTrend = lastMonths(6).map(m => idx.data.bills.filter(b => b.date.startsWith(m)).reduce((s, b) => s + b.total, 0))
   return (
     <div>
@@ -421,8 +426,9 @@ export function Bills() {
         {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
           : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
-      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{BILL_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div>{g.dateBox}<span className="chips-count">{tCount(g.count, 'bill', 'bills')}</span><DensityToggle /></div>
-      <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={billCols} />{g.pager}</div>
+      <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{BILL_TABS.map(o => { const n = idx.data.bills.filter(b => inTab(o, b)).length
+        return <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} title={tCount(n, 'bill', 'bills')}>{tStatus(o)}<span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span></button> })}</div>{g.dateBox}<span className="chips-count">{tCount(g.count, 'bill', 'bills')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></div>
+      <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined} />{g.pager}</div>
       <DemoScope />
     </div>
   )
@@ -441,12 +447,13 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
     // review 11 Dec: the part of a receipt kept as a customer advance (more than the invoices matched); blank when none
     ...(kind === 'receipt' ? [{ key: 'toAdvance', label: 'To advance', type: 'aed', total: true, render: r => (r.toAdvance as number) > 0 ? <span data-testid={`to-advance-${r.no}`}>{fmtAED(r.toAdvance as number)}</span> : '' } as Col] : [])]
   const g = useGridControls(rows, payCols, { title: kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments' })
+  const lc = useListColumns(g.id, payCols, rows)
   return (
     <div>
       <PageHeader title={kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments'} subtitle={<span className="muted">{kind === 'receipt' ? 'Money received against customer invoices. Record a receipt over one or several invoices with New receipt.' : 'Payments to suppliers, allocated to their oldest open bills first.'}</span>}
         actions={kind === 'supplier' ? <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })} data-testid="pay-new">Pay supplier</Btn> : <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-new">New receipt</Btn>} />
-      <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="chips-count">{kind === 'receipt' ? tCount(g.count, 'receipt', 'receipts') : tCount(g.count, 'payment', 'payments')}</span><DensityToggle /></div>
-      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={payCols}
+      <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="chips-count">{kind === 'receipt' ? tCount(g.count, 'receipt', 'receipts') : tCount(g.count, 'payment', 'payments')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></div>
+      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined}
         empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState> : undefined} />{g.pager}</div>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { ModuleId, PermAction } from '../lib/types'
+import { chooseNew } from '../lib/selectKeys'
 
 /** Keys a Tally user already knows. The voucher keys open the voucher on top of any screen, even while typing. */
 export const TALLY_KEYS: { key: string; label: string; spec?: DrawerSpec; perm?: [ModuleId, PermAction] }[] = [
@@ -22,7 +23,22 @@ export function TallyKeys() {
   const { openDrawer, can, shown, toast } = useApp()
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (document.querySelector('.modal-wrap')) return
+      if (e.defaultPrevented) return // a screen's own handler (a dropdown's Alt+C, a list's keys) already took it
+      // Alt+C on any dropdown with "+ New …", also one whose screen has no Alt+C of its own, and one inside a popup
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && e.target instanceof HTMLSelectElement) {
+        if (chooseNew(e.target)) e.preventDefault()
+        return
+      }
+      const modal = [...document.querySelectorAll<HTMLElement>('.modal-wrap')].pop()
+      if (modal) {
+        // Ctrl+A saves a small "+ New …" popup (new price list, unit, category …), the way it saves a form.
+        // A question with nothing to fill in (Discard what you entered?) is left to its buttons.
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyA' && modal.querySelector('.modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select, .modal-body textarea')) {
+          const btn = [...modal.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary:not([disabled])')].pop()
+          if (btn) { e.preventDefault(); btn.click() }
+        }
+        return
+      }
       const fk = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey ? TALLY_KEYS.find(k => k.spec && k.key === e.key) : undefined
       if (fk) {
         e.preventDefault()

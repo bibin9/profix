@@ -21,6 +21,7 @@ import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGro
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan, DRAWER_SCREEN } from './screens'
+import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
@@ -293,6 +294,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (SERVER) return; save(ls, LS.data, data, true); syncTenantFromData(currentTenantId(), data) }, [data])
   useEffect(() => { save(ls, LS.prefs, prefs) }, [prefs])
   useEffect(() => { save(ls, LS.views, views) }, [views])
+  // 20 Dec: on the server, display choices and saved views are kept with the person's login too (lib/userSettings)
+  const displayJson = JSON.stringify(pickDisplay(prefs as unknown as Record<string, unknown>))
+  const mineLoaded = useUserSettings() !== null
+  useEffect(() => { if (SERVER && mineLoaded && userSettingsOwner() === prefs.currentUser) saveUserSetting('display', JSON.parse(displayJson)) }, [displayJson, prefs.currentUser, mineLoaded])
+  useEffect(() => { if (SERVER && mineLoaded && userSettingsOwner() === prefs.currentUser) saveUserSetting('views', views) }, [views, prefs.currentUser, mineLoaded])
   useEffect(() => { save(ss, LS.reports, reportState) }, [reportState])
   useEffect(() => { save(ss, 'qanat.demo', demoProgress) }, [demoProgress])
   // the screen each open panel was opened on, so a change of address closes the panels of the screen before (UX review 11 Dec)
@@ -338,6 +344,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', on)
   }, [])
   useEffect(() => { document.documentElement.classList.toggle('presentation', prefs.presentation) }, [prefs.presentation])
+  useEffect(() => { const c = document.documentElement.classList; c.toggle('ts-large', prefs.textSize === 'large'); c.toggle('ts-larger', prefs.textSize === 'larger') }, [prefs.textSize])
 
   const idx = useMemo(() => buildIndex(data), [data])
   const toast = useCallback((kind: Toast['kind'], text: string) => {
@@ -482,7 +489,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoute(homeRoute({ module: 'reports' }))
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, data.branches, prefs.tourDone, signedIn])
-  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void serverLogout().catch(() => {}); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
   // ---- server mode ----
   /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
   const reload = useCallback(async (fresh = false) => {
@@ -490,7 +497,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // a session whose starting password is not changed yet opens nothing: back to sign-in, which asks for the new one
     if (me.mustChangePassword) throw new Error('Change your starting password first.')
     const t0 = performance.now(); loadStats.timings = []
-    const d = await loadServerData(me)
+    // this person's own settings (20 Dec) load beside the books; a refresh of the same person keeps what is on screen
+    const prevUser = userNow.current
+    const newPerson = fresh || prevUser !== me.user.id
+    const [d, mine] = await Promise.all([loadServerData(me), newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)])
     // for tracing a slow sign-in: the slowest lists, in the browser console and in window.__profixLoad
     try {
       const slow = [...loadStats.timings].sort((a, b) => b.ms - a.ms).slice(0, 8)
@@ -498,6 +508,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
     dataRef.current = d; setData(d)
+    // a new person in this browser: their own display and saved views. Nothing kept on the server yet: the same person
+    // keeps what this browser has (and it is sent up); someone else starts from the standard look, and the previous
+    // person's views are put aside in this browser for them, not shown to the next person
+    let display: Partial<Prefs> = {}
+    if (mine && newPerson) {
+      const sd = mine.display as Partial<Prefs> | undefined
+      if (sd && typeof sd === 'object') display = pickDisplay(sd as Record<string, unknown>) as Partial<Prefs>
+      else if (prevUser !== me.user.id) { const d0 = defaultPrefs(); display = { navLayout: d0.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, textSize: undefined } }
+      for (const k of DISPLAY_KEYS) if (!(k in display) && sd) (display as Record<string, unknown>)[k] = undefined
+      const sv = mine.views as SavedView[] | undefined
+      if (Array.isArray(sv)) setViewsState(sv)
+      else if (prevUser !== me.user.id) setViewsState(cur => { if (cur.length && prevUser) save(ls, `${LS.views}.of.${prevUser}`, cur); return load<SavedView[]>(`${LS.views}.of.${me.user.id}`, () => []) })
+    }
     const last = me.user.lastBranch && (me.user.lastBranch === 'all' || d.branches.some(b => b.id === me.user.lastBranch)) ? me.user.lastBranch : null
     if (last) savedBranch.current[me.user.id] = last
     setPrefsState(p => {
@@ -505,10 +528,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (fresh || p.currentUser !== me.user.id) {
         const branch = last ?? (me.user.branches === 'all' ? p.defaultBranch : me.user.branches[0] ?? 'all')
         const inScope = me.user.branches === 'all' ? branch === 'all' || d.branches.some(b => b.id === branch) : me.user.branches.includes(branch)
-        return { ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, branch: inScope ? branch : me.user.branches === 'all' ? 'all' : me.user.branches[0] ?? 'all', warehouse: branch === p.branch && p.currentUser === me.user.id ? p.warehouse : 'all' }
+        return { ...p, ...display, currentUser: me.user.id, tourDone: true, demoGuide: false, branch: inScope ? branch : me.user.branches === 'all' ? 'all' : me.user.branches[0] ?? 'all', warehouse: branch === p.branch && p.currentUser === me.user.id ? p.warehouse : 'all' }
       }
       return { ...p, currentUser: me.user.id, tourDone: true, demoGuide: false, ...(me.user.branches !== 'all' && !me.user.branches.includes(p.branch) ? { branch: me.user.branches[0] ?? 'all', warehouse: 'all' } : {}) }
     })
+    // once the screens hold this person's display and views, changes are kept with their login
+    if (mine) setTimeout(userSettingsApplied, 0)
     return me.user.id
   }, [])
   useEffect(() => {

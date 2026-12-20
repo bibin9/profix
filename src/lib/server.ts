@@ -15,7 +15,7 @@ import { emptyData } from './seed'
 import { withFields, orApproval, procOf, type ApprovalView } from './process'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
-import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr, Perms, PermAction } from './types'
+import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr, Perms, PermAction, BuilderSpec } from './types'
 import { PARTY_PROFILE_KEYS } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
@@ -412,6 +412,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     batches: safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null),
     pos: only(sal || fin, () => api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null),
     rdata: only(sal || fin, () => api<SReportInv[]>('GET', '/report-data/sales'), null), rcpts: only(fin || sal, () => api<SReceipt[]>('GET', '/customer-receipts'), []), spays: only(fin, () => api<SSupPay[]>('GET', '/supplier-payments'), []),
+    customReports: only(may('reports'), () => api<SCustomReports>('GET', '/custom-reports'), null),
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
@@ -530,6 +531,14 @@ export async function loadServerData(me: Me): Promise<Data> {
   const later = (id: string) => (toFollow.has(id) ? { deliverLater: true } : {})
   // the delivery notes that took an invoice's goods out, so the profit figures find the cost their stock issue posted
   const issued = (ds?: { id: string; docNo: string }[]) => (ds?.length ? { issueDocs: ds.flatMap(x => [x.id, x.docNo]) } : {})
+  // 20 Dec: the company's saved Report Builder reports and their folders (everyone's, and this person's own),
+  // for every role that opens reports, whatever else it may see
+  const crs = await early.customReports
+  if (crs) {
+    d.customReports = crs.reports.map(r => ({ ...(r.spec as object), id: r.id, name: r.name, source: r.source, visibility: r.visibility, folderId: r.folderId ?? undefined, createdBy: r.createdBy, createdByName: r.createdByName ?? undefined, createdAt: r.createdAt, version: r.version }) as BuilderSpec)
+    d.reportFolders = crs.folders.map(f => ({ id: f.id, name: f.name, visibility: f.visibility, createdBy: f.createdBy }))
+    d.reportCanShare = crs.canShare
+  }
   if (rdata) {
     d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i), ...(i.termsId ? { termsId: i.termsId } : {}), ...issued(i.deliveries),
@@ -1957,3 +1966,16 @@ export const returnRequestsOnServer = (kind: 'sales' | 'purchase') => api<SRetur
 export const returnRequestOnServer = (id: string) => api<SReturnRequest>('GET', `/return-requests/${encodeURIComponent(id)}`)
 export const postReturnRequestOnServer = (id: string) => api<{ request: SReturnRequest; result: unknown }>('POST', `/return-requests/${encodeURIComponent(id)}/post`, {})
 export const cancelReturnRequestOnServer = (id: string, reason: string) => api<SReturnRequest>('POST', `/return-requests/${encodeURIComponent(id)}/cancel`, { reason })
+
+/* 20 Dec: saved Report Builder reports and their folders, kept for the company on the server. */
+export interface SCustomReports { reports: { id: string; name: string; source: string; spec: unknown; visibility: 'global' | 'private'; folderId: string | null; createdBy: string; createdByName: string | null; createdAt: string; version: number }[]; folders: { id: string; name: string; visibility: 'global' | 'private'; createdBy: string }[]; canShare: boolean }
+/** The layout only: the name, who sees it and the folder travel beside it. */
+const layoutOf = (r: BuilderSpec) => { const { id: _i, name: _n, visibility: _v, folderId: _f, createdBy: _c, createdByName: _cn, createdAt: _a, version: _ver, ...rest } = r; return JSON.stringify(rest) }
+export const saveCustomReportOnServer = (r: BuilderSpec, asNew: boolean) => asNew || !r.id || !r.version
+  ? api<{ id: string; version: number }>('POST', '/custom-reports', { name: r.name, source: r.source, spec: layoutOf(r), visibility: r.visibility ?? 'global', folderId: r.folderId ?? null })
+  : api<{ id: string; version: number }>('PUT', `/custom-reports/${encodeURIComponent(r.id)}`, { name: r.name, source: r.source, spec: layoutOf(r), visibility: r.visibility ?? 'global', folderId: r.folderId ?? null, version: r.version })
+export const moveCustomReportOnServer = (id: string, folderId: string | null) => api('PUT', `/custom-reports/${encodeURIComponent(id)}`, { folderId })
+export const deleteCustomReportOnServer = (id: string) => api('DELETE', `/custom-reports/${encodeURIComponent(id)}`)
+export const addReportFolderOnServer = (name: string, visibility: 'global' | 'private') => api<{ id: string }>('POST', '/report-folders', { name, visibility })
+export const renameReportFolderOnServer = (id: string, name: string) => api('PUT', `/report-folders/${encodeURIComponent(id)}`, { name })
+export const deleteReportFolderOnServer = (id: string) => api('DELETE', `/report-folders/${encodeURIComponent(id)}`)
