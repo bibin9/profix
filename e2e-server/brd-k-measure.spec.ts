@@ -152,6 +152,7 @@ async function sell(page: Page, route: 'menu' | 'in place') {
   await m.pick(page.getByTestId('so-wh'), 'WH-DXB-MAIN')
   await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.click(page.getByTestId('so-save'))
+  await m.click(page.getByTestId('so-submit')) // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\d{4}-\d{5} confirmed/)
   const so = (await api<{ id: string; docNo: string }[]>(page, '/sales-orders'))[0]!
   await m.stage('order confirmed')

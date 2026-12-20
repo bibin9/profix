@@ -147,7 +147,9 @@ test('sales: a new sales order copies a quotation, every line editable; then the
   await addItem(page, 'LED-06', 3, 15)
   await shot(page, 'ps-08-order-from-quotation-edited')
   await page.getByTestId('so-save').click()
-  await expect(toast(page)).toContainText(new RegExp(`${q.docNo} accepted. Sales order SO-\\S+ confirmed with the quoted lines, as you changed them`))
+  await expect(toast(page)).toContainText(new RegExp(`${q.docNo} accepted. Sales order SO-\\S+ saved as a draft with the quoted lines, as you changed them`))
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   const qd = await api<{ lines: { sku: string; qty: string }[] }>(page, 'GET', `/quotations/${q.id}`)
   expect(qd.lines.map(l => [l.sku, Number(l.qty)])).toEqual([['LED-12', 6], ['LED-18', 2]])
   // the confirmed order: Change order, add an item, change a quantity

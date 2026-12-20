@@ -337,7 +337,8 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await page.getByTestId('qty-LED-18').fill('5')
   await shot(page, 'uat-18-enquiry-new-with-balance')
   await page.getByTestId('enq-save').click()
-  await expect(toast(page)).toContainText(/Enquiry ENQ-.+ recorded/)
+  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Enquiry ENQ-.+ submitted/)
   const enqNo = (await toast(page).innerText()).match(/(ENQ-[\w-]+)/)![1]!
   // the steps, and the enquiry printed
   await expect(page.getByTestId('journey-enquiry')).toHaveClass(/ds-here/)
@@ -360,7 +361,9 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   })
   await shot(page, 'uat-21-quotation-from-enquiry')
   await page.getByTestId('qn-save').click()
-  await expect(toast(page)).toContainText(`issued from ${enqNo}`)
+  await expect(toast(page)).toContainText(`saved as a draft from ${enqNo}`)
+  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted/)
   await expect(page.getByTestId('journey-quote')).toHaveClass(/ds-here/)
   await expect(page.getByTestId('journey-enquiry')).toContainText(enqNo)
   const qHtml = await printed(page, () => page.getByTestId('quote-print').click())
@@ -370,6 +373,7 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await page.getByTestId('quote-accept').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/accepted\. Sales order SO-/)
   const soNo = (await toast(page).innerText()).match(/(SO-[\w-]+)/)![1]!
   await shot(page, 'uat-22-quotation-accepted')

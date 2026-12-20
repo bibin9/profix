@@ -83,7 +83,7 @@ export function EnquiryView({ id }: { id: string }) {
           {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
         {/* BRD 20 Dec (BR-104, BR-105): a draft is changed and submitted; an open enquiry not yet quoted can still be changed */}
-        {server && e.status === 'Draft' && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitEnquiryOnServer(e.id), `${e.no} submitted. It is open, ready to quote.`)} data-testid="enq-submit">Submit</Btn>}
+        {server && e.status === 'Draft' && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitEnquiryOnServer(e.id), `Enquiry ${e.no} submitted. It is open, ready to quote.`)} data-testid="enq-submit">Submit</Btn>}
         {server && (e.status === 'Draft' || (e.status === 'Open' && !e.quoteId)) && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'enquiry-edit', id: e.id })} data-testid="enq-edit">Edit</Btn>}
         {e.status === 'Open' && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy} onClick={quote} data-testid="enq-quote">Prepare quotation</Btn>}
         {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder={tx('Reason, e.g. bought elsewhere')} aria-label={tx('Lost reason')} />
@@ -281,7 +281,7 @@ export function QuoteView({ id }: { id: string }) {
           {q.sent && <AsideRow label="Sent"><span data-testid="quote-sent-on">{fmtDate(q.sent.on)} · {tx(viaLabel[q.sent.via] ?? q.sent.via)}{q.sent.to ? ` · ${q.sent.to}` : ''}</span></AsideRow>}
           {q.decidedOn && <AsideRow label="Decided">{fmtDate(q.decidedOn)}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
-        {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `${q.no} submitted. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
+        {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `Quotation ${q.no} submitted, valid until ${fmtDate(q.validUntil)}. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
         {server && (st === 'Draft' || live) && may('edit') && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'quote-edit', id: q.id })} data-testid="quote-edit">Edit</Btn>}
         {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" pdf={pdf} onSent={to => markSent('email', to)}
           draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${q.no}.pdf`,

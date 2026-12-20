@@ -100,6 +100,7 @@ test('standard flow: a sales order is confirmed straight away, with no approval 
   await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('200')
   await page.getByTestId('so-save').click()
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   await expect(page.locator('.drawer').last()).toContainText('Confirmed')
   await expect(page.getByTestId('proc-box')).toHaveCount(0)

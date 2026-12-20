@@ -504,14 +504,14 @@ export async function procurementRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     return withCompany(db, p.companyId, async tx => {
       const q = await loadRFQ(tx, p, id)
-      if (q.status !== 'Open') throw conflict(`${q.docNo} is already ${q.status.toLowerCase()}.`)
+      if (q.status !== 'Open' && q.status !== 'Draft') throw conflict(`${q.docNo} is already ${q.status.toLowerCase()}.`)
       await tx.query(`UPDATE rfq SET status='Cancelled', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
       // a request's quantities sent for quotes come back to it, so they can be asked for again
       if (q.mrId) {
         for (const l of q.lines) await tx.query('UPDATE material_request_line SET via_purchase = greatest(0, via_purchase - $4) WHERE company_id=$1 AND mr_id=$2 AND sku=$3', [p.companyId, q.mrId, l.sku, l.qty])
         await mrRefresh(tx, p.companyId, q.mrId)
       }
-      await audit(tx, p, 'cancel', 'rfq', id, { status: 'Open' }, { status: 'Cancelled' }, req.ip)
+      await audit(tx, p, 'cancel', 'rfq', id, { status: q.status }, { status: 'Cancelled' }, req.ip)
       const after = (await readRFQ(tx, p.companyId, id))!
       return { ...after, actions: [] }
     })
