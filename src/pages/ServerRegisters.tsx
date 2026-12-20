@@ -1,0 +1,249 @@
+// BRD 20 Dec, BR-111: the Sales Register and the Purchase Register. One page per module listing every document type
+// together, with a tab for each type and "All". The existing registers keep working as they were and now live here as
+// tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
+// (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
+// Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { useEffect, useRef, useState } from 'react'
+import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
+import { useApp } from '../lib/store'
+import { ls } from '../lib/tenants'
+import { t } from '../lib/i18n'
+import { useOnReportBar, usePageExport } from '../lib/exportActions'
+import { docRegisterOnServer, type SDocRegister, type SDocRegRow, type SRegLink } from '../lib/server'
+import { printHtml, STYLE, header, esc, aed, dmy } from '../lib/printDoc'
+import { panelHref } from '../lib/panelLink'
+import { DataTable, type Col, type Row } from '../components/DataTable'
+import { Btn, PageHeader, EmptyState, Badge } from '../components/ui'
+import { Kpi } from '../components/Kpi'
+import { ItemOptions } from '../components/LazyOptions'
+import { WrapSelect } from '../components/MasterSelect'
+import { SelectBar, useSelection, exportSelectedCsv } from '../components/Selection'
+import { FinancialStatementsCtx, type FsDates } from '../components/statementTabs'
+import { addDays, csvEscape, downloadText, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { ServerPurchaseRegisterPage, ServerGrnRegisterPage } from './ServerProcReports'
+
+export type RegisterSide = 'sales' | 'purchase'
+const REGISTER_TAB_KEY: Record<RegisterSide, string> = { sales: 'qanat.salesRegTab', purchase: 'qanat.purchaseRegTab' }
+const TITLE: Record<RegisterSide, [string, string]> = { sales: ['Sales Register', 'سجل المبيعات'], purchase: ['Purchase Register', 'سجل المشتريات'] }
+const PAGE: Record<RegisterSide, [string, string]> = { sales: ['sales', 'register'], purchase: ['procurement', 'register'] }
+/** The purchase tabs that are the existing detailed registers (BR-45, BR-46), shown as they were. */
+const OWN_TAB: Record<string, () => React.JSX.Element> = { purchase_bill: () => <ServerPurchaseRegisterPage />, goods_receipt: () => <ServerGrnRegisterPage /> }
+
+const n = (s: string | number | null | undefined) => Number(s ?? 0)
+const qs = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Record<string, string>
+
+/** What each document type is called in a row, and which record panel opens it. */
+const TYPE_NAME: Record<string, string> = {
+  enquiry: 'Enquiry', quotation: 'Quotation', sales_order: 'Sales order', delivery_note: 'Delivery note', sales_invoice: 'Sales invoice', credit_note: 'Credit note', customer_receipt: 'Customer receipt',
+  material_request: 'Material request', rfq: 'RFQ', purchase_order: 'Purchase order', goods_receipt: 'Goods receipt', purchase_bill: 'Purchase bill', purchase_return: 'Debit note', landed_voucher: 'Landed cost', supplier_payment: 'Supplier payment',
+}
+/** A delivery note has no panel of its own: it opens its sales order, where the deliveries are listed. */
+const panelOf = (type: string, id: string, row?: { source: SRegLink[] }): { kind: string; id: string } | null => {
+  switch (type) {
+    case 'enquiry': return { kind: 'enquiry', id }
+    case 'quotation': return { kind: 'quote', id }
+    case 'sales_order': return { kind: 'so', id }
+    case 'delivery_note': { const so = row?.source.find(s => s.type === 'sales_order'); return so ? { kind: 'so', id: so.id } : null }
+    case 'sales_invoice': return { kind: 'invoice', id }
+    case 'credit_note': return { kind: 'srn', id }
+    case 'customer_receipt': case 'supplier_payment': return { kind: 'payment', id }
+    case 'material_request': return { kind: 'mr', id }
+    case 'rfq': return { kind: 'rfq', id }
+    case 'purchase_order': return { kind: 'po', id }
+    case 'goods_receipt': return { kind: 'grn', id }
+    case 'purchase_bill': return { kind: 'bill', id }
+    case 'purchase_return': return { kind: 'prn', id }
+    case 'landed_voucher': return { kind: 'lcv', id }
+  }
+  return null
+}
+
+/** Status keys as the documents keep them, in words. A key added later (BR-104 and BR-107) shows in words of its own. */
+const STATUS_WORDS: Record<string, string> = {
+  draft: 'Draft', ready: 'Ready to send', submitted: 'Submitted', sent: 'Sent', accepted: 'Accepted', lost: 'Lost', confirmed: 'Confirmed', partly_invoiced: 'Partly invoiced',
+  invoiced: 'Invoiced', closed: 'Closed', cancelled: 'Cancelled', delivered: 'Delivered', unpaid: 'Unpaid', partly_paid: 'Partly paid', paid: 'Paid', credit_note: 'Credit note',
+  received: 'Received', open: 'Open', partly_received: 'Partly received', debit_note: 'Debit note', posted: 'Posted',
+}
+const statusWords = (s: string) => STATUS_WORDS[s] ?? (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : '')
+const tone = (s: string) => {
+  const k = s.toLowerCase()
+  return (/(unpaid|lost|rejected|cancel|declined)/.test(k) ? 'red' : /(draft|ready|partly|awaiting|open|sent|submitted|quoted)/.test(k) ? 'amber' : /(credit|debit)/.test(k) ? 'blue' : 'green') as 'red' | 'amber' | 'blue' | 'green'
+}
+
+function tabFromHash(side: RegisterSide): string | undefined {
+  const parts = location.hash.replace(/^#\/?/, '').split('/')
+  return parts[0] === PAGE[side][0] && parts[1] === PAGE[side][1] ? parts[2] || undefined : undefined
+}
+
+/** The register page of one module: the tab strip, then the tab's own view. */
+export function DocRegisterPage({ side }: { side: RegisterSide }) {
+  const { idx } = useApp()
+  const [from, setFrom] = useState(addDays(today(), -30)), [to, setTo] = useState(today())
+  // which types the role has: read once for the tabs (a cheap call on today's date), then kept from each load
+  const [types, setTypes] = useState<SDocRegister['types'] | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let on = true
+    docRegisterOnServer(side, { from: today(), to: today() }).then(r => { if (on) setTypes(r.types) }, (e: Error) => { if (on) setErr(e.message || 'The register could not be read.') })
+    return () => { on = false }
+  }, [side, idx.data])
+  const KEY = REGISTER_TAB_KEY[side]
+  const [tab, setTab] = useState<string>(() => tabFromHash(side) ?? (() => { try { return ls.get(KEY) ?? 'all' } catch { return 'all' } })())
+  const ok = (id: string) => id === 'all' || !types || types.some(x => x.id === id)
+  const shown = ok(tab) ? tab : 'all'
+  useEffect(() => {
+    const on = () => { const h = tabFromHash(side); if (h && h !== tab) setTab(h) }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  })
+  useEffect(() => { try { ls.set(KEY, shown) } catch { /* ignore */ } }, [KEY, shown])
+  const choose = (id: string) => { setTab(id); history.replaceState(null, '', `#/${PAGE[side].join('/')}/${id}`) }
+  const rowRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { rowRef.current?.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [shown])
+  const strip = (
+    <div ref={rowRef} className="fs-tabs" role="tablist" aria-label={t(TITLE[side][0])} data-testid={`${side}-reg-tabs`}>
+      {[{ id: 'all', label: 'All' }, ...(types ?? [])].map(x => <button key={x.id} role="tab" aria-selected={shown === x.id} className={shown === x.id ? 'on' : ''} onClick={() => choose(x.id)} data-testid={`reg-tab-${x.id}`}>{t(x.label)}</button>)}
+    </div>
+  )
+  const [dates, setDatesState] = useState<FsDates>({})
+  const own = side === 'purchase' ? OWN_TAB[shown] : undefined
+  return (
+    <FinancialStatementsCtx.Provider value={{ tabs: strip, dates, setDates: p => setDatesState(d => ({ ...d, ...p })) }}>
+      <div className="fs-page" data-testid={`${side}-register`} data-tab={shown}>
+        {err && !types ? <><PageHeader title={TITLE[side][0]} /><p className="field-error" data-testid="reg-error">{err}</p></>
+          : own ? own() : <RegisterView key={side} side={side} type={shown === 'all' ? '' : shown} from={from} to={to} setFrom={setFrom} setTo={setTo} />}
+      </div>
+    </FinancialStatementsCtx.Provider>
+  )
+}
+
+function RegisterView({ side, type, from, to, setFrom, setTo }: { side: RegisterSide; type: string; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
+  const onBar = useOnReportBar()
+  const { idx, user, openDrawer } = useApp()
+  const [party, setParty] = useState(''), [branch, setBranch] = useState(''), [wh, setWh] = useState(''), [person, setPerson] = useState('')
+  // statuses differ by type (a quotation's are not an invoice's): each tab keeps its own status choice
+  const [statusBy, setStatusBy] = useState<Record<string, string>>({})
+  const status = statusBy[type] ?? '', setStatus = (v: string) => setStatusBy(m => ({ ...m, [type]: v }))
+  const [sku, setSku] = useState(''), [min, setMin] = useState(''), [max, setMax] = useState(''), [text, setText] = useState(''), [detail, setDetail] = useState(false)
+  const [r, setR] = useState<SDocRegister | null>(null)
+  const [err, setErr] = useState('')
+  const sel = useSelection()
+  // a typed search waits for the typing to stop
+  const [q, setQ] = useState('')
+  useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h) }, [text])
+  useEffect(() => {
+    let on = true
+    docRegisterOnServer(side, qs({ from, to, type, partyId: party, branchId: branch, wh, person, status, sku, min, max, q, detail: detail ? '1' : '' }))
+      .then(x => { if (on) { setR(x); setErr('') } }, (e: Error) => { if (on) { setR(null); setErr(e.message || 'The register could not be read.') } })
+    return () => { on = false }
+  }, [side, type, from, to, party, branch, wh, person, status, sku, min, max, q, detail, idx.data])
+  // a status the other screens show in their own words (a quotation's or an order's) reads the same here
+  const statusOf = (x: SDocRegRow) => {
+    if (x.type === 'quotation') { const d = idx.data.quotations.find(o => o.id === x.id); if (d?.status) return d.status }
+    if (x.type === 'sales_order') { const d = idx.data.salesOrders.find(o => o.id === x.id); if (d?.status) return d.status }
+    return statusWords(x.status)
+  }
+  const prices = r?.prices ?? false
+  const parties = side === 'sales' ? idx.data.customers : idx.data.suppliers
+  const branches = idx.data.branches.filter(b => !user.branches || user.branches === 'all' || (user.branches as string[]).includes(b.id))
+  const whs = idx.data.warehouses.filter(w => branches.some(b => b.id === w.branchId))
+  const linkText = (ls: SRegLink[]) => ls.map(l => `${t(TYPE_NAME[l.type] ?? l.type)} ${l.docNo}`).join(', ')
+  const open = (x: { type: string; id: string; source: SRegLink[] }) => { const s = panelOf(x.type, x.id, x); if (s) openDrawer(s as Parameters<typeof openDrawer>[0]) }
+  const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: `${x.type}:${x.id}`, _type: x.type, _doc: x, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, wh: x.whName,
+    person: x.personName, ref: x.ref, status: statusOf(x), cur: x.currency ?? '', net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total),
+    settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance), source: linkText(x.source), next: linkText(x.next) }))
+  const lines: Row[] = (r?.lines ?? []).map((l, i) => ({ _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName,
+    sku: l.sku, item: l.item, qty: l.qty === null ? null : n(l.qty), uom: l.uom, rate: l.rate === null ? null : n(l.rate), discount: l.discount === null ? null : n(l.discount), net: l.net === null ? null : n(l.net) }))
+  const href = (x: SDocRegRow) => { const s = panelOf(x.type, x.id, x); return s && typeof location !== 'undefined' ? panelHref(s as never, { href: location.href, hash: location.hash }) : null }
+  const money = (c: Col): Col => ({ ...c, type: 'aed', total: !!type })
+  const cols: Col[] = [
+    { key: 'no', label: 'Number', sticky: true, card: 'title', render: x => { const d = x._doc as SDocRegRow; const h = href(d)
+      return h ? <a className="link" href={h} onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); e.stopPropagation(); open(d) } }} data-testid="reg-doc-link">{d.docNo}</a> : d.docNo }, value: x => String(x.no) },
+    ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []),
+    { key: 'date', label: 'Date', type: 'date' },
+    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party', wrap: true },
+    { key: 'branch', label: 'Branch' }, { key: 'wh', label: 'Warehouse', defaultHidden: true },
+    { key: 'person', label: side === 'sales' ? 'Salesperson' : 'Buyer' },
+    { key: 'ref', label: 'Reference', wrap: true },
+    { key: 'status', label: 'Status', card: 'status', render: x => x.status ? <Badge tone={tone(String(x.status))}>{t(String(x.status))}</Badge> : <span className="muted">—</span>, value: x => String(x.status ?? '') },
+    ...(prices ? [{ key: 'cur', label: 'Currency', defaultHidden: true } as Col, money({ key: 'net', label: 'Net' }), money({ key: 'vat', label: 'VAT' }), { ...money({ key: 'total', label: 'Total' }), card: 'amount' } as Col,
+      money({ key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled' }), money({ key: 'balance', label: 'Balance' })] : []),
+    { key: 'source', label: 'From', wrap: true },
+    { key: 'next', label: 'Next documents', wrap: true },
+  ]
+  const lineCols: Col[] = [
+    { key: 'no', label: 'Number', sticky: true }, ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []), { key: 'date', label: 'Date', type: 'date' },
+    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true }, { key: 'sku', label: 'Item code', noProfile: true }, { key: 'item', label: 'Item', wrap: true },
+    { key: 'qty', label: 'Quantity', type: 'qty' }, { key: 'uom', label: 'Unit' },
+    ...(prices ? [{ key: 'rate', label: 'Rate', type: 'rate' } as Col, { key: 'discount', label: 'Discount', type: 'aed', total: true } as Col, { key: 'net', label: 'Net', type: 'aed', total: !!type } as Col] : []),
+  ]
+  const title = TITLE[side]
+  const typeLabel = type ? r?.types.find(x => x.id === type)?.label ?? '' : 'All documents'
+  const sub = `${fmtDate(from)} to ${fmtDate(to)} · ${t(typeLabel)}${party ? ` · ${parties.find(p => p.id === party)?.name ?? ''}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name ?? ''}` : ''}${prices ? ' · amounts in base currency, returns negative' : ''}`
+  const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(idx.data.company.brandColor ?? '#0f766e')} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
+    ${header(idx.data, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>
+    <table><thead><tr><th>Number</th>${type ? '' : '<th>Type</th>'}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net</th><th class="n">VAT</th><th class="n">Total</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
+    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${type ? '' : `<td>${esc(String(x.type))}</td>`}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(String(x.status ?? ''))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
+    </tbody></table>
+    ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net</th><th class="n">VAT</th><th class="n">Total</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
+      return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td><td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
+    <div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}</div></body></html>`, 'report')
+  const exportCsv = () => {
+    if (!r) return
+    const use = (detail ? lineCols : cols).filter(c => c.label)
+    downloadText(`${side}-register${type ? `-${type}` : ''}${detail ? '-lines' : ''}-${from}-${to}.csv`, [use.map(c => csvEscape(c.label)).join(','), ...(detail ? lines : rows).map(x => use.map(c => csvEscape((c.value ? c.value(x) : x[c.key]) as string ?? '')).join(','))].join('\n'))
+  }
+  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: !!r, onBar, testid: 'reg-export' })
+  const ticked = rows.filter(x => sel.has(String(x._id)))
+  const types = (r?.types ?? []).filter(x => !type || x.id === type)
+  const money2 = (k: 'net' | 'vat' | 'total' | 'balance') => types.reduce((a, x) => a + n(x[k]), 0)
+  return (
+    <div data-testid="doc-register" data-side={side}>
+      <PageHeader title={title[0]} subtitle={<span className="muted">{side === 'sales'
+        ? 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'
+        : 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'}</span>}
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => printRows(rows)} disabled={!r} data-testid="reg-print">Print or PDF</Btn>{exportBtn}</>} />
+      {r && prices && <div className="kpis kpis-4" data-testid="reg-kpis">
+        <Kpi label="Documents" value={String(r.rows.length)} sub={type ? t(typeLabel) : (k => `${k} ${t(k === 1 ? 'type' : 'types')}`)(types.filter(x => x.count).length)} icon={<BookOpen size={18} />} />
+        <Kpi label="Net" value={type ? fmtAEDShort(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
+        <Kpi label="VAT" value={type ? fmtAEDShort(money2('vat')) : '—'} sub={type ? t('On these documents') : t('Totals by type are below')} icon={<Scale size={18} />} />
+        <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
+      </div>}
+      <div className="toolbar slim" data-testid="reg-filters">
+        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
+        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
+        <label className="tf"><span>{side === 'sales' ? 'Customer' : 'Supplier'}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party"><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
+        <label className="tf"><span>Branch</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label className="tf"><span>{side === 'sales' ? 'Salesperson' : 'Buyer'}</span><select value={person} onChange={e => setPerson(e.target.value)} data-testid="reg-person"><option value="">{t('Anyone')}</option>{(r?.people ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="reg-status"><option value="">{t('Any')}</option>{[...new Set([...(r?.statuses ?? []), ...(status ? [status] : [])])].map(s => <option key={s} value={s}>{t(statusWords(s))}</option>)}</select></label>
+        <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="reg-sku"><option value="">{t('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
+        {prices && <label className="tf"><span>Amount from</span><input type="number" min="0" inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} style={{ width: 110 }} data-testid="reg-min" /></label>}
+        {prices && <label className="tf"><span>Amount to</span><input type="number" min="0" inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} style={{ width: 110 }} data-testid="reg-max" /></label>}
+        <label className="tf"><span>Search</span><input value={text} onChange={e => setText(e.target.value)} placeholder={t('Any part of a number, name or reference')} data-testid="reg-search" /></label>
+        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'By line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`reg-${v ? 'lines' : 'summary'}`}>{t(l)}</button>)}</div>
+      </div>
+      {err && <p className="field-error" data-testid="reg-error">{err}</p>}
+      {r?.truncated && <p className="muted small" data-testid="reg-truncated">{t('Only the latest 5,000 documents are listed. Narrow the dates or filters to see the rest.')}</p>}
+      {!detail ? <>
+        <SelectBar sel={sel} shown={rows as never} matching={rows as never} noun={['document', 'documents']} testid="reg-sel">
+          <Btn size="sm" icon={<Printer size={14} />} onClick={() => printRows(ticked)} data-testid="reg-sel-print">Print or PDF selected</Btn>
+          <Btn size="sm" onClick={() => exportSelectedCsv(cols, ticked, title[0])} data-testid="reg-sel-export">Export selected</Btn>
+        </SelectBar>
+        <div className="card table-card" data-testid="reg-table"><DataTable rows={rows} select={sel} onRowClick={x => open(x._doc as SDocRegRow)} cols={cols}
+          empty={<EmptyState title="No documents">{t('Nothing matches these dates and filters.')}</EmptyState>} /></div>
+      </> : <div className="card table-card" data-testid="reg-lines"><DataTable rows={lines} onRowClick={x => { const d = r?.rows.find(y => y.type === x._type && y.id === x._docId); if (d) open(d) }} cols={lineCols}
+        empty={<EmptyState title="No lines">{t('Nothing matches these dates and filters.')}</EmptyState>} /></div>}
+      {r && prices && !detail && <div className="card" style={{ marginTop: 12 }} data-testid="reg-type-totals">
+        <h3 style={{ margin: '0 0 8px' }}>{t('Totals by type')}</h3>
+        <DataTable rows={types.map(x => ({ _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}
+          cols={[{ key: 'type', label: 'Type' }, { key: 'count', label: 'Documents', type: 'num' }, { key: 'net', label: 'Net', type: 'aed' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total', type: 'aed' },
+            { key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled', type: 'aed' }, { key: 'balance', label: 'Balance', type: 'aed' }]} compact />
+        <p className="muted small">{t('Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')}</p>
+      </div>}
+    </div>
+  )
+}
+
+export function SalesRegisterPage() { return <DocRegisterPage side="sales" /> }
+export function PurchaseRegisterPage() { return <DocRegisterPage side="purchase" /> }

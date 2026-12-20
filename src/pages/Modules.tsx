@@ -52,6 +52,7 @@ import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
 import { PackagesPage } from './Shipping'
 import { LcPage } from './Lc'
 import { ServerPayablesAgeingPage, ServerPayablesDuePage, ServerPurchaseRegisterPage, ServerGrnRegisterPage, ServerOnlyNote } from './ServerProcReports'
+import { SalesRegisterPage, PurchaseRegisterPage } from './ServerRegisters'
 import { ServerMaterialRequestsPage, ServerSupplierQuotesPage } from './ServerProcurement'
 import { PaperPage } from './Paper'
 import { ForecastPage, LeadRulesPage } from './CrmPlus'
@@ -647,6 +648,9 @@ export function ModulePage({ route }: { route: Route }) {
     case 'finance/payables-due': return SERVER ? <ServerPayablesDuePage /> : <ServerOnlyNote what="Payables Due" />
     case 'finance/purchase-register': return SERVER ? <ServerPurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />
     case 'procurement/grn-register': return SERVER ? <ServerGrnRegisterPage /> : <ServerOnlyNote what="Goods Receipt Register" />
+    // BR-111: one register per module, every document type as a tab (the two registers above are its bills and receipts tabs)
+    case 'sales/register': return SERVER ? <SalesRegisterPage /> : <ServerOnlyNote what="Sales Register" />
+    case 'procurement/register': return SERVER ? <PurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />
     case 'finance/amortization': return <AmortizationPage />
     case 'finance/cheque-printing': return <ChequePrintingPage />
     case 'inventory/count': return <StockCountPage />
