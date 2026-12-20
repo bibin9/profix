@@ -1,10 +1,10 @@
 import { ItemLink } from '../components/ProfileLink'
 import { tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock } from 'lucide-react'
+import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
-  materialRequestsOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer,
+  materialRequestsOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer,
   scorecardsOnServer, lcsOnServer, ApiError, openLcOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
@@ -35,14 +35,15 @@ const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange:
 }
 
 /* ---------------- material requests ---------------- */
-const MR_TABS = ['Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
-const RFQ_TABS = ['Open', 'Awarded', 'Cancelled', 'All']
+const MR_TABS = ['Draft', 'Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
+const RFQ_TABS = ['Draft', 'Open', 'Awarded', 'Cancelled', 'All']
 export function ServerMaterialRequestsPage() {
   const { idx, busy, serverAct, prefs } = useApp()
   const whs = useWhs()
   const [data, setData] = useState<{ rows: SMaterialRequest[]; canCreate: boolean } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
-  const [form, setForm] = useState<{ wh: string; neededBy: string; purpose: string; lines: EditLine[] } | null>(null)
+  // editId: the draft being changed (20 Dec, client: Save keeps a draft, Edit changes it, Submit sends it for approval)
+  const [form, setForm] = useState<{ wh: string; neededBy: string; purpose: string; lines: EditLine[]; editId?: string; editNo?: string; version?: number } | null>(null)
   const [note, setNote] = useState('')
   const [sups, setSups] = useState<string[]>(idx.data.suppliers.filter(s => !s.internal).slice(0, 3).map(s => s.id))
   const reload = () => materialRequestsOnServer().then(setData, () => setData({ rows: [], canCreate: false }))
@@ -55,21 +56,22 @@ export function ServerMaterialRequestsPage() {
   const shown = rows.filter(m => inTab(tab, m.status))
   const mr = rows.find(m => m.id === open)
   const done = (r: SMaterialRequest | undefined) => { if (r) { void reload(); setNote('') } }
-  const save = () => form && void serverAct(() => createMrOnServer({ wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }), r => `${r.docNo} sent for approval.`)
+  const save = () => form && void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
+    return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : `${r.docNo} saved as a draft. Submit it to send it for approval.`)
     .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
   const blank = () => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] as EditLine[] })
   return (
     <div>
       <PageHeader title="Material Requests" subtitle={<span className="muted">Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(blank()); setOpen(null) }} data-testid="mr-new">New material request</Btn> : undefined} />
-      {form && <Section title="New material request" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
           <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
         </div>
         <LineEditor side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Send for approval</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} /></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
       </Section>}
       {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="mr-panel">
@@ -80,6 +82,8 @@ export function ServerMaterialRequestsPage() {
           {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
           {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
           {mr.actions.length > 0 && <div className="inline-form">
+            {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), `${mr.docNo} submitted for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
+            {mr.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => { setForm({ wh: mr.wh, neededBy: mr.neededBy < today() ? today() : mr.neededBy, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })), editId: mr.id, editNo: mr.docNo, version: mr.version }); setOpen(null) }} data-testid="mr-edit">Edit</Btn>}
             {mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
             {mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="mr-note" />
               <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'reject', note), `${mr.docNo} rejected.`).then(done)} data-testid="mr-reject">Reject</Btn></>}
@@ -117,7 +121,7 @@ export function ServerSupplierQuotesPage() {
   const [cards, setCards] = useState<SScorecard[]>([])
   const [focus] = useState(takeFocusRfq)
   const [open, setOpen] = useState<string | null>(focus)
-  const [form, setForm] = useState<{ wh: string; due: string; sups: string[]; lines: EditLine[] } | null>(null)
+  const [form, setForm] = useState<{ wh: string; due: string; sups: string[]; lines: EditLine[]; editId?: string; editNo?: string; version?: number } | null>(null)
   const [pick, setPick] = useState('')
   const [reason, setReason] = useState('')
   const reload = () => rfqsOnServer().then(setData, () => setData({ rows: [], canCreate: false }))
@@ -130,7 +134,8 @@ export function ServerSupplierQuotesPage() {
   const full = rfq?.suppliers.filter(s => s.complete) ?? []
   const chosen = rfq && full.some(s => s.supplierId === pick) ? pick : rfq?.best ?? ''
   const notBest = !!chosen && !!rfq?.best && chosen !== rfq.best
-  const save = () => form && void serverAct(() => createRfqOnServer({ wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }), r => `${r.docNo} sent to ${r.supplierIds.length} suppliers.`)
+  const save = () => form && void serverAct(() => { const b = { wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
+    return form.editId ? updateRfqOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createRfqOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : `${r.docNo} saved as a draft. Submit it to send it to the suppliers.`)
     .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
   const rfqBlank = () => ({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: idx.data.suppliers.filter(s => !s.internal).slice(0, 3).map(s => s.id), lines: [] as EditLine[] })
   const award = () => rfq && void serverAct(() => awardRfqOnServer(rfq.id, chosen, reason), r => `Awarded. Draft purchase order ${r.po.docNo} raised at the quoted prices; confirm it from Purchase Orders.`).then(r => { if (r) { setReason(''); setPick(''); void reload() } })
@@ -138,14 +143,14 @@ export function ServerSupplierQuotesPage() {
     <div>
       <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(rfqBlank()); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
-      {form && <Section title="New request for quotation" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Deliver to"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Quotes due by"><input type="date" value={form.due} min={today()} onChange={e => setForm({ ...form, due: e.target.value })} /></Field>
           <Field label="Suppliers" wide><SupplierChips value={form.sups} onChange={sups => setForm({ ...form, sups })} testid="rfq-sups" /></Field>
         </div>
         <LineEditor side="buy" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Send to suppliers</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(rfqBlank())} onReset={() => setForm(rfqBlank())} onCancel={() => setForm(null)} /></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="rfq-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(rfqBlank())} onReset={() => setForm(rfqBlank())} onCancel={() => setForm(null)} />}</div>
       </Section>}
       {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="rfq-panel">
@@ -160,6 +165,10 @@ export function ServerSupplierQuotesPage() {
             <tfoot><tr><th>Total (net)</th><th />{rfq.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === rfq.best && 'best-col')} data-testid={`rfq-total-${s.supplierId}`}>{s.complete ? fmtAED(n(s.total)) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
               <tr><th>Scorecard</th><th />{rfq.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className="num small" data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
           </table></div>
+          {(rfq.actions.includes('submit') || rfq.actions.includes('edit')) && <div className="inline-form">
+            {rfq.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitRfqOnServer(rfq.id), r => `${r.docNo} submitted and sent to ${r.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="rfq-submit">Submit</Btn>}
+            {rfq.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => { setForm({ wh: rfq.wh, due: rfq.dueDate < today() ? today() : rfq.dueDate, sups: rfq.supplierIds, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })), editId: rfq.id, editNo: rfq.docNo, version: rfq.version }); setOpen(null) }} data-testid="rfq-edit">Edit</Btn>}
+          </div>}
           {rfq.actions.includes('award') && <div className="inline-form">
             <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{!full.length && <option value="">No complete quote yet</option>}{full.map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(n(s.total))}</option>)}</WrapSelect>
             {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}

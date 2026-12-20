@@ -17,6 +17,9 @@ const Line = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: num('Q
   // UAT 14 Dec: the unit the line was entered in (CTN), or mixed units (2 CTN 10 PKT); quantity and price stay in the stock unit
   uom: z.string().trim().toUpperCase().max(20).optional(), mix: z.boolean().optional() })
 export const SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
+// BRD 20 Dec (BR-104): draft true saves the enquiry as a draft; left out it is Open at once, as before
+const EnqIn = z.object({ customerId: z.string().min(1), source: z.enum(SOURCES).default('Phone'), subject: z.string().trim().max(200), owner: z.string().trim().max(80).default(''),
+  wh: z.string().nullish(), date: dateStr.optional(), lines: z.array(Line).max(200).default([]), draft: z.boolean().default(false) })
 export const STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
 
 const salesView = (p: Principal) => { if (!can(p, 'sales', 'view') && !can(p, 'crm', 'view')) throw forbidden('Your role cannot see enquiries.') }
@@ -64,8 +67,7 @@ export async function crmRoutes(app: FastifyInstance) {
   app.post('/enquiries', async req => {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot record enquiries.')
-    const b = z.object({ customerId: z.string().min(1), source: z.enum(SOURCES).default('Phone'), subject: z.string().trim().max(200), owner: z.string().trim().max(80).default(''),
-      wh: z.string().nullish(), date: dateStr.optional(), lines: z.array(Line).max(200).default([]) }).parse(req.body)
+    const b = EnqIn.parse(req.body)
     if (!b.subject) throw badRequest('Say briefly what the customer is asking for.')
     return withCompany(db, p.companyId, async tx => {
       await partyFor(tx, p.companyId, b.customerId)
@@ -74,8 +76,8 @@ export async function crmRoutes(app: FastifyInstance) {
       const lines = await cleanLines(tx, p.companyId, b.lines, false)
       const date = b.date ?? today()
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'ENQ', date)
-      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, b.owner || 'Unassigned', wh, p.userId])
+      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, b.owner || 'Unassigned', wh, p.userId, b.draft ? 'Draft' : 'Open'])
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
       await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
@@ -88,6 +90,40 @@ export async function crmRoutes(app: FastifyInstance) {
     if (!e) throw notFound('Enquiry')
     return e
   }
+
+  /** BRD 20 Dec (BR-104, BR-105): change an enquiry that is a draft, or open and not quoted yet. The customer stays. */
+  app.put('/enquiries/:id', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot change enquiries.')
+    const b = EnqIn.omit({ draft: true }).parse(req.body)
+    if (!b.subject) throw badRequest('Say briefly what the customer is asking for.')
+    return withCompany(db, p.companyId, async tx => {
+      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      if (!['Draft', 'Open'].includes(e.status) || e.quote_id) throw conflict(`${e.doc_no} is ${e.quote_id ? 'quoted' : e.status.toLowerCase()} and cannot be changed.`)
+      if (b.customerId !== e.customer_id) throw badRequest('The customer of an enquiry cannot be changed. Record a new enquiry for the other customer.')
+      const wh = await storeFor(tx, p, b.wh)
+      const lines = await cleanLines(tx, p.companyId, b.lines, false)
+      const before = (await tx.query('SELECT source, subject, owner, wh FROM enquiry WHERE company_id=$1 AND id=$2', [p.companyId, e.id])).rows[0]
+      await tx.query('UPDATE enquiry SET source=$3, subject=$4, owner=$5, wh=$6 WHERE company_id=$1 AND id=$2', [p.companyId, e.id, b.source, b.subject, b.owner || 'Unassigned', wh])
+      await tx.query('DELETE FROM enquiry_line WHERE company_id=$1 AND enquiry_id=$2', [p.companyId, e.id])
+      let n = 0
+      for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, e.id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+      await audit(tx, p, 'update', 'enquiry', e.id, before, { source: b.source, subject: b.subject, owner: b.owner, wh, lines: b.lines.length }, req.ip)
+      return { id: e.id, docNo: e.doc_no }
+    })
+  })
+  /** A draft enquiry is submitted: it is Open, ready to be quoted. */
+  app.post('/enquiries/:id/submit', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot record enquiries.')
+    return withCompany(db, p.companyId, async tx => {
+      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      if (e.status !== 'Draft') throw conflict(`${e.doc_no} is already ${e.status.toLowerCase()}.`)
+      await tx.query(`UPDATE enquiry SET status='Open' WHERE company_id=$1 AND id=$2`, [p.companyId, e.id])
+      await audit(tx, p, 'submit', 'enquiry', e.id, { status: 'Draft' }, { status: 'Open' }, req.ip)
+      return { id: e.id, docNo: e.doc_no }
+    })
+  })
 
   app.post('/enquiries/:id/lose', async req => {
     const p = me(req)
@@ -112,6 +148,7 @@ export async function crmRoutes(app: FastifyInstance) {
       const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
       if (e.quote_id) throw conflict(`${e.doc_no} already has a quotation. A duplicate quotation was blocked.`)
       if (e.status === 'Lost') throw conflict(`${e.doc_no} is closed as lost.`)
+      if (e.status === 'Draft') throw conflict(`${e.doc_no} is a draft. Submit it first.`)
       const q = (await tx.query<{ customer_id: string }>('SELECT customer_id FROM quotation WHERE company_id=$1 AND id=$2', [p.companyId, b.quoteId])).rows[0]
       if (!q || q.customer_id !== e.customer_id) throw badRequest('That quotation is not for this enquiry\'s customer.')
       await tx.query(`UPDATE enquiry SET status='Quoted', quote_id=$3 WHERE company_id=$1 AND id=$2`, [p.companyId, e.id, b.quoteId])

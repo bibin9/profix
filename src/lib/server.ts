@@ -180,7 +180,7 @@ interface SMove { id: string; date: string; sku: string; wh: string; kind: strin
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean }
 interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
-interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
+interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
 interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
@@ -914,8 +914,13 @@ export const updateQuoteOnServer = (id: string, q: { customerId: string; branchI
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
-export const enquiryOnServer = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/enquiries', { customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
+const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
+  ({ customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
+export const enquiryOnServer = (e: Parameters<typeof enquiryBody>[0] & { draft?: boolean }) =>
+  api<{ id: string; docNo: string }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
+/** BRD 20 Dec (BR-104, BR-105): change a draft or open enquiry; submit a draft (it is Open, ready to quote). */
+export const updateEnquiryOnServer = (id: string, e: Parameters<typeof enquiryBody>[0]) => api<{ id: string; docNo: string }>('PUT', `/enquiries/${id}`, enquiryBody(e))
+export const submitEnquiryOnServer = (id: string) => api<{ id: string; docNo: string }>('POST', `/enquiries/${id}/submit`, {})
 export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
 /** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
 export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[]; draft?: boolean }) {
@@ -937,12 +942,14 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
 /** Accepted: a sales order with the quoted lines, from the quoted warehouse, then confirmed like any new order (stock
  *  reserved). Only an order over the customer's credit limit stays on credit hold (UAT review F04): a customer with no
  *  limit is never held. */
-export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }) {
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
   const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
   if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
+  // 20 Dec (client): the order is saved as a draft; Confirm on the order submits it
+  if (draft) return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
   try { const c = await orApproval('sales_order', so.id, () => api('POST', `/sales-orders/${so.id}/confirm`, {})); if (c.waiting !== undefined) return { ...so, held: undefined as string | undefined, waiting: c.waiting as string | undefined } }
   catch (e) {
     if (e instanceof ApiError && e.code === 'credit_limit') return { ...so, held: e.message, waiting: undefined as string | undefined }
@@ -1238,11 +1245,13 @@ export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedB
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
-export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string }) {
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean }) {
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
   // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
   const ref = (p.customerRef ?? '').trim()
   const so = await withFields(x => api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...x }))
+  // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later
+  if (p.draft) return { so: { ...so, status: 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined }
   let c: { status: string }
   try {
     const g = await orApproval('sales_order', so.id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}))
@@ -1561,12 +1570,12 @@ export const reopenBooksOnServer = (reason: string) => api<{ closedThrough: stri
 /* ---- functionality list item 5: material requests, RFQs, scorecards, letters of credit ---- */
 export interface SMrLine { lineNo: number; sku: string; name: string; qty: string; viaTransfer: string; viaPurchase: string; open: string }
 export interface SMaterialRequest {
-  id: string; docNo: string; date: string; neededBy: string; wh: string; whName: string; branchId: string; purpose: string; status: string; requestedBy: string | null; requestedByName: string | null
+  id: string; docNo: string; date: string; neededBy: string; wh: string; whName: string; branchId: string; purpose: string; status: string; requestedBy: string | null; requestedByName: string | null; version?: number
   decidedByName: string | null; decideNote: string; lines: SMrLine[]; transfers: { id: string; docNo: string; status: string }[]; rfqs: { id: string; docNo: string; status: string }[]
   plan: { sku: string; need: string; fromWh: string; fromName: string; transfer: string; buy: string; onOrder?: string; onOrderPOs?: string[] }[]; actions: string[]
 }
 export interface SRfq {
-  id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; soId?: string | null; soNo?: string | null; status: string; supplierIds: string[]
+  id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; soId?: string | null; soNo?: string | null; status: string; supplierIds: string[]; version?: number
   awardSupplier: string | null; awardReason: string | null; awardedOn: string | null; poId: string | null; poNo: string | null
   lines: { sku: string; name: string; qty: string; lastCost: string }[]; offers: { supplierId: string; sku: string; price: string; leadDays: number }[]
   suppliers: { supplierId: string; name: string; complete: boolean; priced: number; total: string; lead: number }[]; lowest: Record<string, string>; best: string | null; saving: string; actions: string[]
@@ -1586,12 +1595,18 @@ export interface SBuyCheck { sku: string
   elsewhere: { wh: string; whName: string; branchName: string; available: string; spare: string }[] }
 export const buyCheckOnServer = (wh: string, skus: string[]) => api<SBuyCheck[]>('GET', `/purchase-orders/buy-check?wh=${encodeURIComponent(wh)}&skus=${encodeURIComponent(skus.join(','))}`)
 export const materialRequestsOnServer = () => api<{ rows: SMaterialRequest[]; canCreate: boolean }>('GET', '/material-requests')
-export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[] }) => api<SMaterialRequest>('POST', '/material-requests', b)
+export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest>('POST', '/material-requests', b)
+/** 20 Dec (client): a saved request is a draft; it is changed while a draft, and Submit sends it for approval. */
+export const updateMrOnServer = (id: string, b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; version: number }) => api<SMaterialRequest>('PUT', `/material-requests/${id}`, b)
+export const submitMrOnServer = (id: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/submit`, {})
 export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', note: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/${decision}`, { note })
 export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
 export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
 export const rfqsOnServer = (soId?: string) => api<{ rows: SRfq[]; canCreate: boolean }>('GET', soId ? `/rfqs?soId=${encodeURIComponent(soId)}` : '/rfqs')
-export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string }) => api<SRfq>('POST', '/rfqs', b)
+export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq>('POST', '/rfqs', b)
+/** 20 Dec (client): a saved request for quotation is a draft; it is changed while a draft, and Submit sends it to the suppliers. */
+export const updateRfqOnServer = (id: string, b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; version: number }) => api<SRfq>('PUT', `/rfqs/${id}`, b)
+export const submitRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/submit`, {})
 export const rfqOfferOnServer = (id: string, b: { supplierId: string; sku: string; price: string; leadDays: number }) => api<SRfq>('POST', `/rfqs/${id}/offers`, b)
 export const awardRfqOnServer = (id: string, supplierId: string, reason: string) => api<{ rfq: SRfq; po: { id: string; docNo: string } }>('POST', `/rfqs/${id}/award`, { supplierId, reason })
 export const cancelRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/cancel`, {})

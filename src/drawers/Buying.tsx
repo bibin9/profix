@@ -113,8 +113,8 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
     const ls = lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: l.qty }))
     if (server) {
       // saved on the server; the side panel closes and the user is back on the order or list they came from
-      void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, ...(preset?.soId ? { soId: preset.soId } : {}) }),
-        r => `${r.docNo} sent to ${r.supplierIds.length} suppliers. Enter their prices under Purchase › Supplier Quotes to compare them.`).then(r => { if (r) closeDrawer() })
+      void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, draft: true, ...(preset?.soId ? { soId: preset.soId } : {}) }),
+        r => `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`).then(r => { if (r) closeDrawer() })
       return
     }
     let id = ''
@@ -122,7 +122,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   }
   return (
     <Drawer wide title={preset ? 'Request supplier quotes' : 'New request for quotation'} subtitle={preset ? `Filled in from ${fromWhere}. Change the items, quantities or suppliers, then send. You stay on this screen.` : 'Ask two or more suppliers to price the same items, then compare them side by side.'}
-      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" disabled={busy || sups.length < 2 || !lines.some(l => l.sku && l.qty > 0)} onClick={save} data-testid="rfq-save">Send to suppliers</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" disabled={busy || sups.length < 2 || !lines.some(l => l.sku && l.qty > 0)} onClick={save} data-testid="rfq-save">{server ? 'Save' : 'Send to suppliers'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} data-testid="rfq-due" /></Field>

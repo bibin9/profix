@@ -421,7 +421,7 @@ function PurchaseReturns() {
 /* Lists open on their default tab when it has records, otherwise on the first tab that has some (useStartTab, lib/startTab:
    UAT check and review 11 Dec, Enquiries opened on Open, 0 of 4). A tab the user picks is never changed. */
 
-const ENQ_TABS: readonly string[] = ['Open', 'Quoted', 'Lost', 'All']
+const ENQ_TABS: readonly string[] = ['Draft', 'Open', 'Quoted', 'Lost', 'All']
 function Enquiries() {
   const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
