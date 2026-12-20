@@ -41,3 +41,43 @@ test('Reset display only puts the look back: data, reports and the menu groups a
   assert.ok(line.includes('textSize: undefined'))
   assert.ok(!/sections:|hidden:|pinned:|quickCreate:|currentUser:|branch:/.test(line), 'leaves menus, user and branch')
 })
+
+/* Round 2: per-person settings and column order */
+import { moveColumn, orderShown, showColumn, shownColumns } from '../src/lib/columns'
+import { settingKey, pickDisplay } from '../src/lib/userSettings'
+
+test('a choice saved before columns could move shows exactly as before', () => {
+  const cols = ['no', 'date', 'customer', 'value', 'status'].map(key => ({ key }))
+  const chosen = ['no', 'date', 'value', 'status']
+  assert.deepEqual(orderShown(shownColumns(cols, new Set(), chosen), chosen), ['no', 'date', 'value', 'status'])
+  assert.deepEqual(orderShown(shownColumns(cols, new Set(), null), null), ['no', 'date', 'customer', 'value', 'status'])
+})
+
+test('columns move up and down; the first column never moves and nothing goes above it', () => {
+  const shown = ['no', 'date', 'customer', 'status']
+  assert.deepEqual(moveColumn(shown, 'status', -1), ['no', 'date', 'status', 'customer'])
+  assert.deepEqual(moveColumn(shown, 'date', -1), shown)
+  assert.deepEqual(moveColumn(shown, 'no', 1), shown)
+  assert.deepEqual(moveColumn(shown, 'status', 1), shown)
+  const cols = ['no', 'date', 'customer', 'status'].map(key => ({ key }))
+  const moved = ['no', 'status', 'customer', 'date']
+  assert.deepEqual(orderShown(shownColumns(cols, new Set(), moved), moved), moved)
+})
+
+test('a column shown again goes back near its own place and keeps the others in their order', () => {
+  const all = ['no', 'date', 'customer', 'value', 'status']
+  assert.deepEqual(showColumn(all, ['no', 'date', 'status'], 'value'), ['no', 'date', 'value', 'status'])
+  assert.deepEqual(showColumn(all, ['no', 'status', 'date'], 'customer'), ['no', 'status', 'date', 'customer'])
+  assert.deepEqual(showColumn(all, ['no'], 'date'), ['no', 'date'])
+})
+
+test('setting names are ones the server takes, whatever a list is called', () => {
+  const ok = /^[a-z][a-z0-9-]{0,30}(\.[a-z0-9-]{1,60})?$/
+  for (const id of ['quotations', 'goods-receipts-grn-', 'Purchase Bills', 'supplier-quotes-rfq-', 'x'.repeat(90), 'مشتريات']) assert.match(settingKey('listcols', id), ok, id)
+  assert.equal(settingKey('display'), 'display')
+})
+
+test('only display choices travel with the login: never the branch, the menus or the language', () => {
+  const d = pickDisplay({ navLayout: 'sidebar', dark: true, textSize: 'large', branch: 'b1', sections: [], lang: 'ar', currentUser: 'u1', hidden: [] })
+  assert.deepEqual(Object.keys(d).sort(), ['dark', 'navLayout', 'textSize'])
+})

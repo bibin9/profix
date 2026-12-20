@@ -23,4 +23,9 @@ export const GRID_AR: Record<string, string> = {
   'Reset display': 'إعادة ضبط العرض',
   'Display set back to the standard look.': 'أُعيد العرض إلى الشكل الافتراضي.',
   'Menu, colours, text size and table spacing go back to the standard look. Your data and reports are not changed.': 'تعود القائمة والألوان وحجم النص وتباعد الجداول إلى الشكل الافتراضي. لا تتغيّر بياناتك وتقاريرك.',
+  // round 2: per-person settings and column order
+  'Move {col} up': 'نقل {col} لأعلى',
+  'Move {col} down': 'نقل {col} لأسفل',
+  'Move up': 'نقل لأعلى',
+  'Move down': 'نقل لأسفل',
 }
