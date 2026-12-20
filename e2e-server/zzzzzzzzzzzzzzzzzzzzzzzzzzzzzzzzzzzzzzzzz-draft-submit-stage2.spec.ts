@@ -159,7 +159,7 @@ test('RFQ (Finance): Save makes a Draft; nothing goes to suppliers until Submit;
 
 test('the server: a draft from the API is a Draft for every document; Sales may not raise a material request', async ({ page }) => {
   await signIn(page, 'layla')
-  const e = await (await page.request.post('/api/enquiries', { data: { customerId: 'c1', subject: 'API draft', lines: [{ sku: 'LED-12', qty: 1 }], draft: true } })).json() as Row
+  const e = await (await page.request.post('/api/enquiries', { data: { customerId: 'c1', source: 'Email', subject: 'API draft', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }], draft: true } })).json() as Row
   expect((await get<Row[]>(page, '/enquiries')).find(x => x.id === e.id)!.status).toBe('Draft')
   expect((await page.request.post(`/api/enquiries/${e.id}/quoted`, { data: {} })).status()).toBeGreaterThanOrEqual(400)
   const m = await (await page.request.post('/api/material-requests', { data: { wh: 'WH-DXB-MAIN', neededBy: day(3), purpose: 'API draft', lines: [{ sku: 'LED-12', qty: 1 }], draft: true } })).json() as Row

@@ -498,7 +498,7 @@ function SalesOrders() {
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
-    tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
+    tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
     actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
       {/* D14: shown only while a customer has two or more open orders here, the only time they can go together */}
       {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}

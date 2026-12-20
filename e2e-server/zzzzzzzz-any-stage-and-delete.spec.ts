@@ -167,6 +167,7 @@ test('sales: an order from a quotation changed before it is confirmed; the quota
   await signIn(page, 'aisha')
   const q = await api<{ id: string; docNo: string }>(page, 'POST', '/quotations', { customerId: 'c2', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10, unitPrice: '38' }, { sku: 'LED-18', qty: 5, unitPrice: '49' }] })
   await fresh(page, '/#/sales/quotations', 'Dubai')
+  await page.getByRole('tab', { name: /^Ready to send/ }).click() // the list opens on Draft when there are drafts to finish
   await page.getByRole('cell', { name: q.docNo, exact: true }).click()
   await page.getByTestId('quote-accept').click()
   await expect(page.getByTestId('so-from-quote')).toBeVisible()

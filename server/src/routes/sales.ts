@@ -1225,7 +1225,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const q = z.object({ status: z.string().optional(), customerId: z.string().optional(), full: z.string().optional() }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
-      `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, c.name AS "customerName", o.customer_id AS "customerId", w.name AS "whName", o.status, o.total
+      `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, c.name AS "customerName", o.customer_id AS "customerId", w.name AS "whName", o.status, o.credit_held AS "creditHeld", o.total
          FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
         WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.customer_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
         ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.customerId ?? null, branches])).rows

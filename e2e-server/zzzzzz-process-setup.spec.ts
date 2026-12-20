@@ -170,7 +170,11 @@ test('approval, rework and approve: Sales saves an order above the limit and it 
   await addItem(page, 'LED-18')
   await page.getByTestId('qty-LED-18').fill('150') // 150 × 49 = 7,350 + VAT = 7,717.50
   await page.getByTestId('so-save').click()
-  await expect(toast(page)).toContainText(/Sales order SO-\S+ saved as draft\. Sent for approval\. Waiting for Finance Manager approval – total AED 7,717\.50 is above AED 5,000\.00/)
+  // PROfix concept (20 Dec): Save makes a draft; the approval rule offers one step, Send for approval (no second Submit beside it)
+  await expect(toast(page)).toContainText(/Sales order SO-\S+ saved as a draft/)
+  await expect(page.getByTestId('so-submit')).toHaveCount(0)
+  await page.getByTestId('proc-submit').click()
+  await expect(toast(page)).toContainText(/SO-\S+ sent for approval/)
   const drawer = page.locator('.drawer').last()
   BIG = (await drawer.locator('h2').innerText()).split(/\s/)[0]!
   await expect(drawer).toContainText('Awaiting approval')
@@ -415,6 +419,8 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await page.getByTestId('proc-field-customerRef').fill('PO-5513')
   await shot(page, 'ps-31b-sales-mandatory-field-popup')
   await page.getByTestId('proc-fields-save').click()
+  await expect(toast(page)).toContainText(/Sales order SO-\S+ saved as a draft/)
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   await closeAll(page)
   const svc = await page.request.post('/api/sales-orders', { data: { customerId: CUST, wh: 'WH-DXB-MAIN', lines: [{ sku: `SRV-PS${tag}`, qty: 2 }] } })

@@ -33,7 +33,7 @@ test('sales: Save (a draft), Edit, Submit, Email (Sent), Edit again (Ready to se
   await page.getByTestId('qn-customer').selectOption({ label: 'Blue Dhow Hospitality Group' })
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('4')
-  await shot(page, 'qds-01-new-with-save-draft')
+  await shot(page, 'qds-01-new-with-one-save')
   await page.getByTestId('qn-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ saved as a draft/)
   const no = await noOf(page)
