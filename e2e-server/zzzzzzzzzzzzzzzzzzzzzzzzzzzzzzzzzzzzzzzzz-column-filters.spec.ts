@@ -36,7 +36,9 @@ const digits = (x: string) => x.replace(/[\u0660-\u0669]/g, d => String(d.charCo
 // the number itself, which the count carries (Arabic writes one or two records as words)
 const count = async (page: Page) => Number((await page.getByTestId('list-count').getAttribute('data-count')) ?? 'NaN')
 
-test.beforeAll(async ({ browser }) => { await seedGridDocs(browser) })
+// whether this run made the sample documents as the Owner (in the full run, earlier checks made them as others)
+let seeded = false
+test.beforeAll(async ({ browser }) => { seeded = await seedGridDocs(browser) })
 
 for (const dev of Object.keys(DEVICES) as Dev[]) {
   const phone = dev !== 'desktop'
@@ -63,7 +65,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
           await mine.click()
           await expect(mine).toHaveAttribute('aria-pressed', 'true')
           expect(await count(page)).toBe(n)
-          if (who === 'layla' && hash !== '#/sales/quotations') expect(n, `${hash}: the Owner made these`).toBeGreaterThan(0)
+          if (seeded && who === 'layla' && hash !== '#/sales/quotations') expect(n, `${hash}: the Owner made these`).toBeGreaterThan(0)
           await page.getByTestId('list-clear-filters').click()
           await expect(mine).toHaveAttribute('aria-pressed', 'false')
           expect(await count(page)).toBe(total)
