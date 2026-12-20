@@ -33,7 +33,8 @@ async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
 // Arabic screens write their counts in Arabic digits: read those as numbers too
 const digits = (x: string) => x.replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
-const count = async (page: Page) => Number(digits((await page.getByTestId('list-count').textContent()) ?? '').replace(/[^\d]/g, '') || 'NaN')
+// the number itself, which the count carries (Arabic writes one or two records as words)
+const count = async (page: Page) => Number((await page.getByTestId('list-count').getAttribute('data-count')) ?? 'NaN')
 
 test.beforeAll(async ({ browser }) => { await seedGridDocs(browser) })
 
@@ -75,7 +76,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
         const firstNo = phone
           ? ((await page.locator('table.dt tbody tr').first().locator('td').first().textContent()) ?? '').trim()
           : ((await page.locator('table.dt tbody tr').first().locator('td').first().textContent()) ?? '').trim()
-        const box = page.locator('[data-testid^="colf-"]').first()
+        const box = page.locator('[data-testid^="colf-"]:not([data-testid="colf-panel"])').first()
         const tag = firstNo.split(/\s+/)[0]!.slice(-3)
         const isInput = (await box.evaluate(el => el.tagName)) === 'INPUT'
         if (isInput) {
