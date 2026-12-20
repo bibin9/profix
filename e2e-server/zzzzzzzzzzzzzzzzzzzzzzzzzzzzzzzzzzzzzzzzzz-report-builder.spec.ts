@@ -70,7 +70,9 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await expect(page.getByTestId('rb-matrix-chip')).toBeVisible()
       await expect(page.getByTestId('rb-pivot')).not.toBeChecked()
       const head = page.locator('[data-testid="rb-table"] thead th')
-      expect(await head.count()).toBeGreaterThanOrEqual(3)
+      // the first source this role may open; with records, at least one column across besides the names and the total
+      const records = Number(((await page.getByTestId('rb-count').textContent()) ?? '').replace(/[^\d].*$/, '') || 0)
+      expect(await head.count()).toBeGreaterThanOrEqual(records ? 3 : 2)
       await page.getByTestId('rb-matrix-measure').selectOption({ index: 1 }).catch(() => undefined)
       await shot(page, `r4-${tag}-matrix`)
       // save it, into a new folder

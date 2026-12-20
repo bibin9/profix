@@ -81,5 +81,5 @@ export const GRID_AR: Record<string, string> = {
   'Only the first {n} columns are shown; the rest are added together under Other.': 'تظهر أول {n} أعمدة فقط؛ ويُجمع الباقي تحت «أخرى».',
   'Matrix: {rows} by {cols}': 'مصفوفة: {rows} حسب {cols}',
   'Rows': 'الصفوف',
-
+  'everyone · by {name}': 'الجميع · من {name}',
 }

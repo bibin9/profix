@@ -80,3 +80,4 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
   .lib-saved .lib-list li { flex-wrap: wrap; }
   .lib-move { max-width: none; flex: 1 1 140px; min-height: 40px; }
 }
+.lib-saved-embedded { margin-top: 4px; }

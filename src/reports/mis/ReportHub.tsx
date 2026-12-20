@@ -156,7 +156,7 @@ export function ReportHub() {
             <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : onSaved ? t('Saved reports') : t(curCat?.label ?? 'Favourites')}</h2>
             <p>{s ? t('Matching the name, purpose or keywords.') : onSaved ? t('Reports saved from the report builder, by folder. Move, rename or remove them here.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
           </div>
-          {onSaved ? (!phone && <SavedReports q="" ok={ok} />) : listed.length ? (s || view === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
+          {onSaved ? (!phone && <SavedReports q="" ok={ok} embedded />) : listed.length ? (s || view === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
             : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : view === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
         </section>
 
@@ -164,7 +164,7 @@ export function ReportHub() {
         <div className="hub-acc" data-testid="hub-accordion">
           {!s && hasSaved && <details open={cat === 'saved'} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick('saved') }} data-testid="hub-acc-saved">
             <summary>{t('Saved reports')}<span className="n">{savedAll.length}</span></summary>
-            {cat === 'saved' && phone && <SavedReports q="" ok={ok} />}
+            {cat === 'saved' && phone && <SavedReports q="" ok={ok} embedded />}
           </details>}
           {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
             <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>

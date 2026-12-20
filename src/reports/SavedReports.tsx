@@ -16,7 +16,7 @@ import { deleteCustomReportOnServer, deleteReportFolderOnServer, moveCustomRepor
  */
 type Ask = { kind: 'del-report'; r: BuilderSpec } | { kind: 'del-folder'; f: ReportFolder; n: number } | { kind: 'rename'; f: ReportFolder }
 
-export function SavedReports({ q, ok }: { q: string; ok: (m: ModuleId) => boolean }) {
+export function SavedReports({ q, ok, embedded }: { q: string; ok: (m: ModuleId) => boolean; /** inside the library's own Saved reports tab, which has the heading */ embedded?: boolean }) {
   const { idx, act, user, server, serverAct } = useApp()
   const [ask, setAsk] = useState<Ask | null>(null)
   const [newName, setNewName] = useState('')
@@ -55,7 +55,7 @@ export function SavedReports({ q, ok }: { q: string; ok: (m: ModuleId) => boolea
 
   const row = (r: BuilderSpec) => (
     <li key={r.id} data-testid={`lib-saved-row-${r.name}`}>
-      <button className="lib-item" onClick={() => builderLink(r)} data-testid={`lib-saved-${r.name}`}><b>{r.name}</b><span className="small muted">{sourceById(r.source)?.label} · {r.visibility === 'private' ? 'only you' : `everyone · by ${by(r)}`}</span></button>
+      <button className="lib-item" onClick={() => builderLink(r)} data-testid={`lib-saved-${r.name}`}><b>{r.name}</b><span className="small muted">{tAria(sourceById(r.source)?.label ?? '')} · {r.visibility === 'private' ? tAria('only you') : tf('everyone · by {name}', { name: by(r) })}</span></button>
       {r.visibility === 'private' && <span className="tag" data-testid={`lib-private-${r.name}`}>{tAria('Only me')}</span>}
       {useFolders && may(r) && <select className="lib-move" value={r.folderId && folders.some(f => f.id === r.folderId) ? r.folderId : ''} onChange={e => move(r, e.target.value)} aria-label={`${tAria('Move to folder')}: ${r.name}`} data-testid={`lib-move-${r.name}`}>
         <option value="">{tAria('No folder')}</option>{foldersFor(folders, r.visibility ?? 'global').map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>}
@@ -63,8 +63,8 @@ export function SavedReports({ q, ok }: { q: string; ok: (m: ModuleId) => boolea
     </li>)
 
   return (
-    <section className="card lib-area lib-saved" data-testid="lib-saved">
-      <h3><BookOpen size={16} /> {tAria('Saved reports')}</h3>
+    <section className={embedded ? 'lib-saved lib-saved-embedded' : 'card lib-area lib-saved'} data-testid="lib-saved">
+      {!embedded && <h3><BookOpen size={16} /> {tAria('Saved reports')}</h3>}
       {groups.length === 0 && <p className="small muted">{tAria('No saved report matches.')}</p>}
       {groups.map(g => g.folder ? (
         <div key={g.folder.id} className="lib-folder" data-testid={`lib-folder-${g.folder.name}`}>

@@ -123,7 +123,8 @@ export function ReportBuilder() {
   // round 4 (20 Dec): a matrix, one field down and another across; month-wise and the matrix are one or the other
   const setMatrix = (patch: Partial<NonNullable<BuilderSpec['matrix']>> | null) => setSpec(s => {
     if (patch === null) return { ...s, matrix: null }
-    const rows = patch.rows ?? s.matrix?.rows ?? groupable[0]?.key ?? ''
+    // the first rows offered: who or what the records are about (customer, supplier, item…), not each record's own number
+    const rows = patch.rows ?? s.matrix?.rows ?? (groupable.find(f => /customer|supplier|party|item|employee|branch/i.test(f.key)) ?? groupable[0])?.key ?? ''
     const across = groupable.filter(f => f.key !== rows)
     const want = patch.cols ?? s.matrix?.cols
     const cols = want && want !== rows ? want : (across.find(f => f.key === 'month') ?? across[0])?.key ?? ''
