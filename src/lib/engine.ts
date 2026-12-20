@@ -683,7 +683,7 @@ export function loseEnquiry(d: Data, id: string, reason: string) {
   if (e.quoteId) fail(`${e.no} has been quoted. Decline the quotation instead.`)
   e.status = 'Lost'; e.lostReason = reason || 'No reason given'
 }
-export const quoteExpired = (q: Quotation, on = today()) => q.status === 'Sent' && q.validUntil < on
+export const quoteExpired = (q: Quotation, on = today()) => (q.status === 'Sent' || q.status === 'Ready to send') && q.validUntil < on
 export function declineQuote(d: Data, id: string, date = today()) {
   const q = d.quotations.find(x => x.id === id) ?? fail('Quotation not found.')
   if (q.status !== 'Sent') fail(`${q.no} is ${q.status.toLowerCase()}, not with the customer.`)

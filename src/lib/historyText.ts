@@ -37,7 +37,8 @@ const TRANSFER_STATUS: Record<string, string> = { draft: 'Draft', dispatched: 'I
 /** A stored status code in a history row of a `kind` document, in the reader's language. A transfer's reads as its badge
  *  does (StatusBadge: the Arabic status, else the English in sentence case); any other document as before. */
 export function historyStatus(kind: string | undefined, v: string): string {
-  const badge = kind === 'transfer' ? TRANSFER_STATUS[v] : undefined
+  // BRD 20 Dec: a submitted quotation reads as its badge does, Ready to send
+  const badge = kind === 'transfer' ? TRANSFER_STATUS[v] : kind === 'quotation' && v === 'ready' ? 'Ready to send' : undefined
   if (!badge) return tStatus(statusWord(v))
   const shown = tStatus(badge)
   return shown === badge ? statusCase(badge) : shown

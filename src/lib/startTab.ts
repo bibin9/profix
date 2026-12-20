@@ -37,7 +37,7 @@ export function actionTab<T extends string>(actionTabs: readonly T[], count: (ta
   return actionTabs.find(t => count(t) > 0) ?? all
 }
 /** Quotations: a draft to finish, then one awaiting approval, then one sent and waiting for the customer. */
-export const QUOTE_ACTION_TABS = ['Draft', 'Awaiting approval', 'Sent'] as const
+export const QUOTE_ACTION_TABS = ['Draft', 'Awaiting approval', 'Ready to send', 'Sent'] as const
 /** Where the Quotations list keeps its last tab. */
 export const QUOTE_TAB_KEY = 'profix.tab.quotations'
 

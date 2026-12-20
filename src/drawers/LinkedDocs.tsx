@@ -72,7 +72,7 @@ export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: Sales
   const groups: LinkedGroup[] = []
   if (x.e) groups.push({ stage: 'Enquiry', rows: [{ key: x.e.id, no: x.e.no, what: 'Enquiry', date: x.e.date, status: x.e.status, here: x.here === 'enquiry', open: can('crm', 'view') || sales ? { kind: 'enquiry', id: x.e.id } : undefined }] })
   groups.push({ stage: 'Quotation', none: so || x.invs.length ? 'Direct sale, no quotation' : 'Not quoted yet', rows: x.q ? [{ key: x.q.id, no: x.q.no, what: 'Quotation', date: x.q.date, status: x.q.status, here: x.here === 'quote', open: sales ? { kind: 'quote', id: x.q.id } : undefined,
-    pending: x.q.status === 'Sent' ? tf('Valid until {date}: waiting for the customer', { date: fmtDate(x.q.validUntil) }) : undefined }] : [] })
+    pending: x.q.status === 'Sent' || x.q.status === 'Ready to send' ? tf('Valid until {date}: waiting for the customer', { date: fmtDate(x.q.validUntil) }) : undefined }] : [] })
   groups.push({ stage: 'Sales order', none: x.invs.length ? 'Direct invoice, no order' : 'No order yet', rows: sos.map(o => { const left = leftOf(o)
     return { key: o.id, no: o.no, what: 'Sales order', date: o.date, status: o.status, here: x.here === 'so' && o.id === so?.id, open: sales ? { kind: 'so', id: o.id } : undefined,
       pending: left && left > 0 ? tf('{n} units still to deliver', { n: fmtQty(left) }) : undefined } }) })

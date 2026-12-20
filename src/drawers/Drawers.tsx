@@ -30,7 +30,7 @@ import { OrderAdvanceNew } from './OrderAdvance'
 import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
-const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'enquiry-new', 'po-new', 'journal-new', 'transfer-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
+const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'quote-edit', 'enquiry-new', 'po-new', 'journal-new', 'transfer-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
 /** UAT 11 Dec (one screen per task): a purchase bill, a supplier payment and a customer receipt open as a side panel over
  *  the screen they are raised from. The full-screen voucher stays for the Tally keys (F9, F5, F6) and the addresses
  *  #/finance/bills/new, #/finance/supplier-payments/new and #/finance/receipts/new, which ask for it with full. */
@@ -41,7 +41,7 @@ const isFull = (d: DrawerSpec) => FULL.has(d.kind) || (PANEL_FIRST.has(d.kind) &
  *  (deals, leads, projects, people) keep their sizes. */
 const TXN = new Set<DrawerSpec['kind']>([
   // sales
-  'enquiry', 'enquiry-new', 'quote', 'quote-new', 'quote-multi', 'so', 'so-new', 'so-multi', 'invoice', 'invoice-new', 'dn-new', 'srn', 'srn-new',
+  'enquiry', 'enquiry-new', 'quote', 'quote-new', 'quote-edit', 'quote-multi', 'so', 'so-new', 'so-multi', 'invoice', 'invoice-new', 'dn-new', 'srn', 'srn-new',
   // purchase
   'mr', 'mr-new', 'rfq', 'rfq-new', 'rfq-ask', 'po', 'po-new', 'grn', 'grn-new', 'grn-multi', 'bill', 'bill-new', 'bill-multi', 'prn', 'prn-new', 'ret-direct', 'return-multi',
   // stock
@@ -116,6 +116,7 @@ function one(d: DrawerSpec, k: string) {
     case 'enquiry': return <EnquiryView key={k} id={d.id} />
     case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} />
     case 'quote-new': return <QuoteNew key={k} fromEnquiry={d.fromEnquiry} customerId={d.customerId} />
+    case 'quote-edit': return <QuoteNew key={k} editId={d.id} />
     case 'quote': return <QuoteView key={k} id={d.id} />
     case 'mr': return <MRView key={k} id={d.id} />
     case 'mr-new': return <MRNew key={k} />
