@@ -77,3 +77,15 @@ test('bad input is refused; a role without reports cannot list them', async () =
   assert.equal(await code(req('POST', '/api/custom-reports', 'layla', { name: 'Big', source: 'gl', spec: JSON.stringify({ x: 'y'.repeat(140 * 1024) }) })), 400)
   assert.equal((await app.inject({ method: 'GET', url: '/api/custom-reports' })).statusCode, 401)
 })
+
+test('moving a report between folders, or renaming it, never changes who can open it', async () => {
+  for (const u of ['layla', 'aisha']) {
+    const f = await ok(req('POST', '/api/report-folders', u, { name: `Move test ${u}`, visibility: 'private' }))
+    const r = await ok(req('POST', '/api/custom-reports', u, { name: `Private move ${u}`, source: 'sales-invoices', spec: spec(), visibility: 'private', folderId: f.id }))
+    await ok(req('PUT', `/api/custom-reports/${r.id}`, u, { folderId: null }))
+    await ok(req('PUT', `/api/custom-reports/${r.id}`, u, { name: `Private moved ${u}` }))
+    const x = (await ok(req('GET', '/api/custom-reports', u))).reports.find((y: { id: string }) => y.id === r.id)
+    assert.equal(x.visibility, 'private', u); assert.equal(x.folderId, null, u); assert.equal(x.name, `Private moved ${u}`)
+    for (const v of WHO.filter(w => w !== u)) assert.ok(!(await ok(req('GET', '/api/custom-reports', v))).reports.some((y: { id: string }) => y.id === r.id), `${v} must not see ${u}'s`)
+  }
+})

@@ -2,7 +2,7 @@
    Categories on the left, the reports of the chosen category in the middle, favourites, recents and
    definitions on the right. On a phone the categories become accordions. Nothing depends on hover. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { BookOpen, Boxes, Clock, Gauge, Kanban, Landmark, Percent, Search, ShoppingCart, Star, Truck, Users, Wand2, X } from 'lucide-react'
+import { BookOpen, Boxes, Folder, Clock, Gauge, Kanban, Landmark, Percent, Search, ShoppingCart, Star, Truck, Users, Wand2, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
@@ -10,6 +10,9 @@ import type { ModuleId } from '../../lib/types'
 import { builderLink, sourceById } from '../builder'
 import { CATEGORIES, catOf, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
+import { SavedReports } from '../SavedReports'
+import { useMedia } from '../../Shell'
+import { seen } from '../savedReports'
 
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
 
@@ -17,7 +20,7 @@ export function ReportHub() {
   const { can, available, navigate, allPagesOf, user, idx } = useApp()
   const all = useMemo(() => hubEntries(), [])
   const [q, setQ] = useState('')
-  const [cat, setCat] = useState<CatId | 'favs'>(() => { const v = sessionStorage.getItem(HUB_CAT); return v === 'favs' ? 'favs' : catOf(v) })
+  const [cat, setCat] = useState<CatId | 'favs' | 'saved'>(() => { const v = sessionStorage.getItem(HUB_CAT); return v === 'favs' || v === 'saved' ? v : catOf(v) })
   const [favs, setFavs] = useState(() => favourites(user.id))
   const [recent, setRecent] = useState(() => recents(user.id))
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
@@ -56,15 +59,23 @@ export function ReportHub() {
     else if ('preset' in tg) builderLink({ ...tg.preset, name: e.name })
   }
   const star = (id: string) => setFavs(toggleFavourite(user.id, id))
-  const pick = (c: CatId | 'favs') => { setCat(c); try { sessionStorage.setItem(HUB_CAT, c) } catch { /* ignore */ } }
+  const pick = (c: CatId | 'favs' | 'saved') => { setCat(c); try { sessionStorage.setItem(HUB_CAT, c) } catch { /* ignore */ } }
 
   const s = q.trim().toLowerCase()
+  // round 4 (20 Dec): saved reports get a tab of their own, in folders, where they can be moved, renamed or removed
+  const savedAll = seen(idx.data.customReports, user.id).filter(r => ok(sourceById(r.source)?.module ?? 'reports'))
+  const hasSaved = savedAll.length > 0 || seen(idx.data.reportFolders, user.id).length > 0
+  // the Saved tab when its last report and folder are gone: Favourites, as before
+  const view = cat === 'saved' && !hasSaved ? 'favs' : cat
+  // one Saved reports panel at a time: the tab's on a wide screen, the fold's on a phone (each has its own buttons)
+  const phone = useMedia('(max-width: 760px)')
   const hits = (e: HubEntry) => `${e.name} ${e.what} ${e.keywords ?? ''}`.toLowerCase().includes(s)
-  const listed = s ? listable.filter(hits) : cat === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : listable.filter(e => e.cat === cat)
-  const curCat = CATEGORIES.find(c => c.id === cat)
+  const listed = s ? listable.filter(hits) : view === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : listable.filter(e => e.cat === view)
+  const curCat = CATEGORIES.find(c => c.id === view)
   // reports saved from the report builder: everyone's shared ones and this user's own private ones
   const savedShown = (idx.data.customReports ?? []).filter(r => (r.visibility !== 'private' || r.createdBy === user.id) && ok(sourceById(r.source)?.module ?? 'reports') && (!s || r.name.toLowerCase().includes(s)))
-  const order: (CatId | 'favs')[] = ['favs', ...CATEGORIES.map(c => c.id)]
+  const order: (CatId | 'favs' | 'saved')[] = ['favs', ...(hasSaved ? ['saved' as const] : []), ...CATEGORIES.map(c => c.id)]
+  const onSaved = !s && view === 'saved'
 
   const onTabKey = (ev: KeyboardEvent, i: number) => {
     const n = order.length
@@ -101,15 +112,15 @@ export function ReportHub() {
   const sections = (list: HubEntry[]) => hubSections(list).map(x => <div key={x.subject || '-'} className="hub-section" data-testid={`hub-section-${x.subject ? x.subject.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'all'}`}>
     {x.subject && <h3 className={cx('hub-subject', x.entries.every(needsSetup) && 'need')}>{t(x.subject)} <span className="n">{x.entries.length}</span></h3>}
     <ul className="hub-items">{x.entries.map(item)}</ul></div>)
-  const catButton = (c: CatId | 'favs', i: number) => {
-    const meta = c === 'favs' ? null : CATEGORIES.find(x => x.id === c)!
-    const Ic = meta ? ICON[meta.icon] ?? BookOpen : Star
-    const n = c === 'favs' ? favs.filter(id => byId.has(id)).length : counts.get(c) ?? 0
-    if (c !== 'favs' && !n) return null
+  const catButton = (c: CatId | 'favs' | 'saved', i: number) => {
+    const meta = c === 'favs' || c === 'saved' ? null : CATEGORIES.find(x => x.id === c)!
+    const Ic = meta ? ICON[meta.icon] ?? BookOpen : c === 'saved' ? Folder : Star
+    const n = c === 'favs' ? favs.filter(id => byId.has(id)).length : c === 'saved' ? savedAll.length : counts.get(c) ?? 0
+    if (c !== 'favs' && c !== 'saved' && !n) return null
     return (
-      <button key={c} type="button" role="tab" id={`hub-tab-${c}`} aria-selected={!s && cat === c} aria-controls="hub-panel" tabIndex={cat === c ? 0 : -1}
+      <button key={c} type="button" role="tab" id={`hub-tab-${c}`} aria-selected={!s && view === c} aria-controls="hub-panel" tabIndex={view === c ? 0 : -1}
         ref={el => { tabs.current[i] = el }} className="hub-cat" onClick={() => { setQ(''); pick(c) }} onKeyDown={ev => onTabKey(ev, i)} data-testid={`hub-cat-${c}`}>
-        <span className="ic"><Ic size={16} aria-hidden /></span>{t(meta ? meta.label : 'Favourites')}<span className="n">{n}</span>
+        <span className="ic"><Ic size={16} aria-hidden /></span>{t(meta ? meta.label : c === 'saved' ? 'Saved reports' : 'Favourites')}<span className="n">{n}</span>
       </button>
     )
   }
@@ -140,17 +151,21 @@ export function ReportHub() {
           {order.map((c, i) => c === 'favs' ? <div key="f">{catButton(c, i)}<div className="hub-sep" /></div> : catButton(c, i))}
         </nav>
 
-        <section className="hub-list" id="hub-panel" role="tabpanel" aria-labelledby={s ? undefined : `hub-tab-${cat}`} aria-label={s ? t('Search results') : undefined} data-testid="hub-panel">
+        <section className="hub-list" id="hub-panel" role="tabpanel" aria-labelledby={s ? undefined : `hub-tab-${view}`} aria-label={s ? t('Search results') : undefined} data-testid="hub-panel">
           <div className="hub-list-head">
-            <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : t(curCat?.label ?? 'Favourites')}</h2>
-            <p>{s ? t('Matching the name, purpose or keywords.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
+            <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : onSaved ? t('Saved reports') : t(curCat?.label ?? 'Favourites')}</h2>
+            <p>{s ? t('Matching the name, purpose or keywords.') : onSaved ? t('Reports saved from the report builder, by folder. Move, rename or remove them here.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
           </div>
-          {listed.length ? (s || cat === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
-            : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : cat === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
+          {onSaved ? (!phone && <SavedReports q="" ok={ok} />) : listed.length ? (s || view === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
+            : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : view === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
         </section>
 
         {/* phone: every category as an accordion */}
         <div className="hub-acc" data-testid="hub-accordion">
+          {!s && hasSaved && <details open={cat === 'saved'} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick('saved') }} data-testid="hub-acc-saved">
+            <summary>{t('Saved reports')}<span className="n">{savedAll.length}</span></summary>
+            {cat === 'saved' && phone && <SavedReports q="" ok={ok} />}
+          </details>}
           {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
             <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>
               <summary>{t(c.label)}<span className="n">{counts.get(c.id)}</span></summary>

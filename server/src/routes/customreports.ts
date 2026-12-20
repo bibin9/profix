@@ -18,13 +18,16 @@ import { me } from '../app.js'
  */
 const Vis = z.enum(['global', 'private'])
 const MAX_SPEC = 128 * 1024
-const ReportIn = z.object({
+const ReportFields = {
   name: z.string().trim().min(1, 'Give the report a name.').max(120),
   source: z.string().trim().min(1).max(60).regex(/^[a-z0-9-]+$/, 'Unknown data source.'),
   spec: z.string().max(MAX_SPEC, 'This report is too large to keep.'),
-  visibility: Vis.default('global'),
+  visibility: Vis,
   folderId: z.string().trim().max(60).nullish(),
-})
+}
+const ReportIn = z.object({ ...ReportFields, visibility: Vis.default('global') })
+/** A change sends only what changes: no default here, so moving a report never changes who can open it. */
+const ReportPatch = z.object(ReportFields).partial().extend({ version: z.number().int().optional() })
 const FolderIn = z.object({ name: z.string().trim().min(1, 'Give the folder a name.').max(80), visibility: Vis.default('global') })
 
 interface RRow { id: string; name: string; source: string; spec: unknown; visibility: 'global' | 'private'; folderId: string | null; createdBy: string; createdByName: string | null; createdAt: string; updatedAt: string; version: number }
@@ -73,7 +76,7 @@ export async function customReportRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'reports', 'view')
     const { id } = z.object({ id: z.string().min(1).max(60) }).parse(req.params)
-    const b = ReportIn.partial().extend({ version: z.number().int().optional() }).parse(req.body)
+    const b = ReportPatch.parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const cur = (await tx.query<{ name: string; visibility: string; created_by: string; folder_id: string | null; version: number }>('SELECT name, visibility, created_by, folder_id, version FROM custom_report WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (!cur || (cur.visibility === 'private' && cur.created_by !== p.userId)) throw notFound('No such report.')
