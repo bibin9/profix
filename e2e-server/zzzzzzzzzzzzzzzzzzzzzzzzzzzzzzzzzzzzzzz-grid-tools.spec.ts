@@ -36,7 +36,9 @@ async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
-const num = (s: string | null) => Number((s ?? '').replace(/[^\d]/g, '') || 'NaN')
+// Arabic screens write their counts in Arabic digits: read those as numbers too
+const digits = (x: string) => x.replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0))
+const num = (s: string | null) => Number(digits(s ?? '').replace(/[^\d]/g, '') || 'NaN')
 /** The list opened for this role: false where the role may not open it. */
 async function openList(page: Page, hash: string) {
   await page.goto('/' + hash)
