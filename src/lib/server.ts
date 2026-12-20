@@ -531,17 +531,18 @@ export async function loadServerData(me: Me): Promise<Data> {
   const later = (id: string) => (toFollow.has(id) ? { deliverLater: true } : {})
   // the delivery notes that took an invoice's goods out, so the profit figures find the cost their stock issue posted
   const issued = (ds?: { id: string; docNo: string }[]) => (ds?.length ? { issueDocs: ds.flatMap(x => [x.id, x.docNo]) } : {})
+  // 20 Dec: the company's saved Report Builder reports and their folders (everyone's, and this person's own),
+  // for every role that opens reports, whatever else it may see
+  const crs = await early.customReports
+  if (crs) {
+    d.customReports = crs.reports.map(r => ({ ...(r.spec as object), id: r.id, name: r.name, source: r.source, visibility: r.visibility, folderId: r.folderId ?? undefined, createdBy: r.createdBy, createdByName: r.createdByName ?? undefined, createdAt: r.createdAt, version: r.version }) as BuilderSpec)
+    d.reportFolders = crs.folders.map(f => ({ id: f.id, name: f.name, visibility: f.visibility, createdBy: f.createdBy }))
+    d.reportCanShare = crs.canShare
+  }
   if (rdata) {
     d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i), ...(i.termsId ? { termsId: i.termsId } : {}), ...issued(i.deliveries),
       ...soIdsOf(i.soId, i.lines), lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.soId ? { soId: l.soId } : {}), ...unitIn(l) })) }))
-    // 20 Dec: the company's saved Report Builder reports and their folders (everyone's, and this person's own)
-    const crs = await early.customReports
-    if (crs) {
-      d.customReports = crs.reports.map(r => ({ ...(r.spec as object), id: r.id, name: r.name, source: r.source, visibility: r.visibility, folderId: r.folderId ?? undefined, createdBy: r.createdBy, createdByName: r.createdByName ?? undefined, createdAt: r.createdAt, version: r.version }) as BuilderSpec)
-      d.reportFolders = crs.folders.map(f => ({ id: f.id, name: f.name, visibility: f.visibility, createdBy: f.createdBy }))
-      d.reportCanShare = crs.canShare
-    }
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
