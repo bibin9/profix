@@ -29,7 +29,13 @@ test.beforeEach(() => forgetBranches())
 let invNo = ''
 test('Owner: the Audit Log shows the server trail, newest first, with who, role and reference', async ({ page }) => {
   await signIn(page, 'layla')
-  const inv = await page.request.post('/api/sales-invoices', { data: { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] } })
+  // its own item, bought into Dubai Main first, so the run never depends on what earlier tests left in stock
+  const sku = `AL-REG-${Date.now().toString(36).toUpperCase()}`
+  const post = async (path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<{ id: string }> }
+  await post('/items', { brand: 'Generic', sku, name: 'Audit log check item', uom: 'PCS', salePrice: '40', reorderLevel: '1' })
+  const po = await post('/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 5, unitPrice: 5 }] })
+  await post(`/purchase-orders/${po.id}/confirm`, {}); await post(`/purchase-orders/${po.id}/receive`, {})
+  const inv = await page.request.post('/api/sales-invoices', { data: { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 1 }] } })
   expect(inv.status(), await inv.text()).toBe(200)
   invNo = (await inv.json()).docNo
   await openLog(page)
