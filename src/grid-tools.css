@@ -155,7 +155,6 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
 }
 
 /* the arrow that slides the builder's settings panel away, and the tab that brings it back */
-.rb-side { position: sticky; }
 .rb-side-slide { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; width: 26px; height: 24px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); cursor: pointer; z-index: 1; }
 .rb-side-slide:hover, .rb-side-tab:hover { color: var(--text); border-color: var(--teal); }
 .rb-side-slide:focus-visible, .rb-side-tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }

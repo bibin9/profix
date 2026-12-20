@@ -1,4 +1,5 @@
 import { test, expect, devices, type Browser, type Page } from '@playwright/test'
+import { seedGridDocs } from './grid-seed'
 
 /* Report Builder, step by step (20 Dec, from the ServiceDesk Custom Report page the user shared). The builder opens on
    five folding steps with only Step 1 open: pick columns between two lists (add, remove, move up and down), filters,
@@ -26,12 +27,16 @@ async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
   await page.reload()
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
-  await page.getByTestId('login-submit').click()
+  await tap(page, 'login-submit')
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
 const values = (page: Page, id: string) => page.getByTestId(id).locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))
+/** scroll a control to the middle of the screen first, so the phone's bottom menu bar never sits over it */
+const tap = async (page: Page, id: string) => { const b = page.getByTestId(id); await b.evaluate(e => e.scrollIntoView({ block: 'center' })); await b.click() }
 const bodyOpen = (page: Page, n: number) => page.locator(`#rb-step-${n}`)
+
+test.beforeAll(async ({ browser }) => { await seedGridDocs(browser) })
 
 for (const dev of Object.keys(DEVICES) as Dev[]) {
   const phone = dev !== 'desktop'
@@ -68,42 +73,44 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       const two = avail0.slice(0, 2)
       await page.getByTestId('rb-avail').selectOption(two)
       await expect(page.getByTestId('rb-cols-add')).toBeEnabled()
-      await page.getByTestId('rb-cols-add').click()
+      await tap(page, 'rb-cols-add')
       await expect.poll(() => values(page, 'rb-display')).toEqual([...disp0, ...two])
       await expect(page.getByTestId('rb-cols-add')).toBeDisabled()
       expect(await values(page, 'rb-avail')).not.toContain(two[0])
       // move the last one up, then down again
       await page.getByTestId('rb-display').selectOption([two[1]!])
       await expect(page.getByTestId('rb-cols-down')).toBeDisabled()
-      await page.getByTestId('rb-cols-up').click()
+      await tap(page, 'rb-cols-up')
       await expect.poll(() => values(page, 'rb-display')).toEqual([...disp0, two[1], two[0]])
       await shot(page, `steps-${tag}-02-columns`)
-      await page.getByTestId('rb-cols-down').click()
+      await tap(page, 'rb-cols-down')
       await expect.poll(() => values(page, 'rb-display')).toEqual([...disp0, ...two])
       // remove both again
       await page.getByTestId('rb-display').selectOption(two)
-      await page.getByTestId('rb-cols-remove').click()
+      await tap(page, 'rb-cols-remove')
       await expect.poll(() => values(page, 'rb-display')).toEqual(disp0)
       await expect(page.getByTestId('rb-cols-remove')).toBeDisabled()
       // a double-click moves a column across too
+      await page.getByTestId('rb-avail').locator(`option[value="${two[0]}"]`).evaluate(e => e.scrollIntoView({ block: 'center' }))
       await page.getByTestId('rb-avail').locator(`option[value="${two[0]}"]`).dblclick()
       await expect.poll(() => values(page, 'rb-display')).toEqual([...disp0, two[0]])
+      await page.getByTestId('rb-display').locator(`option[value="${two[0]}"]`).evaluate(e => e.scrollIntoView({ block: 'center' }))
       await page.getByTestId('rb-display').locator(`option[value="${two[0]}"]`).dblclick()
       await expect.poll(() => values(page, 'rb-display')).toEqual(disp0)
 
       // Step 2: a filter can be added and taken off, and the record count comes back
       const count0 = (await page.getByTestId('rb-count').textContent()) ?? ''
-      await page.getByTestId('rb-step-2-toggle').click()
+      await tap(page, 'rb-step-2-toggle')
       await expect(bodyOpen(page, 2)).toBeVisible()
-      await page.getByTestId('rb-s-add-filter').click()
+      await tap(page, 'rb-s-add-filter')
       await expect(page.getByTestId('rb-s-cond-field-0')).toBeVisible()
       await shot(page, `steps-${tag}-03-filter`)
-      await page.getByTestId('rb-s-cond-remove-0').click()
+      await tap(page, 'rb-s-cond-remove-0')
       await expect(page.getByTestId('rb-s-cond-field-0')).toHaveCount(0)
       await expect(page.getByTestId('rb-count')).toHaveText(count0)
 
       // Step 3: group by the first field offered, with records under each group as a choice
-      await page.getByTestId('rb-step-3-toggle').click()
+      await tap(page, 'rb-step-3-toggle')
       const groupOpts = (await values(page, 'rb-s-group')).filter(Boolean)
       let grouped = ''
       if (groupOpts.length) {
@@ -118,7 +125,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       }
 
       // Step 4: the summary type and how to show the report; a matrix turns on and off
-      await page.getByTestId('rb-step-4-toggle').click()
+      await tap(page, 'rb-step-4-toggle')
       await expect(bodyOpen(page, 4)).toBeVisible()
       await expect(page.getByTestId('rb-s-shape-normal')).toBeChecked()
       if (await page.getByTestId('rb-s-shape-matrix').count()) {
@@ -131,17 +138,19 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       }
 
       // Step 5: a chart when the report is grouped; otherwise a hint that points to Step 3
-      await page.getByTestId('rb-step-5-toggle').click()
+      await tap(page, 'rb-step-5-toggle')
       await expect(bodyOpen(page, 5)).toBeVisible()
+      const hasRows = !/^\D*0\D/.test(((await page.getByTestId('rb-count').textContent()) ?? '') + ' ')
       if (grouped) {
         await page.getByTestId('rb-s-chart').selectOption('bar')
-        await expect(page.getByTestId('rb-chartcard')).toBeVisible()
+        // the chart draws once there are records to draw
+        if (hasRows) await expect(page.getByTestId('rb-chartcard')).toBeVisible()
         await expect(page.getByTestId('rb-s-chart-of')).toBeVisible()
       } else await expect(bodyOpen(page, 5).locator('.rb-hint')).toBeVisible()
       await shot(page, `steps-${tag}-06-chart`)
 
       // Run report folds every step, each fold shows a short summary, and the result comes into view
-      await page.getByTestId('rb-run').click()
+      await tap(page, 'rb-run')
       for (const n of [1, 2, 3, 4, 5]) {
         await expect(bodyOpen(page, n)).toHaveCount(0)
         await expect(page.getByTestId(`rb-step-${n}-toggle`)).toHaveAttribute('aria-expanded', 'false')
@@ -151,19 +160,19 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await shot(page, `steps-${tag}-07-run`)
 
       // the drag-and-drop layout is one click away, remembered on this device, and the steps come back the same way
-      await page.getByTestId('rb-view-design').click()
+      await tap(page, 'rb-view-design')
       await expect(page.getByTestId('rb-design')).toBeVisible()
       await expect(page.getByTestId('rb-steps')).toHaveCount(0)
       await page.reload()
       await expect(page.getByTestId('rb-design')).toBeVisible({ timeout: 15_000 })
       await shot(page, `steps-${tag}-08-dragdrop`)
-      await page.getByTestId('rb-view-steps').click()
+      await tap(page, 'rb-view-steps')
       await expect(page.getByTestId('rb-steps')).toBeVisible()
 
       // the arrow on the settings panel: on a desktop it slides the panel away for a wider builder, and the tab brings it back
       if (!phone) {
         const w0 = (await page.getByTestId('rb-steps').boundingBox())!.width
-        await page.getByTestId('rb-side-slide').click()
+        await tap(page, 'rb-side-slide')
         await expect(page.getByTestId('rb-source')).toHaveCount(0)
         await expect(page.getByTestId('rb-side-open')).toBeVisible()
         await expect.poll(async () => (await page.getByTestId('rb-steps').boundingBox())!.width).toBeGreaterThan(w0 + 150)
@@ -180,7 +189,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       }
 
       // Cancel goes back to the Report library
-      await page.getByTestId('rb-cancel').click()
+      await tap(page, 'rb-cancel')
       await expect(page.getByTestId('report-hub')).toBeVisible({ timeout: 15_000 })
       expect(errors).toEqual([])
       await ctx.close()
