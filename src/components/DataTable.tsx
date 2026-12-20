@@ -48,7 +48,12 @@ function qtyTotal(rows: Row[], c: Col): ReactNode {
   for (const r of rows) { const u = r._uom ?? ''; by.set(u, (by.get(u) ?? 0) + (Number(cellValue(c, r)) || 0)) }
   const parts = [...by].filter(([, v]) => v !== 0 || by.size === 1)
   if (!parts.length) return '0'
-  return parts.map(([u, v]) => isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)).join(' · ')
+  if (parts.length === 1) return parts.map(([u, v]) => isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)).join('')
+  // items-list review 20 Dec: a total in several units ("4,324 PCS · 421 ROLL · 260 LEN …") on one line made the quantity
+  // columns as wide as the whole sentence and pushed the other columns off the screen. Inside a table each unit now sits
+  // on its own line (styles.css, .qty-parts), so the column is only as wide as its widest figure. Outside a table, and in
+  // copied text, the same figures still read on one line with the dot between them.
+  return <span className="qty-parts">{parts.map(([u, v], i) => <span key={u || i} className="qty-part">{i > 0 && <span className="qty-sep"> · </span>}{isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)}</span>)}</span>
 }
 function totalOf(c: Col, rows: Row[]): ReactNode {
   if (c.totalFn) return fmtCell(c, c.totalFn(rows))
