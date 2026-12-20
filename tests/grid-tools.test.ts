@@ -118,3 +118,10 @@ test('the list page offers column filters and Mine, and Clear filters empties ev
   assert.match(s, /onClick=\{\(\) => \{ g\.setQ\(''\); g\.setPreset\('All dates'\); g\.colFilters\.clear\(\); setMineOn\(false\) \}\}/)
   assert.equal((s.match(/mine=\{r =>/g) ?? []).length, 3, 'Enquiries, Quotations and Purchase Orders')
 })
+
+test('reports keep Hide filters and add the side arrow and its tab, with Arabic for both', () => {
+  const s = src('reports/ReportView.tsx')
+  for (const kept of ['report-filters-hide', 'report-filters-toggle', 'rv-filters-off']) assert.ok(s.includes(kept), `still there: ${kept}`)
+  for (const added of ['report-filters-slide"', 'report-filters-slide-open']) assert.ok(s.includes(added), `added: ${added}`)
+  setLang('ar'); try { for (const k of ['Slide the filters away', 'Slide the filters back']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})

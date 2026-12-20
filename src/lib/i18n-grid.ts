@@ -86,4 +86,7 @@ export const GRID_AR: Record<string, string> = {
   'Matrix: {rows} by {cols}': 'مصفوفة: {rows} حسب {cols}',
   'Rows': 'الصفوف',
   'everyone · by {name}': 'الجميع · من {name}',
+  // 20 Dec: the report filter bar's side arrow
+  'Slide the filters away': 'إخفاء عوامل التصفية جانباً',
+  'Slide the filters back': 'إعادة عوامل التصفية',
 }

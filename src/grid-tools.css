@@ -94,3 +94,29 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
   .lib-move { max-width: none; flex: 1 1 140px; min-height: 40px; }
 }
 .lib-saved-embedded { margin-top: 4px; }
+
+/* 20 Dec: the report filter bar's side arrow (from the ServiceDesk screens). The arrow at the bar's end slides it
+   away to the side; the small tab left at the edge slides it back. Arabic mirrors both. */
+/* the arrow sits on the bar's end edge, however the bar's boxes wrap */
+.report .toolbar[role="search"]:has(> .rv-slide-handle) { position: relative; padding-inline-end: 46px; }
+.rv-slide-handle { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: calc(100% - 12px); min-height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); cursor: pointer; }
+.rv-slide-handle:hover, .rv-slide-tab:hover { color: var(--ink, inherit); border-color: var(--accent, #0f766e); }
+.rv-slide-handle:focus-visible, .rv-slide-tab:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; }
+.rv-slide-tab { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 6px 8px 6px 4px; min-height: 34px;
+  border: 1px solid var(--line); border-inline-start: 3px solid var(--accent, #0f766e); border-radius: 0 8px 8px 0; background: var(--card); color: var(--muted); cursor: pointer; }
+[dir="rtl"] .rv-slide-tab { border-radius: 8px 0 0 8px; padding: 6px 4px 6px 8px; }
+[dir="rtl"] .rv-slide-ic { transform: scaleX(-1); }
+.rv-slide-n { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent, #0f766e); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.toolbar.rv-slide-out { animation: rv-slide-out .2s ease-in forwards; }
+.toolbar.rv-slide-in { animation: rv-slide-in .24s ease-out; }
+@keyframes rv-slide-out { to { transform: translateX(-100%); opacity: 0; } }
+@keyframes rv-slide-in { from { transform: translateX(-100%); opacity: 0; } to { transform: none; opacity: 1; } }
+[dir="rtl"] .toolbar.rv-slide-out { animation-name: rv-slide-out-rtl; }
+[dir="rtl"] .toolbar.rv-slide-in { animation-name: rv-slide-in-rtl; }
+@keyframes rv-slide-out-rtl { to { transform: translateX(100%); opacity: 0; } }
+@keyframes rv-slide-in-rtl { from { transform: translateX(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+/* only while it slides, so nothing else on the page is ever cut */
+.report:has(.toolbar.rv-slide-out, .toolbar.rv-slide-in) { overflow-x: clip; }
+@media (prefers-reduced-motion: reduce) { .toolbar.rv-slide-out, .toolbar.rv-slide-in { animation: none; } }
+@media print { .rv-slide-handle, .rv-slide-tab { display: none !important; } }
