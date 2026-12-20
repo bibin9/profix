@@ -7,6 +7,7 @@ import { useApp, type Route } from '../lib/store'
 import { DataTable } from './DataTable'
 import { chart as palette } from '../lib/theme'
 import { fmtAxis } from '../lib/util'
+import { LINE_H, mostLines, WrapTick } from '../reports/charts/WrapTick'
 import type { AskAnswer as Answer, AiStatus } from '../lib/assistServer'
 
 const COLORS = [palette.accent, palette.dark, palette.light, palette.muted, palette.mid, '#d97706', '#7c3aed', '#be123c']
@@ -34,7 +35,7 @@ export function AskResult({ q, a }: { q: string; a: Answer }) {
       {draw && <div className="ask-chart" data-testid={`ask-chart-${a.chart}`}><ResponsiveContainer width="100%" height="100%">
         {a.chart === 'line' ? <LineChart data={series} margin={{ top: 8, right: 16, bottom: 4, left: 8 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="name" tick={{ fontSize: 11 }} /><YAxis tickFormatter={fmtAxis} tick={{ fontSize: 11 }} width={60} /><Tooltip formatter={(v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} /><Line type="monotone" dataKey="value" stroke={palette.accent} strokeWidth={2} dot isAnimationActive={false} /></LineChart>
           : a.chart === 'pie' ? <PieChart><Pie data={series.slice(0, 8)} dataKey="value" nameKey="name" outerRadius="80%" isAnimationActive={false} label={x => String(x.name ?? '').slice(0, 18)}>{series.slice(0, 8).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip formatter={(v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} /></PieChart>
-          : <BarChart data={series.slice(0, 15)} margin={{ top: 8, right: 16, bottom: 4, left: 8 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} tickFormatter={(s: string) => s.length > 14 ? s.slice(0, 13) + '…' : s} /><YAxis tickFormatter={fmtAxis} tick={{ fontSize: 11 }} width={60} /><Tooltip formatter={(v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} /><Bar dataKey="value" fill={palette.accent} radius={[4, 4, 0, 0]} isAnimationActive={false} /></BarChart>}
+          : <BarChart data={series.slice(0, 15)} margin={{ top: 8, right: 16, bottom: 4, left: 8 }}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={11} fill="#666" />} interval={0} height={8 + LINE_H * mostLines(series.slice(0, 15).map(x => String(x.name)), Math.max(56, 600 / Math.max(1, Math.min(15, series.length))), 11)} /><YAxis tickFormatter={fmtAxis} tick={{ fontSize: 11 }} width={60} /><Tooltip formatter={(v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })} /><Bar dataKey="value" fill={palette.accent} radius={[4, 4, 0, 0]} isAnimationActive={false} /></BarChart>}
       </ResponsiveContainer></div>}
       {d && <div data-testid="ask-table"><p className="small"><b>{d.title}</b></p>
         <DataTable compact cols={d.columns.map(c => ({ key: c.key, label: c.label, noProfile: true, type: c.type === 'money' ? 'aed' as const : c.type === 'number' ? 'num' as const : undefined,

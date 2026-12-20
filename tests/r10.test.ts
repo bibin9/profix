@@ -148,7 +148,9 @@ test('4f: on a wide screen a Needs attention chip stays on one line, with the fu
   const css = noComments(read('src/r10-look.css'))
   assert.match(css, /@media \(min-width: 761px\) \{\s*\.hd \.att-links \.att-link \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
   assert.match(read('src/App.tsx'), /import '\.\/r9-look\.css'\nimport '\.\/r10-look\.css'/)
-  assert.match(read('src/reports/home/HomeDash.tsx'), /className="att-link" title=\{o\.label\}/)
+  // 20 Dec: a chip naming a customer (an overdue invoice) is marked att-link-full and wraps instead, so the name shows in full
+  assert.match(read('src/reports/home/HomeDash.tsx'), /className=\{cx\('att-link', o\.full && 'att-link-full'\)\} title=\{o\.label\}/)
+  assert.match(noComments(read('src/full-names.css')), /\.hd \.att-links \.att-link\.att-link-full \{[^}]*white-space: normal;/)
 })
 
 /* ---------- 5. +971 ---------- */

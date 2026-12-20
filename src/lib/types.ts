@@ -623,6 +623,9 @@ export interface Deal {
 export interface CompanyProfile {
   /** Server: item pictures shown in item lists and item reports (BR-61), switched by an administrator; off by default. */
   itemPicturesInReports?: boolean
+  /** BRD BR-07 as a company switch (20 Dec): on, customers and suppliers are only picked on documents (made in Masters);
+   *  off or unset, documents offer "+ New customer" and "+ New supplier" to roles that may create them. */
+  partyPickOnly?: boolean
   name: string; legalName: string; trn: string; address: string; phone: string; email: string
   currency: string; vatRate: number;
   /** Server mode: the base currency (currency) is locked because something has been posted. */

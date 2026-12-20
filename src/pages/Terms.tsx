@@ -1,6 +1,6 @@
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useState } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { CalendarClock, HandCoins, Receipt, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { advances, advLeft, advRecovered, applyTermsTo, assignTerms, openInstalments, payAdvance, recoverAdvance, recoverableBills, saveTerms, schedule, suggestedRecovery, termsList, type TermLine } from '../lib/terms'
@@ -147,7 +147,7 @@ export function PaymentTermsPage() {
         ]} rows={terms.map(x => ({ _id: x.id, name: x.name, lines: x.lines.map(l => `${l.pct}% ${l.days ? `at ${l.days} days` : 'on invoice'}`).join(' · '), used: usedBy(x.id).join(', ') || '—' }))} empty="No payment terms yet." /></div>
         {canEdit && <div className="inline-form" data-testid="pt-assign">
           <label className="tf"><span>Give</span><select value={who.kind} onChange={e => { const k = e.target.value as 'customer' | 'supplier'; setWho({ ...who, kind: k, partyId: (k === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers.filter(s => !s.internal))[0]?.id ?? '' }) }}><option value="customer">customer</option><option value="supplier">supplier</option></select></label>
-          <label className="tf"><span>Company</span><select value={who.partyId} onChange={e => setWho({ ...who, partyId: e.target.value })} data-testid="pt-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}{p.paymentTermsId ? ` (${terms.find(x => x.id === p.paymentTermsId)?.name})` : ''}</option>)}</select></label>
+          <label className="tf"><span>Company</span><WrapSelect value={who.partyId} onChange={e => setWho({ ...who, partyId: e.target.value })} data-testid="pt-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}{p.paymentTermsId ? ` (${terms.find(x => x.id === p.paymentTermsId)?.name})` : ''}</option>)}</WrapSelect></label>
           <label className="tf"><span>Terms</span><select value={who.termsId} onChange={e => setWho({ ...who, termsId: e.target.value })} data-testid="pt-party-terms"><option value="">None: use their credit days</option>{terms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <Btn disabled={busy} onClick={() => server ? void serverAct(() => partyTermsOnServer(who.kind, who.partyId, who.termsId), 'Saved. Their new invoices or bills follow these terms.') : act(dd => assignTerms(dd, who.kind, who.partyId, who.termsId, user.id), 'Saved. Their new invoices or bills follow these terms.')} data-testid="pt-assign-save">Save</Btn>
         </div>}

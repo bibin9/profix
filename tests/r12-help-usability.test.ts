@@ -39,7 +39,8 @@ test('1. the ledger chart labels and the period quick picks read in Arabic', () 
   })
   assert.equal(rw('Opening stock'), 'Opening stock', 'English stays as it was')
   const view = readFileSync('src/reports/ReportView.tsx', 'utf8')
-  assert.match(view, /tickFormatter=\{\(v: string\) => [^}]*rw\(v\)/)
+  // 20 Dec: the chart's labels wrap in full (WrapTick) and are still translated through rw
+  assert.match(view, /<WrapTick [^>]*format=\{rw\}/)
   assert.match(view, /\{tr\(p\.label\)\}/)
 })
 
