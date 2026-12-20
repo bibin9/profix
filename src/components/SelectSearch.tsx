@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { t, tf } from '../lib/i18n'
 import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
 import { compact, wordFound } from '../lib/searchWords'
+import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
 
 /**
  * Type-to-search for every dropdown in the app.
@@ -21,8 +22,6 @@ const PHONE = '(max-width: 700px), (pointer: coarse)'
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
   el instanceof HTMLSelectElement && !el.disabled && !el.multiple && el.size <= 1 && !el.hasAttribute('data-nosearch')
 
-/** "+ New customer…" and similar action rows stay in view whatever is typed, so adding a record is always one click away. */
-const isAction = (o: HTMLOptionElement) => o.value === '__new__' || /^\+\s/.test(o.text.trim())
 
 function readRows(el: HTMLSelectElement): Row[] {
   // a long list (LazyOptions) keeps only its chosen option in the page: its whole list goes where its marker is
@@ -59,22 +58,6 @@ function matches(r: { hay: string; flat: string }, words: string[]) {
 /** Stream J (BR-50, BR-69): a list of thousands (50,000 items) shows its first rows that match, with a line saying how many
  *  more there are; typing narrows it. Drawing every row took over a second to open and slowed each key typed. */
 const SHOW_AT_MOST = 300
-
-/** Sets the select's value the way a person picking from the list would, so React and any listener see a normal change. */
-function choose(el: HTMLSelectElement, value: string, typed = '', searched = '') {
-  if (typed) el.dataset.typed = typed; else delete el.dataset.typed
-  // what was typed in the search when a row was picked (the Add item list reads a carton's barcode from it)
-  if (searched) el.dataset.searched = searched; else delete el.dataset.searched
-  if (el.value === value) return
-  // a long list's option that is not in the page: put it in for the change, React then draws the chosen one itself
-  const temp = !Array.from(el.options).some(o => o.value === value) ? new Option(lazyListOf(el)?.find(x => x.value === value)?.label ?? value, value) : null
-  if (temp) el.add(temp)
-  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
-  if (setter) setter.call(el, value); else el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-  el.dispatchEvent(new Event('change', { bubbles: true }))
-  if (temp) queueMicrotask(() => { if (temp.isConnected) temp.remove() })
-}
 
 export function SelectSearch() {
   const [el, setEl] = useState<HTMLSelectElement | null>(null)
@@ -208,6 +191,9 @@ export function SelectSearch() {
   const onKeyDown = (e: RKeyboardEvent<HTMLInputElement>) => {
     // the drawer, popups and keyboard shortcuts underneath do not see keys typed into the search
     e.stopPropagation(); e.nativeEvent.stopImmediatePropagation()
+    // 20 Dec: a Tally key (Alt+C, F5 to F9, Ctrl+A, Alt+P, F1 …) pressed with the list open did nothing, and F5 reloaded
+    // the page. The list closes and the key goes to its dropdown, as if the list had not been open.
+    if (isShortcut(e.nativeEvent)) { e.preventDefault(); const s = el; close(); s.dispatchEvent(copyKey(e.nativeEvent)); return }
     if (e.key === 'ArrowDown') { e.preventDefault(); step(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1) }
     else if (e.key === 'Home' && !q) { e.preventDefault(); if (pickable.length) setActive(pickable[0]) }
