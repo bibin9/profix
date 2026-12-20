@@ -81,3 +81,40 @@ test('only display choices travel with the login: never the branch, the menus or
   const d = pickDisplay({ navLayout: 'sidebar', dark: true, textSize: 'large', branch: 'b1', sections: [], lang: 'ar', currentUser: 'u1', hidden: [] })
   assert.deepEqual(Object.keys(d).sort(), ['dark', 'navLayout', 'textSize'])
 })
+
+/* Round 3: a filter under each column heading */
+import { matchCell, pickValues, kindOf } from '../src/lib/colFilter'
+
+test('number filters: more than, less than, equal, from-to, and digits found in the figure', () => {
+  const n = (v: number, f: string) => matchCell('number', v, v.toLocaleString('en-GB', { minimumFractionDigits: 2 }), f)
+  assert.ok(n(1500, '>1000')); assert.ok(!n(900, '>1000'))
+  assert.ok(n(50, '<=50')); assert.ok(!n(50.01, '<=50'))
+  assert.ok(n(0, '=0')); assert.ok(n(12_345.5, '12,345.50') || n(12_345.5, '12345'))
+  assert.ok(n(250, '100-500')); assert.ok(n(250, '500 to 100')); assert.ok(!n(99, '100-500'))
+  assert.ok(n(-20, '<0')); assert.ok(n(1250, '125'), 'digits inside the figure')
+  assert.ok(matchCell('number', 0.25, '25.0%', '>20', true), 'a percentage reads as shown')
+})
+
+test('word and date filters: every word, any order; part of a date as shown or typed', () => {
+  assert.ok(matchCell('text', 'Al Majaz Electrical Works', 'Al Majaz Electrical Works', 'majaz works'))
+  assert.ok(!matchCell('text', 'Al Majaz Electrical Works', 'Al Majaz Electrical Works', 'majaz trading'))
+  assert.ok(matchCell('text', null, '', ''), 'an empty box lets every row through')
+  assert.ok(matchCell('date', '2026-12-20', '20 Dec 2026', 'Dec'))
+  assert.ok(matchCell('date', '2026-12-20', '20 Dec 2026', '2026-12'))
+  assert.ok(!matchCell('date', '2026-11-20', '20 Nov 2026', 'Dec'))
+})
+
+test('a column with few values gets a pick list; many values, or numbers, keep a box', () => {
+  assert.deepEqual(pickValues(['Sent', 'Draft', 'Sent', '', null, 'Accepted']), ['Accepted', 'Draft', 'Sent'])
+  assert.equal(pickValues(['A']), null, 'one value is nothing to pick from')
+  assert.equal(pickValues(Array.from({ length: 12 }, (_, i) => `C${i}`)), null)
+  assert.equal(pickValues([1, 2, 3]), null)
+  assert.equal(kindOf('aed'), 'number'); assert.equal(kindOf('date'), 'date'); assert.equal(kindOf(undefined), 'text')
+})
+
+test('the list page offers column filters and Mine, and Clear filters empties every filter', () => {
+  const s = src('pages/Modules.tsx')
+  assert.ok(s.includes('{g.colFilters.toggle}'))
+  assert.match(s, /onClick=\{\(\) => \{ g\.setQ\(''\); g\.setPreset\('All dates'\); g\.colFilters\.clear\(\); setMineOn\(false\) \}\}/)
+  assert.equal((s.match(/mine=\{r =>/g) ?? []).length, 3, 'Enquiries, Quotations and Purchase Orders')
+})

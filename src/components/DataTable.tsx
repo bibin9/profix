@@ -83,7 +83,7 @@ export interface RowAction { label: string; icon: ReactNode; onClick: (r: Row) =
 /** An empty message that brings its own picture (an EmptyState: a list's first-use or tab message), so the table's small
  *  picture steps aside without relying on :has() (round 8: two pictures showed where :has() is not supported). */
 const hasArt = (empty: ReactNode) => isValidElement(empty) && empty.type === EmptyState
-export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable, onMatch, searchScope }: {
+export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable, onMatch, searchScope, headFilters }: {
   cols: Col[]; rows: Row[]; sort?: Sort; onSort?: (s: Sort) => void; groupBy?: string
   onRowClick?: (r: Row) => void; empty?: ReactNode; highlight?: (r: Row) => boolean; caption?: string; compact?: boolean
   rowActions?: RowAction[]; rowName?: (r: Row) => string
@@ -100,6 +100,8 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   onMatch?: (m: { rows: Row[]; q: string } | null) => void
   /** Says beside the search box that it searches this table only, and counts the matching rows in words. */
   searchScope?: boolean
+  /** 20 Dec: a row of filter boxes under the headings, one per column (lib/colFilter); left out, the table is as before. */
+  headFilters?: (c: Col) => ReactNode
 }) {
   // every table sorts by its headers (8 Dec request): by the page's own sort when it keeps one, else here
   const [ownSort, setOwnSort] = useState<Sort>(null)
@@ -254,6 +256,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
             {rowCards && <th className="card-more-cell" aria-hidden />}
             {rowActions && <th className="acts-cell" aria-label={t('Row actions')} />}
           </tr>
+          {headFilters && <tr className="dt-filter-row" data-testid="dt-filter-row">
+            {select && <td className="sel-cell" />}
+            {cols.map(c => <td key={c.key} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.cls)}>{headFilters(c)}</td>)}
+            {rowCards && <td className="card-more-cell" aria-hidden />}
+            {rowActions && <td className="acts-cell" />}
+          </tr>}
         </thead>
         <tbody>
           {!sorted.length && <tr><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0) + (select ? 1 : 0)} className={cx('empty-cell', hasArt(empty) && 'has-art')}><div className="empty-cell-in">{empty === 'Loading…' ? <span className="skel-rows" aria-busy="true"><span className="skel" /><span className="skel" /><span className="skel" /><span className="muted small">{t('Loading…')}</span></span> : typeof empty === 'string' ? t(empty) : empty ?? t('No records match these filters.')}</div></td></tr>}

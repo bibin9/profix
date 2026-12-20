@@ -28,4 +28,15 @@ export const GRID_AR: Record<string, string> = {
   'Move {col} down': 'نقل {col} لأسفل',
   'Move up': 'نقل لأعلى',
   'Move down': 'نقل لأسفل',
+  // round 3: column filters and Mine
+  'Filter each column on its own': 'تصفية كل عمود على حدة',
+  'Column filters': 'تصفية الأعمدة',
+  'Filter {col}': 'تصفية {col}',
+  'Any': 'الكل',
+  'e.g. >100 or 10-50': 'مثال: >100 أو 10-50',
+  'e.g. 12/2026': 'مثال: 12/2026',
+  'Contains…': 'يحتوي على…',
+  'Clear column filters': 'مسح تصفية الأعمدة',
+  'Mine': 'الخاصة بي',
+  'Only the records you made or that are in your name': 'السجلات التي أنشأتها أو المسجّلة باسمك فقط',
 }
