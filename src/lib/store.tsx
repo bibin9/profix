@@ -338,6 +338,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', on)
   }, [])
   useEffect(() => { document.documentElement.classList.toggle('presentation', prefs.presentation) }, [prefs.presentation])
+  useEffect(() => { const c = document.documentElement.classList; c.toggle('ts-large', prefs.textSize === 'large'); c.toggle('ts-larger', prefs.textSize === 'larger') }, [prefs.textSize])
 
   const idx = useMemo(() => buildIndex(data), [data])
   const toast = useCallback((kind: Toast['kind'], text: string) => {

@@ -1,0 +1,48 @@
+/* Grid and report tools (20 Dec, from the ServiceDesk screens the user shared): counts on status tabs, Refresh, Sort by,
+   full screen for a list or a report, Hide filters on a wide report, and the user's text size. Added after every other
+   stylesheet; it only adds rules for new classes, so nothing that was there changes look. */
+
+/* the number of records on each status tab */
+.seg [role="tab"] .tab-count { display: inline-block; min-width: 1.7em; margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; line-height: 1.55; font-weight: 600; text-align: center; background: var(--card); border: 1px solid var(--line); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.seg [role="tab"].on .tab-count, .seg [role="tab"][aria-selected="true"] .tab-count { background: rgba(255, 255, 255, .92); border-color: transparent; color: var(--teal-2); }
+html.dark .seg [role="tab"] .tab-count { background: var(--surface-2); border-color: var(--line); color: var(--text); }
+html.dark .seg [role="tab"][aria-selected="true"] .tab-count { background: rgba(0, 0, 0, .28); color: #fff; }
+.fv-btn, .list-refresh { min-width: 34px; justify-content: center; }
+@media print { .tab-count { display: none !important; } }
+
+/* Refresh */
+.list-refresh .spin { animation: grid-tools-spin .9s linear infinite; }
+@keyframes grid-tools-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .list-refresh .spin { animation: none; } }
+
+/* Sort by (phones) */
+.list-sort { display: inline-flex; align-items: center; gap: 4px; }
+.list-sort select { min-height: 40px; max-width: 60vw; }
+.list-sort .btn { min-height: 40px; min-width: 40px; justify-content: center; }
+
+/* full screen: the menus, top bar and phone tabs fold away, and the page gets the whole width */
+html.full-view .app { grid-template-columns: 1fr; }
+html.full-view .sidebar, html.full-view .topnav, html.full-view .topbar, html.full-view .mob-bar, html.full-view .crumbs { display: none !important; }
+html.full-view .app.top-layout .drawer-wrap.drawer-wrap-page { top: 0; }
+html.full-view .content { padding-bottom: 72px; }
+.fv-exit { position: fixed; z-index: 45; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 4px 16px rgba(16, 24, 40, .18); cursor: pointer; }
+.fv-exit:hover { background: var(--teal-hover); }
+.fv-exit:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+@media print { .fv-exit { display: none !important; } }
+
+/* Hide filters on a wide report: the toolbar folds, the chips above still say what is applied */
+.rv-filters-hide { margin-bottom: 8px; }
+.toolbar.rv-filters-off { display: none; }
+@media print { .rv-filters-hide { display: none !important; } .toolbar.rv-filters-off { display: none !important; } }
+
+/* text size: body text and tables grow; Presentation mode keeps its own size */
+html.ts-large:not(.presentation) { --fs: 16.5px; }
+html.ts-larger:not(.presentation) { --fs: 18px; }
+html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
+.ts-pick { display: flex; align-items: center; gap: 6px; padding: 4px 8px 8px; }
+.ts-pick > span { flex: 1; }
+.popover.menu .ts-pick button.ts-opt { display: inline-grid !important; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; font-weight: 700; line-height: 1; }
+.popover.menu .ts-pick button.ts-opt-0 { font-size: 13px; }
+.popover.menu .ts-pick button.ts-opt-1 { font-size: 16px; }
+.popover.menu .ts-pick button.ts-opt-2 { font-size: 19px; }
+.popover.menu .ts-pick button.ts-opt.on { border-color: var(--teal); background: var(--teal-soft); }

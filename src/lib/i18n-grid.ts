@@ -1,0 +1,26 @@
+// Arabic for the grid, report and display tools of 20 Dec (from the ServiceDesk screens the user shared). English strings
+// are the keys, as in i18n.ts.
+export const GRID_AR: Record<string, string> = {
+  'Full screen': 'ملء الشاشة',
+  'Exit full screen': 'الخروج من ملء الشاشة',
+  'Show the menus again': 'إظهار القوائم مرة أخرى',
+  'Give this screen the whole window': 'عرض هذه الشاشة على كامل النافذة',
+  'The list could not be loaded again. Check the connection and try once more.': 'تعذّر تحميل القائمة من جديد. تحقّق من الاتصال وحاول مرة أخرى.',
+  'Load the latest records from the server': 'تحميل أحدث السجلات من الخادم',
+  'Refresh the list': 'تحديث القائمة',
+  'Sort by': 'الترتيب حسب',
+  'Sort by…': 'الترتيب حسب…',
+  'Sorted low to high; sort high to low': 'مرتّب تصاعدياً؛ رتّب تنازلياً',
+  'Sorted high to low; sort low to high': 'مرتّب تنازلياً؛ رتّب تصاعدياً',
+  'Low to high': 'تصاعدي',
+  'High to low': 'تنازلي',
+  'Show filters': 'إظهار عوامل التصفية',
+  'Hide filters': 'إخفاء عوامل التصفية',
+  'Text size': 'حجم النص',
+  'Normal text': 'نص عادي',
+  'Large text': 'نص كبير',
+  'Larger text': 'نص أكبر',
+  'Reset display': 'إعادة ضبط العرض',
+  'Display set back to the standard look.': 'أُعيد العرض إلى الشكل الافتراضي.',
+  'Menu, colours, text size and table spacing go back to the standard look. Your data and reports are not changed.': 'تعود القائمة والألوان وحجم النص وتباعد الجداول إلى الشكل الافتراضي. لا تتغيّر بياناتك وتقاريرك.',
+}

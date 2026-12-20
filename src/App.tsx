@@ -9,6 +9,7 @@ import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/Indu
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
 import { Toasts, EmptyState } from './components/ui'
+import { FullViewExit } from './components/FullView'
 import { t, tf } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
 const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
@@ -70,6 +71,7 @@ import './r9-look.css'
 import './r10-look.css'
 import './touch.css'
 import './full-names.css'
+import './grid-tools.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -202,6 +204,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <RecordPreviewHost />
       <ProcessFieldAsk />
       <Toasts />
+      <FullViewExit />
       <Tour />
     </div>
   )

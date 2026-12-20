@@ -584,6 +584,8 @@ export interface Prefs {
   /** The look this user picked; none picked means Daylight (the user's 10 Dec ask). 'company' is the company's own theme. */
   look?: 'daylight' | 'midnight' | 'company'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
+  /** The user's text size (20 Dec): normal unless chosen; larger sizes scale the body text and tables. */
+  textSize?: 'normal' | 'large' | 'larger'
   /** Offline demo: the branch each user last worked in, so signing in as someone else starts in their own branch, not the previous person's. (The server keeps it with the user's account.) */
   branchByUser?: Record<string, string>
   /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */

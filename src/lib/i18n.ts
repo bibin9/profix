@@ -15,6 +15,7 @@ import { REPORTS_AR } from './i18n-reports'
 import { R8_AR, R8_COUNT_AR } from './i18n-r8'
 import { OLDER_AR, OLDER_COUNT_AR } from './i18n-older'
 import { DEC16_AR } from './i18n-16dec'
+import { GRID_AR } from './i18n-grid'
 import { R9A_AR, R9A_COUNT_AR, R9A_ROLE_AR } from './i18n-r9a'
 import { R10_AR, R10_COUNT_AR } from './i18n-r10'
 import { R11_AR } from './i18n-r11'
@@ -181,6 +182,7 @@ for (const [k, v] of Object.entries(R8_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R8_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(OLDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC16_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(GRID_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(OLDER_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(R9A_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R9A_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
