@@ -192,6 +192,8 @@ test('long names in full: Home top customers, a phone invoice and customer panel
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await addItem(page, 'LED-12')
   await page.getByRole('dialog').locator('input[type=number]').first().fill('40')
+  // a high price, so this customer leads Top customers however much else was sold in the period
+  await page.getByRole('dialog').locator('input[type=number]').nth(1).fill('25000')
   await page.getByTestId('inv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   await closeAll(page)
