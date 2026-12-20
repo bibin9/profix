@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 
+// the Report Builder opens step by step since 20 Dec; these checks drive the drag-and-drop layout, so they open that one
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('profix.builder.view', 'design') } catch { /* ignore */ } }) })
 /* Codex UAT audit (9 Dec), the items still open on 14 Dec, and two item master defects confirmed by the user:
    1. The branch picker remembered the last branch per browser: the next person to sign in on the same browser started in
       the previous person's branch. Each user's own last branch is now kept with their account and restored at sign-in.
