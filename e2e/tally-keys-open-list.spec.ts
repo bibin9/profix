@@ -1,0 +1,126 @@
+import { test, expect, type Page } from '@playwright/test'
+
+/* 20 Dec (client: "Tally shortcuts are not working properly, for example Alt+C"). A dropdown is usually opened with a click,
+   which opens its search list; the keys then went to the search box and Alt+C, F5 to F9 and Ctrl+A did nothing (F5 reloaded
+   the page). Dropdowns with "+ New …" but no Alt+C of their own (price list on the customer) now take Alt+C too, and Ctrl+A
+   saves a small "+ New …" popup. */
+const SHOTS = process.env.SHOTS_DIR
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { try { sessionStorage.setItem('qanat.auth', 'u1') } catch { /* ignore */ } })
+  await page.addLocatorHandler(page.getByTestId('industry-pick'), async () => { await page.getByTestId('industry-continue').click() })
+  await page.addLocatorHandler(page.getByTestId('tour'), async () => { await page.getByRole('button', { name: 'Skip tour' }).click() })
+})
+const asRole = async (page: Page, role: string) => { await page.getByTestId('user-menu').click(); await page.getByTestId(`as-${role}`).click() }
+
+test('Alt+C with the dropdown list open opens New customer; the order keeps what was typed', async ({ page }, info) => {
+  await page.goto('/#/home')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.keyboard.press('F8')
+  const v = page.locator('.drawer.drawer-full')
+  await expect(v).toBeVisible()
+  await v.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
+  await page.getByTestId('so-customer').click()
+  await page.getByTestId('select-search-input').fill('desert')
+  await shot(page, `tk-01-customer-list-open-${info.project.name}`)
+  await page.keyboard.press('Alt+c')
+  await expect(page.getByTestId('select-search')).toHaveCount(0)
+  await expect(page.locator('.drawer-quick')).toHaveCount(1)
+  await shot(page, `tk-02-alt-c-new-customer-popup-${info.project.name}`)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer-quick')).toHaveCount(0)
+  await expect(v.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
+  // the same on the warehouse and the Add item lists
+  await page.getByTestId('so-wh').click()
+  await page.keyboard.press('Alt+c')
+  await expect(page.locator('.drawer-quick')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('line-add-item').click()
+  await page.keyboard.press('Alt+c')
+  await expect(page.locator('.drawer-quick')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer-quick')).toHaveCount(0)
+})
+
+test('F-keys and Ctrl+A with a dropdown list open; Esc still closes only the list', async ({ page }, info) => {
+  await page.goto('/#/home')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.keyboard.press('F8')
+  await expect(page.locator('.drawer.drawer-full')).toBeVisible()
+  await page.getByTestId('so-customer').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('select-search')).toHaveCount(0)
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  // F9 from an open list opens the purchase bill (before: nothing)
+  await page.getByTestId('so-customer').click()
+  await page.keyboard.press('F9')
+  await expect(page.getByRole('dialog').last()).toContainText(/bill/i)
+  await shot(page, `tk-03-f9-from-open-list-${info.project.name}`)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.drawer')).toHaveCount(0)
+  // Ctrl+A from an open list saves the form
+  await page.goto('/#/inventory/items')
+  await page.getByRole('button', { name: 'New item' }).click()
+  const dr = page.locator('.drawer').last()
+  await dr.getByPlaceholder('e.g. LED-24').fill('KEY-LIST-1')
+  await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Saved with Ctrl+A from a list')
+  await dr.getByTestId('item-uom').click()
+  await expect(page.getByTestId('select-search-input')).toBeVisible()
+  await page.keyboard.press('Control+a')
+  await expect(page.locator('.toast').last()).toContainText('Item KEY-LIST-1 created')
+  await shot(page, `tk-04-ctrl-a-from-open-list-${info.project.name}`)
+})
+
+test('Alt+C on the price list (its own popup); Ctrl+A saves the popup and the new list is picked', async ({ page }, info) => {
+  await page.goto('/#/masters/customers')
+  await page.locator('main').getByRole('button', { name: /^(\+ )?New\b/ }).first().click()
+  const pl = page.getByTestId('party-price-list')
+  await pl.focus()
+  await page.keyboard.press('Alt+c')
+  await expect(page.getByTestId('pl-name')).toBeVisible()
+  await page.getByTestId('pl-name').fill('Keys VIP')
+  await shot(page, `tk-05-price-list-popup-${info.project.name}`)
+  await page.keyboard.press('Control+a')
+  await expect(page.getByTestId('pl-name')).toHaveCount(0)
+  await expect(pl.locator('option:checked')).toHaveText('Keys VIP')
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await shot(page, `tk-06-price-list-picked-${info.project.name}`)
+})
+
+test('Ctrl+A does not answer a question popup: Discard what you entered? stays open', async ({ page }) => {
+  await page.goto('/#/inventory/items')
+  await page.getByRole('button', { name: 'New item' }).click()
+  await page.locator('.drawer').last().getByPlaceholder('e.g. LED-24').fill('KEY-Q-1')
+  await page.keyboard.press('Escape')
+  const q = page.locator('.modal-wrap')
+  if (!(await q.count())) test.skip(true, 'this form closes without asking')
+  await page.keyboard.press('Control+a')
+  await expect(q).toHaveCount(1)
+  await expect(page.locator('.drawer')).toHaveCount(1)
+})
+
+test('as Warehouse: F6 from an open dropdown list still says the role may not', async ({ page }, info) => {
+  await page.goto('/#/home')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await asRole(page, 'warehouse')
+  await page.goto('/#/inventory/transfers')
+  await page.locator('main').getByRole('button', { name: /^(\+ )?New\b/ }).first().click()
+  await page.getByTestId('transfer-from').click()
+  await page.keyboard.press('F6')
+  await expect(page.locator('.toast').last()).toContainText('may not')
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await shot(page, `tk-07-warehouse-f6-may-not-${info.project.name}`)
+})
+
+test('as Sales: Alt+C with the customer list open on a sales order', async ({ page }, info) => {
+  await page.goto('/#/home')
+  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await asRole(page, 'sales')
+  await page.goto('/#/sales/orders')
+  await page.getByRole('button', { name: 'New sales order' }).click()
+  await page.getByTestId('so-customer').click()
+  await page.keyboard.press('Alt+c')
+  await expect(page.locator('.drawer-quick')).toHaveCount(1)
+  await shot(page, `tk-08-sales-alt-c-${info.project.name}`)
+})
