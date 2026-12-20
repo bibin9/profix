@@ -20,7 +20,7 @@ export async function seedGridDocs(browser: Browser) {
   for (const [i, subject] of ['Panel lights for the new office', 'Cable for the warehouse'].entries())
     await ok(r.post('/api/enquiries', { data: { customerId: i ? 'c8' : 'c1', subject, owner: me.user.name, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '3' }] } }), 'enquiry')
   for (const c of ['c1', 'c8']) await ok(r.post('/api/quotations', { data: { customerId: c, branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '2', unitPrice: '12.5' }] } }), 'quotation')
-  const po1 = await ok(r.post('/api/purchase-orders', { data: { supplierId: 's1', wh: 'WH-SHJ', lines: [{ sku: 'CRT-1', qty: '12', unitPrice: '4' }] } }), 'purchase order')
+  const po1 = await ok(r.post('/api/purchase-orders', { data: { supplierId: 's1', wh: 'WH-SHJ', lines: [{ sku: 'CBL-25', qty: '12', unitPrice: '4' }] } }), 'purchase order')
   await ok(r.post(`/api/purchase-orders/${po1.id}/confirm`, { data: {} }), 'confirm')
   await ok(r.post('/api/purchase-orders', { data: { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'MCB-32', qty: '10', unitPrice: '20' }] } }), 'purchase order')
   await ok(r.post('/api/transfers', { data: { fromWh: 'WH-DXB-MAIN', toWh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: '1' }] } }), 'transfer')
