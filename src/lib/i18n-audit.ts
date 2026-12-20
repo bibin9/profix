@@ -1,0 +1,22 @@
+/** Report step 1 (20 Dec): Arabic for the Audit Log on the server (filters, actions, record types). An entry already in AR wins. */
+export const AUDIT_AR: Record<string, string> = {
+  'From': 'من', 'To': 'إلى', 'User': 'المستخدم', 'Everyone': 'الجميع', 'Record type': 'نوع السجل', 'Action': 'الإجراء', 'Search': 'بحث', 'All': 'الكل',
+  'Refresh': 'تحديث', 'Clear filters': 'مسح عوامل التصفية', 'System': 'النظام', 'When': 'الوقت', 'Role': 'الدور', 'Reference': 'المرجع', 'Detail': 'التفاصيل',
+  'Document number or name': 'رقم المستند أو الاسم',
+  'No entries match these filters': 'لا توجد قيود تطابق عوامل التصفية هذه',
+  'Clear a filter or widen the dates.': 'امسح أحد عوامل التصفية أو وسّع نطاق التواريخ.',
+  'Sign-ins and every change to documents, masters and settings appear here.': 'تظهر هنا عمليات تسجيل الدخول وكل تغيير على المستندات والبيانات الأساسية والإعدادات.',
+  'Who did what and when, with the role they acted in. Each document also shows its own history.': 'من فعل ماذا ومتى، مع الدور الذي عمل به. ويعرض كل مستند سجله الخاص أيضاً.',
+  'Changed: {fields}': 'تم تغيير: {fields}',
+  'Exported the newest {n} entries. Narrow the dates for older ones.': 'تم تصدير أحدث {n} قيد. ضيّق التواريخ للقيود الأقدم.',
+  'Created': 'تم الإنشاء', 'Changed': 'تم التغيير', 'Deleted': 'تم الحذف', 'Posted': 'تم الترحيل', 'Approved': 'تمت الموافقة', 'Rejected': 'تم الرفض',
+  'Cancelled': 'تم الإلغاء', 'Delivered': 'تم التسليم', 'Received': 'تم الاستلام', 'Paid': 'تم الدفع', 'Submitted': 'تم الإرسال', 'Closed': 'تم الإغلاق',
+  'Reopened': 'أعيد فتحه', 'Voided': 'تم الإبطال', 'Signed in': 'سجّل الدخول', 'Signed out': 'سجّل الخروج', 'Sign-in failed': 'فشل تسجيل الدخول',
+  'Changed password': 'غيّر كلمة المرور', 'Password reset': 'إعادة تعيين كلمة المرور', 'Switched company': 'بدّل الشركة', 'Attached a file': 'أرفق ملفاً',
+  'Removed a file': 'أزال ملفاً', 'Decided': 'تم القرار', 'Awarded': 'تمت الترسية', 'Opened': 'تم الفتح',
+  'Sales invoice': 'فاتورة مبيعات', 'Sales order': 'أمر بيع', 'Quotation': 'عرض سعر', 'Credit note': 'إشعار دائن', 'Customer receipt': 'سند قبض',
+  'Enquiry': 'استفسار', 'Deal': 'صفقة', 'Purchase order': 'أمر شراء', 'Purchase bill': 'فاتورة شراء', 'Supplier payment': 'دفعة لمورد',
+  'Purchase return': 'مرتجع شراء', 'Return request': 'طلب إرجاع', 'Goods receipt': 'استلام بضاعة', 'Transfer': 'تحويل', 'Journal': 'قيد يومية',
+  'Post-dated cheque': 'شيك مؤجل', 'Material request': 'طلب مواد', 'Request for quotation': 'طلب عرض سعر', 'Item': 'صنف', 'Customer or supplier': 'عميل أو مورد',
+  'Company': 'الشركة', 'Branch': 'الفرع', 'Warehouse': 'المستودع', 'Company setting': 'إعداد الشركة',
+}
