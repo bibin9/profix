@@ -50,7 +50,7 @@ function build(m: ModuleId, idx: Index): WS {
     case 'sales': {
       const ar = d.invoices.reduce((s, i) => s + invoiceBalance(i), 0)
       const overdue = d.invoices.filter(i => invoiceBalance(i) > 0 && i.dueDate < t)
-      const openQ = d.quotations.filter(q => q.status === 'Sent' || q.status === 'Awaiting approval')
+      const openQ = d.quotations.filter(q => q.status === 'Sent' || q.status === 'Ready to send' || q.status === 'Awaiting approval')
       const toDeliver = d.salesOrders.filter(s => s.status === 'Confirmed' || s.status === 'Partly delivered')
       return {
         blurb: 'Enquiries, quotations, orders and invoices.',

@@ -469,7 +469,9 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
   return { id, docNo, total, journal: j?.docNo ?? null }
 }
 
-const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn })
+const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
+  // BRD 20 Dec (BR-104): true saves it as a draft; left out, it is submitted (ready to send), as a saved quotation was before
+  draft: z.boolean().default(false) })
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
   salesmanId: z.string().min(1).nullable().optional() })
@@ -923,6 +925,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
               q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
+              q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo",
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])
     if (!r.rows[0]) return null
@@ -935,14 +938,22 @@ export async function salesRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
               q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
+              q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo",
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`, [companyId, ids])
     const lines = await readLinesMany(tx, companyId, 'q', ids)
     for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [] })
     return out
   }
-  const quoteActions = (p: Principal, q: { status: string; branchId: string; validUntil: string }) =>
-    q.status === 'draft' && can(p, 'sales', 'create') && canBranch(p, q.branchId) ? (q.validUntil >= today() ? ['edit', 'convert', 'lost'] : ['edit', 'lost']) : []
+  /** BRD 20 Dec (BR-104, BR-107): Draft → Submit → Ready to send → Sent (email, WhatsApp or marked as sent) → accepted or lost.
+   *  A draft is edited or submitted (or deleted); a submitted quotation can be sent, edited, turned into a sales order while
+   *  valid, or marked lost. Accepted and lost quotations have no next step. */
+  const quoteActions = (p: Principal, q: { status: string; branchId: string; validUntil: string }) => {
+    if (!can(p, 'sales', 'create') || !canBranch(p, q.branchId)) return []
+    if (q.status === 'draft') return ['edit', 'submit']
+    if (q.status === 'ready' || q.status === 'sent') return ['edit', 'send', ...(q.validUntil >= today() ? ['convert'] : []), 'lost']
+    return []
+  }
 
   app.get('/quotations', async req => {
     const p = me(req)
@@ -990,14 +1001,90 @@ export async function salesRoutes(app: FastifyInstance) {
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       const id = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'QT', b.date, b.branchId)
-      await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by, wh) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [p.companyId, id, docNo, b.date, addDays(b.date, b.validDays), c.id, b.branchId, b.notes, p.userId, b.wh ?? null])
+      await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by, wh, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [p.companyId, id, docNo, b.date, addDays(b.date, b.validDays), c.id, b.branchId, b.notes, p.userId, b.wh ?? null, b.draft ? 'draft' : 'ready'])
       await writeLines(tx, p.companyId, 'q', id, priced)
       await tagFx(tx, 'quotation', p.companyId, id, fxc, priced.fxTotal)
       await audit(tx, p, 'create', 'quotation', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       await proc.pin(tx, p, 'quotation', id, b.branchId)
       const q = (await readQuote(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'quotation', { ...q, actions: quoteActions(p, q) })
+    })
+  })
+  /** BRD 20 Dec (BR-104): a draft quotation is submitted. It is then ready to send to the customer. */
+  app.post('/quotations/:id/submit', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot raise quotations.')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const q = await readQuote(tx, p.companyId, id)
+      if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
+      await proc.requireFields(tx, p, 'sales', 'quotation', q.branchId, { notes: q.notes })
+      const r = await tx.query(`UPDATE quotation SET status='ready', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
+      if (!r.rowCount) throw conflict(`This quotation is already ${q.status === 'ready' ? 'submitted' : q.status}.`)
+      await audit(tx, p, 'submit', 'quotation', id, { status: 'draft' }, { status: 'ready' }, req.ip)
+      const o = (await readQuote(tx, p.companyId, id))!
+      return proc.decorateOne(tx, p, 'quotation', { ...o, actions: quoteActions(p, o) })
+    })
+  })
+
+  /** BRD 20 Dec (BR-107): the quotation went to the customer: sent from PROfix by email or WhatsApp, or marked as sent by
+   *  hand (delivered, phoned, other). It is Sent from then on; sending again keeps it Sent and adds to its history. */
+  app.post('/quotations/:id/sent', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot send quotations.')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ via: z.enum(['email', 'whatsapp', 'hand', 'phone', 'other']), to: z.string().trim().max(200).default(''), date: docDate.optional(), note: z.string().trim().max(300).default('') }).parse(req.body)
+    const on = b.date ?? today()
+    if (on > today()) throw badRequest('The date sent cannot be in the future.')
+    return withCompany(db, p.companyId, async tx => {
+      const q = await readQuote(tx, p.companyId, id)
+      if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
+      if (q.status === 'draft') throw conflict('Submit the quotation before sending it.')
+      const r = await tx.query(`UPDATE quotation SET status='sent', sent_on=$3, sent_via=$4, sent_to=$5 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`,
+        [p.companyId, id, on, b.via, b.to || null])
+      if (!r.rowCount) throw conflict(`This quotation is already ${q.status}.`)
+      await audit(tx, p, 'sent', 'quotation', id, { status: q.status }, { status: 'sent', via: b.via, ...(b.to ? { to: b.to } : {}), date: on, ...(b.note ? { note: b.note } : {}) }, req.ip)
+      const o = (await readQuote(tx, p.companyId, id))!
+      return proc.decorateOne(tx, p, 'quotation', { ...o, actions: quoteActions(p, o) })
+    })
+  })
+
+  /** BRD 20 Dec (BR-105): change a quotation that is not yet accepted or lost: lines, prices, ship-from store, dates and
+   *  notes. The customer and branch stay. A Sent quotation that is changed is Ready to send again, so the customer gets
+   *  the new one; a draft stays a draft. The change (before and after) is in its history. */
+  app.put('/quotations/:id', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot change quotations.')
+    const id = (req.params as { id: string }).id
+    const b = QuoteIn.omit({ draft: true }).extend({ version: z.number().int().positive() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await readQuote(tx, p.companyId, id)
+      if (!before || !canBranch(p, before.branchId)) throw notFound('Quotation')
+      if (!['draft', 'ready', 'sent'].includes(before.status)) throw conflict(`An ${before.status === 'lost' ? 'declined' : before.status} quotation cannot be changed.`)
+      if (b.customerId !== before.customerId) throw badRequest('The customer of a quotation cannot be changed. Make a new quotation for the other customer.')
+      if (b.branchId !== before.branchId) throw badRequest('The branch of a quotation cannot be changed.')
+      const r0 = await tx.query<{ id: string; name: string; active: boolean; vat_treatment: string; currency: string }>(`SELECT id, name, active, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])
+      const c = r0.rows[0]
+      if (!c) throw notFound('Customer')
+      if (b.wh && (await warehouse(tx, p.companyId, b.wh)).branchId !== b.branchId) throw badRequest('The warehouse is not in the quotation\'s branch.')
+      await proc.requireFields(tx, p, 'sales', 'quotation', b.branchId, { notes: b.notes })
+      // a changed quotation is a different offer: an approval asked for or given on the old one no longer counts
+      await proc.cancelPending(tx, p, 'quotation', id, 'the quotation was changed', req.ip)
+      b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date)
+      const fxc = await fxCols(tx, p.companyId, b.fx)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const status = before.status === 'draft' ? 'draft' : 'ready'
+      const r = await tx.query(`UPDATE quotation SET doc_date=$3, valid_until=$4, notes=$5, wh=$6, status=$7, version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('draft','ready','sent') AND version=$8`,
+        [p.companyId, id, b.date, addDays(b.date, b.validDays), b.notes, b.wh ?? null, status, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this quotation after you opened it. Reload and try again.')
+      await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='q' AND doc_id=$2`, [p.companyId, id])
+      await writeLines(tx, p.companyId, 'q', id, priced)
+      await tx.query('UPDATE quotation SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && priced.fxTotal ? priced.fxTotal.toFixed(4) : null])
+      await audit(tx, p, 'update', 'quotation', id, { status: before.status, total: before.total, lines: (before.lines as { sku: string; qty: string; unitPrice: string; discount: string }[]).map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount })) },
+        { status, total: priced.total.toFixed(2), lines: priced.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(4), unitPrice: l.unitPrice.toFixed(4), discount: l.discount.toFixed(2) })) }, req.ip)
+      const o = (await readQuote(tx, p.companyId, id))!
+      return proc.decorateOne(tx, p, 'quotation', { ...o, actions: quoteActions(p, o) })
     })
   })
   app.post('/quotations/:id/lost', async req => {
@@ -1008,7 +1095,7 @@ export async function salesRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
-      const r = await tx.query(`UPDATE quotation SET status='lost', lost_reason=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id, b.reason])
+      const r = await tx.query(`UPDATE quotation SET status='lost', lost_reason=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`, [p.companyId, id, b.reason])
       if (!r.rowCount) throw conflict(`This quotation is already ${q.status}.`)
       await proc.cancelPending(tx, p, 'quotation', id, 'the quotation was marked lost', req.ip)
       await audit(tx, p, 'lost', 'quotation', id, { status: q.status }, { status: 'lost', reason: b.reason }, req.ip)
@@ -1029,11 +1116,12 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
       if (q.validUntil < today()) throw conflict('This quotation has expired. Raise a new one with current prices.')
       // Process Setup: a quotation held for approval (discount, margin, amount…) is accepted only once approved
-      if (q.status === 'draft') await proc.assertGate(tx, p, 'quotation', id)
+      if (q.status === 'draft') throw conflict('Submit the quotation first.')
+      if (q.status === 'ready' || q.status === 'sent') await proc.assertGate(tx, p, 'quotation', id)
       const qSnap = await proc.snapshotOf(tx, p.companyId, 'quotation', id)
       const qDef = await proc.docDef(tx, p.companyId, 'quotation', id)
       await proc.requireFields(tx, p, 'sales', 'sales_order', q.branchId, { customerRef: b.customerRef, notes: b.notes || 'from quotation' }, qDef)
-      const claim = await tx.query(`UPDATE quotation SET status='accepted', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
+      const claim = await tx.query(`UPDATE quotation SET status='accepted', version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This quotation is already ${q.status}.`)
       const c = await customer(tx, p.companyId, q.customerId)
       // ships from the warehouse quoted (UAT review F03); another only when the user picks it on accepting
@@ -1051,7 +1139,7 @@ export async function salesRoutes(app: FastifyInstance) {
         [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, id, b.customerRef, p.userId, b.notes, sm, b.salesmanId !== undefined])
       await writeLines(tx, p.companyId, 'so', soId, priced)
       await tagFx(tx, 'sales_order', p.companyId, soId, [q.currency ?? null, q.fxRate ?? null], !b.lines && q.fxTotal && priced.total.eq(q.total) ? D(q.fxTotal) : null)
-      await audit(tx, p, 'convert', 'quotation', id, { status: 'draft' }, { status: 'accepted', salesOrder: docNo, ...(b.lines ? { edited: true } : {}) }, req.ip)
+      await audit(tx, p, 'convert', 'quotation', id, { status: q.status }, { status: 'accepted', salesOrder: docNo, ...(b.lines ? { edited: true } : {}) }, req.ip)
       // the order's own trail starts with its creation, at the time it happened (its history no longer falls back to the
       // order date, which after midnight in Dubai sorted after the later steps)
       await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
@@ -1084,7 +1172,8 @@ export async function salesRoutes(app: FastifyInstance) {
         await tx.query('SELECT 1 FROM quotation WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
         const q = await readQuote(tx, p.companyId, id)
         if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
-        if (q.status !== 'draft') throw conflict(`Quotation ${q.docNo} is already ${q.status}.`)
+        if (q.status === 'draft') throw conflict(`Submit quotation ${q.docNo} first.`)
+        if (q.status !== 'ready' && q.status !== 'sent') throw conflict(`Quotation ${q.docNo} is already ${q.status}.`)
         if (q.validUntil < today()) throw conflict(`Quotation ${q.docNo} has expired. Raise a new one with current prices.`)
         await proc.assertGate(tx, p, 'quotation', id)
         qs.push(q)
@@ -1118,8 +1207,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const sumTotal = qs.reduce((t, q) => t.plus(D(q.total)), D(0))
       await tagFx(tx, 'sales_order', p.companyId, soId, [first.currency ?? null, first.fxRate ?? null], fxSum && priced.total.eq(sumTotal) ? fxSum : null)
       for (const q of qs) {
-        await tx.query(`UPDATE quotation SET status='accepted', merged_into_so=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, q.id, soId])
-        await audit(tx, p, 'convert', 'quotation', q.id, { status: 'draft' }, { status: 'accepted', salesOrder: docNo, withQuotations: nos, ...(b.lines ? { edited: true } : {}) }, req.ip)
+        await tx.query(`UPDATE quotation SET status='accepted', merged_into_so=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`, [p.companyId, q.id, soId])
+        await audit(tx, p, 'convert', 'quotation', q.id, { status: q.status }, { status: 'accepted', salesOrder: docNo, withQuotations: nos, ...(b.lines ? { edited: true } : {}) }, req.ip)
       }
       await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2), fromQuotations: nos }, req.ip)
       await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })

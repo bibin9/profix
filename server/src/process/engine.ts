@@ -376,7 +376,9 @@ function view(req: Req, n: Names, steps: Step[], canDecide: boolean): ApprovalVi
 }
 
 type WithActions = { id: string; actions: string[] }
-const isDraft = (status: string) => status === 'draft'
+// the gated step waits on a document that is still open: a draft, except a quotation, whose gate (convert) applies once
+// it is submitted, Ready to send or Sent (BRD 20 Dec, BR-104/BR-107); a quotation still in draft cannot be converted at all
+const isDraft = (status: string, docType?: DocType) => docType === 'quotation' ? status === 'ready' || status === 'sent' : status === 'draft'
 
 /**
  * The single place that turns "what the document could do next" into "what this company's setup allows now":
@@ -390,14 +392,14 @@ export async function decorate<T extends WithActions>(tx: Tx, p: Principal, docT
   if (ctx.plain) return docs
   const g = GATES[docType]
   const rows = await docRows(tx, p.companyId, docType, docs.map(d => d.id))
-  const open = [...rows.values()].filter(d => isDraft(d.status))
+  const open = [...rows.values()].filter(d => isDraft(d.status, docType))
   if (!open.length) return docs
   const reqs = await latestRequests(tx, p.companyId, docType, open.map(d => d.id))
   let n: Names | null = null, dels: { user_id: string; delegate_id: string }[] | null = null, steps: Step[] | null = null
   const out: (T & { approval?: ApprovalView })[] = []
   for (const doc of docs) {
     const d = rows.get(doc.id)
-    if (!d || !isDraft(d.status)) { out.push(doc); continue }
+    if (!d || !isDraft(d.status, docType)) { out.push(doc); continue }
     const def = await snapshotDef(tx, p.companyId, g.flow, d.snapshotId)
     const has = def.approvals.some(r => r.active && r.gate === g.gate) || (docType === 'sales_order' && def.rules.creditLimit === 'approval')
     const req = reqs.get(d.id)
@@ -503,7 +505,7 @@ export async function submit(tx: Tx, p: Principal, docType: DocType, id: string,
   const d = (await docRows(tx, p.companyId, docType, [id])).get(id)
   if (!d || !canBranch(p, d.branchId)) throw notFound(docLabel(docType))
   if (!mayAct) throw forbidden(`Your role cannot send this ${docLabel(docType).toLowerCase()} for approval.`)
-  if (!isDraft(d.status)) throw conflict(`${d.docNo} is already ${d.status.replace('_', ' ')}.`)
+  if (!isDraft(d.status, docType)) throw conflict(`${d.docNo} is already ${d.status.replace('_', ' ')}.`)
   await tx.query(`SELECT 1 FROM ${GATES[docType].table} WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])
   const ctx = await loadCtx(tx, p.companyId)
   const def = await snapshotDef(tx, p.companyId, GATES[docType].flow, ctx.plain ? null : d.snapshotId)
@@ -534,7 +536,7 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
   await escalateDue(tx, p.companyId, [req], n)
   const d = (await docRows(tx, p.companyId, req.doc_type, [req.doc_id])).get(req.doc_id)
   if (req.status !== 'pending') throw conflict(`${req.doc_no} is already ${req.status.replace('_', ' ')}.`)
-  if (!d || !isDraft(d.status) || d.version !== req.doc_version) {
+  if (!d || !isDraft(d.status, req.doc_type) || d.version !== req.doc_version) {
     await tx.query(`UPDATE approval_request SET status='cancelled', decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, req.id])
     throw conflict(`${req.doc_no} was changed after it was sent for approval. It must be sent again.`)
   }

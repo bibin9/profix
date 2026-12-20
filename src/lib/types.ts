@@ -238,11 +238,13 @@ export interface Enquiry {
   /** The marketing campaign that brought it in. */
   campaignId?: string
 }
-export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
+export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
   proc?: import('./process').ProcState
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
+  /** Server mode (BRD 20 Dec, BR-107): when and how it last went to the customer, and the version to change it against. */
+  sent?: { on: string; via: string; to?: string }; version?: number
   /** Server mode: the next steps this user may take. */
   actions?: string[]
   /** Quoted in a foreign currency: currency and the AED rate (prices stay in AED). The sales order carries it. */

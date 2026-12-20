@@ -491,6 +491,8 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Asset Depreciation Ledger', what: 'Fixed assets and depreciation.', target: P('assets', ['category', 'cost', 'accumulated', 'bookValue'], { groupBy: 'category', chart: 'bar' }) },
   ] },
   { area: 'Selling', module: 'sales', reports: [
+    // 20 Dec, BR-111: every sales document type on one page, each type a tab (Sales › Sales Register)
+    { name: 'Sales Register (all documents)', what: 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in a period, with where each came from and what followed, totalled by type.', target: { page: ['sales', 'register'] } },
     { name: 'Sales Reports', erp: 'Vertics Sale Reports', what: 'Every sales report on one screen: all types, cash, card and credit (POS and direct), customer, salesman, item, brand, category, month wise and trend. Detailed or Summary.', target: { page: ['reports', 'sales-reports'] } },
     { name: 'Category & Brand Reports', what: 'Sales, profitability, stock availability, variant valuation, family summary, fast and slow movers and customer purchases by category, brand, family or attribute, with drill-down to the item and its documents.', target: { page: ['reports', 'category-brand'] } },
     { name: 'Sales Performance', what: 'Targets and achievement, salesman leaderboard, revenue by region and area with the top salesman in each, what each customer type buys, and new, returning and slipping customers.', target: { page: ['reports', 'sales-performance'] } },
@@ -504,7 +506,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Sales Order Analysis', what: 'Ordered, delivered and pending per order line.', target: P('so-items', ['so', 'date', 'customer', 'sku', 'qty', 'delivered', 'pending', 'amount', 'status']) },
     { name: 'Pending SO Items to Deliver', erp: 'Pending SO Items For Purchase Request', what: 'Order lines not yet delivered.', target: P('so-items', ['so', 'date', 'customer', 'warehouse', 'sku', 'pending', 'amount'], { conds: [{ field: 'pending', op: '>', value: '0' }] }) },
     { name: 'Quotation Trends', what: 'Quotations by month and status.', target: P('quotations', ['month', 'value'], { groupBy: 'month', chart: 'bar' }) },
-    { name: 'Lost Quotations', erp: 'Lost Quotations', what: 'Declined and expired quotations.', target: P('quotations', ['no', 'date', 'customer', 'owner', 'value', 'status'], { conds: [{ field: 'status', op: '!=', value: 'Accepted' }, { field: 'status', op: '!=', value: 'Sent' }, { field: 'status', op: '!=', value: 'Draft' }] }) },
+    { name: 'Lost Quotations', erp: 'Lost Quotations', what: 'Declined and expired quotations.', target: P('quotations', ['no', 'date', 'customer', 'owner', 'value', 'status'], { conds: [{ field: 'status', op: '!=', value: 'Accepted' }, { field: 'status', op: '!=', value: 'Sent' }, { field: 'status', op: '!=', value: 'Draft' }, { field: 'status', op: '!=', value: 'Ready to send' }] }) },
     { name: 'Lost Opportunity', what: 'Lost enquiries and why.', target: P('enquiries', ['no', 'date', 'customer', 'source', 'value', 'lostReason'], { conds: [{ field: 'status', op: '=', value: 'Lost' }], groupBy: 'lostReason' }) },
     { name: 'Opportunity Summary by Source', erp: 'Opportunity Summary by Sales Stage', what: 'Enquiries per source.', target: P('enquiries', ['source', 'value'], { groupBy: 'source', chart: 'pie' }) },
     { name: 'Sales Person-wise Quotations', erp: 'Sales Person-wise Transaction Summary', what: 'Quotations per sales person.', target: P('quotations', ['owner', 'value'], { groupBy: 'owner', chart: 'bar' }) },
@@ -515,6 +517,8 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     ...SALES_REPORTS.map(r => ({ name: r.name, erp: 'Vertics', what: r.what, target: { preset: r.spec } as LibTarget })),
   ] },
   { area: 'Buying', module: 'procurement', reports: [
+    // 20 Dec, BR-111: every purchase document type on one page; the bill register (BR-45) and goods receipt register (BR-46) are its tabs
+    { name: 'Purchase Register (all documents)', what: 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in a period, with where each came from and what followed, totalled by type.', target: { page: ['procurement', 'register'] } },
     { name: 'Supplier Last Rates', what: 'Last price each supplier charged for each item.', target: { page: ['procurement', 'last-rates'] } },
     { name: 'Supplier Scorecards', what: 'On-time, quality and price per supplier.', target: { page: ['procurement', 'scorecards'] } },
     { name: 'Goods Receipt Register', what: 'Each goods receipt with its orders, warehouse, quantities, batches and what is billed.', target: { page: ['procurement', 'grn-register'] } },

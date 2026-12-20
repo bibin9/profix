@@ -31,11 +31,11 @@ export function useWhatsAppPoll() {
 
 /** The WhatsApp button on a document. It opens a popup on the same screen to check the number and message, then send.
  *  pdf: the document's printable page, sent as a PDF file together with the message. */
-export function WhatsAppButton({ draft, perm, testid, label = 'WhatsApp', pdf }: { draft: () => WaDraft; perm?: [ModuleId, PermAction]; testid: string; label?: string; pdf?: () => string }) {
+export function WhatsAppButton({ draft, perm, testid, label = 'WhatsApp', pdf, onSent }: { draft: () => WaDraft; perm?: [ModuleId, PermAction]; testid: string; label?: string; pdf?: () => string; onSent?: (m: WaMessage) => void }) {
   const [open, setOpen] = useState(false)
   return <>
     <Btn perm={perm} icon={<MessageCircle size={16} />} onClick={() => setOpen(true)} data-testid={testid} className="btn-wa">{label}</Btn>
-    {open && <WhatsAppSend draft={draft()} pdf={pdf} onClose={() => setOpen(false)} />}
+    {open && <WhatsAppSend draft={draft()} pdf={pdf} onSent={onSent} onClose={() => setOpen(false)} />}
   </>
 }
 

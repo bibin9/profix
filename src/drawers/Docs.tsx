@@ -958,7 +958,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
       })()}
       {amendSo && <p className="info-note" data-testid="so-amend-note">Changing <b>{amendSo.no}</b>: change any quantity or price, add items or remove lines. Nothing has gone out or been invoiced yet, so the order is confirmed again with the credit check and stock held afresh.</p>}
       {server && !direct && !quote && !amendSo && can('sales', 'create') && (() => {
-        const sent = d.quotations.filter(x => x.status === 'Sent' && (!customerId || x.customerId === customerId))
+        const sent = d.quotations.filter(x => (x.status === 'Sent' || x.status === 'Ready to send') && (!customerId || x.customerId === customerId))
         return sent.length > 0 && <div className="info-note" data-testid="so-copy-quote">Copy from a quotation (optional):{' '}
           <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so-new', fromQuote: e.target.value }, true) }} aria-label="Copy from quotation" data-testid="so-copy-quote-pick">
             <option value="">Choose a quotation…</option>{sent.map(x => <option key={x.id} value={x.id}>{x.no} · {idx.customers.get(x.customerId)?.name}</option>)}</select>

@@ -35,7 +35,7 @@ function usePendingCount(kind: Kind, partyId: string): number | null {
   const [n, setN] = useState<{ key: string; n: number } | null>(null)
   const key = `${kind}:${partyId}`
   const local = kind === 'bill' ? idx.data.pos.filter(p => p.supplierId === partyId && unbilledReceipts(idx.data, p.id).length > 0).length
-    : kind === 'quotes' ? idx.data.quotations.filter(q => q.customerId === partyId && q.status === 'Sent' && q.validUntil >= today() && (!q.actions || q.actions.includes('convert'))).length
+    : kind === 'quotes' ? idx.data.quotations.filter(q => q.customerId === partyId && (q.status === 'Sent' || q.status === 'Ready to send') && q.validUntil >= today() && (!q.actions || q.actions.includes('convert'))).length
       // Phase 3: invoices or orders with goods that can still come back
       : kind === 'creturn' ? idx.data.invoices.filter(i => i.customerId === partyId && returnableOnInvoice(idx.data, i.id).some(r => r.left > 0)).length
         : kind === 'preturn' ? idx.data.pos.filter(o => o.supplierId === partyId && returnable(idx.data, o.id).some(r => r.left > 0)).length
@@ -207,7 +207,7 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
   const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
   const [cust, setCust] = useState(customerId ?? '')
   const branchOf = (wh: string) => idx.data.warehouses.find(w => w.id === wh)?.branchId ?? ''
-  const quotes = idx.data.quotations.filter(q => q.customerId === cust && q.status === 'Sent' && q.validUntil >= today() && (!q.actions || q.actions.includes('convert')))
+  const quotes = idx.data.quotations.filter(q => q.customerId === cust && (q.status === 'Sent' || q.status === 'Ready to send') && q.validUntil >= today() && (!q.actions || q.actions.includes('convert')))
     .sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
   const [picked, setPicked] = useState<string[]>([])
   const [wh, setWh] = useState('')

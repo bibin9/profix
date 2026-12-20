@@ -52,6 +52,7 @@ import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
 import { PackagesPage } from './Shipping'
 import { LcPage } from './Lc'
 import { ServerPayablesAgeingPage, ServerPayablesDuePage, ServerPurchaseRegisterPage, ServerGrnRegisterPage, ServerOnlyNote } from './ServerProcReports'
+import { SalesRegisterPage, PurchaseRegisterPage } from './ServerRegisters'
 import { ServerMaterialRequestsPage, ServerSupplierQuotesPage } from './ServerProcurement'
 import { PaperPage } from './Paper'
 import { ForecastPage, LeadRulesPage } from './CrmPlus'
@@ -444,7 +445,7 @@ function Enquiries() {
       { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
-const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Sent', 'Accepted', 'Declined', 'Expired', 'All']
+const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Ready to send', 'Sent', 'Accepted', 'Declined', 'Expired', 'All']
 function Quotations() {
   const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
@@ -459,7 +460,7 @@ function Quotations() {
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
     enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
   const rows = allRows.filter(r => tab === 'All' || r.status === tab)
-  const decided = all.filter(q => q.status !== 'Sent')
+  const decided = all.filter(q => q.status !== 'Sent' && q.status !== 'Ready to send')
   const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
   return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     bulk={{ noun: ['quotation', 'quotations'], all: new Set(idx.data.quotations.map(x => x.id)), del: 'quotation', delModule: 'sales' }}
@@ -647,6 +648,9 @@ export function ModulePage({ route }: { route: Route }) {
     case 'finance/payables-due': return SERVER ? <ServerPayablesDuePage /> : <ServerOnlyNote what="Payables Due" />
     case 'finance/purchase-register': return SERVER ? <ServerPurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />
     case 'procurement/grn-register': return SERVER ? <ServerGrnRegisterPage /> : <ServerOnlyNote what="Goods Receipt Register" />
+    // BR-111: one register per module, every document type as a tab (the two registers above are its bills and receipts tabs)
+    case 'sales/register': return SERVER ? <SalesRegisterPage /> : <ServerOnlyNote what="Sales Register" />
+    case 'procurement/register': return SERVER ? <PurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />
     case 'finance/amortization': return <AmortizationPage />
     case 'finance/cheque-printing': return <ChequePrintingPage />
     case 'inventory/count': return <StockCountPage />
