@@ -369,5 +369,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'folder-name': 'The name the folder shows under Saved reports.',
   'accepted': 'The quantity of this quoted line the customer accepted. It goes on the sales order.',
   'declined': 'The quantity of this quoted line the customer declined. It is left out of the sales order and kept on the quotation with the reason.',
+  'cc': 'Other addresses that get a copy of the email, for example the customer\'s manager. Separate several with a comma.',
   'declined-qty': 'How much of this quoted line the customer declined. The rest went on the sales order.',
 }

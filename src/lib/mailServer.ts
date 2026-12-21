@@ -10,8 +10,9 @@ export interface MailSettingsIn {
   enabled: boolean; host: string; port: number; secure: boolean; username: string; password?: string; clearPassword?: boolean
   fromName: string; fromEmail: string; replyTo: string; bcc: string
 }
-export type MailDocType = 'quotation' | 'invoice' | 'statement'
-export interface MailLogRow { at: string; by: string; to: string; subject: string; attachment: string; status: 'sent' | 'failed'; error: string | null }
+// BR-108 (20 Dec): every customer and supplier document with a PDF
+export type MailDocType = 'quotation' | 'invoice' | 'statement' | 'sales_order' | 'delivery_note' | 'credit_note' | 'purchase_order'
+export interface MailLogRow { at: string; by: string; to: string; cc?: string; subject: string; attachment: string; status: 'sent' | 'failed'; error: string | null }
 
 export const mailSettingsOnServer = () => api<MailSettings>('GET', '/settings/mail')
 export const saveMailSettingsOnServer = (b: MailSettingsIn) => api<MailSettings>('PUT', '/settings/mail', b)
@@ -25,5 +26,5 @@ export function toBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
 }
-export const sendDocMailOnServer = (b: { docType: MailDocType; docId: string; to: string; subject: string; body: string; filename: string; pdf: Uint8Array }) =>
-  api<{ sent: boolean; to: string[]; from: string }>('POST', '/mail/send', { docType: b.docType, docId: b.docId, to: b.to, subject: b.subject, body: b.body, filename: b.filename, pdf: toBase64(b.pdf) })
+export const sendDocMailOnServer = (b: { docType: MailDocType; docId: string; to: string; cc?: string; subject: string; body: string; filename: string; pdf: Uint8Array }) =>
+  api<{ sent: boolean; to: string[]; from: string }>('POST', '/mail/send', { docType: b.docType, docId: b.docId, to: b.to, ...(b.cc?.trim() ? { cc: b.cc.trim() } : {}), subject: b.subject, body: b.body, filename: b.filename, pdf: toBase64(b.pdf) })
