@@ -222,7 +222,9 @@ export function RecordPreviewHost() {
           if (r && allowed(r.kind, r.id)) showPreview(r.anchor, r.kind, r.id, false)
           return
         }
-        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && getCard()?.anchor.closest('.ss-pop')) {
+        // an item list shows the card as the arrows move, without Ctrl+I first (client, 21 Dec: see the item from the dropdown itself)
+        const itemList = (ae.closest<HTMLElement>('.ss-pop')?.dataset.recKind) === 'item'
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (itemList || getCard()?.anchor.closest('.ss-pop'))) {
           requestAnimationFrame(() => {
             const row = ae.closest('.ss-pop')?.querySelector<HTMLElement>('.ss-opt[data-active="true"]')
             const r = row && recOf(row)
@@ -377,6 +379,35 @@ function CardBody({ rec, server, onDetails, viewRef }: { rec: RecordPreview; ser
         : <button ref={viewRef} type="button" className="rp-view" onClick={onDetails} data-testid="rp-view-details"><PanelRightOpen size={15} aria-hidden /> {t('View details')}</button>}
     </div>
   </>
+}
+
+/** A record's full details drawn inline, as the details panel shows them: the item finder's side pane (client, 21 Dec:
+ *  "they want to see everything like view screen or mouse over" without leaving the dropdown or the document). */
+export function RecordSummary({ kind, id, testid }: { kind: RecKind; id: string; testid?: string }) {
+  const { idx, can, branchesAllowed, server } = useApp()
+  const cache = useMemo(() => previewCache(), [])
+  const ctx: PreviewCtx = useMemo(() => ({ idx, can, branches: branchesAllowed, fmtMoney: fmtAED, fmtQty, fmtDate }), [idx, can, branchesAllowed])
+  const { res, retry } = useResult(ctx, cache, server, kind, id)
+  if (!res.ok) return <Message reason={res.reason} retry={retry} testid={`${testid ?? 'rp-inline'}-error`} />
+  const rec = res.rec
+  const tab = rec.open && typeof location !== 'undefined' ? panelHref(rec.open as { kind: string } & Record<string, unknown>, { href: location.href, hash: location.hash }) : null
+  return <div className="rp-inline" data-testid={testid} data-rec-id={id}>
+    <div className="rp-head">
+      <Avatar rec={rec} server={server} size={56} />
+      <div className="rp-titles">
+        <span className="rp-kind">{t(rec.kindLabel)}</span>
+        <b className="rp-name">{rec.name}</b>
+        <span className="rp-sub"><span className="rp-code">{rec.code}</span><span className={`rp-status rp-st-${rec.status.tone}`}>{t(rec.status.label)}</span></span>
+      </div>
+    </div>
+    {rec.description && <p className="rp-full-desc">{rec.description}</p>}
+    {rec.sections.map(sec => <section key={sec.id} className="rp-sec" data-testid={testid ? `${testid}-${sec.id}` : undefined}>
+      <h3>{t(sec.title)}</h3>
+      {sec.rows.length ? <dl className="rp-rows">{sec.rows.map((f, i) => <div key={f.label + i}><dt>{t(f.label)}</dt><dd><Value f={f} /></dd></div>)}</dl> : null}
+      {sec.note && <p className="rp-note">{t(sec.note)}</p>}
+    </section>)}
+    {tab && <a className="rp-view" href={tab} target="_blank" rel="noopener" data-testid={testid ? `${testid}-open` : undefined}><ExternalLink size={15} aria-hidden /> {t('Open full record')}</a>}
+  </div>
 }
 
 function Message({ reason, retry, testid }: { reason: keyof typeof MSG; retry: () => void; testid: string }) {

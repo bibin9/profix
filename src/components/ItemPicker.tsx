@@ -7,6 +7,7 @@ import { t } from '../lib/i18n'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
+import { RecordInfo, RecordSummary } from './RecordPreview'
 import './ItemPicker.css'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
@@ -63,6 +64,16 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   const [review, setReview] = useState(false)
   const [active, setActive] = useState(-1)
   const [mode, setMode] = useState<'search' | 'paste'>('search')
+  /* client, 21 Dec: "they want to see everything like view screen or mouse over" while finding an item. On a wide screen a
+     pane beside the results shows the whole record of the item under the mouse, or the one the arrow keys are on; on a
+     narrower one the (i) beside each name shows its card. */
+  const [peek, setPeek] = useState<string | null>(null)
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 1200px)').matches)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const m = window.matchMedia('(min-width: 1200px)'), on = () => setWide(m.matches)
+    m.addEventListener('change', on); return () => m.removeEventListener('change', on)
+  }, [])
   // on a phone the filters start folded, so the results get the screen
   const [phone] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(max-width: 760px)').matches)
   const [ms, setMs] = useState<number | null>(null)
@@ -173,6 +184,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   const clearFilters = () => { setBrands([]); setCat(null); setAttrs({}); setOffset(0) }
 
   const rows = res?.items ?? []
+  const peekSku = (peek && rows.some(r => r.sku === peek) ? peek : rows[active]?.sku ?? rows[0]?.sku) ?? null
   const focusRow = (i: number) => { setActive(i); listRef.current?.querySelectorAll<HTMLElement>('[data-row]')[i]?.focus() }
   const onSearchKey = (e: RKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); focusRow(0) }
@@ -213,7 +225,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   return createPortal(
     <div className="modal-wrap ip-wrap" data-testid="item-picker">
       <div className="drawer-backdrop" onClick={onClose} />
-      <section className="ip-panel" role="dialog" aria-modal="true" aria-label={t('Find items')}>
+      <section className={wide && mode === 'search' ? 'ip-panel ip-wide' : 'ip-panel'} role="dialog" aria-modal="true" aria-label={t('Find items')}>
         <header className="ip-head">
           <div className="ip-title"><b>{t('Find items')}</b><span className="muted small">{ctx === 'buy' ? t('Purchase: items out of stock can still be ordered') : ctx === 'stock' ? t('Stock items only') : t('Sale: stock is checked')}</span></div>
           <div className="ip-modes" role="tablist">
@@ -223,7 +235,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
           <button type="button" className="icon-btn" aria-label={t('Close')} onClick={onClose} data-testid="ip-close"><X size={18} /></button>
         </header>
 
-        {mode === 'search' ? <div className="ip-body">
+        {mode === 'search' ? <div className={wide ? 'ip-body ip-has-detail' : 'ip-body'}>
           <aside className="ip-filters" aria-label={t('Filters')} data-testid="ip-filters">
             {facets.length === 0 && <p className="muted small">{t('Filters appear here from what you search: brand, category, colour, size and more.')}</p>}
             {facets.map((f, n) => <details key={f.key} open={(!phone && n < 4) || f.values.some(v => isOn(f, v.value))} className="ip-facet" data-testid={`ip-facet-${f.key}`}>
@@ -255,10 +267,10 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                 const u = b?.uom ?? defUnit(it), rate = rateOf?.(it.sku, u)
                 const lacks = ctx === 'sell' && av != null && (b ? b.qty * factor(b) : 1) + (here ?? 0) > av
                 return <div key={it.sku} data-row role="option" aria-selected={!!b} aria-disabled={!!why || undefined} tabIndex={active === i ? 0 : -1}
-                  className={`ip-row${b ? ' on' : ''}${why ? ' off' : ''}${it.exact ? ' exact' : ''}`} onKeyDown={e => onRowKey(e, i, it)} onFocus={() => setActive(i)} data-testid={`ip-row-${it.sku}`}>
+                  className={`ip-row${b ? ' on' : ''}${why ? ' off' : ''}${it.exact ? ' exact' : ''}`} onKeyDown={e => onRowKey(e, i, it)} onFocus={() => { setActive(i); setPeek(it.sku) }} onMouseEnter={() => setPeek(it.sku)} data-testid={`ip-row-${it.sku}`}>
                   <label className="ip-tick"><input type="checkbox" checked={!!b} disabled={!!why && !b} onChange={() => toggle(it)} aria-label={`${t('Select')} ${it.sku}`} data-testid={`ip-tick-${it.sku}`} tabIndex={-1} /></label>
                   <div className="ip-what" onClick={() => toggle(it)}>
-                    <b>{it.name}</b>
+                    <b>{it.name}{!wide && <> <RecordInfo kind="item" id={it.sku} name={it.name} testid={`ip-info-${it.sku}`} /></>}</b>
                     <span className="muted small ip-sub">{[it.sku, it.brand, it.catPath, it.partNumber && it.partNumber !== it.sku ? it.partNumber : ''].filter(Boolean).join(' · ')}</span>
                     {/* 14 Dec (owner's ask): the item's description under its code, cut to two lines; the full text on hover */}
                     {(() => { const d = idx.items.get(it.sku)?.description; return d ? <span className="ip-desc small muted" title={d} data-testid={`ip-desc-${it.sku}`}>{d}</span> : null })()}
@@ -294,6 +306,10 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
               <button type="button" className="btn btn-sm" disabled={offset + PAGE >= total} onClick={() => { setOffset(offset + PAGE); setActive(-1) }} data-testid="ip-next">{t('Next')} <ChevronRight size={14} /></button>
             </div>}
           </div>
+          {wide && <aside className="ip-detail" aria-label={t('Item details')} aria-live="polite" data-testid="ip-detail">
+            {peekSku ? <RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" />
+              : <p className="muted small">{t('Point at an item, or move to it with the arrow keys, to see all its details here.')}</p>}
+          </aside>}
         </div> : <PasteRows ctx={ctx} local={local} server={server} allow={allow} onTake={(rs) => {
           setBasket(bs => {
             let out = [...bs]

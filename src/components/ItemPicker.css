@@ -97,3 +97,8 @@
 .ip-often { background: var(--surface-2, #eef2f7); color: var(--ink, #1f2a37); border: 1px solid var(--line, #d0d7e2); }
 .ip-corrected { margin: 2px 0 6px; padding: 6px 10px; border-radius: 6px; background: #fff7e0; color: #5c4400; }
 .ip-bywh { display: block; max-width: 100%; white-space: normal; }
+/* the item's whole record beside the results (client, 21 Dec: "see everything like view screen or mouse over"), on wide screens */
+.ip-panel.ip-wide { width: min(1400px, 100vw); }
+.ip-body.ip-has-detail { grid-template-columns: 230px minmax(0, 1fr) 340px; }
+.ip-detail { border-inline-start: 1px solid var(--line); background: var(--card); padding: 14px 16px; overflow-y: auto; min-height: 0; }
+.ip-row:not(.on):hover { background: var(--surface-2); }
