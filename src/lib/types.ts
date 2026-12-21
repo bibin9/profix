@@ -244,14 +244,18 @@ export interface Enquiry {
   campaignId?: string
 }
 export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
+/** 21 Dec (client): a quoted line the customer declined on accepting, in full or in part. */
+export interface QuoteDecline { lineNo: number; sku: string; qty: number; value: number; reason: string; on?: string }
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
   proc?: import('./process').ProcState
-  enquiryId?: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
+  enquiryId?: string; lines: ({ sku: string; qty: number; price: number; lineNo?: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode (BRD 20 Dec, BR-107): when and how it last went to the customer, and the version to change it against. */
   sent?: { on: string; via: string; to?: string }; version?: number
   /** Server mode: the next steps this user may take. */
   actions?: string[]
+  /** 21 Dec (client): lines the customer declined on accepting, in full or in part, with the reason. */
+  declines?: QuoteDecline[]
   /** Quoted in a foreign currency: currency and the AED rate (prices stay in AED). The sales order carries it. */
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
@@ -477,7 +478,9 @@ const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().m
   draft: z.boolean().default(false) })
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
-  salesmanId: z.string().min(1).nullable().optional() })
+  salesmanId: z.string().min(1).nullable().optional(),
+  // 21 Dec: the screen saves a draft (its Save); where Process Setup switches the draft off for orders, the order is submitted too
+  draft: z.boolean().optional() })
 
 /**
  * Round 8: who an invoice raised from a sales order is credited to. A salesman (or none) chosen on the invoice wins; then
@@ -932,7 +935,18 @@ export async function salesRoutes(app: FastifyInstance) {
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])
     if (!r.rows[0]) return null
-    return { ...r.rows[0], lines: await readLines(tx, companyId, 'q', id) }
+    return { ...r.rows[0], lines: await readLines(tx, companyId, 'q', id), declines: (await readDeclines(tx, companyId, [id])).get(id) ?? [] }
+  }
+  /** 21 Dec: what the customer declined on accepting, by quotation: line, quantity, value and reason. */
+  const readDeclines = async (tx: Tx, companyId: string, ids: string[]) => {
+    const out = new Map<string, { lineNo: number; sku: string; qty: string; value: string; reason: string; at: string }[]>()
+    if (!ids.length) return out
+    for (const r of (await tx.query<{ quotationId: string; lineNo: number; sku: string; qty: string; value: string; reason: string; at: string }>(
+      `SELECT quotation_id AS "quotationId", line_no AS "lineNo", sku, qty, value, reason, declined_at AS at FROM quotation_decline WHERE company_id=$1 AND quotation_id = ANY($2) ORDER BY line_no`, [companyId, ids])).rows) {
+      const { quotationId, ...d } = r
+      out.set(quotationId, [...(out.get(quotationId) ?? []), d])
+    }
+    return out
   }
   /** readQuote for many quotations at once (the list with ?full=1): each one exactly as readQuote gives it. */
   const readQuoteMany = async (tx: Tx, companyId: string, ids: string[]) => {
@@ -945,7 +959,8 @@ export async function salesRoutes(app: FastifyInstance) {
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`, [companyId, ids])
     const lines = await readLinesMany(tx, companyId, 'q', ids)
-    for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [] })
+    const decl = await readDeclines(tx, companyId, ids)
+    for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [], declines: decl.get(row.id) ?? [] })
     return out
   }
   /** BRD 20 Dec (BR-104, BR-107): Draft → Submit → Ready to send → Sent (email, WhatsApp or marked as sent) → accepted or lost.
@@ -958,6 +973,24 @@ export async function salesRoutes(app: FastifyInstance) {
     return []
   }
 
+  /** 21 Dec: lost sales from quotations: lines the customer declined on accepting, by reason, with the detail. */
+  app.get('/quotations/declined', async req => {
+    const p = me(req)
+    requireSalesView(p)
+    const q = z.object({ from: dateStr.optional(), to: dateStr.optional() }).parse(req.query)
+    const branches = p.branches === 'all' ? null : p.branches
+    const rows = (await cq(db, p.companyId,
+      `SELECT d.quotation_id AS "quotationId", x.doc_no AS "docNo", c.name AS "customerName", d.line_no AS "lineNo", d.sku, i.name AS "itemName", d.qty, d.value, d.reason,
+              to_char(d.declined_at AT TIME ZONE 'Asia/Dubai', 'YYYY-MM-DD') AS date
+         FROM quotation_decline d JOIN quotation x ON x.company_id=d.company_id AND x.id=d.quotation_id
+         JOIN party c ON c.company_id=x.company_id AND c.id=x.customer_id LEFT JOIN item i ON i.company_id=d.company_id AND i.sku=d.sku
+        WHERE d.company_id=$1 AND ($2::text[] IS NULL OR x.branch_id = ANY($2))
+          AND ($3::date IS NULL OR (d.declined_at AT TIME ZONE 'Asia/Dubai')::date >= $3) AND ($4::date IS NULL OR (d.declined_at AT TIME ZONE 'Asia/Dubai')::date <= $4)
+        ORDER BY d.declined_at DESC, x.doc_no, d.line_no LIMIT 1000`, [p.companyId, branches, q.from ?? null, q.to ?? null])).rows as { reason: string; value: string }[]
+    const by = new Map<string, { reason: string; lines: number; value: Decimal }>()
+    for (const r of rows) { const k = r.reason.trim().toLowerCase(); const e = by.get(k) ?? { reason: r.reason.trim(), lines: 0, value: D(0) }; e.lines++; e.value = e.value.plus(D(r.value)); by.set(k, e) }
+    return { rows, byReason: [...by.values()].sort((a, b) => b.value.cmp(a.value)).map(e => ({ reason: e.reason, lines: e.lines, value: e.value.toFixed(2) })) }
+  })
   app.get('/quotations', async req => {
     const p = me(req)
     requireSalesView(p)
@@ -991,7 +1024,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot raise quotations.')
     const b = QuoteIn.parse(req.body)
     requireBranch(p, b.branchId)
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       const r = await tx.query<{ id: string; name: string; active: boolean; vat_treatment: string; currency: string }>(`SELECT id, name, active, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])
       const c = r.rows[0]
       if (!c || !c.active) throw notFound('Customer')
@@ -1013,6 +1046,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const q = (await readQuote(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'quotation', { ...q, actions: quoteActions(p, q) })
     })
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'quotation', branchId: b.branchId, saved, submit: `/api/quotations/${saved.id}/submit` })
   })
   /** BRD 20 Dec (BR-104): a draft quotation is submitted. It is then ready to send to the customer. */
   app.post('/quotations/:id/submit', async req => {
@@ -1113,8 +1147,10 @@ export async function salesRoutes(app: FastifyInstance) {
     // lines: the order as edited on accepting (quantities, prices and descriptions changed, lines added or left out, 9 Dec);
     // without them the order copies the quotation. The quotation itself is never changed.
     const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default(''),
-      salesmanId: z.string().min(1).nullable().optional() }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+      salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional(),
+      // 21 Dec (client): lines the customer declined, in full or in part, with the reason; the order is made from the rest
+      declines: z.array(z.object({ lineNo: z.number().int().positive(), qty: z.coerce.number().positive(), reason: z.string().trim().min(3, 'Say why the customer declined (at least 3 characters).').max(300) })).max(500).default([]) }).parse(req.body)
+    const saved = await withCompany(db, p.companyId, async tx => {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
       if (q.validUntil < today()) throw conflict('This quotation has expired. Raise a new one with current prices.')
@@ -1132,8 +1168,23 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
       const w = await warehouse(tx, p.companyId, whId)
       requireBranch(p, w.branchId)
+      // declined lines: each a line of this quotation, at most its quantity; not every line in full (that is a lost quotation)
+      const declined = new Map<number, { qty: Decimal; reason: string; line: SLine }>()
+      for (const d of b.declines) {
+        const line = (q.lines as SLine[]).find(l => l.lineNo === d.lineNo)
+        if (!line) throw badRequest(`Line ${d.lineNo} is not on this quotation.`)
+        if (declined.has(d.lineNo)) throw badRequest(`Line ${d.lineNo} is declined twice.`)
+        const qty = D(d.qty)
+        if (qty.gt(D(line.qty))) throw badRequest(`${line.sku}: the declined quantity (${qty.toFixed()}) is more than quoted (${D(line.qty).toFixed()}).`)
+        declined.set(d.lineNo, { qty, reason: d.reason, line })
+      }
+      const left = (q.lines as SLine[]).map(l => ({ l, qty: D(l.qty).minus(declined.get(l.lineNo)?.qty ?? 0) })).filter(x => x.qty.gt(0))
+      if (!left.length) throw badRequest('Every line is declined. Mark the quotation as lost instead.')
       const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount)
-        : await priceLines(tx, p, c, q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })))
+        : await priceLines(tx, p, c, left.map(({ l, qty }) => ({ sku: l.sku, description: l.description, qty, unitPrice: D(l.unitPrice), discount: D(l.discount).mul(qty).div(D(l.qty)).toDecimalPlaces(2), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })))
+      for (const [lineNo, d] of declined) await tx.query(`INSERT INTO quotation_decline (company_id, quotation_id, line_no, sku, qty, value, reason, declined_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT (company_id, quotation_id, line_no) DO UPDATE SET qty=$5, value=$6, reason=$7, declined_by=$8, declined_at=now()`,
+        [p.companyId, id, lineNo, d.line.sku, d.qty.toFixed(4), D(d.line.net).mul(d.qty).div(D(d.line.qty)).toFixed(2), d.reason, p.userId])
       const soId = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
       // round 8: the salesman (or none) chosen on accepting stays with the order and goes on its invoice
@@ -1142,7 +1193,7 @@ export async function salesRoutes(app: FastifyInstance) {
         [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, id, b.customerRef, p.userId, b.notes, sm, b.salesmanId !== undefined])
       await writeLines(tx, p.companyId, 'so', soId, priced)
       await tagFx(tx, 'sales_order', p.companyId, soId, [q.currency ?? null, q.fxRate ?? null], !b.lines && q.fxTotal && priced.total.eq(q.total) ? D(q.fxTotal) : null)
-      await audit(tx, p, 'convert', 'quotation', id, { status: q.status }, { status: 'accepted', salesOrder: docNo, ...(b.lines ? { edited: true } : {}) }, req.ip)
+      await audit(tx, p, 'convert', 'quotation', id, { status: q.status }, { status: 'accepted', salesOrder: docNo, ...(b.lines ? { edited: true } : {}), ...(declined.size ? { declined: [...declined.values()].map(d => ({ sku: d.line.sku, qty: d.qty.toFixed(), reason: d.reason })) } : {}) }, req.ip)
       // the order's own trail starts with its creation, at the time it happened (its history no longer falls back to the
       // order date, which after midnight in Dubai sorted after the later steps)
       await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
@@ -1152,6 +1203,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const o = (await readSO(tx, p.companyId, soId))!
       return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
     })
+    // 21 Dec: the order made on accepting is a draft; where Process Setup switches the order's draft off, it is submitted too
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
   })
 
   /**
@@ -1256,7 +1309,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot raise sales orders.')
     const b = SOIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
@@ -1278,6 +1331,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const o = (await readSO(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
     })
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
   })
   app.put('/sales-orders/:id', async req => {
     const p = me(req)
