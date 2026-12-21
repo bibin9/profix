@@ -14,6 +14,7 @@ import { FootSaving } from '../components/footSaving'
 import { SelCheck } from '../components/Selection'
 import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
+import { CustomerPriceTag } from '../components/CustomerPriceTag'
 import { fmtFx } from '../lib/currency'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
@@ -62,8 +63,12 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party }: {
-  lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf }: {
+  lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string
+  /** The price a new line starts at, per the item's own unit. uom: the unit the line is in (a customer price may be set for it, BR-103). */
+  defaultAmount?: (it: Item, uom?: string) => number
+  /** BR-103: whose customer prices apply and on which date: each line whose item has one shows "Customer price until …". */
+  priceOf?: { customerId?: string; date?: string }
   /** Only these items can be added, from the picker or by scanning (a transfer takes stock items only: round 3). */
   pick?: (it: Item) => boolean
   /** What the scanner says when it finds an item that pick leaves out. */
@@ -114,7 +119,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
-    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)) }]))
+    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it, u)) }]))
     setInsertAt(null)
   }
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
@@ -134,7 +139,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
       const nf = fresh.find(l => l.sku === it.sku)
       if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
       else if (nf) nf.qty += qty
-      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it)) })
+      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it, e.uom)) })
     }
     onChange(placed(next, fresh))
     setInsertAt(null)
@@ -189,7 +194,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
       </div>
       {finding && <ItemPicker ctx={side} insight={server && (side === 'sell' || side === 'buy') ? { mode: side === 'sell' ? 'sales' : 'purchase', party } : undefined} kept={kept.current} onKeep={keep} onClose={() => setFinding(false)} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
         allow={sku => { const it = idx.items.get(sku); if (!it) return tr('This item is not in your item list yet: reload the page.'); return pick && !pick(it) ? (pickRefused?.(it) ?? `${it.sku} ${tr('cannot be added here.')}`) : null }}
-        rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = amountIn(it, u, defaultAmount?.(it)); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
+        rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = amountIn(it, u, defaultAmount?.(it, u)); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
       {multi && ticked.size > 0 && <div className="sel-bar sel-bar-lines" role="region" aria-label={tr('Selected lines')} data-testid="lines-sel-bar">
         <b data-testid="lines-sel-count">{tfsel(ticked.size === 1 ? '{n} line selected' : '{n} lines selected', { n: ticked.size })}</b>
         <span className="sel-bar-acts"><Btn size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => setAsking(true)} data-testid="lines-remove-selected">Remove selected</Btn></span>
@@ -256,7 +261,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                     const v = e.target.value
                     if (v === MIX) { setLine(i, { mix: true, uom: it.uom }); return }
                     const nf = factorOf(it, v)
-                    setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it) : l.amount) })
+                    setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it, v) : l.amount) })
                   }}>
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
                     <option value={MIX}>{tr('Mixed units…')}</option></WrapSelect> : <span className="muted">{it?.uom}</span>}
@@ -264,7 +269,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
                   {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span></td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
                 {(withDisc || withNet) && <td className="num lc-net" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}

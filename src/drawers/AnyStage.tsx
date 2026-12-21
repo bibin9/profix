@@ -24,7 +24,7 @@ import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
-import { VAT_RATE } from '../lib/engine'
+import { VAT_RATE, customerPriceOn } from '../lib/engine'
 import { unbilledReceipts } from '../lib/accounting'
 import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
@@ -366,7 +366,7 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
           <td><input style={{ width: '100%', minWidth: 120 }} value={desc[r.lineNo] ?? ''} placeholder={idx.items.get(r.sku)?.name} disabled={gone[r.lineNo]} onChange={e => setDesc(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Description for ${r.sku}`} data-testid={`so-inv-desc-${r.sku}`} /></td></tr>)}</tbody></table>
       {over && <p className="error small">{over.sku}: only {fmtQty(over.toInvoice)} is delivered and not yet invoiced.</p>}
       <h4 className="small">Items not on the order</h4>
-      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" defaultAmount={it => it.price} />
+      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" defaultAmount={(it, u) => customerPriceOn(idx.data, so.customerId, it.sku, undefined, u)?.perBase ?? it.price} priceOf={{ customerId: so.customerId }} />
       <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Create invoice</Btn></Actions>
     </Section>
@@ -403,7 +403,7 @@ export function DNNew({ customerId }: { customerId?: string } = {}) {
       </div>
       {cust && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
-        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={it => it.price} />
+        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => customerPriceOn(idx.data, cust, it.sku, date, u)?.perBase ?? it.price} priceOf={{ customerId: cust, date }} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       {att.picker}

@@ -52,6 +52,7 @@ import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
 import { NEW_CUSTOMER_STAGE, customerStage } from '../lib/partyStage'
 import { nationalPhone, phoneShown } from '../lib/phone'
+import { CustomerPrices } from '../pages/CustomerPrices'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
@@ -967,6 +968,8 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
           : <p className="muted">No invoices yet.</p>}
       </Section>}
       {type === 'customers' && <CustomerCrm id={p.id} />}
+      {/* BR-103: the customer's own fixed prices, with + New in a popup */}
+      {type === 'customers' && server && (can('sales', 'view') || can('finance', 'view')) && <Section title="Prices"><CustomerPrices customerId={p.id} /></Section>}
       {type === 'suppliers' && <Section title={tf('Purchase orders ({n})', { n: pos.length })}>
         <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>

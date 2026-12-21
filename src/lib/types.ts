@@ -289,6 +289,8 @@ export interface SalesReturn {
   group?: string
 }
 export interface PriceList { id: string; name: string; note?: string; prices: Record<string, number> }
+/** BR-103: one customer's own price for an item, in one unit and currency, from a date and (optionally) to a date. */
+export interface CustomerPrice { id: string; customerId: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
 
 /* ---------- Buying: material request → RFQ → supplier quotes → PO → returns ---------- */
 export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'
@@ -379,6 +381,8 @@ export interface Data {
   /** 20 Dec: folders for saved reports (everyone's, and this person's own), and whether this person may share reports. */
   reportFolders?: ReportFolder[]; reportCanShare?: boolean
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
+  /** BR-103: customer prices that are current or still to start (server). */
+  customerPrices?: CustomerPrice[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
   grns?: GoodsReceiptDoc[]
   /** Set-offs between a customer and its own supplier record. */
