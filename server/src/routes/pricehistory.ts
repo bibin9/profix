@@ -40,7 +40,7 @@ export const seesPurchase = (p: Principal) => can(p, 'procurement', 'view') || c
 const seesCost = (p: Principal) => can(p, 'finance', 'view') || can(p, 'inventory', 'export')
 
 export interface PriceRow {
-  date: string; docType: 'sales_invoice' | 'purchase_order' | 'purchase_bill'; docId: string; docNo: string
+  date: string; docType: 'sales_invoice' | 'purchase_order' | 'purchase_bill' | 'tally_history'; docId: string; docNo: string
   partyId: string; partyName: string; branchId: string; qty: string; uom: string | null; uomFactor: string
   currency: string; fxRate: string | null
   /** per stock unit, in the document's currency */
@@ -63,14 +63,22 @@ export async function priceHistoryRoutes(app: FastifyInstance) {
       const base = (await tx.query<{ base: string }>('SELECT base_currency AS base FROM company WHERE id=$1', [p.companyId])).rows[0]?.base ?? 'AED'
       const params: unknown[] = [p.companyId, q.sku, party, q.from ?? null, q.to ?? null, p.branches === 'all' ? null : p.branches, q.limit]
       // the money columns are in the base currency; the document's own currency is that divided by its day rate
+      // 21 Dec (stationery checklist 10.6): rates from the sales history imported from Tally follow the invoices, marked as such
       const sql = q.side === 'sales' ? `
+        SELECT * FROM (
         SELECT v.doc_date::text AS date, 'sales_invoice' AS "docType", v.id AS "docId", v.doc_no AS "docNo", v.customer_id AS "partyId", pt.name AS "partyName",
                v.branch_id AS "branchId", l.qty::text, NULL::text AS uom, '1' AS "uomFactor", COALESCE(v.currency, $8) AS currency, v.fx_rate::text AS "fxRate",
                l.unit_price AS g, l.discount AS d, l.net AS n, v.posted_at AS at
           FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id
           JOIN party pt ON pt.company_id=v.company_id AND pt.id=v.customer_id
          WHERE l.company_id=$1 AND l.sku=$2 AND ($3::text IS NULL OR v.customer_id=$3) AND ($4::date IS NULL OR v.doc_date >= $4) AND ($5::date IS NULL OR v.doc_date <= $5)
-           AND ($6::text[] IS NULL OR v.branch_id = ANY($6)) AND NOT v.opening${roleDocsSql(p, 'v')}`
+           AND ($6::text[] IS NULL OR v.branch_id = ANY($6)) AND NOT v.opening${roleDocsSql(p, 'v')}
+        UNION ALL
+        SELECT h.doc_date::text, 'tally_history', h.id::text, h.voucher_no, h.party_id, pt.name, '', h.qty::text, NULL::text, '1', $8, NULL::text,
+               h.rate, GREATEST(h.rate * h.qty - h.amount, 0), h.amount, h.doc_date::timestamptz
+          FROM sales_history h JOIN party pt ON pt.company_id=h.company_id AND pt.id=h.party_id
+         WHERE h.company_id=$1 AND h.sku=$2 AND ($3::text IS NULL OR h.party_id=$3) AND ($4::date IS NULL OR h.doc_date >= $4) AND ($5::date IS NULL OR h.doc_date <= $5)${p.roleDocsOnly ? ' AND false' : ''}
+        ) x`
         : `
         SELECT * FROM (
           SELECT o.doc_date::text AS date, 'purchase_order' AS "docType", o.id AS "docId", o.doc_no AS "docNo", o.supplier_id AS "partyId", pt.name AS "partyName",

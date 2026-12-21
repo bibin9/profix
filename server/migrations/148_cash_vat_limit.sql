@@ -48,5 +48,5 @@ CREATE OR REPLACE FUNCTION factory_reset_kept() RETURNS text[] LANGUAGE sql IMMU
                'branch','warehouse','role','app_user','user_branch',
                'account','account_group','bank_account','tax_code','uom','uom_compound','list_def','list_value',
                'ct_settings','einv_settings','tally_feed_key','lead_routing','pos_terminal','currency_detail',
-               'alert_settings','ai_settings','ai_usage','cash_vat_settings']::text[]
+               'alert_settings','ai_settings','ai_usage','mail_settings','cash_vat_settings']::text[]
 $$;

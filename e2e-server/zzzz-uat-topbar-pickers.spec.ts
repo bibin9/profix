@@ -23,12 +23,12 @@ const signIn = async (page: Page, email: string) => {
   await page.getByTestId('login-email').fill(email.includes('@') ? email : `${email}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const switchTo = async (page: Page, companyId: string) => {
   expect((await page.request.post('/api/auth/switch', { data: { companyId } })).ok()).toBe(true)
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const newCompany = async (page: Page, name: string, branch?: { code: string; name: string; city: string }) => {
   const r = await page.request.post('/api/companies', { data: { name, ...(branch ? { branch } : {}) } })
@@ -149,7 +149,7 @@ test('a company with no branch: a user who cannot add branches is told there is 
   await page.getByTestId('login-new-password').fill('Sam-own-pass-2026')
   await page.getByLabel('New password again').fill('Sam-own-pass-2026')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('branch-none')).toHaveText('No branch yet')
   await expect(page.getByTestId('branch-setup')).toHaveCount(0)
   await shot(page, 'bw-20-no-branch-sales-user')

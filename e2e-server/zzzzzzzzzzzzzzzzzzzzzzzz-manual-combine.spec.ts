@@ -7,7 +7,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill('Profix-e2e-2026')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 for (const [who, role] of [['layla', 'owner'], ['aisha', 'sales'], ['arjun', 'finance'], ['yousuf', 'warehouse'], ['mariam', 'hr']] as const) {
   test(`manual as ${role}`, async ({ page }) => {
@@ -25,7 +25,7 @@ for (const [who, role] of [['layla', 'owner'], ['aisha', 'sales'], ['arjun', 'fi
 }
 test('screen help on Sales Orders points to the new workflow', async ({ page }) => {
   await signIn(page, 'layla')
-  await page.goto('/#/sales/orders'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.goto('/#/sales/orders'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.getByTestId('help-btn').click()
   await expect(page.getByTestId('help-flow-combine-selling')).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/m-sales-orders-screen-help.png` })

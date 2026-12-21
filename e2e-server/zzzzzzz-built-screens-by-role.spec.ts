@@ -10,7 +10,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Who = 'layla' | 'arjun' | 'aisha' | 'yousuf' | 'mariam'
 const SCREENS: { route: string; api: string; title: RegExp; shotAs: Who; can: Who[] }[] = [

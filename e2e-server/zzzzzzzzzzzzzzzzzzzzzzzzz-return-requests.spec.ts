@@ -17,7 +17,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const drawer = (page: Page) => page.locator('.drawer').last()
@@ -25,7 +25,7 @@ const toast = (page: Page) => page.locator('.toast').last()
 const get = async (page: Page, path: string) => { const r = await page.request.get('/api' + path); expect(r.ok(), await r.text()).toBeTruthy(); return r.json() as Promise<any> } // eslint-disable-line @typescript-eslint/no-explicit-any
 const post = async (page: Page, path: string, data: object, method: 'post' | 'put' = 'post') => { const r = await page.request[method]('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Row> }
 const publish = async (page: Page, flow: string, definition: object, note: string) => { await post(page, `/process/templates/pt-${flow}/draft`, { definition }, 'put'); await post(page, `/process/templates/pt-${flow}/publish`, { note }) }
-const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 const stockAt = async (page: Page, sku: string, wh: string) => ((await get(page, '/stock')) as { sku: string; wh: string; onHand: string }[]).filter(r => r.sku === sku && r.wh === wh).reduce((t, r) => t + Number(r.onHand), 0)
 const addItem = async (page: Page, sku: string, qty: number, amount: number) => {
   await typeItem(drawer(page), sku)

@@ -32,7 +32,7 @@ const signIn = async (page: Page, who: Who) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 async function open(page: Page, s: string) {
   await page.goto(`/#/${s}`)

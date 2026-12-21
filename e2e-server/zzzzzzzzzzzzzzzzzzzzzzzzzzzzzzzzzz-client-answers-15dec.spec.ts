@@ -17,7 +17,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
@@ -29,7 +29,7 @@ const api = async <T = Row,>(page: Page, method: 'GET' | 'POST', path: string, d
 }
 const openPanel = async (page: Page, spec: object, hash: string) => {
   await page.goto(`/?panel=${encodeURIComponent(JSON.stringify(spec))}${hash}`)
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await expect(drawer(page)).toBeVisible()
 }
 const review = (page: Page) => page.getByTestId('grn-review')

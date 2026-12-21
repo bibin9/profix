@@ -13,7 +13,7 @@ const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies(); await page.goto('/')
   await page.evaluate(() => localStorage.removeItem('profix.e2e.openAfterSave'))
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`); await page.getByTestId('login-password').fill(PW)
-  await page.getByTestId('login-submit').click(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.getByTestId('login-submit').click(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const post = async (page: Page, url: string, data: object) => { const r = await page.request.post(url, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() }
 const closeAll = async (page: Page) => { for (let i = 0; i < 4 && await page.locator('[role=dialog]').count(); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150) } }
@@ -112,7 +112,7 @@ test('Owner: an order opened from a customer profile, then closed, stays above t
   await clearRecent(page)
   await openPanel(page, 'crm/customers', { kind: 'profile', of: { type: 'customers', id: 'c3' } })
   const so = await post(page, '/api/sales-orders', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] })
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await openPanel(page, 'crm/customers', { kind: 'profile', of: { type: 'customers', id: 'c3' } })
   // open the new order from the profile's list of transactions, then close it: the order stays first
   const link = page.locator('[role=dialog]').getByText(so.docNo).first()

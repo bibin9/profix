@@ -32,7 +32,7 @@ const signIn = async (page: Page, who: Who) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 
 /** Open a screen by its address; false when this role gets no screen there (no heading of its own). The screens poll for

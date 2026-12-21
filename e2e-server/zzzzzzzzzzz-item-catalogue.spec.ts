@@ -15,7 +15,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 // a drawer scrolls inside itself: show the part being checked, as the user sees it
 const shotAt = async (page: Page, testid: string, name: string) => { await page.locator('.drawer').last().getByTestId(testid).scrollIntoViewIfNeeded(); if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }

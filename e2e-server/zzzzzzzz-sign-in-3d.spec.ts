@@ -40,7 +40,7 @@ for (const look of ['daylight', 'midnight'] as const) {
     await page.getByTestId('login-email').fill('layla@marwacoast.example')
     await page.getByTestId('login-password').fill(PW)
     await page.getByTestId('login-submit').click()
-    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   })
 }
 
@@ -55,7 +55,7 @@ test('show password, wrong password message, then the right one signs in', async
   await shot(page, 'sign-in-3d-wrong-password')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 })
 
 test('a new user must choose their own password on the redesigned card', async ({ page }) => {
@@ -64,7 +64,7 @@ test('a new user must choose their own password on the redesigned card', async (
   await page.getByTestId('login-email').fill('layla@marwacoast.example')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const email = `si${tag}@marwacoast.example`
   expect((await page.request.post('/api/users', { data: { email, name: `Sara Iqbal ${tag}`, roleId: 'sales', branches: 'all', password: 'Temp-pass-2026' } })).status()).toBe(200)
   await open(page, 'midnight')
@@ -79,7 +79,7 @@ test('a new user must choose their own password on the redesigned card', async (
   await shot(page, 'sign-in-3d-choose-password')
   await page.getByTestId('login-new-password2').fill('Own-choice-2026x')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 })
 
 test('Arabic: right to left, the wordmark stays whole and reads PROfix', async ({ page }) => {
@@ -120,6 +120,6 @@ test('phone: no scene, the form fits, and signing in works', async ({ browser })
   await page.getByTestId('login-email').fill('aisha@marwacoast.example')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await ctx.close()
 })

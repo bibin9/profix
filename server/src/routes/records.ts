@@ -61,6 +61,7 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   pos_sale: { label: 'Point of sale' }, pos_sale_line: { label: 'Point of sale', parent: { table: 'pos_sale', fk: 'sale_id' } },
   pick_list: { label: 'Pick list' }, pick_list_line: { label: 'Pick list', parent: { table: 'pick_list', fk: 'pick_id' } },
   price_list_price: { label: 'Price list', parent: { table: 'price_list', fk: 'list_id' } },
+  customer_price: { label: 'Customer price' },
   landed_cost_alloc: { label: 'Purchase bill', kind: 'bill', parent: { table: 'purchase_bill', fk: 'bill_id' } },
   landed_voucher: { label: 'Landed cost voucher' }, item_cost_adjust: { label: 'Stock cost change' }, landed_voucher_alloc: { label: 'Landed cost voucher' },
   party: { label: 'Customer or supplier', kind: 'party' }, item: { label: 'Item', kind: 'item' }, warehouse: { label: 'Warehouse' },

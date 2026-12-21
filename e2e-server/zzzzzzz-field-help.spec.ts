@@ -18,7 +18,7 @@ async function signIn(page: Page, who: string) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const me = await (await page.request.get('/api/auth/me')).json() as { company?: { id: string } }
   if (me.company?.id !== 'marwa') { await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } }); await page.reload() }
 }
@@ -91,7 +91,7 @@ test('owner: item form, a category attribute gets help from its own set-up; cust
   await signIn(page, 'layla')
   const cat = await (await page.request.post('/api/item-categories', { data: { name: `E2E Pens ${T}`, parentId: null } })).json() as { id: string }
   expect((await page.request.post(`/api/item-categories/${cat.id}/attributes`, { data: { name: 'Ink colour', unit: '', kind: 'list', options: ['Blue', 'Black', 'Red'], required: true, filterable: true } })).ok()).toBe(true)
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()

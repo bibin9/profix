@@ -65,6 +65,9 @@ export interface Account { code: string; name: string; type: AccountType; bank?:
   purpose?: string }
 
 export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
+/** A special rate for one customer and one item (21 Dec, stationery checklist 2.2). */
+/** One line of a past sale imported from Tally: nothing is posted from it. */
+export interface SalesHistoryRow { id: string; date: string; voucherNo: string; customerId: string; sku: string; qty: number; rate: number; discount: number; amount: number }
 export interface Party {
   id: string; code: string; name: string; contact: string; phone: string
   /** Server: cost centre and the company's own list fields. */
@@ -76,6 +79,8 @@ export interface Party {
   bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string
   /** Customers only: AED credit limit (0 or blank = no limit) and the selling price list they buy on. */
   creditLimit?: number; priceListId?: string
+  /** Customers only (21 Dec): default discount % filled on each new sales line, still changeable on the line. */
+  defaultDiscount?: number
   /** Default payment terms (instalments) for their invoices or bills. */
   paymentTermsId?: string
   /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
@@ -289,6 +294,8 @@ export interface SalesReturn {
   group?: string
 }
 export interface PriceList { id: string; name: string; note?: string; prices: Record<string, number> }
+/** BR-103: one customer's own price for an item, in one unit and currency, from a date and (optionally) to a date. */
+export interface CustomerPrice { id: string; customerId: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
 
 /* ---------- Buying: material request → RFQ → supplier quotes → PO → returns ---------- */
 export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'
@@ -379,6 +386,10 @@ export interface Data {
   /** 20 Dec: folders for saved reports (everyone's, and this person's own), and whether this person may share reports. */
   reportFolders?: ReportFolder[]; reportCanShare?: boolean
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
+  /** BR-103: customer prices that are current or still to start (server). */
+  customerPrices?: CustomerPrice[]
+  /** Server: past sales imported from Tally (stationery checklist 10.5, 10.6), read-only; they feed last rates and price history. */
+  salesHistory?: SalesHistoryRow[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
   grns?: GoodsReceiptDoc[]
   /** Set-offs between a customer and its own supplier record. */
@@ -527,6 +538,8 @@ export interface CtSettings { entertainment: number; fines: number; exemptIncome
 export interface OpeningBatch { id: string; no: string; date: string; by: string; postedOn: string; journalId: string; invoiceIds: string[]; billIds: string[] }
 export type PaymentKind = 'receipt' | 'supplier' | 'payroll' | 'refund'
 export interface Payment { id: string; no: string; date: string; kind: PaymentKind; partyId: string; bankAccount: string; amount: number; ref: string; allocations: { docId: string; amount: number }[]
+  /** Server: the branch the money was taken at (Daily Sales & Collection, 21 Dec). */
+  branchId?: string
   /** The part of a customer receipt kept as a customer advance when it was posted (AED), because it was more than the invoices matched. */
   advance?: number
   /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */

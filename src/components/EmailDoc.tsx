@@ -1,35 +1,53 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Mail, X, Eye, Paperclip, Download } from 'lucide-react'
+import { Mail, X, Eye, Paperclip, Download, Send } from 'lucide-react'
 import { Btn, Field } from './ui'
 import type { ModuleId, PermAction } from '../lib/types'
 import { useDocPdf } from '../lib/useDocPdf'
 import { canShareFile, pdfFile, viewPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
 import { t as tx } from '../lib/i18n'
+import { SERVER } from '../lib/server'
+import { mailStatusOnServer, sendDocMailOnServer, type MailDocType } from '../lib/mailServer'
 
 /* BRD 20 Dec (BR-108), first step: Email beside WhatsApp on a document, with its PDF.
    PROfix cannot send mail from the server yet (that needs the company's own mail account, BR-108), so:
    - on a phone or tablet the share sheet carries the PDF and the message together; the person picks their mail app;
    - on a computer the PDF downloads and the mail program opens with the address, subject and message filled in; the
      popup says to attach the downloaded PDF, because a mailto link cannot carry a file.
-   onSent is called once the email was handed over, so the document can record that it went to the customer. */
+   onSent is called once the email was handed over, so the document can record that it went to the customer.
+   21 Dec (stationery checklist 8.8, the second step): once an administrator has set up the company's mail account
+   (Settings › Email Sending), Send emails it from PROfix itself, from the company's address with the PDF attached.
+   Opening the user's own email program stays beside it. A document passes doc to allow this. */
 
 export interface EmailDraft { to: string; subject: string; body: string; attachment: string }
 
-export function EmailButton({ draft, pdf, perm, testid, onSent }: { draft: () => EmailDraft; pdf?: () => string; perm?: [ModuleId, PermAction]; testid: string; onSent?: (to: string) => void }) {
+export function EmailButton({ draft, pdf, perm, testid, onSent, doc }: { draft: () => EmailDraft; pdf?: () => string; perm?: [ModuleId, PermAction]; testid: string; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string } }) {
   const [open, setOpen] = useState(false)
   return <>
     <Btn perm={perm} icon={<Mail size={16} />} onClick={() => setOpen(true)} data-testid={testid}>Email</Btn>
-    {open && <EmailSend draft={draft()} pdf={pdf} onClose={() => setOpen(false)} onSent={onSent} />}
+    {open && <EmailSend draft={draft()} pdf={pdf} onClose={() => setOpen(false)} onSent={onSent} doc={doc} />}
   </>
 }
 
-export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void }) {
+export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string } }) {
   const [to, setTo] = useState(draft.to)
   const [subject, setSubject] = useState(draft.subject)
   const [body, setBody] = useState(draft.body)
-  const [done, setDone] = useState<null | 'shared' | 'opened'>(null)
+  const [done, setDone] = useState<null | 'shared' | 'opened' | 'sent'>(null)
+  // the company's mail account, when an administrator has set it up: Send emails from PROfix
+  const [mail, setMail] = useState<{ ready: boolean; from: string | null } | null>(null)
+  const [sending, setSending] = useState(false)
+  const [sendErr, setSendErr] = useState('')
+  useEffect(() => { if (SERVER && doc) mailStatusOnServer().then(setMail, () => setMail({ ready: false, from: null })) }, [doc])
+  const direct = !!doc && !!mail?.ready
+  const sendFromProfix = async () => {
+    if (!pdf.bytes || !doc) return
+    setSending(true); setSendErr('')
+    try { await sendDocMailOnServer({ docType: doc.type, docId: doc.id, to: to.trim(), subject, body, filename: draft.attachment, pdf: pdf.bytes }); setDone('sent'); onSent?.(to.trim()) }
+    catch (e) { setSendErr(e instanceof Error ? e.message : String(e)) }
+    finally { setSending(false) }
+  }
   const pdf = useDocPdf(pdfHtml, draft.attachment.replace(/\.pdf$/i, ''))
   const okTo = to.split(/[,;]\s*/).filter(Boolean).every(a => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.trim()))
   const send = async () => {
@@ -60,12 +78,17 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent }: { draft: Ema
             {pdf.state === 'making' ? <span className="small muted" data-testid="email-pdf-making"> {tx('Preparing the PDF…')}</span>
               : pdf.state === 'failed' ? <span className="small bad-text"> {tx('The PDF could not be made on this device. Save it with Print, then attach it.')}</span>
               : <button type="button" className="link small" onClick={() => pdf.bytes && viewPdf(pdf.bytes)} data-testid="email-pdf-view"><Eye size={13} aria-hidden /> {tx('View PDF')}</button>}
-            <p className="small muted" data-testid="email-how">{tx('On a phone the PDF goes with the email. On a computer your email program opens with this message and the PDF is downloaded: attach it, then press Send.')}</p>
+            {direct
+              ? <p className="small muted" data-testid="email-how-direct">{tx('Send emails it now from')} <b data-testid="email-from">{mail?.from}</b>{tx(', with the PDF attached. Open in email uses your own email program instead.')}</p>
+              : <p className="small muted" data-testid="email-how">{tx('On a phone the PDF goes with the email. On a computer your email program opens with this message and the PDF is downloaded: attach it, then press Send.')}</p>}
           </div>
-          <div className="modal-foot"><Btn variant="primary" icon={<Mail size={15} />} disabled={!okTo || !to || pdf.state !== 'ready'} onClick={() => void send()} data-testid="email-send">Open in email</Btn><Btn onClick={onClose}>Cancel</Btn></div>
+          {sendErr && <div className="banner warn" role="alert" data-testid="email-send-error">{sendErr}</div>}
+          <div className="modal-foot">
+            {direct && <Btn variant="primary" icon={<Send size={15} />} disabled={!okTo || !to || !subject.trim() || pdf.state !== 'ready' || sending} onClick={() => void sendFromProfix()} data-testid="email-send-direct">{sending ? 'Sending…' : 'Send'}</Btn>}
+            <Btn variant={direct ? undefined : 'primary'} icon={<Mail size={15} />} disabled={!okTo || !to || pdf.state !== 'ready' || sending} onClick={() => void send()} data-testid="email-send">Open in email</Btn><Btn onClick={onClose}>Cancel</Btn></div>
         </div>
           : <div className="modal-body" data-testid="email-sent">
-            <p>{done === 'shared' ? tx('The PDF and the message went to your email app. Press Send there.') : <>{tx('Your email program opened with the message.')} <b>{draft.attachment}</b> {tx('is in your downloads: attach it to the email, then press Send.')}</>}</p>
+            <p>{done === 'sent' ? <span data-testid="email-sent-direct">{tx('Sent to')} <b>{to.trim()}</b> {tx('from')} {mail?.from}, {tx('with')} <b>{draft.attachment}</b> {tx('attached.')}</span> : done === 'shared' ? tx('The PDF and the message went to your email app. Press Send there.') : <>{tx('Your email program opened with the message.')} <b>{draft.attachment}</b> {tx('is in your downloads: attach it to the email, then press Send.')}</>}</p>
             {done === 'opened' && pdf.bytes && <Btn icon={<Download size={15} />} onClick={() => downloadBytes(draft.attachment, pdf.bytes!, 'application/pdf')} data-testid="email-download-again">Download again</Btn>}
             <div className="modal-foot"><Btn variant="primary" onClick={onClose} data-testid="email-done">Done</Btn></div>
           </div>}
