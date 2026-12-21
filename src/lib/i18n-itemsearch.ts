@@ -7,4 +7,6 @@ export const ITEMSEARCH_AR: Record<string, string> = {
   'Stock in each store': 'المخزون في كل مستودع',
   'No exact match for': 'لا تطابق تام لـ',
   'Close matches': 'نتائج قريبة',
+  'Item details': 'تفاصيل الصنف',
+  'Point at an item, or move to it with the arrow keys, to see all its details here.': 'أشر إلى صنف، أو انتقل إليه بالأسهم، لترى كل تفاصيله هنا.',
 }
