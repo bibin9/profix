@@ -61,6 +61,13 @@ export function prevPeriod(pr: CtProfile, p: Period): Period | null {
   const q = periodFor(pr, addDays(p.from, -1))
   return isTaxPeriod(pr, q) ? q : null
 }
+/** Every tax period up to the one holding the date, oldest first (the period picker on the screen). */
+export function periodsUpTo(pr: CtProfile, date: string): Period[] {
+  if (beforeFirst(pr, date)) return []
+  const out = [periodFor(pr, date)]
+  for (let q = prevPeriod(pr, out[0]!); q; q = prevPeriod(pr, q)) out.unshift(q)
+  return out
+}
 /** A first period's checks: 6 to 18 months, starting on or after 1 June 2023, ending the day before a financial year starts. */
 export function firstPeriodProblem(pr: CtProfile): string | null {
   if (!pr.firstFrom && !pr.firstTo) return null

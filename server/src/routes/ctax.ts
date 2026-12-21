@@ -8,7 +8,7 @@ import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import {
-  THRESHOLD, SBR_REVENUE, SBR_LAST_END, CHECKS, blankProfile, periodFor, periodByKey, prevPeriod, beforeFirst, firstPeriodProblem, dueDate, sbrCheck,
+  THRESHOLD, SBR_REVENUE, SBR_LAST_END, CHECKS, blankProfile, periodFor, periodsUpTo, periodByKey, prevPeriod, beforeFirst, firstPeriodProblem, dueDate, sbrCheck,
   computePeriod, whole, type CtProfile, type Period, type EarlierRevenue, type SbrReason, type Adjust,
 } from '../ctaxcalc.js'
 
@@ -113,6 +113,11 @@ type Computed = Awaited<ReturnType<typeof compute>>
 const checksOf = (s: Settings) => ([['interest', s.netInterest, CHECKS.interest], ['rp-total', s.rpTotal, CHECKS.rpTotal], ['rp-category', s.rpMaxCategory, CHECKS.rpCategory], ['connected', s.cpMax, CHECKS.connected]] as const)
   .map(([code, v, limit]) => ({ code, value: v == null ? null : D(v).toFixed(2), threshold: limit.toFixed(2), over: v == null ? null : D(v).gt(limit) }))
 const snapshotOf = (x: Computed) => ({ revenue: x.c.revenue.toFixed(2), adjusted: x.c.adjusted.toFixed(2), lossUsed: x.c.lossUsed.toFixed(2), taxable: x.c.taxable.toFixed(2), tax: x.c.tax.toFixed(2), sbr: x.s.sbr && x.c.sbrEligible })
+/** The periods the screen offers: every tax period up to today's (or up to the one shown, when later), and the one shown. */
+const pickable = (x: Computed) => {
+  const t = today(), list = x.to <= t ? periodsUpTo(x.pr, t).map(p => ({ key: p.key, from: p.from, end: p.end })) : x.chain
+  return list.some(p => p.key === x.P.key) ? list : [...list, { key: x.P.key, from: x.P.from, end: x.P.end }].sort((a, b) => a.from.localeCompare(b.from))
+}
 const out = (x: Computed, p: Principal) => {
   const { c, P, s } = x
   const sbr = s.sbr && c.sbrEligible
@@ -126,7 +131,7 @@ const out = (x: Computed, p: Principal) => {
     toBook: toBook.toFixed(2),
     // report step 8
     period: { from: P.from, end: P.end, key: P.key, first: P.first, ended: P.end < today() },
-    profile: x.pr, priorRevenue: x.typed, periods: x.chain,
+    profile: x.pr, priorRevenue: x.typed, periods: pickable(x),
     periodRevenue: c.periodRevenue.toFixed(2), sbrReasons: c.reasons, sbrLastEnd: SBR_LAST_END,
     donations: c.donations.toFixed(2), nonBusiness: c.nonBusiness.toFixed(2), otherNd: c.otherNd.toFixed(2),
     exemptSplit: { uaeDividends: c.exemptSplit.uaeDividends.toFixed(2), participation: c.exemptSplit.participation.toFixed(2), other: c.exemptSplit.other.toFixed(2) },
