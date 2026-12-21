@@ -220,7 +220,7 @@ export function corporateTax(idx: Index, entries: JournalEntry[], from: string, 
   const adjusted = round2(profit + entertainment + s.fines - s.exemptIncome)
   const lossUsed = round2(Math.min(s.lossBroughtForward, Math.max(0, adjusted) * 0.75)) // losses offset up to 75% of taxable income
   const taxable = round2(Math.max(0, adjusted - lossUsed))
-  const sbrEligible = revenue <= SBR_REVENUE && to <= '2026-12-31'
+  const sbrEligible = revenue <= SBR_REVENUE && to <= '2029-12-31' // MD 131 of 2026: periods ending by 31 Dec 2029 (was 2026)
   const sbr = s.sbr && sbrEligible
   const tax = sbr ? 0 : round2(Math.max(0, taxable - CT_THRESHOLD) * CT_RATE)
   // return and payment are due nine months after the end of the tax period

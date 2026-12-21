@@ -1872,12 +1872,39 @@ export const itemPaperOnServer = (sku: string, paper: import('./paper').PaperSpe
 export const paperSampleOnServer = () => api<{ added: string[] }>('POST', '/paper/sample', {})
 
 /* ---------------- corporate tax (full test 9 Dec) ---------------- */
-export interface SCtSettings { entertainment: string; fines: string; exemptIncome: string; lossBroughtForward: string; sbr: boolean }
-export interface SCorpTax { year: string; from: string; to: string; end: string; due: string; settings: SCtSettings; sbr: boolean; sbrEligible: boolean; canEdit: boolean
+export interface SCtSettings extends SCtMore { entertainment: string; fines: string; exemptIncome: string; lossBroughtForward: string; sbr: boolean }
+export type SCorpTax = { year: string; from: string; to: string; end: string; due: string; settings: SCtSettings; sbr: boolean; sbrEligible: boolean; canEdit: boolean
   revenue: string; profit: string; entertainment: string; fines: string; exempt: string; adjusted: string; lossUsed: string; taxable: string; zeroBand: string; ninePct: string; tax: string; taxBooked: string; toBook: string }
+  & Partial<SCorpTaxDepth>
 export const corporateTaxOnServer = (to: string) => api<SCorpTax>('GET', `/corporate-tax?to=${to}`)
 export const ctSettingsOnServer = (b: SCtSettings & { year: string }) => api<SCorpTax>('PUT', '/corporate-tax/settings', b)
 export const bookCtOnServer = (to: string) => api<SCorpTax & { journal: string | null; booked: string }>('POST', '/corporate-tax/book', { to })
+/* corporate tax depth (report step 8, 21 Dec): the tax profile, earlier revenue, loss register, checks, final and reopen, the pack */
+export type SCtNoteKey = 'entertainment' | 'fines' | 'exemptIncome' | 'donations' | 'nonBusiness' | 'otherNd' | 'exemptUaeDiv' | 'exemptParticipation' | 'exemptOther'
+export interface SCtMore { donations?: string; nonBusiness?: string; otherNd?: string; otherNdDesc?: string; exemptUaeDiv?: string; exemptParticipation?: string; exemptOther?: string
+  notes?: Partial<Record<SCtNoteKey, string>>; netInterest?: string | null; rpTotal?: string | null; rpMaxCategory?: string | null; cpMax?: string | null }
+export interface SCtProfile { fyStartMonth: number; firstFrom: string | null; firstTo: string | null; ctTrn: string; mneMember: boolean; qfzp: boolean }
+export type SCtSbrReason = { code: 'qfzp' } | { code: 'mne' } | { code: 'revenue'; revenue: string } | { code: 'prior'; periods: { end: string; revenue: string; source: 'ledger' | 'typed' }[] }
+  | { code: 'ends-after-2029' } | { code: 'starts-before-ct' }
+export interface SCtRegisterRow { key: string; from: string; end: string; bf: string; incurred: string; used: string; carried: string; sbr: boolean; final: boolean; current: boolean }
+export interface SCtCheck { code: 'interest' | 'rp-total' | 'rp-category' | 'connected'; value: string | null; threshold: string; over: boolean | null }
+export interface SCtFinal { on: string; by: string | null; byName: string | null; at: string | null }
+export interface SCorpTaxDepth {
+  period: { from: string; end: string; key: string; first: boolean; ended: boolean }; profile: SCtProfile; priorRevenue: { periodEnd: string; revenue: string; note: string }[]
+  periods: { key: string; from: string; end: string }[]; periodRevenue: string; sbrReasons: SCtSbrReason[]; sbrLastEnd: string
+  donations: string; nonBusiness: string; otherNd: string; exemptSplit: { uaeDividends: string; participation: string; other: string }
+  lossBf: string; lossIncurred: string; lossCarried: string; lossTypedUsed: boolean; registerStart: string; register: SCtRegisterRow[]
+  qfzp: boolean; taxComputed: boolean; checks: SCtCheck[]; final: SCtFinal | null; changedSinceFinal: boolean; canFinal: boolean; canReopen: boolean
+}
+export interface SCtPack { notice: string; company: string; ctTrn: string; period: SCorpTaxDepth['period']; due: string; to: string; revenue: string; sbr: boolean; sbrEligible: boolean
+  sbrReasons: SCtSbrReason[]; qfzp: boolean; mneMember: boolean; taxComputed: boolean; final: SCtFinal | null
+  lines: { field: string; label: string; amount: string | null; note?: string; sub?: boolean }[]; register: SCtRegisterRow[]; checks: SCtCheck[] }
+export const ctProfileOnServer = (b: SCtProfile) => api<{ profile: SCtProfile }>('PUT', '/corporate-tax/profile', b)
+export const ctPriorAddOnServer = (b: { periodEnd: string; revenue: string; note?: string }) => api<{ priorRevenue: SCorpTaxDepth['priorRevenue'] }>('POST', '/corporate-tax/prior-revenue', b)
+export const ctPriorDeleteOnServer = (end: string) => api<{ priorRevenue: SCorpTaxDepth['priorRevenue'] }>('DELETE', `/corporate-tax/prior-revenue/${encodeURIComponent(end)}`)
+export const ctFinalOnServer = (year: string, filedOn: string) => api<SCorpTax>('POST', '/corporate-tax/final', { year, filedOn })
+export const ctReopenOnServer = (year: string, reason: string) => api<SCorpTax>('POST', '/corporate-tax/reopen', { year, reason })
+export const ctPackOnServer = (to: string) => api<SCtPack>('GET', `/corporate-tax/pack?to=${to}`)
 
 /* ---------------- service calls (full test 9 Dec) ---------------- */
 export interface SServiceCall { id: string; no: string; customerId: string; customerName: string; opened: string; issue: string; sku: string | null; serial: string | null; priority: 'Urgent' | 'High' | 'Medium' | 'Low'; status: 'Open' | 'Scheduled' | 'Resolved' | 'Closed'
