@@ -4046,3 +4046,14 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .item-link-bold { font-weight: 700; }
 /* 21 Dec, smart search: a dropdown with nothing matching as typed offers the rows one typing slip away */
 .ss-close { padding: 6px 10px; font-size: .82rem; background: #fff7e0; color: #5c4400; border-bottom: 1px solid var(--line, #d0d7e2); }
+/* 21 Dec: on a tablet (761 to 959 wide) the invoice's line table was 170px wider than its card, so the stock column and
+   each line's Remove button were cut off. Narrower inputs, unit, tax code and cell padding at that width only. */
+@media (min-width: 761px) and (max-width: 959px) {
+  .drawer .line-table td, .drawer .line-table th { padding-inline: 5px; }
+  .drawer .line-table td.lc-item { min-width: 96px; }
+  .drawer .line-table .qty-in input { width: 50px; }
+  .drawer .line-table input.amt:not(.disc) { width: 58px; }
+  .drawer .line-table .tax-sel { max-width: 76px; }
+  /* the price heading keeps its room for the price history button (17 Dec), with the narrower padding */
+  .drawer .line-table th.lh-amt-tools { padding-inline-end: calc(5px + var(--lh-tools-room)); }
+}
