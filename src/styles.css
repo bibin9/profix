@@ -4082,3 +4082,12 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .ss-sheet .ss-multi { padding: 10px 14px; font-size: 15px; }
 .ss-sheet .ss-add-many { padding: 11px 18px; min-height: 44px; }
 html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
+/* 21 Dec (client, phone): a line card's top corner holds two buttons (insert above, remove), so the item name keeps clear of
+   both; a long tax code (VAT-RCM IMPORT) stays on one line in its box instead of spilling over the flags under it */
+@media (max-width: 760px) {
+  .line-cards td.lc-item { padding-inline-end: 100px; }
+  .line-cards tr:not(:has(.line-insert-btn)) td.lc-item { padding-inline-end: 52px; }
+  .line-cards td.lc-tax select { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; width: 100%; max-width: 100%; }
+  /* the tax code takes the card's whole width, so a long code fits on one line (iPhone Safari does not grow a select for wrapped text) */
+  .line-cards td.lc-tax { min-width: 0; grid-column: 1 / -1; }
+}
