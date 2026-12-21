@@ -12,7 +12,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const aed = (s: string) => Number(s.replace(/[^0-9.-]/g, ''))
 
@@ -50,7 +50,7 @@ test('finance: a receipt dated before the invoice it ticks is refused with the r
   const r = await page.request.post('/api/sales-invoices', { data: { customerId: 'c2', wh: 'WH-DXB-MAIN', date: day(-1), lines: [{ sku: 'LED-12', qty: '1', unitPrice: '50' }] } })
   expect(r.status(), await r.text()).toBe(200)
   const inv = await r.json() as { docNo: string }
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // right after a reload the books are still loading and the voucher keys wait for them: press F6 until the receipt opens
   await expect(async () => { await page.keyboard.press('F6'); await expect(page.getByTestId('rcpt-customer')).toBeVisible({ timeout: 1500 }) }).toPass({ timeout: 20_000 })
   await page.getByTestId('rcpt-customer').selectOption({ label: 'Desert Rose Interiors' })

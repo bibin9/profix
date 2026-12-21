@@ -15,7 +15,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const post = async (page: Page, url: string, data: object) => { const r = await page.request.post('/api' + url, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() }
 const T = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10)

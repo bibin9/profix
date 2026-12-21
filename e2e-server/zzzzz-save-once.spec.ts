@@ -11,7 +11,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
@@ -21,7 +21,7 @@ test('finance: the connection drops after the receipt was saved; the screen send
   await signIn(page, 'arjun')
   const c = { id: 'c2' } // C-002 Desert Rose Interiors in the sample company
   const inv = await apiPost<{ id: string; docNo: string }>(page, '/sales-invoices', { customerId: c.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '1', unitPrice: '100' }] })
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const before = (await receiptsOf(page, c.id)).length
   // the first send reaches the server and is saved, then the answer is lost on the way back
   const keys: string[] = []

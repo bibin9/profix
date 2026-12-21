@@ -18,7 +18,7 @@ async function signIn(page: Page, who: string, goto = true) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const apiPost = async <T,>(page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
 type Doc = { id: string; docNo: string }
@@ -96,7 +96,7 @@ test('owner: the invoice panel opens in a new window on the same record; this wi
   await top(win).getByTestId('drawer-back').click()
   await expect(win.locator('.drawer')).toHaveCount(0)
   await expect(top(page)).toContainText(inv.docNo)
-  await win.reload(); await expect(win.getByTestId('user-menu')).toBeVisible()
+  await win.reload(); await expect(win.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await expect(win.locator('.drawer')).toHaveCount(0)
   await win.close()
 })

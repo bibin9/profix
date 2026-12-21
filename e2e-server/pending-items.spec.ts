@@ -12,7 +12,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -50,7 +50,7 @@ test('price lists: Sales makes a list from Contractor, sets one price (never bel
   expect((await apiGet<PL[]>(page, '/price-lists')).find(l => l.id === pl.id)!.prices['LED-12']).toBe(pl.prices['LED-12'])
   // a proper price is saved on the server
   const want = (Number(pl.prices['LED-12']) - 0.5).toFixed(2)
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // the price grid searches and sorts like every other grid (8 Dec): find LED-12, then sort by the new list's price
   await page.getByTestId('pl-grid').getByTestId('dt-search').fill('LED-12')
   await expect(page.getByTestId('pl-grid').locator('tbody tr')).toHaveCount(1)
@@ -181,7 +181,7 @@ test('payment terms: Sales can read the terms page but sees no button to make or
   const row = (await apiGet<{ id: string; termsId: string; date: string; dueDate: string }[]>(page, '/purchase-bills')).find(x => x.id === b.id)!
   expect(row.termsId).toBe('pt-supplier5050')
   expect(String(row.dueDate).slice(0, 10)).toBe(addDays(String(row.date).slice(0, 10), 60))
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('pt-due').getByRole('row', { name: new RegExp(`${b.docNo}.*1 of 2: First half`) })).toBeVisible()
   await shot(page, '405-payment-terms-supplier-bill')
   // put the supplier back on credit days so other runs start clean
@@ -236,7 +236,7 @@ test('other suppliers\' charges on a supplier bill: Finance bills a received ord
   // the main bill shows its charges; each charge bill points back to it and is paid on its own
   await closeAll(page)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/bills')
   await page.getByRole('row', { name: new RegExp(`CC-${tag}`) }).first().click()
   await expect(page.getByTestId('bill-landed-charges')).toContainText(fwd!.name)

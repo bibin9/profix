@@ -60,6 +60,7 @@ import { SOSupplierQuotes, SOFootActions } from './Buying'
 import { OrderAdvancesSection, orderTotal, useOrderAdvances } from './OrderAdvance'
 import { SalesChain, PurchaseChain, TransferChain } from './Chain'
 import { WhatsAppButton } from '../components/WhatsApp'
+import { EmailButton } from '../components/EmailDoc'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
 import { LineFlag, LineFlags, LineBlock, jumpToLine } from '../components/LineFlag'
@@ -1008,7 +1009,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
+        <LineEditor side="sell" withDisc defaultDisc={d.customers.find(c => c.id === customerId)?.defaultDiscount} lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
           taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat), defaultFor: saleTax } : undefined} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
         <div className="paper-foot">
           <div className="paper-notes small muted">
@@ -1328,6 +1329,10 @@ export function InvoiceView({ id }: { id: string }) {
         {/* Round 2: the one Record delivery receipt button (the Delivery receipt card no longer repeats it), while something waits to be signed for */}
         {receiptDue && !drcOpen && <Btn variant={next === 'receipt' ? 'primary' : undefined} icon={<PackageCheck size={16} />} onClick={() => setDrcOpen(true)} data-testid="inv-drc">Record delivery receipt</Btn>}
         {!inv.opening && <WhatsAppButton perm={['sales', 'view']} testid="inv-wa" draft={() => draftForInvoice(idx.data, inv.id)} pdf={() => printedHtml(print)} />}
+        {/* 21 Dec (stationery checklist 8.8): Email with the invoice PDF; sent from PROfix once the company's mail account is set up */}
+        {!inv.opening && <EmailButton perm={['sales', 'view']} testid="inv-email" pdf={() => printedHtml(print)} doc={server ? { type: 'invoice', id: inv.id } : undefined}
+          draft={() => { const c = idx.data.customers.find(x => x.id === inv.customerId); return { to: c?.email ?? '', subject: `Tax invoice ${inv.no}`, attachment: `${inv.no}.pdf`,
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our tax invoice ${inv.no} dated ${fmtDate(inv.date)} for ${fmtAED(inv.total)}, due on ${fmtDate(inv.dueDate)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
         {inv.deliverLater && dlEvent && <Btn icon={<Printer size={16} />} onClick={printDn} data-testid="inv-print-dn">Print delivery note</Btn>}
         {canReturn && (server ? can('finance', 'create') : can('sales', 'post')) && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'srn-new', invoiceId: inv.id })} data-testid="inv-return">Return goods</Btn>}
       </Actions>}>

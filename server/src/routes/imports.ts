@@ -9,7 +9,7 @@ import { D, r2, r4, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { stockIn, today } from '../stock.js'
 import { ensureListValue } from '../lists.js'
-import { readTally, TALLY_ROOTS, TALLY_UNITS, type TallyFile } from '../tally.js'
+import { readTally, readTallySales, TALLY_ROOTS, TALLY_UNITS, type TallyFile, type TallySalesFile } from '../tally.js'
 import { me } from '../app.js'
 
 const ImportIn = z.object({
@@ -29,6 +29,44 @@ const lc = (s: string) => s.trim().toLowerCase()
 const S = (n: number | Decimal) => r2(D(n)).toFixed(2)
 /** Sum amounts read from Tally in exact decimals (adding them as binary numbers can be off by a fil on large files). */
 const dsum = (xs: (number | string)[]) => xs.reduce<Decimal>((t, x) => t.plus(D(x)), D(0))
+
+interface SalesRow { date: string; voucherNo: string; partyId: string; partyName: string; sku: string; itemName: string; qty: string; unit: string; rate: string; discount: string; amount: string }
+/** Match a Day Book's sales to PROfix customers and items by name; what does not match is listed, never guessed. */
+async function planSales(tx: Tx, p: Principal, t: TallySalesFile) {
+  const parties = new Map((await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND kind='customer'`, [p.companyId])).rows.map(r => [lc(r.name), r.id]))
+  const items = (await tx.query<{ sku: string; name: string; old: string | null }>('SELECT sku, name, old_code AS old FROM item WHERE company_id=$1', [p.companyId])).rows
+  const byName = new Map(items.map(i => [lc(i.name), i.sku])), byOld = new Map(items.filter(i => i.old).map(i => [lc(i.old!), i.sku]))
+  const rows: SalesRow[] = [], noParty = new Map<string, number>(), noItem = new Map<string, number>()
+  const errors: string[] = [], warnings: string[] = []
+  let undated = 0
+  for (const s of t.sales) {
+    if (!s.date) { undated++; continue }
+    const pid = parties.get(lc(s.party))
+    for (const l of s.lines) {
+      const sku = byName.get(lc(l.item)) ?? byOld.get(lc(l.item))
+      if (!pid) { noParty.set(s.party, (noParty.get(s.party) ?? 0) + 1); continue }
+      if (!sku) { noItem.set(l.item, (noItem.get(l.item) ?? 0) + 1); continue }
+      rows.push({ date: s.date, voucherNo: s.voucherNo.slice(0, 60), partyId: pid, partyName: s.party.slice(0, 200), sku, itemName: l.item.slice(0, 200), qty: r4(D(l.qty)).toFixed(4), unit: l.unit.slice(0, 20),
+        rate: r4(D(l.rate)).toFixed(4), discount: Math.min(99.9999, l.discount).toFixed(4), amount: S(l.amount) })
+    }
+  }
+  if (!t.sales.length) errors.push('No sales vouchers were found in this file. Export the Day Book (Display › Day Book) for the period, not the masters.')
+  else if (!rows.length) errors.push('None of the sales lines match a customer and an item in PROfix. Import the Tally masters first (customers and items), then this file.')
+  if (undated) warnings.push(`${undated} voucher(s) without a date are left out.`)
+  const total = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0)
+  const some = (m: Map<string, number>) => [...m.keys()].slice(0, 8).join(', ') + (m.size > 8 ? ', …' : '')
+  if (noParty.size) warnings.push(`${total(noParty)} line(s) left out: customer not in PROfix (${some(noParty)}).`)
+  if (noItem.size) warnings.push(`${total(noItem)} line(s) left out: item not in PROfix (${some(noItem)}).`)
+  if (t.skipped.cancelled) warnings.push(`${t.skipped.cancelled} cancelled or optional voucher(s) left out.`)
+  const dates = rows.map(r => r.date).sort()
+  return {
+    tallyCompany: t.company, rows, errors, warnings, from: dates[0] ?? null, to: dates.at(-1) ?? null,
+    counts: { vouchers: new Set(rows.map(r => `${r.date}|${r.voucherNo}`)).size, lines: rows.length, customers: new Set(rows.map(r => r.partyId)).size, items: new Set(rows.map(r => r.sku)).size,
+      skippedLines: total(noParty) + total(noItem), otherVouchers: t.skipped.otherTypes },
+    unmatchedCustomers: [...noParty.keys()].slice(0, 50), unmatchedItems: [...noItem.keys()].slice(0, 50),
+    sample: rows.slice(0, 10).map(r => ({ date: r.date, voucherNo: r.voucherNo, customer: r.partyName, sku: r.sku, item: r.itemName, qty: r.qty, rate: r.rate })),
+  }
+}
 
 /**
  * Work out everything an import would do, without changing anything: which masters are new and which already
@@ -296,4 +334,68 @@ export async function importRoutes(app: FastifyInstance) {
       return { ...r, counts: pl.counts, totals: pl.totals, warnings: pl.warnings }
     })
   })
+  /*
+   * 21 Dec (stationery checklist 10.5, 10.6): past sales from a Tally Day Book export, kept as read-only history for
+   * Customer Last Rates and price history. Customers and items are matched by name (an item also by its old code, the
+   * Tally alias); a line whose customer or item is not in PROfix is left out and listed. Nothing is posted.
+   */
+  const readSales = (xml: string) => { try { return readTallySales(xml) } catch (e) { throw badRequest((e as Error).message) } }
+  const SalesIn = z.object({ xml: z.string().min(20).max(30_000_000) })
+  app.post('/import/tally-sales/preview', { bodyLimit: 32 * 1024 * 1024 }, async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can import data.')
+    const b = SalesIn.parse(req.body)
+    const t = readSales(b.xml)
+    return withCompany(db, p.companyId, async tx => {
+      const pl = await planSales(tx, p, t)
+      const done = (await tx.query('SELECT created_at FROM data_import WHERE company_id=$1 AND file_sha256=$2', [p.companyId, createHash('sha256').update(b.xml).digest('hex')])).rows[0]
+      if (done) pl.errors.push('This Tally file has already been imported.')
+      const { rows: _rows, ...view } = pl
+      return view
+    })
+  })
+  app.post('/import/tally-sales', { bodyLimit: 32 * 1024 * 1024 }, async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can import data.')
+    const b = SalesIn.parse(req.body)
+    const t = readSales(b.xml)
+    return withCompany(db, p.companyId, async tx => {
+      const pl = await planSales(tx, p, t)
+      if (pl.errors.length) throw badRequest(`Fix these before importing: ${pl.errors.join(' ')}`)
+      const importId = randomUUID()
+      try {
+        await tx.query('INSERT INTO data_import (company_id, id, source, file_sha256, summary, created_by) VALUES ($1,$2,$3,$4,$5,$6)',
+          [p.companyId, importId, 'tally-sales', createHash('sha256').update(b.xml).digest('hex'), JSON.stringify({ tallyCompany: pl.tallyCompany, counts: pl.counts, from: pl.from, to: pl.to }), p.userId])
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw conflict('This Tally file has already been imported.')
+        throw e
+      }
+      // in batches of 500 rows, one statement each
+      const COLS = 11
+      for (let i = 0; i < pl.rows.length; i += 500) {
+        const part = pl.rows.slice(i, i + 500)
+        const vals: unknown[] = [p.companyId, importId]
+        const tuples = part.map((r, k) => {
+          vals.push(r.date, r.voucherNo, r.partyId, r.sku, r.qty, r.unit, r.rate, r.discount, r.amount, r.partyName, r.itemName)
+          const at = 3 + k * COLS
+          return '($1,$2,' + Array.from({ length: COLS }, (_, j) => '$' + String(at + j)).join(',') + ')'
+        })
+        await tx.query(`INSERT INTO sales_history (company_id, import_id, doc_date, voucher_no, party_id, sku, qty, unit, rate, discount_pct, amount, party_name, item_name) VALUES ${tuples.join(',')}`, vals)
+      }
+      await audit(tx, p, 'import', 'tally_sales', importId, null, { tallyCompany: pl.tallyCompany, counts: pl.counts, from: pl.from, to: pl.to }, req.ip)
+      return { importId, counts: pl.counts, from: pl.from, to: pl.to, warnings: pl.warnings }
+    })
+  })
+
+  // the imported history, for Customer Last Rates and the order line's last rate (sales or finance viewers)
+  app.get('/sales-history', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see sales.')
+    const q = z.object({ customerId: z.string().max(60).optional(), sku: z.string().max(60).optional() }).parse(req.query ?? {})
+    return withCompany(db, p.companyId, async tx => (await tx.query(
+      `SELECT h.id::text AS id, to_char(h.doc_date,'YYYY-MM-DD') AS date, h.voucher_no AS "voucherNo", h.party_id AS "customerId", h.sku, h.qty::text AS qty, h.unit, h.rate::text AS rate, h.discount_pct::text AS discount, h.amount::text AS amount
+         FROM sales_history h WHERE h.company_id=$1 AND ($2::text IS NULL OR h.party_id=$2) AND ($3::text IS NULL OR h.sku=$3)
+        ORDER BY h.doc_date DESC, h.id DESC LIMIT 20000`, [p.companyId, q.customerId ?? null, q.sku ?? null])).rows)
+  })
+
 }

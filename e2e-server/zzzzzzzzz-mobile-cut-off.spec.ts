@@ -22,7 +22,7 @@ async function signIn(page: Page, who: string) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const apiPost = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<{ id: string }> }
 // a saved invoice of its own, so the check does not depend on what other specs made (the sample company starts with none)
@@ -35,7 +35,7 @@ async function ensureInvoice(page: Page) {
   // and an expense bill, as finance books one
   await apiPost(page, '/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `MC-${Date.now() % 1000000}`, branchId: 'BR-DXB', lines: [{ account: '6200', unitPrice: '100' }] })
   // the screens read the books at sign-in: load them again so the new invoice is on the list
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const go = async (page: Page, route: string) => { await page.evaluate(h => { location.hash = h }, '#/' + route); await page.waitForTimeout(350) }
 

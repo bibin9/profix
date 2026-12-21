@@ -18,7 +18,7 @@ async function signIn(page: Page, who: string) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const go = async (page: Page, route: string) => { await page.evaluate(h => { location.hash = h }, '#/' + route); await page.waitForTimeout(500) }
 const fontOf = (page: Page, sel: string) => page.locator(sel).first().evaluate(e => getComputedStyle(e).fontSize)

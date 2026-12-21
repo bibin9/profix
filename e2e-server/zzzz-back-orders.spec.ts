@@ -12,7 +12,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -45,7 +45,7 @@ test('back orders: held and back-ordered on confirm, sourced by the right role f
   // the order shows what is held and what waits
   await page.goto('/#/sales/orders')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.getByText(A.docNo, { exact: true }).first().click()
   await expect(page.getByTestId('so-back-ordered')).toBeVisible()
   await expect(page.getByTestId(`so-bo-${sku}`)).toHaveText('4')

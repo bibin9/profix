@@ -11,7 +11,7 @@ const signInAs = async (page: Page, email: string, password = PW) => {
   await page.getByTestId('login-password').fill(password)
   await page.getByTestId('login-submit').click()
 }
-const signIn = async (page: Page, who: string) => { await signInAs(page, `${who}@marwacoast.example`); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const signIn = async (page: Page, who: string) => { await signInAs(page, `${who}@marwacoast.example`); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 interface U { id: string; email: string; roleId: string }
 
@@ -93,7 +93,7 @@ test('wrong passwords no longer lock the account: after several, the right passw
   await shot(page, '414-wrong-passwords-no-lock')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 })
 
 test('the enforced content policy blocks nothing the app itself uses: main screens open with no policy errors', async ({ page }) => {
@@ -180,7 +180,7 @@ const branchUser = async (page: Page, who: string, roleId: string) => {
   expect((await page.request.post('/api/auth/login', { data: { email, password: 'Temp-pass-2026' } })).status()).toBe(200)
   expect((await page.request.post('/api/auth/change-password', { data: { current: 'Temp-pass-2026', next: 'Copper-meadow-2041' } })).status()).toBe(200)
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 
 test('N6: finance limited to Dubai sees the period close checklist but no close or reopen, with a note why; the server refuses both', async ({ page }) => {

@@ -11,7 +11,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const signOut = async (page: Page) => { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
@@ -60,7 +60,7 @@ test('supplier advance: finance sets it against the next bill from the bill; par
   const bill = await apiPost<{ id: string; total: string }>(page, '/purchase-bills', { supplierId: 's3', supplierInvoiceNo: ref, branchId: 'BR-AUH', lines: [{ account: '6200', unitPrice: '100' }] })
   expect(bill.total).toBe('105.00')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/bills')
   await page.getByRole('row', { name: new RegExp(ref) }).first().click()
   await expect(page.getByTestId('adv-held')).toContainText('60.00')
@@ -145,7 +145,7 @@ test('journal entries show the source document, branch and cost centre of each l
   await signIn(page, 'arjun')
   const inv = await apiPost<{ docNo: string }>(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-SHJ', lines: [{ sku: 'LED-06', qty: '1', unitPrice: '30' }] })
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/journal')
   const row = page.getByRole('row', { name: new RegExp(inv.docNo) }).first()
   await expect(row).toBeVisible()

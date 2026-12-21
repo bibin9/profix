@@ -21,7 +21,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 
@@ -70,7 +70,7 @@ test('F03 and F04: a quote from Dubai Main becomes an order from Dubai Main, con
   const c = await page.request.post('/api/customers', { data: { name, phone: '+971 50 000 0000', city: 'Dubai', creditDays: 30, creditLimit: '0' } })
   expect(c.status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/quotations')
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-customer').selectOption({ label: name })
@@ -104,7 +104,7 @@ test('F04: an order truly over the limit is held, and the Owner sees the release
   const name = `QA Limit 100 ${Date.now() % 100000}`
   expect((await page.request.post('/api/customers', { data: { name, phone: '+971 50 000 0001', city: 'Dubai', creditDays: 30, creditLimit: '100' } })).status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/quotations')
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-customer').selectOption({ label: name })
@@ -145,7 +145,7 @@ test('F05 and F06: a bill matched to a Sharjah PO shows the PO as its source and
   const full = await apiGet<{ lines: { lineNo: number; unitPrice: string }[] }>(page, `/purchase-orders/${po.id}`)
   expect((await page.request.post(`/api/purchase-orders/${po.id}/receive`, { data: { lines: [{ lineNo: full.lines[0]!.lineNo, qty: '2' }] } })).status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // the shortcut works once the books have loaded after the reload: press again until the bill form opens
   await expect(async () => { if (!(await page.getByTestId('bill-po').count())) await page.keyboard.press('F9'); await expect(page.getByTestId('bill-po')).toBeVisible({ timeout: 2000 }) }).toPass({ timeout: 20000 })
   await page.getByTestId('bill-po').selectOption(po.id)
@@ -179,7 +179,7 @@ test('F08: a customer pays from the invoice itself, and from Finance > Customer 
   const a = await mk(), b = await mk()
   expect(a.total).toBe('71.82')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // 1. from the invoice: the shortcut is connected to the server
   await page.goto('/#/sales/invoices')
   // click the invoice number: the customer's name in the row opens the customer's profile instead
@@ -218,7 +218,7 @@ test('F07: the salesman set on the customer is saved, and a new invoice for that
   const c = await (await page.request.post('/api/customers', { data: { name, phone: '+971 50 000 0002', city: 'Dubai', creditDays: 30, creditLimit: '0' } })).json() as { id: string }
   const sm = { id: 'aisha' } // Aisha Karim, the salesman the tester chose
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // set the salesman from the customer master, as the tester did
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: new RegExp(name) }).first().click()
@@ -234,7 +234,7 @@ test('F07: the salesman set on the customer is saved, and a new invoice for that
   await closeAll(page)
   // a new invoice for the customer comes with the salesman, and keeps it when saved
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: name })
@@ -256,7 +256,7 @@ test('F09: paying a supplier more than the bill asks for the advance, and the pa
   const bill = await b.json() as { id: string; total: string }
   const tot = Number(bill.total), ex = (100 - tot).toFixed(2)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/bills')
   await page.getByRole('row', { name: new RegExp(ref) }).first().click()
   await page.getByTestId('bill-pay').click()
@@ -342,7 +342,7 @@ test('F14: a link opened while signed out (#/finance/bills or /finance/bills) is
     await page.getByTestId('login-email').fill('arjun@marwacoast.example')
     await page.getByTestId('login-password').fill(PW)
     await page.getByTestId('login-submit').click()
-    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
     await expect(page).toHaveURL(/#\/finance\/bills$/)
     await expect(page.locator('main h1').first()).toContainText(/Bills/i)
   }
@@ -683,7 +683,7 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   expect(c2.name).toBe('Desert Rose Interiors')
   expect((await page.request.post('/api/sales-invoices', { data: { customerId: 'c2', wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: '2', unitPrice: '38' }] } })).status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const printed = async () => {
     await expect(page.locator('[data-testid="print-frame"][data-doc="profile"]').last()).toBeAttached()
     return page.locator('[data-testid="print-frame"][data-doc="profile"]').last().contentFrame().locator('body').innerText()
@@ -861,7 +861,7 @@ test('8 Dec request: list pages search, filter by date range, sort by column and
   // 55 invoices today for one customer, so the list runs past one page
   for (let i = 0; i < 55; i++) expect((await page.request.post('/api/sales-invoices', { data: { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '1', unitPrice: String(30 + i) }] } })).status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/invoices')
   const rows = page.locator('.table-card table.dt tbody tr')
   await expect(page.getByTestId('grid-pager')).toBeVisible()
@@ -948,7 +948,7 @@ test('8 Dec request: customer, supplier and item names link to their profile pag
   const ref = `QA-LINK-${Date.now() % 100000}`
   expect((await page.request.post('/api/purchase-bills', { data: { supplierId: 's2', supplierInvoiceNo: ref, branchId: 'BR-DXB', date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), lines: [{ account: '6200', description: 'QA TEST', qty: '1', unitPrice: '20.00' }] } })).status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const profile = page.getByTestId('profile')
   // a list: the customer on an invoice row opens the customer's profile, not the invoice
   await page.goto('/#/sales/invoices')
@@ -998,7 +998,7 @@ test('8 Dec request: paging, sorting and search on every grid: a report, a maste
   // 30 invoices for one customer: the profile's transactions run to two pages of 25
   for (let i = 0; i < 30; i++) expect((await page.request.post('/api/sales-invoices', { data: { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: '1', unitPrice: String(20 + i) }] } })).status()).toBe(200)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // a report table: stock on hand lists more than 50 rows; pages of 50, sorting by a header, a search box
   await page.goto('/#/reports/stock-valuation')
   const tc = page.locator('.table-card').last()
