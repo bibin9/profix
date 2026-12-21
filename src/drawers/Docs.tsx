@@ -31,13 +31,14 @@ import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
 import { costRestricted, RESTRICTED } from '../lib/costAccess'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
-import { defaultTransferTo, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, poStatusOf, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
+import { defaultTransferTo, transferLeft, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, poStatusOf, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
 import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument, printedHtml } from '../lib/printDoc'
 import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, Modal, Ltr, type DocNav } from '../components/ui'
 import { ItemThumb, pictureOf } from '../components/ItemPicture'
 import { ProcessBox } from '../components/ProcessBox'
+import { TransferRequestAside, TransferRequestButtons, TransferRequestPopups, useTransferAsk } from './TransferRequest'
 import { heldForApproval } from '../lib/process'
 import { confirmSOOnServer, submitSOOnServer, ApiError, draftSaved } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
@@ -82,7 +83,7 @@ function useStock() {
   return {
     onHand: (sku: string, wh: string) => idx.balance.get(key(sku, wh)) ?? 0,
     avail: (sku: string, wh: string) => (idx.balance.get(key(sku, wh)) ?? 0) - (idx.reserved.get(key(sku, wh)) ?? 0),
-    transitTo: (sku: string, wh: string) => idx.data.transfers.filter(t => t.toWh === wh && t.dispatch).reduce((s, t) => s + t.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty - l.received, 0), 0),
+    transitTo: (sku: string, wh: string) => idx.data.transfers.filter(t => t.toWh === wh && t.dispatch).reduce((s, t) => s + t.lines.filter(l => l.sku === sku).reduce((a, l) => a + transferLeft(l), 0), 0),
   }
 }
 /** Previous / next within a document list, ordered by document number. */
@@ -371,15 +372,23 @@ export function TransferView({ id }: { id: string }) {
   const t = idx.data.transfers.find(x => x.id === id)
   const nav = useDocNav('Transfer', idx.data.transfers, id, 'transfer')
   const [rec, setRec] = useState<Record<string, number>>({})
+  // BR-109: what arrived short or damaged on each line, and why (it stays in transit until returned or written off)
+  const [shortQ, setShortQ] = useState<Record<string, number>>({})
+  const trqAsk = useTransferAsk()
+  const [shortWhy, setShortWhy] = useState<Record<string, string>>({})
   if (!t) return <Drawer title="Transfer not found"><p>This transfer no longer exists.</p></Drawer>
   // a warehouse of a branch this user does not have is known only by name (server mode)
   const from = idx.whs.get(t.fromWh) ?? { id: t.fromWh, code: t.fromWh, name: t.fromName ?? t.fromWh, branchId: '' }, to = idx.whs.get(t.toWh) ?? { id: t.toWh, code: t.toWh, name: t.toName ?? t.toWh, branchId: '' }
   // server mode: only the steps the server says this user may take (it knows the branch rules)
   const may = (a: string) => !server || !!t.actions?.includes(a)
   const canReceive = (t.status === 'In Transit' || t.status === 'Partially Received') && may('receive')
-  const units = t.lines.reduce((a, l) => a + l.qty, 0), outUnits = t.dispatch ? t.lines.reduce((a, l) => a + l.qty - l.received, 0) : 0
+  const units = t.lines.reduce((a, l) => a + l.qty, 0), outUnits = t.dispatch ? t.lines.reduce((a, l) => a + transferLeft(l), 0) : 0
   const posted = transferValue(t, idx.data.movements)
-  const recQty = (sku: string, out: number) => rec[sku] ?? out
+  const recQty = (sku: string, out: number) => rec[sku] ?? Math.max(0, out - (shortQ[sku] ?? 0))
+  // BR-109: a request shows what was asked and why less was approved; a short shows what is still to settle
+  const asRequest = t.lines.some(l => l.requested != null) && t.kind === 'request'
+  const anyShort = t.lines.some(l => (l.short ?? 0) > 0)
+  const shortsBad = canReceive && t.lines.some(l => (shortQ[l.sku] ?? 0) > 0 && (shortWhy[l.sku] ?? '').trim().length < 3)
   const openLedger = () => {
     setReportState('ledger', s => ({ ...s, filters: { ...defaultFilters(), from: addDays(t.date, -1) < addDays(today(), -29) ? addDays(t.date, -1) : addDays(today(), -29), sku: t.lines.length === 1 ? t.lines[0].sku : 'all' }, viewId: null }))
     setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' }))
@@ -404,6 +413,7 @@ export function TransferView({ id }: { id: string }) {
           </> : <AsideRow label={tx('Value at cost (estimate)')}>{fmtAED(t.lines.reduce((a, l) => a + l.qty * avgCostAsOf(idx, l.sku, today()), 0))}</AsideRow>}
           {t.note && <AsideRow label="Reason">{t.note}</AsideRow>}
         </AsideBlock>
+        {server && <TransferRequestAside t={t} />}
         {/* the document's own steps; the History section below is the audit trail, so the two no longer share a name (problem 29) */}
         <AsideBlock title="Timeline">
           <ul className="aside-hist">
@@ -418,33 +428,42 @@ export function TransferView({ id }: { id: string }) {
           ? void serverAct(() => dispatchTransferOnServer(t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)
           : act(d => dispatchTransfer(d, t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)}>Dispatch now</Btn>}
         {server && t.status === 'Draft' && may('cancel') && <Btn variant="ghost" disabled={busy} data-testid="transfer-cancel" onClick={() => void serverAct(() => cancelTransferOnServer(t.id), `${t.no} cancelled. No stock moved.`).then(r => { if (r) closeDrawer() })}>Cancel draft</Btn>}
-        {canReceive && <Btn perm={['inventory', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy} data-testid="transfer-receive" onClick={() => {
-          const lines = t.lines.map(l => ({ sku: l.sku, qty: recQty(l.sku, l.qty - l.received) }))
-          if (server) { void serverAct(() => receiveTransferOnServer(t.id, lines), `Received at ${to.name}.`).then(r => { if (r) setRec({}) }); return }
+        {canReceive && <Btn perm={['inventory', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || shortsBad} title={shortsBad ? tx('Say why each short or damaged quantity is short.') : undefined} data-testid="transfer-receive" onClick={() => {
+          const lines = t.lines.map(l => ({ sku: l.sku, qty: recQty(l.sku, transferLeft(l)) }))
+          const shorts = t.lines.filter(l => (shortQ[l.sku] ?? 0) > 0).map(l => ({ sku: l.sku, qty: shortQ[l.sku]!, reason: (shortWhy[l.sku] ?? '').trim() }))
+          if (server) { void serverAct(() => receiveTransferOnServer(t.id, lines, shorts), shorts.length ? tf('Received at {wh}. What is short or damaged stays in transit until {from} takes it back or it is written off.', { wh: to.name, from: from.name }) : `Received at ${to.name}.`).then(r => { if (r) { setRec({}); setShortQ({}); setShortWhy({}) } }); return }
           if (act(d => receiveTransfer(d, t.id, lines), `Received at ${to.name}.`)) setRec({})
         }}>Receive quantities</Btn>}
+        {server && <TransferRequestButtons t={t} fromName={from.name} toName={to.name} ask={trqAsk} />}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="transfer-open-ledger">View in movement ledger</Btn>
       </Actions>}>
+      {server && <TransferRequestPopups t={t} fromName={from.name} toName={to.name} ask={trqAsk} />}
       {server && t.status === 'Draft' && <ProcessBox docType="transfer" id={t.id} no={t.no} proc={t.proc} />}
       <Section title="Lines and live stock" className="doc-lines">
         {/* the table takes the panel's whole width (the side cards follow it), so Receive now is never cut off (problem 29, UAT 11 Dec) */}
         <div className="dt-scroll"><table data-qcols="2 3 4 5 6 7" className="dt dt-stack" data-testid="transfer-lines">
-          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Transfer qty')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('In transit')}</th><th className="num">{tf('{wh} on hand', { wh: from.name.replace(' Warehouse', '') })}</th><th className="num">{tf('{wh} on hand', { wh: to.name.replace(' Warehouse', '') })}</th>{canReceive && <th className="num">{tx('Receive now')}</th>}</tr></thead>
+          <thead><tr><th>{tx('Item')}</th>{asRequest && <th className="num">{tx('Asked')}</th>}<th className="num">{tx('Transfer qty')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('In transit')}</th><th className="num">{tf('{wh} on hand', { wh: from.name.replace(' Warehouse', '') })}</th><th className="num">{tf('{wh} on hand', { wh: to.name.replace(' Warehouse', '') })}</th>{anyShort && <th>{tx('Short or damaged')}</th>}{canReceive && <th className="num">{tx('Receive now')}</th>}{canReceive && server && <th>{tx('Short or damaged now')}</th>}</tr></thead>
           <tbody>{t.lines.map(l => {
-            const out = t.dispatch ? l.qty - l.received : 0
+            const out = t.dispatch ? transferLeft(l) : 0
+            const settledShort = (l.returned ?? 0) + (l.writtenOff ?? 0)
             const it = idx.items.get(l.sku)
             return (
               <tr key={l.sku}>
                 <td className="line-item"><ItemCell sku={l.sku} name={it?.name} /></td>
+                {asRequest && <td className="num" data-testid={`asked-${l.sku}`}>{fmtQty(l.requested ?? l.qty)}{l.approveReason && <div className="small muted" data-testid={`cut-why-${l.sku}`}>{tf('{n} approved: {why}', { n: fmtQty(l.qty), why: l.approveReason })}</div>}</td>}
                 <td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} unit /></td><td className="num">{fmtQty(l.received)}</td>
                 <td className="num" data-testid={`transit-${l.sku}`}><b>{fmtQty(out)}</b></td>
-                <td className="num" data-testid={`src-${l.sku}`}>{fmtQty(st.onHand(l.sku, t.fromWh))}</td><td className="num" data-testid={`dst-${l.sku}`}>{fmtQty(st.onHand(l.sku, t.toWh))}</td>
-                {canReceive && <td className="num">{out > 0 ? <QtyInput it={it} max={out} value={recQty(l.sku, out)} label={`Receive quantity for ${l.sku}`} testid={`receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">{tx('Done')}</span>}</td>}
+                <td className="num" data-testid={`src-${l.sku}`}>{idx.whs.has(t.fromWh) ? fmtQty(st.onHand(l.sku, t.fromWh)) : <span className="muted" title={tx('Another branch: its stock is not shown here')}>—</span>}</td><td className="num" data-testid={`dst-${l.sku}`}>{idx.whs.has(t.toWh) ? fmtQty(st.onHand(l.sku, t.toWh)) : <span className="muted" title={tx('Another branch: its stock is not shown here')}>—</span>}</td>
+                {anyShort && <td data-testid={`short-${l.sku}`}>{(l.short ?? 0) > 0 ? <>{fmtQty(l.short ?? 0)} · <span className="small">{l.shortReason}</span>{settledShort > 0 && <div className="small muted">{[(l.returned ?? 0) > 0 ? tf('{n} back at the sender', { n: fmtQty(l.returned ?? 0) }) : '', (l.writtenOff ?? 0) > 0 ? tf('{n} written off', { n: fmtQty(l.writtenOff ?? 0) }) : ''].filter(Boolean).join(' · ')}</div>}</> : <span className="muted">—</span>}</td>}
+                {canReceive && <td className="num">{out > 0 ? <QtyInput it={it} max={Math.max(0, out - (shortQ[l.sku] ?? 0))} value={recQty(l.sku, out)} label={`Receive quantity for ${l.sku}`} testid={`receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">{tx('Done')}</span>}</td>}
+                {canReceive && server && <td>{out > 0 ? <div className="short-cell"><QtyInput it={it} max={out} value={shortQ[l.sku] ?? 0} label={tf('Short or damaged quantity for {sku}', { sku: l.sku })} testid={`short-qty-${l.sku}`} onChange={n => { setShortQ(s => ({ ...s, [l.sku]: n })); setRec(r => { const x = { ...r }; delete x[l.sku]; return x }) }} />{(shortQ[l.sku] ?? 0) > 0 && <input value={shortWhy[l.sku] ?? ''} maxLength={200} placeholder={tx('Why: damaged, missing…')} aria-label={tf('Why {sku} is short', { sku: l.sku })} onChange={e => setShortWhy(w => ({ ...w, [l.sku]: e.target.value }))} data-testid={`short-why-${l.sku}`} />}</div> : null}</td>}
               </tr>)
           })}</tbody>
         </table></div>
         {t.status === 'Draft' && <p className="muted small">{tf('Dispatch reduces stock at {wh} and creates stock in transit. Nothing has been posted yet.', { wh: from.name })}</p>}
         {canReceive && <p className="muted small">{tx('Enter a lower quantity for a partial receipt. The remainder stays in transit.')}</p>}
+        {canReceive && server && <p className="muted small">{tx('Short or damaged: enter the quantity and why. It stays in transit until the sender takes it back or Owner or Finance writes it off.')}</p>}
+        {t.status === 'Requested' && <p className="muted small" data-testid="trq-waiting">{tf('Waiting for {wh} to approve. Nothing moves until it is approved and dispatched.', { wh: from.name })}</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={tx(t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')} />

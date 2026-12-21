@@ -39,7 +39,7 @@ export function roleHidesPage(role: Pick<Role, 'perms'> | undefined, m: ModuleId
 /** The screen a form or record panel belongs to, by its kind. Panels not listed (pickers, notes) follow the module rights. */
 export const DRAWER_SCREEN: Record<string, string> = {
   'item': 'inventory:items', 'item-new': 'inventory:items', 'item-edit': 'inventory:items', 'unit-new': 'inventory:units',
-  'transfer': 'inventory:transfers', 'transfer-new': 'inventory:transfers', 'ste': 'inventory:entries', 'ste-new': 'inventory:entries', 'stock-figure': 'inventory:stock',
+  'transfer': 'inventory:transfers', 'transfer-new': 'inventory:transfers', 'transfer-request-new': 'inventory:transfers', 'ste': 'inventory:entries', 'ste-new': 'inventory:entries', 'stock-figure': 'inventory:stock',
   'party-new': 'crm:customers', 'party-edit': 'crm:customers', 'party': 'crm:customers',
   'lead': 'crm:leads', 'lead-new': 'crm:leads', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'activity-new': 'crm:activities',
   'enquiry': 'sales:enquiries', 'enquiry-new': 'sales:enquiries', 'enquiry-edit': 'sales:enquiries', 'quote': 'sales:quotations', 'quote-new': 'sales:quotations', 'quote-edit': 'sales:quotations', 'quote-multi': 'sales:quotations',

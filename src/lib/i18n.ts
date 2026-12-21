@@ -12,6 +12,7 @@ import { WINDOW_AR } from './i18n-window'
 import { ITEMSEARCH_AR } from './i18n-itemsearch'
 import { DECLINE_AR } from './i18n-decline'
 import { EMAIL_AR } from './i18n-email'
+import { TRANSFER_AR } from './i18n-transfer'
 import { LANDED_AR } from './i18n-landed'
 import { INSIGHT_AR } from './i18n-insight'
 import { CPRICES_AR } from './i18n-cprices'
@@ -188,6 +189,7 @@ for (const [k, v] of Object.entries(WINDOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(ITEMSEARCH_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DECLINE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EMAIL_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(TRANSFER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(LANDED_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(INSIGHT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CPRICES_AR)) if (!(k in AR)) AR[k] = v
