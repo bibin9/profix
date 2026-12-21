@@ -81,8 +81,8 @@ test('owner: sales order fields explain themselves by mouse and keyboard; Esc cl
 test('top bar: the Branch picker explains itself', async ({ page }) => {
   await signIn(page, 'layla')
   const h = page.locator('.ctx-sel').getByTestId('field-help')
-  await h.hover()
-  await expect(pop(page)).toContainText('The branch you are looking at')
+  // a hover made while the page is still settling can be missed: point at it again until the help shows
+  await expect(async () => { await page.mouse.move(0, 0); await h.hover(); await expect(pop(page)).toContainText('The branch you are looking at', { timeout: 1500 }) }).toPass({ timeout: 15000 })
   await expect(page.getByTestId('branch-select')).toHaveAccessibleDescription(/The branch you are looking at/)
   await shot(page, 'fh-14-top-bar-branch-help')
 })

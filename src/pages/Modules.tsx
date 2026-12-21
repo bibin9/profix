@@ -32,6 +32,7 @@ import { billBalance } from '../lib/accounting'
 import { quoteStatus } from '../drawers/Quotes'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
 import { StockEntries, StockCountPage, BatchesPage, SerialsPage, LandedCostsPage } from './Stock'
+import { LandedChargeTypesPage } from './LandedChargeTypes'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { BOMsPage, WorkOrdersPage, ProductionPlanPage } from './Manufacturing'
 import { ProjectsList, TasksPage, TimesheetsPage, ServiceCallsPage, ShiftsPage } from './Projects'
@@ -662,6 +663,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'inventory/batches': return <BatchesPage />
     case 'inventory/serials': return <SerialsPage />
     case 'procurement/landed-costs': return <LandedCostsPage />
+    case 'procurement/landed-charge-types': return SERVER ? <LandedChargeTypesPage /> : null
     case 'procurement/lcs': return <LcPage />
     case 'inventory/paper': return <PaperPage />
     case 'procurement/orders': return <PurchaseOrders />

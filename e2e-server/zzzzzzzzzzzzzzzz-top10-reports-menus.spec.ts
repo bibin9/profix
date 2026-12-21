@@ -42,7 +42,8 @@ test('Reports menu: seven areas, each with its most-used reports and More in thi
     const n = await pane.locator('[data-testid^="pnav-"]').count()
     expect(n).toBeGreaterThanOrEqual(3)
     // Stock lists seven: Category & Brand Reports joined it (14 Dec, the user's pick), then Item Stock Status (BR-89, 15 Dec)
-    expect(n).toBeLessThanOrEqual(id === 'stock' ? 7 : 5)
+    // Sales and customers and Purchasing list six: their register (BR-111) was pinned at the top (21 Dec, the user's ask)
+    expect(n).toBeLessThanOrEqual(id === 'stock' ? 7 : id === 'sales' || id === 'purchasing' ? 6 : 5)
     await expect(page.getByTestId(`rmore-${id}`)).toBeVisible()
   }
   await shot(page, 't10-01-reports-menu-areas', false)

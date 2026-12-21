@@ -82,6 +82,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'other-suppliers-charges-for-these-goods': 'Freight, duty or handling billed by other suppliers for these goods. They are added to the goods\' cost, and each charge is owed to its own supplier.',
   'our-warehouse': 'Your warehouse the materials leave from and the finished goods come back to.',
   'outcome': 'What came of the call or meeting.',
+  'owed-on': 'Where this charge is owed: on a supplier\'s account in Accounts Payable, or on the payable account set on its charge type, such as Customs duty payable.',
   'overtime': 'Overtime pay this month.',
   'owner': 'The person in your team responsible for this record. It appears in their lists and reports.',
   'owner-s-email': 'The owner signs in to the new company with this email.',

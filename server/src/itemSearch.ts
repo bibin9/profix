@@ -68,7 +68,83 @@ function where(s: Sql, companyId: string, inp: SearchIn, catIds: string[] | null
   return out.join(' AND ')
 }
 
+/* Smart search (21 Dec, "make it very easy for users to find the items"): on top of the search above,
+   - the items this company uses most on this kind of document come first among equally good matches, so an empty
+     search opens on the everyday items;
+   - a word with a typing mistake is corrected when nothing matches as typed ("cabel" finds cable), and the screen says so;
+   - each stock item carries what every store the user works in holds, not only the total. */
 export async function searchItems(tx: Tx, p: Principal, inp: SearchIn) {
+  const first = await searchOnce(tx, p, inp)
+  if (first.total > 0 || inp.offset > 0) return first
+  const ws = words(inp.q)
+  if (!ws.length) return first
+  const fixed = await correctWords(tx, p.companyId, ws)
+  if (!fixed) return first
+  const again = await searchOnce(tx, p, { ...inp, q: fixed })
+  return again.total > 0 ? { ...again, correctedQ: fixed } : first
+}
+
+/** How often each item was used on this kind of document: sales lines, purchase lines, or stock moves. */
+const USED: Record<SearchCtx, string> = {
+  sell: `SELECT sku, count(*)::int AS n FROM (SELECT sku FROM sales_invoice_line WHERE company_id = $C UNION ALL SELECT sku FROM sales_line WHERE company_id = $C) x GROUP BY sku`,
+  buy: `SELECT sku, count(*)::int AS n FROM (SELECT sku FROM purchase_order_line WHERE company_id = $C UNION ALL SELECT sku FROM purchase_bill_line WHERE company_id = $C AND sku IS NOT NULL) x GROUP BY sku`,
+  stock: `SELECT sku, count(*)::int AS n FROM stock_move WHERE company_id = $C GROUP BY sku`,
+}
+
+/** The words items are found by, per company, kept a minute (one read of every item's search text). */
+const vocab = new Map<string, { at: number; words: Map<string, number> }>()
+async function vocabulary(tx: Tx, companyId: string) {
+  const hit = vocab.get(companyId)
+  if (hit && Date.now() - hit.at < 60_000) return hit.words
+  const rows = (await tx.query<{ w: string; n: number }>(
+    `SELECT w, count(*)::int AS n FROM item i, regexp_split_to_table(i.search_doc, '[[:space:]]+') AS w
+      WHERE i.company_id = $1 AND i.active AND length(w) BETWEEN 2 AND 40 GROUP BY w`, [companyId])).rows
+  const m = new Map(rows.map(r => [r.w, r.n]))
+  vocab.set(companyId, { at: Date.now(), words: m })
+  return m
+}
+/** Edit distance with a swap of two letters counted as one (restricted Damerau-Levenshtein), stopping early past `max`. */
+export function typoDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 0; j <= b.length; j++) d[0]![j] = j
+  for (let i = 1; i <= a.length; i++) {
+    let low = Infinity
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + c)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1)
+      d[i]![j] = v; if (v < low) low = v
+    }
+    if (low > max) return max + 1
+  }
+  return d[a.length]![b.length]!
+}
+/** The typed words with each one that no item has replaced by the closest word items do have, or null when none changes. */
+export function correctWith(ws: string[], vocab: Map<string, number>): string | null {
+  const all = [...vocab.keys()]
+  let changed = false
+  const out = ws.map(w => {
+    // numbers, codes and very short words are never guessed at
+    if (w.length < 3 || /\d/.test(w)) return w
+    if (all.some(v => v.includes(w))) return w
+    const max = w.length <= 4 ? 1 : 2
+    let best: string | null = null, bestD = max + 1, bestN = 0
+    for (const v of all) {
+      if (/\d/.test(v) || v.length < 3) continue
+      const dd = typoDistance(w, v, max)
+      if (dd < bestD || (dd === bestD && (vocab.get(v) ?? 0) > bestN)) { best = v; bestD = dd; bestN = vocab.get(v) ?? 0 }
+    }
+    if (best && bestD <= max) { changed = true; return best }
+    return w
+  })
+  return changed ? out.join(' ') : null
+}
+async function correctWords(tx: Tx, companyId: string, ws: string[]) {
+  return correctWith(ws, await vocabulary(tx, companyId))
+}
+
+async function searchOnce(tx: Tx, p: Principal, inp: SearchIn) {
   const all = await nodes(tx, p.companyId)
   const catIds = inp.cat ? subtree(all, inp.cat) : null
   const branches = p.branches === 'all' ? null : p.branches
@@ -96,14 +172,23 @@ export async function searchItems(tx: Tx, p: Principal, inp: SearchIn) {
                  WHEN lower(i.sku) LIKE ${q} || '%' OR lower(i.name) LIKE ${q} || '%' THEN 1
                  WHEN lower(i.name) LIKE '%' || ${q} || '%' THEN 2
                  ELSE 3 END AS rank,
+            CASE WHEN i.kind <> 'stock' THEN NULL ELSE
+              (SELECT COALESCE(json_agg(json_build_object('wh', b.wh, 'name', x.name, 'qty', b.on_hand - b.reserved) ORDER BY x.name), '[]')
+                 FROM stock_balance b JOIN warehouse x ON x.company_id = b.company_id AND x.id = b.wh
+                WHERE b.company_id = i.company_id AND b.sku = i.sku AND b.on_hand - b.reserved <> 0 AND (${br}::text[] IS NULL OR x.branch_id = ANY(${br})))
+            END AS "byWh",
+            COALESCE(u.n, 0) AS used,
             count(*) OVER () AS total
-       FROM item i WHERE ${cond}
-      ORDER BY rank, lower(i.name), i.sku LIMIT ${lim} OFFSET ${off}`, s.params)).rows
+       FROM item i LEFT JOIN (${USED[inp.ctx].replaceAll('$C', s.p(p.companyId))}) u ON u.sku = i.sku
+      WHERE ${cond}
+      ORDER BY rank, COALESCE(u.n, 0) DESC, lower(i.name), i.sku LIMIT ${lim} OFFSET ${off}`, s.params)).rows
 
   const total = Number(rows[0]?.total ?? 0) || (inp.offset > 0 ? await countOnly(tx, p.companyId, inp, catIds) : 0)
-  const items = rows.map(({ total: _t, rank, catId, available, units, ...r }) => ({
+  const items = rows.map(({ total: _t, rank, catId, available, units, byWh, used, ...r }) => ({
     ...r, catId, catPath: catId ? pathOf(all, catId) : '', exact: rank === 0,
     available: available == null ? null : Number(available),
+    byWh: byWh == null ? null : (byWh as { wh: string; name: string; qty: string | number }[]).map(w => ({ wh: w.wh, name: w.name, qty: Number(w.qty) })),
+    usedTimes: Number(used),
     salePrice: Number(r.salePrice),
     units: (units as { uom: string; factor: string | number; price: string | number | null }[]).map(u => ({ uom: u.uom, factor: Number(u.factor), price: u.price == null ? null : Number(u.price) })),
   }))
@@ -180,7 +265,7 @@ export async function matchRows(tx: Tx, p: Principal, ctx: SearchCtx, rows: Past
     let pick = hit[0]
     if (!pick) {
       // no code matched: search the words; one result is taken, several are offered
-      const res = await searchItems(tx, p, { q: code, ctx, limit: 5, offset: 0 })
+      const res = await searchOnce(tx, p, { q: code, ctx, limit: 5, offset: 0 })
       if (res.items.length === 1) pick = { sku: res.items[0]!.sku, name: res.items[0]!.name, active: true, has_variants: false, kind: res.items[0]!.kind, uom: null }
       else if (res.items.length > 1) { out.push({ ...base, status: 'several', reason: `${res.total} items match`, candidates: res.items.map(i => ({ sku: i.sku, name: i.name })) }); continue }
       else { out.push({ ...base, status: 'notFound', reason: 'No item has this code or these words' }); continue }

@@ -4,6 +4,7 @@ import { t as tr, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { noteRecent } from '../lib/recentNoted'
 import { MasterSelect } from '../components/MasterSelect'
 import { EmployeeSelect } from '../components/EmployeeSelect'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, PageHeader, EmptyState } from '../components/ui'
@@ -75,6 +76,7 @@ export function ServerProjectView({ id }: { id: string }) {
   if (!d) return <Drawer title="Project"><p className="muted">Loading…</p></Drawer>
   const p = d.rows.find(x => x.id === id)
   if (!p) return <Drawer title="Project not found"><p>This project does not exist, or is in a branch you do not work in.</p></Drawer>
+  noteRecent('project', id, `${p.no} · ${p.name}`, 'Project')
   const tasks = d.tasks.filter(t => t.projectId === id)
   const ts = d.entries.filter(t => t.projectId === id)
   const byPerson = [...new Set(ts.map(t => t.empId))].map(e => { const mine = ts.filter(t => t.empId === e); return { e, name: mine[0]!.empName, h: mine.reduce((a, t) => a + n(t.hours), 0), c: mine.reduce((a, t) => a + n(t.hours) * n(t.hourly), 0) } }).sort((a, b) => b.h - a.h)
@@ -299,6 +301,7 @@ export function ServerServiceView({ id }: { id: string }) {
   if (!d) return <Drawer title="Service call"><p className="muted">Loading…</p></Drawer>
   const c = d.rows.find(x => x.id === id)
   if (!c) return <Drawer title="Service call not found"><p>This call no longer exists.</p></Drawer>
+  noteRecent('service', id, `${c.no} · ${c.customerName}`, 'Service call')
   const late = (c.status === 'Open' || c.status === 'Scheduled') && c.due < today()
   const has = (a: string) => c.actions.includes(a)
   const free = !!c.warranty || !c.canCharge

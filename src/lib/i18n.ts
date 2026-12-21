@@ -9,6 +9,9 @@ import { BRD_AR } from './i18n-brd'
 import { STOCKSTATUS_AR } from './i18n-stockstatus'
 import { PREVIEW_AR } from './i18n-preview'
 import { WINDOW_AR } from './i18n-window'
+import { ITEMSEARCH_AR } from './i18n-itemsearch'
+import { LANDED_AR } from './i18n-landed'
+import { INSIGHT_AR } from './i18n-insight'
 import { CATREPORTS_AR } from './i18n-catreports'
 import { SELECTION_AR } from './i18n-selection'
 import { REPORTS_AR } from './i18n-reports'
@@ -23,6 +26,7 @@ import { R12_AR } from './i18n-r12'
 import { MOBILE_AR } from './i18n-mobile'
 import { R13_AR } from './i18n-r13'
 import { R14_AR, R15_AR } from './i18n-r14'
+import { AUDIT_AR } from './i18n-audit'
 import { DN_AR } from './i18n-dn'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
@@ -94,7 +98,7 @@ export const AR: Record<string, string> = {
   'Trading, stock and finance for UAE distributors': 'التجارة والمخزون والمالية للموزعين في الإمارات',
   Next: 'التالي', Back: 'السابق', 'Skip tour': 'تخطي الجولة', Done: 'تم', 'Start the tour': 'ابدأ الجولة',
   // recently opened records
-  Recent: 'الأخيرة', 'Recently opened': 'فُتحت مؤخراً', Clear: 'مسح', at: 'الساعة', 'Records you open will show here.': 'ستظهر هنا السجلات التي تفتحها.', 'Sales invoice': 'فاتورة مبيعات', 'Sales order': 'أمر بيع', Quotation: 'عرض سعر', 'Purchase order': 'أمر شراء', 'Purchase bill': 'فاتورة مشتريات', 'Customer receipt': 'سند قبض', 'Supplier payment': 'سند صرف', 'Stock transfer': 'تحويل مخزون', 'Sales return': 'مرتجع مبيعات', 'Purchase return': 'مرتجع مشتريات', 'Journal entry': 'قيد يومية', Employee: 'موظف',
+  Recent: 'الأخيرة', 'Recently opened': 'فُتحت مؤخراً', Clear: 'مسح', at: 'الساعة', 'Records you open will show here.': 'ستظهر هنا السجلات التي تفتحها.', 'Sales invoice': 'فاتورة مبيعات', 'Sales order': 'أمر بيع', Quotation: 'عرض سعر', 'Purchase order': 'أمر شراء', 'Purchase bill': 'فاتورة مشتريات', 'Customer receipt': 'سند قبض', 'Supplier payment': 'سند صرف', 'Stock transfer': 'تحويل مخزون', 'Sales return': 'مرتجع مبيعات', 'Purchase return': 'مرتجع مشتريات', 'Journal entry': 'قيد يومية', Employee: 'موظف', 'Request for quotation': 'طلب عرض أسعار', 'Return request': 'طلب إرجاع', 'Landed cost': 'تكلفة الوصول', 'Expense claim': 'مطالبة مصروفات', 'Payroll run': 'دورة الرواتب', Payslip: 'قسيمة الراتب', 'Customer profile': 'ملف العميل', 'Supplier profile': 'ملف المورد', 'Item profile': 'ملف الصنف',
   // finance screens and shared controls (UAT review F16)
   Transactions: 'المعاملات', 'Done editing menu': 'إنهاء تعديل القائمة', hidden: 'مخفية',
   'Every posting to one account with a running balance (debit positive).': 'كل القيود على حساب واحد مع الرصيد الجاري (المدين موجب).',
@@ -176,6 +180,9 @@ for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(STOCKSTATUS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PREVIEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(WINDOW_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(ITEMSEARCH_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(LANDED_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(INSIGHT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SELECTION_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(REPORTS_AR)) if (!(k in AR)) AR[k] = v
@@ -195,6 +202,7 @@ for (const [k, v] of Object.entries(MOBILE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R13_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R14_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R15_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {

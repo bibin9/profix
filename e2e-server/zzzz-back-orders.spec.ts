@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { forgetBranches } from './branch-memory'
 
 /* Back orders on the server (the Superfix parts-planning logic on sales orders). Runs last, on its own item, so the
    other server specs keep their stock. Each step is done through the screens by the role that does it. */
@@ -26,6 +27,9 @@ const openBackOrders = async (page: Page) => {
   await page.goto('/#/inventory/back-orders')
   await expect(page.getByRole('heading', { name: 'Back Orders', level: 1 })).toBeVisible()
 }
+
+// each test signs in as a fresh user would: on their own default branch, whatever an earlier spec file picked last
+test.beforeEach(() => forgetBranches())
 
 test('back orders: held and back-ordered on confirm, sourced by the right role from a popup, filled by what arrives for each order', async ({ page }) => {
   const sku = `BO-${Date.now() % 100000}`

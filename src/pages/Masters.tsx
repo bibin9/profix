@@ -38,6 +38,7 @@ const MASTER_GO: Record<string, { testid: string; perm: [ModuleId, PermAction][]
   places: { testid: 'lm-country-new', perm: [['crm', 'create']] },
   'customer-types': { testid: 'lm-customer_type-new', perm: [['crm', 'create']] },
   titles: { testid: 'lm-title-new', perm: [['crm', 'create']] },
+  'landed-charge-types': { testid: 'lct-new', perm: [['procurement', 'create']] },
   'own-lists': { testid: 'ol-new', perm: [['settings', 'create']] },
 }
 /** Wait for the screen to draw, then press its New button (or pick "+ New …" in its list). Gives up quietly after 6 s. */

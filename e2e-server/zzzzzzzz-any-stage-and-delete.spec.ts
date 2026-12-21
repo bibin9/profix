@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem as typeItem } from './add-item'
+import { forgetBranches } from './branch-memory'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
 async function stepInView(page: Page, id: string) {
@@ -50,6 +51,9 @@ const fresh = async (page: Page, hash: string, branch?: string) => {
 type Grn = { id: string; docNo: string; poId: string | null; branchId: string; lines: { sku: string; lineNo: number | null; poLineNo: number | null; qty: string; billed: string; toBill: string }[] }
 
 test.describe.configure({ mode: 'serial' })
+
+// each test signs in as a fresh user would: on their own default branch, whatever an earlier spec file picked last
+test.beforeEach(() => forgetBranches())
 
 test('setup: a service item for the non-stock cases (owner)', async ({ page }) => {
   await signIn(page, 'layla')

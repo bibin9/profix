@@ -91,8 +91,10 @@ export function LCVView({ id }: { id: string }) {
   const total = round2(l.charges.reduce((s, c) => s + c.amount, 0))
   return (
     <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
-      aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow><AsideRow label="Billed by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</AsideRow></AsideBlock>}>
-      <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Forwarder invoice', l.supplierRef]]} />
+      aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow>{l.payableAccount
+        ? <AsideRow label="Owed on"><span data-testid="lcv-owed-on">{l.payableAccount} · {idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}</span></AsideRow>
+        : <AsideRow label="Billed by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</AsideRow>}</AsideBlock>}>
+      <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], [l.payableAccount ? 'Reference' : 'Forwarder invoice', l.supplierRef || '—']]} />
       <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button>{idx.data.bills.some(b => b.id === l.billId) && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
       <Section title="Charges"><table className="dt"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
       <Section title="Added to the cost of each item"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>

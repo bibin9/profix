@@ -7,6 +7,8 @@ import { t } from '../lib/i18n'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
+import { RecordInfo, RecordSummary } from './RecordPreview'
+import { ItemInsight, type InsightMode } from './ItemInsight'
 import './ItemPicker.css'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
@@ -25,7 +27,9 @@ export interface Basket { sku: string; name: string; uom: string; qty: number; s
 
 const PAGE = 25
 
-export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc, wh, kept, onKeep }: {
+export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc, wh, kept, onKeep, insight }: {
+  /** The smart preview of the item in the side pane: sales or purchase, for the document's customer or supplier (21 Dec). */
+  insight?: { mode: InsightMode; party?: string }
   ctx: PickCtx
   onClose: () => void
   /** the basket, in the units chosen; the picker closes after */
@@ -63,6 +67,16 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   const [review, setReview] = useState(false)
   const [active, setActive] = useState(-1)
   const [mode, setMode] = useState<'search' | 'paste'>('search')
+  /* client, 21 Dec: "they want to see everything like view screen or mouse over" while finding an item. On a wide screen a
+     pane beside the results shows the whole record of the item under the mouse, or the one the arrow keys are on; on a
+     narrower one the (i) beside each name shows its card. */
+  const [peek, setPeek] = useState<string | null>(null)
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 1200px)').matches)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const m = window.matchMedia('(min-width: 1200px)'), on = () => setWide(m.matches)
+    m.addEventListener('change', on); return () => m.removeEventListener('change', on)
+  }, [])
   // on a phone the filters start folded, so the results get the screen
   const [phone] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(max-width: 760px)').matches)
   const [ms, setMs] = useState<number | null>(null)
@@ -173,6 +187,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   const clearFilters = () => { setBrands([]); setCat(null); setAttrs({}); setOffset(0) }
 
   const rows = res?.items ?? []
+  const peekSku = (peek && rows.some(r => r.sku === peek) ? peek : rows[active]?.sku ?? rows[0]?.sku) ?? null
   const focusRow = (i: number) => { setActive(i); listRef.current?.querySelectorAll<HTMLElement>('[data-row]')[i]?.focus() }
   const onSearchKey = (e: RKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' && rows.length) { e.preventDefault(); focusRow(0) }
@@ -213,7 +228,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   return createPortal(
     <div className="modal-wrap ip-wrap" data-testid="item-picker">
       <div className="drawer-backdrop" onClick={onClose} />
-      <section className="ip-panel" role="dialog" aria-modal="true" aria-label={t('Find items')}>
+      <section className={wide && mode === 'search' ? 'ip-panel ip-wide' : 'ip-panel'} role="dialog" aria-modal="true" aria-label={t('Find items')}>
         <header className="ip-head">
           <div className="ip-title"><b>{t('Find items')}</b><span className="muted small">{ctx === 'buy' ? t('Purchase: items out of stock can still be ordered') : ctx === 'stock' ? t('Stock items only') : t('Sale: stock is checked')}</span></div>
           <div className="ip-modes" role="tablist">
@@ -223,7 +238,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
           <button type="button" className="icon-btn" aria-label={t('Close')} onClick={onClose} data-testid="ip-close"><X size={18} /></button>
         </header>
 
-        {mode === 'search' ? <div className="ip-body">
+        {mode === 'search' ? <div className={wide ? (insight ? 'ip-body ip-has-detail ip-has-insight' : 'ip-body ip-has-detail') : 'ip-body'}>
           <aside className="ip-filters" aria-label={t('Filters')} data-testid="ip-filters">
             {facets.length === 0 && <p className="muted small">{t('Filters appear here from what you search: brand, category, colour, size and more.')}</p>}
             {facets.map((f, n) => <details key={f.key} open={(!phone && n < 4) || f.values.some(v => isOn(f, v.value))} className="ip-facet" data-testid={`ip-facet-${f.key}`}>
@@ -242,27 +257,36 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
             {chips.length > 0 && <div className="ip-chips" data-testid="ip-chips">{chips.map(c => <button type="button" key={c.key} className="ip-chip" onClick={c.off} aria-label={`${t('Remove filter')} ${c.label}`}>{c.label} <X size={12} /></button>)}
               <button type="button" className="link small" onClick={clearFilters} data-testid="ip-clear-filters">{t('Clear filters')}</button></div>}
             <div className="ip-count muted small" aria-live="polite" data-testid="ip-count">
-              {err ? <span className="ip-err">{err}</span> : loading && !res ? t('Searching…') : <>{total ? `${shownAt + 1}–${Math.min(shownAt + PAGE, total)} ${t('of')} ${total}` : t('No items match')}{ms != null && <span> · {ms} ms</span>}</>}
+              {err ? <span className="ip-err">{err}</span> : loading && !res ? t('Searching…') : <>{total ? `${shownAt + 1}–${Math.min(shownAt + PAGE, total)} ${t('of')} ${total}` : t('No items match')}{!q.trim() && total > 0 && server ? <span data-testid="ip-most-used"> · {t('most used first')}</span> : null}{ms != null && <span> · {ms} ms</span>}</>}
             </div>
+            {/* 21 Dec: a typing mistake is corrected when nothing matches as typed, and the screen says what was searched */}
+            {res?.correctedQ && !err && <div className="ip-corrected small" role="status" data-testid="ip-corrected">
+              {t('No item has')} “{q.trim()}”. {t('Showing items for')} <b data-testid="ip-corrected-q">“{res.correctedQ}”</b>.
+              {' '}<button type="button" className="link small" onClick={() => typeQ(res.correctedQ!)} data-testid="ip-use-corrected">{t('Search')} “{res.correctedQ}”</button>
+            </div>}
             <div className="ip-list" ref={listRef} role="listbox" aria-multiselectable="true" aria-label={t('Items found')} aria-busy={loading || undefined} data-answered={answered ?? undefined} data-testid="ip-list">
               {rows.map((it, i) => {
                 const b = inBasket(it.sku), why = refused(it.sku), av = avail(it), here = onDoc.get(it.sku)
                 const u = b?.uom ?? defUnit(it), rate = rateOf?.(it.sku, u)
                 const lacks = ctx === 'sell' && av != null && (b ? b.qty * factor(b) : 1) + (here ?? 0) > av
                 return <div key={it.sku} data-row role="option" aria-selected={!!b} aria-disabled={!!why || undefined} tabIndex={active === i ? 0 : -1}
-                  className={`ip-row${b ? ' on' : ''}${why ? ' off' : ''}${it.exact ? ' exact' : ''}`} onKeyDown={e => onRowKey(e, i, it)} onFocus={() => setActive(i)} data-testid={`ip-row-${it.sku}`}>
+                  className={`ip-row${b ? ' on' : ''}${why ? ' off' : ''}${it.exact ? ' exact' : ''}`} onKeyDown={e => onRowKey(e, i, it)} onFocus={() => { setActive(i); setPeek(it.sku) }} onMouseEnter={() => setPeek(it.sku)} data-testid={`ip-row-${it.sku}`}>
                   <label className="ip-tick"><input type="checkbox" checked={!!b} disabled={!!why && !b} onChange={() => toggle(it)} aria-label={`${t('Select')} ${it.sku}`} data-testid={`ip-tick-${it.sku}`} tabIndex={-1} /></label>
                   <div className="ip-what" onClick={() => toggle(it)}>
-                    <b>{it.name}</b>
+                    <b>{it.name}{!wide && <> <RecordInfo kind="item" id={it.sku} name={it.name} testid={`ip-info-${it.sku}`} /></>}</b>
                     <span className="muted small ip-sub">{[it.sku, it.brand, it.catPath, it.partNumber && it.partNumber !== it.sku ? it.partNumber : ''].filter(Boolean).join(' · ')}</span>
                     {/* 14 Dec (owner's ask): the item's description under its code, cut to two lines; the full text on hover */}
                     {(() => { const d = idx.items.get(it.sku)?.description; return d ? <span className="ip-desc small muted" title={d} data-testid={`ip-desc-${it.sku}`}>{d}</span> : null })()}
                     {Object.keys(it.attrs).length > 0 && <span className="ip-attrs small">{Object.entries(it.attrs).map(([k, v]) => <span key={k}>{k}: <b>{v}</b></span>)}</span>}
                     {why && <span className="ip-why small">{why}</span>}
                     {it.exact && <span className="ip-badge">{t('Exact match')}</span>}
+                    {!it.exact && (it.usedTimes ?? 0) >= 3 && <span className="ip-badge ip-often" title={`${it.usedTimes}×`} data-testid={`ip-often-${it.sku}`}>{t('Often used')}</span>}
                   </div>
                   <div className="ip-ctx small">
                     {av != null ? <span className={lacks ? 'ip-short' : av > 0 ? 'ip-instock' : 'ip-none'} data-testid={`ip-stock-${it.sku}`}>{fmtQty(av)} {it.uom} {t(wh || stockAt ? 'in this store' : 'in stock')}</span> : <span className="muted">{t('Not stocked')}</span>}
+                    {/* 21 Dec: every store the user works in, not only the total, so they see where the stock is */}
+                    {it.byWh && (it.byWh.length > 1 || (it.byWh.length === 1 && it.byWh[0]!.wh !== wh)) &&
+                      <span className="muted ip-bywh" title={t('Stock in each store')} data-testid={`ip-bywh-${it.sku}`}>{it.byWh.map(w => `${w.name} ${fmtQty(w.qty)}`).join(' · ')}</span>}
                     {rate && <span data-testid={`ip-rate-${it.sku}`}>{rate} / {u}</span>}
                     {here ? <span className="muted">{fmtQty(here)} {it.uom} {t('already on this document')}</span> : null}
                     {ctx === 'buy' && av === 0 && <span className="muted">{t('Out of stock: can be ordered')}</span>}
@@ -285,6 +309,10 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
               <button type="button" className="btn btn-sm" disabled={offset + PAGE >= total} onClick={() => { setOffset(offset + PAGE); setActive(-1) }} data-testid="ip-next">{t('Next')} <ChevronRight size={14} /></button>
             </div>}
           </div>
+          {wide && <aside className="ip-detail" aria-label={t('Item details')} aria-live="polite" data-testid="ip-detail">
+            {peekSku ? <>{insight && <ItemInsight key={`ii-${peekSku}`} sku={peekSku} mode={insight.mode} party={insight.party} />}<RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" /></>
+              : <p className="muted small">{t('Point at an item, or move to it with the arrow keys, to see all its details here.')}</p>}
+          </aside>}
         </div> : <PasteRows ctx={ctx} local={local} server={server} allow={allow} onTake={(rs) => {
           setBasket(bs => {
             let out = [...bs]
