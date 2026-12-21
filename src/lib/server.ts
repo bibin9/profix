@@ -1045,7 +1045,7 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     // the customer's price list picked on the form (known gap, 14 Dec: it was not sent, so the choice was lost); blank = standard selling
     ...('priceListId' in p ? { priceListId: p.priceListId || null } : {}),
     // the customer's default discount % (21 Dec); blank = none
-    ...('defaultDiscount' in p ? { defaultDiscount: dec(p.defaultDiscount ?? 0, 2) } : {}),
+    ...('defaultDiscount' in p ? { defaultDiscount: dec(Math.max(0, Math.min(99, p.defaultDiscount ?? 0)), 2) } : {}),
     ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])),
     // bank details (UAT 8 Dec): sent when the form has them, so a cleared field is saved as blank
     ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k] !== undefined).map(k => [k, (p[k] ?? '').trim()])),
