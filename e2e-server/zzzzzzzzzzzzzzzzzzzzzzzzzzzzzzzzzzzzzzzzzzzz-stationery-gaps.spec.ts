@@ -35,6 +35,14 @@ const openCustomer = async (page: Page, name: string) => {
 const CUST = 'Gulf Spark Contracting LLC' // c1
 const customers = async (page: Page) => { const r = await apiGet<Row[] | { rows: Row[] }>(page, '/customers?active=all'); return Array.isArray(r) ? r : r.rows }
 const dubai = (page: Page) => page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
+/** a quotation's row in the list: the list now opens on its Draft tab (UAT build of 21 Dec), so look under All, filtered to the number */
+const quoteRow = async (page: Page, docNo: string) => {
+  const all = page.getByRole('tab', { name: /^All\b/ })
+  if (await all.count()) await all.first().click()
+  const f = page.getByRole('textbox', { name: 'Filter Quotations' })
+  if (await f.count()) await f.fill(docNo)
+  return page.getByRole('row', { name: new RegExp(docNo) }).first()
+}
 
 test.afterEach(() => forgetBranches())
 
@@ -178,13 +186,13 @@ test('1.1 Deliver now: a submitted quotation goes straight to a delivery note; t
   await page.goto('/#/sales/quotations')
   await page.reload()
   await dubai(page)
-  await page.getByRole('row', { name: new RegExp(qt.docNo) }).first().click()
+  await (await quoteRow(page, qt.docNo)).click()
   const v = page.locator('.drawer').last()
   await expect(v.getByTestId('quote-deliver')).toHaveCount(0) // a draft: not yet
   await post(page, `/quotations/${qt.id}/submit`, {})
   await page.reload()
   await dubai(page)
-  await page.getByRole('row', { name: new RegExp(qt.docNo) }).first().click()
+  await (await quoteRow(page, qt.docNo)).click()
   await expect(v.getByTestId('quote-deliver')).toBeVisible()
   await shot(page, 'sg-09-quotation-deliver-now-button')
   await v.getByTestId('quote-deliver').click()
@@ -207,7 +215,7 @@ test('1.1 Deliver now: a submitted quotation goes straight to a delivery note; t
   await closeAll(page)
   await page.goto('/#/sales/quotations')
   await dubai(page)
-  await page.getByRole('row', { name: new RegExp(qt.docNo) }).first().click()
+  await (await quoteRow(page, qt.docNo)).click()
   await expect(page.locator('.drawer').last().getByTestId('quote-deliver')).toHaveCount(0)
   await expect(page.locator('.drawer').last().getByTestId('quote-accept')).toHaveCount(0)
   await shot(page, 'sg-12-quotation-accepted-no-buttons')
@@ -219,7 +227,7 @@ test('1.1 Deliver now: a submitted quotation goes straight to a delivery note; t
   await signIn(page, 'aisha')
   await page.goto('/#/sales/quotations')
   await dubai(page)
-  await page.getByRole('row', { name: new RegExp(q2.docNo) }).first().click()
+  await (await quoteRow(page, q2.docNo)).click()
   await expect(page.locator('.drawer').last().getByTestId('quote-accept')).toBeVisible()
   await expect(page.locator('.drawer').last().getByTestId('quote-deliver')).toHaveCount(0)
   await shot(page, 'sg-13-sales-no-deliver-now')
@@ -423,7 +431,7 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     const qt = await post(page, '/quotations', { customerId: 'c3', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: '2', unitPrice: '25' }] })
     await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
     await page.goto('/#/sales/quotations'); await dubai(page)
-    await page.getByRole('row', { name: new RegExp(qt.docNo) }).first().click()
+    await (await quoteRow(page, qt.docNo)).click()
     await page.locator('.drawer').last().getByTestId('quote-email').click()
     await page.getByTestId('email-to').fill('buyer@corniche.example')
     await expect(page.getByTestId('email-pdf-view')).toBeVisible({ timeout: 30_000 })
