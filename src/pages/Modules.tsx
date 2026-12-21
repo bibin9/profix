@@ -13,7 +13,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useJustCreated } from '../components/justCreated'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search } from 'lucide-react'
+import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search, Send } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
@@ -39,7 +39,7 @@ import { ProjectsList, TasksPage, TimesheetsPage, ServiceCallsPage, ShiftsPage }
 import { CurrenciesPage, RevaluationPage } from './Fx'
 import { GroupPage } from './Group'
 import { EstimatesPage } from './Estimates'
-import { poStatusOf } from '../lib/docFacts'
+import { poStatusOf, transferLeft } from '../lib/docFacts'
 import { PO_STATUS_TABS } from '../lib/postatus'
 import { QualityPage, ScorecardsPage } from './Quality'
 import { RemindersPage } from './Reminders'
@@ -279,20 +279,22 @@ function StockByLocation() {
   )
 }
 function Transfers() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
-  const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tab === 'All' || t.status === tab)).map(t => ({
+  // BR-109: Requested, Awaiting my approval (the sending branch's to decide), Approved (in full or in part) and Rejected sit beside the stages
+  const inTab = (t: (typeof idx.data.transfers)[number], tb: string) => tb === 'All' || t.status === tb || (tb === 'Approved' && t.status === 'Part approved') || (tb === 'Awaiting my approval' && !!t.actions?.includes('approve'))
+  const rows: Row[] = [...idx.data.transfers].reverse().filter(t => (scope.has(t.fromWh) || scope.has(t.toWh) || !!t.actions?.includes('approve')) && inTab(t, tab)).map(t => ({
     _id: t.id, no: t.no, date: t.date, from: idx.whs.get(t.fromWh)?.name ?? t.fromName, to: idx.whs.get(t.toWh)?.name ?? t.toName, status: t.status, items: t.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku}`).join(', '),
-    qty: t.lines.reduce((s, l) => s + l.qty, 0), lineCount: t.lines.length, received: t.receipts.length ? t.receipts[t.receipts.length - 1].date : '', outstanding: t.dispatch ? t.lines.reduce((s, l) => s + l.qty - l.received, 0) : 0, dispatched: t.dispatch?.date ?? '',
+    qty: t.lines.reduce((s, l) => s + l.qty, 0), lineCount: t.lines.length, received: t.receipts.length ? t.receipts[t.receipts.length - 1].date : '', outstanding: t.dispatch ? t.lines.reduce((s, l) => s + transferLeft(l), 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
-    transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: l.qty - l.received }))) : [],
-    transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + (l.qty - l.received) * avgCostAsOf(idx, l.sku, today()), 0))),
+    transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: transferLeft(l) }))) : [],
+    transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + transferLeft(l) * avgCostAsOf(idx, l.sku, today()), 0))),
   }))
-  return <ListPage title="Transfers" sub="Draft, dispatch and receive stock between warehouses." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
+  return <ListPage title="Transfers" sub="Request, approve, dispatch and receive stock between warehouses and branches." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
-    tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'], count: tb => idx.data.transfers.filter(t => (scope.has(t.fromWh) || scope.has(t.toWh)) && (tb === 'All' || t.status === tb)).length }}
-    actions={<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn>}
+    tabs={{ value: tab, set: setTab, options: server ? ['All', 'Draft', 'Requested', 'Awaiting my approval', 'Approved', 'In Transit', 'Partially Received', 'Received', 'Rejected'] : ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'], count: tb => idx.data.transfers.filter(t => (scope.has(t.fromWh) || scope.has(t.toWh) || !!t.actions?.includes('approve')) && inTab(t, tb)).length }}
+    actions={<>{server && <Btn perm={['inventory', 'create']} icon={<Send size={16} />} onClick={() => openDrawer({ kind: 'transfer-request-new' })} data-testid="request-transfer">Request stock</Btn>}<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn></>}
     // round 8 item 9: warehouse and item names take two lines, so the Status column fits at 1440px with no sideways scroll
     cols={[{ key: 'no', label: 'Transfer' }, { key: 'date', label: 'Created', type: 'date' }, { key: 'from', label: 'From', wrap: true, cls: 'col-fit' }, { key: 'to', label: 'To', wrap: true, cls: 'col-fit' }, { key: 'lineCount', label: 'Lines', type: 'num' },
       { key: 'dispatched', label: 'Dispatched', type: 'date' }, { key: 'received', label: 'Received', type: 'date' }, { key: 'outstanding', label: 'In transit', type: 'num', render: r => (r.transitUnits as [string, number][]).length ? fmtByUnit(r.transitUnits as [string, number][], fmtQty) : '0' }, costRestricted(idx.data) ? { key: 'transitValue', label: 'In transit value', noSort: true, noCsv: true, render: () => <span className="muted" data-testid="transit-value-restricted">{t('Restricted')}</span> } : { key: 'transitValue', label: 'In transit value', type: 'aed', total: true }, { key: 'status', label: 'Status', cls: 'col-status', render: r => <StatusBadge status={r.status} /> }]} />

@@ -32,7 +32,9 @@ const openQuote = async (page: Page, q: Q) => {
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   // on a phone the status tabs are folded away and every open quotation is listed
   const tab = page.getByRole('tab', { name: /^Ready to send/ })
-  if (await tab.isVisible()) await tab.click()
+  // the list may start on Draft when drafts exist; on a phone that tab sits behind Filters, so open it there
+  if (!await tab.isVisible()) await page.getByRole('button', { name: 'Filters' }).click()
+  await tab.click()
   // a long list pages its rows: find the quotation by its number
   await page.getByRole('textbox', { name: 'Filter Quotations' }).fill(q.docNo)
   await page.getByRole('cell', { name: q.docNo, exact: true }).click()

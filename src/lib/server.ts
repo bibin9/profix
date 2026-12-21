@@ -993,16 +993,23 @@ export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Re
 
 /* ---------------- stock transfers ---------------- */
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
-  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string }[] }
-const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received' }
+  kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
+  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
+    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string }[] }
+const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received',
+  requested: 'Requested', approved: 'Approved', part_approved: 'Part approved', rejected: 'Rejected' }
+/** BR-109: stages before anything leaves the sender (a refused transfer had left, and came back). */
+const NOT_SENT = new Set(['draft', 'requested', 'approved', 'part_approved'])
 function mapTransfer(t: STransfer): Transfer {
-  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received) }))
+  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received),
+    ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
   // what the dispatch and receipts posted, to the fils (the panel's value card shows these, not today's average cost)
   const posted = (t.lines ?? []).some(l => l.sentValue != null)
     ? { value: { sent: round2((t.lines ?? []).reduce((s, l) => s + n(l.sentValue ?? 0), 0)), received: round2((t.lines ?? []).reduce((s, l) => s + n(l.receivedValue ?? 0), 0)) } } : {}
   return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...posted, ...procOf(t), ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}),
-    ...(t.status !== 'draft' ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
+    ...(t.kind ? { kind: t.kind === 'request' ? 'request' as const : 'transfer' as const, neededBy: t.neededBy ?? null, reason: t.reason ?? '', rejectReason: t.rejectReason ?? null, decidedBy: t.decidedByName ?? null, vehicle: t.vehicle ?? null, driver: t.driver ?? null } : {}),
+    ...(!NOT_SENT.has(t.status) && !(t.status === 'rejected' && !t.dispatchedAt) ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
     receipts: lines.some(l => l.received > 0) ? [{ id: `${t.id}-r`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.filter(l => l.received > 0).map(l => ({ sku: l.sku, qty: l.received })) } as Transfer['receipts'][number]] : [] }
 }
 /** A transfer between warehouses: saved as a draft, and dispatched straight away when asked. */
@@ -1013,13 +1020,27 @@ export async function transferOnServer(t: { fromWh: string; toWh: string; note: 
   if (dispatch && r.status === 'draft') { const g = await orApproval('transfer', r.id, () => api('POST', `/transfers/${r.id}/dispatch`, {})); if (g.waiting !== undefined) return { ...r, waiting: g.waiting as string | undefined } }
   return { ...r, waiting: undefined as string | undefined }
 }
-export const dispatchTransferOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/dispatch`, {})
+export const dispatchTransferOnServer = (id: string, carrier?: { vehicle?: string; driver?: string }) => api<STransfer>('POST', `/transfers/${id}/dispatch`, carrier ? { ...(carrier.vehicle ? { vehicle: carrier.vehicle } : {}), ...(carrier.driver ? { driver: carrier.driver } : {}) } : {})
 /** Receive at the destination: the quantities given per item (a partial receipt leaves the rest in transit). */
-export async function receiveTransferOnServer(id: string, lines: { sku: string; qty: number }[]) {
+export async function receiveTransferOnServer(id: string, lines: { sku: string; qty: number }[], shorts?: { sku: string; qty: number; reason: string }[]) {
   const cur = await api<STransfer>('GET', `/transfers/${id}`)
-  const want = (cur.lines ?? []).map(l => ({ lineNo: l.lineNo, qty: dec(lines.find(x => x.sku === l.sku)?.qty ?? 0) })).filter(l => Number(l.qty) > 0)
+  // BR-109: a short or damaged quantity, with its reason, goes on the same line and stays in transit
+  const want = (cur.lines ?? []).map(l => { const s = shorts?.find(x => x.sku === l.sku && x.qty > 0); return { lineNo: l.lineNo, qty: dec(lines.find(x => x.sku === l.sku)?.qty ?? 0), ...(s ? { short: dec(s.qty), shortReason: s.reason } : {}) } })
+    .filter(l => Number(l.qty) > 0 || 'short' in l)
   return api<STransfer>('POST', `/transfers/${id}/receive`, { lines: want })
 }
+/* BR-109: transfer requests between branches */
+export interface TransferSource { id: string; code: string; name: string; branchId: string; branchName: string }
+export const transferSourcesOnServer = () => api<TransferSource[]>('GET', '/transfers/sources')
+export const sourceStockOnServer = (wh: string) => api<{ sku: string; available: string; onHand: string }[]>('GET', `/stock?wh=${encodeURIComponent(wh)}`)
+export const requestTransferOnServer = (r: { fromWh: string; toWh: string; neededBy?: string; reason: string; note: string; lines: { sku: string; qty: number }[] }) =>
+  api<STransfer>('POST', '/transfers/request', { fromWh: r.fromWh, toWh: r.toWh, reason: r.reason, notes: r.note, ...(r.neededBy ? { neededBy: r.neededBy } : {}), lines: r.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })) })
+export const submitTransferRequestOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/submit-request`, {})
+export const approveTransferOnServer = (id: string, lines: { lineNo: number; qty: number; reason?: string }[]) =>
+  api<STransfer>('POST', `/transfers/${id}/approve`, { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.reason ? { reason: l.reason } : {}) })) })
+export const rejectTransferOnServer = (id: string, reason: string) => api<STransfer>('POST', `/transfers/${id}/reject`, { reason })
+export const refuseTransferOnServer = (id: string, reason: string) => api<STransfer>('POST', `/transfers/${id}/refuse`, { reason })
+export const settleTransferOnServer = (id: string, how: 'return' | 'write-off', reason: string) => api<STransfer>('POST', `/transfers/${id}/${how}`, { reason })
 export const cancelTransferOnServer = (id: string) => api('POST', `/transfers/${id}/cancel`, {})
 
 /* ---------------- flows moved to the server ---------------- */

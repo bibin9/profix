@@ -1,4 +1,5 @@
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
+import { TransferRequestsWaiting } from '../drawers/TransferRequest'
 import { lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 // the dashboard's charts load after the rest of Home (redesign 9 Dec)
@@ -385,6 +386,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           {!editing && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
         </div>
       </header>
+      <TransferRequestsWaiting compact />
 
       {editing && draft && <div className="hd-editbar" role="region" aria-label={tr('Customize home')} data-testid="home-editbar">
         <span><b>{tr('Customize home')}</b> · {tr('Drag widgets, or use the arrows and size on each. Changes show here and are kept only when you save.')}</span>
