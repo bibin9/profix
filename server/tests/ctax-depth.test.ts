@@ -150,11 +150,16 @@ test('the loss register across three periods with an SBR year between (example 4
   assert.equal(c30.lossBf, '600000.00'); assert.equal(c30.lossUsed, '600000.00'); assert.equal(c30.lossCarried, '0.00'); assert.equal(c30.taxable, '400000.00'); assert.equal(c30.tax, '2250.00')
   const reg = c30.register.filter((r: { key: string }) => ['2028', '2029', '2030'].includes(r.key)).map((r: { key: string; bf: string; incurred: string; used: string; carried: string; sbr: boolean }) => [r.key, r.bf, r.incurred, r.used, r.carried, r.sbr])
   assert.deepEqual(reg, [['2028', '0.00', '600000.00', '0.00', '600000.00', false], ['2029', '600000.00', '0.00', '0.00', '600000.00', true], ['2030', '600000.00', '0.00', '600000.00', '0.00', false]])
-  // the typed losses brought forward count only for the earliest period of the register (2027 here), not for 2030
+  // a figure Finance types for a later period is kept, as it was used before step 8: 999,999 brought forward, used up to
+  // 75% of 1,000,000; the register's own figure stands again once the typed one is cleared
   await ok('PUT', '/corporate-tax/settings', 'arjun', { year: '2030', ...zero, lossBroughtForward: 999999 })
   const again = await ok('GET', '/corporate-tax?to=2030-12-31', 'arjun')
-  assert.equal(again.lossTypedUsed, false); assert.equal(again.lossUsed, '600000.00'); assert.equal(again.registerStart, '2027')
+  assert.equal(again.lossTypedUsed, true); assert.equal(again.lossBf, '999999.00'); assert.equal(again.lossUsed, '750000.00'); assert.equal(again.taxable, '250000.00'); assert.equal(again.tax, '0.00')
+  assert.equal(again.registerStart, '2027')
+  assert.equal(again.register.find((r: { key: string }) => r.key === '2030').typed, true)
   await ok('PUT', '/corporate-tax/settings', 'arjun', { year: '2030', ...zero })
+  const cleared = await ok('GET', '/corporate-tax?to=2030-12-31', 'arjun')
+  assert.equal(cleared.lossTypedUsed, false); assert.equal(cleared.lossUsed, '600000.00')
 })
 
 test('examples 1 and 2 through the server: 0 with SBR not available, and 74,520 with the donation and UAE dividend', async () => {

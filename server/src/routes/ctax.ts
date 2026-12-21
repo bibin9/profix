@@ -82,24 +82,27 @@ async function compute(tx: Tx, companyId: string, to: string) {
   const rows: { p: Period; row: (Settings & Filed) | null; s: Settings; full: Awaited<ReturnType<typeof ledger>> }[] = []
   for (const p of chain) { const row = await settingsRow(tx, companyId, p.key); rows.push({ p, row, s: row ? pick(row) : blank, full: await ledger(tx, companyId, p.from, p.end) }) }
   // the loss register starts at the earliest tax period with postings or saved adjustments; the typed "losses brought
-  // forward" of that period are the losses from before PROfix (later periods take the register's figure)
+  // forward" of that period are the losses from before PROfix. A later period keeps the figure Finance typed for it, when
+  // they typed one, as it was used before this change (21 Dec review); otherwise it takes the register's figure
   let start = rows.findIndex(x => x.full.active || x.row)
   if (start < 0) start = rows.length - 1
   const earlier: EarlierRevenue[] = typed.map(x => ({ end: x.periodEnd, revenue: D(x.revenue), source: 'typed' as const }))
-  const register: { key: string; from: string; end: string; bf: string; incurred: string; used: string; carried: string; sbr: boolean; final: boolean; current: boolean }[] = []
+  const register: { key: string; from: string; end: string; bf: string; incurred: string; used: string; carried: string; sbr: boolean; final: boolean; current: boolean; typed: boolean }[] = []
   let bf = D(0)
+  const typedKeys = new Set<string>()
   let current: (ReturnType<typeof computePeriod> & { sbrEligible: boolean; reasons: SbrReason[]; periodRevenue: Decimal }) | null = null
   for (let i = 0; i < rows.length; i++) {
     const { p, s, full, row } = rows[i]!, isP = i === rows.length - 1
     // the revenue test is on the whole period (the current period: what is posted so far)
     const check = sbrCheck(pr, p, full.revenue, earlier)
     const sbrOn = s.sbr && check.eligible
-    if (i === start) bf = D(s.lossBroughtForward)
+    const typedHere = i === start || (i > start && !!row && D(s.lossBroughtForward).gt(0))
+    if (typedHere) { bf = D(s.lossBroughtForward); typedKeys.add(p.key) }
     const l = isP ? await ledger(tx, companyId, P.from, to) : full
     const c = computePeriod(l, adjustOf(s), i >= start ? bf : D(0), sbrOn, pr.qfzp)
     if (i >= start) {
       register.push({ key: p.key, from: p.from, end: p.end, bf: c.lossBf.toFixed(2), incurred: c.lossIncurred.toFixed(2), used: c.lossUsed.toFixed(2), carried: c.lossCarried.toFixed(2),
-        sbr: sbrOn, final: !!row?.filedOn, current: isP })
+        sbr: sbrOn, final: !!row?.filedOn, current: isP, typed: typedKeys.has(p.key) })
       bf = c.lossCarried
     }
     if (isP) current = { ...c, sbrEligible: check.eligible, reasons: check.reasons, periodRevenue: r2(full.revenue) }
@@ -107,7 +110,7 @@ async function compute(tx: Tx, companyId: string, to: string) {
   }
   const pRow = rows[rows.length - 1]!
   const final = pRow.row?.filedOn ? { on: pRow.row.filedOn, by: pRow.row.filedBy, byName: pRow.row.filedByName, at: pRow.row.filedAt, snapshot: pRow.row.snapshot } : null
-  return { pr, P, to, s: pRow.s, c: current!, start: rows[start]!.p.key, register, final, typed, chain: chain.map(p => ({ key: p.key, from: p.from, end: p.end })) }
+  return { pr, P, to, s: pRow.s, c: current!, start: rows[start]!.p.key, typedKeys, register, final, typed, chain: chain.map(p => ({ key: p.key, from: p.from, end: p.end })) }
 }
 type Computed = Awaited<ReturnType<typeof compute>>
 const checksOf = (s: Settings) => ([['interest', s.netInterest, CHECKS.interest], ['rp-total', s.rpTotal, CHECKS.rpTotal], ['rp-category', s.rpMaxCategory, CHECKS.rpCategory], ['connected', s.cpMax, CHECKS.connected]] as const)
@@ -135,7 +138,7 @@ const out = (x: Computed, p: Principal) => {
     periodRevenue: c.periodRevenue.toFixed(2), sbrReasons: c.reasons, sbrLastEnd: SBR_LAST_END,
     donations: c.donations.toFixed(2), nonBusiness: c.nonBusiness.toFixed(2), otherNd: c.otherNd.toFixed(2),
     exemptSplit: { uaeDividends: c.exemptSplit.uaeDividends.toFixed(2), participation: c.exemptSplit.participation.toFixed(2), other: c.exemptSplit.other.toFixed(2) },
-    lossBf: c.lossBf.toFixed(2), lossIncurred: c.lossIncurred.toFixed(2), lossCarried: c.lossCarried.toFixed(2), lossTypedUsed: x.start === P.key, registerStart: x.start, register: x.register,
+    lossBf: c.lossBf.toFixed(2), lossIncurred: c.lossIncurred.toFixed(2), lossCarried: c.lossCarried.toFixed(2), lossTypedUsed: x.typedKeys.has(P.key), registerStart: x.start, register: x.register,
     qfzp: x.pr.qfzp, taxComputed: c.taxComputed, checks: checksOf(s),
     final: x.final ? { on: x.final.on, by: x.final.by, byName: x.final.byName, at: x.final.at } : null,
     changedSinceFinal: !!snap && x.to >= P.end && (String(snap.tax) !== c.tax.toFixed(2) || String(snap.taxable) !== c.taxable.toFixed(2)),

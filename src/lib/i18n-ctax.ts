@@ -70,6 +70,7 @@ export const CTAX_AR: Record<string, string> = {
   'Tax losses brought forward (AED)': 'الخسائر الضريبية المرحّلة (درهم)',
   'Losses from before PROfix. Offset up to 75% of taxable income': 'خسائر ما قبل استخدام PROfix. تُخصم حتى 75% من الدخل الخاضع للضريبة',
   'Losses brought forward from the register: {amount}.': 'الخسائر المرحّلة من السجل: {amount}.',
+  'Leave the field above at 0 to use it, or type your own figure.': 'اترك الحقل أعلاه عند 0 لاستخدامه، أو اكتب رقمك.',
   'Elect small business relief': 'اختيار إعفاء الأعمال الصغيرة',
   '(revenue AED 3m or less in this and every earlier period, periods ending by 31 Dec 2029)': '(إيرادات 3 ملايين درهم أو أقل في هذه الفترة وكل فترة سابقة، للفترات المنتهية حتى 31 ديسمبر 2029)',
   '(not available: see why below)': '(غير متاح: انظر السبب أدناه)',

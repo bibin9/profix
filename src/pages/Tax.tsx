@@ -290,9 +290,9 @@ function ServerCorporateTaxPage() {
             {num('exemptUaeDiv', 'Exempt income: dividends from UAE companies (AED)', 'Taken out of taxable income')}
             {num('exemptParticipation', 'Exempt income: participation exemption (AED)', 'Foreign dividends and gains that meet the conditions')}
             {num('exemptOther', 'Exempt income: other (AED)', 'Taken out of taxable income')}
-            {c.lossTypedUsed !== false
-              ? num('lossBroughtForward', 'Tax losses brought forward (AED)', 'Losses from before PROfix. Offset up to 75% of taxable income')
-              : <p className="small muted ct-bf" data-testid="ct-bf-register">{tf('Losses brought forward from the register: {amount}.', { amount: fmtAED(n(c.lossBf)) })}</p>}
+            {/* 21 Dec review: the field stays in every period, as before; left at 0 in a later period, the register's figure is used */}
+            {num('lossBroughtForward', 'Tax losses brought forward (AED)', 'Losses from before PROfix. Offset up to 75% of taxable income')}
+            {c.lossTypedUsed === false && <p className="small muted ct-bf" data-testid="ct-bf-register">{tf('Losses brought forward from the register: {amount}.', { amount: fmtAED(n(c.lossBf)) })} {t('Leave the field above at 0 to use it, or type your own figure.')}</p>}
           </div>
           <label className={cx('check-row', !c.sbrEligible && 'muted')}><input type="checkbox" checked={form.sbr} disabled={!editable || !c.sbrEligible} onChange={e => setForm({ ...form, sbr: e.target.checked })} data-testid="ct-sbr" /> {t('Elect small business relief')} {c.sbrEligible ? t('(revenue AED 3m or less in this and every earlier period, periods ending by 31 Dec 2029)') : t('(not available: see why below)')}</label>
           <CtSbrWhy c={c} />
