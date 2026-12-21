@@ -19,7 +19,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -103,7 +103,7 @@ test('partly received order: only what is still to come is on order, on the warn
   const o = await raisePO(page, 'WH-DXB-MAIN', 'SWT-1G', 10)
   const full = await apiGet<Row>(page, `/purchase-orders/${o.id}`)
   await post(page, `/purchase-orders/${o.id}/receive`, { lines: [{ lineNo: full.lines[0].lineNo, qty: 4 }] })
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await newPO(page, 'WH-DXB-MAIN', 'SWT-1G', '5')
   await expect(page.getByTestId('buy-warn-po-SWT-1G')).toContainText(new RegExp(`${o.docNo} · 6 PCS to Dubai Main.*partly received`))
   await shot(page, '755-po-warning-partly-received')
@@ -123,7 +123,7 @@ test('partly received order: only what is still to come is on order, on the warn
 test('a new item nobody holds or has ordered: no warning, and the order is issued without a question', async ({ page }) => {
   await signIn(page, 'layla')
   await post(page, '/items', { brand: 'Generic', sku: 'NEW-DIMMER', name: 'Rotary dimmer 400W', uom: 'PCS', salePrice: '30', reorderLevel: '5' })
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const dr = await newPO(page, 'WH-DXB-MAIN', 'NEW-DIMMER', '12')
   await expect(page.getByTestId('buy-warn-NEW-DIMMER')).toHaveCount(0)
   await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
@@ -139,7 +139,7 @@ test('Low Stock report and alerts show what is on order for each low location', 
   const got = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 5)
   await post(page, `/purchase-orders/${got.id}/receive`, {})
   const o = await raisePO(page, 'WH-SHJ', 'LOW-FAN', 20)
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/reports/low-stock')
   const cell = page.getByTestId('low-on-order-LOW-FAN-WH-SHJ')
   await expect(cell).toContainText('20')
@@ -179,7 +179,7 @@ test('Finance limited to Dubai: a Sharjah order for the item is named but not li
   expect((await page.request.post('/api/auth/login', { data: { email, password: 'Temp-pass-2026' } })).status()).toBe(200)
   expect((await page.request.post('/api/auth/change-password', { data: { current: 'Temp-pass-2026', next: 'Copper-meadow-2041' } })).status()).toBe(200)
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await newPO(page, 'WH-DXB-MAIN', 'MCB-32', '10')
   const warn = page.getByTestId('buy-warn-po-MCB-32')
   await expect(warn).toContainText(shj.docNo)

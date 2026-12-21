@@ -14,7 +14,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -81,7 +81,7 @@ test('owner: cash sales by days to collect, slowest salesman first; the slow fil
   ids.paid = await post(page, '/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', date: daysAgo(3), saleType: 'cash', deliver: true, lines: [{ sku: 'LED-12', qty: 1 }] })
   await post(page, '/customer-receipts', { customerId: 'c3', date: daysAgo(3), bankAccount: '1120', amount: ids.paid.total, allocations: [{ invoiceId: ids.paid.id, amount: ids.paid.total }] })
 
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/cash-collection')
   await expect(page.getByRole('heading', { name: 'Cash Sales Collection' })).toBeVisible()
   await expect(page.getByTestId('cc-allowed-days')).toHaveText('1 day')

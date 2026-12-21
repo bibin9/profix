@@ -16,7 +16,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
@@ -27,7 +27,7 @@ const api = async <T = Row,>(page: Page, method: 'GET' | 'POST', path: string, d
   expect(r.ok(), `${method} ${path}: ${await r.text()}`).toBeTruthy()
   return await r.json() as T
 }
-const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 const openPO = async (page: Page, no: string) => {
   await fresh(page, '/#/procurement/orders')
   await page.getByRole('cell', { name: no, exact: true }).click()

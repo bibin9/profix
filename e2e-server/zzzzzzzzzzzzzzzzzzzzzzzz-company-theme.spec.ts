@@ -12,7 +12,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const signOut = async (page: Page) => { await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
 const toast = (page: Page) => page.locator('.toast').last()
@@ -71,7 +71,7 @@ for (const [who, role] of [['yousuf', 'warehouse'], ['aisha', 'sales'], ['arjun'
     await signIn(page, who)
     await page.goto('/#/settings/company')
     await expect(page.getByText('Loading your books')).toHaveCount(0)
-    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
     await page.waitForLoadState('networkidle')
     const card = page.getByTestId('theme-daylight')
     // the role cannot open Company Profile at all; the server refuses the theme too

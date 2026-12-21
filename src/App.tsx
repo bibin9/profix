@@ -1,5 +1,6 @@
 import { HelpPage } from './components/Help'
 import { RecordPreviewHost } from './components/RecordPreview'
+import { SelectSearchPreviewHost } from './components/SelectSearchPreview'
 import { AppProvider, MODULES, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
@@ -63,6 +64,7 @@ import { accessBlock, ls, ss } from './lib/tenants'
 import { companyHidesModule, companyHidesPage, editionHidesPage, editionName, industryLabel, serverLacksPage } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
 import { AssistSettingsPage } from './pages/AssistSettings'
+import { MailSettingsPage } from './pages/MailSettings'
 import './reports/rx/rx.css'
 // the shared design system comes last, so its colours, cards and spacing hold on every page (UX review 11 Dec, D1 to D16)
 import './design.css'
@@ -189,7 +191,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
   // Data tools are for the Owner only (review 11 Dec, batch 6): another role that opens the address sees why it is closed
   else if (route.module === 'settings' && (route.page === 'demo' || route.page === 'danger') && !allPagesOf('settings').some(p => p.id === route.page)) page = <EmptyState art="lock" title="Only the Owner can open Data tools">{t('Sample data and Factory reset are kept for the company Owner.')}</EmptyState>
-  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'danger' ? <DangerZonePage /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'deleted' && SERVER ? <DeletedDocuments /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'assist' && SERVER ? <AssistSettingsPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
+  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'danger' ? <DangerZonePage /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'deleted' && SERVER ? <DeletedDocuments /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'assist' && SERVER ? <AssistSettingsPage /> : route.page === 'email' && SERVER ? <MailSettingsPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (
@@ -205,6 +207,7 @@ function Main({ held }: { held?: boolean } = {}) {
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       <Drawers />
       <RecordPreviewHost />
+      <SelectSearchPreviewHost />
       <ProcessFieldAsk />
       <Toasts />
       <FullViewExit />

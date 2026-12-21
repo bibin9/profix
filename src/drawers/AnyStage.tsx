@@ -375,27 +375,32 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
 
 /** A delivery note without a sales order (10 Dec): the customer, the store and the goods going out. The stock leaves at
  *  cost now; an order is kept behind the note so the goods are invoiced from it later, in part if need be. */
-export function DNNew({ customerId }: { customerId?: string } = {}) {
+export function DNNew({ customerId, fromQuote }: { customerId?: string; fromQuote?: string } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
-  const [cust, setCust] = useState(customerId ?? '')
-  const [wh, setWh] = useState(first)
+  // 21 Dec (stationery checklist 1.1): a submitted quotation goes straight to a delivery note, its lines, prices and
+  // discounts copied; the quotation is accepted when the goods go out, and the order kept behind the note names it
+  const quote = fromQuote ? idx.data.quotations.find(x => x.id === fromQuote) : undefined
+  const [cust, setCust] = useState(quote?.customerId ?? customerId ?? '')
+  const [wh, setWh] = useState(quote?.wh && whs.some(w => w.id === quote.wh) ? quote.wh : first)
   const [date, setDate] = useState(today())
   const [vehicle, setVehicle] = useState('')
   const [ref, setRef] = useState('')
-  const [lines, setLines] = useState<EditLine[]>([])
+  const [lines, setLines] = useState<EditLine[]>(() => (quote?.lines ?? []).filter(l => !idx.items.get(l.sku)?.kind).map(l => { const x = l as typeof l & { list?: number; disc?: number }
+    return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
   const att = usePendingFiles('stock')
-  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0))
   const stockLines = lines.filter(l => l.sku && l.qty > 0 && !idx.items.get(l.sku)?.kind)
   const ready = !!cust && !!wh && stockLines.length > 0
-  const save = () => void serverAct(() => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount })) }),
-    r => `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
+  const save = () => void serverAct(() => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, tax: l.tax })) }),
+    r => quote ? `Delivery note ${r.docNo} posted from quotation ${quote.no}: the goods left ${idx.whs.get(wh)?.name}. ${quote.no} is accepted; invoice the goods from order ${r.soNo} when you are ready.`
+      : `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
     .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer({ kind: 'so', id: r.soId }, true) } })
   return (
-    <Drawer wide title="New delivery note without a sales order" subtitle="Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note."
+    <Drawer wide title={quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order'} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
       footer={<Actions><Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Deliver goods</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="dn-date" /></Field>
         <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="dn-vehicle" /></Field>
@@ -403,7 +408,8 @@ export function DNNew({ customerId }: { customerId?: string } = {}) {
       </div>
       {cust && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
-        <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => customerPriceOn(idx.data, cust, it.sku, date, u)?.perBase ?? it.price} priceOf={{ customerId: cust, date }} />
+        {quote && <p className="info-note" data-testid="dn-from-quote">{tf('From quotation {no}: change any quantity, deliver part of it, or remove lines. Services on the quotation are not delivered; invoice them from the order.', { no: quote.no })}</p>}
+        <LineEditor side="sell" withDisc defaultDisc={idx.data.customers.find(c => c.id === cust)?.defaultDiscount} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => customerPriceOn(idx.data, cust, it.sku, date, u)?.perBase ?? it.price} priceOf={{ customerId: cust, date }} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       {att.picker}

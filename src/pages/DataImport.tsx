@@ -8,6 +8,8 @@ import { applyRows, checkRows, defaultOptions, exportRows, importDef, IMPORT_DEF
 import { readTally, sampleTallyXml, tallyParts, guessWarehouse, type TallyFile } from '../lib/tally'
 import { xlsxRows } from '../lib/bankformats'
 import { importOnServer } from '../lib/importServer'
+import { SERVER } from '../lib/server'
+import { TallySalesImport } from '../components/TallySalesImport'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
 import { csvEscape, cx, downloadText, fmtDate, today } from '../lib/util'
 
@@ -37,7 +39,7 @@ export function DataImportPage() {
           <button role="tab" aria-selected={source === 'tally'} className={source === 'tally' ? 'on' : ''} onClick={() => setSource('tally')} data-testid="imp-src-tally">From Tally</button>
         </div>
       </div>
-      {source === 'file' ? <FileImport kind={kind} setKind={setKind} /> : <TallyImport />}
+      {source === 'file' ? <FileImport kind={kind} setKind={setKind} /> : <><TallyImport />{SERVER && <TallySalesImport />}</>}
     </div>
   )
 }

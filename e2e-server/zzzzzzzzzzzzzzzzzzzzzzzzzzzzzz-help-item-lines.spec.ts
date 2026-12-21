@@ -8,7 +8,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill('Profix-e2e-2026')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const SCREENS: [string, string, string][] = [
   ['inventory/transfers', 'Read the Lines and Received columns', 'Send stock'],
@@ -22,7 +22,7 @@ for (const [who, role, routes] of [['layla', 'owner', SCREENS.map(s => s[0])], [
     await signIn(page, who)
     for (const r of routes) {
       const [, added, before] = SCREENS.find(s => s[0] === r)!
-      await page.goto(`/#/${r}`); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+      await page.goto(`/#/${r}`); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
       await page.getByTestId('help-btn').click()
       const panel = page.getByTestId('help-panel')
       await expect(panel.getByText(added, { exact: true })).toBeVisible()

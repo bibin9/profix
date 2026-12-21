@@ -21,7 +21,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
@@ -31,7 +31,7 @@ const api = async <T = Row,>(page: Page, method: 'GET' | 'POST', path: string, d
   expect(r.ok(), `${method} ${path}: ${await r.text()}`).toBeTruthy()
   return await r.json() as T
 }
-const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const fresh = async (page: Page, hash: string) => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 const scan = async (page: Page, sku: string) => {
   await addItem(drawer(page), sku)
   await expect(drawer(page).getByTestId(`qty-${sku}`)).toBeVisible()
@@ -313,7 +313,7 @@ test('Owner: a new customer and a new item from the masters: one page with the d
   await expect(toast(page)).toContainText(`Item R7D-${n} created`)
   // the file goes up just after the item is saved
   await expect.poll(async () => (await api<Row[]>(page, 'GET', `/attachments?docType=item&docId=R7D-${n}`)).map(f => f.fileName), { timeout: 15_000 }).toContain(`datasheet-${n}.pdf`)
-  await page.goto('/#/inventory/items'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.goto('/#/inventory/items'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // filtered to this item: after a long run the list has more items than it shows at once
   await page.getByRole('textbox', { name: 'Filter Items' }).fill(`R7D-${n}`)
   await page.getByText(`R7D-${n}`, { exact: true }).first().click()

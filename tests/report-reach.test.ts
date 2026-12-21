@@ -16,7 +16,8 @@ const fnv = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i
 const key = (t: LibTarget | { mis: string }) => 'page' in t ? `page:${t.page[0]}:${t.page[1]}` : 'mis' in t ? `mis:${t.mis}` : 'preset' in t ? `preset#${fnv(JSON.stringify(t.preset, (k, v) => (k === 'chartOf' ? undefined : v)))}` : `later:${t.later}`
 
 const BASE_REPORT_PAGES = ["home", "insights", "assist", "overview", "approvals", "library", "report-hub", "mis", "profitability", "my-dashboards", "help", "builder", "stock-valuation", "ledger", "in-transit", "low-stock", "procurement-status", "receivables-aging", "stock-aging", "sales-margin", "sales-reports", "sales-performance", "dashboards", "sales", "purchase", "inventory", "finance", "hr", "production", "crm"]
-/** [library id, what it opens] for all 217 entries of the Report Library before the change. */
+/** [library id, what it opens] for all 217 entries of the Report Library before the change. Changed since by request only:
+ *  Pending SO Items to Deliver opens Pending Deliveries, the same order lines with stock (21 Dec, "remove any duplicated links on reports"). */
 const BASE_HUB: [string, string][] = [
   ["mis-executive", "page:reports:mis"], ["mis-profit-hub", "page:reports:profitability"], ["mis-pnl", "mis:pnl"],
   ["mis-trend", "mis:trend"], ["mis-budget", "mis:budget"], ["mis-expenses", "mis:expenses"],
@@ -54,7 +55,7 @@ const BASE_HUB: [string, string][] = [
   ["lib-selling-sales-reports", "page:reports:sales-reports"], ["lib-selling-sales-performance", "page:reports:sales-performance"], ["lib-selling-salesman-reports", "page:sales:salesman-reports"],
   ["lib-selling-cash-sales-collection", "page:sales:cash-collection"], ["lib-selling-customer-last-rates", "page:sales:last-rates"], ["lib-selling-sales-analytics", "preset#8d385dfc"],
   ["lib-selling-customer-wise-sales", "preset#05f88eb6"], ["lib-selling-item-wise-sales-history", "preset#a7898fcf"], ["lib-selling-territory-wise-sales", "preset#90efede4"],
-  ["lib-selling-sales-order-analysis", "preset#d97e3255"], ["lib-selling-pending-so-items-to-deliver", "preset#86063375"], ["lib-selling-quotation-trends", "preset#edce513d"],
+  ["lib-selling-sales-order-analysis", "preset#d97e3255"], ["lib-selling-pending-so-items-to-deliver", "page:sales:pending-deliveries"], ["lib-selling-quotation-trends", "preset#edce513d"],
   ["lib-selling-lost-quotations", "preset#5477806e"] /* BRD 20 Dec: Ready to send is open, not lost */, ["lib-selling-lost-opportunity", "preset#1b67d6c1"], ["lib-selling-opportunity-summary-by-source", "preset#d8b6dff2"],
   ["lib-selling-sales-person-wise-quotations", "preset#9a5dab51"], ["lib-selling-sales-pipeline-analytics", "preset#67005cf3"], ["lib-selling-customer-credit-balance", "preset#a5f3fa24"],
   ["lib-selling-delivery-note-trends", "preset#ed108477"], ["lib-selling-sales-returns", "page:sales:returns"], ["lib-selling-sales-report-all-type", "preset#ade2a051"],
@@ -92,7 +93,7 @@ const BASE_HUB: [string, string][] = [
   ["lib-projects-timesheet-billing-summary", "preset#2390ba89"], ["lib-projects-employee-hours-utilisation", "preset#b94fbe83"], ["lib-projects-project-wise-stock-tracking", "page:inventory:entries"],
   ["lib-projects-service-call-analysis", "page:projects:service"],
 ]
-/** Every distinct report the report library (and the area pages) linked to. */
+/** Every distinct report the report library (and the area pages) linked to (less the Pending SO Items preset, 21 Dec: see above). */
 const BASE_LIB_TARGETS: string[] = [
   "page:crm:forecast", "page:crm:home", "page:crm:reports", "page:finance:balance-sheet",
   "page:finance:balances", "page:finance:bank", "page:finance:budgets", "page:finance:cash-flow",
@@ -120,7 +121,7 @@ const BASE_LIB_TARGETS: string[] = [
   "preset#67005cf3", "preset#6a7d7154", "preset#7130c3b4", "preset#71350b98",
   "preset#738768e0", "preset#74e8cce4", "preset#79229ef9", "preset#7bc47dab",
   "preset#7dd7ca64", "preset#7f72aef0", "preset#82ac711d", "preset#82ff5dda",
-  "preset#830d1920", "preset#83d3509d", "preset#86063375", "preset#895ed709",
+  "preset#830d1920", "preset#83d3509d", "preset#895ed709",
   "preset#8d385dfc", "preset#8e210c74", "preset#8ff74da4", "preset#90b56817",
   "preset#90efede4", "preset#946302b7", "preset#96e62845", "preset#98dd0ea1",
   "preset#9a5dab51", "preset#9f69fd60", "preset#9f8c8577", "preset#a5cbf675",

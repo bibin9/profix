@@ -125,11 +125,16 @@ export function overdueInvoices(d: Data, customerId: string, asOf = today(), gra
 }
 
 /* ---------------- last rates ---------------- */
-export interface LastRate { date: string; price: number; qty: number; doc: string; docId: string; list?: number; disc?: number }
+export interface LastRate { date: string; price: number; qty: number; doc: string; docId: string; list?: number; disc?: number
+  /** 21 Dec: a past sale imported from Tally (no PROfix document to open) */
+  tally?: boolean }
+/** A past sale imported from Tally as a last rate: the net rate per unit, with its voucher number. */
+const fromTally = (h: import('./types').SalesHistoryRow): LastRate => ({ date: h.date, price: h.qty ? Math.round(h.amount / h.qty * 10000) / 10000 : h.rate, qty: h.qty, doc: `Tally ${h.voucherNo}`, docId: '', ...(h.discount ? { list: h.rate, disc: h.discount } : {}), tally: true })
 /** Every sale of an item to a customer, newest first. */
 export function salesHistory(d: Data, customerId: string, sku: string): LastRate[] {
   const out: LastRate[] = []
   for (const inv of d.invoices) if (inv.customerId === customerId) for (const l of invoiceLines(d, inv) as ({ sku: string; qty: number; price: number } & LineDisc)[]) if (l.sku === sku) out.push({ date: inv.date, price: l.price, qty: l.qty, doc: inv.no, docId: inv.id, list: l.list, disc: l.disc })
+  for (const h of d.salesHistory ?? []) if (h.customerId === customerId && h.sku === sku) out.push(fromTally(h))
   return out.sort((a, b) => b.date.localeCompare(a.date) || b.doc.localeCompare(a.doc))
 }
 export const lastSaleRate = (d: Data, customerId: string, sku: string) => salesHistory(d, customerId, sku)[0]
@@ -144,7 +149,7 @@ export const lastPurchaseRate = (d: Data, supplierId: string, sku: string) => pu
 export function lastRateTable(d: Data, kind: 'customer' | 'supplier') {
   const map = new Map<string, LastRate[]>()
   const add = (party: string, sku: string, r: LastRate) => { const k = `${party}|${sku}`; const a = map.get(k) ?? []; a.push(r); map.set(k, a) }
-  if (kind === 'customer') { for (const inv of d.invoices) for (const l of invoiceLines(d, inv) as ({ sku: string; qty: number; price: number } & LineDisc)[]) add(inv.customerId, l.sku, { date: inv.date, price: l.price, qty: l.qty, doc: inv.no, docId: inv.id, list: l.list, disc: l.disc }) }
+  if (kind === 'customer') { for (const inv of d.invoices) for (const l of invoiceLines(d, inv) as ({ sku: string; qty: number; price: number } & LineDisc)[]) add(inv.customerId, l.sku, { date: inv.date, price: l.price, qty: l.qty, doc: inv.no, docId: inv.id, list: l.list, disc: l.disc }); for (const h of d.salesHistory ?? []) add(h.customerId, h.sku, fromTally(h)) }
   else for (const po of d.pos) for (const l of po.lines) add(po.supplierId, l.sku, { date: po.date, price: l.cost, qty: l.qty, doc: po.no, docId: po.id })
   return [...map].map(([k, rs]) => {
     rs.sort((a, b) => b.date.localeCompare(a.date) || b.doc.localeCompare(a.doc))

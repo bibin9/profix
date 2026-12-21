@@ -2,6 +2,7 @@ import { ItemLink } from '../components/ProfileLink'
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
+import { ADD_MANY_EVENT } from '../components/SelectSearch'
 import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
@@ -15,6 +16,7 @@ import { SelCheck } from '../components/Selection'
 import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { CustomerPriceTag } from '../components/CustomerPriceTag'
+import { customerPriceOn } from '../lib/engine'
 import { fmtFx } from '../lib/currency'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
@@ -52,7 +54,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
   // finds the item by its SKU and barcodes (keys); what was typed comes back with the pick, so a carton's barcode adds a carton
   const searched = useRef('')
   return (
-    <MasterSelect kind="item" value="" data-insight={insight || undefined} aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
+    <MasterSelect kind="item" value="" data-insight={insight || undefined} data-multi="" aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
       onInput={e => { searched.current = e.currentTarget.dataset.searched ?? '' }} onKeyDown={e => onKeyDown.current(e)}
       onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q) }} testid="line-add-item">
       <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
@@ -63,7 +65,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string
   /** The price a new line starts at, per the item's own unit. uom: the unit the line is in (a customer price may be set for it, BR-103). */
   defaultAmount?: (it: Item, uom?: string) => number
@@ -75,6 +77,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   pickRefused?: (it: Item) => string
   /** Show a discount % column and the net line value (sales documents). */
   withDisc?: boolean
+  /** The customer's default discount % (21 Dec, stationery checklist 2.6): filled on each new line, still changeable. */
+  defaultDisc?: number
   /** Show the net line value without a discount column (the purchase bill with items, 16 Dec). */
   withNet?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
@@ -114,12 +118,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   const at = insertAt != null && insertAt < lines.length ? insertAt : null
   // a line added or removed some other way ends the insert, so it never lands above the wrong line
   useEffect(() => { setInsertAt(null) }, [lines.length])
+  // the customer's default discount % (stationery checklist 2.6) starts each new line; not one at the customer's own fixed price (BR-103), which is their price already
+  const discIn = (sku: string, uom?: string) => withDisc && defaultDisc && defaultDisc > 0 && !customerPriceOn(idx.data, priceOf?.customerId, sku, priceOf?.date, uom) ? { disc: defaultDisc } : {}
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
-    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it, u)) }]))
+    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it, u)), ...discIn(it.sku, u) }]))
     setInsertAt(null)
   }
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
@@ -139,7 +145,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
       const nf = fresh.find(l => l.sku === it.sku)
       if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
       else if (nf) nf.qty += qty
-      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it, e.uom)) })
+      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it, e.uom)), ...discIn(it.sku, e.uom) })
     }
     onChange(placed(next, fresh))
     setInsertAt(null)
@@ -183,7 +189,16 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
     if (e.key === 'F2') { e.preventDefault(); setFinding(true) } else if (e.key === 'Escape' && at != null) { e.preventDefault(); e.stopPropagation(); setInsertAt(null) }
   }
   const onAddKey = useRef(addKeys)
-  useLayoutEffect(() => { onAddPick.current = pickAdd; onAddKey.current = addKeys })
+  // 21 Dec: items ticked in the Add item list itself come in together, each in the document's unit, as Find items adds them
+  const addTicked = (vals: string[]) => addMany(vals.flatMap(v => { const it = idx.items.get(v); return it ? [{ sku: v, uom: docUnit(it, side), qty: 1 }] : [] }))
+  const onAddTicked = useRef(addTicked)
+  useLayoutEffect(() => { onAddPick.current = pickAdd; onAddKey.current = addKeys; onAddTicked.current = addTicked })
+  useEffect(() => {
+    const b = linesBox.current; if (!b) return
+    const h = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"]')) onAddTicked.current((e as CustomEvent<string[]>).detail ?? []) }
+    b.addEventListener(ADD_MANY_EVENT, h)
+    return () => b.removeEventListener(ADD_MANY_EVENT, h)
+  }, [])
   return (
     <div className="lines" ref={linesBox}>
       <div className="scan-row">
