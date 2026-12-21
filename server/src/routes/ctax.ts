@@ -159,7 +159,7 @@ export async function ctaxRoutes(app: FastifyInstance) {
       // report step 8: optional, so a caller that does not send them keeps what is saved
       donations: money.optional(), nonBusiness: money.optional(), otherNd: money.optional(), otherNdDesc: z.string().trim().max(200).optional(),
       exemptUaeDiv: money.optional(), exemptParticipation: money.optional(), exemptOther: money.optional(),
-      notes: z.record(z.enum(NOTE_KEYS), z.string().trim().max(200)).optional(),
+      notes: z.partialRecord(z.enum(NOTE_KEYS), z.string().trim().max(200)).optional(),
       netInterest: optMoney, rpTotal: optMoney, rpMaxCategory: optMoney, cpMax: optMoney }).parse(req.body)
     const v = { e: parseDecIn(b.entertainment, 'Entertainment', { min: 0, dp: 2 }), f: parseDecIn(b.fines, 'Fines', { min: 0, dp: 2 }), x: parseDecIn(b.exemptIncome, 'Exempt income', { min: 0, dp: 2 }), l: parseDecIn(b.lossBroughtForward, 'Losses brought forward', { min: 0, dp: 2 }) }
     return withCompany(db, p.companyId, async tx => {
