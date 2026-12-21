@@ -11,6 +11,7 @@ import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToL
 import { me } from '../app.js'
 import * as proc from '../process/engine.js'
 import { partyTerms } from './pricing.js'
+import { recordBillIntent, recordPaymentMethod, CASH_VAT_METHODS } from './cashVat.js'
 import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
@@ -1190,6 +1191,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         supplierId: z.string().min(1), supplierInvoiceNo: z.string().trim().min(1).max(60), chargeType: z.string().trim().min(1).max(80),
         description: z.string().max(300).default(''), amount: decIn('Charge amount', 2, true), taxCode: z.string().trim().toUpperCase().optional(), dueDate: dateStr.optional(),
       })).max(20).default([]),
+      // how the bill will be paid, and its date of supply if not the bill date (cash-payment VAT limit, report step 11)
+      payIntent: z.enum(CASH_VAT_METHODS).nullish(), supplyDate: dateStr.nullish(),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const s = await supplier(tx, p.companyId, b.supplierId)
@@ -1439,6 +1442,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
             items: prepared.flatMap((l, i) => l.poLine ? [{ lineNo: i + 1, sku: l.poLine.sku, qty: l.qty, net: calc.lines[i]!.taxable }] : []) })
         : null
       if (landed) await tx.query('UPDATE purchase_bill SET allocate_by=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.allocateBy])
+      await recordBillIntent(tx, p, id, b.payIntent, b.supplyDate, req.ip)
       return { id, docNo, dueDate: due, gross: calc.gross.toFixed(2), discount: calc.discount.toFixed(2), subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null,
         ...(landed ? { charges: landed.charges, landedCost: landed.lines } : {}) }
     })
@@ -1591,6 +1595,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const b = z.object({
       supplierId: z.string().min(1), date: docDate, bankAccount: z.string().min(1), amount: decIn('Amount', 2, true), reference: z.string().max(60).default(''), branchId: z.string().optional(),
       allocations: z.array(z.object({ billId: z.string().min(1), amount: decIn('Allocated amount', 2, true) })).max(200).default([]),
+      payMethod: z.enum(CASH_VAT_METHODS).nullish(),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const s = await supplier(tx, p.companyId, b.supplierId, true)
@@ -1634,6 +1639,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         narration: `Payment ${docNo} to ${s.name}${b.reference ? ` (${b.reference})` : ''}`,
         lines: [{ purpose: 'ap', debit: allocated, partyId: s.id }, { purpose: 'supplier_advance', debit: advance, partyId: s.id }, { account: b.bankAccount, credit: b.amount }] })
       await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, supplierId: s.id, amount: b.amount.toFixed(2), allocations: bills.map(a => ({ billId: a.id, amount: a.amount.toFixed(2) })) }, req.ip)
+      await recordPaymentMethod(tx, p, id, b.payMethod)
       return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
     })
   })
@@ -1642,7 +1648,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.post('/supplier-payments/foreign', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
-    const b = z.object({ billId: z.string().min(1), ...ForeignSettleIn, date: docDate }).parse(req.body)
+    const b = z.object({ billId: z.string().min(1), ...ForeignSettleIn, date: docDate, payMethod: z.enum(CASH_VAT_METHODS).nullish() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; currency: string | null; fx_rate: string | null; fx_total: string | null }>(
         'SELECT doc_no, supplier_id, total, paid, branch_id, currency, fx_rate, fx_total FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.billId])).rows[0]
@@ -1671,6 +1677,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         lines: [{ purpose: 'ap', debit: st.settle, partyId: s.id }, { account: b.bankAccount, credit: st.cash },
           gain.gt(0) ? { purpose: 'fx', credit: gain } : { purpose: 'fx', debit: gain.neg() }] })
       await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, bill: bill.doc_no, currency: bill.currency, amount: b.amount.toFixed(2), rate: b.rate.toFixed(), aed: st.cash.toFixed(2), diff: gain.toFixed(2) }, req.ip)
+      await recordPaymentMethod(tx, p, id, b.payMethod)
       return { id, docNo, allocated: st.settle.toFixed(2), paid: st.cash.toFixed(2), diff: gain.toFixed(2), journal: j?.docNo ?? null }
     })
   })
