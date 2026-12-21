@@ -46,7 +46,7 @@ test('setup (owner): the mail account on, and an order delivered, a credit note 
   const s = await post(page, '/sales-orders', { customerId: 'c1', wh: 'WH-DXB-MAIN', riskReason: 'Regular customer', lines: [{ sku: 'LED-12', qty: 3 }] })
   so = s.so ?? s
   await page.request.post(`/api/sales-orders/${so.id}/confirm`, { data: {} })
-  dn = (await post(page, `/sales-orders/${so.id}/deliver`, { date: new Date().toISOString().slice(0, 10) })).delivery
+  dn = (await post(page, `/sales-orders/${so.id}/deliver`, { date: String(so.date ?? so.docDate ?? '').slice(0, 10) || undefined })).delivery
   const inv = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, riskReason: 'Regular customer', lines: [{ sku: 'LED-12', qty: 2 }] })
   cn = (await post(page, `/sales-invoices/${inv.id}/credit-note`, { reason: 'One panel cracked', lines: [{ lineNo: 1, qty: '1', returnQty: '1' }] })).creditNote
   po = await post(page, '/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: '20' }] })

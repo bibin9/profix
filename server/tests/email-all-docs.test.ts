@@ -34,7 +34,7 @@ test('setup: an order delivered and invoiced, a credit note on it, and a purchas
   so = await ok(call('POST', '/api/sales-orders', OWN, { customerId: 'c1', wh: 'WH-DXB-MAIN', riskReason: 'Regular customer', lines: [{ sku: 'LED-12', qty: 3 }] }))
   so = so.so ?? so
   await ok(call('POST', `/api/sales-orders/${so.id}/confirm`, OWN, {})).catch(() => null)
-  const d = await ok(call('POST', `/api/sales-orders/${so.id}/deliver`, OWN, { date: new Date().toISOString().slice(0, 10) }))
+  const d = await ok(call('POST', `/api/sales-orders/${so.id}/deliver`, OWN, { date: String(so.date ?? so.docDate ?? '').slice(0, 10) || undefined }))
   dn = d.delivery
   const inv = await ok(call('POST', '/api/sales-invoices', OWN, { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, riskReason: 'Regular customer', lines: [{ sku: 'LED-12', qty: 2 }] }))
   const c = await ok(call('POST', `/api/sales-invoices/${inv.id}/credit-note`, OWN, { reason: 'One panel cracked', lines: [{ lineNo: 1, qty: '1', returnQty: '1' }] }))
