@@ -44,7 +44,7 @@ test('Warehouse (Sharjah): the receipt with freight from one supplier and duty f
   await shot(page, 'lc-01-review-with-landed-section')
   await page.getByTestId('landed-add').click()
   await page.getByTestId('landed-supplier-0').selectOption('s1')
-  await page.getByTestId('landed-label-0').fill('Freight')
+  await page.getByTestId('landed-label-0').selectOption('Freight')
   await page.getByTestId('landed-amt-0').fill('60')
   await page.getByTestId('landed-vat-0').check()
   // a charge with an amount needs its invoice number: Post waits and says why
@@ -54,7 +54,7 @@ test('Warehouse (Sharjah): the receipt with freight from one supplier and duty f
   await page.getByTestId('landed-add').click()
   await page.getByTestId('landed-supplier-1').selectOption('s2')
   await page.getByTestId('landed-inv-1').fill(`CUS-${tag}`)
-  await page.getByTestId('landed-label-1').fill('Customs duty')
+  await page.getByTestId('landed-label-1').selectOption('Customs duty')
   await page.getByTestId('landed-amt-1').fill('40')
   // the preview: 300 and 200 of goods take 60 and 40
   await expect(page.getByTestId('landed-preview-MCB-32')).toContainText('60.00')

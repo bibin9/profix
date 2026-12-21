@@ -16,6 +16,8 @@ const SERVER_MASTERS: MasterDef[] = [
   // round 3 (13 Dec): Mr, Mrs, Ms… picked for an individual customer or supplier and for a contact person
   { id: 'titles', group: 'crm', label: 'Titles', module: 'crm', page: 'titles', blurb: 'Mr, Mrs, Ms, Miss, Dr, Eng: picked for an individual customer or supplier and their contact person.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'title' && v.active).length },
   { id: 'places', group: 'crm', label: 'Countries & Cities', module: 'crm', page: 'places', blurb: 'Countries and the cities under them, picked on customers and suppliers.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'city' && v.active).length },
+  // 21 Dec (client): freight, duty… each billed to its supplier or owed on an account of its own, with a VAT default
+  { id: 'landed-charge-types', group: 'finance', label: 'Landed Cost Charge Types', module: 'procurement', page: 'landed-charge-types', blurb: 'Freight, customs duty, insurance: billed to the supplier or owed on an account such as Customs duty payable.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'landed_charge' && v.active).length },
   { id: 'own-lists', group: 'general', label: 'Your Own Lists', module: 'settings', page: 'lists', blurb: 'Lists you make yourself, such as Warranty or Region, shown as fields on items, customers or suppliers.', count: d => (d.lists?.defs ?? []).filter(l => l.custom && l.active).length },
 ]
 export const MASTERS: MasterDef[] = [

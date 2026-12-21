@@ -341,6 +341,8 @@ export interface LandedCost {
   alloc: { movementId: string; sku: string; qty: number; perUnit: number; unitCost?: number }[]; by: string
   /** on the server: the goods receipt's id */
   receiptId?: string
+  /** 21 Dec: owed on this account (its charge type's), with no supplier bill */
+  payableAccount?: string
 }
 
 /** Server value lists: built-in ones (stock categories and groups, cost centres, countries …) and the company's own. */

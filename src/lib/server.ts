@@ -789,10 +789,10 @@ export const refundCustomerAdvanceOnServer = (id: string, b: { amount: number; b
 
 /* ---------------- landed cost vouchers ---------------- */
 export interface SLandedReceipt { id: string; docNo: string; date: string; poId: string; poNo: string; supplierId: string; wh: string; branchId: string }
-export interface SLanded { id: string; docNo: string; date: string; receiptId: string; receiptNo: string; poId: string; poNo: string; supplierId: string; supplierInvoiceNo: string; chargeBillId: string; chargeBillNo: string
-  allocateBy: 'value' | 'qty'; total: string; createdBy: string | null; charges: { label: string; amount: string; vat: boolean }[]
+export interface SLanded { id: string; docNo: string; date: string; receiptId: string; receiptNo: string; poId: string; poNo: string; supplierId: string | null; supplierInvoiceNo: string; chargeBillId: string | null; chargeBillNo: string | null
+  allocateBy: 'value' | 'qty'; total: string; createdBy: string | null; payableAccount?: string | null; charges: { label: string; amount: string; vat: boolean }[]
   alloc: { poLineNo: number; sku: string; qty: string; unitCost: string; amount: string; toStock: string; toCogs: string }[] }
-export const mapLanded = (l: SLanded): LandedCost => ({ id: l.id, no: l.docNo, date: l.date, poId: l.poId, receiptNo: l.receiptNo, receiptId: l.receiptId, supplierId: l.supplierId, billId: l.chargeBillId, supplierRef: l.supplierInvoiceNo,
+export const mapLanded = (l: SLanded): LandedCost => ({ id: l.id, no: l.docNo, date: l.date, poId: l.poId, receiptNo: l.receiptNo, receiptId: l.receiptId, supplierId: l.supplierId ?? '', billId: l.chargeBillId ?? '', supplierRef: l.supplierInvoiceNo, ...(l.payableAccount ? { payableAccount: l.payableAccount } : {}),
   charges: l.charges.map(c => ({ label: c.label, amount: n(c.amount), vat: c.vat })), method: l.allocateBy, by: l.createdBy ?? '',
   alloc: l.alloc.map(a => ({ movementId: `${l.id}-${a.poLineNo}`, sku: a.sku, qty: n(a.qty), perUnit: n(a.qty) ? Math.round(n(a.amount) / n(a.qty) * 10000) / 10000 : 0, unitCost: n(a.unitCost) })) })
 export const landedCostOnServer = (b: { receiptId: string; supplierId: string; supplierInvoiceNo: string; allocateBy: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }) =>
@@ -1370,10 +1370,10 @@ export const cancelPOOnServer = (poId: string) => api<{ id: string; docNo: strin
 /** Goods received on a purchase order: qty by line, in the order's line order. */
 export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[],
   /** 16 Dec 2.2 / 2.3: the supplier's delivery note from the review, and the cost an Admin changed on a line (by line index) */
-  more?: { deliveryNote?: string; costs?: (number | undefined)[]; landed?: { allocateBy: 'value' | 'qty'; charges: { supplierId: string; supplierInvoiceNo: string; label: string; amount: string; vat: boolean }[] } }) {
+  more?: { deliveryNote?: string; costs?: (number | undefined)[]; landed?: { allocateBy: 'value' | 'qty'; charges: { supplierId: string; supplierInvoiceNo: string; label: string; amount: string; vat: boolean; chargeType?: string }[] } }) {
   // a batch-tracked line carries its batch number with the manufacturing and expiry dates
   const lines = qtys.map((q, i) => { const b = lots?.[i], c = more?.costs?.[i]; return { lineNo: i + 1, qty: dec(q), ...(c !== undefined ? { unitCost: dec(c) } : {}), ...(b?.batch.trim() ? { batches: [{ batchNo: b.batch.trim().toUpperCase(), qty: dec(q), mfgDate: b.mfg || null, expiryDate: b.expiry || null }] } : {}) } }).filter(l => Number(l.qty) > 0)
-  return api<{ docNo: string; receipt?: { id: string; docNo: string }; landed?: { docNo: string; chargeBillNo: string; supplierId: string; total: string }[] }>('POST', `/purchase-orders/${poId}/receive`,
+  return api<{ docNo: string; receipt?: { id: string; docNo: string }; landed?: { docNo: string; chargeBillNo: string | null; supplierId: string | null; payableAccount?: string | null; total: string }[] }>('POST', `/purchase-orders/${poId}/receive`,
     { date, lines, ...(more?.deliveryNote ? { deliveryNote: more.deliveryNote } : {}), ...(more?.landed?.charges.length ? { landed: { allocateBy: more.landed.allocateBy, charges: more.landed.charges.map(c => ({ ...c, supplierInvoiceNo: c.supplierInvoiceNo.trim(), label: c.label.trim(), amount: dec(Number(c.amount), 2) })) } } : {}) })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
@@ -2029,3 +2029,11 @@ export interface SDocRegType { id: string; label: string; drawer: string; count:
 export interface SDocRegister { side: 'sales' | 'purchase'; from: string; to: string; prices: boolean; types: SDocRegType[]; rows: SDocRegRow[]; lines: SDocRegLine[]; people: { id: string; name: string }[]; statuses: string[]; truncated: boolean }
 export const docRegisterOnServer = (side: 'sales' | 'purchase', q: Record<string, string | undefined>) =>
   api<SDocRegister>('GET', `/registers/${side}?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)
+
+/** Landed cost charge types (21 Dec): each with the account it is owed on (none: billed to the charge's supplier) and its VAT default. */
+export interface LandedChargeType { code: string; name: string; active: boolean; version: number; payableAccount: string | null; payableAccountName: string | null; vatDefault: boolean }
+export const landedChargeTypesOnServer = () => api<{ canEdit: boolean; rows: LandedChargeType[] }>('GET', '/landed-charge-types')
+export const landedChargeTypeNewOnServer = (b: { name: string; payableAccount: string | null; vatDefault: boolean }) =>
+  api<LandedChargeType>('POST', '/landed-charge-types', { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault })
+export const landedChargeTypeUpdateOnServer = (t: LandedChargeType, b: { name: string; payableAccount: string | null; vatDefault: boolean; active: boolean }) =>
+  api<LandedChargeType>('PUT', `/landed-charge-types/${encodeURIComponent(t.code)}`, { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault, active: b.active, version: t.version })
