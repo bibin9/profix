@@ -3019,4 +3019,15 @@ export const MORE_AR: Record<string, string> = {
   'Notifications: {n} unread': 'الإشعارات: {n} غير مقروءة',
   'Notifications: none unread': 'الإشعارات: لا يوجد غير مقروء',
   'Three steps, with the full walkthrough behind them. {done} of {total} start steps done.': 'ثلاث خطوات، وخلفها الجولة الكاملة. تم {done} من {total} من خطوات البداية.',
+  // 21 Dec: stationery checklist (email from PROfix, daily sales, pending deliveries, Tally sales history)
+  'Email Sending': 'إرسال البريد الإلكتروني',
+  'The company\'s own mail account. Once it is set up, Email on a quotation, invoice or statement sends it from PROfix, from your company\'s address, with the PDF attached.': 'حساب البريد الخاص بالشركة. بعد إعداده، يرسل زر البريد في عرض السعر أو الفاتورة أو كشف الحساب المستند من PROfix، من عنوان شركتك، مع ملف PDF مرفقاً.',
+  'Daily Sales & Collection': 'المبيعات والتحصيل اليومي',
+  'Pending Deliveries': 'التسليمات المعلّقة',
+  'Tally sale (imported)': 'بيع من Tally (مستورد)',
+  'imported from Tally': 'مستورد من Tally',
+  'Send emails it now from': 'زر إرسال يرسله الآن من',
+  ', with the PDF attached. Open in email uses your own email program instead.': '، مع ملف PDF مرفقاً. فتح في البريد يستخدم برنامج بريدك بدلاً من ذلك.',
+  'Sent to': 'أُرسل إلى',
+  'attached.': 'مرفقاً.',
 }

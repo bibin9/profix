@@ -136,3 +136,36 @@ export const TALLY_UNITS: Record<string, string> = {
   pkt: 'PKT', packet: 'PKT', set: 'SET', sets: 'SET', roll: 'ROLL', rolls: 'ROLL', mtr: 'MTR', mtrs: 'MTR', m: 'MTR', metre: 'MTR', meter: 'MTR',
   kg: 'KG', kgs: 'KG', ltr: 'LTR', ltrs: 'LTR', l: 'LTR', litre: 'LTR', liter: 'LTR', len: 'LEN', length: 'LEN',
 }
+
+/*
+ * 21 Dec (stationery checklist 10.5 and 10.6): past sales from Tally, so a customer's old rates show in PROfix from the
+ * first day. Read from a Day Book export (Gateway of Tally › Display › Day Book, Alt+E, XML): every Sales voucher that
+ * is not cancelled or optional, with its party and its stock lines. Sales orders, credit notes and returns are left out.
+ */
+export interface TallySaleLine { item: string; qty: number; unit: string; rate: number; amount: number; discount: number }
+export interface TallySale { date: string; voucherNo: string; voucherType: string; party: string; lines: TallySaleLine[] }
+export interface TallySalesFile { company: string; sales: TallySale[]; skipped: { cancelled: number; otherTypes: number; noLines: number } }
+
+export function readTallySales(xml: string): TallySalesFile {
+  if (!/<VOUCHER/i.test(xml)) throw new Error('This file has no vouchers. In Tally open Display › Day Book for the period, press Alt+E (Export), choose XML and export.')
+  const root = parseXml(xml)
+  const skipped = { cancelled: 0, otherTypes: 0, noLines: 0 }
+  const sales: TallySale[] = []
+  for (const v of findAll(root, 'VOUCHER')) {
+    const type = txt(v, 'VOUCHERTYPENAME') || v.attrs.VCHTYPE || ''
+    if (!/sales/i.test(type) || /order|return|credit|quotation|delivery/i.test(type)) { skipped.otherTypes++; continue }
+    if (/^yes$/i.test(txt(v, 'ISCANCELLED')) || /^yes$/i.test(txt(v, 'ISOPTIONAL')) || /^yes$/i.test(txt(v, 'ISDELETED'))) { skipped.cancelled++; continue }
+    const entries = [...kids(v, 'ALLINVENTORYENTRIES.LIST'), ...kids(v, 'INVENTORYENTRIES.LIST')]
+    const lines: TallySaleLine[] = entries.map(e => {
+      const qtyText = txt(e, 'BILLEDQTY', 'ACTUALQTY')
+      const qty = Math.abs(num(qtyText)), amount = Math.abs(num(txt(e, 'AMOUNT')))
+      const rateText = txt(e, 'RATE')
+      const rate = rateText ? Math.abs(num(rateText)) : qty ? amount / qty : 0
+      const unit = (qtyText.replace(/[-\d.,\s]+/, ' ').trim().split(/\s+/)[0] ?? '') || (rateText.split('/')[1] ?? '').trim()
+      return { item: txt(e, 'STOCKITEMNAME'), qty, unit, rate, amount, discount: Math.abs(num(txt(e, 'DISCOUNT'))) }
+    }).filter(l => l.item && l.qty > 0)
+    if (!lines.length) { skipped.noLines++; continue }
+    sales.push({ date: tallyDate(txt(v, 'DATE')), voucherNo: txt(v, 'VOUCHERNUMBER') || v.attrs.VCHKEY || '', voucherType: type, party: txt(v, 'PARTYLEDGERNAME', 'PARTYNAME'), lines })
+  }
+  return { company: findAll(root, 'SVCURRENTCOMPANY')[0]?.text ?? '', sales, skipped }
+}

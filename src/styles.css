@@ -4063,6 +4063,25 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .dt td .qty-parts { display: inline-flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
 .dt td .qty-parts .qty-sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* 21 Dec: Add item on a document's lines picks several items from the list itself (components/SelectSearch.tsx, data-multi) */
+.ss-mrow { display: flex; align-items: stretch; gap: 2px; border-radius: 6px; }
+.ss-mrow > .ss-opt { flex: 1; min-width: 0; }
+.ss-mrow.on > .ss-opt { background: var(--teal-soft); }
+.ss-tick, .ss-info { flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-inline: 4px; border-radius: 6px; border: 1.5px solid var(--field-line); background: var(--card); color: var(--teal); font: inherit; font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+.ss-tick[aria-checked="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+.ss-info { border-radius: 50%; font-style: italic; font-family: Georgia, serif; font-size: 14px; }
+.ss-info[aria-expanded="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+.ss-preview { margin: 2px 6px 8px 36px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); font-size: 13px; }
+.ss-preview .rp-inline { margin-top: 6px; }
+.ss-multi { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-top: 1px solid var(--line-2); background: var(--card); font-size: 13px; }
+.ss-multi-hint { color: var(--muted); flex: 1; min-width: 0; }
+.ss-multi-n { font-weight: 700; flex: 1; }
+.ss-add-many { border: 0; border-radius: 8px; background: var(--teal); color: #fff; font: inherit; font-weight: 700; padding: 7px 14px; cursor: pointer; }
+.ss-sheet .ss-tick, .ss-sheet .ss-info { width: 34px; height: 34px; }
+.ss-sheet .ss-preview { margin-inline-start: 12px; }
+.ss-sheet .ss-multi { padding: 10px 14px; font-size: 15px; }
+.ss-sheet .ss-add-many { padding: 11px 18px; min-height: 44px; }
+html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
 /* Report step 4 (21 Dec): the setup checklist on a new company's Home */
 .setup-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 20px; }
 .setup-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }

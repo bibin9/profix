@@ -7,6 +7,8 @@ import { partyShownName } from '../lib/partyRules'
 import { Btn, Modal } from '../components/ui'
 import { cx, fmtAED, fmtDate, today } from '../lib/util'
 import { t as tx, tf } from '../lib/i18n'
+import { EmailButton } from '../components/EmailDoc'
+import { mailStatusOnServer } from '../lib/mailServer'
 
 /**
  * Client notes 17 Dec (2.1): "Statement" on the customer (and supplier) profile. A window over the profile, so the user
@@ -40,6 +42,9 @@ export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supp
   const [out, setOut] = useState<SOutstanding | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  // 21 Dec (stationery checklist 8.8): with the company's mail account set up, Email sends the statement PDF from PROfix
+  const [mailOn, setMailOn] = useState(false)
+  useEffect(() => { if (can('finance', 'export')) mailStatusOnServer().then(r => setMailOn(r.ready), () => setMailOn(false)) }, [can])
   useEffect(() => {
     let live = true
     setErr(''); setBusy(true)
@@ -73,7 +78,9 @@ ${agingRows.length ? `<div class="ag">${agingRows.map(([k, v]) => `<div><small>$
   const ready = !!(st || os) && !busy && !err
   return <Modal wide title={`${tx('Statement')}: ${name}`} onClose={onClose} testid="party-statement-popup"
     actions={<><Btn onClick={onClose} data-testid="st-close">{tx('Close')}</Btn>
-      {email && can('finance', 'export') && <a className={cx('btn', !ready && 'btn-denied')} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${title} · ${co.name}`)}&body=${encodeURIComponent(body)}`} onClick={e => { if (!ready) e.preventDefault() }} data-testid="st-email"><Mail size={16} /> {tx('Email')}</a>}
+      {mailOn && can('finance', 'export') && ready && <EmailButton perm={['finance', 'export']} testid="st-email-send" pdf={html} doc={{ type: 'statement', id }}
+        draft={() => ({ to: email, subject: `${title} · ${co.name}`, body, attachment: `${title} ${name}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ') })} />}
+      {!mailOn && email && can('finance', 'export') && <a className={cx('btn', !ready && 'btn-denied')} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${title} · ${co.name}`)}&body=${encodeURIComponent(body)}`} onClick={e => { if (!ready) e.preventDefault() }} data-testid="st-email"><Mail size={16} /> {tx('Email')}</a>}
       <Btn variant="primary" icon={<Printer size={16} />} disabled={!ready} onClick={() => printHtml(html(), 'statement')} data-testid="st-print">{tx('Print')}</Btn></>}>
     <div className="seg" role="tablist" aria-label={tx('Statement type')} data-testid="st-type">
       {(['ledger', 'outstanding'] as const).map(k => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)} data-testid={`st-type-${k}`}>{k === 'ledger' ? tx('Ledger statement') : tx('Outstanding statement')}</button>)}

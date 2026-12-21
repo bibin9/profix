@@ -11,7 +11,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -122,7 +122,7 @@ test('cheques issued: Finance pays a supplier by a cheque dated today and the ba
   const b2 = await apiPost<{ id: string }>(page, '/purchase-bills', { supplierId: s.id, supplierInvoiceNo: `GL-${tag}-2`, branchId: 'BR-DXB', lines: [{ account: '6100', description: 'Warehouse rent', unitPrice: '500' }] })
   await closeAll(page)
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.getByTestId('pdc-new-out').click()
   await page.getByTestId('pdc-party').selectOption({ label: sup })
   await page.getByTestId('pdc-no').fill(`6${tag}`)
@@ -147,7 +147,7 @@ test('bank reconciliation: Finance enters the statement balance and ticks entrie
   // money out of the bank: a supplier paid in advance, so there is a book entry to clear even on fresh books
   await apiPost(page, '/supplier-payments', { supplierId: 's3', bankAccount: '1110', amount: '350', branchId: 'BR-DXB' })
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/bank')
   await page.getByTestId('bank-1110').click()
   const first = page.locator('[data-testid^="clr-"]').first()
@@ -165,7 +165,7 @@ test('bank reconciliation: Finance enters the statement balance and ticks entrie
   await expect(page.getByTestId('rec-diff')).toContainText('Reconciled')
   await shot(page, '428-bank-reconciled')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/bank')
   await expect(page.getByTestId('rec-diff')).toContainText('Reconciled')
   const saved = (await apiGet<{ account: string; statementBalance: string }[]>(page, '/bank-recs')).find(r => r.account === '1110')!

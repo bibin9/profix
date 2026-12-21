@@ -100,6 +100,14 @@ async function partyPriceList(tx: Tx, p: Principal, id: string, want: string | n
   if (next && !(await tx.query('SELECT 1 FROM price_list WHERE company_id=$1 AND id=$2 AND active', [p.companyId, next])).rowCount) throw badRequest('Price list not found.')
   await tx.query('UPDATE party SET price_list_id=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, next])
 }
+/** The customer's default discount % (21 Dec): left out = unchanged. Same rule as the price list: only sales staff who
+ *  price quotations and orders may change it; anyone who may save the customer can save the form with it unchanged. */
+async function partyDiscount(tx: Tx, p: Principal, id: string, want: string | undefined, was?: string | null) {
+  if (want === undefined) return
+  if (Number(want) === Number(was ?? 0)) return
+  if (!can(p, 'sales', 'create')) throw forbidden('Only sales staff who create quotations and orders can change a customer\'s discount.')
+  await tx.query('UPDATE party SET default_discount=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, want])
+}
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
   if (a.salesmanId !== undefined) {
@@ -188,6 +196,8 @@ const PartyIn = z.object({
   salesmanId: z.string().trim().max(60).nullish(),
   // customers' price list (14 Dec): left out = unchanged, null or '' = standard selling prices
   priceListId: z.string().trim().max(60).nullish(),
+  // customers' default discount % (21 Dec, stationery checklist 2.6): left out = unchanged; filled on each new sales line
+  defaultDiscount: dec('Default discount', 2).refine(v => Number(v) >= 0 && Number(v) < 100, 'The default discount is a percentage from 0 to 99.99.').optional(),
   // bank details (UAT 8 Dec): left out = unchanged
   // bank details: null (as read back by someone who may not see them, BRD BR-33) means not given, so what is stored stays
   bankName: z.string().trim().max(120).nullish().transform(v => v ?? undefined), bankAccountName: z.string().trim().max(200).nullish().transform(v => v ?? undefined), bankAccountNo: z.string().trim().max(40).nullish().transform(v => v ?? undefined),
@@ -334,7 +344,7 @@ function vatFromStatus<T extends { vatStatus?: string; vatTreatment: 'standard' 
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", payment_terms_id AS "paymentTermsId",
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", payment_terms_id AS "paymentTermsId",
   bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
   party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
   tin, peppol_id AS "peppolId", party_zone AS "partyZone", free_zone_no AS "freeZoneNo", dln_issuer AS "dlnIssuer", dln, din_issuer AS "dinIssuer", din,
@@ -799,6 +809,7 @@ export async function masterRoutes(app: FastifyInstance) {
             b.address2, b.area, b.state, b.poBox, b.postalCode])
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
+        if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
         await partyBank(tx, p.companyId, id, b)
         await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
@@ -833,6 +844,7 @@ export async function masterRoutes(app: FastifyInstance) {
         if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
+        if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
         await partyBank(tx, p.companyId, id, b)
         await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)

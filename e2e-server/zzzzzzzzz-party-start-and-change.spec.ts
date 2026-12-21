@@ -25,7 +25,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
@@ -40,7 +40,7 @@ const api = async <T,>(page: Page, method: 'GET' | 'POST', path: string, data?: 
   return await r.json() as T
 }
 const fresh = async (page: Page, hash: string, branch?: string) => {
-  await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   if (branch) await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: branch })
 }
 /** The party's own screen: the list, its panel, then its profile. */

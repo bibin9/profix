@@ -39,6 +39,7 @@ import { purchaseRoutes } from './routes/purchase.js'
 import { salesRoutes } from './routes/sales.js'
 import { listRoutes } from './routes/lists.js'
 import { landedChargeRoutes } from './routes/landedcharges.js'
+import { customerPriceRoutes } from './routes/customerprices.js'
 import { bankRoutes } from './routes/banks.js'
 import { coaRoutes } from './routes/coa.js'
 import { importRoutes } from './routes/imports.js'
@@ -90,6 +91,7 @@ import { registerRoutes } from './routes/registers.js'
 import { catReportRoutes } from './routes/catreports.js'
 import { lineCostRoutes } from './routes/linecost.js'
 import { assistRoutes } from './routes/assist.js'
+import { mailRoutes } from './routes/mail.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -249,6 +251,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(salesRoutes, { prefix: '/api' })
   await app.register(listRoutes, { prefix: '/api' })
   await app.register(landedChargeRoutes, { prefix: '/api' })
+  await app.register(customerPriceRoutes, { prefix: '/api' })
   await app.register(bankRoutes, { prefix: '/api' })
   await app.register(coaRoutes, { prefix: '/api' })
   await app.register(importRoutes, { prefix: '/api' })
@@ -296,6 +299,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(registerRoutes, { prefix: '/api' })
   await app.register(catReportRoutes, { prefix: '/api' })
   await app.register(assistRoutes, { prefix: '/api' })
+  await app.register(mailRoutes, { prefix: '/api' })
   await app.register(recordRoutes, { prefix: '/api' })
   await app.register(processRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)

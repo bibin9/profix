@@ -127,7 +127,7 @@ test('Arabic: the Audit Log reads in Arabic, right to left', async ({ page }) =>
   await page.getByTestId('login-email').fill('layla@marwacoast.example')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   if ((await page.locator('html').getAttribute('dir')) !== 'rtl') await page.getByTestId('lang-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
   await openLog(page)

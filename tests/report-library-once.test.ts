@@ -43,3 +43,18 @@ test('folding does not change the entries it was given', () => {
   hubDistinct(all)
   assert.equal(all.find(e => e.id === 'lib-accounts-uae-vat-201')!.also, undefined)
 })
+
+test('the "All … reports" pages list each screen in one page only, the old names found by search (21 Dec, "remove any duplicated links on reports")', async () => {
+  const { reportsInGroup } = await import('../src/reports/builder')
+  const { REPORT_GROUPS } = await import('../src/lib/transactions')
+  const where = new Map<string, string[]>()
+  for (const g of REPORT_GROUPS) for (const e of reportsInGroup(g.id)) if ('page' in e.target) { const k = homeKey(e.target); where.set(k, [...(where.get(k) ?? []), `${g.id}: ${e.name}`]) }
+  for (const [k, v] of where) assert.equal(v.length, 1, `${k} is listed in ${v.join(' and ')}`)
+  const card = (g: string, name: string) => reportsInGroup(g).find(e => e.name === name)
+  assert.ok(card('purchase', 'Purchase Register (all documents)')?.also?.includes('Purchase Register with Discounts and Returns'))
+  assert.ok(!card('finance', 'Purchase Register with Discounts and Returns'))
+  assert.ok(card('sales', 'Category & Brand Reports')?.also?.includes('Stock by Category, Brand and Family'))
+  assert.ok(!card('inventory', 'Stock by Category, Brand and Family'))
+  assert.ok(card('sales', 'Pending Deliveries')?.also?.includes('Pending SO Items to Deliver'))
+  assert.ok(!card('sales', 'Pending SO Items to Deliver'))
+})

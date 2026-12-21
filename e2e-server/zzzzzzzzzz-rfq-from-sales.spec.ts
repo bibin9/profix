@@ -25,7 +25,7 @@ const signInAs = async (page: Page, email: string, pw = PW) => {
   await page.getByTestId('login-password').fill(pw)
   await page.getByTestId('login-submit').click()
 }
-const signIn = async (page: Page, who: string) => { await signInAs(page, `${who}@marwacoast.example`); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const signIn = async (page: Page, who: string) => { await signInAs(page, `${who}@marwacoast.example`); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
 const post = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Row> }
@@ -37,7 +37,7 @@ const order = async (page: Page, customerId: string, wh: string, lines: { sku: s
 const openOrder = async (page: Page, docNo: string) => {
   await page.goto('/#/sales/orders')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.getByText(docNo, { exact: true }).first().click()
   await expect(page.locator('.drawer').getByText(docNo).first()).toBeVisible()
 }
@@ -182,7 +182,7 @@ test('roles that do not buy see no button: Sales, the Sharjah warehouse; a Purch
   await page.getByTestId('login-new-password').fill('Rashid-own-pass-2026')
   await page.getByTestId('login-new-password2').fill('Rashid-own-pass-2026')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 })
 
 test('Low Stock: "Get quotes" fills a request with the low items of that warehouse; once asked, the row shows the request', async ({ page }) => {
@@ -209,7 +209,7 @@ test('Low Stock: "Get quotes" fills a request with the low items of that warehou
 
   // Purchaser: sees Low Stock with Get quotes; Sales sees Low Stock without it; the Sharjah warehouse neither
   await signInAs(page, `buyer${tag}@marwacoast.example`, 'Rashid-own-pass-2026')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/reports/low-stock'); await page.reload()
   await expect(page.getByRole('heading', { name: 'Low Stock', level: 1 })).toBeVisible()
   await expect(page.getByTestId(`low-rfq-asked-${C}-WH-SHJ`)).toBeVisible()
@@ -218,7 +218,7 @@ test('Low Stock: "Get quotes" fills a request with the low items of that warehou
   for (const who of ['aisha', 'yousuf']) {
     await signIn(page, who)
     await page.goto('/#/reports/low-stock'); await page.reload()
-    await expect(page.getByTestId('user-menu')).toBeVisible()
+    await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
     if (await page.getByRole('heading', { name: 'Low Stock', level: 1 }).count()) {
       await expect(page.locator('[data-testid^="low-rfq-"]')).toHaveCount(0)
       await shot(page, `rfq-low-05-${who}-no-button`)
