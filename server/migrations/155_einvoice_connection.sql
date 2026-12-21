@@ -74,10 +74,12 @@ CREATE POLICY company_scope ON einv_attempt USING (company_id = app_company_id()
 
 -- The connection is setup: it stays through a factory reset, with everything kept before. The send record goes with the
 -- documents it names.
-CREATE OR REPLACE FUNCTION factory_reset_kept() RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
-  SELECT ARRAY['company','schema_migration','company_backup','audit_log','session',
-               'branch','warehouse','role','app_user','user_branch',
-               'account','account_group','bank_account','tax_code','uom','uom_compound','list_def','list_value',
-               'ct_settings','einv_settings','tally_feed_key','lead_routing','pos_terminal','currency_detail',
-               'alert_settings','ai_settings','ai_usage','mail_settings','einv_connection']::text[]
-$$;
+-- 22 Dec: added to the list that is there when this runs, not written out in full, so the open PRs that each add a
+-- table to it (cash VAT 153, e-invoicing 155, corporate tax 156) keep each other's names whatever order they merge in
+DO $mig$
+DECLARE kept text[] := factory_reset_kept();
+BEGIN
+  kept := kept || ARRAY(SELECT x FROM unnest(ARRAY['einv_connection']::text[]) x WHERE NOT x = ANY(kept));
+  EXECUTE format('CREATE OR REPLACE FUNCTION factory_reset_kept() RETURNS text[] LANGUAGE sql IMMUTABLE AS %L', format('SELECT %L::text[]', kept));
+END
+$mig$;
