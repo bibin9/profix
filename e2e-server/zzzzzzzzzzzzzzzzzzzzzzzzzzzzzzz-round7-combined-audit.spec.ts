@@ -314,6 +314,8 @@ test('Owner: a new customer and a new item from the masters: one page with the d
   // the file goes up just after the item is saved
   await expect.poll(async () => (await api<Row[]>(page, 'GET', `/attachments?docType=item&docId=R7D-${n}`)).map(f => f.fileName), { timeout: 15_000 }).toContain(`datasheet-${n}.pdf`)
   await page.goto('/#/inventory/items'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  // filtered to this item: after a long run the list has more items than it shows at once
+  await page.getByRole('textbox', { name: 'Filter Items' }).fill(`R7D-${n}`)
   await page.getByText(`R7D-${n}`, { exact: true }).first().click()
   await expect(drawer(page)).toContainText(`datasheet-${n}.pdf`)
   await shot(page, 'r7-18b-owner-saved-item-lists-its-data-sheet', true)
