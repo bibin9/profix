@@ -913,7 +913,7 @@ const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != nu
 export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean }) =>
   // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
   // BRD 20 Dec (BR-104): draft saves it as a draft; left out, it is submitted (ready to send)
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}) })
+  api<SQuote & { autoSubmit?: AutoSubmit }>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}) })
 /** BRD 20 Dec (BR-105): change a quotation that is not accepted or declined; customer and branch stay, validity keeps its length. */
 export const updateQuoteOnServer = (id: string, q: { customerId: string; branchId: string; wh?: string; date: string; validDays: number; version: number; lines: QLineIn[]; fx?: { currency: string; rate: number } }) =>
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
@@ -922,7 +922,7 @@ export const updateQuoteOnServer = (id: string, q: { customerId: string; branchI
 const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
   ({ customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const enquiryOnServer = (e: Parameters<typeof enquiryBody>[0] & { draft?: boolean }) =>
-  api<{ id: string; docNo: string }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
+  api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
 /** BRD 20 Dec (BR-104, BR-105): change a draft or open enquiry; submit a draft (it is Open, ready to quote). */
 export const updateEnquiryOnServer = (id: string, e: Parameters<typeof enquiryBody>[0]) => api<{ id: string; docNo: string }>('PUT', `/enquiries/${id}`, enquiryBody(e))
 export const submitEnquiryOnServer = (id: string) => api<{ id: string; docNo: string }>('POST', `/enquiries/${id}/submit`, {})
@@ -950,7 +950,7 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
 export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
-  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
+  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', `/quotations/${id}/convert`, { ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
   if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
   // 20 Dec (client): the order is saved as a draft; Confirm on the order submits it
@@ -1266,13 +1266,20 @@ export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedB
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
+/** 21 Dec: Process Setup can switch a document's draft off; the server then submits it on Save and says how that went. */
+export interface AutoSubmit { ok: boolean; message?: string; approval?: boolean }
+/** The message after Save: the draft as before, or submitted (or sent for approval) at once, or why that was refused. */
+export const draftSaved = (r: object, label: string, asDraft: string, submitted: string) => {
+  const a = (r as { autoSubmit?: AutoSubmit }).autoSubmit
+  return !a ? asDraft : a.ok ? (a.approval ? `${label} saved and sent for approval.` : submitted) : `${label} was not submitted: ${a.message ?? ''}`
+}
 export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean }) {
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
   // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
   const ref = (p.customerRef ?? '').trim()
-  const so = await withFields(x => api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...x }))
-  // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later
-  if (p.draft) return { so: { ...so, status: 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined }
+  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
+  // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later (21 Dec: unless Process Setup switches the draft off)
+  if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit }
   let c: { status: string }
   try {
     const g = await orApproval('sales_order', so.id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}))
@@ -1634,7 +1641,7 @@ export interface SBuyCheck { sku: string
   elsewhere: { wh: string; whName: string; branchName: string; available: string; spare: string }[] }
 export const buyCheckOnServer = (wh: string, skus: string[]) => api<SBuyCheck[]>('GET', `/purchase-orders/buy-check?wh=${encodeURIComponent(wh)}&skus=${encodeURIComponent(skus.join(','))}`)
 export const materialRequestsOnServer = () => api<{ rows: SMaterialRequest[]; canCreate: boolean }>('GET', '/material-requests')
-export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest>('POST', '/material-requests', b)
+export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest & { autoSubmit?: AutoSubmit }>('POST', '/material-requests', b)
 /** 20 Dec (client): a saved request is a draft; it is changed while a draft, and Submit sends it for approval. */
 export const updateMrOnServer = (id: string, b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; version: number }) => api<SMaterialRequest>('PUT', `/material-requests/${id}`, b)
 export const submitMrOnServer = (id: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/submit`, {})
@@ -1642,7 +1649,7 @@ export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', not
 export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
 export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
 export const rfqsOnServer = (soId?: string) => api<{ rows: SRfq[]; canCreate: boolean }>('GET', soId ? `/rfqs?soId=${encodeURIComponent(soId)}` : '/rfqs')
-export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq>('POST', '/rfqs', b)
+export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq & { autoSubmit?: AutoSubmit }>('POST', '/rfqs', b)
 /** 20 Dec (client): a saved request for quotation is a draft; it is changed while a draft, and Submit sends it to the suppliers. */
 export const updateRfqOnServer = (id: string, b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; version: number }) => api<SRfq>('PUT', `/rfqs/${id}`, b)
 export const submitRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/submit`, {})

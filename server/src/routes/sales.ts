@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
@@ -477,7 +478,9 @@ const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().m
   draft: z.boolean().default(false) })
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
-  salesmanId: z.string().min(1).nullable().optional() })
+  salesmanId: z.string().min(1).nullable().optional(),
+  // 21 Dec: the screen saves a draft (its Save); where Process Setup switches the draft off for orders, the order is submitted too
+  draft: z.boolean().optional() })
 
 /**
  * Round 8: who an invoice raised from a sales order is credited to. A salesman (or none) chosen on the invoice wins; then
@@ -991,7 +994,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot raise quotations.')
     const b = QuoteIn.parse(req.body)
     requireBranch(p, b.branchId)
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       const r = await tx.query<{ id: string; name: string; active: boolean; vat_treatment: string; currency: string }>(`SELECT id, name, active, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])
       const c = r.rows[0]
       if (!c || !c.active) throw notFound('Customer')
@@ -1013,6 +1016,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const q = (await readQuote(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'quotation', { ...q, actions: quoteActions(p, q) })
     })
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'quotation', branchId: b.branchId, saved, submit: `/api/quotations/${saved.id}/submit` })
   })
   /** BRD 20 Dec (BR-104): a draft quotation is submitted. It is then ready to send to the customer. */
   app.post('/quotations/:id/submit', async req => {
@@ -1113,8 +1117,8 @@ export async function salesRoutes(app: FastifyInstance) {
     // lines: the order as edited on accepting (quantities, prices and descriptions changed, lines added or left out, 9 Dec);
     // without them the order copies the quotation. The quotation itself is never changed.
     const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default(''),
-      salesmanId: z.string().min(1).nullable().optional() }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+      salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional() }).parse(req.body)
+    const saved = await withCompany(db, p.companyId, async tx => {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
       if (q.validUntil < today()) throw conflict('This quotation has expired. Raise a new one with current prices.')
@@ -1152,6 +1156,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const o = (await readSO(tx, p.companyId, soId))!
       return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
     })
+    // 21 Dec: the order made on accepting is a draft; where Process Setup switches the order's draft off, it is submitted too
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
   })
 
   /**
@@ -1256,7 +1262,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot raise sales orders.')
     const b = SOIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
@@ -1278,6 +1284,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const o = (await readSO(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
     })
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
   })
   app.put('/sales-orders/:id', async req => {
     const p = me(req)
