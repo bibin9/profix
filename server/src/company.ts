@@ -11,6 +11,8 @@ export interface NewCompany {
   id: string; name: string; trn?: string; groupId?: string
   /** The currency the books are kept in (ISO code); AED when left out. */
   baseCurrency?: string
+  /** Report step 4: a new company starts with the setup checklist on its Owner's Home. The sample company does not. */
+  setupChecklist?: boolean
   owner: { email: string; name: string; password: string; passwordHash?: string }
   branches?: { code: string; name: string; city: string; warehouses: { code: string; name: string }[] }[]
 }
@@ -60,6 +62,7 @@ async function seedCompany(tx: Tx, c: NewCompany, ownerId: string) {
     for (const w of b.warehouses)
       await tx.query('INSERT INTO warehouse (company_id, id, code, name, branch_id) VALUES ($1,$2,$3,$4,$5)', [c.id, `WH-${w.code}`, w.code, w.name, bid])
   }
+  if (c.setupChecklist !== false) await tx.query(`INSERT INTO setup_checklist (company_id) VALUES ($1) ON CONFLICT DO NOTHING`, [c.id])
     await audit(tx, { companyId: c.id, userId: null }, 'create', 'company', c.id, null, { name: c.name }, undefined)
 }
 

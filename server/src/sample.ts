@@ -13,6 +13,8 @@ import { SAMPLE_ITEMS, SAMPLE_CUSTOMERS, SAMPLE_SUPPLIERS } from './sample-data.
 export async function seedSample(d: Db, password: string) {
   await createCompany(d, {
     id: 'marwa', name: 'Marwa Coast Trading LLC', trn: '100000000000003',
+    // the sample company is set up already: no setup checklist (report step 4)
+    setupChecklist: false,
     owner: { email: 'layla@marwacoast.example', name: 'Layla Haddad', password },
     branches: [
       { code: 'DXB', name: 'Dubai', city: 'Dubai', warehouses: [{ code: 'DXB-MAIN', name: 'Dubai Main Warehouse' }, { code: 'DXB-AQZ', name: 'Dubai Al Quoz Store' }] },

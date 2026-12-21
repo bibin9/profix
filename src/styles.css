@@ -4044,3 +4044,29 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .lines > .scan-row > .ms-pick select { width: 100%; }
 @media (max-width: 760px) { .lines > .scan-row > .ms-pick { flex-basis: 100%; } }
 .item-link-bold { font-weight: 700; }
+
+/* Report step 4 (21 Dec): the setup checklist on a new company's Home */
+.setup-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 20px; }
+.setup-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.setup-head-text { flex: 1 1 260px; min-width: 0; }
+.setup-head h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin: 0 0 2px; }
+.setup-head p { margin: 0; }
+.setup-progress { display: flex; flex-direction: column; gap: 4px; min-width: 140px; font-size: .85rem; }
+.setup-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.setup-bar > span { display: block; height: 100%; background: var(--teal); }
+.setup-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.setup-steps > li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.setup-steps > li.setup-next { border-color: var(--teal); }
+.setup-steps > li.setup-done { opacity: .75; }
+.setup-icon { flex: none; margin-top: 2px; color: var(--muted); }
+.setup-done .setup-icon { color: var(--green); }
+.setup-later .setup-icon { color: var(--amber); }
+.setup-text { flex: 1 1 auto; min-width: 0; }
+.setup-text p { margin: 2px 0 0; }
+.setup-actions { flex: none; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 640px) {
+  /* on a phone the buttons go under the words, lined up with them, and the icon stays beside the title */
+  .setup-steps > li { display: grid; grid-template-columns: auto 1fr; }
+  .setup-actions { grid-column: 2; justify-content: flex-start; }
+}
+@media print { .setup-list { display: none; } }
