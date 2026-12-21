@@ -8,6 +8,7 @@ import { cx, fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import type { Data } from '../lib/types'
 import { SidePanel } from './SidePanel'
+import { panelHref } from '../lib/panelLink'
 
 /*
  * Price history of an item on a document line (BRD v1.2):
@@ -32,10 +33,10 @@ export interface PriceHistory {
   item: { name: string; uom: string; price: string | null; minPrice: string | null; cost?: string | null } | null
   may: { allParties: boolean; purchase: boolean; sales: boolean; cost: boolean }
 }
-interface Ask { side: PriceSide; sku: string; party?: string; scope: 'party' | 'all'; from?: string; to?: string; limit?: number }
+interface Ask { side: PriceSide; sku: string; party?: string; scope: 'party' | 'all'; from?: string; to?: string; limit?: number; billedOnce?: boolean }
 
 const cache = new Map<string, { at: number; p: Promise<PriceHistory> }>()
-const keyOf = (a: Ask) => JSON.stringify([a.side, a.sku, a.party ?? '', a.scope, a.from ?? '', a.to ?? '', a.limit ?? 50])
+const keyOf = (a: Ask) => JSON.stringify([a.side, a.sku, a.party ?? '', a.scope, a.from ?? '', a.to ?? '', a.limit ?? 50, !!a.billedOnce])
 
 /** The demo (no server): the same answer worked out from the documents in the browser. */
 function localHistory(d: Data, a: Ask, may: PriceHistory['may']): PriceHistory {
@@ -75,7 +76,7 @@ function usePriceHistory(a: Ask | null) {
       sales: can('sales', 'view') || can('finance', 'view'), cost: can('finance', 'view') || can('inventory', 'export') }
     let hit = cache.get(key)
     if (!hit || Date.now() - hit.at > 60_000) {
-      const qs = new URLSearchParams({ side: a.side, sku: a.sku, scope: a.scope, limit: String(a.limit ?? 50), ...(a.party ? { party: a.party } : {}), ...(a.from ? { from: a.from } : {}), ...(a.to ? { to: a.to } : {}) })
+      const qs = new URLSearchParams({ side: a.side, sku: a.sku, scope: a.scope, limit: String(a.limit ?? 50), ...(a.party ? { party: a.party } : {}), ...(a.from ? { from: a.from } : {}), ...(a.to ? { to: a.to } : {}), ...(a.billedOnce ? { billedOnce: 'true' } : {}) })
       hit = { at: Date.now(), p: server ? api<PriceHistory>('GET', `/price-history?${qs}`) : Promise.resolve(localHistory(idx.data, a, may)) }
       cache.set(key, hit)
       hit.p.catch(() => cache.delete(key))
@@ -104,14 +105,19 @@ function stats(rows: PriceRow[]) {
 export function PriceHistoryButton({ sku, side, partyId, partyKind }: { sku: string; side: PriceSide; partyId?: string; partyKind?: 'customer' | 'supplier' }) {
   const [quick, setQuick] = useState(false)
   const [panel, setPanel] = useState<HTMLElement | null>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const show = () => {
     window.clearTimeout(timer.current)
     const r = btn.current?.getBoundingClientRect()
-    if (r) setPos({ left: Math.max(8, Math.min(r.left - 120, window.innerWidth - 380)), top: r.bottom + 220 > window.innerHeight && r.top > 240 ? Math.max(8, r.top - 216) : r.bottom + 4 })
+    if (r) {
+      // below the icon, or above it when there is more room there; never past the window's edge (it scrolls inside)
+      const below = window.innerHeight - r.bottom - 12, above = r.top - 12, up = below < 432 && above > below
+      const h = Math.min(432, up ? above : below)
+      setPos({ left: Math.max(8, Math.min(r.left - 320, window.innerWidth - 668)), top: up ? Math.max(8, r.top - 4 - h) : r.bottom + 4, maxHeight: Math.max(160, h) })
+    }
     setQuick(true)
   }
   const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setQuick(false), 150) }
@@ -127,22 +133,62 @@ export function PriceHistoryButton({ sku, side, partyId, partyKind }: { sku: str
   </>
 }
 
-function QuickView({ sku, side, partyId, party, pos }: { sku: string; side: PriceSide; partyId?: string; party: 'customer' | 'supplier'; pos: { left: number; top: number } | null }) {
-  const { idx } = useApp()
-  // the current party first; with no party chosen yet, the latest to anyone (where the role may see them)
-  const res = usePriceHistory({ side, sku, party: partyId, scope: partyId ? 'party' : 'all', limit: 4 })
-  const d = res?.data
-  const stockUom = d?.item?.uom ?? idx.items.get(sku)?.uom ?? ''
-  const who = party === 'customer' ? 'this customer' : 'this supplier'
-  return <div className="ph-quick" role="tooltip" style={pos ?? undefined} data-testid={`price-quick-${sku}`}>
-    <div className="ph-quick-head"><b>{sku}</b> · {t(side === 'sales' ? 'Sold' : 'Bought')} · {partyId ? t(party === 'customer' ? 'to this customer' : 'from this supplier') : t('all parties')}</div>
-    {!res ? <p className="small muted">{t('Loading…')}</p>
-      : res.err ? <p className="small muted" data-testid="price-quick-none">{t(res.err)}</p>
-        : !d?.rows.length ? <p className="small muted" data-testid="price-quick-none">{partyId ? tf('No earlier price for {who}.', { who: t(who) }) : t('No earlier price for this item.')}</p>
-          : <table className="ph-quick-table"><tbody>{d.rows.slice(0, 4).map((r, i) => <tr key={`${r.docId}-${i}`} className={cx(i === 0 && 'ph-latest')} data-testid={i === 0 ? 'price-quick-latest' : undefined}>
-            <td>{fmtDate(r.date)}</td><td>{r.docNo}{!partyId && <div className="muted">{r.partyName}</div>}</td><td className="num">{fmtQty(num(r.qty))} {unitOf(r, stockUom)}</td><td className="num"><b>{rateOf(r, r.net, d.base)}</b></td></tr>)}</tbody></table>}
-    <p className="ph-quick-foot small muted">{t('Net rate per')} {stockUom || t('unit')}, {t('after discounts')}. {t('The line keeps the rate you typed.')} {t('Click for the full history.')}</p>
+/* BR-102 (client, 20 Dec): "Hovering an item should show the last five selling details and the last five purchase details,
+   in both sales and purchase screens." One card, two short tables: the last 5 sales (date, document, customer, quantity,
+   rate, discount, net) and the last 5 purchases (the bill, or the order while not billed; supplier, quantity, rate,
+   net), newest first. The screen's own side starts on this customer or supplier, with a switch to everyone; the other
+   side shows everyone. Purchase rates are cost: a role that may not see them gets no purchase table (the server refuses
+   them too). Other customers' selling rates only for those who set prices, and finance. Read when hovered, never per line. */
+function QuickView({ sku, side, partyId, party, pos }: { sku: string; side: PriceSide; partyId?: string; party: 'customer' | 'supplier'; pos: { left: number; top: number; maxHeight?: number } | null }) {
+  const { idx, can } = useApp()
+  const maySales = can('sales', 'view') || can('finance', 'view')
+  const mayAllCustomers = can('sales', 'create') || can('finance', 'view')
+  const mayPurchase = can('procurement', 'view') || can('finance', 'view')
+  const stockUom = idx.items.get(sku)?.uom ?? ''
+  const order: PriceSide[] = side === 'sales' ? ['sales', 'purchase'] : ['purchase', 'sales']
+  const shown = order.filter(s => s === 'sales' ? maySales && (s === side ? !!partyId || mayAllCustomers : mayAllCustomers) : mayPurchase)
+  return <div className="ph-quick ph-quick-two" role="tooltip" style={pos ?? undefined} data-testid={`price-quick-${sku}`}>
+    <div className="ph-quick-head"><b>{sku}</b> · {idx.items.get(sku)?.name}</div>
+    {shown.map(s => <LastFive key={s} sku={sku} side={s} own={s === side} partyId={s === side ? partyId : undefined} party={party} stockUom={stockUom} mayAll={s === 'purchase' || mayAllCustomers} />)}
+    {side === 'sales' && !mayPurchase && <p className="small muted" data-testid="price-quick-no-purchase">{t('Purchase prices are not shown to your role.')}</p>}
+    <p className="ph-quick-foot small muted">{t('Rates per')} {stockUom || t('unit')}. {t('The line keeps the rate you typed.')} {t('Click the icon for the full history.')}</p>
   </div>
+}
+
+function LastFive({ sku, side, own, partyId, party, stockUom, mayAll }: { sku: string; side: PriceSide; own: boolean; partyId?: string; party: 'customer' | 'supplier'; stockUom: string; mayAll: boolean }) {
+  const [scope, setScope] = useState<'party' | 'all'>(partyId ? 'party' : 'all')
+  const sc = partyId ? scope : 'all'
+  const res = usePriceHistory({ side, sku, party: partyId, scope: sc, limit: 5, billedOnce: side === 'purchase' })
+  const d = res?.data
+  const word = side === 'sales' ? 'customer' : 'supplier'
+  const none = side === 'sales' ? 'No sales of this item yet.' : 'No purchases of this item yet.'
+  return <section className="ph-five" data-testid={`price-five-${side}`}>
+    <div className="ph-five-head">
+      <b>{t(side === 'sales' ? 'Last 5 sales' : 'Last 5 purchases')}</b>
+      {partyId && mayAll && <span className="seg seg-sm" role="group" aria-label={t('Whose prices')}>
+        <button type="button" className={cx(sc === 'party' && 'on')} aria-pressed={sc === 'party'} onClick={() => setScope('party')} data-testid={`price-five-${side}-party`}>{t(`This ${word}`)}</button>
+        <button type="button" className={cx(sc === 'all' && 'on')} aria-pressed={sc === 'all'} onClick={() => setScope('all')} data-testid={`price-five-${side}-all`}>{t('All')}</button></span>}
+    </div>
+    {!res ? <p className="small muted">{t('Loading…')}</p>
+      : res.err ? <p className="small muted" data-testid={own ? 'price-quick-none' : undefined}>{t(res.err)}</p>
+        : !d?.rows.length ? <p className="small muted" data-testid={own ? 'price-quick-none' : `price-five-${side}-none`}>{sc === 'party' ? tf('No earlier price for {who}.', { who: t(party === 'customer' ? 'this customer' : 'this supplier') }) : t(none)}</p>
+          : <table className="ph-quick-table"><thead><tr><th>{t('Date')}</th><th>{t('Document')}</th><th>{t(side === 'sales' ? 'Customer' : 'Supplier')}</th><th className="num">{t('Qty')}</th><th className="num">{t('Rate')}</th>{side === 'sales' && <th className="num">{t('Discount')}</th>}<th className="num">{t('Net rate')}</th></tr></thead>
+            <tbody>{d.rows.slice(0, 5).map((r, i) => <tr key={`${r.docId}-${i}`} className={cx(own && i === 0 && 'ph-latest')} data-testid={own && i === 0 ? 'price-quick-latest' : `price-five-${side}-${r.docNo}`}>
+              <td>{fmtDate(r.date)}</td>
+              <td><a href={docHref(r)} target="_blank" rel="noopener" className="link" data-testid={`price-five-open-${r.docNo}`}>{r.docNo}</a>{side === 'purchase' && <div className="muted">{t(docLabel[r.docType])}</div>}</td>
+              <td className="ph-party">{r.partyName}</td>
+              <td className="num">{fmtQty(num(r.qty))} {unitOf(r, stockUom)}</td>
+              <td className="num">{rateOf(r, r.gross, d.base)}</td>
+              {side === 'sales' && <td className="num">{num(r.discount) > 0.00005 ? rateOf(r, r.discount, d.base) : '—'}</td>}
+              <td className="num"><b>{rateOf(r, r.net, d.base)}</b></td></tr>)}</tbody></table>}
+    {d && d.rows.length > 0 && d.rows.length < 5 && <p className="small muted ph-five-end" data-testid={`price-five-${side}-end`}>{t(side === 'sales' ? 'No more sales' : 'No more purchases')}</p>}
+  </section>
+}
+
+/** A document's own address, opened in a new tab so the line being typed is not touched. */
+function docHref(r: PriceRow): string {
+  const kind = r.docType === 'sales_invoice' ? 'invoice' : r.docType === 'purchase_order' ? 'po' : 'bill'
+  return (typeof location === 'undefined' ? null : panelHref({ kind, id: r.docId }, { href: location.href, hash: location.hash })) ?? '#'
 }
 
 export function PriceHistoryPanel({ sku, side: side0, partyId, party, anchor, onClose }: { sku: string; side: PriceSide; partyId?: string; party: 'customer' | 'supplier'; anchor: HTMLElement; onClose: () => void }) {
