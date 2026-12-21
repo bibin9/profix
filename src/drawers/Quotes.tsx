@@ -10,7 +10,7 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
+import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { printedHtml } from '../lib/printDoc'
@@ -82,6 +82,9 @@ export function EnquiryView({ id }: { id: string }) {
         <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
           {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
+        {/* BRD 20 Dec (BR-104, BR-105): a draft is changed and submitted; an open enquiry not yet quoted can still be changed */}
+        {server && e.status === 'Draft' && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitEnquiryOnServer(e.id), `Enquiry ${e.no} submitted. It is open, ready to quote.`)} data-testid="enq-submit">Submit</Btn>}
+        {server && (e.status === 'Draft' || (e.status === 'Open' && !e.quoteId)) && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'enquiry-edit', id: e.id })} data-testid="enq-edit">Edit</Btn>}
         {e.status === 'Open' && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy} onClick={quote} data-testid="enq-quote">Prepare quotation</Btn>}
         {e.status === 'Open' && <><input className="inline-reason" value={reason} onChange={ev => setReason(ev.target.value)} placeholder={tx('Reason, e.g. bought elsewhere')} aria-label={tx('Lost reason')} />
           <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server ? void serverAct(() => loseEnquiryOnServer(e.id, reason), `${e.no} closed as lost.`) : act(d => { loseEnquiry(d, e.id, reason); audit(d, user.id, e.id, e.no, 'Closed as lost', reason) }, `${e.no} closed as lost.`)} data-testid="enq-lost">Mark lost</Btn></>}
@@ -95,21 +98,28 @@ export function EnquiryView({ id }: { id: string }) {
   )
 }
 
-export function EnquiryNew({ customerId }: { customerId?: string } = {}) {
+export function EnquiryNew({ customerId, editId }: { customerId?: string; editId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
+  // BRD 20 Dec (BR-105): the same form changes a draft or open enquiry (server); the customer stays
+  const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>({ customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
-  const [lines, setLines] = useState<EditLine[]>([])
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>(editing ? { customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}) })))
+  const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
   const att = usePendingFiles()
-  const save = () => {
-    if (server) return void serverAct(() => enquiryOnServer({ customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }), r => `Enquiry ${r.docNo} recorded.`)
+  const save = (draft = false) => {
+    const body = { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }
+    if (server && editing) return void serverAct(() => updateEnquiryOnServer(editing.id, body), `${editing.no} changed.`).then(r => { if (r) openDrawer({ kind: 'enquiry', id: editing.id }, true) })
+    if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.` : `Enquiry ${r.docNo} recorded.`)
       .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })
     let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
   return (
-    <Drawer wide title="New enquiry" subtitle="Record what the customer asked for. Prepare the quotation from it in one click." footer={<Actions><Btn perm={['sales', 'create']} variant="primary" onClick={save} data-testid="enq-save">Save enquiry</Btn></Actions>}>
+    <Drawer wide cancel={!!editing} dirty={!!editing && JSON.stringify([f, lines]) !== first} title={editing ? tf('Change enquiry {no}', { no: editing.no }) : 'New enquiry'} subtitle={editing ? tx('Change what the customer asked for. The customer stays the same.') : 'Record what the customer asked for. Prepare the quotation from it in one click.'}
+      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="enq-save-changes">Save changes</Btn>
+        : <Btn perm={['sales', 'create']} variant="primary" onClick={() => save(server)} data-testid="enq-save" title={server ? tx('Saves the enquiry as a draft. Submit it from the enquiry when it is ready.') : undefined}>{server ? 'Save' : 'Save enquiry'}</Btn>}</Actions>}>
       <div className="form-grid">
-        <Field label="Customer or lead"><MasterSelect kind="customer" value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
+        <Field label="Customer or lead"><MasterSelect kind="customer" disabled={!!editing} value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
         <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
@@ -194,8 +204,8 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
   return (
     <Drawer wide cancel={!!editing} dirty={server && (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh : mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title={editing ? tf('Change quotation {no}', { no: editing.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
       footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
-        : <><Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="qn-save" title={server ? tx('Submits the quotation: it is ready to send to the customer.') : undefined}>Prepare quotation</Btn>
-          {server && <Btn perm={['sales', 'create']} onClick={() => save(true)} data-testid="qn-save-draft" title={tx('Keeps it as a draft to finish later. Nothing is offered to the customer yet.')}>Save draft</Btn>}</>}</Actions>}>
+        // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
+        : <Btn perm={['sales', 'create']} variant="primary" onClick={() => save(server)} data-testid="qn-save" title={server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
       {!editing && <div className="seg" role="radiogroup" aria-label="Start from">
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? `From an enquiry (${open.length} waiting for a quote)` : 'From an enquiry (none waiting for a quote)'}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
@@ -271,7 +281,7 @@ export function QuoteView({ id }: { id: string }) {
           {q.sent && <AsideRow label="Sent"><span data-testid="quote-sent-on">{fmtDate(q.sent.on)} · {tx(viaLabel[q.sent.via] ?? q.sent.via)}{q.sent.to ? ` · ${q.sent.to}` : ''}</span></AsideRow>}
           {q.decidedOn && <AsideRow label="Decided">{fmtDate(q.decidedOn)}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
-        {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `${q.no} submitted. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
+        {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `Quotation ${q.no} submitted, valid until ${fmtDate(q.validUntil)}. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
         {server && (st === 'Draft' || live) && may('edit') && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'quote-edit', id: q.id })} data-testid="quote-edit">Edit</Btn>}
         {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" pdf={pdf} onSent={to => markSent('email', to)}
           draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${q.no}.pdf`,

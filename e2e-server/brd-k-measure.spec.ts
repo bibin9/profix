@@ -152,6 +152,7 @@ async function sell(page: Page, route: 'menu' | 'in place') {
   await m.pick(page.getByTestId('so-wh'), 'WH-DXB-MAIN')
   await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.click(page.getByTestId('so-save'))
+  await m.click(page.getByTestId('so-submit')) // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\d{4}-\d{5} confirmed/)
   const so = (await api<{ id: string; docNo: string }[]>(page, '/sales-orders'))[0]!
   await m.stage('order confirmed')
@@ -191,7 +192,8 @@ async function quoteToOrder(page: Page, route: 'menu' | 'in place') {
   await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.type(page.getByTestId('qty-LED-12'), '5')
   await m.click(page.getByTestId('qn-save'))
-  await expect(toast(page)).toContainText(/Quotation QT-\S+ issued/)
+  await m.click(page.getByTestId('quote-submit')) // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted/)
   const qt = (await page.locator('.drawer').last().locator('h2').innerText()).split(/\s/)[0]!
   await m.stage('quotation issued')
   if (route === 'menu') {
@@ -203,6 +205,7 @@ async function quoteToOrder(page: Page, route: 'menu' | 'in place') {
     await m.pick(pickQ, { label })
   } else await m.click(page.getByTestId('quote-accept'))
   await m.click(page.getByTestId('so-save'))
+  await m.click(page.getByTestId('so-submit')) // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   await m.stage('order confirmed')
   await closeAll(m)
@@ -230,7 +233,8 @@ async function leadToQuote(page: Page, route: 'menu' | 'in place') {
   if (!(await cust.inputValue().catch(() => ''))) await m.pick(cust, { label: company })
   await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.click(page.getByTestId('qn-save'))
-  await expect(toast(page)).toContainText(/Quotation QT-\S+ issued/)
+  await m.click(page.getByTestId('quote-submit')) // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted/)
   await m.stage('quotation issued')
   await closeAll(m)
   return m.done()

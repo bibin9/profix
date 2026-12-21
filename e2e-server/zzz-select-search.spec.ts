@@ -96,6 +96,7 @@ test('sales: a sales order by search (customer, warehouse, item) is confirmed on
   await expect(page.getByTestId('so-wh')).toHaveValue('WH-DXB-MAIN')
   await pick(page, page.getByTestId('line-add-item'), '12', /^LED-12 ·/)
   await page.getByTestId('so-save').click()
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await okToast(page, /Sales order SO-\d{4}-\d{5} confirmed/)
   await shot(page, '707-search-sales-order-confirmed')
 })
@@ -223,6 +224,7 @@ test.describe('phone', () => {
     await pick(page, page.getByTestId('so-wh'), 'dubai main', /Dubai Main Warehouse/, { tap: true })
     await pick(page, page.getByTestId('line-add-item'), 'led-12', /^LED-12 ·/, { tap: true })
     await page.getByTestId('so-save').click()
+    await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
     await okToast(page, /Sales order SO-\d{4}-\d{5} confirmed/)
     await shot(page, '716-search-phone-order-confirmed')
     // the page is never wider than the phone with the sheet open

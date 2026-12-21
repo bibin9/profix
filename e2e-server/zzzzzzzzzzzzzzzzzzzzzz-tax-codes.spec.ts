@@ -56,6 +56,7 @@ test('sales: a new sales order shows a Tax code column; a line changed to ZR dro
   const sent: Row[] = []
   page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/sales-orders')) sent.push(r.postDataJSON()) })
   await page.getByTestId('so-save').click()
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\d{4}-\d{5} confirmed/)
   soNo = (await toast(page).innerText()).match(/SO-\d{4}-\d{5}/)![0]
   // only the line the user changed carries a code; the other is left to the server, as before

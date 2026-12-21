@@ -144,6 +144,7 @@ test('Sales (Dubai): a new order line beyond stock shows the back-order badges a
   await page.getByTestId(`tax-${SKU}`).selectOption('ZR')
   await shot(page, 'r7-07-sales-new-so-badges-and-tax-code')
   await page.getByTestId('so-save').click()
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\d{4}-\d{5}/)
   const no = (await toast(page).innerText()).match(/SO-\d{4}-\d{5}/)![0]
   so = (await api<Row[]>(page, 'GET', '/sales-orders')).find(o => o.docNo === no)!

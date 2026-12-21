@@ -157,7 +157,8 @@ test('saved documents and "+ New" master popups do not get Reset or Cancel', asy
   await page.getByTestId('enq-subject').fill('Reset check: LED panels after a reset')
   await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
-  await expect(page.locator('.toast').last()).toContainText(/Enquiry ENQ-.+ recorded/)
+  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(page.locator('.toast').last()).toContainText(/Enquiry ENQ-.+ submitted/)
   await expect(top(page)).toContainText('Reset check: LED panels after a reset')
   await expect(page.getByTestId('form-reset')).toHaveCount(0)
   await expect(page.getByTestId('form-cancel')).toHaveCount(0)

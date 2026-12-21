@@ -20,7 +20,8 @@ const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, he
 const send = (method: 'POST' | 'PUT', url: string, payload: object, cookie: string) => app.inject({ method, url, payload, headers: { cookie } })
 const ok = async (r: ReturnType<typeof send>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() as Q }
 const read = async (id: string, cookie = SAL) => ok(get(`/api/quotations/${id}`, cookie) as ReturnType<typeof send>)
-const today = new Date().toISOString().slice(0, 10)
+// the server's day is the UAE day (UTC+4): late in the UTC evening the UTC date is a day behind
+const today = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10)
 const body = (lines: object[], extra: object = {}) => ({ customerId: 'c1', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines, ...extra })
 
 let draft = ''
@@ -70,7 +71,7 @@ test('Submit: Draft becomes Ready to send; Email/WhatsApp/Mark as sent, Make sal
 })
 
 test('Sent only when it goes out: a future date is refused; by email it is Sent with the date, the way and the address', async () => {
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  const tomorrow = new Date(Date.now() + 4 * 3600000 + 86400000).toISOString().slice(0, 10)
   assert.equal((await send('POST', `/api/quotations/${draft}/sent`, { via: 'email', date: tomorrow }, SAL)).statusCode, 400)
   assert.equal((await send('POST', `/api/quotations/${draft}/sent`, { via: 'fax' }, SAL)).statusCode, 400)
   const before = await read(draft)

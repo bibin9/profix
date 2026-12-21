@@ -152,6 +152,9 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
         {mine && <button type="button" className={cx('btn btn-default btn-sm mine-chip', mineOn && 'on')} aria-pressed={mineOn} onClick={() => setMineOn(v => !v)} title={t('Only the records you made or that are in your name')} data-testid="list-mine">{t('Mine')}<span className="tab-count" aria-hidden="true" data-testid="list-mine-count">{mineCount}</span></button>}
         {(g.q.trim() || g.preset !== 'All dates' || g.colFilters.count > 0 || mineOn) && <button type="button" className="link small list-clear" onClick={() => { g.setQ(''); g.setPreset('All dates'); g.colFilters.clear(); setMineOn(false) }} data-testid="list-clear-filters">{t('Clear filters')}</button>}
+        {/* the count and the list tools stay together and keep to the end side when the toolbar wraps (21 Dec): before,
+            a lone Full screen or Refresh button could drop to the start of a second row, away from the others */}
+        <span className="list-tools" data-testid="list-tools">
         <span className="chips-count" data-testid="list-count" data-count={g.count}>{tCount(g.count, 'record', 'records')}</span>
         {bulkAllowed && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick several rows to export or delete them together')} data-testid="list-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
         {phone && <SortPicker cols={lc.visibleCols} sort={g.sort} setSort={g.setSort} />}
@@ -160,6 +163,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {lc.chooser}
         <RefreshButton />
         <FullViewButton />
+        </span>
       </div>
       {phone && g.colFilters.on && <div className="colf-panel" data-testid="colf-panel">{lc.visibleCols.map(c => g.colFilters.cell(c, true))}{g.colFilters.clearButton}</div>}
       {notice}
@@ -422,7 +426,7 @@ function PurchaseReturns() {
 /* Lists open on their default tab when it has records, otherwise on the first tab that has some (useStartTab, lib/startTab:
    UAT check and review 11 Dec, Enquiries opened on Open, 0 of 4). A tab the user picks is never changed. */
 
-const ENQ_TABS: readonly string[] = ['Open', 'Quoted', 'Lost', 'All']
+const ENQ_TABS: readonly string[] = ['Draft', 'Open', 'Quoted', 'Lost', 'All']
 function Enquiries() {
   const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
@@ -499,7 +503,7 @@ function SalesOrders() {
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
-    tabs={{ value: tab, set: setTab, options: ['All', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
+    tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
     actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
       {/* D14: shown only while a customer has two or more open orders here, the only time they can go together */}
       {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}

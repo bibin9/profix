@@ -238,12 +238,12 @@ async function readLinesMany(tx: Tx, companyId: string, kind: 'q' | 'so', ids: s
   return out
 }
 
-interface SODoc { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
+interface SODoc { creditHeld?: boolean; id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
             o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
-            o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet"
+            o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet", o.credit_held AS "creditHeld"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
@@ -270,7 +270,7 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
             o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
-            o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet"
+            o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet", o.credit_held AS "creditHeld"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id = ANY($2)`, [companyId, ids])
   const dn = await tx.query<{ soId: string; id: string; docNo: string; date: string; invoiceId: string | null; sku: string; qty: string }>(
@@ -1225,7 +1225,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const q = z.object({ status: z.string().optional(), customerId: z.string().optional(), full: z.string().optional() }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
-      `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, c.name AS "customerName", o.customer_id AS "customerId", w.name AS "whName", o.status, o.total
+      `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, c.name AS "customerName", o.customer_id AS "customerId", w.name AS "whName", o.status, o.credit_held AS "creditHeld", o.total
          FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
         WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.customer_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
         ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.customerId ?? null, branches])).rows
@@ -1318,7 +1318,7 @@ export async function salesRoutes(app: FastifyInstance) {
       // Process Setup: an order held for approval is confirmed only once approved (checked here, on the server, whatever the screen shows)
       const gate = o.status === 'draft' ? await proc.assertGate(tx, p, 'sales_order', id) : { approved: false, creditApproved: false }
       const creditMode = (await proc.docDef(tx, p.companyId, 'sales_order', id))?.rules.creditLimit ?? 'block'
-      const claim = await tx.query(`UPDATE sales_order SET status='confirmed', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
+      const claim = await tx.query(`UPDATE sales_order SET status='confirmed', credit_held=false, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId)
       if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
@@ -1350,9 +1350,16 @@ export async function salesRoutes(app: FastifyInstance) {
     const body = z.object({ riskReason: RiskZ.optional(), release: z.string().trim().min(5, 'Say why the credit hold is released (at least 5 characters).').max(300).optional() }).parse(req.body ?? {})
     if (body.release && !can(p, 'finance', 'post')) throw forbidden('Only Finance or the Owner can release a credit hold.')
     if (!body.release && !can(p, 'sales', 'create')) throw forbidden()
-    return withCompany(db, p.companyId, async tx => {
-      return confirmOrder(tx, p, id, body, req.ip)
-    })
+    try {
+      return await withCompany(db, p.companyId, async tx => {
+        return confirmOrder(tx, p, id, body, req.ip)
+      })
+    } catch (e) {
+      // PROfix concept (20 Dec): Submit refused for the credit limit keeps the draft, marked as on credit hold for Finance or the Owner
+      if (e instanceof HttpError && (e.code === 'credit_limit' || e.code === 'on_stop'))
+        await withCompany(db, p.companyId, tx => tx.query(`UPDATE sales_order SET credit_held=true WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id]))
+      throw e
+    }
   })
 
   /**
