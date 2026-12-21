@@ -651,4 +651,8 @@ export const REPORTS_AR: Record<string, string> = {
   'Where the period\'s sales went.': 'أين ذهبت مبيعات الفترة.',
   'From invoice lines with posted cost; click a branch to open branch profitability.': 'من بنود الفواتير ذات التكلفة المرحّلة؛ انقر فرعاً لفتح ربحية الفروع.',
   'Loading the report…': 'جارٍ تحميل التقرير…',
+  'Daily Sales & Collection': 'المبيعات والتحصيل اليومي',
+  'Pending Deliveries': 'التسليمات المعلّقة',
+  'The day\'s sales, cash and credit apart, and the money received, by salesman and by the account it went into.': 'مبيعات اليوم، النقدية والآجلة كلٌّ على حدة، والأموال المحصّلة، حسب المندوب وحسب الحساب الذي دخلت إليه.',
+  'Confirmed sales order lines with goods still to go out, oldest first, with the stock on hand to send them.': 'بنود أوامر البيع المؤكدة التي لم تُسلَّم بضاعتها بالكامل بعد، الأقدم أولاً، مع المخزون المتوفر لإرسالها.',
 }

@@ -1,0 +1,178 @@
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+import { withCompany } from '../db.js'
+import { audit } from '../audit.js'
+import { can, canBranch, docVisible, forbidden, badRequest, notFound, HttpError, type Principal } from '../access.js'
+import { me } from '../app.js'
+import { sealKey } from '../ask.js'
+import { EMAIL_RE, mailErrorText, mailReady, mailSettings, sendMail } from '../mail.js'
+
+/*
+ * Email from PROfix (21 Dec, stationery checklist 8.8).
+ * - GET/PUT /settings/mail: the company's mail account (administrators change it; the password is write-only).
+ * - POST /settings/mail/test: send a short test email to check the account.
+ * - GET /mail/status: whether email can go out from PROfix, for the Email popup.
+ * - POST /mail/send: one quotation, invoice or statement to the customer, its PDF attached. The same permission as the
+ *   document's Email button: a quotation needs sales create, an invoice sales or finance view, a statement finance export.
+ * Every email sent or tried is kept in mail_log and the audit trail; GET /mail/log?docType&docId lists a document's.
+ */
+const isAdmin = (p: Principal) => can(p, 'settings', 'create')
+const seesSettings = (p: Principal) => can(p, 'settings', 'view') || isAdmin(p)
+const DOC_TYPES = ['quotation', 'invoice', 'statement'] as const
+type DocType = typeof DOC_TYPES[number]
+/** At most this many emails a person may send in an hour, so a mistake cannot flood the company's mail account. */
+const PER_HOUR = 60
+
+function mayEmail(p: Principal, t: DocType): boolean {
+  if (t === 'quotation') return can(p, 'sales', 'create')
+  if (t === 'invoice') return can(p, 'sales', 'view') || can(p, 'finance', 'view')
+  return can(p, 'finance', 'export')
+}
+
+const addresses = (label: string, max: number) => z.string().trim().max(1000).transform((s, ctx) => {
+  const list = s.split(/[,;]\s*/).map(x => x.trim()).filter(Boolean)
+  if (list.length > max) ctx.addIssue({ code: 'custom', message: `${label}: at most ${max} addresses.` })
+  const bad = list.find(a => !EMAIL_RE.test(a))
+  if (bad) ctx.addIssue({ code: 'custom', message: `${label}: "${bad}" is not an email address.` })
+  return list
+})
+
+export async function mailRoutes(app: FastifyInstance) {
+  const db = app.db
+
+  const view = (s: Awaited<ReturnType<typeof mailSettings>>) => ({
+    enabled: s.enabled, host: s.host, port: s.port, secure: s.secure, username: s.username, hasPassword: !!s.passwordEnc, passHint: s.passHint,
+    fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo, bcc: s.bcc, updatedAt: s.updatedAt, updatedBy: s.updatedBy, ready: mailReady(s),
+  })
+
+  app.get('/settings/mail', async req => {
+    const p = me(req)
+    if (!seesSettings(p)) throw forbidden('Only an administrator can see the email settings.')
+    return withCompany(db, p.companyId, async tx => ({ ...view(await mailSettings(tx, p.companyId)), canManage: isAdmin(p) }))
+  })
+
+  app.put('/settings/mail', async req => {
+    const p = me(req)
+    if (!isAdmin(p)) throw forbidden('Only an administrator can change the email settings.')
+    const one = (label: string) => z.string().trim().max(200).refine(x => !x || EMAIL_RE.test(x), `${label}: enter one email address, for example sales@company.ae.`)
+    const b = z.object({
+      enabled: z.boolean(),
+      host: z.string().trim().max(200).regex(/^[A-Za-z0-9.-]*$/, 'Mail server: a name such as smtp.office365.com, without http:// or a port.'),
+      port: z.number().int().min(1).max(65535), secure: z.boolean(),
+      username: z.string().trim().max(200),
+      // a new password replaces the old; leave it out to keep the one saved; clearPassword removes it
+      password: z.string().min(1).max(300).optional(), clearPassword: z.boolean().optional(),
+      fromName: z.string().trim().max(120), fromEmail: one('Send from'), replyTo: one('Replies go to'), bcc: one('Copy of every email to'),
+    }).strict().parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await mailSettings(tx, p.companyId)
+      const enc = b.clearPassword ? null : b.password ? sealKey(b.password) : before.passwordEnc
+      const hint = b.clearPassword ? null : b.password ? `${b.password.length} characters` : before.passHint
+      if (b.enabled) {
+        if (!b.host) throw badRequest('Enter the mail server before turning email sending on.')
+        if (!b.fromEmail) throw badRequest('Enter the address emails are sent from before turning email sending on.')
+        if (b.username && !enc) throw badRequest('Enter the mail account\'s password before turning email sending on.')
+      }
+      await tx.query(`INSERT INTO mail_settings (company_id, enabled, host, port, secure, username, password_enc, pass_hint, from_name, from_email, reply_to, bcc, updated_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        ON CONFLICT (company_id) DO UPDATE SET enabled=$2, host=$3, port=$4, secure=$5, username=$6, password_enc=$7, pass_hint=$8, from_name=$9, from_email=$10, reply_to=$11, bcc=$12, updated_by=$13, updated_at=now()`,
+        [p.companyId, b.enabled, b.host, b.port, b.secure, b.username, enc, hint, b.fromName, b.fromEmail, b.replyTo, b.bcc, p.userId])
+      const after = await mailSettings(tx, p.companyId)
+      // the audit trail records that the password changed, never the password
+      const trail = (x: typeof before) => ({ ...view(x), updatedAt: undefined, updatedBy: undefined })
+      await audit(tx, p, 'update', 'mail_settings', p.companyId, trail(before), trail(after), req.ip)
+      return { ...view(after), canManage: true }
+    })
+  })
+
+  const log = (tx: Parameters<Parameters<typeof withCompany>[2]>[0], p: Principal, x: { docType: DocType | 'test'; docId: string; docNo: string; to: string[]; subject: string; attachment: string; ok: boolean; error?: string }) =>
+    tx.query(`INSERT INTO mail_log (company_id, user_id, doc_type, doc_id, doc_no, recipients, subject, attachment, status, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [p.companyId, p.userId, x.docType, x.docId, x.docNo, x.to.join(', '), x.subject, x.attachment, x.ok ? 'sent' : 'failed', x.error ?? null])
+
+  app.post('/settings/mail/test', async req => {
+    const p = me(req)
+    if (!isAdmin(p)) throw forbidden('Only an administrator can send a test email.')
+    const b = z.object({ to: addresses('To', 1) }).strict().parse(req.body)
+    if (!b.to.length) throw badRequest('Enter the address the test email goes to.')
+    const s = await withCompany(db, p.companyId, tx => mailSettings(tx, p.companyId))
+    if (!mailReady(s)) throw badRequest('Save the mail account and turn email sending on first.')
+    const subject = 'PROfix test email'
+    try {
+      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfix. Email sending works: quotations, invoices and statements can now be emailed from PROfix with their PDF attached.' })
+    } catch (e) {
+      const msg = mailErrorText(e)
+      await withCompany(db, p.companyId, tx => log(tx, p, { docType: 'test', docId: '', docNo: '', to: b.to, subject, attachment: '', ok: false, error: msg }))
+      throw new HttpError(502, msg, 'mail_failed')
+    }
+    await withCompany(db, p.companyId, tx => log(tx, p, { docType: 'test', docId: '', docNo: '', to: b.to, subject, attachment: '', ok: true }))
+    return { sent: true, to: b.to }
+  })
+
+  app.get('/mail/status', async req => {
+    const p = me(req)
+    return withCompany(db, p.companyId, async tx => {
+      const s = await mailSettings(tx, p.companyId)
+      return { ready: mailReady(s), from: mailReady(s) ? (s.fromName ? `${s.fromName} <${s.fromEmail}>` : s.fromEmail) : null }
+    })
+  })
+
+  app.post('/mail/send', { bodyLimit: 12 * 1024 * 1024 }, async req => {
+    const p = me(req)
+    const b = z.object({
+      docType: z.enum(DOC_TYPES), docId: z.string().trim().min(1).max(80),
+      to: addresses('To', 10), subject: z.string().trim().min(1, 'Enter a subject.').max(200), body: z.string().max(10000),
+      filename: z.string().trim().min(1).max(120).regex(/^[^/\\]+\.pdf$/i, 'The attachment must be a PDF file name.'),
+      pdf: z.string().max(11 * 1024 * 1024),
+    }).strict().parse(req.body)
+    if (!mayEmail(p, b.docType)) throw forbidden(`Your role cannot email ${b.docType === 'statement' ? 'statements' : `${b.docType}s`}.`)
+    if (!b.to.length) throw badRequest('Enter the address the email goes to.')
+    const pdf = Buffer.from(b.pdf, 'base64')
+    if (pdf.length < 100 || pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw badRequest('The attachment is not a PDF. Close the popup and try again.')
+    if (pdf.length > 8 * 1024 * 1024) throw badRequest('The PDF is over 8 MB, too large to email.')
+
+    const { s, docNo } = await withCompany(db, p.companyId, async tx => {
+      // the document must be this company's and one this person may open
+      let docNo = ''
+      if (b.docType === 'quotation') {
+        const q = (await tx.query<{ doc_no: string; branch_id: string }>('SELECT doc_no, branch_id FROM quotation WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
+        if (!q || !canBranch(p, q.branch_id)) throw notFound('Quotation')
+        docNo = q.doc_no
+      } else if (b.docType === 'invoice') {
+        const v = (await tx.query<{ doc_no: string; branch_id: string }>('SELECT doc_no, branch_id FROM sales_invoice WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
+        if (!v || !canBranch(p, v.branch_id) || !(await docVisible(tx, p, 'sales_invoice', b.docId))) throw notFound('Invoice')
+        docNo = v.doc_no
+      } else {
+        const c = (await tx.query<{ name: string }>('SELECT name FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
+        if (!c) throw notFound('Customer or supplier')
+        docNo = c.name
+      }
+      const recent = (await tx.query<{ n: string }>(`SELECT count(*) AS n FROM mail_log WHERE company_id=$1 AND user_id=$2 AND at > now() - interval '1 hour'`, [p.companyId, p.userId])).rows[0]!
+      if (Number(recent.n) >= PER_HOUR) throw new HttpError(429, `You have sent ${PER_HOUR} emails in the last hour. Wait a little, then send again.`, 'rate_limited')
+      return { s: await mailSettings(tx, p.companyId), docNo }
+    })
+    if (!mailReady(s)) throw badRequest('Email sending is not set up. An administrator sets up the company\'s mail account in Settings › Email Sending.')
+    const entry = { docType: b.docType, docId: b.docId, docNo, to: b.to, subject: b.subject, attachment: b.filename }
+    try {
+      await sendMail(s, { to: b.to, subject: b.subject, text: b.body, attachment: { filename: b.filename, content: pdf } })
+    } catch (e) {
+      const msg = mailErrorText(e)
+      await withCompany(db, p.companyId, async tx => { await log(tx, p, { ...entry, ok: false, error: msg }) })
+      throw new HttpError(502, msg, 'mail_failed')
+    }
+    await withCompany(db, p.companyId, async tx => {
+      await log(tx, p, { ...entry, ok: true })
+      await audit(tx, p, 'email', b.docType === 'invoice' ? 'sales_invoice' : b.docType === 'quotation' ? 'quotation' : 'party', b.docId, null, { to: b.to, subject: b.subject, attachment: b.filename }, req.ip)
+    })
+    return { sent: true, to: b.to, from: s.fromEmail }
+  })
+
+  app.get('/mail/log', async req => {
+    const p = me(req)
+    const q = z.object({ docType: z.enum(DOC_TYPES), docId: z.string().min(1).max(80) }).parse(req.query)
+    if (!mayEmail(p, q.docType) && !seesSettings(p)) throw forbidden()
+    return withCompany(db, p.companyId, async tx => (await tx.query(
+      `SELECT to_char(l.at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD HH24:MI') AS at, coalesce(u.name, l.user_id) AS "by", l.recipients AS "to", l.subject, l.attachment, l.status, l.error
+         FROM mail_log l LEFT JOIN app_user u ON u.company_id=l.company_id AND u.id=l.user_id
+        WHERE l.company_id=$1 AND l.doc_type=$2 AND l.doc_id=$3 ORDER BY l.at DESC LIMIT 50`, [p.companyId, q.docType, q.docId])).rows)
+  })
+}

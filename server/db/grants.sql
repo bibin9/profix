@@ -85,3 +85,5 @@ GRANT DELETE ON party_address, crm_contact, enquiry, enquiry_line, deal, deal_li
 REVOKE UPDATE, DELETE ON approval_step, process_snapshot FROM profix_app;
 REVOKE DELETE ON approval_request, process_template, notification FROM profix_app;
 GRANT EXECUTE ON FUNCTION approval_companies_pending() TO profix_app;
+-- 21 Dec: the record of emails sent from PROfix is never changed
+REVOKE UPDATE ON mail_log FROM profix_app;

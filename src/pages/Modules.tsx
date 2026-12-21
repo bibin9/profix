@@ -46,6 +46,7 @@ import { CommissionsPage } from './Commissions'
 import { CashCollectionPage } from './CashCollection'
 import { PickListsPage } from './Picking'
 import { BackOrdersPage } from './BackOrders'
+import { DailySalesPage, PendingDeliveriesPage } from './DailySales'
 import { SubcontractingPage } from './Subcontracting'
 import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage } from './Crm'
 import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
@@ -645,6 +646,8 @@ export function ModulePage({ route }: { route: Route }) {
     case 'sales/salesmen': return <SalesmenPage />
     case 'sales/salesman-reports': return <SalesmanReportsPage />
     case 'sales/cash-collection': return <CashCollectionPage />
+    case 'sales/daily-sales': return <DailySalesPage />
+    case 'sales/pending-deliveries': return <PendingDeliveriesPage />
     case 'sales/last-rates': return <LastRatesPage key="c" kind="customer" />
     case 'procurement/last-rates': return <LastRatesPage key="s" kind="supplier" />
     case 'finance/monthly-ageing': return <MonthlyAgeingPage />

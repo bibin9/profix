@@ -52,6 +52,7 @@ export const NOT_A_FIELD: Record<string, string> = {
   'saved': 'A confirmation message, not a field.',
   'advance': 'A column heading in the list of advances held (party Finance block), not a field.',
   'vat-inside': 'A column heading in the list of deposits on a sales order, not a field.',
+  'changed': 'A column heading in the list of a customer\'s special rates (when and by whom a rate was last set), not a field.',
   'days-overdue': 'A column heading in the outstanding statement on a customer or supplier profile, not a field; the reports explain it.',
   'outstanding': 'A column heading in the outstanding statement on a customer or supplier profile, not a field; the reports explain it.',
   'left': 'A column heading in the list of advances held (party Finance block), not a field.',
