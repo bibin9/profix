@@ -77,3 +77,10 @@ html.dark .rp-view { color: var(--accent-bright, #5eead4); }
 @keyframes rp-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 html[dir="rtl"] .rp-panel { box-shadow: 14px 0 40px rgba(15, 27, 45, .18); }
 @media print { .rp-info, .rp-card, .rp-panel, .rp-tip { display: none !important; } }
+/* a record drawn inline (the item finder's side pane, 21 Dec) */
+.rp-inline { display: flex; flex-direction: column; gap: 6px; }
+.rp-inline .rp-head { padding-bottom: 6px; border-bottom: 1px solid var(--line-2, var(--line)); }
+.rp-inline .rp-full-desc { margin: 4px 0 0; white-space: pre-wrap; }
+.rp-inline .rp-sec { padding: 10px 0 4px; }
+.rp-inline .rp-rows > div { grid-template-columns: minmax(90px, 42%) 1fr; }
+.rp-inline .rp-view { align-self: flex-start; margin-top: 8px; }

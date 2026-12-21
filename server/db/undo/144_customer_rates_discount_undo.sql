@@ -4,5 +4,5 @@
 BEGIN;
 DROP TABLE IF EXISTS customer_rate;
 ALTER TABLE party DROP COLUMN IF EXISTS default_discount;
-DELETE FROM schema_migration WHERE name = '143_customer_rates_discount.sql';
+DELETE FROM schema_migration WHERE name = '144_customer_rates_discount.sql';
 COMMIT;

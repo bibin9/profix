@@ -3,5 +3,5 @@
 -- sales history is lost (the Tally file can be imported again later); nothing else is touched.
 BEGIN;
 DROP TABLE IF EXISTS sales_history;
-DELETE FROM schema_migration WHERE name = '145_sales_history.sql';
+DELETE FROM schema_migration WHERE name = '146_sales_history.sql';
 COMMIT;

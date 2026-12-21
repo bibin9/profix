@@ -28,10 +28,17 @@ export interface PickItem {
   exact: boolean
   /** the barcode typed is a pack's: that pack */
   scannedUom: string | null
+  /** what each store the user works in holds (stock items, on the server): 21 Dec */
+  byWh?: { wh: string; name: string; qty: number }[] | null
+  /** how often this company used the item on this kind of document: the most used come first */
+  usedTimes?: number
 }
 export interface FacetValue { value: string; label?: string; count: number }
 export interface Facet { key: string; label: string; values: FacetValue[] }
-export interface PickResult { total: number; items: PickItem[]; facets: Facet[] }
+export interface PickResult { total: number; items: PickItem[]; facets: Facet[]
+  /** nothing matched the words as typed: these corrected words were searched instead (21 Dec) */
+  correctedQ?: string
+}
 
 export const words = (q: string) => q.toLowerCase().normalize('NFKC').split(/\s+/).filter(Boolean).slice(0, 8)
 const compact = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '')

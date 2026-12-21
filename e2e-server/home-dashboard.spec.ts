@@ -205,6 +205,8 @@ test('Customize home: hide, move, resize, change chart and colour with the keybo
   // saved on the server: a new sign-in in a fresh browser gets it back
   await signOut(page)
   await signIn(page, 'arjun')
+  // the home widgets draw after sign-in; read them once they are there (a busy run read an empty page)
+  await expect(page.locator('[data-testid="home-widgets"] > section').first()).toBeVisible()
   const after = await page.locator('[data-testid="home-widgets"] > section').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
   expect(after[0]).toBe('hw-attention')
   expect(after).not.toContain('hw-customers')

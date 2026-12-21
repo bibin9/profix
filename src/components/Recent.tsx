@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { Clock } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { Index } from '../lib/engine'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
+import { LOADS_ITSELF, NOTED, noted, notedKey as key2 } from '../lib/recentNoted'
 
 /** "Recent": the records this user opened (documents, items, customers, suppliers…), newest first, one click to open again. */
 export interface RecentEntry { spec: DrawerSpec; title: string; type: string; at: string }
@@ -37,21 +38,56 @@ export function describe(idx: Index, s: DrawerSpec): { title: string; type: stri
     case 'journal': { const x = by(d.journals, s.id); return x ? { title: x.no, type: 'Journal entry' } : null }
     case 'account': { const a = d.accounts.find(x => x.code === s.code); return a ? { title: `${a.code} · ${a.name}`, type: 'Account' } : null }
     case 'employee': { const e = by(d.employees, s.id) as { name?: string } | undefined; return e?.name ? { title: e.name, type: 'Employee' } : null }
+    // 21 Dec ("Recent open, recheck all"): every other record panel is listed too, not only the documents above
+    case 'enquiry': { const x = by(d.enquiries, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Enquiry' } : null }
+    case 'deal': { const x = by(d.deals, s.id); return x ? { title: `${x.no} · ${x.title}`, type: 'Deal' } : null }
+    case 'grn': { const x = by(d.grns, s.id); return x ? { title: `${x.no} · ${name(x.supplierId)}`, type: 'Goods receipt' } : null }
+    case 'mr': { const x = by(d.materialRequests, s.id); return x ? { title: x.no, type: 'Material request' } : null }
+    case 'rfq': { const x = by(d.rfqs, s.id); return x ? { title: x.no, type: 'Request for quotation' } : null }
+    case 'ste': { const x = by(d.stockEntries, s.id); return x ? { title: x.no, type: x.purpose } : null }
+    case 'lcv': { const x = by(d.landedCosts, s.id); return x ? { title: `${x.no} · ${name(x.supplierId)}`, type: 'Landed cost' } : null }
+    case 'pdc': { const x = by(d.pdcs, s.id); return x ? { title: `${x.no} · ${name(x.partyId)}`, type: 'Post-dated cheque' } : null }
+    case 'opening': { const x = by(d.openings, s.id); return x ? { title: x.no, type: 'Opening stock' } : null }
+    case 'wo': { const x = by(d.workOrders, s.id); return x ? { title: `${x.no} · ${idx.items.get(x.sku)?.name ?? x.sku}`, type: 'Work order' } : null }
+    case 'bom': { const x = by(d.boms, s.id); return x ? { title: `${x.no} · ${idx.items.get(x.sku)?.name ?? x.sku}`, type: 'Bill of materials' } : null }
+    case 'asset': { const x = by(d.assets, s.id); return x ? { title: `${x.no} · ${x.name}`, type: 'Asset' } : null }
+    case 'claim': { const x = by(d.claims, s.id); const e = x && by(d.employees, x.empId) as { name?: string } | undefined; return x ? { title: e?.name ? `${x.no} · ${e.name}` : x.no, type: 'Expense claim' } : null }
+    case 'payroll': { const x = by(d.payrolls, s.id); return x ? { title: `${x.no} · ${x.month}`, type: 'Payroll run' } : null }
+    case 'payslip': { const x = by(d.payrolls, s.runId); const e = by(d.employees, s.empId) as { name?: string } | undefined; return x && e?.name ? { title: `${x.no} · ${e.name}`, type: 'Payslip' } : null }
+    case 'lead': { const x = by(d.leads, s.id); return x ? { title: `${x.no} · ${x.name}`, type: 'Lead' } : null }
+    // project and service call: in the demo they are in the books; on the server their panel loads them itself and names them
+    case 'project': { const x = by(d.projects, s.id); return x ? { title: `${x.no} · ${x.name}`, type: 'Project' } : noted.get(key2(s)) ?? null }
+    case 'service': { const x = by(d.serviceCalls, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Service call' } : noted.get(key2(s)) ?? null }
+    case 'retreq': return noted.get(key2(s)) ?? null
     default: return null
   }
 }
 
-/** Records each record drawer this user opens. */
+const listed = (idx: Index, e: RecentEntry) => !!describe(idx, e.spec) || LOADS_ITSELF.has(e.spec.kind)
+
+/** Records each record drawer this user opens.
+ *  21 Dec: a panel is recorded when it is opened, not again when the panel over it closes (that moved the record
+ *  underneath, a quotation or a customer, above the order just opened from it). A record not in the books yet (a
+ *  document just saved, or a panel that loads its record itself) is recorded as soon as it is there. */
 export function useRecordRecent() {
   const { drawers, idx, user } = useApp()
   const top = drawers[drawers.length - 1]
+  const seen = useRef<DrawerSpec[]>([])
+  const waiting = useRef<DrawerSpec | null>(null)
+  const [named, bump] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => { window.addEventListener(NOTED, bump); return () => window.removeEventListener(NOTED, bump) }, [])
   useEffect(() => {
-    if (!top || !user?.id) return
+    const before = seen.current
+    seen.current = drawers
+    if (!top || !user?.id) { waiting.current = null; return }
+    if (!before.includes(top)) waiting.current = top
+    if (waiting.current !== top) return
     const desc = describe(idx, top)
     if (!desc) return
+    waiting.current = null
     const list = loadRecent(user.id).filter(e => !same(e.spec, top))
     saveRecent(user.id, [{ spec: top, ...desc, at: new Date().toISOString() }, ...list].slice(0, MAX))
-  }, [top, user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drawers, top, idx, named, user?.id])
 }
 
 const when = (iso: string) => {
@@ -72,7 +108,7 @@ export function RecentButton() {
     return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc) }
   }, [open])
   if (!user?.id) return null
-  const toggle = () => { if (!open) setList(loadRecent(user.id).filter(e => describe(idx, e.spec))); setOpen(o => !o) }
+  const toggle = () => { if (!open) setList(loadRecent(user.id).filter(e => listed(idx, e))); setOpen(o => !o) }
   const clear = () => { saveRecent(user.id, []); setList([]) }
   return (
     <div className="recent" ref={box}>

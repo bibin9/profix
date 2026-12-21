@@ -17,7 +17,8 @@ const MASTER_NEW: Record<string, DrawerSpec> = {
   items: { kind: 'item-new' }, customers: { kind: 'party-new', type: 'customers' }, suppliers: { kind: 'party-new', type: 'suppliers' }, locations: { kind: 'warehouse-new' },
 }
 const SETUP: ModuleId[] = ['settings', 'branches']
-const QA_DEFAULT_FAV = ['tx:delivery-invoice', 'tx:quotation', 'tx:receipt', 'tx:purchase-order', 'master:items']
+// the Sales and Purchase registers (BR-111) are starred too (21 Dec, the user's ask: "put it in quick screen")
+const QA_DEFAULT_FAV = ['tx:delivery-invoice', 'tx:quotation', 'tx:receipt', 'tx:purchase-order', 'master:items', 'page:sales:register', 'page:procurement:register']
 
 /** Every screen the signed-in user can open, grouped like the Transactions and Masters menus, then reports and setup. */
 // oxlint-disable-next-line react/only-export-components -- shared with Find a process

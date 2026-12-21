@@ -30,12 +30,15 @@ import { variantRoutes } from './routes/variants.js'
 import { catalogueRoutes } from './routes/catalogue.js'
 import { itemSearchRoutes } from './routes/itemsearch.js'
 import { priceHistoryRoutes } from './routes/pricehistory.js'
+import { itemInsightRoutes } from './routes/iteminsight.js'
 import { commissionRoutes } from './routes/commissions.js'
 import { packageRoutes } from './routes/packages.js'
+import { deliveryNoteRoutes } from './routes/deliveryNotes.js'
 import { hrRoutes } from './routes/hr.js'
 import { purchaseRoutes } from './routes/purchase.js'
 import { salesRoutes } from './routes/sales.js'
 import { listRoutes } from './routes/lists.js'
+import { landedChargeRoutes } from './routes/landedcharges.js'
 import { bankRoutes } from './routes/banks.js'
 import { coaRoutes } from './routes/coa.js'
 import { importRoutes } from './routes/imports.js'
@@ -236,13 +239,16 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(catalogueRoutes, { prefix: '/api' })
   await app.register(itemSearchRoutes, { prefix: '/api' })
   await app.register(priceHistoryRoutes, { prefix: '/api' })
+  await app.register(itemInsightRoutes, { prefix: '/api' })
   await app.register(lineCostRoutes, { prefix: '/api' })
   await app.register(commissionRoutes, { prefix: '/api' })
   await app.register(packageRoutes, { prefix: '/api' })
+  await app.register(deliveryNoteRoutes, { prefix: '/api' })
   await app.register(hrRoutes, { prefix: '/api' })
   await app.register(purchaseRoutes, { prefix: '/api' })
   await app.register(salesRoutes, { prefix: '/api' })
   await app.register(listRoutes, { prefix: '/api' })
+  await app.register(landedChargeRoutes, { prefix: '/api' })
   await app.register(bankRoutes, { prefix: '/api' })
   await app.register(coaRoutes, { prefix: '/api' })
   await app.register(importRoutes, { prefix: '/api' })

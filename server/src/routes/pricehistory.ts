@@ -26,6 +26,9 @@ const Q = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** BR-102 (client, 20 Dec): the hover card's last 5 purchases list each buying once: the bill, or the order while it is
+   *  not billed yet. Left out, orders and bills both show, as the full history panel always has. */
+  billedOnce: z.enum(['true', 'false']).optional(),
 })
 
 export const seesSales = (p: Principal) => can(p, 'sales', 'view') || can(p, 'finance', 'view')
@@ -84,7 +87,9 @@ export async function priceHistoryRoutes(app: FastifyInstance) {
             FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id
             JOIN party pt ON pt.company_id=o.company_id AND pt.id=o.supplier_id
            WHERE l.company_id=$1 AND l.sku=$2 AND o.status NOT IN ('draft','cancelled') AND ($3::text IS NULL OR o.supplier_id=$3)
-             AND ($4::date IS NULL OR o.doc_date >= $4) AND ($5::date IS NULL OR o.doc_date <= $5) AND ($6::text[] IS NULL OR o.branch_id = ANY($6))${p.roleDocsOnly || (isScreenBased(p.perms) && !screenCan(p.perms, 'procurement:orders', 'view')) ? ' AND false' : ''}
+             AND ($4::date IS NULL OR o.doc_date >= $4) AND ($5::date IS NULL OR o.doc_date <= $5) AND ($6::text[] IS NULL OR o.branch_id = ANY($6))${q.billedOnce === 'true' ? `
+             AND NOT EXISTS (SELECT 1 FROM purchase_bill bb WHERE bb.company_id=o.company_id AND bb.po_id=o.id)
+             AND NOT EXISTS (SELECT 1 FROM purchase_bill_line bl WHERE bl.company_id=o.company_id AND bl.po_id=o.id)` : ''}${p.roleDocsOnly || (isScreenBased(p.perms) && !screenCan(p.perms, 'procurement:orders', 'view')) ? ' AND false' : ''}
           UNION ALL
           SELECT b.doc_date::text, 'purchase_bill', b.id, b.doc_no, b.supplier_id, pt.name, b.branch_id, l.qty::text, l.uom, l.uom_factor::text,
                  COALESCE(b.currency, $8), b.fx_rate::text, l.unit_price, (l.line_discount + l.doc_discount), l.net, b.posted_at
