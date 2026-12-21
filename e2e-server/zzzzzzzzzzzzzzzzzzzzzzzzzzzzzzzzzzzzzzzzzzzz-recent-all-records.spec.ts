@@ -46,15 +46,17 @@ test('Sales: a sales order opened from its quotation stays at the top of Recent 
   await page.goto('/#/sales/quotations')
   // Aisha starts in Abu Dhabi; the quotation is for Dubai
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
+  // the list opens on Draft when there are drafts to finish; the quotation is Ready to send
+  await page.getByRole('tab', { name: /^Ready to send/ }).click()
   await page.locator('table tbody tr', { hasText: q.docNo }).first().click()
   await expect(page.getByTestId('quote-accept')).toBeVisible()
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   await page.getByTestId('so-save').click()
-  // the form closes back onto the quotation, which now links its order: open the order from there
-  const soLink = page.locator('[role=dialog]').getByRole('button', { name: /^SO-/ }).first()
-  await expect(soLink).toBeVisible()
-  const soNo = (await soLink.innerText()).trim()
-  await soLink.click()
+  // the saved order opens in place of its form (UAT 21 Dec), over the quotation it came from
+  const soNo = ((await page.locator('.toast').last().innerText()).match(/SO-\d{4}-\d{5}/) ?? [''])[0]
+  expect(soNo).not.toBe('')
   await expect(page.locator('[role=dialog] h2', { hasText: soNo })).toBeVisible()
   await closeAll(page)
   const rows = await recentRows(page)

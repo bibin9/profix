@@ -76,7 +76,9 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
 
   // fewer than two suppliers: Send is off and says why
   const boxes = panel.getByTestId('rfq-sups').locator('input[type=checkbox]')
-  await boxes.nth(1).uncheck(); await boxes.nth(2).uncheck()
+  // UAT 21 Dec: no supplier is ticked to start with; with only one ticked Send stays off
+  await expect(panel.getByTestId('rfq-sups').locator('input:checked')).toHaveCount(0)
+  await boxes.nth(0).check()
   await expect(panel.getByTestId('rfq-save')).toBeDisabled()
   await expect(panel.getByTestId('rfq-sups-hint')).toBeVisible()
   await shot(page, 'rfq-so-02b-two-suppliers-needed')
@@ -139,6 +141,9 @@ test('a cancelled request brings the button back; an order the warehouse covers 
   await stepInView(page, 'so-rfq')
   await page.getByTestId('so-rfq').click()
   await expect(page.locator('.drawer').last().getByTestId('rfq-new-supplier')).toHaveCount(0) // Finance does not set up suppliers
+  // UAT 21 Dec: suppliers start unticked; Finance picks two
+  const sups2 = page.locator('.drawer').last().getByTestId('rfq-sups').locator('input[type=checkbox]')
+  await sups2.nth(0).check(); await sups2.nth(1).check()
   await page.locator('.drawer').last().getByTestId('rfq-save').click()
   await okToast(page, /RFQ-.* saved as a draft/) // PROfix concept: Save makes a draft
   await expect(page.getByTestId('so-rfq')).toHaveCount(0)
@@ -200,6 +205,9 @@ test('Low Stock: "Get quotes" fills a request with the low items of that warehou
   await expect(panel.getByTestId('rfq-wh')).toHaveValue('WH-SHJ')
   await expect(panel.getByRole('row').filter({ hasText: C }).first()).toBeVisible()
   await shot(page, 'rfq-low-02-side-panel-filled')
+  // UAT 21 Dec: suppliers start unticked; pick two
+  const lowSups = panel.getByTestId('rfq-sups').locator('input[type=checkbox]')
+  await lowSups.nth(0).check(); await lowSups.nth(1).check()
   await panel.getByTestId('rfq-save').click()
   await okToast(page, /RFQ-.* saved as a draft/) // PROfix concept: Save makes a draft
   await expect(page.getByRole('heading', { name: 'Low Stock', level: 1 })).toBeVisible()

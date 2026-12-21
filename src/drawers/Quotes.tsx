@@ -10,13 +10,13 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer, Pencil, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
+import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { printedHtml } from '../lib/printDoc'
 import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
-import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Modal, Badge } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
 import { saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
@@ -28,7 +28,7 @@ import { InlineNumber } from '../components/TableBits'
 import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/approvals'
 import type { Data, LineUnit } from '../lib/types'
 const rulesMin = (d: Data) => rulesOf(d).minMarginPct / 100
-import { fmtAED, fmtDate, today, currencyCode } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, today, currencyCode } from '../lib/util'
 import { fail } from '../lib/engine'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { EmailButton } from '../components/EmailDoc'
@@ -111,7 +111,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
   const save = (draft = false) => {
     const body = { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }
     if (server && editing) return void serverAct(() => updateEnquiryOnServer(editing.id, body), `${editing.no} changed.`).then(r => { if (r) openDrawer({ kind: 'enquiry', id: editing.id }, true) })
-    if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.` : `Enquiry ${r.docNo} recorded.`)
+    if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? draftSaved(r, `Enquiry ${r.docNo}`, `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.`, `Enquiry ${r.docNo} saved and submitted. It is open, ready to quote.`) : `Enquiry ${r.docNo} recorded.`)
       .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })
     let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
   return (
@@ -182,13 +182,13 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
         lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), draft }),
-        r => draft ? `Quotation ${r.docNo} saved as a draft from ${e.no}. Submit it when it is ready.` : `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
+        r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft from ${e.no}. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted from ${e.no}. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
       void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx, draft }),
-        r => draft ? `Quotation ${r.docNo} saved as a draft. Submit it when it is ready.` : `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
+        r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     let qid = ''
@@ -246,6 +246,8 @@ export function QuoteView({ id }: { id: string }) {
   const { idx, act, openDrawer, busy, user, server, serverAct, can } = useApp()
   const [note, setNote] = useState('')
   const [via, setVia] = useState<'hand' | 'phone' | 'email' | 'whatsapp' | 'other'>('hand')
+  // 21 Dec (client): accepting asks which lines the customer took; every line starts accepted
+  const [accepting, setAccepting] = useState(false)
   const q = idx.data.quotations.find(x => x.id === id)
   if (!q) return <Drawer title="Quotation not found"><p>This quotation no longer exists.</p></Drawer>
   const st = quoteStatus(q)
@@ -255,7 +257,8 @@ export function QuoteView({ id }: { id: string }) {
   const may = (a: string) => !server || !!q.actions?.includes(a)
   const accept = () => {
     // the order opens as a copy of the quotation to check and change before it is confirmed (9 Dec)
-    if (server) return openDrawer({ kind: 'so-new', fromQuote: q.id })
+    // 21 Dec (client): first which lines the customer accepted; some can be declined, in full or in part, with the reason
+    if (server) return setAccepting(true)
     if (server) { void serverAct(() => convertQuoteOnServer(q.id, q.wh), r => r.held ? `${q.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${q.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }, true) }); return }
     let soId = ''; if (act(d => { const so = acceptQuote(d, q.id); soId = so.id; audit(d, user.id, q.id, q.no, 'Accepted by customer', so.no); audit(d, user.id, so.id, so.no, 'Created from ' + q.no) }, `${q.no} accepted. Sales order created with the quoted lines.`)) openDrawer({ kind: 'so', id: soId }, true) }
   const checks = quoteChecks(idx.data, q, q.createdBy ?? user.id)
@@ -283,7 +286,7 @@ export function QuoteView({ id }: { id: string }) {
       footer={<Actions>
         {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `Quotation ${q.no} submitted, valid until ${fmtDate(q.validUntil)}. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
         {server && (st === 'Draft' || live) && may('edit') && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'quote-edit', id: q.id })} data-testid="quote-edit">Edit</Btn>}
-        {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" pdf={pdf} onSent={to => markSent('email', to)} doc={server ? { type: 'quotation', id: q.id } : undefined}
+        {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" vars={() => ({ party: cust?.name ?? '', contact: cust?.contact ?? '', docNo: q.no, date: fmtDate(q.date), amount: fmtAED(total), dueDate: fmtDate(q.validUntil), company: idx.data.company.name, user: user.name })} pdf={pdf} onSent={to => markSent('email', to)} doc={server ? { type: 'quotation', id: q.id } : undefined}
           draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${q.no}.pdf`,
             body: `Dear ${cust?.name ?? 'customer'},\n\nPlease find attached our quotation ${q.no} for ${fmtAED(total)}, valid until ${fmtDate(q.validUntil)}.\n\nKind regards,\n${user.name}` })} />}
         {live && may('send') && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, total)} pdf={pdf} onSent={m => markSent('whatsapp', m.to ?? '')} />}
@@ -307,6 +310,7 @@ export function QuoteView({ id }: { id: string }) {
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>{tf('Open {no}', { no: so.no })}</Btn>}
         {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf('Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
       </Actions>}>
+      {accepting && <QuoteAccept q={q} onClose={() => setAccepting(false)} onContinue={declines => { setAccepting(false); openDrawer({ kind: 'so-new', fromQuote: q.id, ...(declines.length ? { declines } : {}) }) }} />}
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
       {live && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
       <FxLine fx={q.fx} total={round2(net * (1 + VAT_RATE))} what="quotation" />
@@ -318,9 +322,66 @@ export function QuoteView({ id }: { id: string }) {
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
         {st === 'Draft' && <p className="small muted">{tf('Your discount limit is {pct}%.', { pct: (mine.limit * 100).toFixed(0) })} {mine.reasons.length ? <b>{mine.reasons.join('. ')}. {tx('Sending will ask for approval.')}</b> : tx('Within your limits: it goes straight to the customer.')}</p>}
       </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
+      {/* 21 Dec (client): what the customer declined on accepting, line by line with the reason */}
+      {!!q.declines?.length && <Section title="Declined by the customer"><div data-testid="quote-declines">
+        <p className="small"><Badge tone="amber">{tx('Partly accepted')}</Badge> <span className="muted">{tx('These quantities were left out of the sales order.')}</span></p>
+        <table data-qcols="2 3" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
+          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span></td>
+            <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">{tx('This quotation has passed its validity date.')}</p>}
     </Drawer>
   )
+}
+
+/**
+ * 21 Dec (client): accepting a quotation. Every line starts accepted; lines can be ticked and declined or accepted
+ * together, and a line can be declined in part (10 accepted, 5 declined). Each declined line says why. Continue opens the
+ * sales order with the accepted quantities; the declines are recorded on the quotation when that order is saved.
+ */
+export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose: () => void; onContinue: (declines: { lineNo: number; qty: number; reason: string }[]) => void }) {
+  const { idx } = useApp()
+  const rows = q.lines.map((l, i) => ({ lineNo: l.lineNo ?? i + 1, sku: l.sku, qty: l.qty, price: l.price, uom: l.uom, mix: l.mix }))
+  const [dec, setDec] = useState<Record<number, { qty: number; reason: string }>>({})
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [bulkReason, setBulkReason] = useState('')
+  const declinedQty = (n: number) => dec[n]?.qty ?? 0
+  const setLine = (n: number, x: Partial<{ qty: number; reason: string }>) => setDec(m => ({ ...m, [n]: { qty: m[n]?.qty ?? 0, reason: m[n]?.reason ?? '', ...x } }))
+  const togglePick = (n: number) => setPicked(p => { const s = new Set(p); if (s.has(n)) s.delete(n); else s.add(n); return s })
+  const allPicked = rows.length > 0 && rows.every(r => picked.has(r.lineNo))
+  const declineSel = () => { setDec(m => { const o = { ...m }; for (const r of rows) if (picked.has(r.lineNo)) o[r.lineNo] = { qty: r.qty, reason: (bulkReason.trim() || o[r.lineNo]?.reason) ?? '' }; return o }); setPicked(new Set()) }
+  const acceptSel = () => { setDec(m => { const o = { ...m }; for (const r of rows) if (picked.has(r.lineNo)) delete o[r.lineNo]; return o }); setPicked(new Set()) }
+  const out = rows.filter(r => declinedQty(r.lineNo) > 0).map(r => ({ lineNo: r.lineNo, qty: Math.min(r.qty, declinedQty(r.lineNo)), reason: (dec[r.lineNo]?.reason ?? '').trim() }))
+  const noReason = out.filter(x => x.reason.length < 3)
+  const allDeclined = rows.every(r => declinedQty(r.lineNo) >= r.qty - 1e-9)
+  const acceptedValue = rows.reduce((s, r) => s + Math.max(0, r.qty - declinedQty(r.lineNo)) * r.price, 0)
+  const declinedValue = rows.reduce((s, r) => s + Math.min(r.qty, declinedQty(r.lineNo)) * r.price, 0)
+  const why = allDeclined ? tx('Every line is declined. Close this and use Customer declined instead.') : noReason.length ? tx('Say why the customer declined each declined line (at least 3 characters).') : ''
+  return <Modal wide title={tf('Accept quotation {no}', { no: q.no })} onClose={onClose} testid="quote-accept-popup"
+    actions={<><Btn variant="primary" icon={<CheckCircle2 size={16} />} disabled={!!why} title={why || undefined} onClick={() => onContinue(out)} data-testid="qa-continue">{out.length ? 'Continue with the accepted lines' : 'Continue: all accepted'}</Btn>
+      <Btn onClick={onClose} data-testid="qa-cancel">Cancel</Btn></>}>
+    <p className="muted small">{tx('Every line is accepted. If the customer declined some lines or part of a quantity, tick them and decline them, or change the declined quantity on a line. The sales order opens next with the accepted quantities.')}</p>
+    <div className="qa-bulk" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0' }}>
+      <input value={bulkReason} maxLength={300} onChange={e => setBulkReason(e.target.value)} placeholder={tx('Reason for the ticked lines, e.g. price too high')} aria-label={tx('Reason for the ticked lines')} style={{ flex: '1 1 220px' }} data-testid="qa-bulk-reason" />
+      <Btn size="sm" icon={<X size={14} />} disabled={!picked.size} onClick={declineSel} data-testid="qa-decline-sel">{tf('Decline ticked ({n})', { n: String(picked.size) })}</Btn>
+      <Btn size="sm" icon={<CheckCircle2 size={14} />} disabled={!picked.size} onClick={acceptSel} data-testid="qa-accept-sel">{tf('Accept ticked ({n})', { n: String(picked.size) })}</Btn>
+    </div>
+    <table data-qcols="3 4 5" className="dt dt-stack" data-testid="qa-lines">
+      <thead><tr><th><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map(r => r.lineNo)))} aria-label={tx('Tick every line')} data-testid="qa-pick-all" /></th>
+        <th>{tx('Item')}</th><th className="num">{tx('Quoted')}</th><th className="num">{tx('Accepted')}</th><th className="num">{tx('Declined')}</th><th>{tx('Reason')}</th><th>{tx('Status')}</th></tr></thead>
+      <tbody>{rows.map(r => { const dq = Math.min(r.qty, declinedQty(r.lineNo)), acc = r.qty - dq
+        return <tr key={r.lineNo} data-testid={`qa-row-${r.lineNo}`} className={dq > 0 ? 'row-muted' : undefined}>
+          <td><input type="checkbox" checked={picked.has(r.lineNo)} onChange={() => togglePick(r.lineNo)} aria-label={tf('Tick {sku}', { sku: r.sku })} data-testid={`qa-pick-${r.lineNo}`} /></td>
+          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span></td>
+          <td className="num"><QtyShown sku={r.sku} qty={r.qty} uom={r.uom} mix={r.mix} /></td>
+          <td className="num" data-testid={`qa-acc-${r.lineNo}`}><b>{fmtQty(acc)}</b></td>
+          <td className="num"><input type="number" className="amt" min={0} max={r.qty} step="any" value={dq || ''} placeholder="0" onChange={e => setLine(r.lineNo, { qty: Math.min(r.qty, Math.max(0, Number(e.target.value) || 0)) })} aria-label={tf('Declined quantity for {sku}', { sku: r.sku })} data-testid={`qa-dec-${r.lineNo}`} /></td>
+          <td>{dq > 0 ? <input value={dec[r.lineNo]?.reason ?? ''} maxLength={300} onChange={e => setLine(r.lineNo, { reason: e.target.value })} placeholder={tx('Why declined')} aria-label={tf('Reason {sku} was declined', { sku: r.sku })} data-testid={`qa-reason-${r.lineNo}`} /> : <span className="muted">-</span>}</td>
+          <td data-testid={`qa-status-${r.lineNo}`}>{dq <= 0 ? <Badge tone="teal">{tx('Accepted')}</Badge> : acc > 0 ? <Badge tone="amber">{tx('Part declined')}</Badge> : <Badge tone="red">{tx('Declined')}</Badge>}</td>
+        </tr> })}</tbody>
+    </table>
+    <div className="totals"><span data-testid="qa-declined-value">{tx('Declined')} {fmtAED(declinedValue)}</span><b data-testid="qa-accepted-value">{tx('Accepted, before VAT')} {fmtAED(acceptedValue)}</b></div>
+    {why && <p className="small neg" role="status" data-testid="qa-why">{why}</p>}
+  </Modal>
 }

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* 17 Dec, the user's screen recording of a new purchase bill (Items, no PO): a quantity of about a trillion was caught
    ("Too large. One line can hold at most 9,999,999.") but
@@ -97,6 +98,7 @@ test('Finance, purchase bill (Items, no PO), as in the recording: dash, totals w
   await page.keyboard.press('F9')
   await expect(drawer(page)).toBeVisible()
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
   await page.getByTestId('bill-ref').fill(`R17-${Date.now() % 100000}`)
   await addLine(page, 'LED-12'); await addLine(page, 'SWT-1G')
@@ -175,6 +177,7 @@ test('a tablet grows the box to the end; a phone does not grow it, and still sho
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await addLine(page, 'LED-12')
   const qty = drawer(page).getByTestId('qty-LED-12')
   await retype(page, qty, BIG)
@@ -195,6 +198,7 @@ test('Arabic: the totals note is in Arabic', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await addLine(page, 'LED-12')
   // the page language as the language switch sets it (i18n.ts setLang); the note follows it
   await page.evaluate(() => { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl' })

@@ -496,7 +496,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
       { do: 'Click Prepare quotation, check the prices and click Send to customer (or Send for approval if the discount is large).' },
     ] },
-    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, then save the order), or Decline with a reason.' }] },
+    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, then save the order), or Decline with a reason. If the customer took only some lines or part of a quantity, tick those lines in the Accept popup and decline them with the reason; the order opens with what was accepted.' }] },
   ], mistakes: ['Letting quotations expire unnoticed: check the Expired tab weekly.'], flows: ['quote-to-cash'], terms: ['Quotation (QT)'] },
   'sales:orders': { purpose: 'Confirmed customer orders. Delivering an order takes the stock out and raises the tax invoice.', steps: [
     list('orders', 'New sales order'),
@@ -1286,14 +1286,14 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:api': { purpose: 'Connect a web shop, BI tool or partner system with API keys and webhooks. Enterprise only.', steps: [
     { title: 'Connect a system', clicks: [{ do: 'Click New API key and tick only the permissions it needs. Click Add webhook to push events to another system.' }] },
   ] },
-  'settings:email': { purpose: 'Set up the company\'s own mail account so quotations, invoices and statements are emailed from PROfix, from the company\'s address, with their PDF attached. Until it is set up, Email opens each user\'s own email program.', steps: [
+  'settings:email': { purpose: 'Set up the company\'s own mail account so quotations, sales orders, delivery notes, invoices, credit notes, statements and purchase orders are emailed from PROfix, from the company\'s address, with their PDF attached. Until it is set up, Email opens each user\'s own email program.', steps: [
     { title: 'Set up the account', clicks: [
       { do: 'Click your provider under Fill in for, or type the mail server, port and security your provider gives.' },
       { do: 'Type the mail user name and password (for Microsoft 365 or Google, an app password), the sender name and the Send from address.', see: 'The password is stored encrypted and is never shown again.' },
       { do: 'Tick Send emails from PROfix with this account and click Save.', see: 'The badge at the top turns On. The change is in the Audit Log.' },
     ] },
     { title: 'Check it works', clicks: [{ do: 'Type your own address under Send a test email and click Send test email.', see: 'The test email arrives in that inbox. If the mail server refuses, its reason is shown.' }] },
-    { title: 'Email a document', clicks: [{ do: 'On a quotation, invoice or statement, click Email, check the address and message, and click Send.', see: 'It goes from the company\'s address with the PDF attached. Open in email still uses your own email program.' }] },
+    { title: 'Email a document', clicks: [{ do: 'On a quotation, sales order, delivery note, invoice, credit note, statement or purchase order, click Email (add Cc addresses if wanted), check the address and message, and click Send.', see: 'It goes from the company\'s address with the PDF attached. Open in email still uses your own email program.' }] },
   ], mistakes: ['Using an address in Send from that the mail account may not send as: most providers refuse it.', 'Using the normal password where the provider asks for an app password.'] },
   'settings:assist': { purpose: 'Choose which smart alerts run and their limits, and set up the paid AI Ask add-on: the API key, the model and a monthly limit. Usage by user is shown here.', steps: [
     { title: 'Smart alerts', clicks: [

@@ -28,7 +28,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click Send to customer.', see: 'The status becomes Sent. If you gave a big discount, the button says Send for approval instead, and a manager must approve it first (Business and Enterprise).' },
       ] },
       { title: 'Customer accepts: create the sales order', screen: 'sales:quotations', clicks: [
-        { do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, check the order form and save it; the quotation is then marked accepted).', see: 'A sales order (SO) opens with the same lines. Stock is now reserved for this customer.' },
+        { do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order; in the popup every line is accepted, so decline any line or part of a quantity the customer did not take, with the reason; then check the order form and save it; the quotation is then marked accepted).', see: 'A sales order (SO) opens with the same lines. Stock is now reserved for this customer.' },
         { do: 'If the order shows On credit hold, the customer is over their credit limit. Finance must release it before delivery.' },
       ] },
       { title: 'Deliver the goods', screen: 'sales:orders', clicks: [

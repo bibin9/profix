@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { afterDraftSave, branchOfWh } from '../draftSwitch.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
@@ -76,7 +77,7 @@ async function mrPlan(tx: Tx, companyId: string, mr: MR) {
     const src = (await tx.query<{ wh: string; name: string; free: string; reorder: string }>(
       `SELECT w.id AS wh, w.name, coalesce(b.on_hand,0) - coalesce(b.reserved,0)
               - coalesce((SELECT sum(tl.qty) FROM transfer t JOIN transfer_line tl ON tl.company_id=t.company_id AND tl.transfer_id=t.id
-                           WHERE t.company_id=w.company_id AND t.from_wh=w.id AND t.status='draft' AND tl.sku=$3),0) AS free, i.reorder_level AS reorder
+                           WHERE t.company_id=w.company_id AND t.from_wh=w.id AND t.status IN ('draft','approved','part_approved') AND tl.sku=$3),0) AS free, i.reorder_level AS reorder
          FROM warehouse w JOIN item i ON i.company_id=w.company_id AND i.sku=$3
          LEFT JOIN stock_balance b ON b.company_id=w.company_id AND b.wh=w.id AND b.sku=$3
         WHERE w.company_id=$1 AND w.id <> $2 AND w.active`, [companyId, mr.wh, l.sku])).rows
@@ -248,7 +249,7 @@ export async function procurementRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
     const b = MrIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       await checkLines(tx, p.companyId, b.lines)
@@ -265,6 +266,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       await audit(tx, p, 'create', 'material_request', id, null, { docNo, wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
       return mrOut(tx, p, id)
     })
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'purchase', step: 'material_request', branchId: await branchOfWh(db, p.companyId, b.wh), saved, submit: `/api/material-requests/${saved.id}/submit` })
   })
 
   /** BRD 20 Dec (BR-104, BR-105): a draft request is changed (store, date, purpose, lines) and then submitted for approval. */
@@ -401,11 +403,12 @@ export async function procurementRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
     const b = z.object({ wh: z.string().min(1), dueDate: dateStr.optional(), supplierIds: z.array(z.string().min(1)).max(20), lines: Lines, soId: z.string().min(1).optional(), draft: z.boolean().default(false) }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       const r = await insertRFQ(tx, p, { ...b, dueDate: b.dueDate ?? addDays(today(), 3) }, req.ip)
       const q = (await readRFQ(tx, p.companyId, r.id))!
       return { ...q, actions: rfqActions(p, q) }
     })
+    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'purchase', step: 'rfq', branchId: await branchOfWh(db, p.companyId, b.wh), saved, submit: `/api/rfqs/${saved.id}/submit` })
   })
 
   /** BRD 20 Dec (BR-104, BR-105): a draft request for quotation is changed (store, due date, suppliers, lines), then sent. */
