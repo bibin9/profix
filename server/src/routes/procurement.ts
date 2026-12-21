@@ -92,10 +92,14 @@ async function mrPlan(tx: Tx, companyId: string, mr: MR) {
   return out
 }
 const isOwner = (p: Principal) => p.roleId === 'owner'
+// BRD 20 Dec (BR-104): draft true saves the request as a draft; left out it goes for approval at once, as before
+const MrIn = z.object({ wh: z.string().min(1), neededBy: dateStr, purpose: z.string().trim().max(200).default(''), lines: Lines, draft: z.boolean().default(false) })
 const canRaiseMR = (p: Principal) => can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
 function mrActions(p: Principal, mr: MR, plan: { transfer: string; buy: string }[]) {
   const a: string[] = []
   if (!canBranch(p, mr.branchId)) return a
+  // BRD 20 Dec (BR-104): a draft is finished and submitted for approval by whoever may raise requests
+  if (mr.status === 'Draft') { if (canRaiseMR(p)) a.push('edit', 'submit'); return a }
   if (mr.status === 'Awaiting approval' && can(p, 'procurement', 'create') && (mr.requestedBy !== p.userId || isOwner(p))) a.push('approve', 'reject')
   if (mr.status === 'Approved' || mr.status === 'Partly fulfilled') {
     if (can(p, 'inventory', 'create') && plan.some(x => D(x.transfer).gt(0))) a.push('transfer')
@@ -156,8 +160,9 @@ async function readRFQ(tx: Tx, companyId: string, id: string) {
   return { ...r, lines, offers, suppliers, lowest, best: full[0]?.supplierId ?? null, saving: full.length > 1 ? n2(D(full[full.length - 1]!.total).minus(full[0]!.total)) : '0.00' }
 }
 type RFQ = NonNullable<Awaited<ReturnType<typeof readRFQ>>>
-const rfqActions = (p: Principal, q: RFQ) => q.status === 'Open' && can(p, 'procurement', 'create') && canBranch(p, q.branchId) ? ['offer', 'award', 'cancel'] : []
-async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string; supplierIds: string[]; lines: { sku: string; qty: Decimal }[]; mrId?: string; soId?: string }, ip?: string) {
+const rfqActions = (p: Principal, q: RFQ) => !can(p, 'procurement', 'create') || !canBranch(p, q.branchId) ? []
+  : q.status === 'Draft' ? ['edit', 'submit'] : q.status === 'Open' ? ['offer', 'award', 'cancel'] : []
+async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string; supplierIds: string[]; lines: { sku: string; qty: Decimal }[]; mrId?: string; soId?: string; draft?: boolean }, ip?: string) {
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   const ids = [...new Set(b.supplierIds)]
@@ -180,8 +185,8 @@ async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string;
   if (!b.mrId && !b.soId) await proc.requirePrior(tx, p, 'purchase', 'material_request', w.branchId, 'ask suppliers for quotes from an approved purchase request', () => ({}))
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'RFQ', t)
-  await tx.query(`INSERT INTO rfq (company_id, id, doc_no, doc_date, due_date, wh, branch_id, mr_id, so_id, status, supplier_ids, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'Open',$10,$11)`,
-    [p.companyId, id, docNo, t, b.dueDate, w.id, w.branchId, b.mrId ?? null, b.soId ?? null, sups, p.userId])
+  await tx.query(`INSERT INTO rfq (company_id, id, doc_no, doc_date, due_date, wh, branch_id, mr_id, so_id, status, supplier_ids, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$12,$10,$11)`,
+    [p.companyId, id, docNo, t, b.dueDate, w.id, w.branchId, b.mrId ?? null, b.soId ?? null, sups, p.userId, b.draft ? 'Draft' : 'Open'])
   let n = 0
   for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
   await audit(tx, p, 'create', 'rfq', id, null, { docNo, wh: w.id, suppliers: sups, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })), mrId: b.mrId ?? null, ...(b.soId ? { soId: b.soId, soNo } : {}) }, ip)
@@ -242,7 +247,7 @@ export async function procurementRoutes(app: FastifyInstance) {
   app.post('/material-requests', async req => {
     const p = me(req)
     if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
-    const b = z.object({ wh: z.string().min(1), neededBy: dateStr, purpose: z.string().trim().max(200).default(''), lines: Lines }).parse(req.body)
+    const b = MrIn.parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -253,11 +258,50 @@ export async function procurementRoutes(app: FastifyInstance) {
       if (b.neededBy < t) throw badRequest('The needed-by date cannot be in the past.')
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'MR', t)
-      await tx.query(`INSERT INTO material_request (company_id, id, doc_no, doc_date, needed_by, wh, branch_id, purpose, status, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Awaiting approval',$9)`,
-        [p.companyId, id, docNo, t, b.neededBy, w.id, w.branchId, b.purpose, p.userId])
+      await tx.query(`INSERT INTO material_request (company_id, id, doc_no, doc_date, needed_by, wh, branch_id, purpose, status, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10,$9)`,
+        [p.companyId, id, docNo, t, b.neededBy, w.id, w.branchId, b.purpose, p.userId, b.draft ? 'Draft' : 'Awaiting approval'])
       let n = 0
       for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
       await audit(tx, p, 'create', 'material_request', id, null, { docNo, wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
+      return mrOut(tx, p, id)
+    })
+  })
+
+  /** BRD 20 Dec (BR-104, BR-105): a draft request is changed (store, date, purpose, lines) and then submitted for approval. */
+  app.put('/material-requests/:id', async req => {
+    const p = me(req)
+    if (!canRaiseMR(p)) throw forbidden('Your role cannot change material requests.')
+    const id = (req.params as { id: string }).id
+    const b = MrIn.omit({ draft: true }).extend({ version: z.number().int().positive() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const mr = await loadMR(tx, p, id)
+      if (mr.status !== 'Draft') throw conflict(`${mr.docNo} is ${mr.status.toLowerCase()}. Only a draft can be changed.`)
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      await checkLines(tx, p.companyId, b.lines)
+      if (!b.purpose) throw badRequest('Say what the items are needed for.')
+      if (b.neededBy < today()) throw badRequest('The needed-by date cannot be in the past.')
+      const r = await tx.query(`UPDATE material_request SET needed_by=$3, wh=$4, branch_id=$5, purpose=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Draft' AND version=$7`,
+        [p.companyId, id, b.neededBy, w.id, w.branchId, b.purpose, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this request after you opened it. Reload and try again.')
+      await tx.query('DELETE FROM material_request_line WHERE company_id=$1 AND mr_id=$2', [p.companyId, id])
+      let n = 0
+      for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      await audit(tx, p, 'update', 'material_request', id, { wh: mr.wh, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: l.qty })) },
+        { wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
+      return mrOut(tx, p, id)
+    })
+  })
+  app.post('/material-requests/:id/submit', async req => {
+    const p = me(req)
+    if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const mr = await loadMR(tx, p, id)
+      if (mr.status !== 'Draft') throw conflict(`${mr.docNo} is already ${mr.status.toLowerCase()}.`)
+      if (mr.neededBy < today()) throw badRequest('The needed-by date has passed. Change it before submitting.')
+      await tx.query(`UPDATE material_request SET status='Awaiting approval', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+      await audit(tx, p, 'submit', 'material_request', id, { status: 'Draft' }, { status: 'Awaiting approval' }, req.ip)
       return mrOut(tx, p, id)
     })
   })
@@ -356,11 +400,55 @@ export async function procurementRoutes(app: FastifyInstance) {
   app.post('/rfqs', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
-    const b = z.object({ wh: z.string().min(1), dueDate: dateStr.optional(), supplierIds: z.array(z.string().min(1)).max(20), lines: Lines, soId: z.string().min(1).optional() }).parse(req.body)
+    const b = z.object({ wh: z.string().min(1), dueDate: dateStr.optional(), supplierIds: z.array(z.string().min(1)).max(20), lines: Lines, soId: z.string().min(1).optional(), draft: z.boolean().default(false) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const r = await insertRFQ(tx, p, { ...b, dueDate: b.dueDate ?? addDays(today(), 3) }, req.ip)
       const q = (await readRFQ(tx, p.companyId, r.id))!
       return { ...q, actions: rfqActions(p, q) }
+    })
+  })
+
+  /** BRD 20 Dec (BR-104, BR-105): a draft request for quotation is changed (store, due date, suppliers, lines), then sent. */
+  app.put('/rfqs/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ wh: z.string().min(1), dueDate: dateStr, supplierIds: z.array(z.string().min(1)).max(20), lines: Lines, version: z.number().int().positive() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const q = await loadRFQ(tx, p, id)
+      if (q.status !== 'Draft') throw conflict(`${q.docNo} is ${q.status.toLowerCase()}. Only a draft can be changed.`)
+      if (q.mrId && b.wh !== q.wh) throw badRequest('This request is for a material request: its store stays the same.')
+      const w = await warehouse(tx, p.companyId, b.wh)
+      requireBranch(p, w.branchId)
+      const ids = [...new Set(b.supplierIds)]
+      const names = await supplierNames(tx, p.companyId, ids)
+      const sups = ids.filter(x => names.has(x))
+      if (sups.length < 2) throw badRequest('Invite at least two suppliers so their prices can be compared.')
+      await checkLines(tx, p.companyId, b.lines)
+      if (b.dueDate < today()) throw badRequest('Quotes cannot be due in the past.')
+      const r = await tx.query(`UPDATE rfq SET due_date=$3, wh=$4, branch_id=$5, supplier_ids=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Draft' AND version=$7`,
+        [p.companyId, id, b.dueDate, w.id, w.branchId, sups, b.version])
+      if (!r.rowCount) throw conflict('Someone else changed this request after you opened it. Reload and try again.')
+      await tx.query('DELETE FROM rfq_line WHERE company_id=$1 AND rfq_id=$2', [p.companyId, id])
+      let n = 0
+      for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      await audit(tx, p, 'update', 'rfq', id, { suppliers: q.supplierIds, lines: q.lines.map(l => ({ sku: l.sku, qty: l.qty })) }, { suppliers: sups, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
+      const after = (await readRFQ(tx, p.companyId, id))!
+      return { ...after, actions: rfqActions(p, after) }
+    })
+  })
+  app.post('/rfqs/:id/submit', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const q = await loadRFQ(tx, p, id)
+      if (q.status !== 'Draft') throw conflict(`${q.docNo} is already ${q.status.toLowerCase()}.`)
+      if (q.dueDate < today()) throw badRequest('The quotes due date has passed. Change it before sending.')
+      await tx.query(`UPDATE rfq SET status='Open', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+      await audit(tx, p, 'submit', 'rfq', id, { status: 'Draft' }, { status: 'Open' }, req.ip)
+      const after = (await readRFQ(tx, p.companyId, id))!
+      return { ...after, actions: rfqActions(p, after) }
     })
   })
 
@@ -416,14 +504,14 @@ export async function procurementRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     return withCompany(db, p.companyId, async tx => {
       const q = await loadRFQ(tx, p, id)
-      if (q.status !== 'Open') throw conflict(`${q.docNo} is already ${q.status.toLowerCase()}.`)
+      if (q.status !== 'Open' && q.status !== 'Draft') throw conflict(`${q.docNo} is already ${q.status.toLowerCase()}.`)
       await tx.query(`UPDATE rfq SET status='Cancelled', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
       // a request's quantities sent for quotes come back to it, so they can be asked for again
       if (q.mrId) {
         for (const l of q.lines) await tx.query('UPDATE material_request_line SET via_purchase = greatest(0, via_purchase - $4) WHERE company_id=$1 AND mr_id=$2 AND sku=$3', [p.companyId, q.mrId, l.sku, l.qty])
         await mrRefresh(tx, p.companyId, q.mrId)
       }
-      await audit(tx, p, 'cancel', 'rfq', id, { status: 'Open' }, { status: 'Cancelled' }, req.ip)
+      await audit(tx, p, 'cancel', 'rfq', id, { status: q.status }, { status: 'Cancelled' }, req.ip)
       const after = (await readRFQ(tx, p.companyId, id))!
       return { ...after, actions: [] }
     })

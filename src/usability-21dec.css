@@ -1,0 +1,52 @@
+/* Usability and alignment pass, 21 Dec 2026 (before the client's UAT testing). Each rule names what was out of line. */
+
+/* 1. Header: on a wide screen the Alerts button shows its word, and the red unread count sat on top of that word's last
+   letters ("Alert[2]"). With the word showing, the count now follows the word; where the word is hidden (1360 px and
+   narrower, tablets and phones) the count stays on the bell's corner as before. */
+@media (min-width: 1361px) {
+  .notif-btn .notif-count { position: static; margin-inline-start: 2px; }
+}
+
+/* 2. Tablets (761 to 1024 px): a list page's title column shrank to a thin strip (the description ran down the page five
+   words a line) and its branch and warehouse picker ran under the Report view button. The title, picker and description
+   now keep at least 340 px; when the buttons do not fit beside them they wrap under the title, lined up on the end side. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .page-header:has(> .page-actions) > :first-child { flex: 1 1 340px; }
+}
+
+/* 3. Tablets (761 to 1024 px): the Columns chooser hung from its button's end edge, so when the button sat at the start
+   of a wrapped toolbar row the list opened 35 px past the screen's edge (Items, Customers, Suppliers). On a tablet it now
+   opens in place under its button, as it already does on a phone. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .col-chooser { max-width: 100%; }
+  .col-chooser[open] { flex-basis: 100%; }
+  .col-chooser-pop { position: static; margin-top: 6px; min-width: 0; max-width: 100%; box-shadow: none; }
+}
+
+/* 4. Lists: the record count and the list tools (Select, Column filters, density, Columns, Refresh, Full screen) are one
+   group that keeps to the end side. When the toolbar wraps, the whole group moves to the next row together, lined up on
+   the end side, instead of one button (often Full screen) dropping alone to the start of a second row. On a phone the
+   group lays out as before (its pieces sit straight in the toolbar, and fold behind Filters). */
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; min-width: 0; max-width: 100%; }
+.list-tools > .chips-count { margin-inline-start: 0; }
+@media (max-width: 760px) {
+  .list-tools { display: contents; }
+  .list-tools > .chips-count { margin-inline-start: auto; }
+}
+
+/* 5. Sales Performance, Monthly targets: the Salesman and Area headings sat on the end side while the names under them
+   sit on the start side. The two headings now line up with their names; the month headings stay over the figures. */
+.sp-tgrid thead th:nth-child(-n+2) { text-align: start; }
+
+/* 6. Attendance: each Absent, Late and Overtime box stretched to the column's full width (about 185 px for a number of
+   days or hours) with its figure on the start side, under a heading on the end side; in Arabic the wide boxes pushed the
+   table past its card, so the Overtime column was cut off. The boxes now fit a number and keep it on the end side, under
+   their headings. */
+table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-align: end; }
+
+/* 7. Home on a phone: when a quick button's name takes two lines ("New customer receipt"), its + sign stayed at the
+   button's far edge, away from the words. The + now sits at the start of the words and the words stay centred. */
+@media (max-width: 760px) {
+  .hd-actions > .hd-quick { display: block; text-align: center; }
+  .hd-actions > .hd-quick > svg { display: inline-block; vertical-align: -2px; margin-inline-end: 6px; }
+}

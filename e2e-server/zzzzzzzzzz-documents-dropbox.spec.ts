@@ -145,6 +145,8 @@ test('sales: a new enquiry with the customer LPO dropped on the form; on the sav
   await page.getByTestId('enq-save').click()
   await expect(toast(page)).toContainText('1 supporting document attached')
   enquiryNo = (await drawer(page).locator('h2').first().innerText()).split(/\s/)[0]!
+  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(`Enquiry ${enquiryNo} submitted`)
   const box = drawer(page).locator('.att-box')
   await expect(box.getByTestId('att-row')).toContainText(`Customer-LPO-${n}.pdf`)
   await expect(box.getByTestId('att-row')).toContainText('LPO')

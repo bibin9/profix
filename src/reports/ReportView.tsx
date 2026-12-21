@@ -79,7 +79,7 @@ export function ReportView({ id }: { id: string }) {
   // BR-89: Item Stock Status reads the server's figures (the demo works them out in the browser)
   const stockData = useStockStatusData(id === 'stock-status')
   const stock = id === 'stock-status' && app.server ? stockData ?? null : undefined
-  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open') } : undefined, stock }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs, stock])
+  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open' || r.status === 'Draft') } : undefined, stock }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs, stock])
   // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
   // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.
   const picsShown = usePicturesShown()

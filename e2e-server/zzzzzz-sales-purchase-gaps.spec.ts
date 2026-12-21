@@ -167,7 +167,7 @@ test('a debit note above what the bills still owe is listed on Supplier Advances
   await expect(page.getByTestId('tx-new-landed-cost')).toBeVisible()
 })
 
-test('enquiry to quotation: the message says the quotation is issued (it opens as Ready to send, not as a draft)', async ({ page }) => {
+test('enquiry to quotation: saved as a draft from the enquiry, then submitted it is Ready to send', async ({ page }) => {
   await signIn(page, 'aisha')
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
   await page.goto('/#/sales/enquiries')
@@ -176,11 +176,15 @@ test('enquiry to quotation: the message says the quotation is issued (it opens a
   await page.getByTestId('enq-subject').fill('Panels for the lobby')
   await addItem(page, 'LED-12')
   await page.getByTestId('enq-save').click()
+  await page.getByTestId('enq-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await page.getByTestId('enq-quote').click()
   // the quotation opens as a copy of the enquiry to change before it is issued (9 Dec)
   await page.getByTestId('qn-save').click()
-  await expect(toast(page)).toContainText(/Quotation QT-\S+ issued from ENQ-\S+, valid until/)
-  // BRD 20 Dec (BR-107): issued is Ready to send (not a draft); it is Sent once it goes to the customer
+  // PROfix concept (20 Dec): Save makes a draft, and the message names the enquiry it came from; Submit issues it
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ saved as a draft from ENQ-\S+/)
+  await page.getByTestId('quote-submit').click()
+  await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted, valid until/)
+  // BRD 20 Dec (BR-107): submitted is Ready to send; it is Sent once it goes to the customer
   await expect(drawer(page)).toContainText('Ready to send')
   await expect(page.getByTestId('quote-accept')).toBeVisible()
   await shot(page, 'spg-06-quote-from-enquiry-issued')
