@@ -433,7 +433,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
 
 /** ERPNext's standard reports, mapped to a screen here, a builder preset, or the roadmap. */
 export type LibTarget = { page: [ModuleId, string] } | { preset: Omit<BuilderSpec, 'id' | 'name'> } | { later: string }
-export interface LibEntry { name: string; erp?: string; what: string; target: LibTarget }
+export interface LibEntry { name: string; erp?: string; what: string; target: LibTarget; also?: string[] }
 const P = (source: string, columns: string[], o: Partial<BuilderSpec> = {}): LibTarget => ({ preset: { source, columns, conds: [], groupBy: '', chart: 'none', ...o } })
 export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] = [
   { area: 'Dashboards', module: 'reports', reports: [
@@ -506,7 +506,8 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Item-wise Sales History', what: 'Quantity and value sold per item.', target: P('sales-items', ['sku', 'item', 'qty', 'amount', 'margin'], { groupBy: 'sku', chart: 'bar' }) },
     { name: 'Territory-wise Sales', erp: 'Territory Target Variance', what: 'Sales per branch.', target: P('sales-invoices', ['branch', 'net', 'total'], { groupBy: 'branch', chart: 'pie' }) },
     { name: 'Sales Order Analysis', what: 'Ordered, delivered and pending per order line.', target: P('so-items', ['so', 'date', 'customer', 'sku', 'qty', 'delivered', 'pending', 'amount', 'status']) },
-    { name: 'Pending SO Items to Deliver', erp: 'Pending SO Items For Purchase Request', what: 'Order lines not yet delivered.', target: P('so-items', ['so', 'date', 'customer', 'warehouse', 'sku', 'pending', 'amount'], { conds: [{ field: 'pending', op: '>', value: '0' }] }) },
+    // was a builder list of the same open order lines; Pending Deliveries shows them with the stock to send them, so this name now opens it and is one card with it (21 Dec, "remove any duplicated links on reports")
+    { name: 'Pending SO Items to Deliver', erp: 'Pending SO Items For Purchase Request', what: 'Order lines not yet delivered.', target: { page: ['sales', 'pending-deliveries'] } },
     { name: 'Quotation Trends', what: 'Quotations by month and status.', target: P('quotations', ['month', 'value'], { groupBy: 'month', chart: 'bar' }) },
     { name: 'Lost Quotations', erp: 'Lost Quotations', what: 'Declined and expired quotations.', target: P('quotations', ['no', 'date', 'customer', 'owner', 'value', 'status'], { conds: [{ field: 'status', op: '!=', value: 'Accepted' }, { field: 'status', op: '!=', value: 'Sent' }, { field: 'status', op: '!=', value: 'Draft' }, { field: 'status', op: '!=', value: 'Ready to send' }] }) },
     { name: 'Lost Opportunity', what: 'Lost enquiries and why.', target: P('enquiries', ['no', 'date', 'customer', 'source', 'value', 'lostReason'], { conds: [{ field: 'status', op: '=', value: 'Lost' }], groupBy: 'lostReason' }) },
@@ -594,12 +595,39 @@ export const reportsInGroup = (g: string) => {
   const out: (LibEntry & { area: string; module: ModuleId; also?: string[] })[] = []
   for (const a of LIBRARY) for (const e of a.reports) {
     if (reportGroupOf(a.area, e) !== g) continue
+    // a screen listed in two areas is listed in one only (21 Dec, "remove any duplicated links on reports"): see homeAreaOf
+    if ('page' in e.target && HOME_AREA.get(homeKey(e.target)) !== a.area) continue
     const kept = 'page' in e.target ? out.find(x => 'page' in x.target && homeKey(x.target) === homeKey(e.target)) : undefined
     if (kept) { kept.also = [...(kept.also ?? []), e.name]; continue }
-    out.push({ ...e, area: a.area, module: a.module })
+    const also = [...(e.also ?? []), ...('page' in e.target ? OTHER_NAMES.get(homeKey(e.target)) ?? [] : [])]
+    out.push({ ...e, area: a.area, module: a.module, ...(also.length ? { also } : {}) })
   }
   return out
 }
+/** For each screen the library opens from more than one area: the one area that lists it. The entry in the
+ *  area of the screen's own module wins (Purchase Register under Buying, not Accounts); otherwise the first in the library. */
+const HOME_AREA = (() => {
+  const m = new Map<string, string>(), own = new Set<string>()
+  for (const a of LIBRARY) for (const e of a.reports) {
+    if (!('page' in e.target)) continue
+    const k = homeKey(e.target), first = m.get(k)
+    // entries in the same area are folded into the first by reportsInGroup, so only another area competes
+    if (first === a.area) continue
+    const mine = k.split('/')[0] === a.module
+    if (!first || (mine && !own.has(k))) { m.set(k, a.area); if (mine) own.add(k) }
+  }
+  return m
+})()
+/** The names of a screen's entries in other areas, so the kept card's search still finds them. */
+const OTHER_NAMES = (() => {
+  const m = new Map<string, string[]>()
+  for (const a of LIBRARY) for (const e of a.reports) {
+    if (!('page' in e.target)) continue
+    const k = homeKey(e.target), home = HOME_AREA.get(k)!
+    if (home !== a.area) m.set(k, [...(m.get(k) ?? []), e.name])
+  }
+  return m
+})()
 /** The group each Reports screen is listed under, for the menu. */
 export const REPORT_PAGE_GROUP: Record<string, string> = Object.fromEntries(LIBRARY.flatMap(a => a.reports.flatMap(e => 'page' in e.target && e.target.page[0] === 'reports' ? [[e.target.page[1], reportGroupOf(a.area, e)]] : [])))
 
