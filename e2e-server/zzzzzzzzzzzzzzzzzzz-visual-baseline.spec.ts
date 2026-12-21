@@ -60,8 +60,13 @@ test.describe('laptop 1366×768', () => {
       }
       const rows = await lineRows(page)
       expect(rows.length).toBe(n)
-      // one line each; a line that also says when it was last sold to this customer (earlier specs sell to them) may take two
-      const notes = await page.locator('.drawer').last().locator('table.line-table tbody tr').evaluateAll(rs => rs.map(r => /Last sold to them/.test(r.textContent || '')))
+      // one line each; a line that also says when it was last sold to this customer (earlier specs sell to them) may take two,
+      // and so may a line whose item name is long: since 20 Dec (long names in full) the name wraps instead of being cut short
+      const notes = await page.locator('.drawer').last().locator('table.line-table tbody tr').evaluateAll(rs => rs.map(r => {
+        const item = r.querySelector('td.lc-item'), lh = item ? parseFloat(getComputedStyle(item).lineHeight) || 20 : 20
+        const range = document.createRange(); if (item) range.selectNodeContents(item)
+        const lines = item ? new Set([...range.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size : 1
+        return /Last sold to them/.test(r.textContent || '') || lines > 1 || (item ? item.getBoundingClientRect().height > lh * 1.6 + 24 : false) }))
       rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 60 : 40))
       // nothing hidden: quantity, price, discount, net, the stock note and Remove are all on each line
       const first = dr.locator('table.line-table tbody tr').first()

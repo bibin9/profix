@@ -167,6 +167,7 @@ test('sales: an order from a quotation changed before it is confirmed; the quota
   await signIn(page, 'aisha')
   const q = await api<{ id: string; docNo: string }>(page, 'POST', '/quotations', { customerId: 'c2', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10, unitPrice: '38' }, { sku: 'LED-18', qty: 5, unitPrice: '49' }] })
   await fresh(page, '/#/sales/quotations', 'Dubai')
+  await page.getByRole('tab', { name: /^Ready to send/ }).click() // the list opens on Draft when there are drafts to finish
   await page.getByRole('cell', { name: q.docNo, exact: true }).click()
   await page.getByTestId('quote-accept').click()
   await expect(page.getByTestId('so-from-quote')).toBeVisible()
@@ -176,7 +177,9 @@ test('sales: an order from a quotation changed before it is confirmed; the quota
   await addItem(page, 'SRV-FIT', 1, 90)
   await shot(page, 'as-11-order-from-quote-edited')
   await page.getByTestId('so-save').click()
-  await expect(toast(page)).toContainText(new RegExp(`${q.docNo} accepted. Sales order SO-\\S+ confirmed with the quoted lines, as you changed them. The quotation itself is unchanged.`))
+  await expect(toast(page)).toContainText(new RegExp(`${q.docNo} accepted. Sales order SO-\\S+ saved as a draft with the quoted lines, as you changed them. The quotation itself is unchanged.`))
+  await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)
   const qd = await api<{ status: string; lines: { sku: string; qty: string }[] }>(page, 'GET', `/quotations/${q.id}`)
   expect(qd.status).toBe('accepted')
   expect(qd.lines.map(l => [l.sku, Number(l.qty)])).toEqual([['LED-12', 10], ['LED-18', 5]])

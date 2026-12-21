@@ -85,14 +85,15 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
   await panel.getByRole('row').filter({ hasText: A }).locator('input[type=number]').first().fill('4')
   await expect(panel.getByTestId('rfq-new-supplier')).toHaveCount(1)
   await shot(page, 'rfq-so-02c-no-new-supplier')
+  // PROfix concept (20 Dec): Save makes a draft request; nothing goes to the suppliers until it is submitted
+  await expect(panel.getByTestId('rfq-save')).toHaveText('Save')
   await panel.getByTestId('rfq-save').click()
-  await okToast(page, /RFQ-.* sent to 3 suppliers/)
+  await okToast(page, /RFQ-.* saved as a draft for 3 suppliers/)
 
   // back on the order: the button is gone and the request shows with its status
   await expect(page.locator('.drawer').getByText(so1.docNo).first()).toBeVisible()
   await expect(page.getByTestId('so-rfq')).toHaveCount(0)
-  await expect(page.getByTestId('so-rfqs')).toContainText('Open')
-  await expect(page.getByTestId('so-rfqs')).toContainText('0 of 3')
+  await expect(page.getByTestId('so-rfqs')).toContainText('Draft')
   await page.getByTestId('so-rfqs').scrollIntoViewIfNeeded()
   await shot(page, 'rfq-so-03-order-shows-request')
 
@@ -105,6 +106,9 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
   await page.getByTestId(`so-rfq-${rfqs[0].docNo}`).click()
   await expect(page.getByTestId('rfq-panel')).toContainText(`from sales order ${so1.docNo}`)
   await expect(page.getByTestId('rfq-panel')).toBeVisible()
+  await page.getByTestId('rfq-submit').click()
+  await okToast(page, /submitted and sent to 3 suppliers/)
+  await expect(page.getByTestId('rfq-submit')).toHaveCount(0)
   const [s1, s2] = rfqs[0].supplierIds as string[]
   for (const [s, p] of [[s1, '21'], [s2, '19']] as const) for (const sku of [A, B]) {
     await page.getByTestId(`offer-${s}-${sku}`).fill(p)
@@ -136,7 +140,7 @@ test('a cancelled request brings the button back; an order the warehouse covers 
   await page.getByTestId('so-rfq').click()
   await expect(page.locator('.drawer').last().getByTestId('rfq-new-supplier')).toHaveCount(0) // Finance does not set up suppliers
   await page.locator('.drawer').last().getByTestId('rfq-save').click()
-  await okToast(page, /RFQ-.* sent to/)
+  await okToast(page, /RFQ-.* saved as a draft/) // PROfix concept: Save makes a draft
   await expect(page.getByTestId('so-rfq')).toHaveCount(0)
   const r = ((await apiGet<Row>(page, `/rfqs?soId=${so2.id}`)).rows as Row[])[0]
   await post(page, `/rfqs/${r.id}/cancel`, {})
@@ -197,7 +201,7 @@ test('Low Stock: "Get quotes" fills a request with the low items of that warehou
   await expect(panel.getByRole('row').filter({ hasText: C }).first()).toBeVisible()
   await shot(page, 'rfq-low-02-side-panel-filled')
   await panel.getByTestId('rfq-save').click()
-  await okToast(page, /RFQ-.* sent to/)
+  await okToast(page, /RFQ-.* saved as a draft/) // PROfix concept: Save makes a draft
   await expect(page.getByRole('heading', { name: 'Low Stock', level: 1 })).toBeVisible()
   await expect(page.getByTestId(`low-rfq-asked-${C}-WH-SHJ`)).toContainText('RFQ-')
   await expect(page.getByTestId(`low-rfq-${C}-WH-SHJ`)).toHaveCount(0)

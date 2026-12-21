@@ -88,7 +88,8 @@ test('Sales, quotation: the same note and hold on the shared line editor; an ord
   await qty.fill('5')
   await expect(drawer(page).getByTestId('line-limit-error')).toHaveCount(0)
   await page.getByTestId('qn-save').click()
-  await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ issued/)
+  await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted/)
 })
 
 test('Warehouse, stock transfer: a quantity over the limit is held on screen', async ({ page }) => {
