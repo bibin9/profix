@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
 const startNew = async (page: Page, name: string) => {
@@ -289,6 +290,7 @@ test('F11: an empty bill names the fields to fill, never a schema message', asyn
   await signIn(page, 'layla')
   await page.keyboard.press('F9')
   await page.locator('.drawer').last().getByRole('tab', { name: 'Expense (no PO)' }).click()
+  await pickFirst(page, 'bill-supplier')
   await page.getByTestId('bill-save').click()
   const t = page.locator('.toast').last()
   await expect(t).toContainText(/Fill in the required fields: .*Supplier invoice no\..*Amount before VAT/)

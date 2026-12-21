@@ -460,7 +460,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   const att = usePendingFiles('buy')
   const { idx, prefs, act, openDrawer, user, server, serverAct } = useApp()
   const st = useStock()
-  const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId ?? idx.data.suppliers[0]?.id
+  const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId
   // changing an order (10 Dec, server): it opens with its own lines to change, add to or remove
   const amendPo = amend ? idx.data.pos.find(x => x.id === amend) : undefined
   // BRD v1.3, BR-98: an order with goods received on it is changed within rules (the server checks them again): its lines stay,
@@ -474,7 +474,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (l.received > 0) return { keep: true, price: true, unit: true, minQty: l.received, note: tf(taxCodes && showTax ? '{n} received: not below that; price, unit and tax code stay' : '{n} received: not below that; price and unit stay', { n: fmtQty(l.received) }) }
     return { keep: true, note: tx('Nothing received yet: can change, stays on the order') }
   }
-  const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? supFor(preset?.sku) ?? '')
+  const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? (preset?.sku ? supFor(preset.sku) : undefined) ?? '')
   const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
