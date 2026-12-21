@@ -28,13 +28,14 @@ export const REPORT_AREAS: ReportArea[] = [
   { id: 'overview', label: 'Overview', cat: 'executive', blurb: 'The library of every report, company insights and your own reports.',
     entries: [pg('reports', 'report-hub'), pg('reports', 'insights'), pg('reports', 'builder'), pg('reports', 'assist')], groups: ['dashboards'] },
   { id: 'sales', label: 'Sales and customers', cat: 'sales', blurb: 'What sold, to whom, by whom, and the CRM pipeline.',
-    entries: [pg('reports', 'sales-reports'), pg('reports', 'sales-performance'), pg('sales', 'salesman-reports'), pg('crm', 'reports'), pg('sales', 'last-rates')], groups: ['sales', 'crm'] },
+    entries: [pg('sales', 'register'), pg('reports', 'sales-reports'), pg('reports', 'sales-performance'), pg('sales', 'salesman-reports'), pg('crm', 'reports'), pg('sales', 'last-rates')], groups: ['sales', 'crm'] },
   { id: 'profit', label: 'Profit', cat: 'profit', blurb: 'Gross profit by line, item, customer, salesperson and branch.',
     entries: [pg('reports', 'sales-margin'), mis('item'), mis('customer'), mis('salesman'), mis('branch')], groups: [] },
   { id: 'purchasing', label: 'Purchasing', cat: 'purchasing', blurb: 'Orders, receipts, purchase prices and landed cost.',
-    entries: [pg('reports', 'procurement-status'), mis('ppv'), mis('landed'), mis('write-offs'), pg('procurement', 'last-rates')], groups: ['purchase'] },
+    entries: [pg('procurement', 'register'), pg('reports', 'procurement-status'), mis('ppv'), mis('landed'), mis('write-offs'), pg('procurement', 'last-rates')], groups: ['purchase'] },
   { id: 'stock', label: 'Stock', cat: 'inventory', blurb: 'Stock on hand and its value, movements, ageing and shortages.',
     entries: [pg('reports', 'stock-valuation'), pg('reports', 'category-brand'), pg('reports', 'low-stock'), pg('reports', 'stock-status'), pg('reports', 'ledger'), pg('reports', 'stock-aging'), pg('reports', 'in-transit')], groups: ['inventory'] },
+  // Sales Register and Purchase Register (BR-111) head Sales and customers and Purchasing, one click from the menu (21 Dec, the user's ask)
   // Category & Brand Reports sat in no area of the menu; it is listed under Stock (14 Dec, the user's pick: "in inventory")
   { id: 'finance', label: 'Finance and VAT', cat: 'finance', blurb: 'Financial statements, receivables, ledgers and VAT.',
     entries: [pg('finance', 'financial-statements'), pg('reports', 'receivables-aging'), pg('finance', 'ledger'), pg('finance', 'statements')], groups: ['finance'] },

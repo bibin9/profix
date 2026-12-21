@@ -9,7 +9,9 @@ import { test, expect, type Page } from '@playwright/test'
    4. a list's tools broke apart when the toolbar wrapped (Full screen alone at the start of a second row);
    5. Sales Performance: the Salesman and Area headings sat on the other side from the names under them;
    6. Attendance: the number boxes ran the full column width and, in Arabic, pushed the Overtime column off the card;
-   7. Home on a phone: a two-line quick button had its + far from its words. */
+   7. Home on a phone: a two-line quick button had its + far from its words;
+   8. upright iPad (768 and 820 px): a document's lines ran past the card and Remove fell off the screen. The owner picked
+      a tighter table that slides sideways inside its card, with Remove and Insert held in view at the row's end. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const signIn = async (page: Page, who: string, lang: 'en' | 'ar' = 'en') => {
@@ -143,4 +145,47 @@ for (const [name, w, h] of [['iPhone', 393, 852], ['Android', 412, 915]] as cons
   for (const g of gaps) expect(g, `gap between + and the words: ${g}px`).toBeLessThanOrEqual(12)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w)
   await shot(page, `home-${name}`)
+})
+
+/* 8. Tablet document lines: Owner on the invoice, Sales on the quotation, Finance on the purchase order, the storekeeper
+   on a transfer; English and Arabic at 768, 820 and 1024 px. */
+const docs = [
+  { who: 'layla', hash: 'sales/invoices', name: 'invoice' },
+  { who: 'aisha', hash: 'sales/quotations', name: 'quotation' },
+  { who: 'arjun', hash: 'procurement/orders', name: 'purchase order' },
+  { who: 'yousuf', hash: 'inventory/transfers', name: 'transfer' },
+] as const
+for (const d of docs) for (const [lang, w] of [['en', 820], ['ar', 820], ['en', 768], ['ar', 768], ['en', 1024]] as const) test(`8. New ${d.name} at ${w} px in ${lang === 'ar' ? 'Arabic' : 'English'}: lines stay on the card, Remove stays in view, tax on one line`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: 1180 })
+  await signIn(page, d.who, lang)
+  await open(page, d.hash)
+  await page.locator('main .page-header button:visible, main .page-actions button:visible').filter({ hasText: /New|جديد/ }).first().click()
+  const dr = page.locator('.drawer').last()
+  await expect(dr).toBeVisible()
+  const add = dr.getByTestId('line-add-item')
+  const vals = await add.locator('option').evaluateAll(os => (os as HTMLOptionElement[]).filter(o => o.value && !/^\s*\+|New item|صنف جديد/.test(o.textContent || '')).map(o => o.value))
+  for (const v of vals.slice(0, 6)) { await add.selectOption(v); await page.waitForTimeout(120) }
+  const t = dr.locator('table.line-table').first()
+  await expect(t.locator('tbody tr')).toHaveCount(Math.min(6, vals.length))
+  await t.scrollIntoViewIfNeeded()
+  const m = await t.evaluate(tb => {
+    const box = tb.parentElement!, card = tb.closest('.paper, .card') || box
+    const bb = box.getBoundingClientRect(), cb = card.getBoundingClientRect()
+    const rm = [...tb.querySelectorAll('tbody tr td.lc-remove')].map(c => c.getBoundingClientRect())
+    const tax = [...tb.querySelectorAll('td.lc-tax select')].map(s => s.getBoundingClientRect().height)
+    return { boxIn: bb.left >= cb.left - 1 && bb.right <= cb.right + 1, slides: tb.getBoundingClientRect().width <= bb.width + 1 || ['auto', 'scroll'].includes(getComputedStyle(box).overflowX),
+      rmIn: rm.every(r => r.width > 0 && r.left >= bb.left - 1 && r.right <= bb.right + 1), tax, over: document.documentElement.scrollWidth - innerWidth }
+  })
+  expect(m.over, 'the page itself does not slide sideways').toBeLessThanOrEqual(1)
+  expect(m.boxIn, 'the lines stay inside their card').toBe(true)
+  expect(m.slides, 'a table wider than its card slides inside the card').toBe(true)
+  expect(m.rmIn, 'Remove and Insert are in view on every line').toBe(true)
+  for (const h of m.tax) expect(h, 'the tax box keeps to one line').toBeLessThanOrEqual(50)
+  await expect(t.locator('tbody tr').first().locator('td.lc-remove button').last()).toBeInViewport()
+  // slide to the far end: the last column comes fully into view, and Remove is still there
+  await t.evaluate(tb => { const box = tb.parentElement!; box.scrollLeft = getComputedStyle(tb).direction === 'rtl' ? -box.scrollWidth : box.scrollWidth })
+  const end = await t.evaluate(tb => { const box = tb.parentElement!.getBoundingClientRect(); const cells = [...tb.querySelectorAll('thead th')].filter(th => !th.matches(':last-child')).map(th => th.getBoundingClientRect()); const far = getComputedStyle(tb).direction === 'rtl' ? cells.reduce((a, c) => c.left < a.left ? c : a) : cells.reduce((a, c) => c.right > a.right ? c : a); return far.left >= box.left - 1 && far.right <= box.right + 1 })
+  expect(end, 'after sliding, the last column is fully in view').toBe(true)
+  await t.evaluate(tb => { tb.parentElement!.scrollLeft = 0 })
+  await shot(page, `lines-${d.name.replace(' ', '-')}-${w}-${lang}`)
 })
