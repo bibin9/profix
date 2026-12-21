@@ -28,6 +28,7 @@ import { R13_AR } from './i18n-r13'
 import { R14_AR, R15_AR } from './i18n-r14'
 import { AUDIT_AR } from './i18n-audit'
 import { DN_AR } from './i18n-dn'
+import { CASHVAT_AR } from './i18n-cashvat'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -201,6 +202,7 @@ for (const [k, v] of Object.entries(R12_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MOBILE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R13_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R14_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(CASHVAT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R15_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
