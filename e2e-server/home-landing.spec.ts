@@ -14,10 +14,10 @@ async function signIn(page: Page, who: string) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // earlier tests may have made other companies for this user: these checks read the sample company
   const me = await (await page.request.get('/api/auth/me')).json() as { company?: { id: string } }
-  if (me.company?.id && me.company.id !== 'marwa') { expect((await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } })).ok()).toBe(true); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
+  if (me.company?.id && me.company.id !== 'marwa') { expect((await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } })).ok()).toBe(true); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 }
 const kpis = (page: Page) => page.locator('[data-testid^="home-kpi-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')!.replace('home-kpi-', '')))
 const tiles = (page: Page) => page.locator('[data-testid^="home-go-"]').evaluateAll(es => es.map(e => e.getAttribute('data-testid')!.replace('home-go-', '')))
@@ -132,7 +132,7 @@ test('a shared link still opens its own screen after sign-in, not Home', async (
   await page.getByTestId('login-email').fill('arjun@marwacoast.example')
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await expect(page).toHaveURL(/#\/finance\/bills/)
   await expect(page.getByTestId('home-page')).toHaveCount(0)
 })

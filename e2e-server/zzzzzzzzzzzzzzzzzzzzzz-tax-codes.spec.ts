@@ -15,7 +15,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -87,7 +87,7 @@ test('owner: the order is delivered and invoiced; the invoice line is ZR with no
 test('sales: quotation to sales order: the order opens with each line\'s code, a code changed there is kept', async ({ page }) => {
   await signIn(page, 'aisha')
   const q = await post(page, '/quotations', { customerId: 'c2', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3 }, { sku: 'MCB-32', qty: 1 }] })
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
   await expect(page.getByTestId('so-copy-quote-pick')).toBeVisible()

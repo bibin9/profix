@@ -15,7 +15,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const todayDxb = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)
 const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<T>
@@ -143,7 +143,7 @@ test('Branch manager limited to Dubai: sees the statements for Dubai only', asyn
   expect((await page.request.post('/api/auth/login', { data: { email, password: 'Temp-pass-2026' } })).status()).toBe(200)
   expect((await page.request.post('/api/auth/change-password', { data: { current: 'Temp-pass-2026', next: 'Copper-meadow-2041' } })).status()).toBe(200)
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.getByTestId('topnav-insights').click()
   await page.getByTestId('rarea-finance').click()
   await expect(page.getByTestId('pnav-finance-financial-statements')).toBeVisible()

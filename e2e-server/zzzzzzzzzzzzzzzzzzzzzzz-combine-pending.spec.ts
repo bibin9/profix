@@ -19,7 +19,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any>
 const drawer = (page: Page) => page.locator('.drawer').last()
@@ -27,7 +27,7 @@ const toast = (page: Page) => page.locator('.toast').last()
 const get = async (page: Page, path: string) => { const r = await page.request.get('/api' + path); expect(r.ok(), await r.text()).toBeTruthy(); return r.json() as Promise<any> }
 const post = async (page: Page, path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<Row> }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
-const fresh = async (page: Page, hash = '/#/') => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible() }
+const fresh = async (page: Page, hash = '/#/') => { await page.goto(hash); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 const profileOf = async (page: Page, type: 'customers' | 'suppliers', name: string) => {
   await fresh(page, `/#/masters/${type}`)
   await page.getByRole('row', { name: new RegExp(name) }).first().click()

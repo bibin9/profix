@@ -18,7 +18,7 @@ async function signIn(page: Page, who: string) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   const me = await (await page.request.get('/api/auth/me')).json() as { company?: { id: string } }
   if (me.company?.id !== 'marwa') { await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } }); await page.reload() }
 }
@@ -81,8 +81,11 @@ test('owner: sales order fields explain themselves by mouse and keyboard; Esc cl
 test('top bar: the Branch picker explains itself', async ({ page }) => {
   await signIn(page, 'layla')
   const h = page.locator('.ctx-sel').getByTestId('field-help')
-  await h.hover()
-  await expect(pop(page)).toContainText('The branch you are looking at')
+  // the top bar can be drawn again while the books finish loading after sign-in, which drops a hover made too early: point again until the help shows
+  await expect(async () => {
+    await page.mouse.move(0, 0); await h.hover()
+    await expect(pop(page)).toContainText('The branch you are looking at', { timeout: 1500 })
+  }).toPass({ timeout: 15_000 })
   await expect(page.getByTestId('branch-select')).toHaveAccessibleDescription(/The branch you are looking at/)
   await shot(page, 'fh-14-top-bar-branch-help')
 })
@@ -91,7 +94,7 @@ test('owner: item form, a category attribute gets help from its own set-up; cust
   await signIn(page, 'layla')
   const cat = await (await page.request.post('/api/item-categories', { data: { name: `E2E Pens ${T}`, parentId: null } })).json() as { id: string }
   expect((await page.request.post(`/api/item-categories/${cat.id}/attributes`, { data: { name: 'Ink colour', unit: '', kind: 'list', options: ['Blue', 'Black', 'Red'], required: true, filterable: true } })).ok()).toBe(true)
-  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+  await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()

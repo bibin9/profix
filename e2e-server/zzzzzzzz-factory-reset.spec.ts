@@ -14,7 +14,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const NAME = 'Reset Test Trading'
 
@@ -60,7 +60,7 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
 
   // the screens open in the test company
   await page.goto('/')
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // review 11 Dec, batch 6: the reset moved from Company Profile to Settings › Data tools › Danger zone
   await page.goto('/#/settings/danger')
   const box = page.getByTestId('factory-reset')

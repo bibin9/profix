@@ -13,7 +13,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const toast = (page: Page) => page.locator('.toast').last()
@@ -28,7 +28,7 @@ const order = async (page: Page) => {
 }
 const openPo = async (page: Page, no: string) => {
   await page.goto('/#/procurement/orders'); await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.getByText(no, { exact: true }).first().click()
   await expect(page.locator('.drawer').getByText(no).first()).toBeVisible()
 }

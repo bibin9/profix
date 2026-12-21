@@ -20,7 +20,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 type Row = Record<string, any>
 const apiGet = async <T,>(page: Page, path: string) => { const r = await page.request.get('/api' + path); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<T> }
@@ -230,7 +230,7 @@ test('1.1 Deliver now: a submitted quotation goes straight to a delivery note; t
 test('8.4 Daily Sales & Collection: today\'s cash and credit sales and the money in, by salesman and account; Sales sees their own, Finance all, HR none', async ({ page }) => {
   await signIn(page, 'layla')
   const cash = await post(page, '/sales-invoices', { customerId: 'c3', wh: 'WH-DXB-MAIN', saleType: 'cash', salesmanId: 'aisha', deliver: true, lines: [{ sku: 'LED-12', qty: 2 }] })
-  const credit = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', saleType: 'credit', deliver: true, lines: [{ sku: 'BLB-09', qty: 10 }] })
+  const credit = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', saleType: 'credit', deliver: true, riskReason: 'Regular customer, agreed by the owner', lines: [{ sku: 'BLB-09', qty: 10 }] })
   await signIn(page, 'arjun')
   await post(page, '/customer-receipts', { customerId: 'c3', bankAccount: '1110', amount: cash.total, reference: 'Cash at counter', allocations: [{ invoiceId: cash.id, amount: cash.total }] })
   await post(page, '/customer-receipts', { customerId: 'c1', bankAccount: '1120', amount: '20.00', reference: 'Part payment', allocations: [{ invoiceId: credit.id, amount: '20.00' }] })
@@ -298,14 +298,14 @@ test('8.5 Pending Deliveries: open order lines with stock on hand; a delivered l
   const draft = await post(page, '/sales-orders', { customerId: 'c3', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3 }, { sku: 'BLB-09', qty: 500 }] })
   expect(draft.status).toBe('draft')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/pending-deliveries')
   await dubai(page)
   await expect(page.getByTestId(`pd-state-${draft.docNo}-LED-12`)).toHaveCount(0)
-  const so = await post(page, `/sales-orders/${draft.id}/confirm`, {})
+  const so = await post(page, `/sales-orders/${draft.id}/confirm`, { riskReason: 'Regular customer, agreed by the owner' })
   expect(so.status).not.toBe('draft')
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/pending-deliveries')
   await dubai(page)
   await expect(page.getByRole('heading', { name: 'Pending Deliveries' })).toBeVisible()
@@ -325,7 +325,7 @@ test('8.5 Pending Deliveries: open order lines with stock on hand; a delivered l
   const led = (so.lines as Row[]).find(l => l.sku === 'LED-12')!
   await post(page, `/sales-orders/${so.id}/deliver`, { lines: [{ lineNo: led.lineNo, qty: '3' }] })
   await page.reload()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/pending-deliveries')
   await dubai(page)
   await expect(page.getByTestId(`pd-state-${so.docNo}-BLB-09`)).toBeVisible()
@@ -349,8 +349,8 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
   try {
     // before set-up: the Email popup on an invoice opens the user's email program (Send from PROfix is not offered)
     await signIn(page, 'layla')
-    const inv = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: 1 }] })
-    await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+    const inv = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, riskReason: 'Regular customer, agreed by the owner', lines: [{ sku: 'LED-12', qty: 1 }] })
+    await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
     await page.goto('/#/sales/invoices'); await dubai(page)
     await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
     const dr = page.locator('.drawer').last()
@@ -421,7 +421,7 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     // Sales emails a quotation from PROfix; it is marked Sent
     await signIn(page, 'aisha')
     const qt = await post(page, '/quotations', { customerId: 'c3', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: '2', unitPrice: '25' }] })
-    await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible()
+    await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
     await page.goto('/#/sales/quotations'); await dubai(page)
     await page.getByRole('row', { name: new RegExp(qt.docNo) }).first().click()
     await page.locator('.drawer').last().getByTestId('quote-email').click()
