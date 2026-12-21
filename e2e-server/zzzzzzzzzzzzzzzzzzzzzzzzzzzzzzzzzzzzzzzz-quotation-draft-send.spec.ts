@@ -128,6 +128,8 @@ test('sales: Save (a draft), Edit, Submit, Email (Sent), Edit again (Ready to se
 
   // Make sales order from the sent quotation
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(new RegExp(`${no} accepted`))
   expect((await apiQ(page, no)).status).toBe('accepted')

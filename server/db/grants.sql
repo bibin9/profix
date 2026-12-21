@@ -89,3 +89,5 @@ GRANT EXECUTE ON FUNCTION approval_companies_pending() TO profix_app;
 REVOKE UPDATE ON mail_log FROM profix_app;
 -- 21 Dec: sales history imported from Tally is never changed
 REVOKE UPDATE ON sales_history FROM profix_app;
+-- BR-106 chain delete: the record of a deletion and the hidden ids are added to, never changed
+REVOKE UPDATE, DELETE ON chain_deletion, hidden_doc FROM profix_app;

@@ -10,4 +10,8 @@ export const MULTIADD_AR: Record<string, string> = {
   'Clear shown': 'إلغاء تحديد المعروض',
   'Add {n} item': 'إضافة {n} صنف',
   'Add {n} items': 'إضافة {n} أصناف',
+  '{n} item': '{n} صنف',
+  '{n} items': '{n} أصناف',
+  'See all with prices and stock': 'عرض الكل مع الأسعار والمخزون',
+  'Table with prices and stock': 'جدول بالأسعار والمخزون',
 }

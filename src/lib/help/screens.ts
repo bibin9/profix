@@ -496,7 +496,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
       { do: 'Click Prepare quotation, check the prices and click Send to customer (or Send for approval if the discount is large).' },
     ] },
-    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, then save the order), or Decline with a reason.' }] },
+    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, then save the order), or Decline with a reason. If the customer took only some lines or part of a quantity, tick those lines in the Accept popup and decline them with the reason; the order opens with what was accepted.' }] },
   ], mistakes: ['Letting quotations expire unnoticed: check the Expired tab weekly.'], flows: ['quote-to-cash'], terms: ['Quotation (QT)'] },
   'sales:orders': { purpose: 'Confirmed customer orders. Delivering an order takes the stock out and raises the tax invoice.', steps: [
     list('orders', 'New sales order'),
@@ -1330,6 +1330,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:audit': { purpose: 'Who did what and when, with the role they acted in.', steps: [
     { title: 'Check history', clicks: [{ do: 'Filter by person, document or date. Click Export and choose a format for the auditor.' }] },
   ] },
+  'settings:deleted': { purpose: 'Every chain of documents the Owner deleted with Delete with linked documents: who, when, why, and each document with its number, date and amount. The record cannot be changed or removed.', steps: [
+    { title: 'Delete a chain', clicks: [{ do: 'Open any sales or purchase document as the Owner. At the foot of the panel click Delete with linked documents.' }, { do: 'Tick what goes. Every later document made from it is ticked with it. Read what changes, type the reason and your password, then click Delete.' }] },
+    { title: 'Check a deletion', clicks: [{ do: 'Click a row to see each document deleted. Click Export to Excel for the auditor.' }] },
+  ], mistakes: ['Deleting to correct a price: amend or return the document instead. Delete is for documents that should never have been posted.'] },
   'settings:demo': { purpose: 'The sample company used for demos, stored only in this browser.', steps: [
     { title: 'Start fresh', clicks: [{ do: 'Click Reset demo data to undo everything done in the demo.' }] },
   ] },

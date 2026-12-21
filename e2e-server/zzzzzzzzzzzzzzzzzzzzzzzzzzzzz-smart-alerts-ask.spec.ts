@@ -1,3 +1,4 @@
+import { forgetBranches } from './branch-memory'
 import { test, expect, type Page } from '@playwright/test'
 import http from 'node:http'
 
@@ -60,10 +61,17 @@ test.afterAll(async () => { await new Promise<void>(r => mock.close(() => r())) 
 const RUN = String(Date.now()).slice(-5)
 const S: Row = {}
 test.describe.configure({ mode: 'serial' })
+// a branch another spec left picked for the user hides this spec's documents (21 Dec): every test starts on the user's default
+test.beforeEach(() => forgetBranches())
 
 test('setup (owner): an invoice 100 days overdue (Dubai), one sold below cost (Dubai), a bill due in 3 days (Sharjah), a one-off 9,000 expense', async ({ page }) => {
   await signIn(page, 'layla')
-  S.old = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', date: daysAgo(100), lines: [{ sku: 'LED-12', qty: 2, unitPrice: '60' }], deliver: true })
+  // its own customer with no credit days (an unpaid sale this old rates a customer a poor payer, so not the sample Gulf Spark that
+  // later specs sell to on credit), dated no earlier than this quarter (the VAT spec files the last quarter, which locks its dates)
+  const qStart = (() => { const t = today(); const m = Math.floor((Number(t.slice(5, 7)) - 1) / 3) * 3 + 1; return `${t.slice(0, 4)}-${String(m).padStart(2, '0')}-01` })()
+  const oldDate = daysAgo(100) < qStart ? qStart : daysAgo(100)
+  const late = await post(page, '/customers', { name: `Smart Alerts Late Payer ${RUN}`, city: 'Dubai', country: 'AE', vatTreatment: 'standard', creditDays: 0 })
+  S.old = await post(page, '/sales-invoices', { customerId: late.id, wh: 'WH-DXB-MAIN', date: oldDate, lines: [{ sku: 'LED-12', qty: 2, unitPrice: '60' }], deliver: true })
   S.low = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '1' }], deliver: true })
   // a second customer, so the sales answer has more than one bar to draw
   S.c2 = await post(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4, unitPrice: '60' }], deliver: true })

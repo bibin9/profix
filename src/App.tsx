@@ -35,6 +35,8 @@ import { ReportPrintHead, isReportPage } from './components/ReportShare'
 import { WORKSPACE_MODULES } from './pages/workspaceModules'
 const Workspace = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Workspace })))
 import { ApprovalsPage, AuditLog } from './pages/Approvals'
+import { DeletedDocuments } from './pages/DeletedDocuments'
+import './components/ChainDelete.css'
 import { CustomFieldsPage, WorkflowsPage } from './pages/Customize'
 import { ProcessSetupPage } from './pages/ProcessSetup'
 import { ProcessFieldAsk } from './components/ProcessBox'
@@ -189,7 +191,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (route.module === 'transactions') page = <TransactionsHub key={route.page ?? 'home'} group={route.page ?? 'home'} />
   // Data tools are for the Owner only (review 11 Dec, batch 6): another role that opens the address sees why it is closed
   else if (route.module === 'settings' && (route.page === 'demo' || route.page === 'danger') && !allPagesOf('settings').some(p => p.id === route.page)) page = <EmptyState art="lock" title="Only the Owner can open Data tools">{t('Sample data and Factory reset are kept for the company Owner.')}</EmptyState>
-  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'danger' ? <DangerZonePage /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'assist' && SERVER ? <AssistSettingsPage /> : route.page === 'email' && SERVER ? <MailSettingsPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
+  else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'danger' ? <DangerZonePage /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'deleted' && SERVER ? <DeletedDocuments /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? <WhatsAppPage /> : route.page === 'assist' && SERVER ? <AssistSettingsPage /> : route.page === 'email' && SERVER ? <MailSettingsPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
   return (
