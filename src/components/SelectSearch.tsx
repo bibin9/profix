@@ -27,6 +27,11 @@ const PHONE = '(max-width: 700px), (pointer: coarse)'
  * The preview is drawn by the app into the box under the row (lib/ssPreview): this list sits outside the app. */
 /** The event a data-multi list gets when ticked items are added: detail is their values (SKUs), in the order ticked. */
 export const ADD_MANY_EVENT = 'ss-addmany'
+/** 21 Dec (client: "search with category, it shows all the items under it"): a data-multi list may carry its categories
+ *  (data-cats, JSON [{ id, label, n }]); words typed that match a category offer it above the items, and a tap on it sends
+ *  this event (detail: the category's id) so the document opens every item of it as a table. */
+export const CATEGORY_EVENT = 'ss-category'
+type CatRow = { id: string; label: string; n: number }
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
   el instanceof HTMLSelectElement && !el.disabled && !el.multiple && el.size <= 1 && !el.hasAttribute('data-nosearch')
 
@@ -193,6 +198,14 @@ export function SelectSearch() {
   if (!el) return null
 
   const multi = el.hasAttribute('data-multi')
+  const catHits: CatRow[] = (() => {
+    const words = norm(q).split(/\s+/).filter(Boolean)
+    if (!multi || !el.dataset.cats || !words.length || q.trim().length < 2) return []
+    let cats: CatRow[] = []
+    try { cats = JSON.parse(el.dataset.cats) as CatRow[] } catch { return [] }
+    return cats.filter(c => { const hay = norm(c.label); return matches({ hay, flat: compact(hay) }, words) }).slice(0, 3)
+  })()
+  const openCat = (c: CatRow) => { const s = el; close(); s.dispatchEvent(new CustomEvent<string>(CATEGORY_EVENT, { detail: c.id, bubbles: true })) }
   const canTick = (r: Row | undefined): r is Row => !!r && multi && !r.pinned && !r.disabled && !!r.value
   const toggle = (v: string) => setPicked(p => (p.includes(v) ? p.filter(x => x !== v) : [...p, v]))
   const addPicked = (vals: string[]) => {
@@ -257,6 +270,10 @@ export function SelectSearch() {
           onChange={e => { setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
         {shown.some(x => x.close) && <div className="ss-close" role="status" data-testid="select-search-close">{t('No exact match for')} “{q}”. {t('Close matches')}:</div>}
         <div ref={list} id="ss-list" className="ss-list" role="listbox">
+          {catHits.map(c => <button type="button" key={c.id} className="ss-cat" onMouseDown={e => e.preventDefault()} onClick={() => openCat(c)} data-testid={`ss-cat-${c.id}`}>
+            <span className="ss-cat-k">{t('Category')}</span> <b>{c.label}</b> <span className="muted">· {tf(c.n === 1 ? '{n} item' : '{n} items', { n: c.n })}</span>
+            <span className="ss-cat-go">{t('See all with prices and stock')} ›</span>
+          </button>)}
           {shown.map((row, i) => {
             const head = heads[i]
             return <div key={row.key}>

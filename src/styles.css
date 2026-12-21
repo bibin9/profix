@@ -4091,3 +4091,8 @@ html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
   /* the tax code takes the card's whole width, so a long code fits on one line (iPhone Safari does not grow a select for wrapped text) */
   .line-cards td.lc-tax { min-width: 0; grid-column: 1 / -1; }
 }
+/* 21 Dec: a category that matches what was typed in Add item, above the items: opens all its items as a table */
+.ss-cat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; width: calc(100% - 8px); margin: 2px 4px 4px; padding: 8px 10px; border: 1px dashed var(--teal); border-radius: 8px; background: var(--teal-soft); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.ss-cat-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--teal); }
+.ss-cat-go { margin-inline-start: auto; color: var(--teal); font-weight: 600; font-size: 13px; }
+.ss-sheet .ss-cat { min-height: 44px; padding: 10px 14px; }

@@ -27,7 +27,9 @@ export interface Basket { sku: string; name: string; uom: string; qty: number; s
 
 const PAGE = 25
 
-export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc, wh, kept, onKeep, insight }: {
+export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc, wh, kept, onKeep, insight, startCat }: {
+  /** 21 Dec: opened from a category in the Add item list: every item in it, shown as a table (price, cost, attributes, stock per store) */
+  startCat?: string
   /** The smart preview of the item in the side pane: sales or purchase, for the document's customer or supplier (21 Dec). */
   insight?: { mode: InsightMode; party?: string }
   ctx: PickCtx
@@ -53,7 +55,10 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   const [supOpen, setSupOpen] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [brands, setBrands] = useState<string[]>([])
-  const [cat, setCat] = useState<string | null>(null)
+  const [cat, setCat] = useState<string | null>(startCat ?? null)
+  /* 21 Dec (client): a category's items as one table to compare: attributes, price, cost (roles that may see cost), stock in
+     each store; tick many and add. The list stays the default; the table is offered whenever a category is chosen. */
+  const [view, setView] = useState<'list' | 'table'>(startCat ? 'table' : 'list')
   const [attrs, setAttrs] = useState<Record<string, string[]>>({})
   const [offset, setOffset] = useState(0)
   const [res, setRes] = useState<PickResult | null>(null)
@@ -241,7 +246,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
         {mode === 'search' ? <div className={wide ? (insight ? 'ip-body ip-has-detail ip-has-insight' : 'ip-body ip-has-detail') : 'ip-body'}>
           <aside className="ip-filters" aria-label={t('Filters')} data-testid="ip-filters">
             {facets.length === 0 && <p className="muted small">{t('Filters appear here from what you search: brand, category, colour, size and more.')}</p>}
-            {facets.map((f, n) => <details key={f.key} open={(!phone && n < 4) || f.values.some(v => isOn(f, v.value))} className="ip-facet" data-testid={`ip-facet-${f.key}`}>
+            {facets.map((f, n) => <details key={f.key} open={(!phone && n < 4) || (f.values.some(v => isOn(f, v.value)) && !(phone && cat && view === 'table'))} className="ip-facet" data-testid={`ip-facet-${f.key}`}>
               <summary>{t(f.label)}</summary>
               <ul>{f.values.map(v => <li key={v.value}><label className="ip-fl">
                 <input type="checkbox" checked={isOn(f, v.value)} onChange={() => toggleFacet(f, v.value)} data-testid={`ip-f-${f.key}-${v.value}`} />
@@ -256,6 +261,10 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
             </label>
             {chips.length > 0 && <div className="ip-chips" data-testid="ip-chips">{chips.map(c => <button type="button" key={c.key} className="ip-chip" onClick={c.off} aria-label={`${t('Remove filter')} ${c.label}`}>{c.label} <X size={12} /></button>)}
               <button type="button" className="link small" onClick={clearFilters} data-testid="ip-clear-filters">{t('Clear filters')}</button></div>}
+            {cat && <div className="ip-views" role="group" aria-label={t('Show as')}>
+              <button type="button" className={`btn btn-sm ${view === 'list' ? 'btn-on' : 'btn-ghost'}`} aria-pressed={view === 'list'} onClick={() => setView('list')} data-testid="ip-view-list">{t('List')}</button>
+              <button type="button" className={`btn btn-sm ${view === 'table' ? 'btn-on' : 'btn-ghost'}`} aria-pressed={view === 'table'} onClick={() => setView('table')} data-testid="ip-view-table">{t('Table with prices and stock')}</button>
+            </div>}
             <div className="ip-count muted small" aria-live="polite" data-testid="ip-count">
               {err ? <span className="ip-err">{err}</span> : loading && !res ? t('Searching…') : <>{total ? `${shownAt + 1}–${Math.min(shownAt + PAGE, total)} ${t('of')} ${total}` : t('No items match')}{!q.trim() && total > 0 && server ? <span data-testid="ip-most-used"> · {t('most used first')}</span> : null}{ms != null && <span> · {ms} ms</span>}</>}
             </div>
@@ -264,6 +273,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
               {t('No item has')} “{q.trim()}”. {t('Showing items for')} <b data-testid="ip-corrected-q">“{res.correctedQ}”</b>.
               {' '}<button type="button" className="link small" onClick={() => typeQ(res.correctedQ!)} data-testid="ip-use-corrected">{t('Search')} “{res.correctedQ}”</button>
             </div>}
+            {cat && view === 'table' ? <CatTable rows={rows} inBasket={inBasket} refused={refused} toggle={toggle} setB={setB} avail={avail} seesBuying={seesBuying} answered={answered} loading={loading} onPeek={setPeek} /> :
             <div className="ip-list" ref={listRef} role="listbox" aria-multiselectable="true" aria-label={t('Items found')} aria-busy={loading || undefined} data-answered={answered ?? undefined} data-testid="ip-list">
               {rows.map((it, i) => {
                 const b = inBasket(it.sku), why = refused(it.sku), av = avail(it), here = onDoc.get(it.sku)
@@ -302,7 +312,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                   {seesBuying && <Suppliers rows={sup[it.sku]} uom={it.uom} open={supOpen === it.sku} onToggle={() => setSupOpen(o => (o === it.sku ? null : it.sku))} sku={it.sku} buying={ctx === 'buy'} />}
                 </div>
               })}
-            </div>
+            </div>}
             {total > PAGE && <div className="ip-pager">
               <button type="button" className="btn btn-sm" disabled={offset === 0} onClick={() => { setOffset(Math.max(0, offset - PAGE)); setActive(-1) }} data-testid="ip-prev"><ChevronLeft size={14} /> {t('Previous')}</button>
               <span className="muted small">{t('Page')} {Math.floor(offset / PAGE) + 1} / {Math.ceil(total / PAGE)}</span>
@@ -423,5 +433,43 @@ function Suppliers({ rows, uom, open, onToggle, sku, buying }: { rows: SupplierP
         <td>{r.supplierName}{Number(r.lastPrice) === best && <span className="ip-badge ip-badge-best">{t('Lowest')}</span>}</td>
         <td className="num">{price(r)}</td><td>{doc(r)}</td><td className="num">{fmtAED(Number(r.lowestPrice))}<div className="muted small" data-testid="ip-sup-times">{r.times === 1 ? t('bought once') : `${t('bought')} ${r.times} ${t('times')}`}</div></td></tr>)}</tbody>
     </table>}
+  </div>
+}
+
+/** A category's items side by side (21 Dec): one row per item, a column per attribute the items have, the selling price,
+ *  the cost for roles that may see it, and the stock in each store the user works in. A tick puts the item in the basket,
+ *  with its quantity beside it; Add then adds them all, as from the list. */
+function CatTable({ rows, inBasket, refused, toggle, setB, avail, seesBuying, answered, loading, onPeek }: {
+  rows: PickItem[]; inBasket: (sku: string) => Basket | undefined; refused: (sku: string) => string | null; toggle: (it: PickItem) => void
+  setB: (sku: string, patch: Partial<Basket>) => void; avail: (it: PickItem) => number | null; seesBuying: boolean; answered: string | null; loading: boolean; onPeek: (sku: string) => void
+}) {
+  const { idx } = useApp()
+  const attrKeys = [...new Set(rows.flatMap(r => Object.keys(r.attrs)))].slice(0, 8)
+  const stores = [...new Map(rows.flatMap(r => r.byWh ?? []).map(w => [w.wh, w.name])).entries()]
+  const costOf = (sku: string) => { const it = idx.items.get(sku); return seesBuying && it && !it.costHidden && it.cost > 0 ? it.cost : null }
+  const showCost = rows.some(r => costOf(r.sku) != null)
+  return <div className="ip-cat-wrap" aria-busy={loading || undefined} data-answered={answered ?? undefined} data-testid="ip-cat-table">
+    <table className="dt ip-cat-table">
+      <thead><tr>
+        <th className="ip-ct-tick"><span className="sr-only">{t('Select')}</span></th><th className="ip-ct-item">{t('Item')}</th>
+        {attrKeys.map(k => <th key={k}>{k}</th>)}
+        <th className="num">{t('Price')}</th>{showCost && <th className="num" data-testid="ip-ct-cost-head">{t('Cost')}</th>}
+        {stores.length ? stores.map(([w, name]) => <th key={w} className="num">{name}</th>) : <th className="num">{t('Stock')}</th>}
+        <th className="num">{t('Qty')}</th>
+      </tr></thead>
+      <tbody>{rows.map(it => {
+        const b = inBasket(it.sku), why = refused(it.sku), c = costOf(it.sku), av = avail(it)
+        return <tr key={it.sku} className={b ? 'on' : undefined} onMouseEnter={() => onPeek(it.sku)} data-testid={`ip-ct-row-${it.sku}`}>
+          <td className="ip-ct-tick"><input type="checkbox" checked={!!b} disabled={!!why && !b} onChange={() => toggle(it)} aria-label={`${t('Select')} ${it.sku}`} data-testid={`ip-ct-tick-${it.sku}`} /></td>
+          <td className="ip-ct-item" onClick={() => !why && toggle(it)}><b>{it.name}</b><span className="muted small"> {it.sku}{it.brand ? ` · ${it.brand}` : ''}</span>{why && <span className="ip-why small"> {why}</span>}</td>
+          {attrKeys.map(k => <td key={k} className="ip-ct-attr" data-label={k}>{it.attrs[k] ?? ''}</td>)}
+          <td className="num" data-label={t('Price')} data-testid={`ip-ct-price-${it.sku}`}>{fmtAED(it.salePrice)}</td>
+          {showCost && <td className="num" data-label={t('Cost')} data-testid={`ip-ct-cost-${it.sku}`}>{c != null ? fmtAED(c) : ''}</td>}
+          {stores.length ? stores.map(([w, name]) => { const q = it.byWh?.find(x => x.wh === w)?.qty; return <td key={w} className="num ip-ct-st" data-label={name} data-testid={`ip-ct-stock-${it.sku}-${w}`}>{it.kind !== 'stock' ? '' : fmtQty(q ?? 0)}</td> })
+            : <td className="num ip-ct-st" data-label={t('Stock')} data-testid={`ip-ct-stock-${it.sku}`}>{av == null ? '' : fmtQty(av)}</td>}
+          <td className="num ip-ct-q" data-label={t('Qty')}>{b ? <input type="number" min={0} step="any" inputMode="decimal" value={b.qty || ''} onChange={e => setB(it.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${it.sku}`} data-testid={`ip-ct-qty-${it.sku}`} /> : ''}</td>
+        </tr>
+      })}</tbody>
+    </table>
   </div>
 }
