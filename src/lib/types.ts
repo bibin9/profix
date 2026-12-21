@@ -153,12 +153,16 @@ export interface PostingEvent { id: string; no: string; date: string; lines: Doc
   billed?: boolean }
 
 export type TransferStatus = 'Draft' | 'In Transit' | 'Partially Received' | 'Received'
+  /** BR-109: a request from another branch, before it is dispatched */
+  | 'Requested' | 'Approved' | 'Part approved' | 'Rejected'
 export interface Transfer {
   id: string; no: string; date: string; fromWh: string; toWh: string; status: TransferStatus
   /** Server mode, Process Setup: the approval state and the approval steps this user may take. */
   proc?: import('./process').ProcState
-  lines: ({ sku: string; qty: number; received: number } & LineUnit)[]
+  lines: ({ sku: string; qty: number; received: number } & LineUnit & TransferLineExtra)[]
   dispatch?: PostingEvent; receipts: PostingEvent[]; note: string
+  /** BR-109: a stock request from the receiving branch, and how it was decided and sent. */
+  kind?: 'transfer' | 'request'; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedBy?: string | null; vehicle?: string | null; driver?: string | null
   /** Server mode: the next steps this user may take (from the server, which knows the branch rules). */
   actions?: string[]
   /** Server mode: warehouse names, for a branch this user does not have. */
@@ -166,6 +170,9 @@ export interface Transfer {
   /** Server mode: the value its dispatch posted (sent) and its receipts posted so far (received), to the fils. */
   value?: { sent: number; received: number }
 }
+
+/** BR-109: what was asked for and why less was approved; what arrived short or damaged and how it was settled. */
+export interface TransferLineExtra { lineNo?: number; requested?: number | null; approveReason?: string | null; short?: number; shortReason?: string | null; returned?: number; writtenOff?: number }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
 /** BR-42 (server mode): a purchase line's discount: the percentage typed, the line's own discount, its share of the order

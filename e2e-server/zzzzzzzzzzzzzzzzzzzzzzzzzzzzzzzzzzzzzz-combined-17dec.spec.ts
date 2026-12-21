@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* Combined regression, 17 Dec: three changes that meet on the same screens.
    1. Receive payment and Pay supplier: a tick box and an amount box on each open invoice or bill (PR 75, on UAT).
@@ -234,6 +235,7 @@ test('Finance, purchase bill (Items): a line over its limit, then a "+ New" popu
   await page.keyboard.press('F9')
   await expect(drawer(page)).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-AUH-MUS')
   await page.getByTestId('bill-ref').fill(`CR-${Date.now() % 100000}`)
   await addLine(page, 'LED-12')

@@ -68,7 +68,7 @@ export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyI
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   const inbound = direction === 'in'
   const parties = inbound ? idx.data.customers.filter(c => idx.data.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0)) : idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0 && !b.hold))
-  const [party, setParty] = useState(partyId ?? parties[0]?.id ?? '')
+  const [party, setParty] = useState(partyId ?? '')
   const open = inbound ? idx.data.invoices.filter(i => i.customerId === party && invoiceBalance(i) > 0).map(i => ({ id: i.id, no: i.no, due: i.dueDate, bal: invoiceBalance(i) }))
     : idx.data.bills.filter(b => b.supplierId === party && billBalance(b) > 0 && !b.hold).map(b => ({ id: b.id, no: `${b.no} · ${b.supplierRef}`, due: b.dueDate, bal: billBalance(b) }))
   const [picked, setPicked] = useState<string[] | null>(null)
@@ -97,7 +97,7 @@ export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyI
     <Drawer title={inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque'} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
+        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
         {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder="Emirates NBD, ADCB, FAB…" data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>

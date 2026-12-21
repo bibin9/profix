@@ -19,9 +19,12 @@ export function transferValue(t: Pick<Transfer, 'id' | 'dispatch' | 'value'>, mo
  *  receive is 0; with no posted value yet it falls back to `atToday`. */
 export function transitLeft(t: Pick<Transfer, 'id' | 'dispatch' | 'value' | 'lines'>, movements: Pick<Movement, 'docId' | 'kind' | 'qty' | 'unitCost'>[], atToday: () => number): number {
   if (!t.dispatch) return 0
-  if (t.lines.reduce((s, l) => s + Math.max(0, l.qty - l.received), 0) <= 0) return 0
+  // BR-109: what went back to the sender or was written off is no longer on the move
+  const lines = t.lines as (Transfer['lines'][number])[]
+  if (lines.reduce((s, l) => s + Math.max(0, l.qty - l.received - (l.returned ?? 0) - (l.writtenOff ?? 0)), 0) <= 0) return 0
   const v = transferValue(t, movements)
-  return v && v.sent > 0 ? round2(v.sent - v.received) : atToday()
+  const settled = lines.some(l => (l.returned ?? 0) > 0 || (l.writtenOff ?? 0) > 0)
+  return v && v.sent > 0 && !settled ? round2(v.sent - v.received) : atToday()
 }
 
 /** The one name every screen gives the shared gross profit (Home, Executive MIS, Profitability & Margins). */
