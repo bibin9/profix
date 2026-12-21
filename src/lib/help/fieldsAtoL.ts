@@ -137,6 +137,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'foreign-tax-number': 'The party\'s tax number in its own country, such as a GSTIN or a Saudi VAT number. Optional; printed on documents when given.',
   'company-name': 'The company\'s name as it appears on screens and documents.',
   'component': 'A material or part used to make the item.',
+  'connection-key': 'The key your e-invoicing service (ASP) gave you. It is kept sealed on the server, and only its last four characters are shown again.',
   'consumer-key': 'The key your WooCommerce shop gave you for this connection. It starts with ck_.',
   'consumer-secret': 'The secret your WooCommerce shop gave you with the key. It starts with cs_. Keep it private.',
   'contact': 'The person you deal with at the customer or supplier.',

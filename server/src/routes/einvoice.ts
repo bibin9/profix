@@ -8,6 +8,8 @@ import { can, canBranch, requirePerm, notFound, badRequest, HttpError, type Prin
 import { me } from '../app.js'
 import { checkPintAe } from '../pintCheck.js'
 import { today as localToday } from '../stock.js'
+import { connOf, connectionView, sendRows, sendState, einvUuid } from './einvSend.js'
+import { createHash } from 'node:crypto'
 const daysBefore = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10)
 
 /* E-invoicing on the server (full test 9 Dec). The owner chose "ready to send, no fake sending": the server keeps the ASP the
@@ -44,7 +46,7 @@ export function buyerEmirate(c: { state?: string | null; city?: string | null; a
 }
 const validTrn = (trn?: string | null) => /^1\d{14}$/.test((trn ?? '').replace(/\s/g, ''))
 const participantId = (trn: string) => `0235:${trn.replace(/\D/g, '').slice(0, 10)}`
-const NOT_ON_PEPPOL = '0235:9900000098', EXPORT = '0235:9900000099'
+export const NOT_ON_PEPPOL = '0235:9900000098', EXPORT = '0235:9900000099'
 /** A Peppol ID typed on the customer: "0235:1234567890", or the ID alone, which takes the UAE scheme 0235. */
 const peppolOf = (raw?: string | null) => { const v = (raw ?? '').replace(/\s/g, ''); return v ? (v.includes(':') ? v : `0235:${v}`) : '' }
 // the UAE scheme 0235 takes the 10-digit TIN (the first 10 digits of the TRN); another scheme, its own ID
@@ -65,9 +67,9 @@ const unitCode = (u?: string | null) => UNIT_CODES[(u ?? 'PCS').toUpperCase()] ?
 // BRD v1.3 BR-88: a UQC set on the unit (Units of Measure, or on the item's Unit & Pack) is used in place of the code above
 const r2 = (n: number) => Math.round(n * 100) / 100
 
-interface Settings { asp: string; appointed: boolean; licenceNo: string; licenceType: string; legalName: string; address: string; city: string; emirate: string; goLive: string | null
+export interface Settings { asp: string; appointed: boolean; licenceNo: string; licenceType: string; legalName: string; address: string; city: string; emirate: string; goLive: string | null
   tallyCompany: string; tallySalesLedger: string; tallyVatLedger: string }
-interface Cust { id: string; code: string; name: string; trn: string | null; city: string; country: string; vatTreatment: string; peppol: 'yes' | 'no' | null
+export interface Cust { id: string; code: string; name: string; trn: string | null; city: string; country: string; vatTreatment: string; peppol: 'yes' | 'no' | null
   address?: string; address2?: string; area?: string; state?: string; postalCode?: string; peppolId?: string }
 interface Issue { field: string; message: string; fix: string }
 export interface Payload {
@@ -241,11 +243,11 @@ export function tallyEnvelope(company: string, vouchers: string[], skipped: { no
 const SET_SQL = `SELECT asp, appointed, licence_no AS "licenceNo", licence_type AS "licenceType", legal_name AS "legalName", address, city, emirate, to_char(go_live,'YYYY-MM-DD') AS "goLive",
   tally_company AS "tallyCompany", tally_sales_ledger AS "tallySalesLedger", tally_vat_ledger AS "tallyVatLedger" FROM einv_settings WHERE company_id=$1`
 const CUST_SQL = `SELECT id, code, name, trn, city, country, vat_treatment AS "vatTreatment", peppol, address, address2, area, state, postal_code AS "postalCode", peppol_id AS "peppolId" FROM party WHERE company_id=$1 AND kind='customer'`
-const settingsOf = async (tx: Tx, companyId: string) => (await tx.query<Settings>(SET_SQL, [companyId])).rows[0] ?? null
+export const settingsOf = async (tx: Tx, companyId: string) => (await tx.query<Settings>(SET_SQL, [companyId])).rows[0] ?? null
 
-interface Doc { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; dueDate: string | null; customerId: string; branchId: string; billingRef: string | null; billingRefDate: string | null; net: string; vat: string; total: string
+export interface Doc { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; dueDate: string | null; customerId: string; branchId: string; billingRef: string | null; billingRefDate: string | null; net: string; vat: string; total: string
   currency: string | null; fxRate: string | null; fxTotal: string | null }
-async function docs(tx: Tx, p: Principal, from: string, id?: { kind: string; id: string }) {
+export async function docs(tx: Tx, p: Principal, from: string, id?: { kind: string; id: string }) {
   const inv = (!id || id.kind === 'invoice') ? (await tx.query<Doc>(`SELECT 'invoice' AS kind, id, doc_no AS no, to_char(doc_date,'YYYY-MM-DD') AS date, to_char(due_date,'YYYY-MM-DD') AS "dueDate", customer_id AS "customerId", branch_id AS "branchId", NULL AS "billingRef", NULL AS "billingRefDate", subtotal::text AS net, vat::text, total::text,
       currency, fx_rate::text AS "fxRate", fx_total::text AS "fxTotal"
       FROM sales_invoice WHERE company_id=$1 AND doc_date >= $2 AND ($3::text IS NULL OR id=$3) ORDER BY doc_date DESC, doc_no DESC LIMIT 500`, [p.companyId, from, id?.id ?? null])).rows : []
@@ -254,7 +256,7 @@ async function docs(tx: Tx, p: Principal, from: string, id?: { kind: string; id:
       FROM credit_note c JOIN sales_invoice i ON i.company_id=c.company_id AND i.id=c.invoice_id WHERE c.company_id=$1 AND c.doc_date >= $2 AND ($3::text IS NULL OR c.id=$3) ORDER BY c.doc_date DESC LIMIT 500`, [p.companyId, from, id?.id ?? null])).rows : []
   return [...inv, ...cn].filter(d => canBranch(p, d.branchId))
 }
-async function payloads(tx: Tx, p: Principal, s: Settings | null, list: Doc[]) {
+export async function payloads(tx: Tx, p: Principal, s: Settings | null, list: Doc[]) {
   const co = (await tx.query<{ name: string; trn: string | null }>('SELECT name, trn FROM company WHERE id=$1', [p.companyId])).rows[0]!
   const custs = new Map((await tx.query<Cust>(CUST_SQL, [p.companyId])).rows.map(c => [c.id, c]))
   const invIds = list.filter(d => d.kind === 'invoice').map(d => d.id), cnIds = list.filter(d => d.kind === 'credit-note').map(d => d.id)
@@ -312,7 +314,12 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       const checked = await payloads(tx, p, s, await docs(tx, p, from))
       const used = new Set(checked.map(c => c.customer.id))
       const custs = (await tx.query<Cust>(`${CUST_SQL} AND active ORDER BY name`, [p.companyId])).rows
+      // 21 Dec (step 3B): the connection, and where each document stands with it
+      const conn = connectionView(await connOf(tx, p.companyId), s), sent = await sendRows(tx, p.companyId), canPost = can(p, 'finance', 'post')
+      const stateFor = (c: typeof checked[number]) => sendState(sent.get(`${c.doc.kind}:${c.doc.id}`), { ready: !c.issues.length, beforeGoLive: !s?.goLive || c.doc.date < s.goLive, blocked: conn.blocked, canPost,
+        xmlHash: createHash('sha256').update(pintAeXml(c.payload, einvUuid(p.companyId, c.doc.id))).digest('hex') })
       return {
+        connection: conn,
         settings: s, asps: ASPS, emirates: EMIRATES.map(([code, name]) => ({ code, name })), canEdit: can(p, 'finance', 'post'),
         // sending needs a signed ASP account and its API key; none is connected, so the screen shows no Send button
         connected: false, from,
@@ -320,7 +327,7 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
           FROM tally_feed_key k LEFT JOIN app_user u ON u.company_id=k.company_id AND u.id=k.created_by WHERE k.company_id=$1 AND k.revoked_at IS NULL`, [p.companyId])).rows[0] ?? null,
         tallyFeedPath: '/api/tally/einvoice-vouchers',
         docs: checked.map(c => ({ kind: c.doc.kind, id: c.doc.id, no: c.doc.no, date: c.doc.date, customerId: c.customer.id, customer: c.customer.name, total: c.payload.totals.total,
-          endpoint: c.payload.buyer.endpoint, pdfCopy: c.payload.buyer.endpoint === NOT_ON_PEPPOL || c.payload.buyer.endpoint === EXPORT, ready: !c.issues.length, issues: c.issues })),
+          endpoint: c.payload.buyer.endpoint, pdfCopy: c.payload.buyer.endpoint === NOT_ON_PEPPOL || c.payload.buyer.endpoint === EXPORT, ready: !c.issues.length, issues: c.issues, send: stateFor(c) })),
         customers: custs.filter(c => used.has(c.id) || custs.length <= 200).map(c => {
           const exp = isExport(c), em = exp ? 'Export' : buyerEmirate(c)
           return { id: c.id, code: c.code, name: c.name, trn: c.trn ?? '', trnOk: exp || validTrn(c.trn), emirate: em ?? '', emirateOk: !!em, endpoint: endpointOf(c),
@@ -373,7 +380,10 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       const list = await docs(tx, p, '0001-01-01', q)
       if (!list.length) throw notFound(q.kind === 'invoice' ? 'Invoice' : 'Credit note')
       const [c] = await payloads(tx, p, s, list)
-      return { configured: !!s, goLive: s?.goLive ?? null, beforeGoLive: !!s?.goLive && c!.doc.date < s.goLive, connected: false, asp: ASPS.find(a => a.id === s?.asp)?.name ?? null, tally: s?.asp === 'tally',
+      const conn = connectionView(await connOf(tx, p.companyId), s)
+      const send = sendState((await sendRows(tx, p.companyId, q)).get(`${q.kind}:${q.id}`), { ready: !c!.issues.length, beforeGoLive: !s?.goLive || c!.doc.date < s.goLive, blocked: conn.blocked, canPost: can(p, 'finance', 'post'),
+        xmlHash: createHash('sha256').update(pintAeXml(c!.payload, einvUuid(p.companyId, q.id))).digest('hex') })
+      return { send, connection: { sending: conn.sending, test: conn.test, providerName: conn.providerName, blocked: conn.blocked }, configured: !!s, goLive: s?.goLive ?? null, beforeGoLive: !!s?.goLive && c!.doc.date < s.goLive, connected: false, asp: ASPS.find(a => a.id === s?.asp)?.name ?? null, tally: s?.asp === 'tally',
         ready: !c!.issues.length, issues: c!.issues, endpoint: c!.payload.buyer.endpoint, pdfCopy: c!.payload.buyer.endpoint === NOT_ON_PEPPOL || c!.payload.buyer.endpoint === EXPORT, transactionType: c!.payload.transactionType }
     })
   })

@@ -14,6 +14,7 @@ import { LANDED_AR } from './i18n-landed'
 import { INSIGHT_AR } from './i18n-insight'
 import { CPRICES_AR } from './i18n-cprices'
 import { CHAINDEL_AR } from './i18n-chaindel'
+import { EINVSEND_AR } from './i18n-einvsend'
 import { MULTIADD_AR } from './i18n-multiadd'
 import { CATREPORTS_AR } from './i18n-catreports'
 import { SELECTION_AR } from './i18n-selection'
@@ -188,6 +189,7 @@ for (const [k, v] of Object.entries(LANDED_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(INSIGHT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CPRICES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CHAINDEL_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MULTIADD_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SELECTION_AR)) if (!(k in AR)) AR[k] = v
