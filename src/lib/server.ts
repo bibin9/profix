@@ -891,7 +891,8 @@ export async function creditNoteOnServer(invoiceId: string, lines: { sku: string
 
 /* ---------------- quotations ---------------- */
 export interface SQuote { sentOn?: string | null; sentVia?: string | null; sentTo?: string | null; version?: number; approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
-  lines?: { sku: string; qty: string; unitPrice: string; discount: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
+  lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; discount: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
+  declines?: { lineNo: number; sku: string; qty: string; value: string; reason: string; at?: string }[] }
 // BRD 20 Dec (BR-104, BR-107): a draft is submitted (ready to send), and is Sent only once it went to the customer
 const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Draft', ready: 'Ready to send', sent: 'Sent', accepted: 'Accepted', lost: 'Declined' }
 /** A document's currency as the screens keep it: nothing for AED. */
@@ -900,8 +901,9 @@ const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?:
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
   return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
-    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
-    ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}) }
+    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
+    ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}),
+    ...(q.declines?.length ? { declines: q.declines.map(x => ({ lineNo: x.lineNo, sku: x.sku, qty: n(x.qty), value: n(x.value), reason: x.reason, ...(x.at ? { on: String(x.at).slice(0, 10) } : {}) })) } : {}) }
 }
 /** BRD 20 Dec (BR-104): a draft quotation submitted, ready to send. */
 export const submitQuoteOnServer = (id: string) => api<SQuote>('POST', `/quotations/${id}/submit`, {})
@@ -947,10 +949,13 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
 /** Accepted: a sales order with the quoted lines, from the quoted warehouse, then confirmed like any new order (stock
  *  reserved). Only an order over the customer's credit limit stays on credit hold (UAT review F04): a customer with no
  *  limit is never held. */
-export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false) {
+/** 21 Dec (client): a quoted line the customer declined on accepting: its line number, the quantity declined and why. */
+export type QuoteDeclineIn = { lineNo: number; qty: number; reason: string }
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false, declines: QuoteDeclineIn[] = []) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
-  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', `/quotations/${id}/convert`, { ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
+  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', `/quotations/${id}/convert`, { ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}),
+    ...(declines.length ? { declines: declines.map(x => ({ lineNo: x.lineNo, qty: dec(x.qty, 4), reason: x.reason.trim() })) } : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
   if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
   // 20 Dec (client): the order is saved as a draft; Confirm on the order submits it
@@ -962,6 +967,8 @@ export async function convertQuoteOnServer(id: string, wh?: string, edited?: { l
   }
   return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
 }
+/** 21 Dec (client): declined quotation lines in a period, each with its reason, and the totals by reason. */
+export const quoteDeclinesOnServer = (from?: string, to?: string) => api<{ rows: { quotationId: string; docNo: string; customerName: string; lineNo: number; sku: string; itemName: string | null; qty: string; value: string; reason: string; date: string }[]; byReason: { reason: string; lines: number; value: string }[] }>('GET', `/quotations/declined${from || to ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}` : ''}`)
 export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/quotations/${id}/lost`, { reason })
 
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */

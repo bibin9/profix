@@ -51,6 +51,8 @@ test('Sales: a sales order opened from its quotation stays at the top of Recent 
   await page.locator('table tbody tr', { hasText: q.docNo }).first().click()
   await expect(page.getByTestId('quote-accept')).toBeVisible()
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   await page.getByTestId('so-save').click()
   // the form closes back onto the quotation, which now links its order: open the order from there
   const soLink = page.locator('[role=dialog]').getByRole('button', { name: /^SO-/ }).first()
