@@ -9,6 +9,7 @@ import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import * as proc from '../process/engine.js'
+import { afterDraftSave, branchOfWh } from '../draftSwitch.js'
 import { saleUnitOf, type SaleUnit } from './sales.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
@@ -69,7 +70,7 @@ export async function crmRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot record enquiries.')
     const b = EnqIn.parse(req.body)
     if (!b.subject) throw badRequest('Say briefly what the customer is asking for.')
-    return withCompany(db, p.companyId, async tx => {
+    const saved = await withCompany(db, p.companyId, async tx => {
       await partyFor(tx, p.companyId, b.customerId)
       const wh = await storeFor(tx, p, b.wh)
       await proc.requireStep(tx, p, 'sales', 'enquiry', wh ? (await tx.query<{ b: string }>('SELECT branch_id AS b FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, wh])).rows[0]?.b ?? null : null)
@@ -81,8 +82,10 @@ export async function crmRoutes(app: FastifyInstance) {
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
       await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
-      return { id, docNo }
+      return { id, docNo, wh }
     })
+    const { wh, ...out } = saved
+    return !b.draft ? out : afterDraftSave(app, req, { flow: 'sales', step: 'enquiry', branchId: await branchOfWh(db, p.companyId, wh), saved: out, submit: `/api/enquiries/${out.id}/submit` })
   })
 
   const enquiry = async (tx: Tx, companyId: string, id: string) => {

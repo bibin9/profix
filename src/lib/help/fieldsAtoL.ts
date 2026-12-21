@@ -367,6 +367,9 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'columns': 'In a matrix, the field whose values run across the top, one column each.',
   'folder': 'The folder in Saved reports that the report is kept in. Pick New folder to make one as you save.',
   'folder-name': 'The name the folder shows under Saved reports.',
+  'accepted': 'The quantity of this quoted line the customer accepted. It goes on the sales order.',
+  'declined': 'The quantity of this quoted line the customer declined. It is left out of the sales order and kept on the quotation with the reason.',
+  'declined-qty': 'How much of this quoted line the customer declined. The rest went on the sales order.',
   // Finance › Corporate Tax, report step 8 (21 Dec)
   'corporate-tax-trn': "The company's Corporate Tax registration number from EmaraTax: 15 digits starting with 1. Printed on the pack for the accountant.",
   'donations-to-bodies-that-are-not-approved': "Gifts, grants and donations to bodies that are not Qualifying Public Benefit Entities. They are not deductible, so the whole amount is added back.",

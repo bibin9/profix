@@ -384,6 +384,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   // report builder, round 4 (20 Dec): the matrix and folders
   'new-folder-name': 'The name of the folder made with this report.',
   'worked-out-as': 'How each cell of the matrix is worked out from its records: sum, average, lowest or highest.',
+  'quoted': 'The quantity on the quotation, as it was sent to the customer.',
   // Finance › Corporate Tax, report step 8 (21 Dec)
   'member-of-a-multinational-group': "Tick if the company belongs to a multinational group with consolidated revenue over AED 3.15 billion. Such members cannot take Small Business Relief.",
   'net-interest-expense': "Interest paid less interest received in the period. Over AED 12,000,000 the interest limit may apply; your accountant works it out.",

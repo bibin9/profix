@@ -174,6 +174,8 @@ test('sales: an order from a quotation changed before it is confirmed; the quota
   await page.getByRole('tab', { name: /^Ready to send/ }).click() // the list opens on Draft when there are drafts to finish
   await page.getByRole('cell', { name: q.docNo, exact: true }).click()
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   await expect(page.getByTestId('so-from-quote')).toBeVisible()
   // change a quantity, take a line out, add an item that was not quoted
   await drawer(page).getByTestId('qty-LED-12').fill('8')

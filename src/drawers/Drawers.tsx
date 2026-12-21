@@ -96,7 +96,7 @@ function one(d: DrawerSpec, k: string) {
     case 'po': return <POView key={k} id={d.id} />
     case 'po-new': return <PONew key={k} preset={d.preset} amend={d.amend} />
     case 'so': return <SOView key={k} id={d.id} />
-    case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} />
+    case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} />
     case 'deal': return <DealView key={k} id={d.id} />
     case 'deal-new': return <DealNew key={k} preset={d.preset} />
     case 'invoice-new': return <SONew key={k} direct customerId={d.customerId} />
