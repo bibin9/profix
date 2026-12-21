@@ -46,6 +46,8 @@ test('Sales: a sales order opened from its quotation stays at the top of Recent 
   await page.goto('/#/sales/quotations')
   // Aisha starts in Abu Dhabi; the quotation is for Dubai
   await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
+  // the list opens on Draft when there are drafts to finish; the quotation is Ready to send
+  await page.getByRole('tab', { name: /^Ready to send/ }).click()
   await page.locator('table tbody tr', { hasText: q.docNo }).first().click()
   await expect(page.getByTestId('quote-accept')).toBeVisible()
   await page.getByTestId('quote-accept').click()
