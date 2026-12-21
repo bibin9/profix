@@ -13,7 +13,8 @@ import { Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
 import { createSalesReturn, returnableOnInvoice } from '../lib/selling'
-import { printDocument } from '../lib/printDoc'
+import { printDocument, printedHtml } from '../lib/printDoc'
+import { EmailButton } from '../components/EmailDoc'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import { EInvoicePanel } from '../pages/EInvoicing'
@@ -61,7 +62,11 @@ export function SRNView({ id }: { id: string }) {
   const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: inv ? `Reason: ${r.reason}. This credit note reduces the amount due on ${inv.no}.` : `Reason: ${r.reason}. This credit is held on the customer's account against future invoices or for refund.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
   return (
     <Drawer wide del={{ type: 'credit_note', id: r.id }} title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /> · received into {idx.whs.get(r.wh)?.name} on {fmtDate(r.date)}</>}
-      top={<Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>}
+      top={<><Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>
+        {/* BR-108 (20 Dec): Email with the credit note's PDF */}
+        <EmailButton perm={['sales', 'view']} testid="srn-email" pdf={() => printedHtml(print)} doc={server ? { type: 'credit_note', id: r.id } : undefined}
+          draft={() => { const c = idx.customers.get(r.customerId); return { to: c?.email ?? '', subject: `Credit note ${r.creditNoteNo}`, attachment: `${r.creditNoteNo}.pdf`,
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our credit note ${r.creditNoteNo} dated ${fmtDate(r.date)} for ${fmtAED(r.total)}${inv ? `, against invoice ${inv.no}` : ''}.\n\nKind regards,\n${idx.data.company.name}` } }} /></>}
       footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>Open invoice {inv.no}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <ReturnedTogether side="customer" id={r.id} />

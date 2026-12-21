@@ -648,7 +648,7 @@ export function POView({ id }: { id: string }) {
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }}
       // BR-93 uniformity: Edit and Print side by side at the top, as on the sales order. Edit only before anything is received.
-      top={<>{server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || (changeAfterReceipt && isFullAdmin(idx.data, user.id))) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Edit order</Btn>}{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}</>} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
+      top={<>{server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || (changeAfterReceipt && isFullAdmin(idx.data, user.id))) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Edit order</Btn>}{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{!po.cancelled && <PoEmail po={po} />}</>} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
       head={<PurchaseChain here="po" poId={po.id} testid="po-steps" receiptExtra={receiptProgress} next={next} />}
       aside={<>
@@ -754,6 +754,17 @@ function FlowStrip({ steps, hint }: { steps: FlowStep[]; hint?: string }) {
     </li>)}</ol>
     {hint && <p className="fs-hint small">{hint}</p>}
   </div>
+}
+/** BR-108 (20 Dec): Email on a purchase order, with the same PDF as Print; on the server the order's print details are
+ *  read first, so the PDF matches what Print gives. */
+function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
+  const { idx, server, user } = useApp()
+  const [x, setX] = useState<import('../lib/server').SPOPrint | null | undefined>(server ? undefined : null)
+  useEffect(() => { if (!server) return; let live = true; poForPrintOnServer(po.id).then(r => { if (live) setX(r) }, () => { if (live) setX(null) }); return () => { live = false } }, [po.id, server])
+  if (x === undefined) return null
+  return <EmailButton perm={['procurement', 'view']} testid="po-email" pdf={() => printedHtml(() => x ? printPurchaseOrder(idx.data, po, x) : printPurchaseOrder(idx.data, po))} doc={server ? { type: 'purchase_order', id: po.id } : undefined}
+    draft={() => { const s = idx.suppliers.get(po.supplierId); return { to: s?.email ?? '', subject: `Purchase order ${po.no}`, attachment: `${po.no}.pdf`,
+      body: `Dear ${s?.contact || s?.name || 'supplier'},\n\nPlease find attached our purchase order ${po.no} dated ${fmtDate(po.date)}. Kindly confirm the delivery date.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [] }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[] } = {}) {
@@ -1155,6 +1166,10 @@ export function SOView({ id }: { id: string }) {
       top={<>
         {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && !!flow && flow.lines.every(l => !l.delivered && !l.toInvoice) && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
         {so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>}
+        {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfix once the company's mail account is set up */}
+        {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}
+          draft={() => { const c = idx.customers.get(so.customerId); return { to: c?.email ?? '', subject: `Sales order ${so.no}`, attachment: `${so.no}.pdf`,
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our sales order confirmation ${so.no} dated ${fmtDate(so.date)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
       </>}
       title={<>{so.no} <StatusBadge status={panelStatus.status} />{pendingDn.length > 0 && <Badge tone="amber">{tx('Invoiced · delivery note due')}</Badge>}{toInvoiceDelivered && <Badge tone="amber"><span data-testid="so-invoice-due">{tx('Invoice due for delivered goods')}</span></Badge>}</>}
       // UAT 11 Dec: one stepper, the same five steps as the quotation and the invoice (Quotation, Order, Delivery, Invoice, Payment)
