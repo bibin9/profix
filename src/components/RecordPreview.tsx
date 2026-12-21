@@ -3,9 +3,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createPortal } from 'react-dom'
 import { Info, X, ExternalLink, PanelRightOpen } from 'lucide-react'
 import './recordPreview.css'
+import { ItemInsight, type InsightMode } from './ItemInsight'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
-import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { previewCache, recordNamed, listKind, shortText, employeeCard, employeeFromServer, SEES, REC_KINDS, type EmployeeFacts, type PreviewCtx, type PreviewResult, type RecKind, type RecordPreview, type PreviewField } from '../lib/preview/records'
 import { ApiError, employeeOnServer } from '../lib/server'
 import { pictureUrl } from './ItemPicture'
@@ -347,13 +348,17 @@ function PreviewCard({ c, ctx, cache, server, onDetails }: { c: Card; ctx: Previ
     ? <Message reason={res.reason} retry={retry} testid="rp-error" />
     : <CardBody rec={res.rec} server={server} onDetails={onDetails} viewRef={viewRef} />
   const name = res.ok ? res.rec.name : ''
+  // an item in a document's Add item list: the smart preview for that document's customer or supplier (21 Dec)
+  const ins = c.kind === 'item' ? c.anchor.closest<HTMLElement>('.ss-pop[data-insight]')?.dataset.insight : undefined
+  const [insMode, insParty] = ins ? ins.split(':') as [InsightMode, string] : []
   return createPortal(
-    <div ref={ref} className={c.pinned ? 'rp-card pinned' : 'rp-card'} style={style} role="dialog" aria-label={`${res.ok ? t(res.rec.kindLabel) : ''} ${name}`.trim()}
+    <div ref={ref} className={cx(c.pinned ? 'rp-card pinned' : 'rp-card', insMode && 'rp-card-insight')} style={style} role="dialog" aria-label={`${res.ok ? t(res.rec.kindLabel) : ''} ${name}`.trim()}
       data-testid="record-preview" data-rec={recAttr(c.kind, c.id)} data-pinned={c.pinned || undefined}
       onPointerLeave={e => { if (e.pointerType === 'mouse' && !c.pinned) { const to = e.relatedTarget as Node | null; if (!(to && c.anchor.contains(to))) window.setTimeout(() => { if (getCard() === c) hidePreview(true) }, GRACE_MS) } }}
       onKeyDown={trap}>
       {(c.pinned || (!res.ok && res.reason !== 'loading')) && <button ref={closeRef} type="button" className="rp-close" onClick={() => { hidePreview(); if (c.anchor.isConnected && c.anchor.matches('button')) c.anchor.focus({ preventScroll: true }) }} aria-label={t('Close preview')} data-testid="rp-close"><X size={16} aria-hidden /></button>}
       {body}
+      {insMode && res.ok && <ItemInsight sku={c.id} mode={insMode} party={insParty || undefined} compact />}
     </div>, document.body)
 }
 

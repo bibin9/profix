@@ -223,7 +223,7 @@ export function SelectSearch() {
   return createPortal(
     <>
       {phone && <div className="ss-backdrop" onMouseDown={() => close(false)} onTouchEnd={e => { e.preventDefault(); close(false) }} />}
-      <div ref={box} className={phone ? 'ss-pop ss-sheet' : 'ss-pop'} style={style} data-testid="select-search" data-rec-kind={el.dataset.recKind || undefined}>
+      <div ref={box} className={phone ? 'ss-pop ss-sheet' : 'ss-pop'} style={style} data-testid="select-search" data-rec-kind={el.dataset.recKind || undefined} data-insight={el.dataset.insight || undefined}>
         {phone && label && <div className="ss-title">{label}</div>}
         <input ref={input} className="ss-input" type="search" value={q} placeholder={t('Type to search…')} autoComplete="off" spellCheck={false} aria-label={label || t('Search the list')}
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}

@@ -20,7 +20,7 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`)
   await page.getByTestId('login-password').fill(PW)
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toBeVisible()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 15_000 }) // the books load after sign-in: slower late in a long run
 }
 const signOut = async (page: Page) => { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
@@ -1183,7 +1183,7 @@ test('admin signs in with the username "admin" (no email), sets an own password 
   await page.getByTestId('login-new-password2').fill('Admin-own-2026')
   await shot(page, 'srv-54-admin-first-password')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toContainText('Admin')
+  await expect(page.getByTestId('user-menu')).toContainText('Admin', { timeout: 15_000 })
   await shot(page, 'srv-55-admin-signed-in')
   await signOut(page)
   // the starting password is gone; the new one works with the username in any case, and the email still works
@@ -1194,12 +1194,12 @@ test('admin signs in with the username "admin" (no email), sets an own password 
   await page.getByTestId('login-email').fill('Admin')
   await page.getByTestId('login-password').fill('Admin-own-2026')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toContainText('Admin')
+  await expect(page.getByTestId('user-menu')).toContainText('Admin', { timeout: 15_000 })
   await signOut(page)
   await page.getByTestId('login-email').fill('admin@marwacoast.example')
   await page.getByTestId('login-password').fill('Admin-own-2026')
   await page.getByTestId('login-submit').click()
-  await expect(page.getByTestId('user-menu')).toContainText('Admin')
+  await expect(page.getByTestId('user-menu')).toContainText('Admin', { timeout: 15_000 })
 })
 
 test('multi-currency on the server: finance sets a rate; an invoice in USD with prices typed in dollars; received in dollars at a better rate books the gain; revaluation posts and reverses; sales cannot receive or set rates', async ({ page }) => {

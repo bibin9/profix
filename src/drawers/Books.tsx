@@ -268,7 +268,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
             {poLines.some(l => l.ordered) && <div className="small muted" data-testid="bill-po-disc-note">The order's discounts come over for the quantity billed, once, so the bill matches what was received.</div>}
             <div className="form-grid" style={{ marginTop: 8 }}><Field label="Discount on the whole bill (AED)" hint="Only if the supplier's invoice shows one. It replaces the order discount; line discounts still come over."><input type="number" min={0} step="0.01" value={billDisc} placeholder="0.00" onChange={e => setBillDisc(e.target.value)} data-testid="bill-doc-discount" /></Field></div>
             <div className="field-label" style={{ marginTop: 10 }}>Items on the supplier's invoice that are not on the order <span className="muted small">(received into the order's store with this bill)</span></div>
-            <LineEditor side="buy" lines={bextra} onChange={setBextra} amountLabel="Unit price" defaultAmount={it => it.cost}
+            <LineEditor side="buy" lines={bextra} onChange={setBextra} party={idx.data.pos.find(x => x.id === po)?.supplierId} amountLabel="Unit price" defaultAmount={it => it.cost}
               taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', poSupVat), defaultFor: extraTax } : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} />} />
           </div>}
           {server && (() => { const loose = (idx.data.grns ?? []).filter(g => (!supplierId || g.supplierId === supplierId) && g.lines.some(l => l.poLineNo === null && l.toBill > 0))

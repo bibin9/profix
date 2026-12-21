@@ -270,9 +270,12 @@ test('F09: paying a supplier more than the bill asks for the advance, and the pa
   await expect(page.getByTestId('pay-save')).toBeEnabled()
   await page.getByTestId('pay-save').click()
   await expect(page.locator('.toast').last()).toContainText(`${ex} is kept as an advance`)
+  // open this payment by its number: in a full run other payments of 100.00 can sit above it
+  const payNo = (await page.locator('.toast').last().innerText()).match(/Supplier payment (\S+) recorded/)![1]
   await closeAll(page)
   await page.goto('/#/finance/supplier-payments')
-  await page.getByRole('row', { name: /100\.00/ }).first().click()
+  // click the payment's own number: the middle of the row can be its bill's link, which opens the bill instead
+  await page.getByRole('cell', { name: payNo, exact: true }).first().click()
   await expect(page.getByTestId('pay-split')).toContainText(`Allocated AED ${tot.toFixed(2)}`)
   await expect(page.getByTestId('pay-split')).toContainText(`Unallocated AED ${ex}`)
   await shot(page, 'uat-f09-payment-split')
