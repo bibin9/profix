@@ -6,7 +6,8 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Drawer, EmptyState, KV, PageHeader, Section, StatusBadge } from '../components/ui'
 import { Btn, Actions } from '../drawers/common'
 import { ProfileLink, ItemLink } from '../components/ProfileLink'
-import { printDocument } from '../lib/printDoc'
+import { printDocument, printedHtml } from '../lib/printDoc'
+import { EmailButton } from '../components/EmailDoc'
 import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
 import { ServerPostings } from '../drawers/AnyStage'
@@ -79,7 +80,11 @@ export function DNView({ id }: { id: string }) {
   const link = (r: Ref[] | null, kind: 'so' | 'invoice', testid: string) => r?.length ? <span data-testid={testid}>{r.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={() => openDrawer({ kind, id: x.id })}>{x.docNo}</button></span>)}</span> : <span className="muted">{t(kind === 'invoice' ? 'Not invoiced yet' : 'Not on an order')}</span>
   return (
     <Drawer wide title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /> · {t('from')} {d.whName} · {fmtDate(d.date)}</>}
-      footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn></Actions>}>
+      footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn>
+        {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
+        <EmailButton testid="dn-email" pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
+          draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} /></Actions>}>
       <KV items={[['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],
         ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} />
       <Section title="Lines">
