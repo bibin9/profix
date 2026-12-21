@@ -20,6 +20,7 @@ import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, GRNMulti, DirectReturnNew, DNNew } from './AnyStage'
 import { SalesMulti } from './SalesMulti'
+import { DNView } from '../pages/DeliveryNotes'
 import { BillMulti, QuoteMulti, ReturnMulti } from './CombinePending'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
@@ -41,7 +42,7 @@ const isFull = (d: DrawerSpec) => FULL.has(d.kind) || (PANEL_FIRST.has(d.kind) &
  *  (deals, leads, projects, people) keep their sizes. */
 const TXN = new Set<DrawerSpec['kind']>([
   // sales
-  'enquiry', 'enquiry-new', 'enquiry-edit', 'quote', 'quote-new', 'quote-edit', 'quote-multi', 'so', 'so-new', 'so-multi', 'invoice', 'invoice-new', 'dn-new', 'srn', 'srn-new',
+  'enquiry', 'enquiry-new', 'enquiry-edit', 'quote', 'quote-new', 'quote-edit', 'quote-multi', 'so', 'so-new', 'so-multi', 'invoice', 'invoice-new', 'dn-new', 'dn', 'srn', 'srn-new',
   // purchase
   'mr', 'mr-new', 'rfq', 'rfq-new', 'rfq-ask', 'po', 'po-new', 'grn', 'grn-new', 'grn-multi', 'bill', 'bill-new', 'bill-multi', 'prn', 'prn-new', 'ret-direct', 'return-multi',
   // stock
@@ -106,6 +107,7 @@ function one(d: DrawerSpec, k: string) {
     case 'grn-multi': return <GRNMulti key={k} supplierId={d.supplierId} poId={d.poId} fromForm={d.fromForm} />
     case 'ret-direct': return <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} />
     case 'dn-new': return <DNNew key={k} customerId={d.customerId} />
+    case 'dn': return <DNView key={k} id={d.id} />
     case 'so-multi': return <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} fromForm={d.fromForm} />
     case 'bill-multi': return <BillMulti key={k} supplierId={d.supplierId} poIds={d.poIds} fromForm={d.fromForm} />
     case 'quote-multi': return <QuoteMulti key={k} customerId={d.customerId} fromForm={d.fromForm} />

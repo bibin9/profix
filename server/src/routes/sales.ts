@@ -354,6 +354,9 @@ export async function checkCredit(tx: Tx, companyId: string, cust: { id: string;
   // a final notice put the account on stop: new credit waits for Finance (who can release an order, or lift the stop)
   if (cust.on_stop) throw new HttpError(409, `${cust.name} is on stop after a final notice. Finance can release this order, or lift the stop in Finance › Payment Reminders once they pay.`, 'on_stop')
   if (D(cust.credit_limit).isZero()) return
+  // report step 10 (20 Dec): one credit check at a time per customer, so two orders confirmed at the same moment cannot
+  // both pass on the same open balance (the second waits for the first and then counts it)
+  await tx.query(`SELECT 1 FROM party WHERE company_id=$1 AND id=$2 FOR UPDATE`, [companyId, cust.id])
   const owed = await exposure(tx, companyId, cust.id, excludeSo)
   if (owed.plus(adding).gt(cust.credit_limit))
     throw new HttpError(409, `${cust.name} would be over their credit limit of AED ${D(cust.credit_limit).toFixed(2)}: AED ${owed.toFixed(2)} is already open and this adds AED ${adding.toFixed(2)}.`, 'credit_limit')

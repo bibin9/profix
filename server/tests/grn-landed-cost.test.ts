@@ -34,7 +34,7 @@ test('the receipt and two suppliers\' charges are saved together: one bill per s
     { supplierId: 's1', supplierInvoiceNo: `FRT-${tag}`, label: 'Handling', amount: '0' }, // nothing typed: left out
   ] } }, WH))
   assert.equal(r.landed.length, 2)
-  const [frt, cus] = r.landed as R[]
+  const [frt, cus] = r.landed as [R, R]
   assert.equal(frt.supplierId, 's1'); assert.equal(frt.total, '60.00'); assert.equal(frt.vat, '3.00')
   assert.equal(cus.supplierId, 's2'); assert.equal(cus.total, '40.00'); assert.equal(cus.vat, '0.00')
   // by value: 300 of 500 and 200 of 500

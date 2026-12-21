@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withTx, withCompany } from '../db.js'
 import { hashPassword, verifyPassword, chosenPasswordProblem, sha256, newToken } from '../password.js'
-import { createSession, endSession, SESSION_COOKIE, SESSION_HOURS } from '../session.js'
+import { createSession, endSession, loadPrincipal, SESSION_COOKIE, SESSION_HOURS } from '../session.js'
 import { audit } from '../audit.js'
 import { HttpError, badRequest } from '../access.js'
 import { me } from '../app.js'
@@ -55,7 +55,15 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/logout', async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE]
-    if (token) await endSession(db, token)
+    if (token) {
+      // report step 1 (20 Dec): signing out goes in the audit trail too, as signing in does. A failure to record it is
+      // logged on the server and never keeps the person signed in.
+      try {
+        const who = await loadPrincipal(db, token)
+        if (who) await withCompany(db, who.companyId, tx => audit(tx, who, 'logout', 'user', who.userId, null, null, req.ip))
+      } catch (e) { req.log.error({ err: e }, 'audit of sign-out failed') }
+      await endSession(db, token)
+    }
     reply.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', secure: cookieOpts.secure })
     return { ok: true }
   })

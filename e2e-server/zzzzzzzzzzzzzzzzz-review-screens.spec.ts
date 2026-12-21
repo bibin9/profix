@@ -51,7 +51,12 @@ test('review 3: the header Settings opens the Settings menu, and Data tools hold
   await expect(page.getByTestId('pnav-settings-company')).toBeVisible()
   await expect(page.getByTestId('pnav-settings-danger')).toBeVisible()
   await shot(page, 'rs-03-settings-menu')
-  await page.getByTestId('pnav-settings-company').click()
+  // the menu can close once when the person's saved display settings arrive just after sign-in: open it again if so
+  await expect(async () => {
+    if (!await page.getByTestId('pnav-settings-company').isVisible()) await page.getByTestId('settings-btn').click()
+    await page.getByTestId('pnav-settings-company').click({ timeout: 2_000 })
+    await expect(page.getByTestId('danger-zone-link')).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   await expect(page.getByTestId('danger-zone-link')).toBeVisible()
   await expect(page.getByTestId('danger-zone')).toHaveCount(0)
   await page.goto('/#/settings/danger')

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
+import { forgetBranches } from './branch-memory'
 
 /* Sales and purchase flow check (9 Dec): only the valid next step shows, and messages say what really happened.
    The storekeeper and the sales role get no dead forms (sales return, customer payment); Finance, who issues credit
@@ -24,6 +25,9 @@ const openInvoice = async (page: Page, no: string) => {
   await page.getByRole('row', { name: new RegExp(no) }).first().getByRole('cell', { name: no, exact: true }).click()
   await expect(drawer(page)).toContainText(no)
 }
+
+// each test signs in as a fresh user would: on their own default branch, whatever an earlier spec file picked last
+test.beforeEach(() => forgetBranches())
 
 test('sales role: a direct invoice says the goods are still in the warehouse; no payment form it cannot save; Finance gets the payment form', async ({ page }) => {
   await signIn(page, 'aisha')

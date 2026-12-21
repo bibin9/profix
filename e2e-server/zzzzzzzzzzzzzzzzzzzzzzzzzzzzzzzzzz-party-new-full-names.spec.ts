@@ -185,6 +185,8 @@ test('long names in full: Home top customers, a phone invoice and customer panel
   const n = uniq()
   await signIn(page, 'layla')
   const c = await (await page.request.post('/api/customers', { data: { name: LONG_C(n), phone: '+971 4 555 0177', city: 'Dubai', creditDays: 0 } })).json() as { id: string }
+  // 40 LED-12 in Dubai Main for this invoice, however much earlier spec files have already sold from it
+  expect((await page.request.post('/api/adjustments', { data: { wh: 'WH-DXB-MAIN', reason: 'found', lines: [{ sku: 'LED-12', qty: 40, unitCost: 10 }] } })).ok()).toBe(true)
   // an invoice for the long-named customer
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()

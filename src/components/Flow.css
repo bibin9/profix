@@ -111,3 +111,12 @@ html.dark .lflag-warn, [data-theme="dark"] .lflag-warn { background: #3a2a14; co
 .lflag-wrap.lflag-lead .lflag-label, .lblock.lflag-lead { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lblock.lflag-lead { display: block; }
 .lblock.lflag-lead > svg { display: inline; vertical-align: -1px; }
+/* BR-102: the last 5 sales and the last 5 purchases, two short tables in one card (21 Dec) */
+.ph-quick.ph-quick-two { width: 660px; max-height: min(432px, calc(100vh - 16px)); overflow-y: auto; }
+.ph-five { margin-top: 6px; }
+.ph-five-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.ph-five-head .seg button { padding: 1px 8px; font-size: 12px; }
+.ph-quick-two .ph-quick-table th { text-align: start; font-weight: 600; color: var(--muted); padding: 2px 4px; font-size: 12px; }
+.ph-quick-two .ph-quick-table th.num { text-align: end; }
+.ph-quick-two .ph-party { max-width: 150px; overflow-wrap: anywhere; }
+.ph-five-end { margin: 2px 0 0; }

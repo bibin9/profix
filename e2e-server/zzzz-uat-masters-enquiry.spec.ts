@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
 import { addItem } from './add-item'
+import { forgetBranches } from './branch-memory'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -50,6 +51,9 @@ const printed = async (page: Page, click: () => Promise<void>) => {
   await expect(frame).toHaveCount(1)
   return frame.evaluate(f => (f as HTMLIFrameElement).contentDocument?.documentElement.outerHTML ?? '')
 }
+
+// each test signs in as a fresh user would: on their own default branch, whatever an earlier spec file picked last
+test.beforeEach(() => forgetBranches())
 
 test('items as the Owner: Save and add another keeps a blank form, a 0 is replaced by typing, the opening rate is typed for each store and each store keeps its own rate', async ({ page }) => {
   const n = uniq()
