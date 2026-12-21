@@ -384,4 +384,12 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   // report builder, round 4 (20 Dec): the matrix and folders
   'new-folder-name': 'The name of the folder made with this report.',
   'worked-out-as': 'How each cell of the matrix is worked out from its records: sum, average, lowest or highest.',
+  // tidy test branches and users (report step 7, 21 Dec)
+  'name-now': "The branch name as it is today.",
+  'new-name': "Type a proper name for this branch, for example Sharjah Showroom. Leave it blank to keep the name. The code stays the same.",
+  'signs-in-with': "The email or username this person signs in with.",
+  'stores': "How many warehouses or stores belong to this branch. Renaming the branch does not change them.",
+  'switch-off': "Tick to stop this person signing in. Nothing they did is deleted, and an Owner can switch them back on in Users & Roles.",
+  'users': "How many active users may work in this branch.",
+  'why-it-is-listed': "Why this looks like a test: a word such as test, QA or demo in its name, or an email at a test address. It is only a hint; you decide.",
 }

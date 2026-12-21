@@ -77,6 +77,7 @@ import './touch.css'
 import './full-names.css'
 import './grid-tools.css'
 import './usability-21dec.css'
+import { SlowNote } from './components/SlowNote'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -84,7 +85,9 @@ function ServerWait() {
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 300); return () => clearInterval(t) }, [])
   const { asked, done } = loadStats
   return <div className="login server-wait" data-testid="server-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> Loading your books…
-    {asked > 2 && <span className="muted small" data-testid="server-wait-count"> {Math.min(done, asked)} of {asked}</span>}</div>
+    {asked > 2 && <span className="muted small" data-testid="server-wait-count"> {Math.min(done, asked)} of {asked}</span>}
+    {/* report step 7 (21 Dec): a long first load explains itself instead of waiting in silence */}
+    <SlowNote what="Loading your books." testid="server-wait-slow" /></div>
 }
 function Gate() {
   const { signedIn, server, serverReady, sessionHeld } = useApp()

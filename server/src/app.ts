@@ -15,6 +15,7 @@ import { authRoutes } from './routes/auth.js'
 import { userSettingRoutes } from './routes/usersettings.js'
 import { customReportRoutes } from './routes/customreports.js'
 import { orgRoutes } from './routes/org.js'
+import { tidyRoutes } from './routes/tidy.js'
 import { userRoutes } from './routes/users.js'
 import { auditRoutes } from './routes/audit.js'
 import { historyRoutes } from './routes/history.js'
@@ -224,6 +225,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   })
   await app.register(authRoutes, { prefix: '/api/auth' })
   await app.register(orgRoutes, { prefix: '/api' })
+  await app.register(tidyRoutes, { prefix: '/api' })
   await app.register(userRoutes, { prefix: '/api' })
   await app.register(userSettingRoutes, { prefix: '/api' })
   await app.register(customReportRoutes, { prefix: '/api' })

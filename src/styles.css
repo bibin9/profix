@@ -4096,3 +4096,23 @@ html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
 .ss-cat-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--teal); }
 .ss-cat-go { margin-inline-start: auto; color: var(--teal); font-weight: 600; font-size: 13px; }
 .ss-sheet .ss-cat { min-height: 44px; padding: 10px 14px; }
+
+/* Report step 7 (21 Dec): Settings › Sample Data › Tidy test branches and users */
+.tidy-h { font-size: 14px; margin: 14px 0 6px; }
+.tidy-table .input { min-width: 180px; width: 100%; }
+.tidy-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
+.tidy-bar > span { font-weight: 600; margin-inline-end: auto; }
+.tidy-plan { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 6px; }
+.tidy-plan .tidy-refused { color: var(--text-2); }
+.tidy-why { color: var(--red, #b42318); font-weight: 600; }
+@media (max-width: 640px) { .tidy-bar > span { flex-basis: 100%; } .tidy-bar .btn { flex: 1; } }
+/* Report step 7 (21 Dec): a figure never shows faint. Card values rise into place without fading, so a value caught
+   mid-animation (a slow device, a tab in the background) is still at full strength; the card itself still fades in. */
+@keyframes value-rise { from { transform: translateY(6px); } to { transform: none; } }
+.kpi-value, .ws-card-value { animation-name: value-rise; }
+@media (prefers-reduced-motion: reduce) { .kpi-value, .ws-card-value { animation: none; } }
+/* a loading box that has waited long explains itself (SlowNote) */
+.slow-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; font-size: 13px; color: var(--text); text-align: center; }
+.chart-loading .slow-note { min-height: 100%; }
+.hd-grid-loading .slow-note { grid-column: 1 / -1; }
+.server-wait .slow-note { flex-basis: 100%; }

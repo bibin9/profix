@@ -367,4 +367,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'columns': 'In a matrix, the field whose values run across the top, one column each.',
   'folder': 'The folder in Saved reports that the report is kept in. Pick New folder to make one as you save.',
   'folder-name': 'The name the folder shows under Saved reports.',
+  // tidy test branches and users (report step 7, 21 Dec)
+  'last-sign-in': "When this user last signed in. Never means the account was made but not used.",
 }

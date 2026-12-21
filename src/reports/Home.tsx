@@ -37,6 +37,7 @@ import { SEL_LABEL } from './home/data'
 import { HomeScene } from './home/Home3D'
 import { useCardTilt, useHostTilt } from './home/tilt'
 import './home/home.css'
+import { ChartLoading, SlowNote } from '../components/SlowNote'
 
 /**
  * Home: the page every user lands on after signing in (8 Dec request, "like Superfix"), redesigned 10 Dec as a colourful,
@@ -351,7 +352,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   }
   const kpiCols = board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
-    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
+    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<ChartLoading testid="overview-slow" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
   const anyWidget = layout.widgets.some(w => !w.hidden && allowed(w))
   const company = data.company.name
 
@@ -410,7 +411,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
             <button type="button" className="hd-clear" onClick={() => setSel(null)} data-testid="home-clear-selection"><X size={14} aria-hidden /> {tr('Clear selection')}</button>
           </div>}
         </div>
-        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" aria-label={tr('Loading charts')}>{layout.widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
+        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" aria-label={tr('Loading charts')}>{layout.widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}<SlowNote what="Loading the charts." testid="home-charts-slow" /></div>}>
           <HomeDash scope={scope} range={range} sel={sel} setSel={setSel} from={from} widgets={layout.widgets} edit={editCtl} allowed={allowed} classic={classic} people={peopleForDash} />
         </Suspense>
       </section>}

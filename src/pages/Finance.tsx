@@ -29,6 +29,7 @@ import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, typ
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
 import type { Account, Payment } from '../lib/types'
 import { useStartTab } from '../lib/startTab'
+import { ChartLoading } from '../components/SlowNote'
 
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
@@ -485,7 +486,10 @@ export function BankCash() {
   const shown = (show === 'all' ? lines : open).slice().reverse()
   const editable = can('finance', 'post')
   // every bank and cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
-  const balOf = (code: string) => bankLines(entries, code).reduce((s, l) => s + l.debit - l.credit, 0)
+  // each account's balance worked out once for these entries, not again on every key typed and twice per account
+  // (report step 7: the cards and the below-zero banner each scanned the whole ledger per account on each render)
+  const balances = useMemo(() => new Map(idx.data.accounts.filter(a => a.bank).map(b => [b.code, bankLines(entries, b.code).reduce((s, l) => s + l.debit - l.credit, 0)])), [entries, idx.data.accounts])
+  const balOf = (code: string) => balances.get(code) ?? bankLines(entries, code).reduce((s, l) => s + l.debit - l.credit, 0)
   const overdrawn = overdrawnAccounts(banks, balOf)
   useEffect(() => { takeFocus() }, [])
   return (
@@ -502,7 +506,7 @@ export function BankCash() {
           return <button key={b.code} className={cx('bank-card', account === b.code && 'on', round2(bal) < 0 && 'is-neg')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {tAccount(b.name)}</small><b>{fmtAED(bal)}</b>{round2(bal) < 0 && <small className="bank-neg-tag">{tr('Below zero')}</small>}</span></button>
         })}
       </div>
-      {canSee('finance') && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
+      {canSee('finance') && <Suspense fallback={<ChartLoading testid="bank-chart-slow" />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
       <Section title="Reconciliation" className="rec-card">
         <div className="rec-grid">
           <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>
