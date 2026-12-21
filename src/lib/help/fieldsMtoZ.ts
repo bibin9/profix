@@ -384,4 +384,5 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   // report builder, round 4 (20 Dec): the matrix and folders
   'new-folder-name': 'The name of the folder made with this report.',
   'worked-out-as': 'How each cell of the matrix is worked out from its records: sum, average, lowest or highest.',
+  'quoted': 'The quantity on the quotation, as it was sent to the customer.',
 }
