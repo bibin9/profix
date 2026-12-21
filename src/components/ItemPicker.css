@@ -104,3 +104,37 @@
 .ip-body.ip-has-detail.ip-has-insight { grid-template-columns: 230px minmax(0, 1fr) 440px; }
 .ip-detail { border-inline-start: 1px solid var(--line); background: var(--card); padding: 14px 16px; overflow-y: auto; min-height: 0; }
 .ip-row:not(.on):hover { background: var(--surface-2); }
+
+/* 21 Dec: a category's items as one table (CatTable) */
+.ip-views { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.ip-cat-wrap { overflow: auto; flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 8px; -webkit-overflow-scrolling: touch; }
+.ip-cat-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.ip-cat-table th, .ip-cat-table td { padding: 6px 8px; border-bottom: 1px solid var(--line-2); white-space: nowrap; vertical-align: middle; }
+.ip-cat-table thead th { position: sticky; top: 0; background: var(--surface-2, var(--bg)); z-index: 2; font-weight: 600; text-align: start; }
+/* store names wrap in the header, so every store's column fits beside the item's details */
+.ip-cat-table thead th.num { white-space: normal; min-width: 56px; max-width: 96px; line-height: 1.2; }
+.ip-cat-table th.num, .ip-cat-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
+.ip-cat-table .ip-ct-tick { position: sticky; inset-inline-start: 0; background: var(--card); z-index: 1; width: 36px; }
+.ip-cat-table .ip-ct-item { position: sticky; inset-inline-start: 36px; background: var(--card); z-index: 1; white-space: normal; min-width: 160px; max-width: 260px; cursor: pointer; box-shadow: 1px 0 0 var(--line-2); }
+.ip-cat-table thead .ip-ct-tick, .ip-cat-table thead .ip-ct-item { z-index: 3; background: var(--surface-2, var(--bg)); }
+.ip-cat-table tr.on td { background: var(--teal-soft); }
+.ip-cat-table td input[type=checkbox] { width: 20px; height: 20px; }
+.ip-cat-table td input[type=number] { width: 70px; min-height: 32px; text-align: end; }
+/* on a phone each item is a card: the tick on the left, the name across, then each value with its column's name,
+   so colour, price, cost and every store's stock are seen without scrolling sideways */
+@media (max-width: 760px) {
+  .ip-cat-table { font-size: 14px; }
+  .ip-cat-table thead { display: none; }
+  .ip-cat-table, .ip-cat-table tbody { display: block; }
+  .ip-cat-table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; position: relative; padding: 10px 10px 10px 50px; border-bottom: 1px solid var(--line-2); }
+  [dir=rtl] .ip-cat-table tbody tr { padding: 10px 50px 10px 10px; }
+  .ip-cat-table tbody tr.on { background: var(--teal-soft); }
+  .ip-cat-wrap .ip-cat-table tbody td { display: inline-flex; gap: 4px; align-items: baseline; padding: 0; border: 0; background: transparent !important; position: static; box-shadow: none; white-space: nowrap; }
+  .ip-cat-table tbody td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; }
+  .ip-cat-table tbody td.ip-ct-tick { position: absolute; inset-inline-start: 12px; top: 12px; width: auto; }
+  .ip-cat-table tbody td.ip-ct-item { flex-basis: 100%; display: block; white-space: normal; max-width: none; min-width: 0; }
+  .ip-cat-table tbody td:empty, .ip-cat-table tbody td.ip-ct-q:not(:has(input)) { display: none; }
+  .ip-cat-table tbody td.ip-ct-q { flex-basis: 100%; align-items: center; }
+  .ip-cat-table td input[type=checkbox] { width: 24px; height: 24px; }
+  .ip-cat-table td input[type=number] { min-height: 40px; width: 90px; }
+}
