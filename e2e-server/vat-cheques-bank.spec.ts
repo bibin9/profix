@@ -180,7 +180,9 @@ test('VAT 201: Finance files the last finished quarter (once; the period then lo
   const t = todayStr(), q = Math.floor((Number(t.slice(5, 7)) - 1) / 3), pq = (q + 3) % 4, py = Number(t.slice(0, 4)) - (q === 0 ? 1 : 0)
   const mid = `${py}-${String(pq * 3 + 2).padStart(2, '0')}-15`
   await signIn(page, 'layla')
-  await apiPost(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', date: mid, lines: [{ sku: 'LED-12', qty: 3 }] })
+  const qInv = await apiPost<{ id: string; total: string }>(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', date: mid, lines: [{ sku: 'LED-12', qty: 3 }] })
+  // the customer pays it today: an unpaid sale months overdue would rate Gulf Spark a poor payer and stop later specs selling to it on credit
+  await apiPost(page, '/customer-receipts', { customerId: 'c1', bankAccount: '1110', branchId: 'BR-DXB', amount: qInv.total, reference: 'VAT quarter sale', allocations: [{ invoiceId: qInv.id, amount: qInv.total }] })
   await apiPost(page, '/purchase-bills', { supplierId: 's4', supplierInvoiceNo: `VATQ-${Date.now() % 100000}`, branchId: 'BR-DXB', date: mid, lines: [{ account: '6100', description: 'Warehouse rent', unitPrice: '100' }] })
   await signIn(page, 'arjun')
   await page.goto('/#/finance/vat')

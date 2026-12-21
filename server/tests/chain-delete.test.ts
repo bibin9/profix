@@ -63,7 +63,7 @@ test('ticking the invoice takes the receipt made from it too; the order and deli
 })
 
 test('a wrong password, no reason: refused and nothing changes', async () => {
-  assert.equal((await req('POST', `/api/chain-delete/sales_invoice/${inv.id}`, OWN, { ids: [inv.id], reason: 'Wrong entries', password: 'nope' })).statusCode, 401)
+  assert.equal((await req('POST', `/api/chain-delete/sales_invoice/${inv.id}`, OWN, { ids: [inv.id], reason: 'Wrong entries', password: 'nope' })).statusCode, 400)
   assert.equal((await req('POST', `/api/chain-delete/sales_invoice/${inv.id}`, OWN, { ids: [inv.id], reason: '', password: PW })).statusCode, 400)
   assert.equal((await ok(req('GET', `/api/chain-delete/sales_invoice/${inv.id}`, OWN))).docs.length, 5)
 })

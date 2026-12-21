@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { forbidden, notFound, conflict, badRequest, HttpError, can, type Principal } from '../access.js'
+import { forbidden, notFound, conflict, badRequest, can, type Principal } from '../access.js'
 import { me } from '../app.js'
 import { D, r2, r4, Decimal } from '../money.js'
 import { nextDocNo } from '../numbering.js'
@@ -464,7 +464,8 @@ export async function chainDeleteRoutes(app: FastifyInstance) {
       if (!good) await audit(tx, p, 'chain_delete_refused', t, id, null, { reason: 'wrong password' }, req.ip)
       return good
     })
-    if (!ok) throw new HttpError(401, 'The password is not right.', 'bad_credentials')
+    // 400, not 401: a 401 tells the screen the session ended and signs the Owner out
+    if (!ok) throw badRequest('The password is not right.')
     return withCompany(db, p.companyId, async tx => {
       // one chain delete at a time in a company: the checks and the changes see the same books
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])

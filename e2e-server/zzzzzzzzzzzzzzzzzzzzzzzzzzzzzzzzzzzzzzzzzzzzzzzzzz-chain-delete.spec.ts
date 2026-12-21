@@ -57,7 +57,8 @@ test('Finance, Sales and the warehouse open the invoice: no Delete with linked d
   for (const who of ['arjun', 'aisha', 'yousuf']) {
     await signIn(page, who)
     await openPanel(page, { kind: 'invoice', id: S.inv.id }, 'sales/invoices')
-    await expect(page.getByText(S.inv.docNo).first()).toBeVisible()
+    // the warehouse supervisor works in Sharjah only, so this Dubai invoice does not open for him at all
+    if (who !== 'yousuf') await expect(page.getByText(S.inv.docNo).first()).toBeVisible()
     await expect(page.getByTestId('chain-delete')).toHaveCount(0)
     if (who === 'arjun') await shot(page, 'cd-01-finance-no-chain-delete')
   }
@@ -184,15 +185,17 @@ test('Owner: the purchase chain from its goods receipt: order, receipt and bill 
   expect(await onHand(page)).toBe(s0)
 })
 
-test('Finance sees Deleted Documents; Sales staff do not have it', async ({ page }) => {
-  await signIn(page, 'arjun')
+test('Deleted Documents sits in Settings, so like the Audit Log only the Owner opens it; Finance and Sales staff get No access', async ({ page }) => {
+  await signIn(page, 'layla')
   await page.goto('/#/settings/deleted')
-  await expect(page.getByTestId('deleted-docs')).toBeVisible()
   await expect(page.getByRole('row', { name: /Order placed twice/ }).first()).toBeVisible()
-  await shot(page, 'cd-11-finance-deleted-documents')
-  await signIn(page, 'aisha')
-  await page.goto('/#/settings/deleted')
-  await expect(page.getByTestId('deleted-docs')).toHaveCount(0)
+  for (const who of ['arjun', 'aisha']) {
+    await signIn(page, who)
+    await page.goto('/#/settings/deleted')
+    await expect(page.getByText('No access')).toBeVisible()
+    await expect(page.getByTestId('deleted-docs')).toHaveCount(0)
+    if (who === 'arjun') await shot(page, 'cd-11-finance-no-settings')
+  }
 })
 
 test('iPhone size: the chain popup fits the screen', async ({ page }) => {
