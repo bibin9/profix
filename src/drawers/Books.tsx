@@ -310,7 +310,7 @@ export function BillNew({ poId, supplierId }: { poId?: string; supplierId?: stri
 }
 
 export function SupplierPay({ supplierId, billId }: { supplierId?: string; billId?: string }) {
-  const { idx, act, openDrawer, closeDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
+  const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
   const withOpen = idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0))
@@ -354,7 +354,7 @@ export function SupplierPay({ supplierId, billId }: { supplierId?: string; billI
   const saveOnServer = () => {
     // the ticked bills (or all open ones) due first as far as the amount goes, or the amounts typed per bill
     const allocations = plan.rows.map(r => ({ billId: r.id, amount: r.amount }))
-    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); closeDrawer() } })
+    void serverAct(() => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) }), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
