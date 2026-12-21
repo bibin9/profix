@@ -5,7 +5,7 @@
    in server mode (see store.act), so nothing is ever kept only in one browser. */
 import { seesStockCostPerms, serverWithheldCost } from './costAccess'
 import { pathRefused, permsCan } from './screens'
-import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost } from './types'
+import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost, CustomerPrice } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
 import type { SupplierAdvance } from './terms'
 import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInput, BankRule, RuleDirection } from './books'
@@ -416,6 +416,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
+    customerPrices: only(sal || fin, () => api<SCustomerPrice[]>('GET', '/customer-prices?status=current'), []),
     priceLists: only(sal || fin, () => api<SPriceList[]>('GET', '/price-lists'), []), terms: only(fin || sal || proc, () => api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: only(fin, () => api<SPdc[]>('GET', '/pdcs'), []), vatReturns: only(fin, () => api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: only(fin, () => api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: only(fin, () => api<SRecurring[]>('GET', '/recurring'), []),
@@ -620,6 +621,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   // price lists (active ones; a customer is never left on one that is off) and payment terms
   const [pls, tms] = await Promise.all([early.priceLists, early.terms])
   d.priceLists = pls.filter(l => l.active).map(l => ({ id: l.id, name: l.name, ...(l.note ? { note: l.note } : {}), prices: Object.fromEntries(Object.entries(l.prices).map(([k, v]) => [k, n(v)])) }))
+  // BR-103: customer prices that apply now or start later; sales lines take them on the document's date
+  d.customerPrices = (await early.customerPrices).map(customerPriceOf)
   d.paymentTerms = tms.filter(t => t.active).map(t => ({ id: t.id, name: t.name, lines: t.lines.map(l => ({ label: l.label, pct: n(l.pct), days: l.days })) }))
   // post-dated cheques, filed VAT returns and bank reconciliations (functionality list, item 2)
   const [pdcs, vrs, recs] = await Promise.all([early.pdcs, early.vatReturns, early.bankRecs])
@@ -1498,6 +1501,21 @@ export const priceListOnServer = (name: string, fromList?: string, pct = 0) => a
 export const listPriceOnServer = (listId: string, sku: string, price: number) => api<{ price: string }>('PUT', `/price-lists/${encodeURIComponent(listId)}/prices`, { sku, price: dec(price, 2) })
 /** The list a customer buys on; none = standard selling. */
 export const customerPriceListOnServer = (customerId: string, listId?: string) => api('PUT', `/customers/${encodeURIComponent(customerId)}/price-list`, { priceListId: listId || null })
+/* ---------- BR-103: fixed customer prices ---------- */
+export interface SCustomerPrice { id: string; customerId: string; customerName: string; customerCode: string; sku: string; itemName: string; uom: string; price: string; currency: string
+  validFrom: string; validTo: string | null; note: string; setByName: string | null; updatedByName?: string | null; updatedAt?: string; version: number; status?: 'active' | 'upcoming' | 'ended' }
+export const customerPriceOf = (r: SCustomerPrice): CustomerPrice => ({ id: r.id, customerId: r.customerId, sku: r.sku, uom: r.uom, price: n(r.price), currency: r.currency, validFrom: r.validFrom, validTo: r.validTo, ...(r.note ? { note: r.note } : {}) })
+export type CustomerPriceIn = { customerId: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string | null; note?: string }
+export const customerPricesOnServer = (q: { customerId?: string; sku?: string; status?: 'current' | 'active' | 'upcoming' | 'ended' | 'all' } = {}) =>
+  api<(SCustomerPrice & { status: 'active' | 'upcoming' | 'ended' })[]>('GET', `/customer-prices?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`)
+export const customerPriceNewOnServer = (b: CustomerPriceIn) => api<SCustomerPrice>('POST', '/customer-prices', b)
+export const customerPriceEditOnServer = (id: string, b: { price?: string; validFrom?: string; validTo?: string | null; note?: string; version: number }) => api<SCustomerPrice>('PUT', `/customer-prices/${encodeURIComponent(id)}`, b)
+export const customerPriceEndOnServer = (id: string, version: number, lastDay?: string) => api<SCustomerPrice>('POST', `/customer-prices/${encodeURIComponent(id)}/end`, { version, ...(lastDay ? { lastDay } : {}) })
+export const customerPriceDeleteOnServer = (id: string) => api<{ ok: true }>('DELETE', `/customer-prices/${encodeURIComponent(id)}`)
+export interface SCustomerPriceEvent { action: 'set' | 'changed' | 'ended' | 'removed' | 'imported'; oldPrice: string | null; newPrice: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; at: string; userName: string | null }
+export const customerPriceHistoryOnServer = (id: string) => api<SCustomerPriceEvent[]>('GET', `/customer-prices/${encodeURIComponent(id)}/history`)
+export type CustomerPriceSheetRow = { customer: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string; note?: string }
+export const customerPriceImportOnServer = (rows: CustomerPriceSheetRow[], check = false) => api<{ ok: boolean; saved: number; checked: number; errors: { row: number; message: string }[] }>('POST', '/customer-prices/import', { rows, check })
 /** Save payment terms (new, or an edit with the version just read). */
 export async function termsOnServer(t: { id?: string; name: string; lines: { label: string; pct: number; days: number }[] }) {
   const lines = t.lines.map(l => ({ label: l.label, pct: String(l.pct), days: l.days }))
