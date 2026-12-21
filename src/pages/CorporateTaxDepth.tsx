@@ -49,12 +49,13 @@ export function CtLossRegister({ c }: { c: SCorpTax }) {
   const rows = c.register ?? []
   return (
     <Section title="Tax loss register" className="ct-register">
-      <table className="dt dt-stack" data-testid="ct-register"><thead><tr>
+      <table className="dt ct-stack" data-testid="ct-register"><thead><tr>
         {REG_COLS.map(([h, num]) => <th key={h} className={cx(num && 'num')}>{t(h)}</th>)}
       </tr></thead><tbody>
         {rows.map(r => <tr key={r.key} className={cx(r.current && 'ct-current')} data-testid={`ct-register-${r.key}`}>
-          <td>{fmtRange(r.from, r.end)}</td><td className="num">{fmtAED(n(r.bf))}</td><td className="num">{fmtAED(n(r.incurred))}</td><td className="num">{fmtAED(n(r.used))}</td><td className="num">{fmtAED(n(r.carried))}</td>
-          <td>{[r.sbr && t('Small Business Relief: no loss used or added'), r.final && t('Final'), r.current && t('This period')].filter(Boolean).join(' · ')}</td>
+          <td>{fmtRange(r.from, r.end)}</td><td className="num" data-label={t('Brought forward')}>{fmtAED(n(r.bf))}</td><td className="num" data-label={t('Incurred')}>{fmtAED(n(r.incurred))}</td>
+          <td className="num" data-label={t('Used')}>{fmtAED(n(r.used))}</td><td className="num" data-label={t('Carried forward')}>{fmtAED(n(r.carried))}</td>
+          <td data-label={t('Status')}>{[r.sbr && t('Small Business Relief: no loss used or added'), r.final && t('Final'), r.current && t('This period')].filter(Boolean).join(' · ')}</td>
         </tr>)}
       </tbody></table>
       <p className="small muted ct-pad">{c.lossTypedUsed
@@ -103,8 +104,8 @@ export function CtProfileModal({ c, onClose }: { c: SCorpTax; onClose: () => voi
       {f.qfzp && <p className="callout warn" data-testid="ct-qfzp-note">{t('PROfix does not work out a Qualifying Free Zone Person\'s tax yet (0% on qualifying income, 9% on the rest, no AED 375,000 band, no Small Business Relief). Your accountant works it out.')}</p>}
       <h4 className="ct-sub">{t('Revenue of earlier tax periods before PROfix')}</h4>
       <p className="small muted">{t('For the Small Business Relief test: revenue must be AED 3,000,000 or less in every earlier tax period. Periods in PROfix are read from the ledger.')}</p>
-      {(c.priorRevenue ?? []).length > 0 && <table className="dt dt-stack" data-testid="ct-prior"><thead><tr>{PRIOR_COLS.map(([h, num], i) => <th key={i} className={cx(num && 'num')}>{h && t(h)}</th>)}</tr></thead><tbody>
-        {(c.priorRevenue ?? []).map(r => <tr key={r.periodEnd}><td>{fmtDate(r.periodEnd)}</td><td className="num">{fmtAED(n(r.revenue))}</td><td>{r.note}</td>
+      {(c.priorRevenue ?? []).length > 0 && <table className="dt ct-stack" data-testid="ct-prior"><thead><tr>{PRIOR_COLS.map(([h, num], i) => <th key={i} className={cx(num && 'num')}>{h && t(h)}</th>)}</tr></thead><tbody>
+        {(c.priorRevenue ?? []).map(r => <tr key={r.periodEnd}><td>{fmtDate(r.periodEnd)}</td><td className="num" data-label={t('Revenue')}>{fmtAED(n(r.revenue))}</td><td data-label={t('Note')}>{r.note}</td>
           <td>{edit && <Btn variant="ghost" size="sm" disabled={busy} onClick={() => void serverAct(() => ctPriorDeleteOnServer(r.periodEnd), t('Revenue removed.'))} data-testid={`ct-prior-del-${r.periodEnd}`}>{t('Remove')}</Btn>}</td></tr>)}
       </tbody></table>}
       {edit && <div className="form-grid">

@@ -27,4 +27,13 @@ html.dark .ct-why-no, [data-theme="dark"] .ct-why-no { background: #3a2a14; colo
   .ct-pack-head dd { margin-bottom: 6px; }
   .ct-pack-lines { font-size: 12.5px; }
   .ct-toolbar select, .ct-toolbar input { max-width: 100%; }
+  /* the register and the typed revenue: one card per period, each figure with its heading */
+  table.dt.ct-stack, table.dt.ct-stack tbody { display: block; width: 100%; }
+  table.dt.ct-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.dt.ct-stack tbody tr { display: block; border: 1px solid var(--line, #e3e7ee); border-radius: 10px; margin: 0 12px 8px; padding: 6px 10px; background: var(--card, #fff); }
+  table.dt.ct-stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; overflow-wrap: anywhere; }
+  table.dt.ct-stack td::before { content: attr(data-label); color: var(--muted, #64748b); font-weight: 500; text-align: start; flex: none; max-width: 50%; }
+  table.dt.ct-stack td:not([data-label])::before { content: none; }
+  table.dt.ct-stack td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
+  table.dt.ct-stack td:empty { display: none; }
 }
