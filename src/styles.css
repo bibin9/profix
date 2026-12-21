@@ -4116,3 +4116,5 @@ html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
 .chart-loading .slow-note { min-height: 100%; }
 .hd-grid-loading .slow-note { grid-column: 1 / -1; }
 .server-wait .slow-note { flex-basis: 100%; }
+.settings-grid > .tidy-wide { grid-column: 1 / -1; }
+@media (max-width: 600px) { .tidy-table .input { min-width: 0; width: 60%; } }

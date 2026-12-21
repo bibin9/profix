@@ -59,7 +59,7 @@ export function TidyTestData() {
   const toggleOff = (id: string, on: boolean) => setOff(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n })
 
   return (
-    <Section title={t('Tidy test branches and users')} className="span-2">
+    <Section title={t('Tidy test branches and users')} className="tidy-wide">
       <div data-testid="tidy">
         <p className="small">{t('Before you show this company to clients, give test branches a proper name and switch off test users. Nothing is deleted, and a switched-off user can be switched back on in Users & Roles. You see every change before it is made.')}</p>
         {err && <p className="hint-note" data-testid="tidy-error">{err}</p>}
@@ -71,7 +71,7 @@ export function TidyTestData() {
 
           <h3 className="tidy-h">{t('Branches')}</h3>
           {branches.length === 0 ? <p className="muted small">{t('No branch looks like a test.')}</p> :
-            <div className="table-wrap"><table className="dt compact-table tidy-table" data-testid="tidy-branches">
+            <div className="table-wrap dt-cardable"><table className="dt compact-table tidy-table" data-testid="tidy-branches">
               <thead><tr><th>{t('Code')}</th><th>{t('Name now')}</th><th>{t('Stores')}</th><th>{t('Users')}</th><th>{t('Why it is listed')}</th><th>{t('New name')}</th></tr></thead>
               <tbody>{branches.map(b => <tr key={b.id} data-testid={`tidy-branch-${b.code}`}>
                 <td data-label={t('Code')}>{b.code}</td><td data-label={t('Name now')}>{b.name}{b.city ? <span className="muted"> · {b.city}</span> : null}</td>
@@ -84,7 +84,7 @@ export function TidyTestData() {
 
           <h3 className="tidy-h">{t('Users')}</h3>
           {users.length === 0 ? <p className="muted small">{t('No user looks like a test.')}</p> :
-            <div className="table-wrap"><table className="dt compact-table tidy-table" data-testid="tidy-users">
+            <div className="table-wrap dt-cardable"><table className="dt compact-table tidy-table" data-testid="tidy-users">
               <thead><tr><th>{t('Name')}</th><th>{t('Signs in with')}</th><th>{t('Role')}</th><th>{t('Last sign-in')}</th><th>{t('Why it is listed')}</th><th>{t('Switch off')}</th></tr></thead>
               <tbody>{users.map(u => <tr key={u.id} data-testid={`tidy-user-${u.username || u.email}`}>
                 <td data-label={t('Name')}>{u.name}</td><td data-label={t('Signs in with')}>{u.username || u.email}</td><td data-label={t('Role')}>{t(u.roleName)}</td>
