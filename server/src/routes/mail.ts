@@ -22,6 +22,8 @@ const seesSettings = (p: Principal) => can(p, 'settings', 'view') || isAdmin(p)
 // BR-108 (20 Dec): every customer and supplier document that has a PDF, not only quotations, invoices and statements
 const DOC_TYPES = ['quotation', 'invoice', 'statement', 'sales_order', 'delivery_note', 'credit_note', 'purchase_order'] as const
 type DocType = typeof DOC_TYPES[number]
+/** The fields a message template may use, filled from the document in the browser. */
+const TEMPLATE_FIELDS = ['party', 'contact', 'docNo', 'date', 'amount', 'dueDate', 'company', 'user']
 /** At most this many emails a person may send in an hour, so a mistake cannot flood the company's mail account. */
 const PER_HOUR = 60
 
@@ -112,7 +114,7 @@ export async function mailRoutes(app: FastifyInstance) {
     if (!mailReady(s)) throw badRequest('Save the mail account and turn email sending on first.')
     const subject = 'PROfix test email'
     try {
-      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfix. Email sending works: quotations, invoices and statements can now be emailed from PROfix with their PDF attached.' })
+      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfix. Email sending works: quotations, orders, delivery notes, invoices, credit notes and statements can now be emailed from PROfix with their PDF attached.' })
     } catch (e) {
       const msg = mailErrorText(e)
       await withCompany(db, p.companyId, tx => log(tx, p, { docType: 'test', docId: '', docNo: '', to: b.to, subject, attachment: '', ok: false, error: msg }))
@@ -183,6 +185,41 @@ export async function mailRoutes(app: FastifyInstance) {
       await audit(tx, p, 'email', AUDIT_ENTITY[b.docType], b.docId, null, { to: b.to, ...(b.cc.length ? { cc: b.cc } : {}), subject: b.subject, attachment: b.filename }, req.ip)
     })
     return { sent: true, to: b.to, from: s.fromEmail }
+  })
+
+  /* BR-108 point 6: message templates per kind of document. Anyone signed in reads them (the Email popup starts from
+     them); only an administrator changes them. A template is plain text with fields in braces, filled in the browser
+     from the document: {party} {contact} {docNo} {date} {amount} {dueDate} {company} {user}. */
+  app.get('/mail/templates', async req => {
+    const p = me(req)
+    return withCompany(db, p.companyId, async tx => (await tx.query(
+      `SELECT t.doc_type AS "docType", t.subject, t.body, coalesce(u.name, t.updated_by) AS "updatedBy", to_char(t.updated_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD HH24:MI') AS "updatedAt"
+         FROM mail_template t LEFT JOIN app_user u ON u.company_id=t.company_id AND u.id=t.updated_by WHERE t.company_id=$1 ORDER BY t.doc_type`, [p.companyId])).rows)
+  })
+  app.put('/settings/mail/templates/:docType', async req => {
+    const p = me(req)
+    if (!isAdmin(p)) throw forbidden('Only an administrator can change the email templates.')
+    const docType = z.enum(DOC_TYPES).parse((req.params as { docType: string }).docType)
+    const b = z.object({ subject: z.string().trim().min(1, 'Enter a subject.').max(200), body: z.string().trim().min(1, 'Enter the message.').max(5000) }).strict().parse(req.body)
+    const unknown = [...`${b.subject} ${b.body}`.matchAll(/\{([^{}]*)\}/g)].map(m => m[1]!).filter(f => !TEMPLATE_FIELDS.includes(f))
+    if (unknown.length) throw badRequest(`Unknown field {${unknown[0]}}. Use ${TEMPLATE_FIELDS.map(f => `{${f}}`).join(', ')}.`)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('SELECT subject, body FROM mail_template WHERE company_id=$1 AND doc_type=$2', [p.companyId, docType])).rows[0] ?? null
+      await tx.query(`INSERT INTO mail_template (company_id, doc_type, subject, body, updated_by) VALUES ($1,$2,$3,$4,$5)
+        ON CONFLICT (company_id, doc_type) DO UPDATE SET subject=$3, body=$4, updated_by=$5, updated_at=now()`, [p.companyId, docType, b.subject, b.body, p.userId])
+      await audit(tx, p, 'update', 'mail_template', docType, before, b, req.ip)
+      return { docType, ...b }
+    })
+  })
+  app.delete('/settings/mail/templates/:docType', async req => {
+    const p = me(req)
+    if (!isAdmin(p)) throw forbidden('Only an administrator can change the email templates.')
+    const docType = z.enum(DOC_TYPES).parse((req.params as { docType: string }).docType)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('DELETE FROM mail_template WHERE company_id=$1 AND doc_type=$2 RETURNING subject, body', [p.companyId, docType])).rows[0] ?? null
+      if (before) await audit(tx, p, 'delete', 'mail_template', docType, before, null, req.ip)
+      return { docType, standard: true }
+    })
   })
 
   app.get('/mail/log', async req => {

@@ -82,7 +82,7 @@ export function DNView({ id }: { id: string }) {
     <Drawer wide title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /> · {t('from')} {d.whName} · {fmtDate(d.date)}</>}
       footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn>
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
-        <EmailButton testid="dn-email" pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
+        <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
           draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} /></Actions>}>
       <KV items={[['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],

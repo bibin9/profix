@@ -26,5 +26,14 @@ export function toBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
 }
+/* BR-108 point 6: the email template of each kind of document, with fields in braces filled from the document */
+export interface MailTemplate { docType: MailDocType; subject: string; body: string; updatedBy?: string; updatedAt?: string }
+export const TEMPLATE_FIELDS = ['party', 'contact', 'docNo', 'date', 'amount', 'dueDate', 'company', 'user'] as const
+export type TemplateVars = Partial<Record<typeof TEMPLATE_FIELDS[number], string>>
+export const mailTemplatesOnServer = () => api<MailTemplate[]>('GET', '/mail/templates')
+export const saveMailTemplateOnServer = (docType: MailDocType, b: { subject: string; body: string }) => api<MailTemplate>('PUT', `/settings/mail/templates/${docType}`, b)
+export const resetMailTemplateOnServer = (docType: MailDocType) => api<{ standard: boolean }>('DELETE', `/settings/mail/templates/${docType}`)
+/** A template with its fields filled in; a field the document has no value for is left empty. */
+export const fillTemplate = (text: string, v: TemplateVars) => text.replace(/\{(\w+)\}/g, (_m, k: string) => v[k as keyof TemplateVars] ?? '')
 export const sendDocMailOnServer = (b: { docType: MailDocType; docId: string; to: string; cc?: string; subject: string; body: string; filename: string; pdf: Uint8Array }) =>
   api<{ sent: boolean; to: string[]; from: string }>('POST', '/mail/send', { docType: b.docType, docId: b.docId, to: b.to, ...(b.cc?.trim() ? { cc: b.cc.trim() } : {}), subject: b.subject, body: b.body, filename: b.filename, pdf: toBase64(b.pdf) })
