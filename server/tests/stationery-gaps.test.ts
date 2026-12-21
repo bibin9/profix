@@ -98,3 +98,32 @@ test('email a document: the right role sends it with its PDF; others are refused
   assert.equal((await ok(call('GET', '/api/mail/status', FIN))).ready, false)
   assert.equal((await call('POST', '/api/mail/send', FIN, body)).statusCode, 400)
 })
+
+test('Tally sales history: a Day Book export comes in as read-only history matched by name; it shows in price history; only once; administrators only', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const xml = await readFile(new URL('./fixtures/tally-daybook-sales.xml', import.meta.url), 'utf8')
+  assert.equal((await call('POST', '/api/import/tally-sales/preview', SAL, { xml })).statusCode, 403)
+  assert.equal((await call('POST', '/api/import/tally-sales/preview', OWN, { xml: '<ENVELOPE><LEDGER NAME="x"/></ENVELOPE>' })).statusCode, 400)
+  const pre = await ok(call('POST', '/api/import/tally-sales/preview', OWN, { xml }))
+  assert.deepEqual(pre.counts, { vouchers: 3, lines: 4, customers: 2, items: 2, skippedLines: 2, otherVouchers: 2 })
+  assert.equal(pre.from, '2026-03-10'); assert.equal(pre.to, '2026-05-16')
+  assert.deepEqual(pre.unmatchedCustomers, ['Old Customer Trading LLC']); assert.deepEqual(pre.unmatchedItems, ['Stapler HD-45'])
+  assert.ok(pre.warnings.some((w: string) => /cancelled/.test(w)))
+  assert.equal(pre.rows, undefined, 'the preview does not send every row back')
+  // the import posts nothing: no invoices, no journal
+  const invBefore = (await ok(call('GET', '/api/report-data/sales', OWN)) as unknown as R[]).length
+  const r = await ok(call('POST', '/api/import/tally-sales', OWN, { xml }))
+  assert.equal(r.counts.lines, 4)
+  assert.equal((await ok(call('GET', '/api/report-data/sales', OWN)) as unknown as R[]).length, invBefore)
+  // the same file again is refused
+  assert.equal((await call('POST', '/api/import/tally-sales', OWN, { xml })).statusCode, 409)
+  // Sales and Finance read it; HR may not
+  const h = await ok(call('GET', '/api/sales-history?customerId=c1', SAL)) as unknown as R[]
+  assert.deepEqual(h.map(x => `${x.voucherNo}:${x.sku}:${Number(x.qty)}:${Number(x.amount)}`).sort(), ['S-1001:LED-12:10:360', 'S-1002:BLB-09:100:875', 'S-1002:LED-12:20:720'])
+  assert.equal((await call('GET', '/api/sales-history', HR)).statusCode, 403)
+  assert.equal((await ok(call('GET', '/api/sales-history?customerId=c3', FIN)) as unknown as R[]).length, 1)
+  // the line's price history lists the Tally sales after the PROfix invoices, net of the Tally discount
+  const ph = await ok(call('GET', '/api/price-history?side=sales&sku=LED-12&party=c1', SAL))
+  const tally = (ph.rows as R[]).filter(x => x.docType === 'tally_history')
+  assert.deepEqual(tally.map(x => [x.docNo, x.net, x.gross]), [['S-1002', '36.0000', '37.5000'], ['S-1001', '36.0000', '36.0000']])
+})

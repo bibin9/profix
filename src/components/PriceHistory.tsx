@@ -23,7 +23,7 @@ import { SidePanel } from './SidePanel'
 
 export type PriceSide = 'sales' | 'purchase'
 export interface PriceRow {
-  date: string; docType: 'sales_invoice' | 'purchase_order' | 'purchase_bill'; docId: string; docNo: string
+  date: string; docType: 'sales_invoice' | 'purchase_order' | 'purchase_bill' | 'tally_history'; docId: string; docNo: string
   partyId: string; partyName: string; branchId?: string; qty: string; uom: string | null; uomFactor: string
   currency: string; fxRate: string | null; gross: string; discount: string; net: string; netBase: string
 }
@@ -90,7 +90,7 @@ function usePriceHistory(a: Ask | null) {
 const num = (s: string | null | undefined) => Number(s ?? 0)
 /** A rate in the row's own currency: AED as usual, another currency with its code. */
 const rateOf = (r: PriceRow, v: string, base: string) => (r.currency === base ? fmtAED(num(v)) : fmtFx(num(v), r.currency))
-const docLabel: Record<PriceRow['docType'], string> = { sales_invoice: 'Invoice', purchase_order: 'Purchase order', purchase_bill: 'Supplier bill' }
+const docLabel: Record<PriceRow['docType'], string> = { sales_invoice: 'Invoice', purchase_order: 'Purchase order', purchase_bill: 'Supplier bill', tally_history: 'Tally sale (imported)' }
 const unitOf = (r: PriceRow, stockUom: string) => r.uom && r.uom !== stockUom && num(r.uomFactor) > 1 ? `${stockUom} (${t('entered in')} ${r.uom} ${t('of')} ${fmtQty(num(r.uomFactor))})` : stockUom
 
 /** Last, lowest, highest and average net rate, in the base currency at each document's own rate, so every row compares. */

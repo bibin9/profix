@@ -66,6 +66,8 @@ export interface Account { code: string; name: string; type: AccountType; bank?:
 
 export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
 /** A special rate for one customer and one item (21 Dec, stationery checklist 2.2). */
+/** One line of a past sale imported from Tally: nothing is posted from it. */
+export interface SalesHistoryRow { id: string; date: string; voucherNo: string; customerId: string; sku: string; qty: number; rate: number; discount: number; amount: number }
 export interface CustomerRate { customerId: string; sku: string; price: number; updatedAt?: string; updatedBy?: string }
 export interface Party {
   id: string; code: string; name: string; contact: string; phone: string
@@ -383,6 +385,8 @@ export interface Data {
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
   /** Customer special rates (21 Dec): one customer's price for one item, ahead of their price list. */
   customerRates?: CustomerRate[]
+  /** Server: past sales imported from Tally (stationery checklist 10.5, 10.6), read-only; they feed last rates and price history. */
+  salesHistory?: SalesHistoryRow[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
   grns?: GoodsReceiptDoc[]
   /** Set-offs between a customer and its own supplier record. */

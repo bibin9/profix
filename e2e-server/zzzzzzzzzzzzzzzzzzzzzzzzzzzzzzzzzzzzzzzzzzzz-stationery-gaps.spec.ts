@@ -439,3 +439,47 @@ test('8.8 email from PROfix: the Owner sets up the mail account; Finance emails 
     await expect(page.getByTestId('mail-save')).toHaveCount(0)
   } finally { await sink.close() }
 })
+
+test('10.5 / 10.6 Tally sales history: the Owner imports a Day Book; old rates show in Customer Last Rates for Sales; nothing is posted; HR and Sales cannot import', async ({ page }) => {
+  const file = 'server/tests/fixtures/tally-daybook-sales.xml'
+  await signIn(page, 'layla')
+  const invBefore = (await apiGet<Row[]>(page, '/report-data/sales')).length
+  await page.goto('/#/settings/import')
+  await page.getByTestId('imp-src-tally').click()
+  await page.getByTestId('tsh-file').setInputFiles(file)
+  await expect(page.getByTestId('tsh-summary')).toContainText('4 sales lines from 3 invoices')
+  await expect(page.getByTestId('tsh-preview')).toContainText('Old Customer Trading LLC')
+  await expect(page.getByTestId('tsh-preview')).toContainText('Stapler HD-45')
+  await expect(page.getByTestId('tsh-sample')).toContainText('S-1002')
+  await page.getByTestId('tsh-preview').scrollIntoViewIfNeeded()
+  await shot(page, 'sg-26-tally-sales-preview')
+  await page.getByTestId('tsh-run').click()
+  await okToast(page, 'Tally sales history imported: 4 lines from 3 invoices')
+  await expect(page.getByTestId('tsh-done')).toBeVisible()
+  await expect(page.getByTestId('tsh-run')).toHaveCount(0)
+  await shot(page, 'sg-27-tally-sales-imported')
+  expect((await apiGet<Row[]>(page, '/report-data/sales')).length).toBe(invBefore)
+  // the same file again: refused in the preview
+  await page.getByTestId('tsh-file').setInputFiles(file)
+  await expect(page.getByTestId('tsh-error')).toContainText('already been imported')
+  await expect(page.getByTestId('tsh-run')).toBeDisabled()
+
+  // Sales sees the old rates for the customer and item, newest first, with the voucher number; no document to open
+  await signIn(page, 'aisha')
+  await page.goto('/#/sales/last-rates')
+  await page.getByTestId('lr-party').selectOption('c1')
+  await page.getByTestId('lr-item').selectOption('LED-12')
+  const hist = page.getByTestId('lr-history')
+  await expect(hist).toContainText('Tally S-1002')
+  await expect(hist).toContainText('Tally S-1001')
+  await expect(page.getByTestId('lr-tally-S-1002')).toContainText('36.00')
+  await expect(page.getByTestId('lr-tally-S-1002')).toContainText('4%')
+  await shot(page, 'sg-28-last-rates-with-tally-history')
+  // Sales cannot import
+  await page.goto('/#/settings/import')
+  await expect(page.getByTestId('tsh-run')).toHaveCount(0)
+  expect((await page.request.post('/api/import/tally-sales/preview', { data: { xml: '<ENVELOPE><VOUCHER/></ENVELOPE>' } })).status()).toBe(403)
+  // HR cannot read the history
+  await signIn(page, 'mariam')
+  expect((await page.request.get('/api/sales-history')).status()).toBe(403)
+})

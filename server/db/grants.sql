@@ -87,3 +87,5 @@ REVOKE DELETE ON approval_request, process_template, notification FROM profix_ap
 GRANT EXECUTE ON FUNCTION approval_companies_pending() TO profix_app;
 -- 21 Dec: the record of emails sent from PROfix is never changed
 REVOKE UPDATE ON mail_log FROM profix_app;
+-- 21 Dec: sales history imported from Tally is never changed
+REVOKE UPDATE ON sales_history FROM profix_app;

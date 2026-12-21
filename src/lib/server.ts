@@ -417,7 +417,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
-    priceLists: only(sal || fin, () => api<SPriceList[]>('GET', '/price-lists'), []), customerRates: only(sal || fin, () => api<{ customerId: string; sku: string; price: string; updatedAt: string; updatedBy: string | null }[]>('GET', '/customer-rates'), []), terms: only(fin || sal || proc, () => api<STerms[]>('GET', '/payment-terms'), []),
+    priceLists: only(sal || fin, () => api<SPriceList[]>('GET', '/price-lists'), []), customerRates: only(sal || fin, () => api<{ customerId: string; sku: string; price: string; updatedAt: string; updatedBy: string | null }[]>('GET', '/customer-rates'), []), salesHistory: only(sal || fin, () => api<{ id: string; date: string; voucherNo: string; customerId: string; sku: string; qty: string; rate: string; discount: string; amount: string }[]>('GET', '/sales-history'), []), terms: only(fin || sal || proc, () => api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: only(fin, () => api<SPdc[]>('GET', '/pdcs'), []), vatReturns: only(fin, () => api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: only(fin, () => api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: only(fin, () => api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: only(fin, () => api<SAmortization[]>('GET', '/amortizations'), []),
@@ -621,6 +621,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // price lists (active ones; a customer is never left on one that is off) and payment terms
   const [pls, tms] = await Promise.all([early.priceLists, early.terms])
   d.priceLists = pls.filter(l => l.active).map(l => ({ id: l.id, name: l.name, ...(l.note ? { note: l.note } : {}), prices: Object.fromEntries(Object.entries(l.prices).map(([k, v]) => [k, n(v)])) }))
+  d.salesHistory = (await early.salesHistory).map(r => ({ id: r.id, date: r.date, voucherNo: r.voucherNo, customerId: r.customerId, sku: r.sku, qty: n(r.qty), rate: n(r.rate), discount: n(r.discount), amount: n(r.amount) }))
   d.customerRates = (await early.customerRates).map(r => ({ customerId: r.customerId, sku: r.sku, price: n(r.price), updatedAt: r.updatedAt, ...(r.updatedBy ? { updatedBy: r.updatedBy } : {}) }))
   d.paymentTerms = tms.filter(t => t.active).map(t => ({ id: t.id, name: t.name, lines: t.lines.map(l => ({ label: l.label, pct: n(l.pct), days: l.days })) }))
   // post-dated cheques, filed VAT returns and bank reconciliations (functionality list, item 2)
