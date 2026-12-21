@@ -242,8 +242,13 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
             {chips.length > 0 && <div className="ip-chips" data-testid="ip-chips">{chips.map(c => <button type="button" key={c.key} className="ip-chip" onClick={c.off} aria-label={`${t('Remove filter')} ${c.label}`}>{c.label} <X size={12} /></button>)}
               <button type="button" className="link small" onClick={clearFilters} data-testid="ip-clear-filters">{t('Clear filters')}</button></div>}
             <div className="ip-count muted small" aria-live="polite" data-testid="ip-count">
-              {err ? <span className="ip-err">{err}</span> : loading && !res ? t('Searching…') : <>{total ? `${shownAt + 1}–${Math.min(shownAt + PAGE, total)} ${t('of')} ${total}` : t('No items match')}{ms != null && <span> · {ms} ms</span>}</>}
+              {err ? <span className="ip-err">{err}</span> : loading && !res ? t('Searching…') : <>{total ? `${shownAt + 1}–${Math.min(shownAt + PAGE, total)} ${t('of')} ${total}` : t('No items match')}{!q.trim() && total > 0 && server ? <span data-testid="ip-most-used"> · {t('most used first')}</span> : null}{ms != null && <span> · {ms} ms</span>}</>}
             </div>
+            {/* 21 Dec: a typing mistake is corrected when nothing matches as typed, and the screen says what was searched */}
+            {res?.correctedQ && !err && <div className="ip-corrected small" role="status" data-testid="ip-corrected">
+              {t('No item has')} “{q.trim()}”. {t('Showing items for')} <b data-testid="ip-corrected-q">“{res.correctedQ}”</b>.
+              {' '}<button type="button" className="link small" onClick={() => typeQ(res.correctedQ!)} data-testid="ip-use-corrected">{t('Search')} “{res.correctedQ}”</button>
+            </div>}
             <div className="ip-list" ref={listRef} role="listbox" aria-multiselectable="true" aria-label={t('Items found')} aria-busy={loading || undefined} data-answered={answered ?? undefined} data-testid="ip-list">
               {rows.map((it, i) => {
                 const b = inBasket(it.sku), why = refused(it.sku), av = avail(it), here = onDoc.get(it.sku)
@@ -260,9 +265,13 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                     {Object.keys(it.attrs).length > 0 && <span className="ip-attrs small">{Object.entries(it.attrs).map(([k, v]) => <span key={k}>{k}: <b>{v}</b></span>)}</span>}
                     {why && <span className="ip-why small">{why}</span>}
                     {it.exact && <span className="ip-badge">{t('Exact match')}</span>}
+                    {!it.exact && (it.usedTimes ?? 0) >= 3 && <span className="ip-badge ip-often" title={`${it.usedTimes}×`} data-testid={`ip-often-${it.sku}`}>{t('Often used')}</span>}
                   </div>
                   <div className="ip-ctx small">
                     {av != null ? <span className={lacks ? 'ip-short' : av > 0 ? 'ip-instock' : 'ip-none'} data-testid={`ip-stock-${it.sku}`}>{fmtQty(av)} {it.uom} {t(wh || stockAt ? 'in this store' : 'in stock')}</span> : <span className="muted">{t('Not stocked')}</span>}
+                    {/* 21 Dec: every store the user works in, not only the total, so they see where the stock is */}
+                    {it.byWh && (it.byWh.length > 1 || (it.byWh.length === 1 && it.byWh[0]!.wh !== wh)) &&
+                      <span className="muted ip-bywh" title={t('Stock in each store')} data-testid={`ip-bywh-${it.sku}`}>{it.byWh.map(w => `${w.name} ${fmtQty(w.qty)}`).join(' · ')}</span>}
                     {rate && <span data-testid={`ip-rate-${it.sku}`}>{rate} / {u}</span>}
                     {here ? <span className="muted">{fmtQty(here)} {it.uom} {t('already on this document')}</span> : null}
                     {ctx === 'buy' && av === 0 && <span className="muted">{t('Out of stock: can be ordered')}</span>}

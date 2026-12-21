@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { t, tf } from '../lib/i18n'
 import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
-import { compact, wordFound } from '../lib/searchWords'
+import { allNear, compact, wordFound } from '../lib/searchWords'
 import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
 
 /**
@@ -16,7 +16,8 @@ import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
  */
 type Row = { key: string; value: string; label: string; disabled: boolean; group?: string; pinned: boolean; selected: boolean; /** label and group, lower case, for search */ hay: string
   /** the same with spaces and marks taken out (18 Dec: "ballpen" finds "Ball Pen") */ flat: string
-  /** the option's own search words (data-keys: an item's SKU and barcodes), lower case: one typed in full puts the row first */ keys: string[] }
+  /** the option's own search words (data-keys: an item's SKU and barcodes), lower case: one typed in full puts the row first */ keys: string[]
+  /** found one typing slip away, as nothing matched as typed (21 Dec) */ close?: boolean }
 
 const PHONE = '(max-width: 700px), (pointer: coarse)'
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
@@ -43,7 +44,9 @@ function nameOf(el: HTMLSelectElement) {
 }
 const order = (rows: Row[], q: string) => {
   const words = norm(q).split(/\s+/).filter(Boolean)
-  const hits = rows.filter(r => !r.pinned && matches(r, words))
+  let hits: Row[] = rows.filter(r => !r.pinned && matches(r, words))
+  // 21 Dec, smart search: nothing matches as typed, so the rows one typing slip away are offered, marked as close matches
+  if (!hits.length && words.length) hits = rows.filter(r => !r.pinned && allNear({ text: r.hay, flat: r.flat }, words)).map(r => ({ ...r, close: true }))
   // a barcode or SKU typed in full (a scanner types it and presses Enter) puts its own row first, so Enter adds that one
   const whole = words.length === 1 ? words[0] : ''
   const exact = whole ? hits.filter(r => r.keys.includes(whole)) : []
@@ -226,6 +229,7 @@ export function SelectSearch() {
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}
           data-testid="select-search-input" onKeyDown={onKeyDown}
           onChange={e => { setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
+        {shown.some(x => x.close) && <div className="ss-close" role="status" data-testid="select-search-close">{t('No exact match for')} “{q}”. {t('Close matches')}:</div>}
         <div ref={list} id="ss-list" className="ss-list" role="listbox">
           {shown.map((row, i) => {
             const head = heads[i]

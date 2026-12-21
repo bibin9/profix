@@ -4044,6 +4044,8 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .lines > .scan-row > .ms-pick select { width: 100%; }
 @media (max-width: 760px) { .lines > .scan-row > .ms-pick { flex-basis: 100%; } }
 .item-link-bold { font-weight: 700; }
+/* 21 Dec, smart search: a dropdown with nothing matching as typed offers the rows one typing slip away */
+.ss-close { padding: 6px 10px; font-size: .82rem; background: #fff7e0; color: #5c4400; border-bottom: 1px solid var(--line, #d0d7e2); }
 /* 21 Dec: on a tablet (761 to 959 wide) the invoice's line table was 170px wider than its card, so the stock column and
    each line's Remove button were cut off. Narrower inputs, unit, tax code and cell padding at that width only. */
 @media (min-width: 761px) and (max-width: 959px) {
