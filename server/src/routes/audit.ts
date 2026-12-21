@@ -8,9 +8,17 @@ import { DOCS } from './history.js'
 /** audit entity name -> the document kind whose own panel shows it (for "open the document" from the Audit Log) */
 const DOC_OF_ENTITY = new Map<string, string>(Object.entries(DOCS).flatMap(([k, d]) => (d.entities as readonly string[]).map(e => [e, k] as const)))
 
+/**
+ * QA 21 Dec: a status change (Submitted, Sent, Lost, Confirm…) records only the status, so its entry had no number and the
+ * Audit Log showed the record's internal id. The document's own number is looked up from its table, one row per entry.
+ */
+const DOC_NO = `(SELECT d.doc_no FROM (${[...new Set(Object.values(DOCS).map(d => d.table as string))].map(t =>
+  `SELECT doc_no FROM ${t} x WHERE x.company_id=a.company_id AND x.id=a.entity_id AND a.entity = ANY(ARRAY[${
+    Object.values(DOCS).filter(d => d.table === t).flatMap(d => [...d.entities]).map(e => `'${e}'`).join(',')}])`).join(' UNION ALL ')}) d LIMIT 1)`
+
 /** The reference people know a record by, from what the entry recorded (document number, name, SKU or code). */
 const REF = `coalesce(a.after->>'docNo', a.before->>'docNo', a.after->>'doc_no', a.before->>'doc_no', a.after->>'delivery', a.after->>'sku', a.before->>'sku',
-  a.after->>'code', a.before->>'code', a.after->>'name', a.before->>'name', a.after->>'email', a.before->>'email')`
+  a.after->>'code', a.before->>'code', a.after->>'name', a.before->>'name', a.after->>'email', a.before->>'email', ${DOC_NO})`
 
 export async function auditRoutes(app: FastifyInstance) {
   const db = app.db

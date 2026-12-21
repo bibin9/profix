@@ -186,6 +186,10 @@ export const soReserves = (so: SalesOrder) => so.status === 'Confirmed' || so.st
 export const deliveriesOf = (so: SalesOrder): SODelivery[] => so.deliveries ?? (so.delivery ? [{ event: so.delivery, invoiceId: so.invoiceId ?? '' }] : [])
 /** What has gone out of an order for one item. The server build keeps its delivery notes in serverDeliveries (round 6:
  *  without them a partly delivered order kept its whole quantity reserved); the demo counts its own delivery events. */
+/** QA 21 Dec: the date goods last went out of an order. The server build keeps its delivery notes in serverDeliveries, so the
+ *  Sales Orders list read an empty Delivered column for every order there. */
+export const lastDeliveryDate = (so: SalesOrder): string =>
+  (so.serverDeliveries ?? deliveriesOf(so)).map(x => x.event.date).filter(Boolean).sort().pop() ?? ''
 export const deliveredQty = (so: SalesOrder, sku: string) => (so.serverDeliveries ?? deliveriesOf(so)).reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
 /** Every delivered line of an order, one row per delivery. */
 export const deliveredLines = (so: SalesOrder) => deliveriesOf(so).flatMap(x => x.event.lines.map(l => ({ date: x.event.date, no: x.event.no, invoiceId: x.invoiceId, sku: l.sku, qty: l.qty, price: so.lines.find(y => y.sku === l.sku)?.price ?? 0 })))
