@@ -60,7 +60,7 @@ export function CtLossRegister({ c }: { c: SCorpTax }) {
       </tbody></table>
       <p className="small muted ct-pad">{c.lossTypedUsed
         ? tf('The losses brought forward you type count for {period}, the earliest period here: losses from before PROfix. Each later period takes the figure carried forward. Losses are used up to 75% of a period\'s taxable income.', { period: c.period ? fmtRange(c.period.from, c.period.end) : c.year })
-        : tf('The losses brought forward come from the register; the figure typed for the earliest period ({key}) holds the losses from before PROfix. Losses are used up to 75% of a period\'s taxable income.', { key: c.registerStart ?? '' })}</p>
+        : tf('The losses brought forward come from the register; the figure typed for the earliest period ({key}) holds the losses from before PROfix, and a figure typed for a later period is used in its place. Losses are used up to 75% of a period\'s taxable income.', { key: c.registerStart ?? '' })}</p>
     </Section>
   )
 }

@@ -108,7 +108,8 @@ test('Finance: the loss register carries last year\'s loss into this year, used 
   await expect(page.getByTestId(`ct-register-${PY}`)).toBeVisible()
   await expect(page.getByTestId(`ct-register-${Y}`)).toBeVisible()
   await expect(page.getByTestId('ct-loss-used')).toContainText(Number(c.lossUsed).toLocaleString('en-GB', { minimumFractionDigits: 2 }).split('.')[0]!)
-  await expect(page.getByTestId('ct-bf-register')).toBeVisible() // this year takes the register, not a typed figure
+  await expect(page.getByTestId('ct-bf-register')).toBeVisible() // this year takes the register unless a figure is typed
+  await expect(page.getByTestId('ct-lossBroughtForward')).toBeVisible() // the typed field stays, as before step 8
   await reg.scrollIntoViewIfNeeded()
   await shot(page, 'ct-05-loss-register')
 })

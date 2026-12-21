@@ -113,8 +113,8 @@ export const CTAX_AR: Record<string, string> = {
   'This period': 'هذه الفترة',
   'The losses brought forward you type count for {period}, the earliest period here: losses from before PROfix. Each later period takes the figure carried forward. Losses are used up to 75% of a period\'s taxable income.':
     'الخسائر المرحّلة التي تُدخلها تُحتسب للفترة {period}، أقدم فترة هنا: خسائر ما قبل PROfix. كل فترة لاحقة تأخذ الرقم المرحّل. تُستخدم الخسائر حتى 75% من الدخل الخاضع للضريبة للفترة.',
-  'The losses brought forward come from the register; the figure typed for the earliest period ({key}) holds the losses from before PROfix. Losses are used up to 75% of a period\'s taxable income.':
-    'الخسائر المرحّلة مأخوذة من السجل؛ الرقم المُدخل لأقدم فترة ({key}) يمثل خسائر ما قبل PROfix. تُستخدم الخسائر حتى 75% من الدخل الخاضع للضريبة للفترة.',
+  'The losses brought forward come from the register; the figure typed for the earliest period ({key}) holds the losses from before PROfix, and a figure typed for a later period is used in its place. Losses are used up to 75% of a period\'s taxable income.':
+    'الخسائر المرحّلة مأخوذة من السجل؛ الرقم المُدخل لأقدم فترة ({key}) يمثل خسائر ما قبل PROfix، والرقم المُدخل لفترة لاحقة يُستخدم بدلاً منه. تُستخدم الخسائر حتى 75% من الدخل الخاضع للضريبة للفترة.',
   // checks
   'Net interest expense': 'صافي مصروف الفوائد',
   'Over AED 12,000,000: the interest limit (30% of EBITDA) may apply. Your accountant works it out.': 'أكثر من 12,000,000 درهم: قد ينطبق حد الفوائد (30% من الأرباح قبل الفوائد والضرائب والإهلاك). يحسبه محاسبك.',
