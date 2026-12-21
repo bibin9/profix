@@ -6,6 +6,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, notFound, badRequest, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
+import { checkPintAe } from '../pintCheck.js'
 import { today as localToday } from '../stock.js'
 const daysBefore = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10)
 
@@ -34,9 +35,31 @@ export function emirateOf(city?: string | null): string | undefined {
   if (/hamriyah|saif|khor fakkan|kalba/.test(c)) return 'SHJ'
   return undefined
 }
+/** The emirate of a UAE customer: the Emirate field on the customer first (a name such as "Dubai", or a code such as "DXB"),
+    then the city, then the area. Before 21 Dec only the city was read. */
+export function buyerEmirate(c: { state?: string | null; city?: string | null; area?: string | null }): string | undefined {
+  const st = (c.state ?? '').trim().toLowerCase()
+  if (st) { const hit = EMIRATES.find(([code, n]) => st === code.toLowerCase() || st === n.toLowerCase()); if (hit) return hit[0] }
+  return emirateOf(c.city) ?? emirateOf(c.area)
+}
 const validTrn = (trn?: string | null) => /^1\d{14}$/.test((trn ?? '').replace(/\s/g, ''))
 const participantId = (trn: string) => `0235:${trn.replace(/\D/g, '').slice(0, 10)}`
 const NOT_ON_PEPPOL = '0235:9900000098', EXPORT = '0235:9900000099'
+/** A Peppol ID typed on the customer: "0235:1234567890", or the ID alone, which takes the UAE scheme 0235. */
+const peppolOf = (raw?: string | null) => { const v = (raw ?? '').replace(/\s/g, ''); return v ? (v.includes(':') ? v : `0235:${v}`) : '' }
+// the UAE scheme 0235 takes the 10-digit TIN (the first 10 digits of the TRN); another scheme, its own ID
+const endpointOk = (e: string) => e.startsWith('0235:') ? /^0235:\d{10}$/.test(e) : /^\d{4}:[A-Za-z0-9._-]{1,50}$/.test(e)
+/** PINT AE VAT categories: S standard, Z zero rated, E exempt, AE reverse charge, O outside the scope of VAT. */
+export type VatCat = 'S' | 'Z' | 'E' | 'AE' | 'O'
+const CAT_OF_KIND: Record<string, VatCat> = { standard: 'S', zero: 'Z', exempt: 'E', reverse: 'AE', out: 'O' }
+const EXEMPT_REASON: Partial<Record<VatCat, string>> = { E: 'Exempt from VAT', AE: 'Reverse charge', O: 'Not subject to VAT' }
+/** The line's category from its tax code; a line without one keeps the rule used before 21 Dec (VAT above 0 is S, else Z).
+    A standard code at 0% (an export customer) is zero rated, as before. */
+export function categoryOf(kind: string | null | undefined, pct: number): VatCat {
+  const c = kind ? CAT_OF_KIND[kind] : undefined
+  if (!c) return pct > 0 ? 'S' : 'Z'
+  return c === 'S' && pct <= 0 ? 'Z' : c
+}
 const UNIT_CODES: Record<string, string> = { PCS: 'H87', BOX: 'XBX', CTN: 'XCT', PKT: 'XPA', DZN: 'DZN', SET: 'SET', PLT: 'XPX', ROLL: 'XRO', LEN: 'H87', MTR: 'MTR', KG: 'KGM', LTR: 'LTR', HRS: 'HUR', REAM: 'RM' }
 const unitCode = (u?: string | null) => UNIT_CODES[(u ?? 'PCS').toUpperCase()] ?? 'C62'
 // BRD v1.3 BR-88: a UQC set on the unit (Units of Measure, or on the item's Unit & Pack) is used in place of the code above
@@ -44,19 +67,48 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 
 interface Settings { asp: string; appointed: boolean; licenceNo: string; licenceType: string; legalName: string; address: string; city: string; emirate: string; goLive: string | null
   tallyCompany: string; tallySalesLedger: string; tallyVatLedger: string }
-interface Cust { id: string; code: string; name: string; trn: string | null; city: string; country: string; vatTreatment: string; peppol: 'yes' | 'no' | null }
+interface Cust { id: string; code: string; name: string; trn: string | null; city: string; country: string; vatTreatment: string; peppol: 'yes' | 'no' | null
+  address?: string; address2?: string; area?: string; state?: string; postalCode?: string; peppolId?: string }
 interface Issue { field: string; message: string; fix: string }
-interface Payload {
-  kind: 'invoice' | 'credit-note'; number: string; date: string; dueDate?: string; billingRef?: string; transactionType: string
+export interface Payload {
+  kind: 'invoice' | 'credit-note'; number: string; date: string; dueDate?: string; billingRef?: string; billingRefDate?: string; transactionType: string
   seller: { name: string; trn: string; endpoint: string; licence: string; licenceType: string; address: string; city: string; emirate: string }
-  buyer: { name: string; trn?: string; endpoint: string; city: string; emirate?: string; country: string }
-  lines: { id: number; name: string; quantity: number; unit: string; price: number; amount: number; category: 'S' | 'Z'; percent: number }[]
+  buyer: { name: string; trn?: string; endpoint: string; city: string; emirate?: string; country: string; address?: string; address2?: string; postalZone?: string }
+  /** line amount and vat are in the base currency, as the books keep them */
+  lines: { id: number; name: string; quantity: number; unit: string; price: number; amount: number; vat?: number; category: VatCat; percent: number }[]
+  /** the base-currency totals, as booked (the Tally vouchers use these) */
   totals: { net: number; vat: number; total: number }
+  /** the document's own currency: the base currency unless the document was raised in another one, at rate (base per unit) */
+  currency?: string; baseCurrency?: string; rate?: number; fxTotal?: number | null
+}
+const isoCcy = /^[A-Z]{3}$/
+/** The figures the e-invoice states, in the document's own currency: each line, one VAT breakdown per category and rate,
+    and the totals. A base-currency document keeps its booked amounts; a foreign one is converted at its rate, and its own
+    total (kept exactly when it was raised) is the amount due, with any rounding difference stated as such. */
+export function figures(p: Payload) {
+  const base = p.baseCurrency ?? 'AED', ccy = p.currency ?? base
+  const k = ccy !== base && p.rate && p.rate > 0 ? p.rate : 1
+  const conv = (v: number) => k === 1 ? r2(v) : r2(v / k)
+  const lines = p.lines.map(l => { const amount = conv(l.amount); return { ...l, amount, price: l.quantity ? r2(amount / l.quantity) : 0 } })
+  const groups = new Map<string, { category: VatCat; percent: number; taxable: number; baseVat: number; lines: number }>()
+  p.lines.forEach((l, i) => {
+    const key = `${l.category}|${l.percent}`
+    const g = groups.get(key) ?? { category: l.category, percent: l.percent, taxable: 0, baseVat: 0, lines: 0 }
+    g.taxable = r2(g.taxable + lines[i]!.amount); g.baseVat = r2(g.baseVat + (l.vat ?? (l.category === 'S' ? r2(l.amount * l.percent / 100) : 0))); g.lines++
+    groups.set(key, g)
+  })
+  const subtotals = [...groups.values()].map(g => ({ ...g, tax: conv(g.baseVat) }))
+  const net = r2(lines.reduce((t, l) => t + l.amount, 0)), vat = r2(subtotals.reduce((t, g) => t + g.tax, 0)), inclusive = r2(net + vat)
+  const payable = k === 1 ? r2(p.totals.total) : r2(p.fxTotal ?? inclusive)
+  return { currency: ccy, foreign: ccy !== base, lines, subtotals, net, vat, inclusive, payable, rounding: r2(payable - inclusive),
+    // BT-111: the VAT in AED, which a foreign-currency e-invoice also states
+    vatAed: base === 'AED' ? r2(p.totals.vat) : null }
 }
 const isExport = (c: Cust) => c.vatTreatment !== 'standard' || (!!c.country && c.country !== 'AE')
-const endpointOf = (c: Cust) => isExport(c) ? EXPORT : c.peppol === 'no' || !validTrn(c.trn) ? NOT_ON_PEPPOL : participantId(c.trn!)
+// 21 Dec: a Peppol ID stored on the customer is used before the one worked out from the TRN
+const endpointOf = (c: Cust) => isExport(c) ? EXPORT : c.peppol === 'no' ? NOT_ON_PEPPOL : peppolOf(c.peppolId) || (validTrn(c.trn) ? participantId(c.trn!) : NOT_ON_PEPPOL)
 
-function validate(p: Payload): Issue[] {
+export function validate(p: Payload): Issue[] {
   const out: Issue[] = []
   const add = (field: string, message: string, fix: string) => out.push({ field, message, fix })
   if (!validTrn(p.seller.trn)) add('BT-31 Seller TRN', `Your TRN "${p.seller.trn}" is not 15 digits starting with 1.`, 'Settings › Company: correct the TRN.')
@@ -67,23 +119,39 @@ function validate(p: Payload): Issue[] {
   if (p.buyer.country === 'AE') {
     if (!validTrn(p.buyer.trn)) add('BT-48 Buyer TRN', `The customer's TRN "${p.buyer.trn ?? ''}" is not 15 digits starting with 1.`, 'Open the customer and correct the TRN, or set them as an export customer.')
     if (!p.buyer.emirate) add('BTAE-10 Buyer emirate', `"${p.buyer.city || 'blank'}" is not a UAE emirate or a known area.`, 'Open the customer and set the city to the emirate (for example Dubai or Sharjah).')
+    if (!endpointOk(p.buyer.endpoint)) add('BT-49 Buyer electronic address', `The customer's Peppol ID "${p.buyer.endpoint}" is not a scheme and ID such as 0235:1002345678 (in the UAE, the 10-digit TIN).`, 'Open the customer and correct the Peppol ID, or clear it to use the one from the TRN.')
   }
   if (!p.lines.length) add('BG-25 Invoice lines', 'The document has no lines.', 'Only documents with lines can be sent.')
   const sum = r2(p.lines.reduce((t, l) => t + l.amount, 0))
   if (p.lines.length && Math.abs(sum - p.totals.net) > Math.max(0.05, p.lines.length * 0.01)) add('BT-106 Sum of line amounts', `Lines add up to ${sum.toFixed(2)} but the net total is ${p.totals.net.toFixed(2)}.`, 'Correct the lines or the discount so they agree.')
+  // 21 Dec: the checks an ASP makes before it accepts a document, so a problem shows here and not as a rejection
+  if (p.currency !== undefined && !isoCcy.test(p.currency)) add('BT-5 Invoice currency', `"${p.currency}" is not a three-letter currency code.`, 'Open the document and set its currency.')
+  for (const l of p.lines) {
+    if (!(l.quantity > 0)) add('BT-129 Invoiced quantity', `Line ${l.id} has a quantity of ${l.quantity}.`, 'Every line needs a quantity above zero.')
+    if (!l.name.trim()) add('BT-153 Item name', `Line ${l.id} has no item name.`, 'Give the item a name in Items.')
+  }
+  if (Math.abs(r2(p.totals.net + p.totals.vat) - p.totals.total) > 0.01) add('BT-112 Total with VAT', `Net ${p.totals.net.toFixed(2)} plus VAT ${p.totals.vat.toFixed(2)} is ${r2(p.totals.net + p.totals.vat).toFixed(2)}, but the total is ${p.totals.total.toFixed(2)}.`, 'The document does not add up. Correct it with a credit note and a new invoice.')
+  if (p.lines.length) {
+    const f = figures(p), lineVat = r2(f.subtotals.reduce((t, g) => t + g.baseVat, 0))
+    if (Math.abs(lineVat - p.totals.vat) > Math.max(0.01, p.lines.length * 0.01)) add('BT-110 VAT total', `The VAT on the lines adds up to ${lineVat.toFixed(2)}, but the VAT total is ${p.totals.vat.toFixed(2)}.`, 'The document does not add up. Correct it with a credit note and a new invoice.')
+    if (f.foreign && Math.abs(f.rounding) > 0.05) add('BT-115 Amount due', `In ${f.currency} the lines and VAT come to ${f.inclusive.toFixed(2)}, but the document's own total is ${f.payable.toFixed(2)}.`, 'Check the exchange rate on the document.')
+  }
+  if (p.kind === 'credit-note' && p.billingRef && !p.billingRefDate) add('BT-26 Preceding invoice date', `The date of invoice ${p.billingRef} is missing.`, 'Open the credit note and check the invoice it credits.')
   return out
 }
 
 const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const tag = (name: string, v: number) => `<cbc:${name} currencyID="AED">${v.toFixed(2)}</cbc:${name}>`
+const tagIn = (ccy: string) => (name: string, v: number) => `<cbc:${name} currencyID="${esc(ccy)}">${v.toFixed(2)}</cbc:${name}>`
 /** The PINT AE UBL 2.1 document an ASP receives (the ASP adds its own references when it is really sent). */
 export function pintAeXml(p: Payload, uuid: string): string {
   const cn = p.kind === 'credit-note', root = cn ? 'CreditNote' : 'Invoice'
-  const party = (x: { name: string; trn?: string; endpoint: string; city: string; emirate?: string; country?: string; address?: string }, seller?: { licence: string; licenceType: string }) => {
+  const f = figures(p), tag = tagIn(f.currency)
+  const party = (x: { name: string; trn?: string; endpoint: string; city: string; emirate?: string; country?: string; address?: string; address2?: string; postalZone?: string }, seller?: { licence: string; licenceType: string }) => {
     const [scheme, id] = x.endpoint.split(':')
     return [
       '    <cac:Party>', `      <cbc:EndpointID schemeID="${esc(scheme)}">${esc(id)}</cbc:EndpointID>`, '      <cac:PostalAddress>',
-      ...(x.address ? [`        <cbc:StreetName>${esc(x.address)}</cbc:StreetName>`] : []), `        <cbc:CityName>${esc(x.city)}</cbc:CityName>`,
+      ...(x.address ? [`        <cbc:StreetName>${esc(x.address)}</cbc:StreetName>`] : []), ...(x.address2 ? [`        <cbc:AdditionalStreetName>${esc(x.address2)}</cbc:AdditionalStreetName>`] : []),
+      `        <cbc:CityName>${esc(x.city)}</cbc:CityName>`, ...(x.postalZone ? [`        <cbc:PostalZone>${esc(x.postalZone)}</cbc:PostalZone>`] : []),
       ...(x.emirate ? [`        <cbc:CountrySubentity>${esc(x.emirate)}</cbc:CountrySubentity>`] : []),
       `        <cac:Country><cbc:IdentificationCode>${esc(x.country ?? 'AE')}</cbc:IdentificationCode></cac:Country>`, '      </cac:PostalAddress>',
       ...(x.trn ? [`      <cac:PartyTaxScheme><cbc:CompanyID>${esc(x.trn)}</cbc:CompanyID><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:PartyTaxScheme>`] : []),
@@ -92,7 +160,8 @@ export function pintAeXml(p: Payload, uuid: string): string {
       '      </cac:PartyLegalEntity>', '    </cac:Party>',
     ].join('\n')
   }
-  const cat = p.lines[0]?.category ?? 'S', pct = p.lines[0]?.percent ?? 5
+  // the category on a line or a breakdown; outside the scope of VAT states no rate, and E, AE and O give the reason
+  const category = (c: VatCat, pct: number, reason: boolean) => `<cac:${reason ? 'TaxCategory' : 'ClassifiedTaxCategory'}><cbc:ID>${c}</cbc:ID>${c === 'O' ? '' : `<cbc:Percent>${pct}</cbc:Percent>`}${reason && EXEMPT_REASON[c] ? `<cbc:TaxExemptionReason>${EXEMPT_REASON[c]}</cbc:TaxExemptionReason>` : ''}<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:${reason ? 'TaxCategory' : 'ClassifiedTaxCategory'}>`
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<${root} xmlns="urn:oasis:names:specification:ubl:schema:xsd:${root}-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">`,
@@ -100,18 +169,23 @@ export function pintAeXml(p: Payload, uuid: string): string {
     `  <cbc:ProfileExecutionID>${p.transactionType}</cbc:ProfileExecutionID>`, `  <cbc:ID>${esc(p.number)}</cbc:ID>`, `  <cbc:UUID>${esc(uuid)}</cbc:UUID>`, `  <cbc:IssueDate>${p.date}</cbc:IssueDate>`,
     ...(p.dueDate && !cn ? [`  <cbc:DueDate>${p.dueDate}</cbc:DueDate>`] : []),
     cn ? '  <cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>' : '  <cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode>',
-    '  <cbc:DocumentCurrencyCode>AED</cbc:DocumentCurrencyCode>', '  <cbc:TaxCurrencyCode>AED</cbc:TaxCurrencyCode>',
-    ...(p.billingRef ? [`  <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(p.billingRef)}</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>`] : []),
+    `  <cbc:DocumentCurrencyCode>${esc(f.currency)}</cbc:DocumentCurrencyCode>`, '  <cbc:TaxCurrencyCode>AED</cbc:TaxCurrencyCode>',
+    ...(p.billingRef ? [`  <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(p.billingRef)}</cbc:ID>${p.billingRefDate ? `<cbc:IssueDate>${p.billingRefDate}</cbc:IssueDate>` : ''}</cac:InvoiceDocumentReference></cac:BillingReference>`] : []),
     '  <cac:AccountingSupplierParty>', party({ ...p.seller, country: 'AE' }, p.seller), '  </cac:AccountingSupplierParty>',
     '  <cac:AccountingCustomerParty>', party(p.buyer), '  </cac:AccountingCustomerParty>',
     '  <cac:PaymentMeans><cbc:PaymentMeansCode>30</cbc:PaymentMeansCode></cac:PaymentMeans>',
-    '  <cac:TaxTotal>', `    ${tag('TaxAmount', p.totals.vat)}`, '    <cac:TaxSubtotal>', `      ${tag('TaxableAmount', p.totals.net)}`, `      ${tag('TaxAmount', p.totals.vat)}`,
-    `      <cac:TaxCategory><cbc:ID>${cat}</cbc:ID><cbc:Percent>${pct}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>`, '    </cac:TaxSubtotal>', '  </cac:TaxTotal>',
-    '  <cac:LegalMonetaryTotal>', `    ${tag('LineExtensionAmount', p.totals.net)}`, `    ${tag('TaxExclusiveAmount', p.totals.net)}`, `    ${tag('TaxInclusiveAmount', p.totals.total)}`, `    ${tag('PayableAmount', p.totals.total)}`, '  </cac:LegalMonetaryTotal>',
-    ...p.lines.map(l => [
+    // one breakdown for each VAT category and rate (21 Dec: before, the first line's category stood for the whole document)
+    '  <cac:TaxTotal>', `    ${tag('TaxAmount', f.vat)}`,
+    ...f.subtotals.flatMap(g => ['    <cac:TaxSubtotal>', `      ${tag('TaxableAmount', g.taxable)}`, `      ${tag('TaxAmount', g.tax)}`, `      ${category(g.category, g.percent, true)}`, '    </cac:TaxSubtotal>']),
+    '  </cac:TaxTotal>',
+    // BT-111: a document in another currency also states its VAT in AED
+    ...(f.foreign && f.vatAed !== null ? ['  <cac:TaxTotal>', `    ${tagIn('AED')('TaxAmount', f.vatAed)}`, '  </cac:TaxTotal>'] : []),
+    '  <cac:LegalMonetaryTotal>', `    ${tag('LineExtensionAmount', f.net)}`, `    ${tag('TaxExclusiveAmount', f.net)}`, `    ${tag('TaxInclusiveAmount', f.inclusive)}`,
+    ...(f.rounding ? [`    ${tag('PayableRoundingAmount', f.rounding)}`] : []), `    ${tag('PayableAmount', f.payable)}`, '  </cac:LegalMonetaryTotal>',
+    ...f.lines.map(l => [
       `  <cac:${root}Line>`, `    <cbc:ID>${l.id}</cbc:ID>`,
       `    <cbc:${cn ? 'CreditedQuantity' : 'InvoicedQuantity'} unitCode="${l.unit}">${l.quantity}</cbc:${cn ? 'CreditedQuantity' : 'InvoicedQuantity'}>`, `    ${tag('LineExtensionAmount', l.amount)}`,
-      `    <cac:Item><cbc:Name>${esc(l.name)}</cbc:Name><cac:ClassifiedTaxCategory><cbc:ID>${l.category}</cbc:ID><cbc:Percent>${l.percent}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory></cac:Item>`,
+      `    <cac:Item><cbc:Name>${esc(l.name)}</cbc:Name>${category(l.category, l.percent, false)}</cac:Item>`,
       `    <cac:Price>${tag('PriceAmount', l.price)}<cbc:BaseQuantity unitCode="${l.unit}">1</cbc:BaseQuantity></cac:Price>`, `  </cac:${root}Line>`,
     ].join('\n')),
     `</${root}>`,
@@ -166,14 +240,17 @@ export function tallyEnvelope(company: string, vouchers: string[], skipped: { no
 
 const SET_SQL = `SELECT asp, appointed, licence_no AS "licenceNo", licence_type AS "licenceType", legal_name AS "legalName", address, city, emirate, to_char(go_live,'YYYY-MM-DD') AS "goLive",
   tally_company AS "tallyCompany", tally_sales_ledger AS "tallySalesLedger", tally_vat_ledger AS "tallyVatLedger" FROM einv_settings WHERE company_id=$1`
-const CUST_SQL = `SELECT id, code, name, trn, city, country, vat_treatment AS "vatTreatment", peppol FROM party WHERE company_id=$1 AND kind='customer'`
+const CUST_SQL = `SELECT id, code, name, trn, city, country, vat_treatment AS "vatTreatment", peppol, address, address2, area, state, postal_code AS "postalCode", peppol_id AS "peppolId" FROM party WHERE company_id=$1 AND kind='customer'`
 const settingsOf = async (tx: Tx, companyId: string) => (await tx.query<Settings>(SET_SQL, [companyId])).rows[0] ?? null
 
-interface Doc { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; dueDate: string | null; customerId: string; branchId: string; billingRef: string | null; net: string; vat: string; total: string }
+interface Doc { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; dueDate: string | null; customerId: string; branchId: string; billingRef: string | null; billingRefDate: string | null; net: string; vat: string; total: string
+  currency: string | null; fxRate: string | null; fxTotal: string | null }
 async function docs(tx: Tx, p: Principal, from: string, id?: { kind: string; id: string }) {
-  const inv = (!id || id.kind === 'invoice') ? (await tx.query<Doc>(`SELECT 'invoice' AS kind, id, doc_no AS no, to_char(doc_date,'YYYY-MM-DD') AS date, to_char(due_date,'YYYY-MM-DD') AS "dueDate", customer_id AS "customerId", branch_id AS "branchId", NULL AS "billingRef", subtotal::text AS net, vat::text, total::text
+  const inv = (!id || id.kind === 'invoice') ? (await tx.query<Doc>(`SELECT 'invoice' AS kind, id, doc_no AS no, to_char(doc_date,'YYYY-MM-DD') AS date, to_char(due_date,'YYYY-MM-DD') AS "dueDate", customer_id AS "customerId", branch_id AS "branchId", NULL AS "billingRef", NULL AS "billingRefDate", subtotal::text AS net, vat::text, total::text,
+      currency, fx_rate::text AS "fxRate", fx_total::text AS "fxTotal"
       FROM sales_invoice WHERE company_id=$1 AND doc_date >= $2 AND ($3::text IS NULL OR id=$3) ORDER BY doc_date DESC, doc_no DESC LIMIT 500`, [p.companyId, from, id?.id ?? null])).rows : []
-  const cn = (!id || id.kind === 'credit-note') ? (await tx.query<Doc>(`SELECT 'credit-note' AS kind, c.id, c.doc_no AS no, to_char(c.doc_date,'YYYY-MM-DD') AS date, NULL AS "dueDate", c.customer_id AS "customerId", i.branch_id AS "branchId", i.doc_no AS "billingRef", c.subtotal::text AS net, c.vat::text, c.total::text
+  const cn = (!id || id.kind === 'credit-note') ? (await tx.query<Doc>(`SELECT 'credit-note' AS kind, c.id, c.doc_no AS no, to_char(c.doc_date,'YYYY-MM-DD') AS date, NULL AS "dueDate", c.customer_id AS "customerId", i.branch_id AS "branchId", i.doc_no AS "billingRef", to_char(i.doc_date,'YYYY-MM-DD') AS "billingRefDate", c.subtotal::text AS net, c.vat::text, c.total::text,
+      COALESCE(c.currency, i.currency) AS currency, COALESCE(c.fx_rate, i.fx_rate)::text AS "fxRate", c.fx_total::text AS "fxTotal"
       FROM credit_note c JOIN sales_invoice i ON i.company_id=c.company_id AND i.id=c.invoice_id WHERE c.company_id=$1 AND c.doc_date >= $2 AND ($3::text IS NULL OR c.id=$3) ORDER BY c.doc_date DESC LIMIT 500`, [p.companyId, from, id?.id ?? null])).rows : []
   return [...inv, ...cn].filter(d => canBranch(p, d.branchId))
 }
@@ -181,27 +258,39 @@ async function payloads(tx: Tx, p: Principal, s: Settings | null, list: Doc[]) {
   const co = (await tx.query<{ name: string; trn: string | null }>('SELECT name, trn FROM company WHERE id=$1', [p.companyId])).rows[0]!
   const custs = new Map((await tx.query<Cust>(CUST_SQL, [p.companyId])).rows.map(c => [c.id, c]))
   const invIds = list.filter(d => d.kind === 'invoice').map(d => d.id), cnIds = list.filter(d => d.kind === 'credit-note').map(d => d.id)
-  type L = { docId: string; n: number; name: string; qty: string; net: string; rate: string; uom: string | null; uqc: string | null }
+  const base = (await tx.query<{ b: string | null }>('SELECT base_currency AS b FROM company WHERE id=$1', [p.companyId])).rows[0]?.b || 'AED'
+  type L = { docId: string; n: number; name: string; qty: string; net: string; vat: string; rate: string; uom: string | null; uqc: string | null; kind: string | null }
   const lines = [
-    ...(await tx.query<L>(`SELECT l.invoice_id AS "docId", l.line_no AS n, COALESCE(NULLIF(l.description,''), i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat_rate::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc
-        FROM sales_invoice_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`, [p.companyId, invIds])).rows,
-    ...(await tx.query<L>(`SELECT l.credit_id AS "docId", l.invoice_line_no AS n, COALESCE(i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, CASE WHEN l.net > 0 THEN round(l.vat / l.net, 2) ELSE 0 END::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc
-        FROM credit_note_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE l.company_id=$1 AND l.credit_id = ANY($2) ORDER BY l.invoice_line_no`, [p.companyId, cnIds])).rows,
+    ...(await tx.query<L>(`SELECT l.invoice_id AS "docId", l.line_no AS n, COALESCE(NULLIF(l.description,''), i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat::text, l.vat_rate::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc, t.kind
+        FROM sales_invoice_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom
+        LEFT JOIN tax_code t ON t.company_id=l.company_id AND t.code=l.tax_code WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`, [p.companyId, invIds])).rows,
+    ...(await tx.query<L>(`SELECT l.credit_id AS "docId", l.invoice_line_no AS n, COALESCE(i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat::text, COALESCE(sl.vat_rate, CASE WHEN l.net > 0 THEN round(l.vat / l.net, 2) ELSE 0 END)::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc, t.kind
+        FROM credit_note_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom
+        LEFT JOIN credit_note c ON c.company_id=l.company_id AND c.id=l.credit_id
+        LEFT JOIN sales_invoice_line sl ON sl.company_id=l.company_id AND sl.invoice_id=c.invoice_id AND sl.line_no=l.invoice_line_no
+        LEFT JOIN tax_code t ON t.company_id=l.company_id AND t.code=sl.tax_code WHERE l.company_id=$1 AND l.credit_id = ANY($2) ORDER BY l.invoice_line_no`, [p.companyId, cnIds])).rows,
   ]
   return list.map(d => {
     const c = custs.get(d.customerId)!
     const exp = isExport(c)
     const ls = lines.filter(l => l.docId === d.id).map((l, i) => {
-      const qty = Number(l.qty), amount = r2(Number(l.net)), pct = r2(Number(l.rate) * 100)
-      return { id: i + 1, name: l.name, quantity: qty, unit: l.uqc || unitCode(l.uom), price: qty ? r2(amount / qty) : 0, amount, category: (pct > 0 ? 'S' : 'Z') as 'S' | 'Z', percent: pct }
+      const qty = Number(l.qty), amount = r2(Number(l.net)), pct = r2(Number(l.rate) * 100), category = categoryOf(l.kind, pct)
+      return { id: i + 1, name: l.name, quantity: qty, unit: l.uqc || unitCode(l.uom), price: qty ? r2(amount / qty) : 0, amount, vat: r2(Number(l.vat)), category,
+        percent: category === 'S' ? pct : 0 }
     })
     const payload: Payload = {
-      kind: d.kind, number: d.no, date: d.date, ...(d.dueDate ? { dueDate: d.dueDate } : {}), ...(d.billingRef ? { billingRef: d.billingRef } : {}), transactionType: `0000000${exp ? '1' : '0'}`,
+      kind: d.kind, number: d.no, date: d.date, ...(d.dueDate ? { dueDate: d.dueDate } : {}), ...(d.billingRef ? { billingRef: d.billingRef } : {}), ...(d.billingRefDate ? { billingRefDate: d.billingRefDate } : {}), transactionType: `0000000${exp ? '1' : '0'}`,
       seller: { name: s?.legalName || co.name, trn: co.trn ?? '', endpoint: validTrn(co.trn) ? participantId(co.trn!) : '', licence: s?.licenceNo ?? '', licenceType: s?.licenceType ?? 'TL', address: s?.address ?? '', city: s?.city ?? '', emirate: s?.emirate ?? '' },
-      buyer: { name: c.name, ...(exp ? {} : { trn: c.trn ?? '' }), endpoint: endpointOf(c), city: c.city, ...(exp ? {} : { emirate: emirateOf(c.city) }), country: exp ? (c.country !== 'AE' ? c.country : 'OM') : 'AE' } as Payload['buyer'],
+      buyer: { name: c.name, ...(exp ? {} : { trn: c.trn ?? '' }), endpoint: endpointOf(c), city: c.city, ...(exp ? {} : { emirate: buyerEmirate(c) }), country: exp ? (c.country !== 'AE' ? c.country : 'OM') : 'AE',
+        // 21 Dec: the customer's own address lines, not the city alone
+        ...(c.address?.trim() ? { address: c.address.trim() } : {}), ...([c.address2, c.area].some(x => x?.trim()) ? { address2: [c.address2, c.area].map(x => x?.trim()).filter(Boolean).join(', ') } : {}),
+        ...(c.postalCode?.trim() ? { postalZone: c.postalCode.trim() } : {}) } as Payload['buyer'],
       lines: ls, totals: { net: r2(Number(d.net)), vat: r2(Number(d.vat)), total: r2(Number(d.total)) },
+      currency: d.currency || base, baseCurrency: base, rate: d.fxRate ? Number(d.fxRate) : 1, fxTotal: d.fxTotal ? Number(d.fxTotal) : null,
     }
-    return { doc: d, customer: c, payload, issues: validate(payload) }
+    const issues = validate(payload)
+    // 21 Dec: once the data is complete, the XML itself is checked against the PINT AE rules before it can go out
+    return { doc: d, customer: c, payload, issues: issues.length ? issues : checkPintAe(pintAeXml(payload, '00000000-0000-0000-0000-000000000000')) }
   })
 }
 
@@ -233,7 +322,7 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
         docs: checked.map(c => ({ kind: c.doc.kind, id: c.doc.id, no: c.doc.no, date: c.doc.date, customerId: c.customer.id, customer: c.customer.name, total: c.payload.totals.total,
           endpoint: c.payload.buyer.endpoint, pdfCopy: c.payload.buyer.endpoint === NOT_ON_PEPPOL || c.payload.buyer.endpoint === EXPORT, ready: !c.issues.length, issues: c.issues })),
         customers: custs.filter(c => used.has(c.id) || custs.length <= 200).map(c => {
-          const exp = isExport(c), em = exp ? 'Export' : emirateOf(c.city)
+          const exp = isExport(c), em = exp ? 'Export' : buyerEmirate(c)
           return { id: c.id, code: c.code, name: c.name, trn: c.trn ?? '', trnOk: exp || validTrn(c.trn), emirate: em ?? '', emirateOk: !!em, endpoint: endpointOf(c),
             peppol: exp ? 'Export' : c.peppol === 'no' ? 'Not yet' : c.peppol === 'yes' ? 'Registered' : 'Not checked', ready: (exp || validTrn(c.trn)) && !!em }
         }),
@@ -299,8 +388,11 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       if (!list.length) throw notFound(q.kind === 'invoice' ? 'Invoice' : 'Credit note')
       const [c] = await payloads(tx, p, await settingsOf(tx, p.companyId), list)
       const uuid = (await tx.query<{ u: string }>(`SELECT md5($1 || ':' || $2)::uuid::text AS u`, [p.companyId, q.id])).rows[0]!.u
+      const xml = pintAeXml(c!.payload, uuid)
+      // the result of the PINT AE check goes with the file, so whoever hands it to an ASP portal knows it passed
       void reply.header('content-type', 'application/xml; charset=utf-8').header('content-disposition', `attachment; filename="${c!.doc.no}.xml"`)
-      return pintAeXml(c!.payload, uuid)
+        .header('x-pint-ae-check', checkPintAe(xml).length ? 'failed' : 'passed')
+      return xml
     })
   })
 
