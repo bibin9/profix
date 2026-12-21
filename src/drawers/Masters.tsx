@@ -36,6 +36,7 @@ import { Btn, Actions } from './common'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
 import { PartyStart } from './PartyStart'
+import { CustomerRatesSection } from '../components/CustomerRates'
 import { StatementButton } from './PartyStatement'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
@@ -716,6 +717,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         s('priceListId')(e)
       }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
         {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>
+      <Field label="Default discount %" hint="Filled on each new quotation, order and invoice line; still changeable on the line"><input type="number" min={0} max={99} step={0.5} inputMode="decimal" value={f.defaultDiscount ?? ''} placeholder="0" onChange={e => setF(x => ({ ...x, defaultDiscount: e.target.value === '' ? 0 : Math.max(0, Math.min(99, Number(e.target.value))) }))} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s discount.'} data-testid="party-default-disc" /></Field>
     </div>
     {openingBlock}
     <h3 className="form-sub" data-testid="cust-sec-tax">E-Invoice / Tax Fields</h3>
@@ -826,6 +828,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
               s('priceListId')(e)
             }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
               {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>}
+            {cust && <Field label="Default discount %" hint="Filled on each new quotation, order and invoice line; still changeable on the line"><input type="number" min={0} max={99} step={0.5} inputMode="decimal" value={f.defaultDiscount ?? ''} placeholder="0" onChange={e => setF(x => ({ ...x, defaultDiscount: e.target.value === '' ? 0 : Math.max(0, Math.min(99, Number(e.target.value))) }))} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s discount.'} data-testid="party-default-disc" /></Field>}
           </div>
           <h4 className="form-sub">{tx('Bank details')}</h4>
           <p className="small muted">{cust ? 'Their bank: used for refunds.' : 'Where you pay them: printed on payment vouchers and used for bank transfers.'}</p>
@@ -953,9 +956,11 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
       <LicenceWarning expiry={p.tradeLicenceExpiry} />
       <PartyFinance side={type} id={p.id} />
-      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ['Default discount', p.defaultDiscount ? `${p.defaultDiscount}%` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
+      {/* 21 Dec (stationery checklist 2.2): this customer's special rates, kept here on the record */}
+      {type === 'customers' && server && <CustomerRatesSection id={p.id} />}
       {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}
       {(type === 'suppliers' || p.counterpartId) && <CounterpartSection type={type} id={p.id} />}
       {type === 'customers' && !SLIM_CUSTOMER && <Section title="Lead stage">

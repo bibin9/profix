@@ -62,7 +62,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string; defaultAmount?: (it: Item) => number
   /** Only these items can be added, from the picker or by scanning (a transfer takes stock items only: round 3). */
   pick?: (it: Item) => boolean
@@ -70,6 +70,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   pickRefused?: (it: Item) => string
   /** Show a discount % column and the net line value (sales documents). */
   withDisc?: boolean
+  /** The customer's default discount % (21 Dec, stationery checklist 2.6): filled on each new line, still changeable. */
+  defaultDisc?: number
   /** Show the net line value without a discount column (the purchase bill with items, 16 Dec). */
   withNet?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
@@ -107,12 +109,13 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
   const at = insertAt != null && insertAt < lines.length ? insertAt : null
   // a line added or removed some other way ends the insert, so it never lands above the wrong line
   useEffect(() => { setInsertAt(null) }, [lines.length])
+  const discIn = withDisc && defaultDisc && defaultDisc > 0 ? { disc: defaultDisc } : {}
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
-    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)) }]))
+    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it)), ...discIn }]))
     setInsertAt(null)
   }
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
@@ -132,7 +135,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, info, 
       const nf = fresh.find(l => l.sku === it.sku)
       if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
       else if (nf) nf.qty += qty
-      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it)) })
+      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it)), ...discIn })
     }
     onChange(placed(next, fresh))
     setInsertAt(null)

@@ -231,9 +231,18 @@ export function invoiceLines(d: Data, inv: Invoice) {
 }
 /** Customer's price for an item: their price list if it has one, otherwise the item's standard selling price. */
 export function priceFor(d: Data, customerId: string | undefined, sku: string) {
+  // 21 Dec (stationery checklist 2.2): the customer's special rate for this item comes first
+  const special = customerId ? d.customerRates?.find(r => r.customerId === customerId && r.sku === sku) : undefined
+  if (special) return special.price
   const c = d.customers.find(x => x.id === customerId)
   const pl = c?.priceListId ? d.priceLists?.find(p => p.id === c.priceListId) : undefined
   return pl?.prices[sku] ?? d.items.find(i => i.sku === sku)?.price ?? 0
+}
+/** Where a customer's price for an item comes from, said in words beside the rate (21 Dec). */
+export function priceSource(d: Data, customerId: string | undefined, sku: string): 'special' | 'list' | 'standard' {
+  if (customerId && d.customerRates?.some(r => r.customerId === customerId && r.sku === sku)) return 'special'
+  const c = d.customers.find(x => x.id === customerId)
+  return c?.priceListId && d.priceLists?.find(p => p.id === c.priceListId)?.prices[sku] != null ? 'list' : 'standard'
 }
 /** What the customer owes plus what they have ordered and not yet been invoiced for, VAT included. */
 export function customerExposure(d: Data, customerId: string, excludeSo?: string) {

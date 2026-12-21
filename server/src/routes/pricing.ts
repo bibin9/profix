@@ -156,6 +156,54 @@ export async function pricingRoutes(app: FastifyInstance) {
     })
   })
 
+  /* ---------------- customer special rates (21 Dec, stationery checklist 2.2) ----------------
+   * A rate for one customer and one item. It wins over the customer's price list and the item's selling price when a
+   * quotation, order or invoice line is filled; the line can still be changed. Same rules as a price list price: sales
+   * staff who create quotations and orders keep them, never zero and never below the item's cost. */
+  app.get('/customer-rates', async req => {
+    const p = me(req)
+    viewSales(p)
+    const q = z.object({ customerId: z.string().optional() }).parse(req.query ?? {})
+    return (await cq(db, p.companyId, `SELECT r.party_id AS "customerId", r.sku, r.price, r.updated_at AS "updatedAt", u.name AS "updatedBy"
+        FROM customer_rate r LEFT JOIN app_user u ON u.company_id=r.company_id AND u.id=r.updated_by
+       WHERE r.company_id=$1 AND ($2::text IS NULL OR r.party_id=$2) ORDER BY r.party_id, r.sku`, [p.companyId, q.customerId ?? null])).rows
+  })
+
+  app.put('/customers/:id/rates', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Only sales staff who create quotations and orders can set special rates.')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ sku: z.string().trim().toUpperCase().min(1, 'Choose the item.'), price: price('Special rate') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      if (!(await tx.query(`SELECT 1 FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, id])).rowCount) throw notFound('Customer')
+      const it = (await tx.query<{ std_cost: string; avg: string | null; has_variants: boolean }>(
+        `SELECT i.std_cost, c.avg_cost AS avg, EXISTS (SELECT 1 FROM item v WHERE v.company_id=i.company_id AND v.variant_of=i.sku) AS has_variants
+           FROM item i LEFT JOIN item_cost c ON c.company_id=i.company_id AND c.sku=i.sku WHERE i.company_id=$1 AND i.sku=$2`, [p.companyId, b.sku])).rows[0]
+      if (!it) throw notFound('Item')
+      if (it.has_variants) throw badRequest(`${b.sku} is a product family. Give the rate on each variant.`)
+      const cost = D(it.avg && D(it.avg).gt(0) ? it.avg : it.std_cost)
+      if (b.price.lt(cost)) throw badRequest(`AED ${b.price.toFixed(2)} is below the cost of ${b.sku} (AED ${r2(cost).toFixed(2)}).`)
+      const before = (await tx.query('SELECT price FROM customer_rate WHERE company_id=$1 AND party_id=$2 AND sku=$3', [p.companyId, id, b.sku])).rows[0] ?? null
+      await tx.query(`INSERT INTO customer_rate (company_id, party_id, sku, price, updated_by) VALUES ($1,$2,$3,$4,$5)
+                      ON CONFLICT (company_id, party_id, sku) DO UPDATE SET price=$4, updated_by=$5, updated_at=now()`, [p.companyId, id, b.sku, b.price.toFixed(2), p.userId])
+      await audit(tx, p, before ? 'update' : 'create', 'customer_rate', `${id}:${b.sku}`, before, { price: b.price.toFixed(2) }, req.ip)
+      return { ok: true, customerId: id, sku: b.sku, price: b.price.toFixed(2) }
+    })
+  })
+
+  app.post('/customers/:id/rates/remove', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'create')) throw forbidden('Only sales staff who create quotations and orders can remove special rates.')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ sku: z.string().trim().toUpperCase().min(1) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('DELETE FROM customer_rate WHERE company_id=$1 AND party_id=$2 AND sku=$3 RETURNING price', [p.companyId, id, b.sku])).rows[0]
+      if (!before) throw notFound('Special rate')
+      await audit(tx, p, 'delete', 'customer_rate', `${id}:${b.sku}`, before, null, req.ip)
+      return { ok: true }
+    })
+  })
+
   /* ---------------- payment terms ---------------- */
   app.get('/payment-terms', async req => {
     const p = me(req)

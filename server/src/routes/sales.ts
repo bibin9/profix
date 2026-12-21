@@ -1554,7 +1554,10 @@ export async function salesRoutes(app: FastifyInstance) {
   app.post('/delivery-notes', async req => {
     const p = me(req)
     if (!can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
-    const b = SOIn.extend({ vehicle: z.string().max(40).default(''), riskReason: RiskZ.optional() }).parse(req.body)
+    // quotationId (21 Dec, stationery checklist 1.1): the goods go out straight from a submitted quotation, which is
+    // accepted here; the order kept behind the note names it, as an order accepted from the quotation does
+    const b = SOIn.extend({ vehicle: z.string().max(40).default(''), riskReason: RiskZ.optional(), quotationId: z.string().min(1).max(60).optional() }).parse(req.body)
+    if (b.quotationId && !can(p, 'sales', 'create')) throw forbidden('Your role cannot accept quotations.')
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
@@ -1566,15 +1569,42 @@ export async function salesRoutes(app: FastifyInstance) {
       await proc.requirePrior(tx, p, 'sales', 'sales_order', w.branchId, 'raise the sales order first and deliver from it', () => saleFacts(tx, p.companyId, priced))
       await creditCheck(tx, p, w.branchId, c, priced.total)
       const risk = await checkRisk(tx, p, c, priced.total, 'delivery note', b.riskReason, req.ip)
+      const q = b.quotationId ? await readQuote(tx, p.companyId, b.quotationId) : null
+      if (b.quotationId) {
+        if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
+        if (q.customerId !== c.id) throw badRequest('The quotation is for another customer.')
+        if (q.validUntil < today()) throw conflict('This quotation has expired. Raise a new one with current prices.')
+        if (q.status === 'draft') throw conflict('Submit the quotation first.')
+        if (q.status === 'ready' || q.status === 'sent') await proc.assertGate(tx, p, 'quotation', q.id)
+        const claim = await tx.query(`UPDATE quotation SET status='accepted', version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`, [p.companyId, q.id])
+        if (!claim.rowCount) throw conflict(`This quotation is already ${q.status}.`)
+      }
       const id = randomUUID()
       const soNo = await proc.docNo(tx, p, 'sales', 'SO', b.date, w.branchId)
-      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'confirmed')`,
-        [p.companyId, id, soNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes || 'Recorded with a delivery note raised without a sales order.', p.userId])
-      await writeLines(tx, p.companyId, 'so', id, priced)
-      await tagFx(tx, 'sales_order', p.companyId, id, fxc, priced.fxTotal)
-      await audit(tx, p, 'create', 'sales_order', id, null, { docNo: soNo, customerId: c.id, total: priced.total.toFixed(2), withDeliveryNote: true }, req.ip)
+      await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by, status, quotation_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'confirmed',$11)`,
+        [p.companyId, id, soNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes || (q ? `Recorded with a delivery note raised from quotation ${q.docNo}.` : 'Recorded with a delivery note raised without a sales order.'), p.userId, q?.id ?? null])
+      if (q) {
+        await audit(tx, p, 'convert', 'quotation', q.id, { status: q.status }, { status: 'accepted', salesOrder: soNo, deliveredNow: true }, req.ip)
+        await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: q.id, docNo: q.docNo, branchId: q.branchId, title: `Quotation ${q.docNo} accepted`, body: `${p.name} delivered ${q.docNo} to ${c.name}: sales order ${soNo}.` })
+      }
+      // from a quotation, the order behind the note holds everything quoted (at the prices on the note where a line is on
+      // it), so what is not delivered now stays on the order to deliver later; lines added on the note are kept too
+      let ordered = priced
+      if (q) {
+        const onNote = new Map(b.lines.map(l => [l.sku, l]))
+        const quoted = (q.lines as SLine[]).map(l => {
+          const d = onNote.get(l.sku)
+          return d ? { ...d, qty: (d.qty.gt(l.qty) ? d.qty : D(l.qty)) } : { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } as LineInT
+        })
+        ordered = await priceLines(tx, p, c, [...quoted, ...b.lines.filter(l => !(q.lines as SLine[]).some(x => x.sku === l.sku))], b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      }
+      await writeLines(tx, p.companyId, 'so', id, ordered)
+      await tagFx(tx, 'sales_order', p.companyId, id, fxc, ordered.fxTotal)
+      await audit(tx, p, 'create', 'sales_order', id, null, { docNo: soNo, customerId: c.id, total: ordered.total.toFixed(2), withDeliveryNote: true }, req.ip)
       const o = (await readSO(tx, p.companyId, id))!
-      const dn = await deliverOrder(tx, p, id, { date: b.date, vehicle: b.vehicle, lines: o.lines.filter(l => l.kind === 'stock').map(l => ({ lineNo: l.lineNo, qty: D(l.qty) })) }, req.ip)
+      // what goes out now: every stock line as entered on the note (from a quotation, the rest stays on the order)
+      const now = new Map(priced.lines.filter(l => l.stock).map(l => [l.sku, l.qty]))
+      const dn = await deliverOrder(tx, p, id, { date: b.date, vehicle: b.vehicle, lines: o.lines.filter(l => l.kind === 'stock' && now.get(l.sku)?.gt(0)).map(l => ({ lineNo: l.lineNo, qty: q && now.get(l.sku)!.lt(l.qty) ? now.get(l.sku)! : D(l.qty) })) }, req.ip)
       const after = (await readSO(tx, p.companyId, id))!
       return { id: dn.id, docNo: dn.docNo, journal: dn.journal, soId: id, soNo, order: { ...after, actions: soActions(p, after) }, ...(risk ? { riskWarning: risk } : {}) }
     })

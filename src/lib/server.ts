@@ -173,7 +173,7 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { priceListId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
+interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { priceListId?: string | null; defaultDiscount?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
@@ -230,6 +230,7 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
   ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}),
   ...(p.priceListId ? { priceListId: p.priceListId } : {}), ...(p.paymentTermsId ? { paymentTermsId: p.paymentTermsId } : {}),
+  ...(n(p.defaultDiscount ?? 0) > 0 ? { defaultDiscount: n(p.defaultDiscount) } : {}),
   ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k]).map(k => [k, p[k]])),
   // BRD BR-02/03/10: a company is the default, so only an individual says so
   ...Object.fromEntries(PARTY_PROFILE_KEYS.filter(k => p[k] && !(k === 'partyType' && p[k] === 'company')).map(k => [k, p[k]])) })
@@ -416,7 +417,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
-    priceLists: only(sal || fin, () => api<SPriceList[]>('GET', '/price-lists'), []), terms: only(fin || sal || proc, () => api<STerms[]>('GET', '/payment-terms'), []),
+    priceLists: only(sal || fin, () => api<SPriceList[]>('GET', '/price-lists'), []), customerRates: only(sal || fin, () => api<{ customerId: string; sku: string; price: string; updatedAt: string; updatedBy: string | null }[]>('GET', '/customer-rates'), []), terms: only(fin || sal || proc, () => api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: only(fin, () => api<SPdc[]>('GET', '/pdcs'), []), vatReturns: only(fin, () => api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: only(fin, () => api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: only(fin, () => api<SRecurring[]>('GET', '/recurring'), []),
     amortizations: only(fin, () => api<SAmortization[]>('GET', '/amortizations'), []),
@@ -620,6 +621,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // price lists (active ones; a customer is never left on one that is off) and payment terms
   const [pls, tms] = await Promise.all([early.priceLists, early.terms])
   d.priceLists = pls.filter(l => l.active).map(l => ({ id: l.id, name: l.name, ...(l.note ? { note: l.note } : {}), prices: Object.fromEntries(Object.entries(l.prices).map(([k, v]) => [k, n(v)])) }))
+  d.customerRates = (await early.customerRates).map(r => ({ customerId: r.customerId, sku: r.sku, price: n(r.price), updatedAt: r.updatedAt, ...(r.updatedBy ? { updatedBy: r.updatedBy } : {}) }))
   d.paymentTerms = tms.filter(t => t.active).map(t => ({ id: t.id, name: t.name, lines: t.lines.map(l => ({ label: l.label, pct: n(l.pct), days: l.days })) }))
   // post-dated cheques, filed VAT returns and bank reconciliations (functionality list, item 2)
   const [pdcs, vrs, recs] = await Promise.all([early.pdcs, early.vatReturns, early.bankRecs])
@@ -1041,6 +1043,8 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     ...('salesmanId' in p ? { salesmanId: p.salesmanId || null } : {}),
     // the customer's price list picked on the form (known gap, 14 Dec: it was not sent, so the choice was lost); blank = standard selling
     ...('priceListId' in p ? { priceListId: p.priceListId || null } : {}),
+    // the customer's default discount % (21 Dec); blank = none
+    ...('defaultDiscount' in p ? { defaultDiscount: dec(p.defaultDiscount ?? 0, 2) } : {}),
     ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])),
     // bank details (UAT 8 Dec): sent when the form has them, so a cleared field is saved as blank
     ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k] !== undefined).map(k => [k, (p[k] ?? '').trim()])),
@@ -1243,9 +1247,11 @@ export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: s
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,
     poIds: [...new Set(b.lines.map(l => l.poId))], lines: b.lines.filter(l => l.qty > 0).map(l => ({ poId: l.poId, poLineNo: l.lineNo, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
-export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; lines: { sku: string; qty: number; price?: number }[] }) =>
+export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; quotationId?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }[] }) =>
   api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',
-    lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}) })) })
+    // 21 Dec (stationery checklist 1.1): straight from a submitted quotation, which is accepted with it
+    ...(b.quotationId ? { quotationId: b.quotationId } : {}),
+    lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })) })
 /** One invoice as the server has it, with what each line delivered and what the customer has signed for. */
 export interface SInvDetail { id: string; docNo: string; date: string; soId: string | null; actions: string[]
   lines: { lineNo: number; sku: string; name: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
@@ -2029,3 +2035,8 @@ export interface SDocRegType { id: string; label: string; drawer: string; count:
 export interface SDocRegister { side: 'sales' | 'purchase'; from: string; to: string; prices: boolean; types: SDocRegType[]; rows: SDocRegRow[]; lines: SDocRegLine[]; people: { id: string; name: string }[]; statuses: string[]; truncated: boolean }
 export const docRegisterOnServer = (side: 'sales' | 'purchase', q: Record<string, string | undefined>) =>
   api<SDocRegister>('GET', `/registers/${side}?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString()}`)
+/** Customer special rates (21 Dec, stationery checklist 2.2): one customer's price for one item, ahead of their price list. */
+export const customerRateOnServer = (customerId: string, sku: string, price: number) =>
+  api<{ ok: boolean; price: string }>('PUT', `/customers/${encodeURIComponent(customerId)}/rates`, { sku, price: dec(price, 2) })
+export const removeCustomerRateOnServer = (customerId: string, sku: string) =>
+  api<{ ok: boolean }>('POST', `/customers/${encodeURIComponent(customerId)}/rates/remove`, { sku })

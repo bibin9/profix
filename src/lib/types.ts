@@ -65,6 +65,8 @@ export interface Account { code: string; name: string; type: AccountType; bank?:
   purpose?: string }
 
 export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
+/** A special rate for one customer and one item (21 Dec, stationery checklist 2.2). */
+export interface CustomerRate { customerId: string; sku: string; price: number; updatedAt?: string; updatedBy?: string }
 export interface Party {
   id: string; code: string; name: string; contact: string; phone: string
   /** Server: cost centre and the company's own list fields. */
@@ -76,6 +78,8 @@ export interface Party {
   bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string
   /** Customers only: AED credit limit (0 or blank = no limit) and the selling price list they buy on. */
   creditLimit?: number; priceListId?: string
+  /** Customers only (21 Dec): default discount % filled on each new sales line, still changeable on the line. */
+  defaultDiscount?: number
   /** Default payment terms (instalments) for their invoices or bills. */
   paymentTermsId?: string
   /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
@@ -377,6 +381,8 @@ export interface Data {
   /** 20 Dec: folders for saved reports (everyone's, and this person's own), and whether this person may share reports. */
   reportFolders?: ReportFolder[]; reportCanShare?: boolean
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
+  /** Customer special rates (21 Dec): one customer's price for one item, ahead of their price list. */
+  customerRates?: CustomerRate[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
   grns?: GoodsReceiptDoc[]
   /** Set-offs between a customer and its own supplier record. */
