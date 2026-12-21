@@ -21,7 +21,7 @@ import { planPicks } from '../lib/payPick'
 
 /** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
 export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; invoiceIds?: string[] }) {
-  const { idx, act, openDrawer, closeDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
+  const { idx, act, openDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const [cust, setCust] = useState(customerId ?? '')
   // nothing to allocate (server): the branch the advance is held in, the one in view or the user's first
@@ -56,7 +56,7 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
     // the ticked invoices (or all open ones) oldest first as far as the amount goes, or the amounts typed per invoice
     const allocations = plan.rows.map(r => ({ invoiceId: r.id, amount: r.amount }))
-    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); closeDrawer() } })
+    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (

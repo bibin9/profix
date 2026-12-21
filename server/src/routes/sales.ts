@@ -202,6 +202,23 @@ interface SLine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo
   delivered: string; toDeliver: string; dnQty?: string; dnInvoiced?: string
   /** Back orders: still waiting for stock, and how it is being sourced (purchase order or transfer) and when it is expected. */
   backOrdered: string; boSourceType: 'po' | 'transfer' | null; boSourceId: string | null; boSourceNo: string | null; boExpected: string | null }
+/** UAT 21 Dec: one sales order from several quotations that quote the same item. An order keeps one line per item, so
+ *  the same item at the same price, tax code and unit goes on one line with the quantities (and line discounts) added.
+ *  The same item quoted differently cannot share a line: the user is told which quotations differ and how. */
+export function mergeQuoteLines(qs: { docNo: string; lines: Pick<SLine, 'sku' | 'description' | 'qty' | 'unitPrice' | 'discount' | 'taxCode' | 'uom' | 'uomMix'>[] }[]): LineInT[] {
+  const out = new Map<string, LineInT & { from: string; key: string; shown: string }>()
+  for (const q of qs) for (const l of q.lines) {
+    const unit = l.uomMix ? 'mixed units' : l.uom ?? ''
+    const key = [D(l.unitPrice).toFixed(4), l.taxCode, unit].join('|')
+    const shown = `${D(l.unitPrice).toFixed(2)}${l.taxCode ? ` ${l.taxCode}` : ''}${unit ? ` per ${unit}` : ''}`
+    const had = out.get(l.sku)
+    if (!had) { out.set(l.sku, { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}), from: q.docNo, key, shown }); continue }
+    if (had.key !== key) throw badRequest(`${l.sku} is quoted at ${had.shown} on ${had.from} and at ${shown} on ${q.docNo}. One order has one line per item: make the order from these quotations separately, or edit one so they match.`)
+    had.qty = had.qty.plus(D(l.qty)); had.discount = had.discount.plus(D(l.discount))
+  }
+  return [...out.values()].map(({ from: _f, key: _k, shown: _s, ...l }) => l)
+}
+
 async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string) {
   return (await tx.query<SLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
@@ -1251,7 +1268,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (w.branchId !== first.branchId) throw badRequest(`${w.name} is not in the quotations' branch.`)
       requireBranch(p, w.branchId)
       const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount)
-        : await priceLines(tx, p, c, qs.flatMap(q => q.lines.map((l: SLine) => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode }))))
+        : await priceLines(tx, p, c, mergeQuoteLines(qs))
       const soId = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
       const nos = qs.map(q => q.docNo).join(', ')

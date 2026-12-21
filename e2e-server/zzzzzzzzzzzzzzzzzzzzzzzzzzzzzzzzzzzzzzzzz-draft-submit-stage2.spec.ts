@@ -146,6 +146,9 @@ test('RFQ (Finance): Save makes a Draft; nothing goes to suppliers until Submit;
   await expect(page.getByTestId('rfq-save')).toHaveText('Save')
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('25')
+  // UAT 21 Dec: suppliers start unticked; pick two
+  const sups = page.getByTestId('rfq-sups').locator('input[type=checkbox]')
+  await sups.nth(0).check(); await sups.nth(1).check()
   await page.getByTestId('rfq-save').click()
   await okToast(page, /RFQ-\S+ saved as a draft/)
   const no = (await toast(page).innerText()).match(/(RFQ-[\w-]+)/)![1]!

@@ -77,7 +77,7 @@ async function mrPlan(tx: Tx, companyId: string, mr: MR) {
     const src = (await tx.query<{ wh: string; name: string; free: string; reorder: string }>(
       `SELECT w.id AS wh, w.name, coalesce(b.on_hand,0) - coalesce(b.reserved,0)
               - coalesce((SELECT sum(tl.qty) FROM transfer t JOIN transfer_line tl ON tl.company_id=t.company_id AND tl.transfer_id=t.id
-                           WHERE t.company_id=w.company_id AND t.from_wh=w.id AND t.status='draft' AND tl.sku=$3),0) AS free, i.reorder_level AS reorder
+                           WHERE t.company_id=w.company_id AND t.from_wh=w.id AND t.status IN ('draft','approved','part_approved') AND tl.sku=$3),0) AS free, i.reorder_level AS reorder
          FROM warehouse w JOIN item i ON i.company_id=w.company_id AND i.sku=$3
          LEFT JOIN stock_balance b ON b.company_id=w.company_id AND b.wh=w.id AND b.sku=$3
         WHERE w.company_id=$1 AND w.id <> $2 AND w.active`, [companyId, mr.wh, l.sku])).rows

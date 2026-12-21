@@ -45,21 +45,31 @@ export const TransferIn = z.object({
 
 interface TLine { lineNo: number; sku: string; name: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string;
   /** What the line's dispatch and receipts posted, read from the movement ledger, so the panel shows the journal's own figures. */
-  sentValue: string; receivedValue: string }
-interface TDoc { id: string; docNo: string; date: string; fromWh: string; fromName: string; fromBranch: string; toWh: string; toName: string; toBranch: string; status: string; notes: string; version: number; lines: TLine[] }
+  sentValue: string; receivedValue: string
+  /** BR-109: what was asked for, why less was approved, what arrived short or damaged and why, and what went back or was written off. */
+  returnedValue: string; requested: string | null; approveReason: string | null; short: string; shortReason: string | null; returned: string; writtenOff: string; writtenOffValue: string }
+interface TDoc { id: string; docNo: string; date: string; fromWh: string; fromName: string; fromBranch: string; toWh: string; toName: string; toBranch: string; status: string; notes: string; version: number; lines: TLine[]
+  kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; vehicle?: string | null; driver?: string | null; createdBy?: string | null; decidedByName?: string | null }
 /** A line's posted value out (dispatch) and in (receipts so far): the same moves its journals were posted from. */
 const TLINE_VALUES = `(SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_type='TRF' AND m.doc_id=l.transfer_id::text AND m.sku=l.sku AND m.kind='transfer_out') AS "sentValue",
-            (SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_type='TRF' AND m.doc_id=l.transfer_id::text AND m.sku=l.sku AND m.kind='transfer_in') AS "receivedValue"`
+            (SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_type='TRF' AND m.doc_id=l.transfer_id::text AND m.sku=l.sku AND m.kind='transfer_in'
+                AND m.wh=(SELECT x.to_wh FROM transfer x WHERE x.company_id=l.company_id AND x.id=l.transfer_id)) AS "receivedValue",
+            (SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_type='TRF' AND m.doc_id=l.transfer_id::text AND m.sku=l.sku AND m.kind='transfer_in'
+                AND m.wh=(SELECT x.from_wh FROM transfer x WHERE x.company_id=l.company_id AND x.id=l.transfer_id)) AS "returnedValue",
+            l.requested_qty AS "requested", l.approve_reason AS "approveReason", l.short_qty AS "short", l.short_reason AS "shortReason",
+            l.returned_qty AS "returned", l.written_off_qty AS "writtenOff", l.written_off_value AS "writtenOffValue"`
 async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc | null> {
   const t = await tx.query(
     `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
-            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt"
+            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
+            t.kind, to_char(t.needed_by,'YYYY-MM-DD') AS "neededBy", t.reason, t.reject_reason AS "rejectReason", t.vehicle, t.driver, t.created_by AS "createdBy",
+            (SELECT u.name FROM app_user u WHERE u.company_id=t.company_id AND u.id=t.decided_by) AS "decidedByName"
        FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
       WHERE t.company_id=$1 AND t.id=$2`, [companyId, id])
   if (!t.rows[0]) return null
   const l = await tx.query<TLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
+            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 ORDER BY l.line_no`, [companyId, id])
   return { ...t.rows[0], lines: l.rows }
 }
@@ -70,12 +80,14 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
   if (!ids.length) return out
   const t = await tx.query(
     `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
-            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt"
+            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
+            t.kind, to_char(t.needed_by,'YYYY-MM-DD') AS "neededBy", t.reason, t.reject_reason AS "rejectReason", t.vehicle, t.driver, t.created_by AS "createdBy",
+            (SELECT u.name FROM app_user u WHERE u.company_id=t.company_id AND u.id=t.decided_by) AS "decidedByName"
        FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
       WHERE t.company_id=$1 AND t.id = ANY($2)`, [companyId, ids])
   const l = await tx.query<TLine & { transferId: string }>(
     `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
+            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id = ANY($2) ORDER BY l.transfer_id, l.line_no`, [companyId, ids])
   const lines = new Map<string, TLine[]>()
   for (const { transferId, ...x } of l.rows) { const a = lines.get(transferId) ?? []; a.push(x as TLine); lines.set(transferId, a) }
@@ -89,9 +101,36 @@ function transferActions(p: Principal, t: { status: string; fromBranch: string; 
   const create = screenCan(p.perms, 'inventory:transfers', 'create')
   const a: string[] = []
   if (t.status === 'draft' && create && (canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) a.push('edit', 'cancel')
+  // BR-109: a request saved as a draft is the asking branch's until it is sent; the sender cannot dispatch it yet
+  const asking = (t as { kind?: string }).kind === 'request' && t.fromBranch !== t.toBranch
+  if (t.status === 'draft' && asking) {
+    const mine = create && canBranch(p, t.toBranch)
+    return mine ? ['edit', 'cancel', 'submit_request'] : []
+  }
   if (t.status === 'draft' && post && canBranch(p, t.fromBranch)) a.push('dispatch')
   if ((t.status === 'dispatched' || t.status === 'partly_received') && post && canBranch(p, t.toBranch)) a.push('receive')
+  // BR-109: only the sending branch approves, rejects and dispatches a request; only the requesting branch withdraws it.
+  if (t.status === 'requested' && post && canBranch(p, t.fromBranch)) a.push('approve', 'reject')
+  if (t.status === 'requested' && create && canBranch(p, t.toBranch)) a.push('cancel')
+  if ((t.status === 'approved' || t.status === 'part_approved') && post && canBranch(p, t.fromBranch)) a.push('dispatch')
+  // Q5: a transfer the other branch sent (not asked for) can be refused while none of it is received: it goes back.
+  const x = t as { lines?: TLine[]; kind?: string }
+  const lines = x.lines ?? []
+  if (t.status === 'dispatched' && x.kind !== 'request' && t.fromBranch !== t.toBranch && post && canBranch(p, t.toBranch) && !canBranch(p, t.fromBranch)
+      && lines.every(l => D(l.received).isZero())) a.push('refuse')
+  // A short or damaged quantity stays in transit until it goes back to the sender, or Owner or Finance writes it off.
+  const shortLeft = lines.some(l => shortOpen(l).gt(0))
+  if ((t.status === 'partly_received') && shortLeft) {
+    if (post && canBranch(p, t.fromBranch)) a.push('return')
+    if (can(p, 'finance', 'post') && (canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) a.push('write_off')
+  }
   return a
+}
+/** What is still to settle on a line that arrived short or damaged: the reported quantity not yet returned or written off,
+ *  never more than what is still in transit. */
+function shortOpen(l: TLine) {
+  const open = D(l.short).minus(l.returned).minus(l.writtenOff)
+  return Decimal.max(D(0), Decimal.min(open, D(l.inTransit)))
 }
 
 /** Stock cost and value: finance viewers, or inventory with export rights. Everyone else sees quantities only. */
@@ -162,6 +201,26 @@ async function checkTransferInput(tx: Tx, p: Principal, b: z.infer<typeof Transf
   }
   return { from, to }
 }
+/** BR-109: tell the person who asked for the stock what happened to the request (in the bell, whatever the Process Setup says). */
+async function tellRequester(tx: Tx, companyId: string, t: TDoc, event: string, title: string, body: string) {
+  if (!t.createdBy) return
+  await tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, doc_no, title, body) SELECT $1,$2,$3,'transfer',$4,$5,$6,$7
+                   WHERE EXISTS (SELECT 1 FROM app_user u WHERE u.company_id=$1 AND u.id=$2 AND u.active)`, [companyId, t.createdBy, event, t.id, t.docNo, title, body])
+}
+/** BR-109: tell the sending branch's people who can approve that a request waits for them. */
+async function tellApprovers(tx: Tx, p: Principal, t: TDoc) {
+  const users = (await tx.query<{ id: string; perms: Record<string, string[]> | null }>(
+    `SELECT u.id, r.perms FROM app_user u JOIN role r ON r.company_id=u.company_id AND r.id=u.role_id
+      WHERE u.company_id=$1 AND u.active AND u.id <> $2
+        AND (u.all_branches OR EXISTS (SELECT 1 FROM user_branch b WHERE b.company_id=u.company_id AND b.user_id=u.id AND b.branch_id=$3))`, [p.companyId, p.userId, t.fromBranch])).rows
+  for (const u of users) {
+    const inv = u.perms?.inventory ?? []
+    if (!Array.isArray(inv) || !inv.includes('post')) continue
+    await tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, doc_no, title, body) VALUES ($1,$2,'transfer.requested','transfer',$3,$4,$5,$6)`,
+      [p.companyId, u.id, t.id, t.docNo, `Transfer request ${t.docNo} waits for your approval`, `${p.name} at ${t.toName} asks for stock from ${t.fromName}${t.reason ? `: ${t.reason}` : ''}.`])
+  }
+}
+
 /** Save a draft transfer (the Transfers screen, and a transfer raised for a back order). Stock does not move until it is dispatched. */
 export async function createTransferDraft(tx: Tx, p: Principal, b: z.infer<typeof TransferIn>, ip?: string) {
   const { from } = await checkTransferInput(tx, p, b)
@@ -180,20 +239,26 @@ export async function createTransferDraft(tx: Tx, p: Principal, b: z.infer<typeo
 
 /** Dispatch a draft transfer: stock leaves the source warehouse into goods in transit (Dr Transit, Cr Inventory). Throws, and so
  *  rolls back the caller's transaction, when the stock is not there or the transfer waits for approval. */
-async function dispatchTransfer(tx: Tx, p: Principal, id: string, lines: { lineNo: number; batches: z.infer<typeof BatchOutZ>[] }[] | undefined, ip: string | undefined) {
+async function dispatchTransfer(tx: Tx, p: Principal, id: string, lines: { lineNo: number; batches: z.infer<typeof BatchOutZ>[] }[] | undefined, ip: string | undefined,
+  carrier?: { vehicle?: string; driver?: string }) {
   const t = await readTransfer(tx, p.companyId, id)
   if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
   requireBranch(p, t.fromBranch)
   // Process Setup: a transfer held for approval is dispatched only once approved (checked here, on the server)
   if (t.status === 'draft') await proc.assertGate(tx, p, 'transfer', id)
   // Claim the transfer: a second dispatch (double click, two users) finds it no longer a draft.
-  const claim = await tx.query(`UPDATE transfer SET status='dispatched', dispatched_by=$3, dispatched_at=now(), version=version+1
-                                 WHERE company_id=$1 AND id=$2 AND status='draft' RETURNING doc_no`, [p.companyId, id, p.userId])
-  if (!claim.rowCount) throw conflict(t.status === 'draft' ? 'This transfer changed. Reload and try again.' : `This transfer is already ${t.status.replace('_', ' ')}.`)
+  if (t.status === 'requested' || (t.status === 'draft' && t.kind === 'request' && t.fromBranch !== t.toBranch)) throw conflict('This request has not been approved yet. Approve it first.')
+  const claim = await tx.query(`UPDATE transfer SET status='dispatched', dispatched_by=$3, dispatched_at=now(), version=version+1,
+                                   vehicle=COALESCE($4, vehicle), driver=COALESCE($5, driver)
+                                 WHERE company_id=$1 AND id=$2 AND status IN ('draft','approved','part_approved') RETURNING doc_no`,
+    [p.companyId, id, p.userId, carrier?.vehicle || null, carrier?.driver || null])
+  if (!claim.rowCount) throw conflict(['draft', 'approved', 'part_approved'].includes(t.status) ? 'This transfer changed. Reload and try again.' : `This transfer is already ${t.status.replace('_', ' ')}.`)
   const date = today() < t.date ? t.date : today()
   const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
   let total = D(0)
   for (const l of [...t.lines].sort(bySku)) {
+    // BR-109: a requested line the sender approved none of has nothing to send
+    if (D(l.qty).isZero()) continue
     await stockItem(tx, p.companyId, l.sku)
     const out = await stockOut(tx, doc, { sku: l.sku, wh: t.fromWh, qty: D(l.qty), kind: 'transfer_out', leavesCompany: false, whName: t.fromName,
       batches: lines?.find(x => x.lineNo === l.lineNo)?.batches })
@@ -206,7 +271,8 @@ async function dispatchTransfer(tx: Tx, p: Principal, id: string, lines: { lineN
   }
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
     narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [{ purpose: 'transit', debit: total }, { purpose: 'inventory', credit: total }] })
-  await audit(tx, p, 'dispatch', 'transfer', id, { status: 'draft' }, { status: 'dispatched', value: total.toFixed(2) }, ip)
+  await audit(tx, p, 'dispatch', 'transfer', id, { status: t.status }, { status: 'dispatched', value: total.toFixed(2), ...(carrier?.vehicle ? { vehicle: carrier.vehicle } : {}), ...(carrier?.driver ? { driver: carrier.driver } : {}) }, ip)
+  if (t.kind === 'request') await tellRequester(tx, p.companyId, t, 'transfer.dispatched', `Transfer ${t.docNo} is on its way`, `${p.name} dispatched your request ${t.docNo} from ${t.fromName}.`)
   await proc.event(tx, p, 'transfer', 'transfer.dispatched', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.toBranch, title: `Transfer ${t.docNo} is on its way`, body: `${p.name} dispatched ${t.docNo} from ${t.fromName} to ${t.toName}.` })
   const after = (await readTransfer(tx, p.companyId, id))!
   return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
@@ -251,7 +317,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
               (SELECT COALESCE(json_agg(json_build_object('wh', o.wh, 'whName', ow.name, 'available', o.on_hand - o.reserved) ORDER BY o.on_hand - o.reserved DESC), '[]')
                  FROM stock_balance o JOIN warehouse ow ON ow.company_id=o.company_id AND ow.id=o.wh
                 WHERE o.company_id=b.company_id AND o.sku=b.sku AND o.wh<>b.wh AND o.on_hand - o.reserved > 0) AS elsewhere,
-              COALESCE((SELECT sum(l.dispatched_qty - l.received_qty) FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id
+              COALESCE((SELECT sum(l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty) FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id
                  WHERE l.company_id=b.company_id AND l.sku=b.sku AND t.to_wh=b.wh AND t.status IN ('dispatched','partly_received')), 0) AS "inTransitHere"
          FROM stock_balance b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku AND i.active AND i.kind='stock'
          JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh AND w.active
@@ -334,12 +400,12 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ sku: z.string().optional(), branch: z.string().optional() }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", t.to_wh AS "toWh", w.name AS "toName",
-              l.sku, i.name, l.dispatched_qty AS dispatched, l.received_qty AS received, l.dispatched_qty - l.received_qty AS outstanding,
-              round((l.dispatched_qty - l.received_qty) * l.unit_cost, 2) AS value
+              l.sku, i.name, l.dispatched_qty AS dispatched, l.received_qty AS received, l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS outstanding,
+              round((l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty) * l.unit_cost, 2) AS value
          FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id
          JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
          JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
-        WHERE l.company_id=$1 AND t.status IN ('dispatched','partly_received') AND l.dispatched_qty > l.received_qty
+        WHERE l.company_id=$1 AND t.status IN ('dispatched','partly_received') AND l.dispatched_qty > l.received_qty + l.returned_qty + l.written_off_qty
           AND ($2::text IS NULL OR l.sku=upper($2)) AND ($3::text IS NULL OR f.branch_id=$3 OR w.branch_id=$3)
         ORDER BY t.doc_date, t.doc_no, l.line_no`, [p.companyId, q.sku ?? null, q.branch ?? null])).rows
   })
@@ -468,6 +534,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = await readTransfer(tx, p.companyId, id)
       if (!before || !(canBranch(p, before.fromBranch) || canBranch(p, before.toBranch))) throw notFound('Transfer')
+      if (before.kind === 'request' && before.fromBranch !== before.toBranch) requireBranch(p, before.toBranch)
       if (before.status !== 'draft') throw conflict(`This transfer is already ${before.status.replace('_', ' ')} and can no longer be edited.`)
       await checkTransferInput(tx, p, b)
       await proc.requireFields(tx, p, 'transfer', 'transfer', before.fromBranch, { notes: b.notes }, await proc.docDef(tx, p.companyId, 'transfer', id))
@@ -493,8 +560,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const t = await readTransfer(tx, p.companyId, id)
       if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
-      const r = await tx.query(`UPDATE transfer SET status='cancelled', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
-      if (!r.rowCount) throw conflict('Only a draft transfer can be cancelled. A dispatched transfer must be received.')
+      if (t.status === 'requested' || (t.kind === 'request' && t.fromBranch !== t.toBranch)) requireBranch(p, t.toBranch)
+      const r = await tx.query(`UPDATE transfer SET status='cancelled', version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('draft','requested')`, [p.companyId, id])
+      if (!r.rowCount) throw conflict('Only a draft transfer or a request not yet approved can be cancelled. A dispatched transfer must be received.')
       await proc.cancelPending(tx, p, 'transfer', id, 'the transfer was cancelled', req.ip)
       await audit(tx, p, 'cancel', 'transfer', id, { status: t.status }, { status: 'cancelled' }, req.ip)
       return { ok: true }
@@ -510,8 +578,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'post')
     const id = (req.params as { id: string }).id
     // Optional: which batches to send on a line; by default the earliest expiry goes first.
-    const b = z.object({ lines: z.array(z.object({ lineNo: z.number().int().positive(), batches: z.array(BatchOutZ).min(1).max(200) })).optional() }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, tx => dispatchTransfer(tx, p, id, b.lines, req.ip))
+    const b = z.object({ lines: z.array(z.object({ lineNo: z.number().int().positive(), batches: z.array(BatchOutZ).min(1).max(200) })).optional(),
+      vehicle: z.string().trim().max(60).optional(), driver: z.string().trim().max(80).optional() }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, tx => dispatchTransfer(tx, p, id, b.lines, req.ip, { vehicle: b.vehicle, driver: b.driver }))
   })
 
   /**
@@ -523,7 +592,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'post')
     const id = (req.params as { id: string }).id
-    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: qtyIn() })).optional() }).parse(req.body ?? {})
+    const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: countIn,
+      // BR-109: what arrived short or damaged on this line, and why. It stays in transit until returned or written off.
+      short: countIn.optional(), shortReason: z.string().trim().max(200).optional() })).optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const t0 = await readTransfer(tx, p.companyId, id)
       if (!t0 || !(canBranch(p, t0.fromBranch) || canBranch(p, t0.toBranch))) throw notFound('Transfer')
@@ -534,8 +605,15 @@ export async function inventoryRoutes(app: FastifyInstance) {
       if (status !== 'dispatched' && status !== 'partly_received')
         throw conflict(status === 'received' ? 'This transfer has already been fully received.' : `A ${status} transfer cannot be received.`)
       const t = (await readTransfer(tx, p.companyId, id))!
-      const want: { lineNo: number; qty: Decimal }[] = b.lines ?? t.lines.filter(l => D(l.inTransit).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.inTransit) }))
-      if (!want.length) throw conflict('Nothing is left to receive on this transfer.')
+      const shorts = (b.lines ?? []).filter(w => w.short && w.short.gt(0))
+      for (const w of shorts) {
+        const l = t.lines.find(x => x.lineNo === w.lineNo)
+        if (!l) throw badRequest(`Line ${w.lineNo} is not on this transfer.`)
+        if (!w.shortReason || w.shortReason.length < 3) throw badRequest(`${l.sku}: say why ${w.short!.toFixed()} is short or damaged.`)
+        if (w.qty.plus(w.short!).gt(l.inTransit)) throw conflict(`${l.sku}: only ${D(l.inTransit).toFixed()} is still in transit; received ${w.qty.toFixed()} and short ${w.short!.toFixed()} add up to more.`)
+      }
+      const want: { lineNo: number; qty: Decimal }[] = (b.lines ? b.lines.filter(w => w.qty.gt(0)) : t.lines.filter(l => D(l.inTransit).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.inTransit) })))
+      if (!want.length && !shorts.length) throw conflict('Nothing is left to receive on this transfer.')
       const seen = new Set<number>()
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date < t.date ? t.date : b.date, docType: 'TRF', docId: id, docNo: t.docNo }
       let total = D(0)
@@ -566,31 +644,245 @@ export async function inventoryRoutes(app: FastifyInstance) {
         // The receipt that closes a line takes what is left of its dispatch value, so partial receipts rounded to the fils
         // (3 units sent at 10.00: 3.33 + 3.33 + 3.33) add up to exactly what left the sender (10.00), and transit clears to zero.
         const closes = l.take.eq(l.inTransit)
-        const value = closes ? D(l.sentValue).minus(l.receivedValue) : undefined
+        const value = closes ? D(l.sentValue).minus(l.receivedValue).minus(l.returnedValue).minus(l.writtenOffValue) : undefined
         const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined, value })
         await tx.query('UPDATE transfer_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
       }
-      const left = await tx.query(`SELECT COALESCE(sum(dispatched_qty - received_qty), 0) AS left FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
+      for (const w of shorts)
+        await tx.query(`UPDATE transfer_line SET short_qty = short_qty + $4, short_reason = CASE WHEN short_reason IS NULL OR short_reason = '' THEN $5 ELSE short_reason || '; ' || $5 END
+                         WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`, [p.companyId, id, w.lineNo, w.short!.toFixed(4), w.shortReason])
+      const left = await tx.query(`SELECT COALESCE(sum(dispatched_qty - received_qty - returned_qty - written_off_qty), 0) AS left FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
       const newStatus = D(left.rows[0].left).isZero() ? 'received' : 'partly_received'
       await tx.query(`UPDATE transfer SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, newStatus])
       // Transit was put on the sending branch at dispatch, so it is cleared there. Within one branch that is one journal.
       // Between two branches each branch gets its own journal, each balanced in that branch, so no journal carries an
       // Inter-branch debit and credit that cancel out (UAT 11 Dec): the receiver posts Dr Inventory, Cr Inter-branch; the
       // sender posts Dr Inter-branch, Cr Goods in transit. Across the company Inter-branch nets to zero, as before.
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.toBranch, sourceType: 'transfer_receipt', sourceId: id,
+      const j = total.isZero() ? null : await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.toBranch, sourceType: 'transfer_receipt', sourceId: id,
         narration: `Transfer ${t.docNo} received at ${t.toName}`,
         lines: t.fromBranch === t.toBranch ? [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }]
           : [{ purpose: 'inventory', debit: total }, { purpose: 'inter_branch', credit: total }] })
-      if (t.fromBranch !== t.toBranch)
+      if (t.fromBranch !== t.toBranch && !total.isZero())
         await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.fromBranch, sourceType: 'transfer_receipt', sourceId: id,
           narration: `Transfer ${t.docNo} received at ${t.toName}: goods in transit cleared at ${t.fromName}`,
           lines: [{ purpose: 'inter_branch', debit: total }, { purpose: 'transit', credit: total }] })
-      await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
+      await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })),
+        ...(shorts.length ? { short: shorts.map(w => ({ lineNo: w.lineNo, qty: w.short!.toFixed(), reason: w.shortReason })) } : {}) }, req.ip)
       await proc.event(tx, p, 'transfer', 'transfer.received', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.fromBranch, title: `Transfer ${t.docNo} received`, body: `${p.name} received ${t.docNo} at ${t.toName}.` })
       const after = (await readTransfer(tx, p.companyId, id))!
       return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
     })
+  })
+
+  // ---- BR-109: transfer request, approval, refusal, return and write-off ----------------------------------
+  /**
+   * The receiving branch asks another branch for stock: from a warehouse, to its own warehouse, items, quantities, when
+   * they are needed and why. Nothing moves and nothing posts. Between two warehouses of one branch there is nobody else to
+   * ask, so it is saved as an ordinary draft transfer (and Process Setup decides whether it needs approval).
+   */
+  app.post('/transfers/request', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const b = TransferIn.extend({ neededBy: dateStr.optional(), reason: z.string().trim().min(3, 'Say why the stock is needed.').max(300) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const { from, to } = await checkTransferInput(tx, p, b)
+      requireBranch(p, to.branchId)
+      if (b.neededBy && b.neededBy < b.date) throw badRequest('The needed-by date cannot be before the request date.')
+      const t0 = await createTransferDraft(tx, p, { ...b, notes: b.notes }, req.ip)
+      // PROfix: Save makes a draft; Send request (Submit) puts it before the sending branch
+      await tx.query(`UPDATE transfer SET kind=$3, needed_by=$4, reason=$5 WHERE company_id=$1 AND id=$2`,
+        [p.companyId, t0.id, from.branchId === to.branchId ? 'transfer' : 'request', b.neededBy ?? null, b.reason])
+      await tx.query(`UPDATE transfer_line SET requested_qty=qty WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, t0.id])
+      const t = (await readTransfer(tx, p.companyId, t0.id))!
+      await audit(tx, p, 'request', 'transfer', t.id, null, { status: t.status, neededBy: b.neededBy ?? null, reason: b.reason }, req.ip)
+      return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
+    })
+  })
+
+  /** BR-109: every warehouse a request can ask from, at every branch (a branch's own users see only their branches elsewhere). */
+  app.get('/transfers/sources', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    return (await cq(db, p.companyId,
+      `SELECT w.id, w.code, w.name, w.branch_id AS "branchId", b.name AS "branchName" FROM warehouse w JOIN branch b ON b.company_id=w.company_id AND b.id=w.branch_id
+        WHERE w.company_id=$1 AND w.active AND b.active ORDER BY b.name, w.name`, [p.companyId])).rows
+  })
+
+  /** Send a saved request to the sending branch (Submit). From here only the sending branch can approve or reject it. */
+  app.post('/transfers/:id/submit-request', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const t0 = await readTransfer(tx, p.companyId, id)
+      if (!t0 || !(canBranch(p, t0.fromBranch) || canBranch(p, t0.toBranch))) throw notFound('Transfer')
+      requireBranch(p, t0.toBranch)
+      if (t0.kind !== 'request') throw conflict('This is not a transfer request.')
+      // the lines as saved (or edited) are what is asked for
+      await tx.query(`UPDATE transfer_line SET requested_qty=qty WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
+      const r = await tx.query(`UPDATE transfer SET status='requested', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
+      if (!r.rowCount) throw conflict(`This request is already ${t0.status.replace('_', ' ')}.`)
+      const t = (await readTransfer(tx, p.companyId, id))!
+      await audit(tx, p, 'submit', 'transfer', id, { status: 'draft' }, { status: 'requested' }, req.ip)
+      await tellApprovers(tx, p, t)
+      return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
+    })
+  })
+
+  /**
+   * The sending branch approves a request: everything as asked, or less on some lines with a reason for each cut.
+   * Approving none of every line is a rejection, so it is refused here. Nothing moves until it is dispatched.
+   */
+  app.post('/transfers/:id/approve', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: countIn, reason: z.string().trim().max(200).optional() })).max(500).optional() }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, async tx => {
+      const t = await readTransfer(tx, p.companyId, id)
+      if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+      requireBranch(p, t.fromBranch)
+      const lock = await tx.query(`SELECT status FROM transfer WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])
+      if (lock.rows[0].status !== 'requested') throw conflict(`This request is already ${String(lock.rows[0].status).replace('_', ' ')}.`)
+      let cut = false, any = false
+      const seen = new Set<number>()
+      for (const w of b.lines ?? []) {
+        if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
+        seen.add(w.lineNo)
+        if (!t.lines.some(l => l.lineNo === w.lineNo)) throw badRequest(`Line ${w.lineNo} is not on this request.`)
+      }
+      for (const l of t.lines) {
+        const asked = D(l.requested ?? l.qty)
+        const w = b.lines?.find(x => x.lineNo === l.lineNo)
+        const qty = w ? w.qty : asked
+        if (qty.gt(asked)) throw badRequest(`${l.sku}: you can approve at most the ${asked.toFixed()} asked for.`)
+        const it = await stockItem(tx, p.companyId, l.sku)
+        if (qty.gt(0)) checkQty(qty, it.decimals, l.sku)
+        const less = qty.lt(asked)
+        if (less && (!w?.reason || w.reason.length < 3)) throw badRequest(`${l.sku}: say why you approve ${qty.toFixed()} of the ${asked.toFixed()} asked for.`)
+        cut ||= less; any ||= qty.gt(0)
+        await tx.query(`UPDATE transfer_line SET qty=$4, approve_reason=$5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, qty.toFixed(4), less ? w!.reason : null])
+      }
+      if (!any) throw badRequest('Nothing is approved. To turn the request down, reject it with a reason.')
+      const status = cut ? 'part_approved' : 'approved'
+      await tx.query(`UPDATE transfer SET status=$3, decided_by=$4, decided_at=now(), version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, status, p.userId])
+      await audit(tx, p, 'approve', 'transfer', id, { status: 'requested' }, { status, lines: (b.lines ?? []).map(w => ({ lineNo: w.lineNo, qty: w.qty.toFixed(), reason: w.reason ?? null })) }, req.ip)
+      await tellRequester(tx, p.companyId, t, 'transfer.approved', cut ? `Transfer request ${t.docNo} part approved` : `Transfer request ${t.docNo} approved`,
+        `${p.name} at ${t.fromName} ${cut ? 'approved part of' : 'approved'} your request ${t.docNo}. It will be dispatched from there.`)
+      const after = (await readTransfer(tx, p.companyId, id))!
+      return proc.decorateOne(tx, p, 'transfer', { ...after, actions: transferActions(p, after) })
+    })
+  })
+
+  /** The sending branch turns a request down, with a reason the requester sees. */
+  app.post('/transfers/:id/reject', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ reason: z.string().trim().min(3, 'Say why the request is rejected.').max(300) }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, async tx => {
+      const t = await readTransfer(tx, p.companyId, id)
+      if (!t || !(canBranch(p, t.fromBranch) || canBranch(p, t.toBranch))) throw notFound('Transfer')
+      requireBranch(p, t.fromBranch)
+      const r = await tx.query(`UPDATE transfer SET status='rejected', reject_reason=$3, decided_by=$4, decided_at=now(), version=version+1 WHERE company_id=$1 AND id=$2 AND status='requested'`, [p.companyId, id, b.reason, p.userId])
+      if (!r.rowCount) throw conflict(`This request is already ${t.status.replace('_', ' ')}.`)
+      await audit(tx, p, 'reject', 'transfer', id, { status: 'requested' }, { status: 'rejected', reason: b.reason }, req.ip)
+      await tellRequester(tx, p.companyId, t, 'transfer.rejected', `Transfer request ${t.docNo} rejected`, `${p.name} at ${t.fromName} rejected your request ${t.docNo}: ${b.reason}`)
+      const after = (await readTransfer(tx, p.companyId, id))!
+      return { ...after, actions: transferActions(p, after) }
+    })
+  })
+
+  /**
+   * Return to the sender or write off what arrived short or damaged. Both take the quantity off goods in transit on the
+   * sending branch (where the dispatch put it): a return brings the stock back into the sending warehouse at the dispatch
+   * cost (Dr Inventory, Cr Goods in transit); a write-off is a loss (Dr Stock adjustments, Cr Goods in transit) and only
+   * Owner or Finance may do it. A transfer the receiving branch refuses (Q5) returns everything still in transit.
+   */
+  async function settle(tx: Tx, p: Principal, id: string, action: 'return' | 'write_off' | 'refuse', want: { lineNo: number; qty?: Decimal }[] | undefined, reason: string, ip: string | undefined) {
+    const t0 = await readTransfer(tx, p.companyId, id)
+    if (!t0 || !(canBranch(p, t0.fromBranch) || canBranch(p, t0.toBranch))) throw notFound('Transfer')
+    await tx.query(`SELECT 1 FROM transfer WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])
+    const t = (await readTransfer(tx, p.companyId, id))!
+    const acts = transferActions(p, t)
+    if (!acts.includes(action)) {
+      if (action === 'write_off' && !can(p, 'finance', 'post')) throw forbidden('Only Owner or Finance can write off goods in transit.')
+      if (action === 'refuse') throw conflict('Only a transfer sent to your branch that is still fully in transit can be refused.')
+      throw conflict('Nothing short or damaged is waiting on this transfer.')
+    }
+    const lines = t.lines.map(l => {
+      const max = action === 'refuse' ? D(l.inTransit) : shortOpen(l)
+      const w = want ? want.find(x => x.lineNo === l.lineNo) : { lineNo: l.lineNo, qty: max }
+      const qty = w ? (w.qty ?? max) : D(0)
+      if (qty.gt(max)) throw conflict(`${l.sku}: only ${max.toFixed()} can be ${action === 'write_off' ? 'written off' : 'returned'}; you entered ${qty.toFixed()}.`)
+      return { ...l, take: qty }
+    }).filter(l => l.take.gt(0)).sort(bySku)
+    if (!lines.length) throw conflict('Nothing to settle on this transfer.')
+    if (want) for (const w of want) if (!t.lines.some(l => l.lineNo === w.lineNo)) throw badRequest(`Line ${w.lineNo} is not on this transfer.`)
+    const date = today() < t.date ? t.date : today()
+    const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
+    let total = D(0)
+    for (const l of lines) {
+      const settled = D(l.received).plus(l.returned).plus(l.writtenOff).plus(l.take)
+      const closes = settled.eq(l.dispatched)
+      const left = D(l.sentValue).minus(l.receivedValue).minus(l.returnedValue).minus(l.writtenOffValue)
+      const value = closes ? left : r2(l.take.times(l.unitCost))
+      if (action === 'write_off') {
+        await tx.query(`UPDATE transfer_line SET written_off_qty = written_off_qty + $4, written_off_value = written_off_value + $5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`,
+          [p.companyId, id, l.lineNo, l.take.toFixed(4), value.toFixed(2)])
+        total = total.plus(value)
+      } else {
+        // the same batches that left come back, earliest expiry first
+        const tb = (await tx.query<{ batch_no: string; left: string }>(
+          `SELECT t.batch_no, t.dispatched - t.received AS left FROM transfer_batch t JOIN item_batch b ON b.company_id=t.company_id AND b.sku=$4 AND b.batch_no=t.batch_no
+            WHERE t.company_id=$1 AND t.transfer_id=$2 AND t.line_no=$3 AND t.dispatched > t.received ORDER BY b.expiry_date NULLS LAST, t.batch_no FOR UPDATE OF t`,
+          [p.companyId, id, l.lineNo, l.sku])).rows
+        const batches: { batchNo: string; qty: Decimal }[] = []
+        let need = l.take
+        for (const x of tb) {
+          if (need.lte(0)) break
+          const q = Decimal.min(need, D(x.left))
+          batches.push({ batchNo: x.batch_no, qty: q }); need = need.minus(q)
+          await tx.query('UPDATE transfer_batch SET received = received + $5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3 AND batch_no=$4', [p.companyId, id, l.lineNo, x.batch_no, q.toFixed(4)])
+        }
+        const r = await stockIn(tx, doc, { sku: l.sku, wh: t.fromWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined, value })
+        await tx.query(`UPDATE transfer_line SET returned_qty = returned_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, l.take.toFixed(4)])
+        total = total.plus(r.value)
+      }
+    }
+    const rest = await tx.query(`SELECT COALESCE(sum(dispatched_qty - received_qty - returned_qty - written_off_qty), 0) AS left, COALESCE(sum(received_qty), 0) AS got FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
+    const nothingLeft = D(rest.rows[0].left).isZero()
+    const status = action === 'refuse' ? 'rejected' : nothingLeft ? 'received' : t.status
+    await tx.query(`UPDATE transfer SET status=$3, version=version+1${action === 'refuse' ? ', reject_reason=$4, decided_by=$5, decided_at=now()' : ''} WHERE company_id=$1 AND id=$2`,
+      action === 'refuse' ? [p.companyId, id, status, reason, p.userId] : [p.companyId, id, status])
+    const narr = action === 'write_off' ? `Transfer ${t.docNo}: short or damaged goods in transit written off (${reason})`
+      : action === 'refuse' ? `Transfer ${t.docNo} refused at ${t.toName}: goods returned to ${t.fromName}` : `Transfer ${t.docNo}: short or damaged goods returned to ${t.fromName}`
+    const j = total.isZero() ? null : await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: action === 'write_off' ? 'transfer_write_off' : 'transfer_return', sourceId: id,
+      narration: narr, lines: action === 'write_off' ? [{ purpose: 'stock_adjust', debit: total }, { purpose: 'transit', credit: total }] : [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }] })
+    await audit(tx, p, action, 'transfer', id, { status: t.status }, { status, reason, value: total.toFixed(2), lines: lines.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
+    if (action === 'refuse') await tellRequester(tx, p.companyId, t, 'transfer.rejected', `Transfer ${t.docNo} refused`, `${p.name} at ${t.toName} refused ${t.docNo}: ${reason}. The goods are back in ${t.fromName}.`)
+    const after = (await readTransfer(tx, p.companyId, id))!
+    return { ...after, actions: transferActions(p, after), journal: j?.docNo ?? null }
+  }
+  const SettleIn = z.object({ reason: z.string().trim().min(3, 'Give a reason.').max(300), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: qtyIn() })).max(500).optional() })
+  app.post('/transfers/:id/return', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const b = SettleIn.parse(req.body ?? {})
+    return withCompany(db, p.companyId, tx => settle(tx, p, (req.params as { id: string }).id, 'return', b.lines, b.reason, req.ip))
+  })
+  app.post('/transfers/:id/write-off', async req => {
+    const p = me(req)
+    if (!can(p, 'finance', 'post')) throw forbidden('Only Owner or Finance can write off goods in transit.')
+    const b = SettleIn.parse(req.body ?? {})
+    return withCompany(db, p.companyId, tx => settle(tx, p, (req.params as { id: string }).id, 'write_off', b.lines, b.reason, req.ip))
+  })
+  app.post('/transfers/:id/refuse', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'post')
+    const b = z.object({ reason: z.string().trim().min(3, 'Say why the transfer is refused.').max(300) }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, tx => settle(tx, p, (req.params as { id: string }).id, 'refuse', undefined, b.reason, req.ip))
   })
 
   // ---- Batches and expiry ----------------------------------------------------

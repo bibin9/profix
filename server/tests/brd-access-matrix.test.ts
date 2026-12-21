@@ -57,8 +57,9 @@ function branchIds(v: unknown, out = new Set<string>()): Set<string> {
 const COST_KEYS = ['stdCost', 'avgCost', 'unitCost', 'costPrice', 'lastCost', 'landedCost', 'stockValue']
 const BANK_KEYS = ['bankAccountNo', 'iban', 'swift', 'accountNo']
 /** Endpoints where another branch's figures are meant to show: stock quantities to find stock to transfer (inventory.ts
- *  /stock and /low-stock), and the technicians list on service calls (names and their branch, no documents). */
-const CROSS_BRANCH_OK = new Set(['/api/stock', '/api/low-stock', '/api/service-calls'])
+ *  /stock and /low-stock), the technicians list on service calls (names and their branch, no documents), and the
+ *  warehouses a stock request can ask from (BR-109, /transfers/sources: names and branch only, no documents). */
+const CROSS_BRANCH_OK = new Set(['/api/stock', '/api/low-stock', '/api/service-calls', '/api/transfers/sources'])
 /** HR keeps employees' own bank details for the payroll file (WPS), so those are HR's to see. */
 const BANK_OK: Partial<Record<Role, Set<string>>> = { hr: new Set(['/api/employees']) }
 

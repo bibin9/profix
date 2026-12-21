@@ -57,8 +57,8 @@ for (const [who, w] of [['arjun', 1280], ['layla', 1440], ['arjun', 1920]] as co
   await shot(page, `bill-long-names-${who}-${w}`)
   await page.getByTestId('bill-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
-  // and the user lands on the purchase bills list, where the new bill is
-  await expect(page).toHaveURL(/#\/finance\/bills/)
-  await expect(page.locator('.drawer')).toHaveCount(0)
+  // and the saved bill stays open in place of its form (UAT 21 Dec; it landed on the bills list from 17 Dec)
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await expect(page.locator('.drawer h2')).toContainText((await page.locator('.toast').last().innerText()).match(/[A-Z]+-\d{4}-\d{5}/)![0])
   await expect.poll(() => stock(page)).toBe(before + 4)
 })
