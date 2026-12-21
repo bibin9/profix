@@ -1,4 +1,4 @@
--- Undo of migration 144 (email from PROfix). Run by hand, as the database owner, only to take the change out again.
+-- Undo of migration 146 (email from PROfix). Run by hand, as the database owner, only to take the change out again.
 -- Deploy the application version from before it first: the newer code reads these. The mail account settings and the
 -- record of emails sent are lost.
 BEGIN;
@@ -11,5 +11,5 @@ CREATE OR REPLACE FUNCTION factory_reset_kept() RETURNS text[] LANGUAGE sql IMMU
                'ct_settings','einv_settings','tally_feed_key','lead_routing','pos_terminal','currency_detail',
                'alert_settings','ai_settings','ai_usage']::text[]
 $$;
-DELETE FROM schema_migration WHERE name = '145_company_mail.sql';
+DELETE FROM schema_migration WHERE name = '146_company_mail.sql';
 COMMIT;

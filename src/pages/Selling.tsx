@@ -9,6 +9,7 @@ import { assignPriceList, createPriceList, setListPrice } from '../lib/selling'
 import { fmtAED } from '../lib/util'
 import { customerPriceListOnServer, listPriceOnServer, priceListOnServer } from '../lib/server'
 import { ReturnRequestList } from '../drawers/ReturnRequest'
+import { CustomerPrices } from './CustomerPrices'
 
 export function SalesReturns() {
   const { idx, openDrawer, prefs, server } = useApp()
@@ -60,6 +61,8 @@ export function PriceLists() {
             { key: 'creditLimit', label: 'Credit limit', type: 'aed', render: r => r.creditLimit ? fmtAED(Number(r.creditLimit)) : <span className="muted">No limit</span> },
           ]} /></div>
       </Section>
+      {/* BR-103: one customer's own price for an item, for a period: used on their sales lines before the price list */}
+      {server && <Section title="Customer prices"><CustomerPrices /></Section>}
       {adding && <NewList onClose={() => setAdding(false)} />}
     </div>
   )

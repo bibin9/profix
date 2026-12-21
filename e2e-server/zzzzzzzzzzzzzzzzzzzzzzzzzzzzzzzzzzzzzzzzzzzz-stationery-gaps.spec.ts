@@ -5,7 +5,7 @@ import { partyTab, completeTax } from './party-helpers'
 import { startSmtpSink } from '../server/tests/smtp-sink'
 
 /* 21 Dec: the stationery wholesaler's checklist (a Tally Prime replacement). What it asked for and PROfix did not have yet:
-   - 2.2 a special rate for one customer and one item, ahead of their price list;
+   - (2.2, a customer's own price for an item, is served by customer prices, BR-103, tested in its own spec);
    - 2.6 a default discount % on the customer, filled on each new sales line;
    - 1.1 a quotation delivered straight away (Deliver now), without a separate sales order step;
    - 8.4 a daily sales and collection page, 8.5 a pending delivery report;
@@ -45,87 +45,6 @@ const quoteRow = async (page: Page, docNo: string) => {
 }
 
 test.afterEach(() => forgetBranches())
-
-test('2.2 special rates: Aisha (Sales) adds a rate for one customer on their record; it fills the invoice line ahead of the price list, and can be changed and removed', async ({ page }) => {
-  await signIn(page, 'aisha')
-  await openCustomer(page, CUST)
-  const dr = page.locator('.drawer').last()
-  await expect(dr.getByTestId('cr-empty')).toBeVisible()
-  await dr.getByTestId('cr-item').selectOption('LED-12')
-  await expect(dr.getByTestId('cr-price')).toHaveValue('38') // starts at what they pay today
-  await dr.getByTestId('cr-price').fill('31.50')
-  await shot(page, 'sg-01-sales-adds-special-rate')
-  await dr.getByTestId('cr-save').click()
-  await okToast(page, 'Special rate saved: LED-12')
-  await expect(dr.getByTestId('cr-row-LED-12')).toContainText('31.50')
-  await expect(dr.getByTestId('cr-row-LED-12')).toContainText('38.00')
-  await shot(page, 'sg-02-special-rate-on-customer')
-  // below cost is refused, as on a price list
-  await dr.getByTestId('cr-item').selectOption('BLB-09')
-  await dr.getByTestId('cr-price').fill('0.50')
-  await dr.getByTestId('cr-save').click()
-  await expect(page.locator('.toast-err').last()).toContainText('below the cost of BLB-09')
-  await closeAll(page)
-  // a new invoice for this customer fills the special rate; another customer still gets the standard price
-  await page.goto('/#/sales/invoices')
-  await page.getByTestId('inv-new').click()
-  await page.getByTestId('so-customer').selectOption({ label: CUST })
-  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await addItem(page, 'LED-12')
-  await expect(page.getByTestId('amt-LED-12')).toHaveValue('31.5')
-  await shot(page, 'sg-03-invoice-line-takes-special-rate')
-  await closeAll(page)
-  await page.getByTestId('inv-new').click()
-  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
-  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await addItem(page, 'LED-12')
-  await expect(page.getByTestId('amt-LED-12')).toHaveValue('38')
-  await closeAll(page)
-  // changed, then removed
-  await openCustomer(page, CUST)
-  await dr.getByTestId('cr-item').selectOption('LED-12')
-  await expect(dr.getByTestId('cr-save')).toHaveText('Change rate')
-  await dr.getByTestId('cr-price').fill('32')
-  await dr.getByTestId('cr-save').click()
-  await okToast(page, 'Special rate saved')
-  await expect(dr.getByTestId('cr-row-LED-12')).toContainText('32.00')
-  await dr.getByTestId('cr-remove-LED-12').click()
-  await okToast(page, 'Special rate removed: LED-12')
-  await expect(dr.getByTestId('cr-empty')).toBeVisible()
-  // put back for the later steps
-  await post(page, '/customers/c1/rates', { sku: 'LED-12', price: '31.50' }, 'put')
-})
-
-test('2.2 special rates win over the customer\'s price list; Finance sees them read only; HR cannot read rates', async ({ page }) => {
-  await signIn(page, 'layla')
-  const lists = await apiGet<Row[]>(page, '/price-lists')
-  const pl = lists[0]!
-  const c = (await customers(page)).find(x => x.id === 'c2')!
-  await post(page, '/customers/c2', { ...c, priceListId: pl.id, version: c.version }, 'put')
-  await post(page, '/customers/c2/rates', { sku: 'BLB-09', price: '8.25' }, 'put')
-  await page.goto('/#/sales/orders')
-  await page.reload()
-  await page.getByRole('button', { name: 'New sales order' }).first().click()
-  await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
-  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
-  await addItem(page, 'BLB-09')
-  await expect(page.getByTestId('amt-BLB-09')).toHaveValue('8.25') // the special rate, not the list price
-  await addItem(page, 'LED-12')
-  await expect(page.getByTestId('amt-LED-12')).toHaveValue(String(Number(pl.prices['LED-12']))) // no special rate: the list price
-  await shot(page, 'sg-04-order-special-rate-beats-price-list')
-  await closeAll(page)
-  await signIn(page, 'arjun')
-  await openCustomer(page, 'Desert Rose Interiors')
-  const dr = page.locator('.drawer').last()
-  await expect(dr.getByTestId('cr-row-BLB-09')).toContainText('8.25')
-  await expect(dr.getByTestId('cr-add')).toHaveCount(0)
-  await expect(dr.getByTestId('cr-remove-BLB-09')).toHaveCount(0)
-  await shot(page, 'sg-05-finance-sees-rates-read-only')
-  expect((await page.request.put('/api/customers/c2/rates', { data: { sku: 'BLB-09', price: '9' } })).status()).toBe(403)
-  // the same readers as price lists: HR has no sales or finance view
-  await signIn(page, 'mariam')
-  expect((await page.request.get('/api/customer-rates')).status()).toBe(403)
-})
 
 test('2.6 default discount: Aisha gives a customer 5%; new quotation, order and invoice lines start at 5% and can be changed; the record says so', async ({ page }) => {
   await signIn(page, 'aisha')

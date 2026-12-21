@@ -26,6 +26,7 @@ export const AlertSettings = z.object({
   unusualExpenses: z.object({ on: z.boolean().default(true), pct: z.number().int().min(10).max(1000).default(50), minAmount: z.number().min(0).max(100000000).default(1000) }).default({ on: true, pct: 50, minAmount: 1000 }),
   lowMargin: z.object({ on: z.boolean().default(true), pct: z.number().min(0).max(95).default(10), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, pct: 10, days: 30 }),
   cashFlow: z.object({ on: z.boolean().default(true), days: z.number().int().min(7).max(90).default(30) }).default({ on: true, days: 30 }),
+  customerPrices: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(90).default(7) }).default({ on: true, days: 7 }),
 }).strict()
 export type AlertSettings = z.infer<typeof AlertSettings>
 export const defaultAlertSettings = (): AlertSettings => AlertSettings.parse({})
@@ -49,7 +50,7 @@ export interface Alert {
 export const RULE_LABEL: Record<keyof AlertSettings, string> = {
   overdueInvoices: 'Overdue customer invoices', latePayers: 'Late payers', billsDue: 'Supplier bills due',
   shortStock: 'Short stock', slowStock: 'Slow-moving stock', unusualExpenses: 'Unusual expenses',
-  lowMargin: 'Margin below the minimum', cashFlow: 'Cash flow trend',
+  lowMargin: 'Margin below the minimum', cashFlow: 'Cash flow trend', customerPrices: 'Customer prices ending',
 }
 const ROWS = 8
 const money = (d: Decimal) => 'AED ' + Number(d.toFixed(2)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -61,6 +62,8 @@ export const ruleVisible = (p: Principal, id: keyof AlertSettings): boolean => {
     case 'overdueInvoices': case 'latePayers': return fin || sales
     case 'billsDue': case 'unusualExpenses': case 'lowMargin': case 'cashFlow': return fin
     case 'shortStock': return inv
+    // BR-103: the sellers who quote those prices
+    case 'customerPrices': return fin || can(p, 'sales', 'create')
     // what is lying unsold and what it is worth: stock viewers see the items, cost viewers also the value
     case 'slowStock': return inv
   }
@@ -250,6 +253,28 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
           { key: 'ar', label: `Customer invoices falling due in ${n} days`, sub: 'Not yet overdue', amount: D(due.ar).toFixed(2) },
           { key: 'ap', label: `Supplier bills to pay by ${ahead}`, sub: 'Including any already overdue', amount: D(due.ap).toFixed(2) },
         ], more: 0, report: { module: 'finance', page: 'cash-flow' } })
+    }
+  }
+
+  // ---- BR-103: fixed customer prices that end soon; after the last day lines fall back to the price list ----
+  if (want('customerPrices')) {
+    const rows = (await tx.query<{ id: string; customerId: string; customerName: string; sku: string; itemName: string; uom: string; price: string; currency: string; validTo: string; days: number }>(
+      `SELECT cp.id, cp.customer_id AS "customerId", c.name AS "customerName", cp.sku, i.name AS "itemName", cp.uom, cp.price AS price, cp.currency,
+              to_char(cp.valid_to,'YYYY-MM-DD') AS "validTo", (cp.valid_to - $2::date) AS days
+         FROM customer_price cp JOIN party c ON c.company_id=cp.company_id AND c.id=cp.customer_id JOIN item i ON i.company_id=cp.company_id AND i.sku=cp.sku
+        WHERE cp.company_id=$1 AND cp.valid_to IS NOT NULL AND cp.valid_to >= $2::date AND cp.valid_to <= $2::date + $3::int AND cp.valid_from <= $2::date
+          -- a following price for the same customer, item and unit takes over: nothing ends for the seller
+          AND NOT EXISTS (SELECT 1 FROM customer_price n WHERE n.company_id=cp.company_id AND n.customer_id=cp.customer_id AND n.sku=cp.sku AND n.uom=cp.uom AND n.valid_from = cp.valid_to + 1)
+        ORDER BY cp.valid_to, c.name, cp.sku`, [p.companyId, on, s.customerPrices.days])).rows
+    if (rows.length) {
+      const soonest = Math.min(...rows.map(r => r.days))
+      out.push({ id: 'customerPrices', area: 'margin', severity: soonest <= 2 ? 'high' : 'medium',
+        title: `${rows.length} customer price${rows.length === 1 ? '' : 's'} ending within ${s.customerPrices.days} days`,
+        detail: `After the last day, quotations and invoices for ${rows.length === 1 ? 'this customer' : 'these customers'} start from the price list again. Agree a new price with the customer, or let it end.`,
+        count: rows.length,
+        rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: `${r.customerName} · ${r.sku} ${r.itemName}`, sub: `${r.currency} ${D(r.price).toFixed(2)} a ${r.uom}, ${r.days === 0 ? 'last day today' : `ends ${r.validTo}, in ${r.days} day${r.days === 1 ? '' : 's'}`}`,
+          days: r.days, open: { kind: 'party', type: 'customers', id: r.customerId } })),
+        more: Math.max(0, rows.length - ROWS), report: { module: 'sales', page: 'price-lists' } })
     }
   }
 

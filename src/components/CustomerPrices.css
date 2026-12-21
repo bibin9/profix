@@ -1,0 +1,16 @@
+/* BR-103: fixed customer prices. The tag under a sales line's price, and the customer prices list. */
+.cp-tag { display: flex; align-items: center; gap: 3px; justify-content: flex-end; margin-top: 2px; font-size: 11px; line-height: 1.25; color: var(--teal); white-space: normal; text-align: end; }
+.cp-tag svg { flex: none; }
+.cp-tag.cp-tag-changed { color: var(--amber, #b45309); }
+.line-cards td.lc-amt .cp-tag { grid-column: 1 / -1; justify-content: flex-start; text-align: start; }
+.cp-status { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2, var(--muted)); }
+.cp-status.cp-active { background: var(--teal-soft); color: var(--teal); }
+.cp-status.cp-upcoming { background: var(--surface-2); color: var(--text); }
+.cp-status.cp-ended { color: var(--muted); }
+.cp-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.cp-tools .seg { margin-inline-end: auto; }
+.cp-hist { list-style: none; margin: 0; padding: 0; }
+.cp-hist li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.cp-hist li:first-child { border-top: 0; }
+.cp-import-errors { margin: 8px 0 0; padding-inline-start: 18px; color: var(--red); font-size: 13px; }
+.cp-preview { max-height: 260px; overflow: auto; }

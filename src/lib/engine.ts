@@ -1,6 +1,6 @@
 import { riskCheck } from './ratings'
 import { termsOnCreate } from './terms'
-import { CURRENCIES, fxTag } from './currency'
+import { CURRENCIES, fxTag, rateOn } from './currency'
 import { wfGuard } from './customize'
 import type { CostAdjustment, DocFx,
   Data, DocLine, Item, Movement, MovementKind, DocType, Transfer, PurchaseOrder, SalesOrder,
@@ -229,20 +229,29 @@ export const awaitingDelivery = (inv: Invoice) => !!inv.deliverLater && !inv.del
 export function invoiceLines(d: Data, inv: Invoice) {
   return inv.lines ?? d.salesOrders.find(s => s.id === inv.soId)?.lines ?? []
 }
-/** Customer's price for an item: their price list if it has one, otherwise the item's standard selling price. */
-export function priceFor(d: Data, customerId: string | undefined, sku: string) {
-  // 21 Dec (stationery checklist 2.2): the customer's special rate for this item comes first
-  const special = customerId ? d.customerRates?.find(r => r.customerId === customerId && r.sku === sku) : undefined
-  if (special) return special.price
+/**
+ * BR-103: the customer's own price for an item on a date, per the item's own (stock) unit: the price set for this unit,
+ * else the one for the item's own unit, else any unit they have one for (divided by its size). A price in a foreign
+ * currency is taken at that day's rate. Undefined when the customer has none on that date.
+ */
+export function customerPriceOn(d: Data, customerId: string | undefined, sku: string, date = today(), uom?: string) {
+  if (!customerId || !d.customerPrices?.length) return undefined
+  const live = d.customerPrices.filter(p => p.customerId === customerId && p.sku === sku && p.validFrom <= date && (!p.validTo || p.validTo >= date))
+  if (!live.length) return undefined
+  const it = d.items.find(i => i.sku === sku)
+  const rec = (uom ? live.find(p => p.uom === uom) : undefined) ?? live.find(p => p.uom === it?.uom) ?? live[0]!
+  const factor = rec.uom === it?.uom ? 1 : it?.uoms?.find(u => u.uom === rec.uom)?.factor ?? 1
+  const rate = rec.currency === currencyCode() ? 1 : rateOn(d, rec.currency, date)
+  if (!(rate > 0)) return undefined
+  return { rec, perBase: round4(rec.price * rate / factor) }
+}
+/** Customer's price for an item: their own fixed price on the date (BR-103), else their price list, else the item's standard selling price. */
+export function priceFor(d: Data, customerId: string | undefined, sku: string, date?: string, uom?: string) {
+  const own = customerPriceOn(d, customerId, sku, date, uom)
+  if (own) return own.perBase
   const c = d.customers.find(x => x.id === customerId)
   const pl = c?.priceListId ? d.priceLists?.find(p => p.id === c.priceListId) : undefined
   return pl?.prices[sku] ?? d.items.find(i => i.sku === sku)?.price ?? 0
-}
-/** Where a customer's price for an item comes from, said in words beside the rate (21 Dec). */
-export function priceSource(d: Data, customerId: string | undefined, sku: string): 'special' | 'list' | 'standard' {
-  if (customerId && d.customerRates?.some(r => r.customerId === customerId && r.sku === sku)) return 'special'
-  const c = d.customers.find(x => x.id === customerId)
-  return c?.priceListId && d.priceLists?.find(p => p.id === c.priceListId)?.prices[sku] != null ? 'list' : 'standard'
 }
 /** What the customer owes plus what they have ordered and not yet been invoiced for, VAT included. */
 export function customerExposure(d: Data, customerId: string, excludeSo?: string) {

@@ -36,7 +36,6 @@ import { Btn, Actions } from './common'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
 import { PartyStart } from './PartyStart'
-import { CustomerRatesSection } from '../components/CustomerRates'
 import { StatementButton } from './PartyStatement'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
@@ -53,6 +52,7 @@ import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
 import { NEW_CUSTOMER_STAGE, customerStage } from '../lib/partyStage'
 import { nationalPhone, phoneShown } from '../lib/phone'
+import { CustomerPrices } from '../pages/CustomerPrices'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
@@ -959,8 +959,6 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ['Default discount', p.defaultDiscount ? `${p.defaultDiscount}%` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
-      {/* 21 Dec (stationery checklist 2.2): this customer's special rates, kept here on the record */}
-      {type === 'customers' && server && <CustomerRatesSection id={p.id} />}
       {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}
       {(type === 'suppliers' || p.counterpartId) && <CounterpartSection type={type} id={p.id} />}
       {type === 'customers' && !SLIM_CUSTOMER && <Section title="Lead stage">
@@ -972,6 +970,8 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
           : <p className="muted">No invoices yet.</p>}
       </Section>}
       {type === 'customers' && <CustomerCrm id={p.id} />}
+      {/* BR-103: the customer's own fixed prices, with + New in a popup */}
+      {type === 'customers' && server && (can('sales', 'view') || can('finance', 'view')) && <Section title="Prices"><CustomerPrices customerId={p.id} /></Section>}
       {type === 'suppliers' && <Section title={tf('Purchase orders ({n})', { n: pos.length })}>
         <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>

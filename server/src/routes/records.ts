@@ -60,7 +60,8 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   journal: { label: 'Journal entry', kind: 'journal' }, journal_line: { label: 'Journal entry', kind: 'journal', parent: { table: 'journal', fk: 'journal_id' } },
   pos_sale: { label: 'Point of sale' }, pos_sale_line: { label: 'Point of sale', parent: { table: 'pos_sale', fk: 'sale_id' } },
   pick_list: { label: 'Pick list' }, pick_list_line: { label: 'Pick list', parent: { table: 'pick_list', fk: 'pick_id' } },
-  price_list_price: { label: 'Price list', parent: { table: 'price_list', fk: 'list_id' } }, customer_rate: { label: 'Customer special rate' },
+  price_list_price: { label: 'Price list', parent: { table: 'price_list', fk: 'list_id' } },
+  customer_price: { label: 'Customer price' },
   landed_cost_alloc: { label: 'Purchase bill', kind: 'bill', parent: { table: 'purchase_bill', fk: 'bill_id' } },
   landed_voucher: { label: 'Landed cost voucher' }, item_cost_adjust: { label: 'Stock cost change' }, landed_voucher_alloc: { label: 'Landed cost voucher' },
   party: { label: 'Customer or supplier', kind: 'party' }, item: { label: 'Item', kind: 'item' }, warehouse: { label: 'Warehouse' },
@@ -82,11 +83,11 @@ interface MasterSpec { table: string; key: string; what: string; may: (p: Princi
 const party = (kind: 'customer' | 'supplier'): MasterSpec => ({
   table: 'party', key: 'id', what: kind === 'customer' ? 'customer' : 'supplier', extraWhere: `kind='${kind}'`, nameSql: 'name',
   may: p => can(p, 'crm', 'create') || can(p, kind === 'customer' ? 'sales' : 'procurement', 'create'),
-  refCols: ['customer_id', 'supplier_id', 'party_id', 'counterpart_id'], own: ['party_address', 'crm_contact', 'customer_rate'],
+  refCols: ['customer_id', 'supplier_id', 'party_id', 'counterpart_id'], own: ['party_address', 'crm_contact'],
 })
 const MASTERS: Record<string, MasterSpec> = {
   item: { table: 'item', key: 'sku', what: 'item', nameSql: "sku || ' · ' || name", may: p => can(p, 'inventory', 'create'),
-    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture', 'customer_rate'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
+    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
   customer: party('customer'), supplier: party('supplier'),
   warehouse: { table: 'warehouse', key: 'id', what: 'warehouse', nameSql: 'name', may: p => can(p, 'branches', 'create'),
     refCols: ['wh', 'from_wh', 'to_wh', 'return_wh', 'last_wh'], own: [], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }] },
@@ -340,7 +341,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
     const deletable = allowed && !why && !b.length
     return { ...base, name, allowed, deletable, reason: why ?? (b.length ? `Used by ${b.length === 1 ? 'another record' : 'other records'}.` : null), blockers: b,
       remove: async () => {
-        for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t.startsWith('item') || (t === 'customer_rate' && m.table === 'item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
+        for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
         for (const z of m.zeroRows ?? []) await tx.query(`DELETE FROM ${z.table} WHERE company_id=$1 AND ${m.table === 'item' ? 'sku' : 'wh'}=$2`, [p.companyId, row[m.key]])
         await tx.query(`DELETE FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2`, [p.companyId, row[m.key]])
       } }

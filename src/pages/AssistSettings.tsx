@@ -21,6 +21,7 @@ const RULES: { id: AlertRule; label: string; hint: string; nums: Num[] }[] = [
   { id: 'unusualExpenses', label: 'Unusual expenses', hint: 'An expense account this month more than this % above its monthly average over the last three months, and at least this amount. Seen by Finance.', nums: [{ k: 'pct', label: 'Above normal by', min: 10, max: 1000, unit: '%' }, { k: 'minAmount', label: 'At least', min: 0, max: 100000000, unit: 'AED' }] },
   { id: 'lowMargin', label: 'Margin below the minimum', hint: 'Invoices in the last days whose margin on delivered stock is below this %. An item with no cost is left out, never counted as 100%. Seen by Finance.', nums: [{ k: 'pct', label: 'Minimum margin', min: 0, max: 95, unit: '%' }, { k: 'days', label: 'Look back', min: 1, max: 365, unit: 'days' }] },
   { id: 'cashFlow', label: 'Cash flow trend', hint: 'More cash out than in over the last days, or bank and cash plus customers due less bills due going below zero in the next days. Seen by Finance.', nums: [{ k: 'days', label: 'Window', min: 7, max: 90, unit: 'days' }] },
+  { id: 'customerPrices', label: 'Customer prices ending', hint: 'Fixed customer prices whose last day is within this many days, unless a following price takes over. Seen by sales staff and Finance.', nums: [{ k: 'days', label: 'Ending within', min: 1, max: 90, unit: 'days' }] },
 ]
 
 export function AssistSettingsPage() {

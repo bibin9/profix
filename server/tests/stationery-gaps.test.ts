@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { setup, login } from './helpers.js'
 import { startSmtpSink } from './smtp-sink.js'
 
-/* 21 Dec, the stationery wholesaler's checklist: customer special rates (2.2), default discount (2.6) and email from
+/* 21 Dec, the stationery wholesaler's checklist: default discount (2.6; a customer's own price, 2.2, is served by customer prices) and email from
    PROfix with the PDF attached (8.8), at the API, as each role they concern. */
 
 let app: FastifyInstance, teardown: () => Promise<void>
@@ -23,19 +23,6 @@ type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explic
 const call = (method: 'GET' | 'POST' | 'PUT', url: string, cookie: string, payload?: object) => app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) })
 const ok = async (r: ReturnType<typeof call>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() as R }
 const PDF = Buffer.from('%PDF-1.4\n' + 'x'.repeat(200) + '\n%%EOF\n').toString('base64')
-
-test('special rates: Sales sets one, it is refused below cost and for another role; Finance reads; HR may not', async () => {
-  const r = await ok(call('PUT', '/api/customers/c1/rates', SAL, { sku: 'LED-12', price: '31.50' }))
-  assert.equal(r.price, '31.50')
-  const low = await call('PUT', '/api/customers/c1/rates', SAL, { sku: 'BLB-09', price: '0.50' })
-  assert.equal(low.statusCode, 400); assert.match(low.body, /below the cost of BLB-09/)
-  assert.equal((await call('PUT', '/api/customers/c1/rates', FIN, { sku: 'LED-12', price: '30' })).statusCode, 403)
-  const list = await ok(call('GET', '/api/customer-rates?customerId=c1', FIN)) as unknown as R[]
-  assert.ok(list.some(x => x.sku === 'LED-12' && x.price === '31.50'))
-  assert.equal((await call('GET', '/api/customer-rates', HR)).statusCode, 403)
-  await ok(call('POST', '/api/customers/c1/rates/remove', SAL, { sku: 'LED-12' }))
-  assert.ok(!((await ok(call('GET', '/api/customer-rates?customerId=c1', SAL))) as unknown as R[]).some(x => x.sku === 'LED-12'))
-})
 
 test('email settings: only an administrator sees and changes them; the password is never returned', async () => {
   assert.equal((await call('GET', '/api/settings/mail', SAL)).statusCode, 403)

@@ -68,7 +68,6 @@ export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
 /** A special rate for one customer and one item (21 Dec, stationery checklist 2.2). */
 /** One line of a past sale imported from Tally: nothing is posted from it. */
 export interface SalesHistoryRow { id: string; date: string; voucherNo: string; customerId: string; sku: string; qty: number; rate: number; discount: number; amount: number }
-export interface CustomerRate { customerId: string; sku: string; price: number; updatedAt?: string; updatedBy?: string }
 export interface Party {
   id: string; code: string; name: string; contact: string; phone: string
   /** Server: cost centre and the company's own list fields. */
@@ -295,6 +294,8 @@ export interface SalesReturn {
   group?: string
 }
 export interface PriceList { id: string; name: string; note?: string; prices: Record<string, number> }
+/** BR-103: one customer's own price for an item, in one unit and currency, from a date and (optionally) to a date. */
+export interface CustomerPrice { id: string; customerId: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
 
 /* ---------- Buying: material request → RFQ → supplier quotes → PO → returns ---------- */
 export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'
@@ -385,8 +386,8 @@ export interface Data {
   /** 20 Dec: folders for saved reports (everyone's, and this person's own), and whether this person may share reports. */
   reportFolders?: ReportFolder[]; reportCanShare?: boolean
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
-  /** Customer special rates (21 Dec): one customer's price for one item, ahead of their price list. */
-  customerRates?: CustomerRate[]
+  /** BR-103: customer prices that are current or still to start (server). */
+  customerPrices?: CustomerPrice[]
   /** Server: past sales imported from Tally (stationery checklist 10.5, 10.6), read-only; they feed last rates and price history. */
   salesHistory?: SalesHistoryRow[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */
