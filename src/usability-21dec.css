@@ -50,3 +50,32 @@ table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-al
   .hd-actions > .hd-quick { display: block; text-align: center; }
   .hd-actions > .hd-quick > svg { display: inline-block; vertical-align: -2px; margin-inline-end: 6px; }
 }
+
+/* 8. Tablets held upright (761 to 1199 px; the owner's pick, 21 Dec: "Tighter table that scrolls"). Since the insert-line
+   button and the wider boxes of 17 Dec, a document's line table needed about 909 px, so on an 820 px iPad it ran about
+   170 px past the screen and hid the stock checks and Remove. The table is now tighter (less padding, a narrower tax code,
+   quantity and unit, the two line buttons stacked), and whatever still does not fit slides sideways inside its own card
+   instead of past the screen. The line buttons (insert above, Remove) stay pinned at the end of each row while it slides.
+   Computers (1200 px and wider) and phones (line cards) are unchanged. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .lines:has(> table.line-table) { overflow-x: auto; overscroll-behavior-x: contain; }
+  .line-table > thead > tr > th, .line-table > tbody > tr > td { padding-inline: 6px; }
+  .line-table th.lh-amt-tools { padding-inline-end: calc(6px + var(--lh-tools-room)); }
+  /* The tax box keeps to one line: a long code such as VAT-RCM IMPORT on a purchase order ends in "…"
+     instead of wrapping onto four lines. Where the browser can size a box to its chosen value, it does. */
+  .line-table td.lc-tax select { width: 88px; min-width: 0; max-width: 88px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @supports (field-sizing: content) {
+    .line-table td.lc-tax select { field-sizing: content; width: auto; min-width: 88px; max-width: 200px; }
+  }
+  .line-table .qty-in input { width: 64px; }
+  .line-table .qty-in > .uom-sel, .line-table .qty-in > span.muted { width: 64px; min-width: 64px; max-width: 64px; }
+  .line-table td.lc-remove { white-space: normal; width: 1%; }
+  .line-table td.lc-remove > * { display: flex; margin-inline: auto; }
+  .line-table:has(> tbody > tr > td.lc-remove:last-child) > thead > tr > th:last-child, .line-table > tbody > tr > td.lc-remove {
+    position: sticky; inset-inline-end: 0; z-index: 1; }
+  .line-table > tbody > tr > td.lc-remove { background: var(--card, #fff); }
+  .line-table:has(> tbody > tr > td.lc-remove:last-child) > thead > tr > th:last-child { z-index: 4; }
+  .line-table > tbody > tr > td.lc-remove { box-shadow: -6px 0 6px -6px rgb(15 27 45 / .25); }
+  html[dir="rtl"] .line-table > tbody > tr > td.lc-remove { box-shadow: 6px 0 6px -6px rgb(15 27 45 / .25); }
+  .paper .line-table > tbody > tr:nth-child(even) > td.lc-remove { background: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), color-mix(in srgb, var(--bg) 60%, transparent)), var(--card, #fff); }
+}
