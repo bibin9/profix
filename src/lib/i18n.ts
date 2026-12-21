@@ -10,6 +10,7 @@ import { STOCKSTATUS_AR } from './i18n-stockstatus'
 import { PREVIEW_AR } from './i18n-preview'
 import { WINDOW_AR } from './i18n-window'
 import { ITEMSEARCH_AR } from './i18n-itemsearch'
+import { LANDED_AR } from './i18n-landed'
 import { CATREPORTS_AR } from './i18n-catreports'
 import { SELECTION_AR } from './i18n-selection'
 import { REPORTS_AR } from './i18n-reports'
@@ -177,6 +178,7 @@ for (const [k, v] of Object.entries(STOCKSTATUS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PREVIEW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(WINDOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(ITEMSEARCH_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(LANDED_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SELECTION_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(REPORTS_AR)) if (!(k in AR)) AR[k] = v

@@ -115,6 +115,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'cfr': 'Cost and freight: the supplier pays the sea freight to the named port; you pay insurance and everything after arrival.',
   'channel': 'The channel used to reach people in this campaign, such as email, WhatsApp or an exhibition.',
   'charge': 'The extra charge on this line, such as freight, customs duty or handling.',
+  'charge-type': 'The kind of charge, such as freight or customs duty. Each type says whether it is owed to a supplier or booked to its own payable account.',
   'charge-each-month-to': 'The expense account each month\'s share is booked to.',
   'charge-to': 'The account or party this charge is recorded against.',
   'charged-by': 'The supplier who billed this charge, such as the shipping line or clearing agent. You owe them, not the goods supplier.',
