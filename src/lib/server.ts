@@ -259,7 +259,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
+export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -1338,6 +1338,8 @@ export const companyFeaturesOnServer = (c: CompanyProfile, patch: Partial<Compan
 
 /** 20 Dec: BRD BR-07 as a company switch: true makes customers and suppliers pick-only on documents. */
 export const partyPickOnlyOnServer = (pickOnly: boolean) => api<{ partyPickOnly: boolean }>('PUT', '/company/party-new', { pickOnly })
+/** The planning period for suggested purchase quantities, 1 to 365 days (smart item preview, 21 Dec). */
+export const planningDaysOnServer = (days: number) => api<{ planningDays: number }>('PUT', '/company/planning-days', { days })
 
 /** Theme and brand colour, kept for the whole company on the server (UAT 14 Dec). */
 export const companyThemeOnServer = (theme: string, brandColor?: string) => api<{ theme: string; brandColor?: string }>('PUT', '/company/theme', { theme, ...(brandColor ? { brandColor } : {}) })

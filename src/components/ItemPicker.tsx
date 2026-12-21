@@ -8,6 +8,7 @@ import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
 import { RecordInfo, RecordSummary } from './RecordPreview'
+import { ItemInsight, type InsightMode } from './ItemInsight'
 import './ItemPicker.css'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
@@ -26,7 +27,9 @@ export interface Basket { sku: string; name: string; uom: string; qty: number; s
 
 const PAGE = 25
 
-export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc, wh, kept, onKeep }: {
+export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc, wh, kept, onKeep, insight }: {
+  /** The smart preview of the item in the side pane: sales or purchase, for the document's customer or supplier (21 Dec). */
+  insight?: { mode: InsightMode; party?: string }
   ctx: PickCtx
   onClose: () => void
   /** the basket, in the units chosen; the picker closes after */
@@ -235,7 +238,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
           <button type="button" className="icon-btn" aria-label={t('Close')} onClick={onClose} data-testid="ip-close"><X size={18} /></button>
         </header>
 
-        {mode === 'search' ? <div className={wide ? 'ip-body ip-has-detail' : 'ip-body'}>
+        {mode === 'search' ? <div className={wide ? (insight ? 'ip-body ip-has-detail ip-has-insight' : 'ip-body ip-has-detail') : 'ip-body'}>
           <aside className="ip-filters" aria-label={t('Filters')} data-testid="ip-filters">
             {facets.length === 0 && <p className="muted small">{t('Filters appear here from what you search: brand, category, colour, size and more.')}</p>}
             {facets.map((f, n) => <details key={f.key} open={(!phone && n < 4) || f.values.some(v => isOn(f, v.value))} className="ip-facet" data-testid={`ip-facet-${f.key}`}>
@@ -307,7 +310,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
             </div>}
           </div>
           {wide && <aside className="ip-detail" aria-label={t('Item details')} aria-live="polite" data-testid="ip-detail">
-            {peekSku ? <RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" />
+            {peekSku ? <>{insight && <ItemInsight key={`ii-${peekSku}`} sku={peekSku} mode={insight.mode} party={insight.party} />}<RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" /></>
               : <p className="muted small">{t('Point at an item, or move to it with the arrow keys, to see all its details here.')}</p>}
           </aside>}
         </div> : <PasteRows ctx={ctx} local={local} server={server} allow={allow} onTake={(rs) => {

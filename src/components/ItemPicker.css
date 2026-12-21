@@ -100,5 +100,7 @@
 /* the item's whole record beside the results (client, 21 Dec: "see everything like view screen or mouse over"), on wide screens */
 .ip-panel.ip-wide { width: min(1400px, 100vw); }
 .ip-body.ip-has-detail { grid-template-columns: 230px minmax(0, 1fr) 340px; }
+/* sales and purchase screens: the pane also holds the smart preview's tables, so it is wider */
+.ip-body.ip-has-detail.ip-has-insight { grid-template-columns: 230px minmax(0, 1fr) 440px; }
 .ip-detail { border-inline-start: 1px solid var(--line); background: var(--card); padding: 14px 16px; overflow-y: auto; min-height: 0; }
 .ip-row:not(.on):hover { background: var(--surface-2); }

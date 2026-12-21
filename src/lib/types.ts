@@ -639,6 +639,8 @@ export interface CompanyProfile {
   /** BRD BR-07 as a company switch (20 Dec): on, customers and suppliers are only picked on documents (made in Masters);
    *  off or unset, documents offer "+ New customer" and "+ New supplier" to roles that may create them. */
   partyPickOnly?: boolean
+  /** Server: days of demand a suggested purchase quantity covers (smart item preview, 21 Dec); 14 unless set. */
+  planningDays?: number
   name: string; legalName: string; trn: string; address: string; phone: string; email: string
   currency: string; vatRate: number;
   /** Server mode: the base currency (currency) is locked because something has been posted. */
