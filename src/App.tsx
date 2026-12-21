@@ -1,5 +1,6 @@
 import { HelpPage } from './components/Help'
 import { RecordPreviewHost } from './components/RecordPreview'
+import { SelectSearchPreviewHost } from './components/SelectSearchPreview'
 import { AppProvider, MODULES, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
@@ -204,6 +205,7 @@ function Main({ held }: { held?: boolean } = {}) {
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       <Drawers />
       <RecordPreviewHost />
+      <SelectSearchPreviewHost />
       <ProcessFieldAsk />
       <Toasts />
       <FullViewExit />

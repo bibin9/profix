@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { t, tf } from '../lib/i18n'
 import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
+import { setRowPreview } from '../lib/ssPreview'
 import { allNear, compact, wordFound } from '../lib/searchWords'
 import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
 
@@ -20,6 +21,12 @@ type Row = { key: string; value: string; label: string; disabled: boolean; group
   /** found one typing slip away, as nothing matched as typed (21 Dec) */ close?: boolean }
 
 const PHONE = '(max-width: 700px), (pointer: coarse)'
+/* 21 Dec (client: "search once, select many, add all", from the dropdown itself and on a phone): a list marked data-multi
+ * (Add item on a document's lines) gives each item a tick box and an (i) that opens the item's preview under its row.
+ * Ticked items go in together with Add; a tap on a row still adds that one item at once while nothing is ticked.
+ * The preview is drawn by the app into the box under the row (lib/ssPreview): this list sits outside the app. */
+/** The event a data-multi list gets when ticked items are added: detail is their values (SKUs), in the order ticked. */
+export const ADD_MANY_EVENT = 'ss-addmany'
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
   el instanceof HTMLSelectElement && !el.disabled && !el.multiple && el.size <= 1 && !el.hasAttribute('data-nosearch')
 
@@ -68,6 +75,10 @@ export function SelectSearch() {
   const [active, setActive] = useState(0)
   const [ticks, tick] = useState(0)
   const [phone, setPhone] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const [info, setInfo] = useState<string | null>(null)
+  // the app's preview of a row goes when its (i) is closed or the list closes
+  useEffect(() => { if (!info || !el) setRowPreview(null) }, [info, el])
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -79,6 +90,7 @@ export function SelectSearch() {
     cur.current = s // at once, so the next keys typed (a scanner's) go into this search, not a second one
     setPhone(window.matchMedia(PHONE).matches)
     setQ(typed)
+    setPicked([]); setInfo(null)
     const rows = order(readRows(s), typed)
     // Add item opened by typing: the first row that matches is the one Enter picks
     const sel = typed && s.hasAttribute('data-type-opens') ? -1 : rows.findIndex(r => r.selected && !r.pinned)
@@ -180,8 +192,18 @@ export function SelectSearch() {
 
   if (!el) return null
 
+  const multi = el.hasAttribute('data-multi')
+  const canTick = (r: Row | undefined): r is Row => !!r && multi && !r.pinned && !r.disabled && !!r.value
+  const toggle = (v: string) => setPicked(p => (p.includes(v) ? p.filter(x => x !== v) : [...p, v]))
+  const addPicked = (vals: string[]) => {
+    if (!vals.length) return
+    const s = el; close()
+    s.dispatchEvent(new CustomEvent<string[]>(ADD_MANY_EVENT, { detail: vals, bubbles: true }))
+  }
   const pick = (r: Row) => {
     if (r.disabled) return
+    // with items ticked, a tap on another row ticks it too (on a phone the tick box is small), instead of adding only that one
+    if (picked.length && canTick(r)) { toggle(r.value); return }
     // what was typed goes with "+ New …", so the new record's form can start with that name
     choose(el, r.value, r.pinned ? q.trim() : '', q.trim()); close()
   }
@@ -197,6 +219,10 @@ export function SelectSearch() {
     // 20 Dec: a Tally key (Alt+C, F5 to F9, Ctrl+A, Alt+P, F1 …) pressed with the list open did nothing, and F5 reloaded
     // the page. The list closes and the key goes to its dropdown, as if the list had not been open.
     if (isShortcut(e.nativeEvent)) { e.preventDefault(); const s = el; close(); s.dispatchEvent(copyKey(e.nativeEvent)); return }
+    // data-multi: Ctrl+Space (or Insert) ticks the row, Ctrl+Enter adds every ticked item (or the row when none is), Ctrl+I opens its preview
+    if (multi && ((e.ctrlKey && e.key === ' ') || e.key === 'Insert')) { e.preventDefault(); const r = shown[act]; if (canTick(r)) toggle(r.value); return }
+    if (multi && (e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); const r = shown[act]; addPicked(picked.length ? picked : canTick(r) ? [r.value] : []); return }
+    if (multi && e.ctrlKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); const r = shown[act]; if (canTick(r)) setInfo(i => (i === r.value ? null : r.value)); return }
     if (e.key === 'ArrowDown') { e.preventDefault(); step(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1) }
     else if (e.key === 'Home' && !q) { e.preventDefault(); if (pickable.length) setActive(pickable[0]) }
@@ -235,16 +261,45 @@ export function SelectSearch() {
             const head = heads[i]
             return <div key={row.key}>
               {head && <div className="ss-group" role="presentation">{head}</div>}
-              <div id={id + row.key} role="option" aria-selected={row.selected} aria-disabled={row.disabled || undefined} data-active={i === act} data-rec-value={row.pinned || !row.value ? undefined : row.value}
-                className={['ss-opt', row.selected && 'sel', row.disabled && 'off', row.pinned && 'act', i === act && 'hl', row.group && 'in'].filter(Boolean).join(' ')}
-                onMouseDown={e => e.preventDefault()} onMouseMove={() => { if (!row.disabled && i !== act) setActive(i) }} onClick={() => pick(row)}>
-                {row.label || ' '}
-              </div>
+              {(() => {
+                const opt = <div id={id + row.key} role="option" aria-selected={row.selected} aria-disabled={row.disabled || undefined} data-active={i === act} data-rec-value={row.pinned || !row.value ? undefined : row.value}
+                  className={['ss-opt', row.selected && 'sel', row.disabled && 'off', row.pinned && 'act', i === act && 'hl', row.group && 'in'].filter(Boolean).join(' ')}
+                  onMouseDown={e => e.preventDefault()} onMouseMove={() => { if (!row.disabled && i !== act) setActive(i) }} onClick={() => pick(row)}>
+                  {row.label || ' '}
+                </div>
+                if (!canTick(row)) return opt
+                const on = picked.includes(row.value), open = info === row.value
+                return <>
+                  <div className={['ss-mrow', on && 'on'].filter(Boolean).join(' ')} data-testid={`ss-row-${row.value}`}>
+                    <button type="button" role="checkbox" aria-checked={on} className="ss-tick" tabIndex={-1} aria-label={`${t('Select')} ${row.label}`}
+                      onMouseDown={e => e.preventDefault()} onClick={() => toggle(row.value)} data-testid={`ss-tick-${row.value}`}>{on ? '✓' : ''}</button>
+                    {opt}
+                    <button type="button" className="ss-info" tabIndex={-1} aria-expanded={open} aria-label={`${t('Details of')} ${row.label}`} title={t('Details (Ctrl+I)')}
+                      onMouseDown={e => e.preventDefault()} onClick={() => setInfo(open ? null : row.value)} data-testid={`ss-info-${row.value}`}>i</button>
+                  </div>
+                  {open && <div className="ss-preview" data-testid={`ss-preview-${row.value}`}>
+                    <div ref={b => { if (b) setRowPreview({ el: b, sku: row.value, insight: el.dataset.insight || undefined }) }} />
+                  </div>}
+                </>
+              })()}
             </div>
           })}
           {!shown.some(x => !x.pinned) && <div className="ss-none" data-testid="select-search-none">{t('No match for')} “{q}”</div>}
           {more > 0 && <div className="ss-none" data-testid="select-search-more">{tf('{n} more. Type to narrow the list.', { n: more.toLocaleString('en-US') })}</div>}
         </div>
+        {multi && (() => {
+          const tickable = shown.filter(canTick).map(r => r.value)
+          const allOn = tickable.length > 0 && tickable.every(v => picked.includes(v))
+          return <div className="ss-multi" data-testid="ss-multi-bar">
+            {picked.length
+              ? <span className="ss-multi-n" data-testid="ss-multi-count">{tf(picked.length === 1 ? '{n} item selected' : '{n} items selected', { n: picked.length })}</span>
+              : <span className="ss-multi-hint" data-testid="ss-multi-hint">{t('Tick items to add several at once. i shows details.')}</span>}
+            {tickable.length > 1 && tickable.length <= 50 && <button type="button" className="link small" onMouseDown={e => e.preventDefault()}
+              onClick={() => setPicked(p => (allOn ? p.filter(v => !tickable.includes(v)) : [...p, ...tickable.filter(v => !p.includes(v))]))} data-testid="ss-select-all">{t(allOn ? 'Clear shown' : 'Select all shown')}</button>}
+            {picked.length > 0 && <button type="button" className="ss-add-many" onMouseDown={e => e.preventDefault()} onClick={() => addPicked(picked)} data-testid="ss-add-many">
+              {tf(picked.length === 1 ? 'Add {n} item' : 'Add {n} items', { n: picked.length })}</button>}
+          </div>
+        })()}
       </div>
     </>, host)
 }

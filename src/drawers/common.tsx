@@ -2,6 +2,7 @@ import { ItemLink } from '../components/ProfileLink'
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
+import { ADD_MANY_EVENT } from '../components/SelectSearch'
 import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
@@ -53,7 +54,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
   // finds the item by its SKU and barcodes (keys); what was typed comes back with the pick, so a carton's barcode adds a carton
   const searched = useRef('')
   return (
-    <MasterSelect kind="item" value="" data-insight={insight || undefined} aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
+    <MasterSelect kind="item" value="" data-insight={insight || undefined} data-multi="" aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
       onInput={e => { searched.current = e.currentTarget.dataset.searched ?? '' }} onKeyDown={e => onKeyDown.current(e)}
       onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q) }} testid="line-add-item">
       <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
@@ -188,7 +189,16 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     if (e.key === 'F2') { e.preventDefault(); setFinding(true) } else if (e.key === 'Escape' && at != null) { e.preventDefault(); e.stopPropagation(); setInsertAt(null) }
   }
   const onAddKey = useRef(addKeys)
-  useLayoutEffect(() => { onAddPick.current = pickAdd; onAddKey.current = addKeys })
+  // 21 Dec: items ticked in the Add item list itself come in together, each in the document's unit, as Find items adds them
+  const addTicked = (vals: string[]) => addMany(vals.flatMap(v => { const it = idx.items.get(v); return it ? [{ sku: v, uom: docUnit(it, side), qty: 1 }] : [] }))
+  const onAddTicked = useRef(addTicked)
+  useLayoutEffect(() => { onAddPick.current = pickAdd; onAddKey.current = addKeys; onAddTicked.current = addTicked })
+  useEffect(() => {
+    const b = linesBox.current; if (!b) return
+    const h = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"]')) onAddTicked.current((e as CustomEvent<string[]>).detail ?? []) }
+    b.addEventListener(ADD_MANY_EVENT, h)
+    return () => b.removeEventListener(ADD_MANY_EVENT, h)
+  }, [])
   return (
     <div className="lines" ref={linesBox}>
       <div className="scan-row">
