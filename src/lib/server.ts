@@ -1370,10 +1370,11 @@ export const cancelPOOnServer = (poId: string) => api<{ id: string; docNo: strin
 /** Goods received on a purchase order: qty by line, in the order's line order. */
 export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[],
   /** 16 Dec 2.2 / 2.3: the supplier's delivery note from the review, and the cost an Admin changed on a line (by line index) */
-  more?: { deliveryNote?: string; costs?: (number | undefined)[] }) {
+  more?: { deliveryNote?: string; costs?: (number | undefined)[]; landed?: { allocateBy: 'value' | 'qty'; charges: { supplierId: string; supplierInvoiceNo: string; label: string; amount: string; vat: boolean }[] } }) {
   // a batch-tracked line carries its batch number with the manufacturing and expiry dates
   const lines = qtys.map((q, i) => { const b = lots?.[i], c = more?.costs?.[i]; return { lineNo: i + 1, qty: dec(q), ...(c !== undefined ? { unitCost: dec(c) } : {}), ...(b?.batch.trim() ? { batches: [{ batchNo: b.batch.trim().toUpperCase(), qty: dec(q), mfgDate: b.mfg || null, expiryDate: b.expiry || null }] } : {}) } }).filter(l => Number(l.qty) > 0)
-  return api<{ docNo: string }>('POST', `/purchase-orders/${poId}/receive`, { date, lines, ...(more?.deliveryNote ? { deliveryNote: more.deliveryNote } : {}) })
+  return api<{ docNo: string; receipt?: { id: string; docNo: string }; landed?: { docNo: string; chargeBillNo: string; supplierId: string; total: string }[] }>('POST', `/purchase-orders/${poId}/receive`,
+    { date, lines, ...(more?.deliveryNote ? { deliveryNote: more.deliveryNote } : {}), ...(more?.landed?.charges.length ? { landed: { allocateBy: more.landed.allocateBy, charges: more.landed.charges.map(c => ({ ...c, supplierInvoiceNo: c.supplierInvoiceNo.trim(), label: c.label.trim(), amount: dec(Number(c.amount), 2) })) } } : {}) })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
 export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number

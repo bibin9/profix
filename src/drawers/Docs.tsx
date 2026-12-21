@@ -668,15 +668,15 @@ export function POView({ id }: { id: string }) {
       <WorkflowBar doctype="po" id={po.id} />
       {reviewing && server && <ReviewPost kind="receipt" title={tf('Review goods receipt for {no}', { no: po.no })} fx={po.fx}
         intro={tf('Filled from {no}: change any quantity (less for a part delivery), then post the receipt into {wh}. Nothing is posted until you press Post goods receipt.', { no: po.no, wh: idx.whs.get(po.wh)?.name ?? '' })}
-        costEditable={isFullAdmin(idx.data, user.id)} onClose={() => setReviewing(false)}
+        costEditable={isFullAdmin(idx.data, user.id)} onClose={() => setReviewing(false)} landedOk={!extra.some(l => l.sku && l.qty > 0)}
         lines={po.lines.map((l, i) => ({ key: String(i + 1), sku: l.sku, ordered: l.qty, done: l.received, left: Math.max(0, l.qty - l.received), qty: Math.max(0, q(l.sku, l.qty - l.received)), price: l.netUnit ?? l.cost, fromTransit: l.transitQty }))}
         onPost={async r => {
           const more = extra.filter(l => l.sku && l.qty > 0)
           const qtys = po.lines.map((_l, i) => r.qty[String(i + 1)] ?? 0), costs = po.lines.map((_l, i) => r.cost[String(i + 1)])
           const res = await serverAct(() => more.length
             ? goodsReceiptOnServer({ poId: po.id, deliveryNote: r.note, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: qtys[i]!, ...(costs[i] !== undefined ? { cost: costs[i] } : {}), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })
-            : receivePOOnServer(po.id, today(), qtys, po.lines.map(l => lots[l.sku]), { deliveryNote: r.note, costs }),
-          x => `Goods received into ${idx.whs.get(po.wh)?.name} (${x.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}`)
+            : receivePOOnServer(po.id, today(), qtys, po.lines.map(l => lots[l.sku]), { deliveryNote: r.note, costs, landed: r.landed }),
+          x => `Goods received into ${idx.whs.get(po.wh)?.name} (${x.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}${'landed' in x && x.landed?.length ? ` Landed costs added: ${x.landed.map(v => `${v.docNo} (bill ${v.chargeBillNo})`).join(', ')}.` : ''}`)
           if (res) { setRec({}); setExtra([]) }
           return !!res
         }} />}
