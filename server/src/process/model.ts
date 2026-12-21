@@ -100,23 +100,26 @@ export interface Rules {
   numbering?: 'company' | 'branch'
   /** fields that must be filled, by step: { sales_order: ['customerRef'] } */
   mandatoryFields?: Record<string, string[]>
+  /** 21 Dec (client): Save makes a draft first, then Submit moves it on (PROfix concept). A step set to false here saves and
+   *  submits in one go, through the same approval flow. Steps left out keep the draft. { quotation: false } */
+  draft?: Record<string, boolean>
 }
 export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
 /** What one scope (company, branch, department) sets itself; anything left out comes from the scope above. */
 export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
 
-interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate?: DocType; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean }
+interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate?: DocType; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean }
 
 export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (keyof Rules)[] }> = {
   sales: {
     label: 'Sales',
     rules: ['creditLimit', 'partialDelivery', 'partialInvoice', 'numbering'],
     steps: [
-      { id: 'enquiry', label: 'Enquiry', modes: ['optional', 'disabled'], help: { optional: 'Enquiries can be recorded and quoted.', disabled: 'New enquiries are switched off.' } },
-      { id: 'quotation', label: 'Quotation', modes: ['optional', 'mandatory', 'disabled'], gate: 'quotation', skippable: true,
+      { id: 'enquiry', label: 'Enquiry', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Enquiries can be recorded and quoted.', disabled: 'New enquiries are switched off.' } },
+      { id: 'quotation', label: 'Quotation', modes: ['optional', 'mandatory', 'disabled'], gate: 'quotation', skippable: true, draft: true,
         fields: [{ id: 'notes', label: 'Notes' }],
         help: { optional: 'A sale may start with a quotation or straight at the sales order.', mandatory: 'Every sales order must come from an accepted quotation.', disabled: 'New quotations are switched off.' } },
-      { id: 'sales_order', label: 'Sales order', modes: ['optional', 'mandatory'], gate: 'sales_order', skippable: true,
+      { id: 'sales_order', label: 'Sales order', modes: ['optional', 'mandatory'], gate: 'sales_order', skippable: true, draft: true,
         fields: [{ id: 'customerRef', label: 'Customer PO / reference' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'An invoice or delivery note may be raised without a sales order.', mandatory: 'No invoice or delivery note without a sales order.' } },
       { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], locked: 'Built in: stock items on an order go out on a delivery note before they are invoiced. Services have no delivery.', help: {} },
@@ -132,8 +135,8 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
     label: 'Purchase',
     rules: ['partialReceipt', 'numbering'],
     steps: [
-      { id: 'material_request', label: 'Purchase request', modes: ['optional', 'mandatory', 'disabled'], help: { optional: 'Buying may start with a request or straight at the order.', mandatory: 'Supplier quotes and purchase orders must come from an approved request.', disabled: 'New purchase requests are switched off.' } },
-      { id: 'rfq', label: 'Supplier quotes (RFQ)', modes: ['optional', 'mandatory', 'disabled'], skippable: true, help: { optional: 'Quotes can be compared before ordering.', mandatory: 'Every purchase order must come from an awarded request for quotation.', disabled: 'Requests for quotation are switched off.' } },
+      { id: 'material_request', label: 'Purchase request', modes: ['optional', 'mandatory', 'disabled'], draft: true, help: { optional: 'Buying may start with a request or straight at the order.', mandatory: 'Supplier quotes and purchase orders must come from an approved request.', disabled: 'New purchase requests are switched off.' } },
+      { id: 'rfq', label: 'Supplier quotes (RFQ)', modes: ['optional', 'mandatory', 'disabled'], skippable: true, draft: true, help: { optional: 'Quotes can be compared before ordering.', mandatory: 'Every purchase order must come from an awarded request for quotation.', disabled: 'Requests for quotation are switched off.' } },
       { id: 'purchase_order', label: 'Purchase order', modes: ['optional', 'mandatory'], gate: 'purchase_order', skippable: true,
         fields: [{ id: 'supplierRef', label: 'Supplier reference' }, { id: 'expectedDate', label: 'Expected date' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'Goods may be received without a purchase order.', mandatory: 'No goods receipt without a purchase order.' } },
@@ -170,7 +173,7 @@ export function defaultDef(flow: Flow): Def {
   for (const s of CATALOG[flow].steps) steps[s.id] = s.locked ? 'mandatory' : 'optional'
   return {
     steps, skips: [],
-    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, numbering: 'company', mandatoryFields: {} },
+    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, numbering: 'company', mandatoryFields: {}, draft: {} },
     approvals: [], notifications: APPROVAL_NOTIFY.map(n => ({ ...n })),
   }
 }
@@ -181,7 +184,7 @@ export function applyOverride(base: Def, o: Override | null | undefined): Def {
   return {
     steps: { ...base.steps, ...(o.steps ?? {}) },
     skips: o.skips ?? base.skips,
-    rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) } },
+    rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) }, draft: { ...(base.rules.draft ?? {}), ...(o.rules?.draft ?? {}) } },
     approvals: o.approvals ?? base.approvals,
     notifications: o.notifications ?? base.notifications,
   }
@@ -207,6 +210,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
       partialDelivery: z.boolean().optional(), partialInvoice: z.boolean().optional(), partialReceipt: z.boolean().optional(),
       numbering: z.enum(['company', 'branch']).optional(),
       mandatoryFields: z.record(z.string(), z.array(z.string()).max(10)).optional(),
+      draft: z.record(z.string(), z.boolean()).optional(),
     }).strict().optional(),
     approvals: z.array(ApprovalRuleZ).max(30).optional(),
     notifications: z.array(NotifyZ).max(40).optional(),
@@ -218,10 +222,14 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     if (s.locked) bad(`${s.label} is built in and cannot be changed.`)
     if (!s.modes.includes(mode)) bad(`${s.label} cannot be set to ${mode}.`)
   }
-  for (const k of Object.keys(o.rules ?? {})) if (k !== 'mandatoryFields' && !cat.rules.includes(k as keyof Rules)) bad(`${k} is not a rule of the ${cat.label} flow.`)
+  for (const k of Object.keys(o.rules ?? {})) if (k !== 'mandatoryFields' && k !== 'draft' && !cat.rules.includes(k as keyof Rules)) bad(`${k} is not a rule of the ${cat.label} flow.`)
   for (const [step, fields] of Object.entries(o.rules?.mandatoryFields ?? {})) {
     const s = cat.steps.find(x => x.id === step) ?? bad(`${step} is not a step of the ${cat.label} flow.`)
     for (const f of fields) if (!s.fields?.some(x => x.id === f)) bad(`${f} cannot be made mandatory on ${s.label}.`)
+  }
+  for (const step of Object.keys(o.rules?.draft ?? {})) {
+    const s = cat.steps.find(x => x.id === step) ?? bad(`${step} is not a step of the ${cat.label} flow.`)
+    if (!s.draft) bad(`${s.label} has no draft to switch off.`)
   }
   for (const k of o.skips ?? []) {
     const s = cat.steps.find(x => x.id === k.step)

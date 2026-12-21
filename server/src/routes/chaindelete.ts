@@ -356,6 +356,8 @@ async function fixSurvivors(tx: Tx, p: Principal, chain: ChainDoc[], sel: ChainD
     await tx.query(`UPDATE quotation SET merged_into_so=NULL WHERE company_id=$1 AND id=$2 AND merged_into_so = ANY($3)`, [c, qid, ids])
     const madeLeft = (await tx.query(`SELECT 1 FROM sales_order WHERE company_id=$1 AND quotation_id=$2 AND NOT (id = ANY($3)) LIMIT 1`, [c, qid, ids])).rowCount
     if (!madeLeft) await tx.query(`UPDATE quotation SET status = CASE WHEN sent_on IS NOT NULL THEN 'sent' ELSE 'ready' END, version=version+1 WHERE company_id=$1 AND id=$2 AND status='accepted'`, [c, qid])
+    // what the customer declined on accepting goes with the acceptance (21 Dec)
+    if (!madeLeft) await tx.query(`DELETE FROM quotation_decline WHERE company_id=$1 AND quotation_id=$2`, [c, qid])
   }
   await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])
   await tx.query(`UPDATE rfq SET status='Open', po_id=NULL, award_supplier=NULL, award_reason=NULL, awarded_by=NULL, awarded_on=NULL, version=version+1 WHERE company_id=$1 AND po_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])

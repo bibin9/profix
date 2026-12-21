@@ -4,7 +4,7 @@ import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
-import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest } from '../lib/server'
+import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest, draftSaved } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
@@ -105,7 +105,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const supList = idx.data.suppliers.filter(s => !s.internal)
   const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
-  const [sups, setSups] = useState<string[]>(supList.slice(0, 3).map(s => s.id))
+  const [sups, setSups] = useState<string[]>([])
   const [due, setDue] = useState(addDays(today(), 3))
   const [lines, setLines] = useState<EditLine[]>(preset?.lines.map(l => ({ sku: l.sku, qty: l.qty })) ?? [])
   const fromWhere = preset?.from === 'so' ? `the order ${preset.soNo ?? ''}`.trim() : preset?.from === 'low-stock' ? 'the Low Stock list' : ''
@@ -114,7 +114,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
     if (server) {
       // saved on the server; the side panel closes and the user is back on the order or list they came from
       void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, draft: true, ...(preset?.soId ? { soId: preset.soId } : {}) }),
-        r => `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`).then(r => { if (r) closeDrawer() })
+        r => draftSaved(r, r.docNo, `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`)).then(r => { if (r) closeDrawer() })
       return
     }
     let id = ''

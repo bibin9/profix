@@ -111,7 +111,7 @@ export function LCVNew({ receiptNo }: { receiptNo?: string }) {
   const open = landedReceipts(idx.data)
   const [rno, setRno] = useState(receiptNo ?? open[0]?.r.no ?? '')
   const sel = open.find(x => x.r.no === rno)
-  const [sup, setSup] = useState(idx.data.suppliers.find(s => s.id === 's5')?.id ?? idx.data.suppliers[0]?.id ?? '')
+  const [sup, setSup] = useState('')
   const [ref, setRef] = useState('')
   const [method, setMethod] = useState<'value' | 'qty'>('value')
   const [charges, setCharges] = useState([{ label: 'Freight', amount: 0, vat: true }, { label: 'Customs duty', amount: 0, vat: false }, { label: 'Clearing and handling', amount: 0, vat: true }])
@@ -123,10 +123,10 @@ export function LCVNew({ receiptNo }: { receiptNo?: string }) {
     let id = ''; if (act(d => { id = createLandedCost(d, { poId: sel?.po.id ?? '', receiptNo: rno, supplierId: sup, supplierRef: ref, charges, method }, user.id).id }, 'Landed cost added. The goods now carry the freight and duty in their cost, and the charges are a supplier bill.')) openDrawer({ kind: 'lcv', id }, true) }
   return (
     <Drawer wide title="Add landed cost" subtitle="Freight, customs duty and clearing on a shipment become part of what the goods cost"
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel} onClick={save} data-testid="lcv-save">Add {fmtAED(total)} to the goods</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel || !sup} onClick={save} data-testid="lcv-save">Add {fmtAED(total)} to the goods</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.po.no} · {idx.suppliers.get(x.po.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
-        <Field label="Charged by"><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Charged by" required><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Their invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
         <Field label="Spread the charges by"><select value={method} onChange={e => setMethod(e.target.value as 'value' | 'qty')} data-testid="lcv-method"><option value="value">Value of each item</option><option value="qty">Quantity of each item</option></select></Field>
       </div>
