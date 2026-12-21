@@ -4044,3 +4044,5 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .lines > .scan-row > .ms-pick select { width: 100%; }
 @media (max-width: 760px) { .lines > .scan-row > .ms-pick { flex-basis: 100%; } }
 .item-link-bold { font-weight: 700; }
+/* 21 Dec, smart search: a dropdown with nothing matching as typed offers the rows one typing slip away */
+.ss-close { padding: 6px 10px; font-size: .82rem; background: #fff7e0; color: #5c4400; border-bottom: 1px solid var(--line, #d0d7e2); }
