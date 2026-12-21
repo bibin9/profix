@@ -5,7 +5,10 @@
    server enforces the same rules (server/src/access.ts); these helpers keep refused screens out of menus and panels. */
 import type { ModuleId, PermAction, Perms, Role } from './types'
 
-export const screenKey = (m: string, page: string) => `${m}:${page}`
+/** Pages that share another screen's tick: the Delivery Notes list (report step 2, 20 Dec) reads what the Sales Orders
+ *  screen already lets a role see (the server gives /delivery-notes the same screen). */
+const SAME_SCREEN: Record<string, string> = { 'sales:delivery-notes': 'sales:orders' }
+export const screenKey = (m: string, page: string) => SAME_SCREEN[`${m}:${page}`] ?? `${m}:${page}`
 
 /** Does the role give rights screen by screen? */
 export const isScreenBased = (perms: Perms | undefined) => !!perms && Object.keys(perms).some(k => k.includes(':'))
@@ -40,7 +43,7 @@ export const DRAWER_SCREEN: Record<string, string> = {
   'party-new': 'crm:customers', 'party-edit': 'crm:customers', 'party': 'crm:customers',
   'lead': 'crm:leads', 'lead-new': 'crm:leads', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'activity-new': 'crm:activities',
   'enquiry': 'sales:enquiries', 'enquiry-new': 'sales:enquiries', 'enquiry-edit': 'sales:enquiries', 'quote': 'sales:quotations', 'quote-new': 'sales:quotations', 'quote-edit': 'sales:quotations', 'quote-multi': 'sales:quotations',
-  'so': 'sales:orders', 'so-new': 'sales:orders', 'so-multi': 'sales:orders', 'dn-new': 'sales:orders',
+  'so': 'sales:orders', 'so-new': 'sales:orders', 'so-multi': 'sales:orders', 'dn-new': 'sales:orders', 'dn': 'sales:orders',
   'invoice': 'sales:invoices', 'invoice-new': 'sales:invoices', 'srn': 'sales:returns', 'srn-new': 'sales:returns', 'return-multi': 'sales:returns', 'ret-direct': 'sales:returns', 'salesman-new': 'sales:salesmen',
   'po': 'procurement:orders', 'po-new': 'procurement:orders', 'mr': 'procurement:requests', 'mr-new': 'procurement:requests',
   'rfq': 'procurement:rfqs', 'rfq-new': 'procurement:rfqs', 'rfq-ask': 'procurement:rfqs', 'grn': 'procurement:receipts', 'grn-new': 'procurement:receipts', 'grn-multi': 'procurement:receipts', 'grni': 'procurement:receipts',

@@ -7,6 +7,8 @@ import { DataTable, type Row } from '../components/DataTable'
 import { PageHeader, StatusBadge, EmptyState } from '../components/ui'
 import { downloadText, fmtAED } from '../lib/util'
 import { ServerApprovals } from './ProcessApprovals'
+import { ServerAuditLog } from './AuditLogServer'
+import { SERVER } from '../lib/server'
 import { companyWhen } from '../lib/when'
 import { t as tr, tCount, tf } from '../lib/i18n'
 
@@ -33,8 +35,13 @@ export function ApprovalsPage() {
   )
 }
 
-/** Every recorded action, newest first, filterable by user. */
+/** The Audit Log: on the server it reads the server's trail (report step 1, 20 Dec); the offline demo keeps its own list. */
 export function AuditLog() {
+  return SERVER ? <ServerAuditLog /> : <LocalAuditLog />
+}
+
+/** Every recorded action, newest first, filterable by user (the offline demo's own list). */
+function LocalAuditLog() {
   const onBar = useOnReportBar()
   const { idx, openDrawer } = useApp()
   const [who, setWho] = useState('')

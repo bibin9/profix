@@ -22,7 +22,10 @@ test('the four menus reach every screen of every module', () => {
   ])
   // a statement that is a tab of Financial Statements is reached through it (13 Dec, one home per report)
   const viaHome = (k: string) => { const [m, p] = k.split(':'); const h = insideOf(m, p); return !!h && reach.has(`${h.module}:${h.page}`) }
-  const missing = MODULES.filter(m => !inMenu.has(m.id)).flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)).filter(k => !reach.has(k) && !viaHome(k))
+  // server-only screens reached through a server-only transaction (these tests run as the offline demo, where the screen
+  // is hidden): report step 2, Sales › Delivery Notes is the Delivery Note transaction's list on the server
+  const serverOnly = new Set(['sales:delivery-notes'])
+  const missing = MODULES.filter(m => !inMenu.has(m.id)).flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)).filter(k => !reach.has(k) && !viaHome(k) && !serverOnly.has(k))
   assert.deepEqual(missing, [])
   // and every link points at a real screen
   const real = new Set(MODULES.flatMap(m => m.pages.map(p => `${m.id}:${p.id}`)))
