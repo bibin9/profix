@@ -559,7 +559,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
           : <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} testid="po" />}
       </div>
-      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
         info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
         return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
@@ -668,15 +668,15 @@ export function POView({ id }: { id: string }) {
       <WorkflowBar doctype="po" id={po.id} />
       {reviewing && server && <ReviewPost kind="receipt" title={tf('Review goods receipt for {no}', { no: po.no })} fx={po.fx}
         intro={tf('Filled from {no}: change any quantity (less for a part delivery), then post the receipt into {wh}. Nothing is posted until you press Post goods receipt.', { no: po.no, wh: idx.whs.get(po.wh)?.name ?? '' })}
-        costEditable={isFullAdmin(idx.data, user.id)} onClose={() => setReviewing(false)}
+        costEditable={isFullAdmin(idx.data, user.id)} onClose={() => setReviewing(false)} landedOk={!extra.some(l => l.sku && l.qty > 0)}
         lines={po.lines.map((l, i) => ({ key: String(i + 1), sku: l.sku, ordered: l.qty, done: l.received, left: Math.max(0, l.qty - l.received), qty: Math.max(0, q(l.sku, l.qty - l.received)), price: l.netUnit ?? l.cost, fromTransit: l.transitQty }))}
         onPost={async r => {
           const more = extra.filter(l => l.sku && l.qty > 0)
           const qtys = po.lines.map((_l, i) => r.qty[String(i + 1)] ?? 0), costs = po.lines.map((_l, i) => r.cost[String(i + 1)])
           const res = await serverAct(() => more.length
             ? goodsReceiptOnServer({ poId: po.id, deliveryNote: r.note, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: qtys[i]!, ...(costs[i] !== undefined ? { cost: costs[i] } : {}), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })
-            : receivePOOnServer(po.id, today(), qtys, po.lines.map(l => lots[l.sku]), { deliveryNote: r.note, costs }),
-          x => `Goods received into ${idx.whs.get(po.wh)?.name} (${x.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}`)
+            : receivePOOnServer(po.id, today(), qtys, po.lines.map(l => lots[l.sku]), { deliveryNote: r.note, costs, landed: r.landed }),
+          x => `Goods received into ${idx.whs.get(po.wh)?.name} (${x.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}${'landed' in x && x.landed?.length ? ` Landed costs added: ${x.landed.map(v => v.chargeBillNo ? `${v.docNo} (bill ${v.chargeBillNo})` : `${v.docNo} (owed on ${v.payableAccount})`).join(', ')}.` : ''}`)
           if (res) { setRec({}); setExtra([]) }
           return !!res
         }} />}
@@ -1008,7 +1008,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks}
+        <LineEditor side="sell" withDisc lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={i => priceFor(d, customerId, i.sku)} info={checks}
           taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat), defaultFor: saleTax } : undefined} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
         <div className="paper-foot">
           <div className="paper-notes small muted">

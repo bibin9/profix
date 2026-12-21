@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { noteRecent } from '../lib/recentNoted'
 import { Drawer, Section, Badge, AsideBlock, AsideRow, Modal, Field, EmptyState } from '../components/ui'
 import { Btn, Actions } from './common'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -44,6 +45,7 @@ export function ReturnRequestView({ id }: { id: string }) {
   useEffect(() => { load() }, [load, idx.data])
   if (r === undefined) return <Drawer title="Return request"><p className="small muted">Loading…</p></Drawer>
   if (!r) return <Drawer title="Return request not found"><p>This return request does not exist, or your role cannot see it.</p></Drawer>
+  noteRecent('retreq', id, `${r.docNo} · ${r.partyName}`, 'Return request')
   const sales = r.kind === 'sales'
   const st = STATUS[r.status] ?? STATUS.draft!
   const post = () => void serverAct(() => postReturnRequestOnServer(r.id),

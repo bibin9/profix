@@ -48,3 +48,31 @@ export function wordFound(h: Hay, w: string): boolean {
 }
 /** Every typed word is found, in any order. */
 export const allFound = (h: Hay, words: string[]) => words.every(w => wordFound(h, w))
+
+/** Edit distance with a swap of two letters counted as one, stopping early once past `max` (21 Dec, smart search). */
+export function typoDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)])
+  for (let j = 0; j <= b.length; j++) d[0]![j] = j
+  for (let i = 1; i <= a.length; i++) {
+    let low = Infinity
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1
+      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + c)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2]![j - 2]! + 1)
+      d[i]![j] = v; if (v < low) low = v
+    }
+    if (low > max) return max + 1
+  }
+  return d[a.length]![b.length]!
+}
+/** A typed word (lower case) that is not in the record but is one slip away from one of its words: "cabel" for "cable",
+ *  "halgoen" for "halogen". Words of 4 letters allow one slip, longer words two; numbers and codes are never guessed. */
+export function wordNear(h: Hay, w: string): boolean {
+  if (w.length < 4 || /\d/.test(w)) return false
+  const max = w.length <= 5 ? 1 : 2
+  for (const t of h.text.split(/[^\p{L}\p{N}]+/u)) if (t.length >= 3 && !/\d/.test(t) && typoDistance(w, t, max) <= max) return true
+  return false
+}
+/** Every typed word is found, or is one slip away from a word of the record, and at least one needed the slip. */
+export const allNear = (h: Hay, words: string[]) => words.length > 0 && words.every(w => wordFound(h, w) || wordNear(h, w)) && words.some(w => !wordFound(h, w))

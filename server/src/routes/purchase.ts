@@ -521,6 +521,190 @@ async function amendReceived(tx: Tx, p: Principal, before: PODoc, b: z.infer<typ
   return poOut(tx, p, o)
 }
 
+/**
+ * One landed cost voucher on a goods receipt: the charges from one supplier become one bill owed to them, spread over the
+ * receipt's order lines by value or quantity (the last line takes the rounding). Shared by the Landed Costs screen and by
+ * the goods receipt form, where each charge line names its own supplier (20 Dec): one voucher and bill per supplier invoice.
+ */
+type LandedReceipt = { id: string; docNo: string; poId: string; poNo: string; wh: string; branchId: string }
+type LandedCharge = { label: string; vat: boolean; amount: Decimal; chargeType?: string | null }
+/** The receipt's lines and what the charges are spread on: their value or their quantity. */
+async function landedBasis(tx: Tx, companyId: string, receiptId: string, allocateBy: 'value' | 'qty') {
+  const lines = (await tx.query<{ poLineNo: number; sku: string; qty: string; unitCost: string; value: string }>(
+    `SELECT po_line_no AS "poLineNo", sku, qty, unit_cost AS "unitCost", value FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 ORDER BY po_line_no`, [companyId, receiptId])).rows
+  const basis = lines.map(l => allocateBy === 'qty' ? D(l.qty) : D(l.value))
+  const base = basis.reduce((a, x) => a.plus(x), D(0))
+  if (!base.gt(0)) throw badRequest('Nothing to spread the charges over. Spread by quantity instead.')
+  return { lines, basis, base }
+}
+/** Spreads a landed cost's net amount over the receipt's lines, the last line taking the rounding: the part for stock
+ *  still held raises the item's cost, the part for goods already sold goes to cost of goods sold. Returns the journal's
+ *  debit lines and what each line took. */
+async function spreadLanded(tx: Tx, p: Principal, lines: { poLineNo: number; sku: string; qty: string; unitCost: string; value: string }[], basis: Decimal[], base: Decimal,
+  net: Decimal, date: string, id: string, docNo: string) {
+      const jl: PostLine[] = []
+      const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
+      let left = net
+      const alloc = []
+      for (const [k, l] of [...lines].sort(bySku).entries()) {
+        const at = lines.indexOf(l)
+        const share = k === lines.length - 1 ? left : r2(net.mul(basis[at]!).div(base))
+        left = left.minus(share)
+        await tx.query('INSERT INTO item_cost (company_id, sku) VALUES ($1,$2) ON CONFLICT DO NOTHING', [p.companyId, l.sku])
+        const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, l.sku])).rows[0]!
+        const qty = D(l.qty)
+        const held = Decimal.min(D(cost.qty), qty)
+        const toStock = held.gt(0) ? r2(share.mul(held).div(qty)) : D(0)
+        const toCogs = share.minus(toStock)
+        let avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
+        if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, l.sku, toStock, held)
+        else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku, avgAfter.toFixed(4)])
+        await addBookValue(tx, p.companyId, l.sku, toStock)
+        await recordCostAdjust(tx, p.companyId, { sku: l.sku, date, amount: toStock, sourceType: 'landed_voucher', sourceId: id, docNo })
+        await tx.query(`INSERT INTO landed_voucher_alloc (company_id, voucher_id, po_line_no, sku, qty, unit_cost, amount, to_stock, to_cogs, avg_before, avg_after) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [p.companyId, id, l.poLineNo, l.sku, qty.toFixed(4), D(l.unitCost).toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
+        if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
+        if (toCogs.gt(0)) jl.push({ purpose: 'cogs', debit: toCogs })
+        alloc.push({ poLineNo: l.poLineNo, sku: l.sku, qty: qty.toFixed(4), unitCost: D(l.unitCost).toFixed(4), amount: share.toFixed(2), toStock: toStock.toFixed(2), toCogs: toCogs.toFixed(2), avgBefore: D(cost.avg_cost).toFixed(4), avgAfter: avgAfter.toFixed(4) })
+      }
+      return { jl, alloc }
+}
+
+async function postLandedVoucher(tx: Tx, p: Principal, g: LandedReceipt,
+  b: { supplierId: string; supplierInvoiceNo: string; allocateBy: 'value' | 'qty'; date: string; charges: LandedCharge[] }, ip?: string) {
+      const charges = b.charges
+      const s = await supplier(tx, p.companyId, b.supplierId)
+      const { lines, basis, base } = await landedBasis(tx, p.companyId, g.id, b.allocateBy)
+      // the charges bill: one line per charge, VAT where ticked (reverse charge for an overseas supplier)
+      const taxed = []
+      for (const c of charges) taxed.push({ ...c, tax: c.vat ? await purchaseTax(tx, p.companyId, s.vat_treatment, undefined, 'SR') : await taxCode(tx, p.companyId, 'EX') })
+      const calc = calcDocument(taxed.map((c, i) => ({ key: String(i), qty: D(1), unitPrice: c.amount, vatRate: c.tax.rate })))
+      const rcVat = taxed.reduce((sum, c, i) => c.tax.kind === 'reverse' ? sum.plus(calc.lines[i]!.vat) : sum, D(0))
+      const net = calc.taxable, payable = calc.taxable.plus(calc.vat).minus(rcVat)
+      const billId = randomUUID()
+      const billNo = await nextDocNo(tx, p.companyId, 'BILL', b.date)
+      const due = addDays(b.date, s.credit_days)
+      try {
+        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+          [p.companyId, billId, billNo, b.date, due, s.id, b.supplierInvoiceNo, g.branchId, net.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2),
+            `Landed cost on ${g.docNo} (${g.poNo}): ${charges.map(c => c.label).join(', ')}`, p.userId])
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${b.supplierInvoiceNo} from ${s.name} has already been entered.`)
+        throw e
+      }
+      for (const [i, c] of taxed.entries())
+        await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, charge_type, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,$3,$4,$5,1,$6,$7,$8,$9)`,
+          [p.companyId, billId, i + 1, c.label, `${c.label} on ${g.docNo}`, c.amount.toFixed(4), c.tax.code, calc.lines[i]!.taxable.toFixed(2), calc.lines[i]!.vat.toFixed(2)])
+      const id = randomUUID()
+      const docNo = await nextDocNo(tx, p.companyId, 'LCV', b.date)
+      try {
+        // one voucher per receipt: two people adding one at once, the second is refused here
+        await tx.query(`INSERT INTO landed_voucher (company_id, id, doc_no, doc_date, receipt_id, po_id, supplier_id, supplier_invoice_no, charge_bill_id, allocate_by, total, created_by)
+                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [p.companyId, id, docNo, b.date, g.id, g.poId, s.id, b.supplierInvoiceNo, billId, b.allocateBy, net.toFixed(2), p.userId])
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') throw conflict(`${g.docNo} already has landed costs.`)
+        throw e
+      }
+      for (const [i, c] of charges.entries())
+        await tx.query('INSERT INTO landed_voucher_charge (company_id, voucher_id, line_no, label, amount, vat, charge_type) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, i + 1, c.label, c.amount.toFixed(2), c.vat, c.chargeType ?? null])
+      const { jl, alloc } = await spreadLanded(tx, p, lines, basis, base, net, b.date, id, docNo)
+      if (calc.vat.gt(0)) jl.push({ purpose: 'vat_in', debit: calc.vat })
+      if (rcVat.gt(0)) jl.push({ purpose: 'vat_out', credit: rcVat })
+      jl.push({ purpose: 'ap', credit: payable, partyId: s.id })
+      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: g.branchId, sourceType: 'purchase_bill', sourceId: billId,
+        narration: `Landed cost ${docNo} on ${g.docNo}: bill ${billNo} (${b.supplierInvoiceNo}) from ${s.name}`, costCentre: await partyCostCentre(tx, p.companyId, s.id), lines: jl })
+      await audit(tx, p, 'post', 'purchase_bill', billId, null, { docNo: billNo, landedVoucher: docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: payable.toFixed(2) }, ip)
+      await audit(tx, p, 'create', 'landed_voucher', id, null, { docNo, receipt: g.docNo, supplierId: s.id, total: net.toFixed(2), allocateBy: b.allocateBy }, ip)
+      return { id, docNo, date: b.date, receiptId: g.id, receiptNo: g.docNo, poId: g.poId, poNo: g.poNo, supplierId: s.id as string | null, supplierInvoiceNo: b.supplierInvoiceNo, chargeBillId: billId as string | null, chargeBillNo: billNo as string | null,
+        payableAccount: null as string | null, allocateBy: b.allocateBy, total: net.toFixed(2), vat: calc.vat.toFixed(2), payable: payable.toFixed(2), journal: j?.docNo ?? null, charges: charges.map(c => ({ label: c.label, amount: c.amount.toFixed(2), vat: c.vat })), alloc }
+}
+
+/** 20 Dec (client): landed costs typed with the goods receipt, if any; each charge line has its own supplier and invoice.
+ *  21 Dec: a charge may name its charge type; a type owed on its own account (the charge types master) needs no supplier. */
+const LandedOnReceiptZ = z.object({
+  allocateBy: z.enum(['value', 'qty']).default('value'),
+  charges: z.array(z.object({ supplierId: z.string().trim().max(60).default(''), supplierInvoiceNo: z.string().trim().max(60).default(''), chargeType: z.string().trim().max(80).nullish(),
+    label: z.string().trim().min(1, 'Name each charge (freight, customs duty…).').max(80), amount: z.union([z.string(), z.number()]), vat: z.boolean().default(false) })).max(20),
+}).optional()
+
+/** The settings of the landed cost charge types: the account each is owed on (none: its supplier's bill) and its VAT default. */
+export async function chargeSettings(tx: Tx, companyId: string) {
+  const rows = (await tx.query<{ code: string; payableAccount: string | null; vatDefault: boolean }>(
+    `SELECT code, payable_account AS "payableAccount", vat_default AS "vatDefault" FROM landed_charge_setting WHERE company_id=$1`, [companyId])).rows
+  return new Map(rows.map(r => [r.code, r]))
+}
+/** An account a landed cost may be owed on: an active liability account of the company's own, not a control account
+ *  with its own ledger (payables, VAT, salaries…), which are kept by their own documents. */
+export async function payableAccountOk(tx: Tx, companyId: string, code: string) {
+  const a = (await tx.query<{ code: string; name: string; type: string; purpose: string | null; active: boolean }>(
+    'SELECT code, name, type, purpose, active FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
+  if (!a) throw badRequest(`Account ${code} is not in the chart of accounts.`)
+  if (a.type !== 'Liability') throw badRequest(`${a.code} ${a.name} is not a liability account: a landed cost is owed on a liability account, such as Customs duty payable.`)
+  if (a.purpose) throw badRequest(`${a.code} ${a.name} is kept by its own documents. Choose an account of your own, such as Customs duty payable, or leave it empty to bill the supplier.`)
+  if (!a.active) throw badRequest(`${a.code} ${a.name} is switched off.`)
+  return a
+}
+
+/** A landed cost owed on its own account (its charge type says which): no supplier bill. The stock or cost of goods sold
+ *  is debited as for any landed cost, VAT where ticked to input VAT, and the account is credited with the whole amount. */
+async function postLandedOnAccount(tx: Tx, p: Principal, g: LandedReceipt,
+  b: { account: string; reference: string; allocateBy: 'value' | 'qty'; date: string; charges: LandedCharge[] }, ip?: string) {
+  const acc = await payableAccountOk(tx, p.companyId, b.account)
+  const { lines, basis, base } = await landedBasis(tx, p.companyId, g.id, b.allocateBy)
+  const taxed = []
+  for (const c of b.charges) taxed.push({ ...c, tax: await taxCode(tx, p.companyId, c.vat ? 'SR' : 'EX') })
+  const calc = calcDocument(taxed.map((c, i) => ({ key: String(i), qty: D(1), unitPrice: c.amount, vatRate: c.tax.rate })))
+  const net = calc.taxable, owed = calc.taxable.plus(calc.vat)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'LCV', b.date)
+  try {
+    await tx.query(`INSERT INTO landed_voucher (company_id, id, doc_no, doc_date, receipt_id, po_id, supplier_id, supplier_invoice_no, charge_bill_id, allocate_by, total, created_by, payable_account)
+                    VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,NULL,$8,$9,$10,$11)`,
+      [p.companyId, id, docNo, b.date, g.id, g.poId, b.reference, b.allocateBy, net.toFixed(2), p.userId, acc.code])
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') throw conflict(`${g.docNo} already has landed costs owed on ${acc.code} ${acc.name}.`)
+    throw e
+  }
+  for (const [i, c] of b.charges.entries())
+    await tx.query('INSERT INTO landed_voucher_charge (company_id, voucher_id, line_no, label, amount, vat, charge_type) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, i + 1, c.label, c.amount.toFixed(2), c.vat, c.chargeType ?? null])
+  const { jl, alloc } = await spreadLanded(tx, p, lines, basis, base, net, b.date, id, docNo)
+  if (calc.vat.gt(0)) jl.push({ purpose: 'vat_in', debit: calc.vat })
+  jl.push({ account: acc.code, credit: owed })
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: g.branchId, sourceType: 'landed_voucher', sourceId: id,
+    narration: `Landed cost ${docNo} on ${g.docNo}: ${b.charges.map(c => c.label).join(', ')} owed on ${acc.code} ${acc.name}${b.reference ? ` (${b.reference})` : ''}`, lines: jl })
+  await audit(tx, p, 'create', 'landed_voucher', id, null, { docNo, receipt: g.docNo, payableAccount: acc.code, total: net.toFixed(2), vat: calc.vat.toFixed(2), allocateBy: b.allocateBy }, ip)
+  return { id, docNo, date: b.date, receiptId: g.id, receiptNo: g.docNo, poId: g.poId, poNo: g.poNo, supplierId: null as string | null, supplierInvoiceNo: b.reference, chargeBillId: null as string | null, chargeBillNo: null as string | null,
+    payableAccount: acc.code as string | null, allocateBy: b.allocateBy, total: net.toFixed(2), vat: calc.vat.toFixed(2), payable: owed.toFixed(2), journal: j?.docNo ?? null,
+    charges: b.charges.map(c => ({ label: c.label, amount: c.amount.toFixed(2), vat: c.vat })), alloc }
+}
+
+/** The landed costs typed with a receipt, in the receipt's own transaction: one voucher and bill per supplier invoice,
+ *  and one voucher per account for the charges whose type is owed on its own account. */
+async function landedOnReceipt(tx: Tx, p: Principal, g: LandedReceipt, landed: z.infer<typeof LandedOnReceiptZ>, date: string, ip?: string) {
+  const types = await chargeSettings(tx, p.companyId)
+  const cs = []
+  for (const c of (landed?.charges ?? []).filter(c => Number(c.amount) > 0)) {
+    const chargeType = c.chargeType ? (await checkListValue(tx, p.companyId, 'landed_charge', c.chargeType)).code : null
+    const account = chargeType ? types.get(chargeType)?.payableAccount ?? null : null
+    if (!account && !c.supplierId) throw badRequest('Choose the supplier of each charge.')
+    if (!account && !c.supplierInvoiceNo) throw badRequest("Enter the invoice number of each charge (the forwarder's or customs invoice).")
+    cs.push({ ...c, chargeType, account, amount: parseDec(c.amount, `${c.label} amount`, { min: 0, dp: 2, max: '999999999999' }) })
+  }
+  const out: Awaited<ReturnType<typeof postLandedVoucher>>[] = []
+  const groups = new Map<string, typeof cs>()
+  for (const c of cs) { const k = c.account ? `acct\u0000${c.account}` : `${c.supplierId}\u0000${c.supplierInvoiceNo.toLowerCase()}`; groups.set(k, [...(groups.get(k) ?? []), c]) }
+  for (const gr of groups.values()) {
+    const charges = gr.map(c => ({ label: c.label, vat: c.vat, amount: c.amount, chargeType: c.chargeType }))
+    if (gr[0]!.account) {
+      const reference = [...new Set(gr.map(c => c.supplierInvoiceNo).filter(Boolean))].join(', ').slice(0, 60)
+      out.push(await postLandedOnAccount(tx, p, g, { account: gr[0]!.account, reference, allocateBy: landed!.allocateBy, date, charges }, ip))
+    } else out.push(await postLandedVoucher(tx, p, g, { supplierId: gr[0]!.supplierId, supplierInvoiceNo: gr[0]!.supplierInvoiceNo, allocateBy: landed!.allocateBy, date, charges }, ip))
+  }
+  return out
+}
+
 export async function purchaseRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -702,7 +886,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     requirePerm(p, 'procurement', 'post')
     const id = (req.params as { id: string }).id
     // 16 Dec 2.3: unitCost, the cost the goods come in at when an Admin changes it on the receipt review
-    const b = z.object({ date: docDate, deliveryNote: z.string().max(60).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), unitCost: decIn('Cost', 4, false).optional(), batches: z.array(BatchInZ).max(200).optional() })).optional() }).parse(req.body ?? {})
+    const b = z.object({ landed: LandedOnReceiptZ, date: docDate, deliveryNote: z.string().max(60).default(''), lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), unitCost: decIn('Cost', 4, false).optional(), batches: z.array(BatchInZ).max(200).optional() })).optional() }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       const o0 = await readPO(tx, p.companyId, id)
       if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Purchase order')
@@ -751,8 +935,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
         lines: [{ purpose: 'inventory', debit: total }, ...credits] })
       await audit(tx, p, 'receive', 'purchase_order', id, { status: st }, { receipt: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
       await proc.event(tx, p, 'purchase', 'goods_receipt.posted', { docType: 'purchase_order', docId: id, docNo, branchId: o.branchId, makerId: o.createdBy, title: `Goods received on ${o.docNo}`, body: `${p.name} received goods from ${o.supplierName} on ${docNo}.` })
+      const landed = await landedOnReceipt(tx, p, { id: rid, docNo, poId: id, poNo: o.docNo, wh: o.wh, branchId: o.branchId }, b.landed, b.date, req.ip)
       const after = (await readPO(tx, p.companyId, id))!
-      return { ...await poOut(tx, p, after), receipt: { id: rid, docNo }, journal: j?.docNo ?? null }
+      return { ...await poOut(tx, p, after), receipt: { id: rid, docNo }, journal: j?.docNo ?? null, landed }
     })
   })
 
@@ -776,7 +961,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
         unitCost: decIn('Cost', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(), description: z.string().max(300).default(''),
         batches: z.array(BatchInZ).max(200).optional(), uom: z.string().trim().max(20).nullish(),
       })).min(1).max(500),
+      landed: LandedOnReceiptZ,
     }).parse(req.body)
+    const landedIn = (b.landed?.charges ?? []).filter(c => Number(c.amount) > 0)
     return withCompany(db, p.companyId, async tx => {
       // every order named, on the body or on a line; the first one named is the receipt's own order
       const named = [...new Set([...(b.poId ? [b.poId] : []), ...(b.poIds ?? []), ...b.lines.flatMap(l => l.poId ? [l.poId] : [])])]
@@ -896,7 +1083,15 @@ export async function purchaseRoutes(app: FastifyInstance) {
           ...rows.filter(l => !l.stock).map((l): PostLine => ({ purpose: 'cogs', debit: r2(l.qty.mul(l.cost)), narration: l.description, ccDefault: iccs.get(l.sku) ?? null })),
           ...orderCredits, { purpose: 'grni', credit: total.minus(orderValue), partyId: s.id }] })
       await audit(tx, p, 'post', 'goods_receipt', rid, null, { docNo, poId: o?.id ?? null, ...(orders.size > 1 ? { orders: onOrders } : {}), lines: rows.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), onOrder: !!l.poLine, ...(l.po && orders.size > 1 ? { po: l.po.docNo } : {}) })) }, req.ip)
-      return { ...(await readGRN(tx, p.companyId, rid))!, journal: j?.docNo ?? null }
+      // the landed costs typed with the receipt: one voucher and bill per supplier invoice, in the same transaction, so the
+      // receipt and its costs are saved together or not at all
+      const landed: Awaited<ReturnType<typeof postLandedVoucher>>[] = []
+      if (landedIn.length) {
+        if (!o || orders.size > 1 || rows.some(l => !l.poLine))
+          throw badRequest('Landed costs go on a receipt of one purchase order. For goods received without an order, or several orders together, add the charges on the supplier bill (Other suppliers\' charges).')
+        landed.push(...await landedOnReceipt(tx, p, { id: rid, docNo, poId: o.id, poNo: o.docNo, wh: whId, branchId }, b.landed, b.date, req.ip))
+      }
+      return { ...(await readGRN(tx, p.companyId, rid))!, journal: j?.docNo ?? null, landed }
     })
   })
 
@@ -1324,12 +1519,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
     return withCompany(db, p.companyId, async tx => {
-      const vs = (await tx.query<{ id: string; docNo: string; date: string; receiptId: string; receiptNo: string; poId: string; poNo: string; supplierId: string; supplierInvoiceNo: string; chargeBillId: string; chargeBillNo: string; allocateBy: string; total: string; branchId: string; createdBy: string | null }>(
+      const vs = (await tx.query<{ id: string; docNo: string; date: string; receiptId: string; receiptNo: string; poId: string; poNo: string; supplierId: string | null; supplierInvoiceNo: string; chargeBillId: string | null; chargeBillNo: string | null; allocateBy: string; total: string; branchId: string; createdBy: string | null; payableAccount: string | null }>(
         `SELECT v.id, v.doc_no AS "docNo", to_char(v.doc_date,'YYYY-MM-DD') AS date, v.receipt_id AS "receiptId", g.doc_no AS "receiptNo", v.po_id AS "poId", o.doc_no AS "poNo",
                 v.supplier_id AS "supplierId", v.supplier_invoice_no AS "supplierInvoiceNo", v.charge_bill_id AS "chargeBillId", b.doc_no AS "chargeBillNo", v.allocate_by AS "allocateBy",
-                v.total, o.branch_id AS "branchId", v.created_by AS "createdBy"
+                v.total, o.branch_id AS "branchId", v.created_by AS "createdBy", v.payable_account AS "payableAccount"
            FROM landed_voucher v JOIN goods_receipt g ON g.company_id=v.company_id AND g.id=v.receipt_id JOIN purchase_order o ON o.company_id=v.company_id AND o.id=v.po_id
-           JOIN purchase_bill b ON b.company_id=v.company_id AND b.id=v.charge_bill_id
+           LEFT JOIN purchase_bill b ON b.company_id=v.company_id AND b.id=v.charge_bill_id
           WHERE v.company_id=$1 ORDER BY v.doc_date, v.doc_no`, [p.companyId])).rows.filter(v => canBranch(p, v.branchId))
       if (!vs.length) return []
       const ids = vs.map(v => v.id)
@@ -1381,80 +1576,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if ((await tx.query('SELECT 1 FROM landed_voucher WHERE company_id=$1 AND receipt_id=$2', [p.companyId, g.id])).rowCount) throw conflict(`${g.docNo} already has landed costs.`)
       if ((await tx.query('SELECT 1 FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 AND po_line_no IS NOT NULL AND po_id IS DISTINCT FROM $3', [p.companyId, g.id, g.poId])).rowCount)
         throw conflict(`${g.docNo} combines several purchase orders. Add the freight, customs or other charges on the supplier bill instead (Other suppliers' charges).`)
-      const s = await supplier(tx, p.companyId, b.supplierId)
-      const lines = (await tx.query<{ poLineNo: number; sku: string; qty: string; unitCost: string; value: string }>(
-        `SELECT po_line_no AS "poLineNo", sku, qty, unit_cost AS "unitCost", value FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 ORDER BY po_line_no`, [p.companyId, g.id])).rows
-      const basis = lines.map(l => b.allocateBy === 'qty' ? D(l.qty) : D(l.value))
-      const base = basis.reduce((a, x) => a.plus(x), D(0))
-      if (!base.gt(0)) throw badRequest('Nothing to spread the charges over. Spread by quantity instead.')
-      // the charges bill: one line per charge, VAT where ticked (reverse charge for an overseas supplier)
-      const taxed = []
-      for (const c of charges) taxed.push({ ...c, tax: c.vat ? await purchaseTax(tx, p.companyId, s.vat_treatment, undefined, 'SR') : await taxCode(tx, p.companyId, 'EX') })
-      const calc = calcDocument(taxed.map((c, i) => ({ key: String(i), qty: D(1), unitPrice: c.amount, vatRate: c.tax.rate })))
-      const rcVat = taxed.reduce((sum, c, i) => c.tax.kind === 'reverse' ? sum.plus(calc.lines[i]!.vat) : sum, D(0))
-      const net = calc.taxable, payable = calc.taxable.plus(calc.vat).minus(rcVat)
-      const billId = randomUUID()
-      const billNo = await nextDocNo(tx, p.companyId, 'BILL', b.date)
-      const due = addDays(b.date, s.credit_days)
-      try {
-        await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-          [p.companyId, billId, billNo, b.date, due, s.id, b.supplierInvoiceNo, g.branchId, net.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2),
-            `Landed cost on ${g.docNo} (${g.poNo}): ${charges.map(c => c.label).join(', ')}`, p.userId])
-      } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${b.supplierInvoiceNo} from ${s.name} has already been entered.`)
-        throw e
-      }
-      for (const [i, c] of taxed.entries())
-        await tx.query(`INSERT INTO purchase_bill_line (company_id, bill_id, line_no, charge_type, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,$3,$4,$5,1,$6,$7,$8,$9)`,
-          [p.companyId, billId, i + 1, c.label, `${c.label} on ${g.docNo}`, c.amount.toFixed(4), c.tax.code, calc.lines[i]!.taxable.toFixed(2), calc.lines[i]!.vat.toFixed(2)])
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'LCV', b.date)
-      try {
-        // one voucher per receipt: two people adding one at once, the second is refused here
-        await tx.query(`INSERT INTO landed_voucher (company_id, id, doc_no, doc_date, receipt_id, po_id, supplier_id, supplier_invoice_no, charge_bill_id, allocate_by, total, created_by)
-                        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-          [p.companyId, id, docNo, b.date, g.id, g.poId, s.id, b.supplierInvoiceNo, billId, b.allocateBy, net.toFixed(2), p.userId])
-      } catch (e) {
-        if ((e as { code?: string }).code === '23505') throw conflict(`${g.docNo} already has landed costs.`)
-        throw e
-      }
-      for (const [i, c] of charges.entries())
-        await tx.query('INSERT INTO landed_voucher_charge (company_id, voucher_id, line_no, label, amount, vat) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, i + 1, c.label, c.amount.toFixed(2), c.vat])
-      const jl: PostLine[] = []
-      const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
-      let left = net
-      const alloc = []
-      for (const [k, l] of [...lines].sort(bySku).entries()) {
-        const at = lines.indexOf(l)
-        const share = k === lines.length - 1 ? left : r2(net.mul(basis[at]!).div(base))
-        left = left.minus(share)
-        await tx.query('INSERT INTO item_cost (company_id, sku) VALUES ($1,$2) ON CONFLICT DO NOTHING', [p.companyId, l.sku])
-        const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, l.sku])).rows[0]!
-        const qty = D(l.qty)
-        const held = Decimal.min(D(cost.qty), qty)
-        const toStock = held.gt(0) ? r2(share.mul(held).div(qty)) : D(0)
-        const toCogs = share.minus(toStock)
-        let avgAfter = D(cost.qty).gt(0) ? D(cost.avg_cost).plus(toStock.div(cost.qty)).toDecimalPlaces(4) : D(cost.avg_cost)
-        if (toStock.gt(0) && fifo) avgAfter = await addCostToLayers(tx, p.companyId, l.sku, toStock, held)
-        else if (toStock.gt(0)) await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku, avgAfter.toFixed(4)])
-        await addBookValue(tx, p.companyId, l.sku, toStock)
-        await recordCostAdjust(tx, p.companyId, { sku: l.sku, date: b.date, amount: toStock, sourceType: 'landed_voucher', sourceId: id, docNo })
-        await tx.query(`INSERT INTO landed_voucher_alloc (company_id, voucher_id, po_line_no, sku, qty, unit_cost, amount, to_stock, to_cogs, avg_before, avg_after) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-          [p.companyId, id, l.poLineNo, l.sku, qty.toFixed(4), D(l.unitCost).toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
-        if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
-        if (toCogs.gt(0)) jl.push({ purpose: 'cogs', debit: toCogs })
-        alloc.push({ poLineNo: l.poLineNo, sku: l.sku, qty: qty.toFixed(4), unitCost: D(l.unitCost).toFixed(4), amount: share.toFixed(2), toStock: toStock.toFixed(2), toCogs: toCogs.toFixed(2), avgBefore: D(cost.avg_cost).toFixed(4), avgAfter: avgAfter.toFixed(4) })
-      }
-      if (calc.vat.gt(0)) jl.push({ purpose: 'vat_in', debit: calc.vat })
-      if (rcVat.gt(0)) jl.push({ purpose: 'vat_out', credit: rcVat })
-      jl.push({ purpose: 'ap', credit: payable, partyId: s.id })
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: g.branchId, sourceType: 'purchase_bill', sourceId: billId,
-        narration: `Landed cost ${docNo} on ${g.docNo}: bill ${billNo} (${b.supplierInvoiceNo}) from ${s.name}`, costCentre: await partyCostCentre(tx, p.companyId, s.id), lines: jl })
-      await audit(tx, p, 'post', 'purchase_bill', billId, null, { docNo: billNo, landedVoucher: docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: payable.toFixed(2) }, req.ip)
-      await audit(tx, p, 'create', 'landed_voucher', id, null, { docNo, receipt: g.docNo, supplierId: s.id, total: net.toFixed(2), allocateBy: b.allocateBy }, req.ip)
-      return { id, docNo, date: b.date, receiptId: g.id, receiptNo: g.docNo, poId: g.poId, poNo: g.poNo, supplierId: s.id, supplierInvoiceNo: b.supplierInvoiceNo, chargeBillId: billId, chargeBillNo: billNo,
-        allocateBy: b.allocateBy, total: net.toFixed(2), vat: calc.vat.toFixed(2), payable: payable.toFixed(2), journal: j?.docNo ?? null, charges: charges.map(c => ({ label: c.label, amount: c.amount.toFixed(2), vat: c.vat })), alloc }
+      return postLandedVoucher(tx, p, g, { ...b, charges }, req.ip)
     })
   })
 

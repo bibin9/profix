@@ -6,7 +6,7 @@ import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useState } from 'react'
 import { cx, currencyCode } from '../lib/util'
@@ -219,6 +219,7 @@ export function CompanySettings() {
         </Section>
         {server && <ItemPicturesSetting />}
         <PartyNewSetting />
+        {server && <PlanningDaysSetting />}
         <ThemePicker />
         <IndustryFeatures />
         <Section title="Modules in my menu">
@@ -400,6 +401,22 @@ function PartyNewSetting() {
       <label className="check"><input type="checkbox" checked={on} disabled={!admin} data-testid="company-party-new"
         onChange={e => { const v = e.target.checked; if (server) void serverAct(() => partyPickOnlyOnServer(!v), msg(v)); else act(d => { d.company.partyPickOnly = !v || undefined }, msg(v)) }} /> {t('Allow "+ New customer" and "+ New supplier" on documents')}</label>
       <p className="muted small">{t('Lets a user who may create customers or suppliers add one in a popup without leaving the invoice, order or bill. Switch it off to have them set up only in Masters.')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
+    </Section>
+  )
+}
+
+/** 21 Dec (smart item preview): the days of demand a suggested purchase quantity covers, for the whole company. */
+function PlanningDaysSetting() {
+  const { data, serverAct, can, reload } = useApp()
+  const cur = data.company.planningDays ?? 14
+  const [days, setDays] = useState(String(cur))
+  const admin = can('settings', 'create')
+  const n = Number(days), ok = Number.isInteger(n) && n >= 1 && n <= 365
+  return (
+    <Section title="Purchase planning">
+      <label className="field-inline">{t('Suggest purchase quantities for')} <input type="number" min={1} max={365} step={1} className="amt" value={days} disabled={!admin} onChange={e => setDays(e.target.value)} aria-label={t('Planning days')} data-testid="company-planning-days" /> {t('days of demand')}</label>
+      {admin && <Btn variant="primary" disabled={!ok || n === cur} onClick={() => void serverAct(() => planningDaysOnServer(n), `Purchase quantities are now suggested for ${n} days of demand.`).then(r => { if (r) void reload() })} data-testid="company-planning-days-save">{t('Save')}</Btn>}
+      <p className="muted small">{t('On a purchase document, the item preview suggests a quantity: daily sales over the last 30 days times these days, less stock available and on order, and never below the reorder level.')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
     </Section>
   )
 }
