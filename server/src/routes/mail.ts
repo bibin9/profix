@@ -12,22 +12,38 @@ import { EMAIL_RE, mailErrorText, mailReady, mailSettings, sendMail } from '../m
  * - GET/PUT /settings/mail: the company's mail account (administrators change it; the password is write-only).
  * - POST /settings/mail/test: send a short test email to check the account.
  * - GET /mail/status: whether email can go out from PROfix, for the Email popup.
- * - POST /mail/send: one quotation, invoice or statement to the customer, its PDF attached. The same permission as the
+ * - POST /mail/send: one document (quotation, invoice, statement; BR-108: sales order, delivery note, credit note, purchase
+ *   order) to the customer or supplier, its PDF attached, with copies (Cc) when asked. The same permission as the
  *   document's Email button: a quotation needs sales create, an invoice sales or finance view, a statement finance export.
  * Every email sent or tried is kept in mail_log and the audit trail; GET /mail/log?docType&docId lists a document's.
  */
 const isAdmin = (p: Principal) => can(p, 'settings', 'create')
 const seesSettings = (p: Principal) => can(p, 'settings', 'view') || isAdmin(p)
-const DOC_TYPES = ['quotation', 'invoice', 'statement'] as const
+// BR-108 (20 Dec): every customer and supplier document that has a PDF, not only quotations, invoices and statements
+const DOC_TYPES = ['quotation', 'invoice', 'statement', 'sales_order', 'delivery_note', 'credit_note', 'purchase_order'] as const
 type DocType = typeof DOC_TYPES[number]
+/** The fields a message template may use, filled from the document in the browser. */
+const TEMPLATE_FIELDS = ['party', 'contact', 'docNo', 'date', 'amount', 'dueDate', 'company', 'user']
 /** At most this many emails a person may send in an hour, so a mistake cannot flood the company's mail account. */
 const PER_HOUR = 60
 
 function mayEmail(p: Principal, t: DocType): boolean {
   if (t === 'quotation') return can(p, 'sales', 'create')
-  if (t === 'invoice') return can(p, 'sales', 'view') || can(p, 'finance', 'view')
+  if (t === 'invoice' || t === 'sales_order' || t === 'credit_note') return can(p, 'sales', 'view') || can(p, 'finance', 'view')
+  // the delivery note goes with the goods: sales, finance and the warehouse that sent them
+  if (t === 'delivery_note') return can(p, 'sales', 'view') || can(p, 'finance', 'view') || can(p, 'inventory', 'view')
+  if (t === 'purchase_order') return can(p, 'procurement', 'view') || can(p, 'finance', 'view')
   return can(p, 'finance', 'export')
 }
+/** BR-108: where each further document is kept, how its number reads and which branch it belongs to. */
+const DOC_TABLE: Partial<Record<DocType, { table: string; what: string; branch: string }>> = {
+  sales_order: { table: 'sales_order d', what: 'Sales order', branch: 'd.branch_id' },
+  credit_note: { table: 'credit_note d', what: 'Credit note', branch: 'd.branch_id' },
+  purchase_order: { table: 'purchase_order d', what: 'Purchase order', branch: 'd.branch_id' },
+  // a delivery note's branch is its warehouse's
+  delivery_note: { table: 'delivery_note d JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh', what: 'Delivery note', branch: 'w.branch_id' },
+}
+const AUDIT_ENTITY: Record<DocType, string> = { invoice: 'sales_invoice', quotation: 'quotation', statement: 'party', sales_order: 'sales_order', delivery_note: 'delivery_note', credit_note: 'credit_note', purchase_order: 'purchase_order' }
 
 const addresses = (label: string, max: number) => z.string().trim().max(1000).transform((s, ctx) => {
   const list = s.split(/[,;]\s*/).map(x => x.trim()).filter(Boolean)
@@ -85,9 +101,9 @@ export async function mailRoutes(app: FastifyInstance) {
     })
   })
 
-  const log = (tx: Parameters<Parameters<typeof withCompany>[2]>[0], p: Principal, x: { docType: DocType | 'test'; docId: string; docNo: string; to: string[]; subject: string; attachment: string; ok: boolean; error?: string }) =>
-    tx.query(`INSERT INTO mail_log (company_id, user_id, doc_type, doc_id, doc_no, recipients, subject, attachment, status, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [p.companyId, p.userId, x.docType, x.docId, x.docNo, x.to.join(', '), x.subject, x.attachment, x.ok ? 'sent' : 'failed', x.error ?? null])
+  const log = (tx: Parameters<Parameters<typeof withCompany>[2]>[0], p: Principal, x: { docType: DocType | 'test'; docId: string; docNo: string; to: string[]; cc?: string[]; subject: string; attachment: string; ok: boolean; error?: string }) =>
+    tx.query(`INSERT INTO mail_log (company_id, user_id, doc_type, doc_id, doc_no, recipients, cc, subject, attachment, status, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [p.companyId, p.userId, x.docType, x.docId, x.docNo, x.to.join(', '), (x.cc ?? []).join(', '), x.subject, x.attachment, x.ok ? 'sent' : 'failed', x.error ?? null])
 
   app.post('/settings/mail/test', async req => {
     const p = me(req)
@@ -98,7 +114,7 @@ export async function mailRoutes(app: FastifyInstance) {
     if (!mailReady(s)) throw badRequest('Save the mail account and turn email sending on first.')
     const subject = 'PROfix test email'
     try {
-      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfix. Email sending works: quotations, invoices and statements can now be emailed from PROfix with their PDF attached.' })
+      await sendMail(s, { to: b.to, subject, text: 'This is a test email from PROfix. Email sending works: quotations, orders, delivery notes, invoices, credit notes and statements can now be emailed from PROfix with their PDF attached.' })
     } catch (e) {
       const msg = mailErrorText(e)
       await withCompany(db, p.companyId, tx => log(tx, p, { docType: 'test', docId: '', docNo: '', to: b.to, subject, attachment: '', ok: false, error: msg }))
@@ -120,7 +136,7 @@ export async function mailRoutes(app: FastifyInstance) {
     const p = me(req)
     const b = z.object({
       docType: z.enum(DOC_TYPES), docId: z.string().trim().min(1).max(80),
-      to: addresses('To', 10), subject: z.string().trim().min(1, 'Enter a subject.').max(200), body: z.string().max(10000),
+      to: addresses('To', 10), cc: addresses('Cc', 10).default([]), subject: z.string().trim().min(1, 'Enter a subject.').max(200), body: z.string().max(10000),
       filename: z.string().trim().min(1).max(120).regex(/^[^/\\]+\.pdf$/i, 'The attachment must be a PDF file name.'),
       pdf: z.string().max(11 * 1024 * 1024),
     }).strict().parse(req.body)
@@ -141,6 +157,11 @@ export async function mailRoutes(app: FastifyInstance) {
         const v = (await tx.query<{ doc_no: string; branch_id: string }>('SELECT doc_no, branch_id FROM sales_invoice WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
         if (!v || !canBranch(p, v.branch_id) || !(await docVisible(tx, p, 'sales_invoice', b.docId))) throw notFound('Invoice')
         docNo = v.doc_no
+      } else if (DOC_TABLE[b.docType]) {
+        const t = DOC_TABLE[b.docType]!
+        const r = (await tx.query<{ doc_no: string; branch_id: string }>(`SELECT d.doc_no, ${t.branch} AS branch_id FROM ${t.table} WHERE d.company_id=$1 AND d.id=$2`, [p.companyId, b.docId])).rows[0]
+        if (!r || !canBranch(p, r.branch_id)) throw notFound(t.what)
+        docNo = r.doc_no
       } else {
         const c = (await tx.query<{ name: string }>('SELECT name FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
         if (!c) throw notFound('Customer or supplier')
@@ -151,9 +172,9 @@ export async function mailRoutes(app: FastifyInstance) {
       return { s: await mailSettings(tx, p.companyId), docNo }
     })
     if (!mailReady(s)) throw badRequest('Email sending is not set up. An administrator sets up the company\'s mail account in Settings › Email Sending.')
-    const entry = { docType: b.docType, docId: b.docId, docNo, to: b.to, subject: b.subject, attachment: b.filename }
+    const entry = { docType: b.docType, docId: b.docId, docNo, to: b.to, cc: b.cc, subject: b.subject, attachment: b.filename }
     try {
-      await sendMail(s, { to: b.to, subject: b.subject, text: b.body, attachment: { filename: b.filename, content: pdf } })
+      await sendMail(s, { to: b.to, cc: b.cc, subject: b.subject, text: b.body, attachment: { filename: b.filename, content: pdf } })
     } catch (e) {
       const msg = mailErrorText(e)
       await withCompany(db, p.companyId, async tx => { await log(tx, p, { ...entry, ok: false, error: msg }) })
@@ -161,9 +182,44 @@ export async function mailRoutes(app: FastifyInstance) {
     }
     await withCompany(db, p.companyId, async tx => {
       await log(tx, p, { ...entry, ok: true })
-      await audit(tx, p, 'email', b.docType === 'invoice' ? 'sales_invoice' : b.docType === 'quotation' ? 'quotation' : 'party', b.docId, null, { to: b.to, subject: b.subject, attachment: b.filename }, req.ip)
+      await audit(tx, p, 'email', AUDIT_ENTITY[b.docType], b.docId, null, { to: b.to, ...(b.cc.length ? { cc: b.cc } : {}), subject: b.subject, attachment: b.filename }, req.ip)
     })
     return { sent: true, to: b.to, from: s.fromEmail }
+  })
+
+  /* BR-108 point 6: message templates per kind of document. Anyone signed in reads them (the Email popup starts from
+     them); only an administrator changes them. A template is plain text with fields in braces, filled in the browser
+     from the document: {party} {contact} {docNo} {date} {amount} {dueDate} {company} {user}. */
+  app.get('/mail/templates', async req => {
+    const p = me(req)
+    return withCompany(db, p.companyId, async tx => (await tx.query(
+      `SELECT t.doc_type AS "docType", t.subject, t.body, coalesce(u.name, t.updated_by) AS "updatedBy", to_char(t.updated_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD HH24:MI') AS "updatedAt"
+         FROM mail_template t LEFT JOIN app_user u ON u.company_id=t.company_id AND u.id=t.updated_by WHERE t.company_id=$1 ORDER BY t.doc_type`, [p.companyId])).rows)
+  })
+  app.put('/settings/mail/templates/:docType', async req => {
+    const p = me(req)
+    if (!isAdmin(p)) throw forbidden('Only an administrator can change the email templates.')
+    const docType = z.enum(DOC_TYPES).parse((req.params as { docType: string }).docType)
+    const b = z.object({ subject: z.string().trim().min(1, 'Enter a subject.').max(200), body: z.string().trim().min(1, 'Enter the message.').max(5000) }).strict().parse(req.body)
+    const unknown = [...`${b.subject} ${b.body}`.matchAll(/\{([^{}]*)\}/g)].map(m => m[1]!).filter(f => !TEMPLATE_FIELDS.includes(f))
+    if (unknown.length) throw badRequest(`Unknown field {${unknown[0]}}. Use ${TEMPLATE_FIELDS.map(f => `{${f}}`).join(', ')}.`)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('SELECT subject, body FROM mail_template WHERE company_id=$1 AND doc_type=$2', [p.companyId, docType])).rows[0] ?? null
+      await tx.query(`INSERT INTO mail_template (company_id, doc_type, subject, body, updated_by) VALUES ($1,$2,$3,$4,$5)
+        ON CONFLICT (company_id, doc_type) DO UPDATE SET subject=$3, body=$4, updated_by=$5, updated_at=now()`, [p.companyId, docType, b.subject, b.body, p.userId])
+      await audit(tx, p, 'update', 'mail_template', docType, before, b, req.ip)
+      return { docType, ...b }
+    })
+  })
+  app.delete('/settings/mail/templates/:docType', async req => {
+    const p = me(req)
+    if (!isAdmin(p)) throw forbidden('Only an administrator can change the email templates.')
+    const docType = z.enum(DOC_TYPES).parse((req.params as { docType: string }).docType)
+    return withCompany(db, p.companyId, async tx => {
+      const before = (await tx.query('DELETE FROM mail_template WHERE company_id=$1 AND doc_type=$2 RETURNING subject, body', [p.companyId, docType])).rows[0] ?? null
+      if (before) await audit(tx, p, 'delete', 'mail_template', docType, before, null, req.ip)
+      return { docType, standard: true }
+    })
   })
 
   app.get('/mail/log', async req => {
@@ -171,7 +227,7 @@ export async function mailRoutes(app: FastifyInstance) {
     const q = z.object({ docType: z.enum(DOC_TYPES), docId: z.string().min(1).max(80) }).parse(req.query)
     if (!mayEmail(p, q.docType) && !seesSettings(p)) throw forbidden()
     return withCompany(db, p.companyId, async tx => (await tx.query(
-      `SELECT to_char(l.at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD HH24:MI') AS at, coalesce(u.name, l.user_id) AS "by", l.recipients AS "to", l.subject, l.attachment, l.status, l.error
+      `SELECT to_char(l.at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD HH24:MI') AS at, coalesce(u.name, l.user_id) AS "by", l.recipients AS "to", l.cc, l.subject, l.attachment, l.status, l.error
          FROM mail_log l LEFT JOIN app_user u ON u.company_id=l.company_id AND u.id=l.user_id
         WHERE l.company_id=$1 AND l.doc_type=$2 AND l.doc_id=$3 ORDER BY l.at DESC LIMIT 50`, [p.companyId, q.docType, q.docId])).rows)
   })

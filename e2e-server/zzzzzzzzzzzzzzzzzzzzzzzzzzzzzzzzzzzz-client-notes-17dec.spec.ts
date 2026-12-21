@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
+import { pickFirst } from './first-party'
 
 /* Client notes 17 Dec, on the screens and as each role: Insert line (1.1), Delivery Note before Sales Invoice (1.2),
    Statement on the customer and supplier profile (2.1), no graph on the item profile (3.1), custom ageing buckets (4.1),
@@ -249,6 +250,7 @@ test('tax code: the direct Sales Invoice, a bill without a PO and returns withou
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
   await page.getByTestId('line-add-item').selectOption('LED-12')
   await expect(page.getByTestId('tax-LED-12')).toBeVisible()
@@ -319,6 +321,7 @@ test('7.2 Warehouse (Sharjah), stock transfer and Finance, purchase bill: Add it
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
   await addRowCheck(page)
   await addItem(page, 'SWT-1G')

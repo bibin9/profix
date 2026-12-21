@@ -369,7 +369,13 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'folder-name': 'The name the folder shows under Saved reports.',
   'accepted': 'The quantity of this quoted line the customer accepted. It goes on the sales order.',
   'declined': 'The quantity of this quoted line the customer declined. It is left out of the sales order and kept on the quotation with the reason.',
+  'cc': 'Other addresses that get a copy of the email, for example the customer\'s manager. Separate several with a comma.',
   'declined-qty': 'How much of this quoted line the customer declined. The rest went on the sales order.',
+  // BR-109: stock transfer requests between branches
+  'approve': 'How much of the asked quantity you will send. Enter less to approve part of the line; you must say why.',
+  'ask-from': 'The warehouse of the other branch you ask for stock. Its available quantity shows beside each line.',
+  'asked': 'The quantity the requesting branch asked for. The approved quantity can be lower, with a reason.',
+  'driver': 'Who drives the goods to the other branch. It is printed on the dispatch note.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'a-purchase-s-value-is-measured': "Whether a purchase's value is counted with its VAT or without it when it is held against the limits. With VAT warns earlier. FTA guidance is still to settle which is right.",
   'applies-to-supplies-from': 'The first date of supply the cash limits apply to. The announced date is 1 Jan 2027.',

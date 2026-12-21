@@ -385,6 +385,12 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'new-folder-name': 'The name of the folder made with this report.',
   'worked-out-as': 'How each cell of the matrix is worked out from its records: sum, average, lowest or highest.',
   'quoted': 'The quantity on the quotation, as it was sent to the customer.',
+  // BR-109: stock transfer requests between branches
+  'short-or-damaged': 'What arrived short or damaged on this line, and why. It stays in transit until the sender takes it back or Owner or Finance writes it off.',
+  'short-or-damaged-now': 'Enter what is missing or damaged in this delivery and why. It is not added to your stock; it stays in transit until it is settled.',
+  'why-is-it-refused': 'Why your branch will not take this transfer. The goods go back to the sender, who sees this reason.',
+  'why-it-is-needed': 'Why your branch needs this stock, for example a customer order. The sending branch sees it when they approve.',
+  'why-less': 'Why you approve less than was asked on this line. The requesting branch sees it.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'needs-a-look': 'Why this bill needs a look: over a cash limit, part paid in cash, several cash bills just under the limit, or a way of paying not known.',
   'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',

@@ -207,6 +207,9 @@ const DOCS: Record<string, DocSpec> = {
       const st = statusOf(row), f = (row._facts ?? {}) as Record<string, number>
       const left = Number(f.left ?? 0), sent = Number(f.sent ?? 0), got = Number(f.got ?? 0)
       if (st === 'draft') return null
+      // BR-109: a request not yet dispatched moved nothing, so it can go; one refused on arrival went back to the sender
+      if (['requested', 'approved', 'part_approved', 'rejected'].includes(st) && sent === 0) return null
+      if (st === 'rejected') return 'It was refused at the other store and the goods went back to the sender. It stays as the record of that.'
       if (st === 'received' || (sent > 0 && left <= 0.00001 && st !== 'cancelled')) return 'The goods were received at the other store. Send them back with a new transfer instead.'
       if (st === 'partly_received') return sent > 0
         // round 3: one unit left reads "1 unit is still on the move", not "1 units are"
@@ -217,7 +220,7 @@ const DOCS: Record<string, DocSpec> = {
       return 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.'
     },
     facts: async (tx, companyId, id) => {
-      const r = (await tx.query<{ sent: string; got: string; left: string }>(`SELECT COALESCE(sum(dispatched_qty),0) AS sent, COALESCE(sum(received_qty),0) AS got, COALESCE(sum(dispatched_qty - received_qty),0) AS left
+      const r = (await tx.query<{ sent: string; got: string; left: string }>(`SELECT COALESCE(sum(dispatched_qty),0) AS sent, COALESCE(sum(received_qty),0) AS got, COALESCE(sum(dispatched_qty - received_qty - returned_qty - written_off_qty),0) AS left
         FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [companyId, id])).rows[0]
       return { sent: Number(r?.sent ?? 0), got: Number(r?.got ?? 0), left: Number(r?.left ?? 0) }
     },

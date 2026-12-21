@@ -61,7 +61,8 @@ test('demo story, step 3: dispatch: Dubai 64, Sharjah still 6, 20 in transit, bo
   assert.equal(await onHand('LED-12', 'WH-DXB-MAIN'), '64.0000')
   // Owner sees no Receive button for... owner has all branches, so Receive is the next step.
   assert.deepEqual((await get(`/api/transfers/${trf}`, OWN)).json().actions, ['receive'])
-  assert.deepEqual((await get(`/api/transfers/${trf}`, WH)).json().actions, ['receive'])
+  // BR-109 (Q5): the receiving branch may also refuse a transfer it did not ask for while none of it is received
+  assert.deepEqual((await get(`/api/transfers/${trf}`, WH)).json().actions, ['receive', 'refuse'])
   // A dispatched transfer can be neither edited nor cancelled.
   assert.equal((await send('POST', `/api/transfers/${trf}/cancel`, {}, OWN)).statusCode, 409)
 })

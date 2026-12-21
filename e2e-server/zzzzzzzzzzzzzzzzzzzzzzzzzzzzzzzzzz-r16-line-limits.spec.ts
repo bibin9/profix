@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* Round 16, the user's bug of 16 Dec: on a new purchase bill (Items, no PO) the quantity box took 232,222,222,222 and
    the line showed AED 868,511,106,540.00, with Save bill still on. Now, on every document with lines:
@@ -30,6 +31,7 @@ test('Finance, purchase bill (Items, no PO): the user\'s quantity is stopped on 
   const billsBefore = (await list<{ id: string }>(page, '/purchase-bills')).length
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
   await page.getByTestId('line-add-item').selectOption('LED-12')
   await page.getByTestId('amt-LED-12').fill('3.74')

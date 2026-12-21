@@ -761,7 +761,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const elsewhere = (await tx.query<{ wh: string; whName: string; branchName: string; available: string }>(
           `SELECT x.id AS wh, x.name AS "whName", b.name AS "branchName", coalesce(sb.on_hand,0) - coalesce(sb.reserved,0)
                   - coalesce((SELECT sum(tl.qty) FROM transfer t JOIN transfer_line tl ON tl.company_id=t.company_id AND tl.transfer_id=t.id
-                               WHERE t.company_id=x.company_id AND t.from_wh=x.id AND t.status='draft' AND tl.sku=$3),0) AS available
+                               WHERE t.company_id=x.company_id AND t.from_wh=x.id AND t.status IN ('draft','approved','part_approved') AND tl.sku=$3),0) AS available
              FROM warehouse x JOIN branch b ON b.company_id=x.company_id AND b.id=x.branch_id
              LEFT JOIN stock_balance sb ON sb.company_id=x.company_id AND sb.wh=x.id AND sb.sku=$3
             WHERE x.company_id=$1 AND x.id <> $2 AND x.active`, [p.companyId, w.id, sku])).rows
