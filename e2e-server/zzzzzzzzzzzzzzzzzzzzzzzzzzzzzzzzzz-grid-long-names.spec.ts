@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* UAT feedback, 16 Dec evening: in grid rows too, a long name in a dropdown was cut off. Now every dropdown in a line
    table shows a long choice in full on more lines inside its own cell; the row grows taller, the other cells of the row
@@ -136,6 +137,7 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
   await signIn(page, 'layla')
   await press(page, 'F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('line-add-item').selectOption('LED-12')
   for (const [id, typed] of [['qty-LED-12', '4'], ['amt-LED-12', '7.25']] as const) {
     const box = page.getByTestId(id)

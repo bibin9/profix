@@ -105,7 +105,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const supList = idx.data.suppliers.filter(s => !s.internal)
   const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
-  const [sups, setSups] = useState<string[]>(supList.slice(0, 3).map(s => s.id))
+  const [sups, setSups] = useState<string[]>([])
   const [due, setDue] = useState(addDays(today(), 3))
   const [lines, setLines] = useState<EditLine[]>(preset?.lines.map(l => ({ sku: l.sku, qty: l.qty })) ?? [])
   const fromWhere = preset?.from === 'so' ? `the order ${preset.soNo ?? ''}`.trim() : preset?.from === 'low-stock' ? 'the Low Stock list' : ''

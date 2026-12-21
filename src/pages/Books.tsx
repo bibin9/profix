@@ -176,7 +176,7 @@ export function CustomerAdvancesPage() {
   const custs = d.customers.filter(c => !c.internal && c.id !== 'c-walkin')
   // on the server an advance not for an order needs its branch: the one in view, else the user's first
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const cadvBlank = () => ({ customerId: custs[0]?.id ?? '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const cadvBlank = () => ({ customerId: '', amount: '', bankAccount: '1110', ref: '', note: '', soId: '', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
   const [f, setF] = useState(cadvBlank)
   const received = (id: string) => { setAdd(false); setSel(id); setF({ ...f, amount: '', ref: '', note: '' }) }
   const receive = () => {
@@ -212,7 +212,7 @@ export function CustomerAdvancesPage() {
       </div>
       {add && <Section title="Receive an advance">
         <div className="form-grid" data-testid="cadv-form">
-          <Field label="Customer"><MasterSelect kind="customer" newOnServer noOpen value={f.customerId} onChange={v => setF(x => ({ ...x, customerId: v, soId: '' }))} testid="cadv-customer">{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+          <Field label="Customer"><MasterSelect kind="customer" newOnServer noOpen value={f.customerId} onChange={v => setF(x => ({ ...x, customerId: v, soId: '' }))} testid="cadv-customer"><option value="">Choose…</option>{custs.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="For order (optional)"><select value={f.soId} onChange={e => setF({ ...f, soId: e.target.value })} data-testid="cadv-so"><option value="">General advance</option>{sos.map(s => <option key={s.id} value={s.id}>{s.no} · {s.status}</option>)}</select></Field>
           <Field label="Amount received (AED)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cadv-amount" /></Field>
           {server && !f.soId && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF({ ...f, branchId: v })} testid="cadv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
@@ -220,7 +220,7 @@ export function CustomerAdvancesPage() {
           <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="cadv-ref" /></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. 30% deposit on the hotel order" /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={receive} data-testid="cadv-save">Record advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(cadvBlank())} onReset={() => setF(cadvBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !f.customerId} onClick={receive} data-testid="cadv-save">Record advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(cadvBlank())} onReset={() => setF(cadvBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn>}>
         <div data-testid="cadv-detail">

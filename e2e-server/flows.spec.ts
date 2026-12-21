@@ -181,7 +181,8 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   // finance: the supplier's bill and the payment
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
-  await page.getByTestId('bill-po').selectOption({ index: 0 })
+  // UAT 21 Dec: no order is chosen for the user; pick the received one
+  await page.getByTestId('bill-po').selectOption({ index: 1 })
   await page.getByTestId('bill-ref').fill('CC-88231')
   await page.getByTestId('bill-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
@@ -581,6 +582,8 @@ test('expense bill on the server (no PO): finance records it from the popup agai
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
   await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
+  // UAT 21 Dec: the supplier box starts empty
+  await page.getByTestId('bill-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
   const dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Amount before VAT' }).locator('input').fill('500')
   await dr.locator('.field', { hasText: 'Description' }).locator('input').fill('Sharjah warehouse electricity')
@@ -894,6 +897,8 @@ test('a bill with items and no PO, from the bill popup: it receives the stock; f
   await signInMarwa(page, 'arjun')
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  // UAT 21 Dec: the supplier box starts empty
+  await page.getByTestId('bill-items-supplier').selectOption({ label: 'Northgate Switchgear Trading LLC' })
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
   await page.getByTestId('line-add-item').selectOption('LED-12')
   await page.getByTestId('qty-LED-12').fill('6')

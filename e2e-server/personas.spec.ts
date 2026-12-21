@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -318,6 +319,7 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
   // an expense bill with no PO, to Sharjah
   await page.keyboard.press('F9')
   await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
+  await pickFirst(page, 'bill-supplier')
   let dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Amount before VAT' }).locator('input').fill('1200')
   await dr.locator('.field', { hasText: 'Description' }).locator('input').fill('Sharjah warehouse electricity, November')
