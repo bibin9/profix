@@ -1,8 +1,8 @@
 import { ItemLink } from '../components/ProfileLink'
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
-import { ADD_MANY_EVENT } from '../components/SelectSearch'
+import { ADD_MANY_EVENT, CATEGORY_EVENT } from '../components/SelectSearch'
 import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
@@ -49,18 +49,18 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** The Add item list of a document's lines (stream J, BR-50 and BR-69): every item, with what the chosen store has.
  *  Drawn again only when the items, that stock or the language change, so typing in a 200-line document stays quick. */
-const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown, insight }: { insight?: string; items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
+const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown, insight, cats }: { insight?: string; cats?: string; items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
   // 17 Dec: the scan box is gone from the lines; Add item takes the whole row. A barcode or SKU typed (or scanned) into it
   // finds the item by its SKU and barcodes (keys); what was typed comes back with the pick, so a carton's barcode adds a carton
   const searched = useRef('')
   return (
-    <MasterSelect kind="item" value="" data-insight={insight || undefined} data-multi="" aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
+    <MasterSelect kind="item" value="" data-insight={insight || undefined} data-multi="" data-cats={cats || undefined} aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
       onInput={e => { searched.current = e.currentTarget.dataset.searched ?? '' }} onKeyDown={e => onKeyDown.current(e)}
       onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q) }} testid="line-add-item">
       <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
     </MasterSelect>
   )
-}, (a, b) => a.items === b.items && a.nodes === b.nodes && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown && a.insight === b.insight)
+}, (a, b) => a.items === b.items && a.nodes === b.nodes && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown && a.insight === b.insight && a.cats === b.cats)
 /** Line entry. A barcode or SKU typed or scanned into Add item finds the item; Enter adds it (17 Dec: no separate scan box). A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
@@ -131,6 +131,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
    *  an item already on the document gets the quantity added to its line. */
   const [finding, setFinding] = useState(false)
+  /** 21 Dec: Find items opened from a category in Add item shows every item of it as a table */
+  const [findCat, setFindCat] = useState<string | undefined>(undefined)
   const kept = useRef<Basket[]>([])
   const keep = useRef((b: Basket[]) => { kept.current = b }).current
   const addMany = (entries: PickEntry[]) => {
@@ -174,6 +176,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   // Stream J (BR-50, BR-69): the Add item list holds every item (50,000 in the large-data test). It is built again only when
   // the items, their stock in the chosen store or the language change (AddItemSelect below), not on every key typed in a line.
   const choices = pick ? idx.data.items.filter(pick) : idx.data.items
+  // 21 Dec: the categories with items, so typing a category name in Add item offers every item in it as a table
+  const catNodes = idx.data.catalogue?.nodes
+  const cats = useMemo(() => JSON.stringify((catNodes ?? []).filter(n => n.active !== false && (n.liveItems || n.items) > 0).map(n => ({ id: n.id, label: n.path || n.name, n: n.liveItems || n.items }))), [catNodes])
   const avail = stockAt ? choices.map(i => (i.kind ? undefined : stockAt(i.sku))) : undefined
   // 17 Dec: Add item is where the next item goes in (Insert, Enter on the last line), as the scan box was
   const linesBox = useRef<HTMLDivElement>(null)
@@ -196,18 +201,19 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   useEffect(() => {
     const b = linesBox.current; if (!b) return
     const h = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"]')) onAddTicked.current((e as CustomEvent<string[]>).detail ?? []) }
-    b.addEventListener(ADD_MANY_EVENT, h)
-    return () => b.removeEventListener(ADD_MANY_EVENT, h)
+    const c = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"]')) { setFindCat((e as CustomEvent<string>).detail); setFinding(true) } }
+    b.addEventListener(ADD_MANY_EVENT, h); b.addEventListener(CATEGORY_EVENT, c)
+    return () => { b.removeEventListener(ADD_MANY_EVENT, h); b.removeEventListener(CATEGORY_EVENT, c) }
   }, [])
   return (
     <div className="lines" ref={linesBox}>
       <div className="scan-row">
-        <AddItemSelect items={idx.data.items} nodes={idx.data.catalogue?.nodes} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey}
+        <AddItemSelect items={idx.data.items} nodes={idx.data.catalogue?.nodes} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey} cats={server ? cats : ''}
           insight={server && (side === 'sell' || side === 'buy') ? `${side === 'sell' ? 'sales' : 'purchase'}:${party ?? ''}` : ''} />
         {skus.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in Add item)')} data-testid="line-find-items">Find items</Btn>
       </div>
-      {finding && <ItemPicker ctx={side} insight={server && (side === 'sell' || side === 'buy') ? { mode: side === 'sell' ? 'sales' : 'purchase', party } : undefined} kept={kept.current} onKeep={keep} onClose={() => setFinding(false)} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
+      {finding && <ItemPicker ctx={side} key={findCat ?? ''} startCat={findCat} insight={server && (side === 'sell' || side === 'buy') ? { mode: side === 'sell' ? 'sales' : 'purchase', party } : undefined} kept={kept.current} onKeep={keep} onClose={() => { setFinding(false); setFindCat(undefined) }} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
         allow={sku => { const it = idx.items.get(sku); if (!it) return tr('This item is not in your item list yet: reload the page.'); return pick && !pick(it) ? (pickRefused?.(it) ?? `${it.sku} ${tr('cannot be added here.')}`) : null }}
         rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = amountIn(it, u, defaultAmount?.(it, u)); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
       {multi && ticked.size > 0 && <div className="sel-bar sel-bar-lines" role="region" aria-label={tr('Selected lines')} data-testid="lines-sel-bar">
