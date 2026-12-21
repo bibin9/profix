@@ -136,8 +136,14 @@ test.describe('tablet 820×1180', () => {
     await signIn(page, 'layla')
     await openNew(page, '/#/sales/invoices', /^\+?\s*New invoice/)
     await addLines(page, 6)
-    const fit = await page.locator('.drawer').last().evaluate(d => { const t = d.querySelector('table.line-table')!; const box = t.parentElement!; return { t: Math.round(t.getBoundingClientRect().width), box: Math.round(box.getBoundingClientRect().width) } })
-    expect(fit.t).toBeLessThanOrEqual(fit.box + 1)
+    // 21 Dec, the owner's pick for an upright iPad: a tighter table that may slide sideways inside its card (it used to
+    // run past the card). So: no wider than before, the page itself does not slide, and the lines' box stays on the card.
+    const fit = await page.locator('.drawer').last().evaluate(d => { const t = d.querySelector('table.line-table')!; const box = t.parentElement!; const card = t.closest('.paper, .card') || box; const bb = box.getBoundingClientRect(), cb = card.getBoundingClientRect()
+      return { t: Math.round(t.getBoundingClientRect().width), box: Math.round(bb.width), slides: ['auto', 'scroll'].includes(getComputedStyle(box).overflowX), boxIn: bb.left >= cb.left - 1 && bb.right <= cb.right + 1, over: document.documentElement.scrollWidth - innerWidth } })
+    if (fit.t > fit.box + 1) expect(fit.slides, 'a table wider than its card slides inside the card').toBe(true)
+    expect(fit.t).toBeLessThanOrEqual(820)
+    expect(fit.boxIn).toBe(true)
+    expect(fit.over).toBeLessThanOrEqual(1)
     await expect(page.locator('.drawer').last().locator('table.line-table tbody tr').first().getByRole('button', { name: /^Remove / })).toBeInViewport()
     await shot(page, 'vis-05-invoice-tablet')
   })
