@@ -139,7 +139,7 @@ test('Owner, purchase order: a slip in Find items is corrected and the order is 
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)
   await shot(page, 'sis-08-po-saved')
   // HR does not search items
-  await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click()
+  await page.context().clearCookies()
   await signIn(page, 'mariam')
   const r = await page.request.get(`/api/item-search?s=${encodeURIComponent(JSON.stringify({ q: 'quartzte', ctx: 'sell' }))}`)
   expect(r.status()).toBe(403)

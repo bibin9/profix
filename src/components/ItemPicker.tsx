@@ -270,7 +270,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                   <div className="ip-ctx small">
                     {av != null ? <span className={lacks ? 'ip-short' : av > 0 ? 'ip-instock' : 'ip-none'} data-testid={`ip-stock-${it.sku}`}>{fmtQty(av)} {it.uom} {t(wh || stockAt ? 'in this store' : 'in stock')}</span> : <span className="muted">{t('Not stocked')}</span>}
                     {/* 21 Dec: every store the user works in, not only the total, so they see where the stock is */}
-                    {it.byWh && (it.byWh.length > 1 || (it.byWh.length === 1 && !!(wh || stockAt) && it.byWh[0]!.wh !== wh)) &&
+                    {it.byWh && (it.byWh.length > 1 || (it.byWh.length === 1 && it.byWh[0]!.wh !== wh)) &&
                       <span className="muted ip-bywh" title={t('Stock in each store')} data-testid={`ip-bywh-${it.sku}`}>{it.byWh.map(w => `${w.name} ${fmtQty(w.qty)}`).join(' · ')}</span>}
                     {rate && <span data-testid={`ip-rate-${it.sku}`}>{rate} / {u}</span>}
                     {here ? <span className="muted">{fmtQty(here)} {it.uom} {t('already on this document')}</span> : null}
