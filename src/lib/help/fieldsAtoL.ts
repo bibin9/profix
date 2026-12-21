@@ -367,6 +367,9 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'columns': 'In a matrix, the field whose values run across the top, one column each.',
   'folder': 'The folder in Saved reports that the report is kept in. Pick New folder to make one as you save.',
   'folder-name': 'The name the folder shows under Saved reports.',
+  'accepted': 'The quantity of this quoted line the customer accepted. It goes on the sales order.',
+  'declined': 'The quantity of this quoted line the customer declined. It is left out of the sales order and kept on the quotation with the reason.',
+  'declined-qty': 'How much of this quoted line the customer declined. The rest went on the sales order.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'a-purchase-s-value-is-measured': "Whether a purchase's value is counted with its VAT or without it when it is held against the limits. With VAT warns earlier. FTA guidance is still to settle which is right.",
   'applies-to-supplies-from': 'The first date of supply the cash limits apply to. The announced date is 1 Jan 2027.',

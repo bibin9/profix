@@ -375,6 +375,8 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   // send and accept: the sales order
   if (await page.getByTestId('quote-send').count()) { await page.getByTestId('quote-send').click(); await expect(toast(page)).toContainText(/sent/) }
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
