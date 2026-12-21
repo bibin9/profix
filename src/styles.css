@@ -4096,3 +4096,6 @@ html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
 .ss-cat-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--teal); }
 .ss-cat-go { margin-inline-start: auto; color: var(--teal); font-weight: 600; font-size: 13px; }
 .ss-sheet .ss-cat { min-height: 44px; padding: 10px 14px; }
+
+/* Report step 5 (21 Dec): one plain line at the top of each menu group */
+.tn-menu .tn-line { margin: 0; padding: 8px 14px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line-2); }
