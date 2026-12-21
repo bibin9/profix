@@ -4,7 +4,7 @@ import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
-import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest } from '../lib/server'
+import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest, draftSaved } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
@@ -114,7 +114,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
     if (server) {
       // saved on the server; the side panel closes and the user is back on the order or list they came from
       void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, draft: true, ...(preset?.soId ? { soId: preset.soId } : {}) }),
-        r => `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`).then(r => { if (r) closeDrawer() })
+        r => draftSaved(r, r.docNo, `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`)).then(r => { if (r) closeDrawer() })
       return
     }
     let id = ''

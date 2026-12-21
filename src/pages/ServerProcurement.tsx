@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
-  materialRequestsOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer,
+  materialRequestsOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
   scorecardsOnServer, lcsOnServer, ApiError, openLcOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
@@ -57,7 +57,7 @@ export function ServerMaterialRequestsPage() {
   const mr = rows.find(m => m.id === open)
   const done = (r: SMaterialRequest | undefined) => { if (r) { void reload(); setNote('') } }
   const save = () => form && void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
-    return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : `${r.docNo} saved as a draft. Submit it to send it for approval.`)
+    return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it for approval.`, `${r.docNo} saved and submitted for approval.`))
     .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
   const blank = () => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] as EditLine[] })
   return (
@@ -135,7 +135,7 @@ export function ServerSupplierQuotesPage() {
   const chosen = rfq && full.some(s => s.supplierId === pick) ? pick : rfq?.best ?? ''
   const notBest = !!chosen && !!rfq?.best && chosen !== rfq.best
   const save = () => form && void serverAct(() => { const b = { wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
-    return form.editId ? updateRfqOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createRfqOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : `${r.docNo} saved as a draft. Submit it to send it to the suppliers.`)
+    return form.editId ? updateRfqOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createRfqOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it to the suppliers.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`))
     .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
   const rfqBlank = () => ({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: [] as string[], lines: [] as EditLine[] })
   const award = () => rfq && void serverAct(() => awardRfqOnServer(rfq.id, chosen, reason), r => `Awarded. Draft purchase order ${r.po.docNo} raised at the quoted prices; confirm it from Purchase Orders.`).then(r => { if (r) { setReason(''); setPick(''); void reload() } })

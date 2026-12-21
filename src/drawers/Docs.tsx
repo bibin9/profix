@@ -39,7 +39,7 @@ import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, M
 import { ItemThumb, pictureOf } from '../components/ItemPicture'
 import { ProcessBox } from '../components/ProcessBox'
 import { heldForApproval } from '../lib/process'
-import { confirmSOOnServer, submitSOOnServer, ApiError } from '../lib/server'
+import { confirmSOOnServer, submitSOOnServer, ApiError, draftSaved } from '../lib/server'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, type LineLock, lineUnit, QtyShown, OverpayBox, ItemCell } from './common'
 import { canBillAhead } from '../lib/imports'
@@ -756,7 +756,7 @@ function FlowStrip({ steps, hint }: { steps: FlowStep[]; hint?: string }) {
   </div>
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
-export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string } = {}) {
+export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [] }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[] } = {}) {
   const att = usePendingFiles()
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
@@ -764,7 +764,11 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
   const ctl = controlsOf(d)
   // accepting a quotation (server): the order starts as a copy of it, every line can be changed, added or removed, and
   // the quotation itself stays as it was (9 Dec)
-  const quote = fromQuote ? d.quotations.find(x => x.id === fromQuote) : undefined
+  const quote0 = fromQuote ? d.quotations.find(x => x.id === fromQuote) : undefined
+  // 21 Dec (client): the lines the customer declined on accepting (in full or in part) are left out of the order; the
+  // order starts with what was accepted
+  const declinedOf = (l: { lineNo?: number }, i: number) => declines.find(x => x.lineNo === (l.lineNo ?? i + 1))?.qty ?? 0
+  const quote = quote0 && declines.length ? { ...quote0, lines: quote0.lines.map((l, i) => ({ ...l, qty: l.qty - declinedOf(l, i) })).filter(l => l.qty > 0) } : quote0
   // the order differs from the quotation it came from (a line changed, added or removed)
   const changedFromQuote = () => !!quote && (lines.length !== quote.lines.length || lines.some(l => { const x = quote.lines.find(y => y.sku === l.sku); return !x || x.qty !== l.qty || Math.abs(x.price - (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) > 0.001 }))
   // changing a confirmed order (10 Dec, server): it opens with its own lines to change, add to or remove
@@ -892,16 +896,16 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
     if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo }),
       r => 'stillDraft' in r && r.stillDraft ? `Sales order ${r.docNo} changed. It is still a draft: Submit it from the order when it is ready.` : r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true),
-      r => r.waiting ? `${quote.no} is not accepted yet. ${r.waiting}` : `${quote.no} accepted. Sales order ${r.docNo} saved as a draft with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged. Submit it from the order.`)
+    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true, declines),
+      r => r.waiting ? `${quote.no} is not accepted yet. ${r.waiting}` : draftSaved(r, `Sales order ${r.docNo}`, `${quote.no} ${declines.length ? 'partly accepted' : 'accepted'}. Sales order ${r.docNo} saved as a draft with the ${declines.length ? 'accepted' : 'quoted'} lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged. Submit it from the order.`, `${quote.no} accepted. Sales order ${r.docNo} saved and confirmed.`))
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }),
+    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, false, declines),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
     if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo, draft: true }),
-      r => `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
+      r => draftSaved(r, `Sales order ${r.so.docNo}`, `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`, `Sales order ${r.so.docNo} saved and confirmed.`)).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
     void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo }),
       r => r.waiting ? `Sales order ${r.so.docNo} saved as draft. ${r.waiting}` : r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed${server ? ', delivered' : ''} and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.so.id); openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) } })
@@ -972,6 +976,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend }: { dire
           <span className="small muted"> The order opens with its lines; change, add or remove any of them before you confirm.</span></div>
       })()}
       {quote && <p className="info-note" data-testid="so-from-quote">From quotation <b>{quote.no}</b>: change any quantity, price or description, add items or remove lines. The quotation stays as it was.</p>}
+      {quote && declines.length > 0 && <div className="info-note" data-testid="so-declined">{tx('Declined by the customer, left out of this order')}:
+        <ul className="plain small">{declines.map(x => { const l = quote0?.lines.find((y, i) => (y.lineNo ?? i + 1) === x.lineNo); return <li key={x.lineNo} data-testid={`so-declined-${x.lineNo}`}><b>{l?.sku}</b> {idx.items.get(l?.sku ?? '')?.name} · {tf('{n} of {q} declined', { n: fmtQty(x.qty), q: fmtQty(l?.qty ?? 0) })} · <span className="muted">{x.reason}</span></li> })}</ul>
+        <span className="small muted">{tx('They are recorded on the quotation with the reason when you save the order.')}</span></div>}
       {/* 14 Dec (combine pending documents): the customer's pending orders (invoice) or open quotations (order) on one document */}
       {!quote && !amendSo && customerId && <PendingForParty kind={direct ? 'invoice' : 'quotes'} partyId={customerId} />}
       <div className="paper" data-testid="so-paper">

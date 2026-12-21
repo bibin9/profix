@@ -441,6 +441,8 @@ test('quotations on the server: the sales role quotes direct, the customer accep
   await expect(page.locator('.drawer').last()).toContainText('Ready to send')
   await shot(page, 'srv-19-quotation-issued')
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(new RegExp(`${q1} accepted. Sales order SO-\\S+ saved as a draft with the quoted lines`))

@@ -86,6 +86,8 @@ test('F03 and F04: a quote from Dubai Main becomes an order from Dubai Main, con
   const q = (await apiGet<{ id: string; docNo: string }[]>(page, '/quotations')).find(x => x.docNo === qno)!
   expect((await apiGet<{ wh: string }>(page, `/quotations/${q.id}`)).wh).toBe('WH-DXB-MAIN')
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(new RegExp(`${qno} accepted. Sales order SO-\\S+ saved as a draft`))
@@ -116,6 +118,8 @@ test('F04: an order truly over the limit is held, and the Owner sees the release
   await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted/)
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
