@@ -9,7 +9,7 @@ import { test, expect, type Page, type Browser, devices } from '@playwright/test
    - A long first load and a long chart load say so in plain words, with Reload.
    - Card figures are at full strength from the first frame; Bank & Cash shows the same balances as before.
    - iPhone and Android sizes, and Arabic. */
-const PW = 'Profix-e2e-2026'
+const PW = 'Profix-e2e-2026', NEW_PW = 'Ledger-river-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
 const IPHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: devices['iPhone 13'].userAgent }
@@ -28,7 +28,7 @@ const CODE = `QA${run}`, QA_EMAIL = `qa.tester.${run.toLowerCase()}@marwacoast.e
 test('the Owner tidies a test branch and a QA user: nothing listed until chosen, a dry run first, then the changes', async ({ page }) => {
   expect(await signIn(page, 'layla')).toBe(200)
   expect((await page.request.post('/api/branches', { data: { code: CODE, name: `QA Test Branch ${run}`, city: 'Sharjah' } })).status()).toBe(200)
-  const u = await page.request.post('/api/users', { data: { email: QA_EMAIL, name: `QA Tester ${run}`, roleId: 'sales', branches: ['BR-DXB'], password: PW } })
+  const u = await page.request.post('/api/users', { data: { email: QA_EMAIL, name: `QA Tester ${run}`, roleId: 'sales', branches: ['BR-DXB'], password: NEW_PW } })
   expect(u.status(), await u.text()).toBe(200)
   await sampleData(page)
   // only the test-looking ones; real branches and people are left out of the way
@@ -73,7 +73,7 @@ test('the Owner tidies a test branch and a QA user: nothing listed until chosen,
   expect(users.find(x => x.email === QA_EMAIL)?.active).toBe(false)
   const other = await page.context().browser()!.newContext({ baseURL: test.info().project.use.baseURL })
   const p2 = await other.newPage()
-  expect(await signIn(p2, QA_EMAIL)).not.toBe(200)
+  expect(await signIn(p2, QA_EMAIL, NEW_PW)).not.toBe(200)
   await other.close()
   // each change is in the Audit Log
   await page.goto('/#/settings/audit'); await settle(page)
@@ -104,7 +104,10 @@ test('a long first load says so in plain words, with Reload, and the books still
   await expect(page.getByRole('heading', { name: /Post-Dated Cheques/ })).toBeVisible()
 })
 
-test('a chart that is slow to arrive says so too; card figures are at full strength at once; Bank & Cash balances are unchanged', async ({ page }) => {
+test('a chart that is slow to arrive says so too; card figures are at full strength at once; Bank & Cash balances are unchanged', async ({ browser }) => {
+  // the app's offline helper would answer the chart's code itself, so it is kept out here to hold the code back
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL, serviceWorkers: 'block' })
+  const page = await ctx.newPage()
   expect(await signIn(page, 'arjun')).toBe(200)
   await page.addInitScript(() => { (window as unknown as { __profixSlowAfterMs: number }).__profixSlowAfterMs = 300 })
   // hold back the chart's code so its loading box shows
@@ -124,6 +127,7 @@ test('a chart that is slow to arrive says so too; card figures are at full stren
   const op = await v.evaluate(el => Number(getComputedStyle(el).opacity))
   expect(op).toBe(1)
   await shot(page, 'td-08-cards-full-strength')
+  await ctx.close()
 })
 
 const phone = async (browser: Browser, dev: object, name: string) => {
