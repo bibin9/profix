@@ -8,7 +8,7 @@ import { canShareFile, pdfFile, viewPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
 import { t as tx } from '../lib/i18n'
 import { SERVER } from '../lib/server'
-import { mailLogOnServer, mailStatusOnServer, sendDocMailOnServer, type MailDocType, type MailLogRow } from '../lib/mailServer'
+import { fillTemplate, mailLogOnServer, mailStatusOnServer, mailTemplatesOnServer, sendDocMailOnServer, type MailDocType, type MailLogRow, type TemplateVars } from '../lib/mailServer'
 
 /* BRD 20 Dec (BR-108), first step: Email beside WhatsApp on a document, with its PDF.
    PROfix cannot send mail from the server yet (that needs the company's own mail account, BR-108), so:
@@ -22,15 +22,19 @@ import { mailLogOnServer, mailStatusOnServer, sendDocMailOnServer, type MailDocT
 
 export interface EmailDraft { to: string; subject: string; body: string; attachment: string }
 
-export function EmailButton({ draft, pdf, perm, testid, onSent, doc }: { draft: () => EmailDraft; pdf?: () => string; perm?: [ModuleId, PermAction]; testid: string; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string } }) {
+export function EmailButton({ draft, pdf, perm, testid, onSent, doc, vars }: { draft: () => EmailDraft; pdf?: () => string; perm?: [ModuleId, PermAction]; testid: string; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string }
+  /** BR-108: the document's values for the company's email template of this kind of document, when it has one */
+  vars?: () => TemplateVars }) {
   const [open, setOpen] = useState(false)
+  // the document's values, read once as the popup opens
+  const [v, setV] = useState<TemplateVars | undefined>()
   return <>
-    <Btn perm={perm} icon={<Mail size={16} />} onClick={() => setOpen(true)} data-testid={testid}>Email</Btn>
-    {open && <EmailSend draft={draft()} pdf={pdf} onClose={() => setOpen(false)} onSent={onSent} doc={doc} />}
+    <Btn perm={perm} icon={<Mail size={16} />} onClick={() => { setV(vars?.()); setOpen(true) }} data-testid={testid}>Email</Btn>
+    {open && <EmailSend draft={draft()} pdf={pdf} onClose={() => setOpen(false)} onSent={onSent} doc={doc} vars={v} />}
   </>
 }
 
-export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string } }) {
+export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string }; vars?: TemplateVars }) {
   const [to, setTo] = useState(draft.to)
   // BR-108: copies to other people at the customer or supplier (sent from PROfix only)
   const [cc, setCc] = useState('')
@@ -45,6 +49,21 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc }: { draft
   const [sendErr, setSendErr] = useState('')
   useEffect(() => { if (SERVER && doc) mailStatusOnServer().then(setMail, () => setMail({ ready: false, from: null })) }, [doc])
   useEffect(() => { if (SERVER && doc) mailLogOnServer(doc.type, doc.id).then(setSentBefore, () => setSentBefore([])) }, [doc])
+  // BR-108 point 6: the company's own wording for this kind of document, filled from the document, replaces the
+  // standard text while nothing has been typed yet
+  const [fromTemplate, setFromTemplate] = useState(false)
+  useEffect(() => {
+    if (!SERVER || !doc || !vars) return
+    let live = true
+    mailTemplatesOnServer().then(ts => {
+      const t = ts.find(x => x.docType === doc.type)
+      if (!live || !t) return
+      setSubject(s => s === draft.subject ? fillTemplate(t.subject, vars) : s)
+      setBody(b => b === draft.body ? fillTemplate(t.body, vars) : b)
+      setFromTemplate(true)
+    }, () => undefined)
+    return () => { live = false }
+  }, [doc?.type, doc?.id, vars, draft.subject, draft.body]) // eslint-disable-line react-hooks/exhaustive-deps
   const direct = !!doc && !!mail?.ready
   const sendFromProfix = async () => {
     if (!pdf.bytes || !doc) return
@@ -80,6 +99,7 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc }: { draft
               <input type="email" multiple value={cc} onChange={e => setCc(e.target.value)} placeholder="manager@company.ae" data-testid="email-cc" /></Field>}
             <Field label="Subject" wide><input value={subject} onChange={e => setSubject(e.target.value)} data-testid="email-subject" /></Field>
           </div>
+          {fromTemplate && <p className="small muted" data-testid="email-from-template">{tx('Subject and message from the company\'s template for this kind of document.')}</p>}
           <Field label="Message" wide><textarea rows={6} value={body} onChange={e => setBody(e.target.value)} data-testid="email-body" /></Field>
           <div className="wa-attach-pdf" data-testid="email-attach">
             <span className="small"><Paperclip size={14} aria-hidden /> <b>{draft.attachment}</b></span>

@@ -79,6 +79,7 @@ ${agingRows.length ? `<div class="ag">${agingRows.map(([k, v]) => `<div><small>$
   return <Modal wide title={`${tx('Statement')}: ${name}`} onClose={onClose} testid="party-statement-popup"
     actions={<><Btn onClick={onClose} data-testid="st-close">{tx('Close')}</Btn>
       {mailOn && can('finance', 'export') && ready && <EmailButton perm={['finance', 'export']} testid="st-email-send" pdf={html} doc={{ type: 'statement', id }}
+        vars={() => ({ party: name, contact: (p as { contact?: string } | undefined)?.contact ?? '', docNo: title, date: period, amount: st ? fmtAED(n(st.closing)) : os ? fmtAED(n(os.open)) : '', company: co.name })}
         draft={() => ({ to: email, subject: `${title} · ${co.name}`, body, attachment: `${title} ${name}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ') })} />}
       {!mailOn && email && can('finance', 'export') && <a className={cx('btn', !ready && 'btn-denied')} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${title} · ${co.name}`)}&body=${encodeURIComponent(body)}`} onClick={e => { if (!ready) e.preventDefault() }} data-testid="st-email"><Mail size={16} /> {tx('Email')}</a>}
       <Btn variant="primary" icon={<Printer size={16} />} disabled={!ready} onClick={() => printHtml(html(), 'statement')} data-testid="st-print">{tx('Print')}</Btn></>}>
