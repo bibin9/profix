@@ -1,4 +1,5 @@
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
+import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
 import { pageIcon } from './PageIcon'
 import { BarChart3, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
@@ -306,10 +307,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {nextTop && <div className={cx(footCls, 'drawer-next')} ref={footRef as React.RefObject<HTMLDivElement>} data-testid="drawer-next">{footer}{more}</div>}
         {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide')}><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div>}</div>{more}</footer>
-          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></div></div>{nextTop ? null : more}</footer>
+            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
           : footer && !nextTop && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>

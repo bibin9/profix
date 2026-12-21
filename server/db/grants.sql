@@ -85,3 +85,5 @@ GRANT DELETE ON party_address, crm_contact, enquiry, enquiry_line, deal, deal_li
 REVOKE UPDATE, DELETE ON approval_step, process_snapshot FROM profix_app;
 REVOKE DELETE ON approval_request, process_template, notification FROM profix_app;
 GRANT EXECUTE ON FUNCTION approval_companies_pending() TO profix_app;
+-- BR-106 chain delete: the record of a deletion and the hidden ids are added to, never changed
+REVOKE UPDATE, DELETE ON chain_deletion, hidden_doc FROM profix_app;

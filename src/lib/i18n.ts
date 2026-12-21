@@ -13,6 +13,7 @@ import { ITEMSEARCH_AR } from './i18n-itemsearch'
 import { LANDED_AR } from './i18n-landed'
 import { INSIGHT_AR } from './i18n-insight'
 import { CPRICES_AR } from './i18n-cprices'
+import { CHAINDEL_AR } from './i18n-chaindel'
 import { CATREPORTS_AR } from './i18n-catreports'
 import { SELECTION_AR } from './i18n-selection'
 import { REPORTS_AR } from './i18n-reports'
@@ -185,6 +186,7 @@ for (const [k, v] of Object.entries(ITEMSEARCH_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(LANDED_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(INSIGHT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CPRICES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(CHAINDEL_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SELECTION_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(REPORTS_AR)) if (!(k in AR)) AR[k] = v
