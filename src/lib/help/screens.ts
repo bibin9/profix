@@ -84,6 +84,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Switch a rule off to stop it matching without deleting it. The Used column shows how often each rule has booked a line.' },
     ] },
   ], mistakes: ['Words that are too general, such as "PAYMENT", match lines you did not mean. Use the supplier\'s name as it appears on the statement.'], terms: ['Bank rule', 'Bank reconciliation'] },
+  'sales:delivery-notes': { purpose: 'Every delivery to a customer on one list: from a sales order (each part delivery has its own note), from an invoice, or without an order. Open a note to see each line against its order: ordered, delivered so far and left to deliver, with the order and invoice it belongs to.', steps: [
+    { title: 'Find a delivery', clicks: [
+      { do: 'Use the tabs: To invoice, Partly invoiced or Invoiced. Search by note, customer, order or invoice number.' },
+      { do: 'Click a note.', see: 'Its panel opens beside the list: each line with ordered, delivered so far and left to deliver, and the order and invoice it belongs to.' },
+      { do: 'Click the order or invoice number to open it, or Print for the delivery note to sign.' },
+    ] },
+    { title: 'Deliver', clicks: [
+      { do: 'To deliver an order, open it and click Deliver. To deliver goods with no order, click Deliver without an order here.', see: 'The new note shows on this list.' },
+    ] },
+  ] },
   'sales:packages': { purpose: 'What happens to goods after the delivery is posted: pack them into boxes, print a package slip, hand them to your own van or a courier with the tracking number, and record who signed for them. Late shipments are flagged. Stock and accounts do not change here, because the delivery already moved the stock.', steps: [
     { title: 'Pack a delivery', clicks: [
       { do: 'Open the To pack tab. Every posted delivery without a package is listed.' },

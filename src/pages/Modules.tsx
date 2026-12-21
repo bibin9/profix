@@ -51,6 +51,7 @@ import { SubcontractingPage } from './Subcontracting'
 import { ContactsPage, CampaignsPage, LeadsPage, ActivitiesPage, CrmReportsPage } from './Crm'
 import { RecurringPage, CustomerAdvancesPage, BankRulesPage } from './Books'
 import { PackagesPage } from './Shipping'
+import { DeliveryNotesPage } from './DeliveryNotes'
 import { LcPage } from './Lc'
 import { ServerPayablesAgeingPage, ServerPayablesDuePage, ServerPurchaseRegisterPage, ServerGrnRegisterPage, ServerOnlyNote } from './ServerProcReports'
 import { SalesRegisterPage, PurchaseRegisterPage } from './ServerRegisters'
@@ -676,6 +677,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'sales/invoices': return <Invoices />
     case 'sales/returns': return <SalesReturns />
     case 'sales/packages': return <Packages />
+    case 'sales/delivery-notes': return <DeliveryNotesPage />
     case 'sales/price-lists': return <PriceLists />
     case 'sales/commissions': return <Commissions />
     case 'finance/financial-statements': return <FinancialStatementsPage />
