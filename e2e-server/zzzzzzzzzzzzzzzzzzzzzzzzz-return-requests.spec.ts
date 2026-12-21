@@ -1,3 +1,4 @@
+import { forgetBranches } from './branch-memory'
 import { test, expect, type Page } from '@playwright/test'
 import { addItem as typeItem } from './add-item'
 
@@ -34,6 +35,8 @@ const addItem = async (page: Page, sku: string, qty: number, amount: number) => 
 }
 
 test.describe.configure({ mode: 'serial' })
+// a branch another spec left picked for the user hides this spec's documents (21 Dec): every test starts on the user's default
+test.beforeEach(() => forgetBranches())
 const tag = String(Date.now() % 100000)
 const CUST = `Warranty Check Trading ${tag}`
 let inv: Row, inv2: Row, warrantyReq = '', plainReq = ''

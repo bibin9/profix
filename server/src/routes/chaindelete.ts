@@ -211,6 +211,11 @@ async function plan(tx: Tx, p: Principal, type: DocType, id: string, ids: string
     problems.push({ text: `${name(r.id)} was set off in a contra (customer against supplier).` })
   for (const r of await q<{ doc_no: string }>(`SELECT doc_no FROM sales_invoice WHERE company_id=$1 AND id = ANY($2) AND opening UNION ALL SELECT doc_no FROM purchase_bill WHERE company_id=$1 AND id = ANY($2) AND opening`))
     problems.push({ no: r.doc_no, text: `${r.doc_no} is an opening balance. Opening balances are corrected on Opening balances.` })
+  // a return request waiting for approval on one of these (21 Dec): posting it later would credit a document that is gone
+  for (const r of (await tx.query<{ doc_no: string; payload: string }>(`SELECT doc_no, payload::text AS payload FROM return_request WHERE company_id=$1 AND status='draft'`, [p.companyId])).rows) {
+    const on = sel.find(d => r.payload.includes(`"${d.id}"`))
+    if (on) problems.push({ no: r.doc_no, text: `Return request ${r.doc_no} on ${on.label} ${on.no} is waiting for approval. Approve or cancel it first.` })
+  }
   // documents made from these that are not in a chain
   for (const r of await q<{ doc_no: string }>(`SELECT doc_no FROM package WHERE company_id=$1 AND (delivery_id = ANY($2) OR invoice_id = ANY($2))`))
     problems.push({ no: r.doc_no, text: `Package ${r.doc_no} was packed for it. Delete the package first.` })

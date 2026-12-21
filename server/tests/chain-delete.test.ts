@@ -177,6 +177,22 @@ test('goods already sold cannot be taken back: deleting their goods receipt is r
   assert.match(pv.problems.map((x: R) => x.text).join(' '), /would be taken back out, but only 0 is free/)
 })
 
+test('a return request waiting for approval on the invoice refuses it, naming the request', async () => {
+  await ok(req('GET', '/api/process/setup', OWN))
+  const draft = async (definition: object) => { await ok(req('PUT', '/api/process/templates/pt-sales/draft', OWN, { definition })); await ok(req('POST', '/api/process/templates/pt-sales/publish', OWN, { note: 'chain delete test' })) }
+  await draft({ steps: { sales_return_request: 'mandatory' } })
+  try {
+    const so = await ok(req('POST', '/api/sales-orders', OWN, { customerId: 'c1', wh: WHS, lines: [{ sku: 'LED-12', qty: 2, unitPrice: '40' }] }))
+    await ok(req('POST', `/api/sales-orders/${so.id}/confirm`, OWN, {}))
+    const inv = await ok(req('POST', `/api/sales-orders/${so.id}/invoice`, OWN, { date: today(), deliver: true }))
+    const r = await ok(req('POST', `/api/sales-invoices/${inv.id}/credit-note`, FIN, { reason: 'Damaged on arrival', lines: [{ lineNo: 1, qty: 1, returnQty: 1 }] }))
+    assert.ok(r.returnRequest?.docNo, 'kept as a request')
+    const pv = await ok(req('POST', `/api/chain-delete/sales_invoice/${inv.id}/preview`, OWN, { ids: [inv.id] }))
+    assert.match(pv.problems.map((x: R) => x.text).join(' '), new RegExp(`Return request ${r.returnRequest.docNo} on Sales invoice ${inv.docNo} is waiting for approval`))
+    assert.equal((await req('POST', `/api/chain-delete/sales_invoice/${inv.id}`, OWN, { ids: [inv.id], reason: 'Duplicate', password: PW })).statusCode, 409)
+  } finally { await draft({}) }
+})
+
 test('a document in a filed VAT return is refused (Q4); last, since the return closes that day for everyone', async () => {
   const d = new Date(Date.now() + 4 * 3600000 - 3 * 86400000).toISOString().slice(0, 10)
   const v = await ok(req('POST', '/api/sales-invoices', OWN, { customerId: 'c1', wh: WHS, date: d, lines: [{ sku: 'SVC-INSTALL', qty: 1, unitPrice: '100' }] }).then(async x => x.statusCode === 200 ? x : req('POST', '/api/sales-invoices', OWN, { customerId: 'c1', wh: WHS, date: d, lines: [{ sku: 'LED-12', qty: 1, unitPrice: '100' }] })))

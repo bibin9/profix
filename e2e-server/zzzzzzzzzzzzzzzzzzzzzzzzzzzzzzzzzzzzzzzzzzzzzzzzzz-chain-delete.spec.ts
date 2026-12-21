@@ -153,7 +153,8 @@ test('Owner: a return in the chain stops it, saying why; Delete stays off', asyn
   await openPanel(page, { kind: 'invoice', id: inv.id }, 'sales/invoices')
   await page.getByTestId('chain-delete').click()
   const m = page.getByTestId('chain-delete-modal')
-  await expect(m.getByTestId('cd-problems')).toContainText('is a return')
+  // a posted return, or (when Process Setup keeps returns as requests) the request waiting for approval, stops it
+  await expect(m.getByTestId('cd-problems')).toContainText(/is a return|Return request \S+ on Sales invoice \S+ is waiting for approval/)
   await expect(m.getByTestId('cd-delete')).toBeDisabled()
   await expect(m.getByTestId('cd-password')).toHaveCount(0)
   await shot(page, 'cd-09-return-stops-it')
