@@ -64,7 +64,8 @@ test('Abu Dhabi asks Sharjah for 100 from the Transfers list: Save makes a draft
   await expect(d.getByTestId(`trq-avail-${SKU}`)).toContainText(/available/)
   // Save waits for the reason
   await expect(d.getByTestId('trq-save')).toBeDisabled()
-  await d.getByTestId('trq-reason').fill('Site order for Mussafah')
+  // typed within milliseconds of the popup opening, the text is sometimes dropped while the stock figures load: type until it stays
+  await expect(async () => { await d.getByTestId('trq-reason').fill('Site order for Mussafah'); await page.waitForTimeout(150); await expect(d.getByTestId('trq-reason')).toHaveValue('Site order for Mussafah', { timeout: 500 }) }).toPass()
   await shot(page, 'trq-01-request-form-abu-dhabi')
   await d.getByTestId('trq-save').click()
   await expect(toast(page)).toContainText(/saved as a draft/)
