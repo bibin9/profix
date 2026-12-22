@@ -149,8 +149,11 @@ async function load(tx: Tx, p: Principal, id: string, lock = false): Promise<Row
 /** The headers of the user's own request, for the posting route to run as them (their session, their checks). */
 function asUser(req: FastifyRequest, key?: string): Record<string, string> {
   const h: Record<string, string> = {}
-  for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string' && !['content-length', 'content-type', 'transfer-encoding', 'connection', 'idempotency-key'].includes(k)) h[k] = v
+  for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string' && !['content-length', 'content-type', 'transfer-encoding', 'connection', 'idempotency-key', 'accept-encoding'].includes(k)) h[k] = v
   h['content-type'] = 'application/json'
+  // the answer is read here, so it must come back plain: a browser's "gzip" would compress a large one (a sales invoice)
+  // and leave nothing readable (browser regression 22 Dec: "Cannot read properties of null")
+  h['accept-encoding'] = 'identity'
   if (key) h['idempotency-key'] = key
   return h
 }

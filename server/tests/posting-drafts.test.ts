@@ -172,3 +172,14 @@ test('a draft left for over 30 days shows in Smart alerts: to its maker, and to 
   // the list shows its age
   assert.ok((await ok(req('GET', '/api/posting-drafts', FIN))).drafts.find((x: R) => x.id === d.id).ageDays >= 40)
 })
+
+test('a browser asking for gzip still gets the posted invoice back on Submit (its number and the document itself)', async () => {
+  const d = (await ok(app.inject({ method: 'POST', url: '/api/posting-drafts', headers: { cookie: OWN, 'accept-encoding': 'gzip, deflate, br' }, payload: { docType: 'invoice', path: '/sales-invoices',
+    payload: { customerId: 'c1', wh: 'WH-DXB-MAIN', date: new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10), lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }, { sku: 'MCB-32', qty: 1, unitPrice: '12' }] },
+    form: {}, summary: { party: 'c1', amount: null, date: null, text: '' } } }))).draft
+  const r = await app.inject({ method: 'POST', url: `/api/posting-drafts/${d.id}/submit`, headers: { cookie: OWN, 'accept-encoding': 'gzip' }, payload: {} })
+  assert.equal(r.statusCode, 200, r.headers['content-encoding'] ? '(compressed)' : r.payload)
+  const body = JSON.parse(r.headers['content-encoding'] === 'gzip' ? (await import('node:zlib')).gunzipSync(r.rawPayload).toString() : r.payload) as R
+  assert.ok(body.docNo?.startsWith('INV-'), JSON.stringify(body).slice(0, 300))
+  assert.equal(body.result.docNo, body.docNo)
+})

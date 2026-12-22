@@ -439,6 +439,49 @@ const DelBody = Body.extend({ reason: z.string().trim().min(3, 'Say why the docu
 const ownerOnly = (p: Principal) => { if (p.roleId !== 'owner') throw forbidden('Only the Owner can delete a chain of documents.') }
 const docOut = (d: ChainDoc) => ({ type: d.type, id: d.id, label: d.label, no: d.no, date: d.date, amount: d.amount, currency: d.currency, status: d.status, party: d.party, posted: d.posted, supported: d.supported, children: d.children })
 
+/** Deletes the planned documents, last first: stock put back, the documents they came from open again, a Deleted documents record, then hidden. */
+async function removeDocs(tx: Tx, p: Principal, t: DocType, id: string, x: Plan, reason: string, ip: string, action: 'chain_delete' | 'posted_delete') {
+  await undoMoves(tx, p.companyId, x.moves)
+  await fixSurvivors(tx, p, x.chain, x.sel)
+  const delId = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'DEL', today())
+  const docs = [...x.sel].sort((a, b2) => b2.rank - a.rank || b2.date.localeCompare(a.date) || b2.no.localeCompare(a.no))
+    .map(d => ({ type: d.type, label: d.label, id: d.id, no: d.no, date: d.date, amount: d.amount, currency: d.currency, status: d.status, party: d.party }))
+  await tx.query(`INSERT INTO chain_deletion (company_id, id, doc_no, deleted_by, reason, docs, impact) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [p.companyId, delId, docNo, p.userId, reason, JSON.stringify(docs), JSON.stringify(x.impact)])
+  // last: hide them (every read after this leaves them out)
+  for (const d of x.sel) await tx.query('INSERT INTO hidden_doc (company_id, id, kind, deletion_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [p.companyId, d.id, d.type, delId])
+  for (const j of x.journals) await tx.query(`INSERT INTO hidden_doc (company_id, id, kind, deletion_id) VALUES ($1,$2,'journal',$3) ON CONFLICT DO NOTHING`, [p.companyId, j.id, delId])
+  await audit(tx, p, action, t, id, { docs: docs.map(d => `${d.label} ${d.no}`) }, { deletion: docNo, reason, impact: x.impact }, ip)
+  return { id: delId, docNo, deleted: docs.map(d => ({ label: d.label, no: d.no })) }
+}
+
+/** BR-105: the posted documents that the Owner and Finance may delete on their own, with a reason */
+export const POSTED_DELETE = new Set<string>(['sales_invoice', 'delivery_note', 'customer_receipt', 'goods_receipt', 'purchase_bill', 'supplier_payment'])
+const postedTyped = (t: string): DocType => { if (!POSTED_DELETE.has(t) || !isType(t)) throw notFound('Document type'); return t }
+/** the Owner, or Finance (finance post) within their branches */
+export const mayDeletePostedRole = (p: Principal) => p.roleId === 'owner' || can(p, 'finance', 'post')
+const BRANCH_SQL: Partial<Record<DocType, string>> = {
+  sales_invoice: 'x.branch_id', customer_receipt: 'x.branch_id', goods_receipt: 'x.branch_id', purchase_bill: 'x.branch_id', supplier_payment: 'x.branch_id',
+  delivery_note: '(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.wh)',
+}
+async function mayDeletePosted(tx: Tx, p: Principal, t: DocType, id: string) {
+  if (!mayDeletePostedRole(p)) throw forbidden('Only the Owner and Finance delete a posted document.')
+  const r = (await tx.query<{ b: string | null }>(`SELECT ${BRANCH_SQL[t]} AS b FROM ${SPECS[t].table} x WHERE x.company_id=$1 AND x.id=$2`, [p.companyId, id])).rows[0]
+  if (!r) throw notFound(SPECS[t].label)
+  if (p.roleId !== 'owner' && p.branches !== 'all' && r.b && !p.branches.includes(r.b)) throw notFound(SPECS[t].label)
+}
+/** the plan for this one document; later documents made from it stop it, by name */
+async function postedPlan(tx: Tx, p: Principal, t: DocType, id: string): Promise<Plan> {
+  const x = await plan(tx, p, t, id, [id])
+  const later = x.sel.filter(d => d.id !== id)
+  if (later.length) {
+    const self = x.chain.find(d => d.id === id)!
+    x.problems.unshift({ no: later[0]!.no, text: `${later.map(d => `${d.label} ${d.no}`).join(', ')} ${later.length === 1 ? 'was' : 'were'} made from ${self.label} ${self.no}. Delete ${later.length === 1 ? 'it' : 'them'} first, or ask the Owner to delete the whole chain.` })
+  }
+  return x
+}
+
 export async function chainDeleteRoutes(app: FastifyInstance) {
   const db = app.db
   const typed = (t: string) => { if (!isType(t)) throw notFound('Document type'); return t }
@@ -478,19 +521,39 @@ export async function chainDeleteRoutes(app: FastifyInstance) {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
       const x = await plan(tx, p, t, id, b.ids)
       if (x.problems.length) throw conflict(`These documents cannot be deleted: ${x.problems.map(q => q.text).join(' ')}`)
-      await undoMoves(tx, p.companyId, x.moves)
-      await fixSurvivors(tx, p, x.chain, x.sel)
-      const delId = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'DEL', today())
-      const docs = [...x.sel].sort((a, b2) => b2.rank - a.rank || b2.date.localeCompare(a.date) || b2.no.localeCompare(a.no))
-        .map(d => ({ type: d.type, label: d.label, id: d.id, no: d.no, date: d.date, amount: d.amount, currency: d.currency, status: d.status, party: d.party }))
-      await tx.query(`INSERT INTO chain_deletion (company_id, id, doc_no, deleted_by, reason, docs, impact) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [p.companyId, delId, docNo, p.userId, b.reason, JSON.stringify(docs), JSON.stringify(x.impact)])
-      // last: hide them (every read after this leaves them out)
-      for (const d of x.sel) await tx.query('INSERT INTO hidden_doc (company_id, id, kind, deletion_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [p.companyId, d.id, d.type, delId])
-      for (const j of x.journals) await tx.query(`INSERT INTO hidden_doc (company_id, id, kind, deletion_id) VALUES ($1,$2,'journal',$3) ON CONFLICT DO NOTHING`, [p.companyId, j.id, delId])
-      await audit(tx, p, 'chain_delete', t, id, { docs: docs.map(d => `${d.label} ${d.no}`) }, { deletion: docNo, reason: b.reason, impact: x.impact }, req.ip)
-      return { id: delId, docNo, deleted: docs.map(d => ({ label: d.label, no: d.no })) }
+      return removeDocs(tx, p, t, id, x, b.reason, req.ip, 'chain_delete')
+    })
+  })
+
+  /*
+   * BR-105 (20 Dec): a posted document (invoice, bill, goods receipt, delivery, receipt, payment) deleted on its own by the
+   * Owner or Finance, with a reason, while nothing was made from it. The same engine as the chain delete: its stock and
+   * ledger entries are reversed so every report reads as if it had never been posted, the document it came from is open
+   * again, the number is not reused, and Settings › Deleted documents keeps the record. Refused, naming them, when later
+   * documents were made from it (delete those first, or the Owner deletes the whole chain), when the books are closed
+   * for its date or a filed VAT return holds it (Q4), and in every other case the chain delete refuses.
+   */
+  app.get('/posted-delete/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = req.params as { type: string; id: string }
+    const t = postedTyped(type)
+    return withCompany(db, p.companyId, async tx => {
+      await mayDeletePosted(tx, p, t, id)
+      const x = await postedPlan(tx, p, t, id)
+      return { allowed: true, problems: x.problems, impact: x.impact, doc: docOut(x.chain.find(d => d.id === id)!) }
+    })
+  })
+  app.post('/posted-delete/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = req.params as { type: string; id: string }
+    const t = postedTyped(type)
+    const b = z.object({ reason: z.string().trim().min(3, 'Say why it is deleted.').max(500) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
+      await mayDeletePosted(tx, p, t, id)
+      const x = await postedPlan(tx, p, t, id)
+      if (x.problems.length) throw conflict(`It cannot be deleted: ${x.problems.map(q => q.text).join(' ')}`)
+      return removeDocs(tx, p, t, id, x, b.reason, req.ip, 'posted_delete')
     })
   })
 
