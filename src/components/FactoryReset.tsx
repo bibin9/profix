@@ -25,12 +25,17 @@ export function FactoryReset() {
   const load = useCallback(() => api<Preview>('GET', '/company/factory-reset').then(setP, () => setP({ enabled: false })), [])
   useEffect(() => { void load() }, [load])
   if (!p?.enabled) return null
-  const matches = name.trim().toLowerCase() === (p.company ?? '').trim().toLowerCase()
+  // spaces are compared loosely: a double or non-breaking space in the saved name looks like one space on the screen
+  const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
+  const matches = plain(name) === plain(p.company ?? '')
+  const missing = !name.trim() ? 'Type the company name to turn on Clear everything.'
+    : !matches ? 'The company name does not match yet. Type it in full, as shown above.'
+    : !password ? 'Enter your password to turn on Clear everything.' : ''
   const close = () => { if (running) return; setOpen(false); setName(''); setPassword(''); setErr('') }
   const run = async () => {
     setRunning(true); setErr('')
     try {
-      const r = await api<{ backupId: string; rows: number }>('POST', '/company/factory-reset', { password, confirmName: name })
+      const r = await api<{ backupId: string; rows: number }>('POST', '/company/factory-reset', { password, confirmName: p.company ?? name })
       setOpen(false); setName(''); setPassword('')
       await reload()
       await load()
@@ -68,6 +73,7 @@ export function FactoryReset() {
         <Field label={`Type the company name to confirm: ${p.company}`}><input value={name} onChange={e => setName(e.target.value)} autoComplete="off" data-testid="factory-reset-name" /></Field>
         <Field label="Your password"><input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" data-testid="factory-reset-password"
           onKeyDown={e => { if (e.key === 'Enter' && matches && password && !running) void run() }} /></Field>
+        {missing && <p className="small muted" role="status" data-testid="factory-reset-missing">{missing}</p>}
         {err && <p className="small neg" role="alert" data-testid="factory-reset-error">{err}</p>}
       </Modal>, document.body)}
   </>)
