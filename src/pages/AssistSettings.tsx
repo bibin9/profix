@@ -1,6 +1,7 @@
 /* Settings › Smart Alerts & AI Ask (15 Dec). One place for both: which alerts are checked and their limits, and the AI
    Ask add-on (off by default): the company's own Anthropic API key, the model, the monthly token cap and what has been
    used. Only an administrator changes anything; the key is never shown again after it is saved. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import '../components/smart-alerts.css'
 import { useEffect, useState } from 'react'
 import { Sparkles, BellRing, KeyRound, BarChart3 } from 'lucide-react'
@@ -59,6 +60,12 @@ export function AssistSettingsPage() {
       load()
     } catch (e) { done('ai', false, (e as Error).message) } finally { setBusy(false) }
   }
+  // each part reads again only while nothing on it is waiting to be saved
+  useOnRefresh(() => {
+    if (JSON.stringify(al) === JSON.stringify(saved)) alertSettingsOnServer().then(r => { setAl(r.settings); setSaved(r.settings) }, () => undefined)
+    if (!ai || (form.enabled === ai.enabled && form.model === ai.model && form.cap === String(ai.monthlyTokenCap) && !form.key.trim())) aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, () => undefined)
+    aiUsageOnServer().then(setUsage, () => undefined)
+  })
   if (err && !al && !ai) return <EmptyState art="lock" title="Smart Alerts & AI Ask">{err}</EmptyState>
   const dirtyAlerts = !!al && JSON.stringify(al) !== JSON.stringify(saved)
   const dirtyAi = !!ai && (form.enabled !== ai.enabled || form.model !== ai.model || form.cap !== String(ai.monthlyTokenCap) || !!form.key.trim())

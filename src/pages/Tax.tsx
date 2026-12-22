@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings, type SCtNoteKey } from '../lib/server'
 import { CtSbrWhy, CtLossRegister, CtChecks, CtProfileModal, CtPackModal, CtFinalModal, CtReopenModal } from './CorporateTaxDepth'
 import { t, tf } from '../lib/i18n'
@@ -220,7 +220,13 @@ function ServerCorporateTaxPage() {
   const [c, setC] = useState<SCorpTax | null>(null)
   const [form, setForm] = useState<SCtSettings | null>(null)
   const [pop, setPop] = useState<'' | 'profile' | 'pack' | 'final' | 'reopen'>('')
-  useEffect(() => { corporateTaxOnServer(to).then(r => { setC(r); setForm(r.settings) }, () => setC(null)) }, [to, idx.data])
+  // the adjustments follow the server until one is typed; read again (Refresh, another tab), typed ones stay for Save
+  const lastRead = useRef<{ to: string; settings: string } | null>(null)
+  useEffect(() => { corporateTaxOnServer(to).then(r => {
+    const was = lastRead.current
+    lastRead.current = { to, settings: JSON.stringify(r.settings) }
+    setC(r); setForm(f => f && was && was.to === to && JSON.stringify(f) !== was.settings ? f : r.settings)
+  }, () => setC(null)) }, [to, idx.data])
   if (!c || !form) return <div><PageHeader title="Corporate Tax" /><p className="muted">{t('Loading…')}</p></div>
   const n = (v: string | null | undefined) => Number(v ?? 0)
   const final = !!c.final

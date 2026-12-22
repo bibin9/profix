@@ -1,9 +1,10 @@
 /* Smart alerts (15 Dec, phase 1 of the Zia-style assistant): rule-based checks the server works out from the books for
    the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfix Assist; the Alerts bell
    points here for the kinds it does not list itself. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, RefreshCw, BellRing, FileClock } from 'lucide-react'
+import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, BellRing, FileClock } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
 import { Section, Badge } from './ui'
 import { smartAlertsOnServer, takeAlertFocus, type SmartAlert, type SmartAlerts as Data, type AlertArea, type AlertOpen } from '../lib/assistServer'
@@ -24,6 +25,7 @@ export function SmartAlerts() {
   const [err, setErr] = useState('')
   const [area, setArea] = useState<AlertArea | 'all'>('all')
   const [tick, setTick] = useState(0)
+  useOnRefresh(() => setTick(x => x + 1))
   useEffect(() => {
     let live = true
     smartAlertsOnServer(prefs.branch).then(d => { if (live) setData(d) }, e => { if (live) setErr((e as Error).message) })
@@ -46,7 +48,7 @@ export function SmartAlerts() {
   return (
     <div id="ai-alerts"><Section className="smart-alerts" title={<span><BellRing size={16} aria-hidden /> Smart alerts <Badge tone="green">Free · no AI</Badge></span>}
       actions={<span className="sa-actions">
-        <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title="Check again"><RefreshCw size={14} /> Check again</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title="Check again">Check again</button>
         {admin && <button className="btn btn-ghost btn-sm" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="sa-settings"><Cog size={14} /> Settings</button>}
       </span>}>
       <p className="small muted">Checked from your books each time you open this page, for your role and branches only{data ? ` (as of ${data.asOf})` : ''}. Click a line to open it.</p>
