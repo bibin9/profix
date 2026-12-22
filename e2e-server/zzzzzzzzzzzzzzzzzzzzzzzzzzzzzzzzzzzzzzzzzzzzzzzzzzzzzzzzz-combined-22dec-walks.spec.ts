@@ -111,8 +111,9 @@ test('sales flow: a part declined quotation, its order, delivery, invoice and re
   await expect(page.getByTestId('so-deliver')).toHaveCount(0) // Finance does not deliver
   await expect(page.getByTestId('so-invoice')).toBeVisible()
   await page.getByTestId('so-invoice').click()
-  { const p = page.getByTestId('so-invoice-post'); if (await p.isVisible().catch(() => false)) await p.click() }
-  await shot(page, 'flow-4-invoice-of-the-part-delivered')
+  // 22 Dec (draft first everywhere): the order's invoice button saves a draft, and Submit posts it
+  await kept(page, 'flow-4-invoice-of-the-part-delivered')
+  await submit(page, 'flow-4-invoice-of-the-part-delivered')
   let inv: Row | undefined
   await expect.poll(async () => { inv = ((await get(page, '/sales-invoices')) as unknown as Row[]).find(i => i.customerId === c.id); return !!inv }, { timeout: 9000 }).toBe(true)
   const d = await get(page, `/sales-invoices/${inv!.id}`)

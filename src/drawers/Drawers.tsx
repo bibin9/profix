@@ -96,16 +96,16 @@ function one(d: DrawerSpec, k: string) {
     case 'transfer': return <TransferView key={k} id={d.id} />
     case 'transfer-new': return <TransferNew key={k} preset={d.preset} />
     case 'transfer-request-new': return <TransferRequestNew key={k} preset={d.preset} />
-    case 'po': return <POView key={k} id={d.id} />
+    case 'po': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <POView id={d.id} draft={x} />}</DraftLoader> : <POView key={k} id={d.id} />
     case 'po-new': return <PONew key={k} preset={d.preset} amend={d.amend} />
-    case 'so': return <SOView key={k} id={d.id} />
+    case 'so': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <SOView id={d.id} draft={x} />}</DraftLoader> : <SOView key={k} id={d.id} />
     case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} />
     case 'deal': return <DealView key={k} id={d.id} />
     case 'deal-new': return <DealNew key={k} preset={d.preset} />
     case 'invoice-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SONew direct postingDraft={x} />}</DraftLoader> : <SONew key={k} direct customerId={d.customerId} />
     case 'receipt-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <ReceiptNew draft={x} />}</DraftLoader> : <ReceiptNew key={k} customerId={d.customerId} invoiceIds={d.invoiceIds} />
     case 'doc-pick': return <DocPick key={k} kind={d.for} />
-    case 'grn': return <GRNView key={k} id={d.id} />
+    case 'grn': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <GRNView id={d.id} draft={x} />}</DraftLoader> : <GRNView key={k} id={d.id} />
     case 'grn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <GRNNew draft={x} />}</DraftLoader> : <GRNNew key={k} supplierId={d.supplierId} />
     case 'grn-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <GRNMulti draft={x} />}</DraftLoader> : <GRNMulti key={k} supplierId={d.supplierId} poId={d.poId} fromForm={d.fromForm} />
     case 'ret-direct': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DirectReturnNew kind={d.for} draft={x} />}</DraftLoader> : <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} />
@@ -153,7 +153,7 @@ function one(d: DrawerSpec, k: string) {
     case 'srn': return <SRNView key={k} id={d.id} />
     case 'srn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SRNNew invoiceId={d.invoiceId} draft={x} />}</DraftLoader> : <SRNNew key={k} invoiceId={d.invoiceId} />
     case 'prn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PRNNew poId={d.poId} draft={x} />}</DraftLoader> : <PRNNew key={k} poId={d.poId} />
-    case 'invoice': return <InvoiceView key={k} id={d.id} />
+    case 'invoice': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <InvoiceView id={d.id} draft={x} />}</DraftLoader> : <InvoiceView key={k} id={d.id} />
     case 'opening': return <OpeningView key={k} id={d.id} />
     case 'party': return <PartyView key={k} type={d.type} id={d.id} />
     case 'profile': return <ProfileView key={k} of={d.of} />

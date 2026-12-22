@@ -38,7 +38,7 @@ export const POSTING_TYPES: Record<string, TypeInfo> = {
   invoice: { attach: 'sales_invoice', label: 'Sales invoice', flow: 'sales', step: 'invoice', modules: ['sales', 'finance'], view: 'invoice',
     paths: [/^\/sales-invoices$/, new RegExp(`^/sales-orders/${ID}/invoice$`), /^\/sales-orders\/invoice-many$/] },
   delivery: { attach: 'delivery_note', label: 'Delivery note', flow: 'sales', step: 'delivery_note', modules: ['sales'], view: 'delivery',
-    paths: [/^\/delivery-notes$/, new RegExp(`^/sales-orders/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/] },
+    paths: [/^\/delivery-notes$/, new RegExp(`^/(sales-orders|sales-invoices)/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/] },
   credit_note: { attach: 'credit_note', label: 'Sales return', flow: 'sales', step: 'sales_return', modules: ['finance', 'sales'], view: 'srn',
     paths: [/^\/credit-notes$/, new RegExp(`^/sales-invoices/${ID}/credit-note$`), /^\/credit-notes\/many$/] },
   receipt: { attach: 'customer_receipt', label: 'Customer receipt', flow: 'sales', step: 'payment', modules: ['finance'], view: 'receipt', paths: [/^\/customer-receipts$/] },
@@ -140,6 +140,15 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
     ?? (p.branches === 'all' ? null : p.branches[0] ?? null)
 }
 
+/** The orders, invoices and receipts a draft is made from, so each of them can show it (22 Dec: their own buttons save drafts). */
+function sourcesOf(path: string, payload: unknown): string[] {
+  const b = (payload ?? {}) as Record<string, unknown>
+  const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
+  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
+  for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId)
+  return [...new Set(ids.filter((x): x is string => typeof x === 'string' && !!x))]
+}
+
 function actionsFor(p: Principal, r: Row): string[] {
   if (r.status !== 'draft') return []
   const out: string[] = []
@@ -170,7 +179,7 @@ function out(p: Principal, r: Row, who: Map<string, string>, full: boolean) {
     updatedAt: r.updated_at.toISOString(), updatedByName: r.updated_by ? who.get(r.updated_by) ?? '' : '',
     submittedDocId: r.submitted_doc_id, submittedDocNo: r.submitted_doc_no, submittedAt: r.submitted_at?.toISOString() ?? null,
     ageDays: Math.floor((Date.now() - r.created_at.getTime()) / 86400000),
-    actions: actionsFor(p, r),
+    actions: actionsFor(p, r), sourceIds: sourcesOf(r.path, r.payload), delivers: (r.payload as { deliver?: boolean } | null)?.deliver === true,
     ...(full ? { path: r.path, payload: noCost ? withoutCost(r.payload) : r.payload, form: noCost ? {} : r.form } : {}),
   }
 }
@@ -199,8 +208,8 @@ function asUser(req: FastifyRequest, key?: string): Record<string, string> {
 function docOf(j: unknown, docType?: string): { id: string | null; no: string | null } {
   const o = (j ?? {}) as Record<string, unknown>
   const pick = (x: Record<string, unknown> | undefined) => x ? { id: typeof x.id === 'string' ? x.id : null, no: typeof x.docNo === 'string' ? x.docNo : typeof x.no === 'string' ? x.no : null } : null
-  // a return on an invoice and a delivery on an order answer the invoice or the order, with the new document inside it
-  const own = docType === 'credit_note' ? 'creditNote' : docType === 'delivery' ? 'delivery' : null
+  // a return on an invoice, a delivery on an order and a receipt on a purchase order answer the invoice or the order, with the new document inside it
+  const own = docType === 'credit_note' ? 'creditNote' : docType === 'delivery' ? 'delivery' : docType === 'grn' ? 'receipt' : null
   const inside = own ? pick(o[own] as Record<string, unknown> | undefined) : null
   if (inside?.no) return inside
   const direct = pick(o)
@@ -359,6 +368,9 @@ export async function postingDraftRoutes(app: FastifyInstance) {
   /** the draft it was posted from, and the deliveries made with an invoice in the same posting (they are posted again with it) */
   // one document over several orders (or invoices): its form lists what is open on each, which no longer holds what this one took
   const multiOf = (d: Row) => (d.form as { multi?: boolean } | null)?.multi === true
+  // saved from a button on its order, invoice or receipt: its form is that document's own, which no longer holds what this one took
+  const fromSource = (d: Row) => typeof (d.form as { from?: string } | null)?.from === 'string'
+  const FROM_SOURCE = 'It was made from its order, so it cannot be changed here. Delete it and make it again from the order instead.'
   const amendBase = async (tx: Tx, p: Principal, type: string, id: string) => {
     const t = postedTyped(type)
     await mayDeletePosted(tx, p, t, id)
@@ -378,6 +390,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const x = await postedPlan(tx, p, b.t, id, b.withIt)
       const problems = [...(b.d ? [] : [{ text: 'It was not entered through Save and Submit, so its form cannot be opened again. Delete it and enter it again instead.' }]),
         ...(b.d && multiOf(b.d) ? [{ text: 'It was made from several documents together, so it cannot be changed here. Delete it and enter it again instead.' }] : []),
+        ...(b.d && fromSource(b.d) ? [{ text: FROM_SOURCE }] : []),
         // its goods went out with it, and are sent again with the amended one: only someone who may deliver can amend it
         ...(b.withIt.length && !can(p, 'sales', 'post') ? [{ text: 'Its goods were delivered with it, and your role cannot deliver goods. Ask the Owner or a sales manager to amend it.' }] : []), ...x.problems]
       return { available: !problems.length, draftId: b.d?.id ?? null, problems, docNo: b.no, date: b.date }
@@ -392,6 +405,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const b = await amendBase(tx, p, type, id)
       if (!b.d) throw conflict('It was not entered through Save and Submit, so it cannot be amended here. Delete it and enter it again instead.')
       if (multiOf(b.d)) throw conflict('It was made from several documents together, so it cannot be amended here. Delete it and enter it again instead.')
+      if (fromSource(b.d)) throw conflict(FROM_SOURCE)
       const dt = typeOf(b.d.doc_type)
       if (body.docType !== b.d.doc_type) throw badRequest('The amended document must be the same kind of document.')
       checkPath(dt, body.path)

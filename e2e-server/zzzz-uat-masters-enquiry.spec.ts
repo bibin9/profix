@@ -109,6 +109,8 @@ test('items as the Owner: Save and add another keeps a blank form, a 0 is replac
 
 test('opening stock screen as the Owner: the rate is typed, and the default location follows the top bar and moves its lines', async ({ page }) => {
   await signIn(page, 'layla')
+  // the branch last chosen is remembered for the person, also from another suite on the same server
+  await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'All branches' })
   await page.getByRole('combobox', { name: 'Warehouse' }).selectOption('WH-SHJ')
   await page.goto('/#/inventory/opening-stock')
   await expect(page.getByTestId('os-wh')).toHaveValue('WH-SHJ')

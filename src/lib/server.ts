@@ -1294,7 +1294,8 @@ export const invoiceDetailOnServer = (id: string) => api<SInvDetail>('GET', `/sa
 export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedBy: string; note: string; lines: { lineNo: number; qty: number }[] }) =>
   api<SInvDetail & { receipt: { id: string; docNo: string }; short: string[] }>('POST', `/sales-invoices/${id}/delivery-receipt`, { date: b.date, receivedBy: b.receivedBy, note: b.note, lines: b.lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
-export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
+export const deliverInvoiceOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
+  api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
 /** 21 Dec: Process Setup can switch a document's draft off; the server then submits it on Save and says how that went. */
 export interface AutoSubmit { ok: boolean; message?: string; approval?: boolean }
@@ -2110,6 +2111,8 @@ export interface SPostingDraft {
   party: string; amount: string | null; date: string | null; summary: string; status: 'draft' | 'submitting' | 'submitted'; version: number; lastError: string | null
   createdBy: string | null; createdByName: string; createdAt: string; updatedAt: string; updatedByName: string
   submittedDocId: string | null; submittedDocNo: string | null; submittedAt: string | null; ageDays: number; actions: string[]
+  /** the orders, invoices and receipts it is made from; delivers: an invoice that also sends its goods */
+  sourceIds?: string[]; delivers?: boolean
   path?: string; payload?: Record<string, unknown>; form?: Record<string, unknown>
 }
 /** What a draft is shown as in lists: the customer or supplier, the amount, the date and a line of what it holds. */
@@ -2124,10 +2127,12 @@ interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>;
   /** the files picked on the form, uploaded to the draft once it is kept (they move to the document on Submit) */
   files?: (draftId: string) => Promise<unknown>
   /** the form was opened from another form of the same document: that one closes too once the draft is kept */
-  closeForm?: boolean }
+  closeForm?: boolean
+  /** saved from a button on an order, invoice or receipt: the draft opens over that document, and Back returns to it */
+  over?: boolean }
 let draftCapture: DraftCapture | null = null
 /** Answer of a Save that kept a draft (nothing was posted). */
-export interface DraftSaved { postingDraft: SPostingDraft; closeForm?: boolean }
+export interface DraftSaved { postingDraft: SPostingDraft; closeForm?: boolean; over?: boolean }
 export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
 const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
 async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
@@ -2142,7 +2147,7 @@ async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promis
   // screen then attaches its files to the posted document itself, as it does when the draft is switched off)
   if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
   await c.files?.(r.draft!.id)
-  return { postingDraft: r.draft!, ...(c.closeForm ? { closeForm: true } : {}) }
+  return { postingDraft: r.draft!, ...(c.closeForm ? { closeForm: true } : {}), ...(c.over ? { over: true } : {}) }
 }
 /**
  * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft

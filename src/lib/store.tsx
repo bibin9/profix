@@ -591,7 +591,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         window.dispatchEvent(new Event('profix-drafts'))
         toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. Nothing is posted until you submit it.`)
         if (r.closeForm) setDrawers([])
-        openDrawer({ kind: 'posting-draft', id: d.id }, !r.closeForm)
+        openDrawer({ kind: 'posting-draft', id: d.id }, !r.closeForm && !r.over)
         return undefined
       }
       // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)

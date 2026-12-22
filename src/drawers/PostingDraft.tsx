@@ -35,10 +35,28 @@ export function usePostingDrafts(types: PostingDocType[] | null, mine = false): 
   return rows
 }
 
+/** The open drafts made from one order, invoice or receipt (22 Dec). */
+export function useDraftsFrom(id: string | string[], except?: string): SPostingDraft[] {
+  const rows = usePostingDrafts(ALL_TYPES)
+  return (rows ?? []).filter(d => d.id !== except && !!d.sourceIds?.some(x => x === id || (Array.isArray(id) && id.includes(x))))
+}
+const ALL_TYPES: PostingDocType[] = []
+/** On that document: its waiting drafts, each opening where it can be submitted. They take the place of the button that made them. */
+export function DraftsFrom({ rows }: { rows: SPostingDraft[] }) {
+  const { openDrawer } = useApp()
+  if (!rows.length) return null
+  return <div className="callout" data-testid="drafts-from">
+    {rows.map(d => <div key={d.id} className="wh-row drafts-from-row"><span><b>{tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })}</b>{d.amount != null ? ` · ${fmtAED(Number(d.amount))}` : ''}{d.createdByName ? ` · ${d.createdByName}` : ''} · <span className="muted">{tx('Not posted yet.')}</span></span>
+      <Btn size="sm" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`draft-from-${d.docType}`}>{d.actions.includes('submit') ? 'Open to submit' : 'Open draft'}</Btn></div>)}
+  </div>
+}
+
 /** The form a draft of this type is edited in. */
 export function draftFormSpec(d: Pick<SPostingDraft, 'docType' | 'id'> & { form?: Record<string, unknown> }): DrawerSpec | null {
   const f = d.form ?? {}
   const of = { draftOf: d.id }
+  // saved from a button on its order, invoice or receipt: Edit opens that document again, with what was typed
+  if (typeof f.from === 'string' && typeof f.fromId === 'string') return { kind: f.from as 'so' | 'po' | 'grn' | 'invoice', id: f.fromId, ...of }
   switch (d.docType) {
     case 'journal': return { kind: 'journal-new', ...of }
     case 'supplier_payment': return { kind: 'supplier-pay', ...of }
@@ -102,7 +120,7 @@ export function DraftLoader({ id, children, amend }: { id: string; children: (d:
 }
 
 /** What a draft holds, as its lines: items with quantity and price, or accounts with debit and credit. */
-function DraftLines({ payload, path = '' }: { payload: Record<string, unknown>; path?: string }) {
+function DraftLines({ payload, path = '', shown }: { payload: Record<string, unknown>; path?: string; shown?: unknown }) {
   const { idx } = useApp()
   const rowsOf = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
   // a document made from orders or invoices names their lines by number: found here, so each row says which item it is
@@ -115,7 +133,8 @@ function DraftLines({ payload, path = '' }: { payload: Record<string, unknown>; 
   }
   // several orders (or invoices) on one document: every order's lines, in one table
   const nested = [...rowsOf(payload.orders), ...rowsOf(payload.invoices)].flatMap(o => rowsOf(o.lines).map(l => ({ ...l, poId: o.poId, soId: o.soId, invoiceId: o.invoiceId }) as Record<string, unknown>))
-  const lines = Array.isArray(payload.lines) ? rowsOf(payload.lines) : Array.isArray(payload.charges) ? rowsOf(payload.charges) : nested
+  // everything left on the order, sent without naming its lines: the lines as they were on the screen
+  const lines = Array.isArray(shown) ? rowsOf(shown) : Array.isArray(payload.lines) ? rowsOf(payload.lines) : Array.isArray(payload.charges) ? rowsOf(payload.charges) : nested
   const allocs = (Array.isArray(payload.allocations) ? payload.allocations : []) as Record<string, unknown>[]
   if (!lines.length && !allocs.length) return null
   const n = (v: unknown) => Number(v ?? 0)
@@ -180,7 +199,7 @@ export function PostingDraftView({ id }: { id: string }) {
           {d.amount != null && <Field label="Amount"><b data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b></Field>}
           {d.summary && <Field label="Details" wide>{d.summary}</Field>}
         </div>
-        {d.payload && <DraftLines payload={d.payload} path={d.path} />}
+        {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
         <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
         <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>

@@ -46,6 +46,8 @@ test('back orders: held and back-ordered on confirm, sourced by the right role f
   await page.goto('/#/sales/orders')
   await page.reload()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
+  // the branch last chosen is remembered for the person, also from another suite on the same server
+  await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'All branches' })
   await page.getByText(A.docNo, { exact: true }).first().click()
   await expect(page.getByTestId('so-back-ordered')).toBeVisible()
   await expect(page.getByTestId(`so-bo-${sku}`)).toHaveText('4')
