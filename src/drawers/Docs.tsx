@@ -138,7 +138,7 @@ const WhSelect = ({ value, onChange, label, exclude, testid, disabled }: { value
   return (
     <Field label={label}>
       <MasterSelect kind="warehouse" value={value} onChange={onChange} testid={testid} disabled={disabled}>
-        <option value="">Choose warehouse…</option>
+        <option value="">{tx('Choose warehouse…')}</option>
         {idx.data.branches.map(b => <optgroup key={b.id} label={b.name}>{idx.data.warehouses.filter(w => w.branchId === b.id && w.id !== exclude).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}
       </MasterSelect>
     </Field>
@@ -333,7 +333,7 @@ export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: 
       <div className="form-grid">
         <WhSelect label="From (source)" value={fromWh} onChange={setFrom} exclude={toWh} testid="transfer-from" />
         <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" />
-        <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} placeholder="Optional reason or reference" /></Field>
+        <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} placeholder={tx('Optional reason or reference')} /></Field>
       </div>
       <LineEditor lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
         if (!fromWh) return null
@@ -580,7 +580,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
-        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">Choose supplier…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
+        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} disabled={afterReceipt} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
@@ -1048,7 +1048,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             <dl>
               <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} {...keptDate(postingDraft)} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
-              <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
+              <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">{tx('Choose warehouse…')}</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
               {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label="Customer LPO number" title="The customer's own purchase order number. It prints on the order and goes on its invoices." data-testid="so-lpo" /></dd></>}
               <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>

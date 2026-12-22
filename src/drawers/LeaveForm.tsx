@@ -8,7 +8,7 @@ import { Btn, Actions } from './common'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { draftTitle } from '../lib/draftTitle'
 import { fmtRange, today } from '../lib/util'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 
 const n = (x: string | number | null | undefined) => Number(x ?? 0)
 interface LeaveIn { empId: string; type: string; from: string; to: string; note: string }
@@ -41,7 +41,7 @@ function LeaveFields({ l: { emps, setEmps, form, setForm } }: { l: ReturnType<ty
   return <>
         <div className="form-grid">
           <Field label="Employee"><select value={form.empId} onChange={e => { if (e.target.value === '__new_employee') setNewEmp(true); else setForm({ ...form, empId: e.target.value }) }} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}{newEmpOk && <option value="__new_employee">+ New employee…</option>}</select></Field>
-          <Field label="Type" hint={emp && form.type === 'Annual' ? `${n(emp.leaveBalance)} days of annual leave left` : undefined}><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} data-testid="lv-type">{['Annual', 'Sick', 'Unpaid'].map(t => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="Type" hint={emp && form.type === 'Annual' ? tf('{n} days of annual leave left', { n: n(emp.leaveBalance) }) : undefined}><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} data-testid="lv-type">{['Annual', 'Sick', 'Unpaid'].map(t => <option key={t} value={t}>{tx(t)}</option>)}</select></Field>
           <Field label="First day"><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} data-testid="lv-from" /></Field>
           <Field label="Last day"><input type="date" value={form.to} min={form.from} onChange={e => setForm({ ...form, to: e.target.value })} data-testid="lv-to" /></Field>
           <Field label={form.type === 'Sick' ? 'Medical certificate' : 'Note'} wide required={form.type === 'Sick'}><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} data-testid="lv-note" /></Field>

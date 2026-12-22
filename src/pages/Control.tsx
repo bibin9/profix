@@ -1,5 +1,5 @@
 import { useDraftTab } from '../drawers/PostingDraft'
-import { tStatus } from '../lib/i18n'
+import { t as tx, tStatus } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -218,7 +218,7 @@ export function ClaimsPage() {
         <Kpi testid="claim-owed" label="Approved, to reimburse" value={fmtAEDShort(sum('Approved'))} sub="Owed to staff (2310)" tone="blue" icon={<Wallet size={18} />} onClick={() => { drafts.off(); setStatus('Approved') }} />
         <Kpi label="Reimbursed" value={fmtAEDShort(sum('Paid'))} sub={`${claims.filter(c => c.status === 'Paid').length} claims`} tone="green" icon={<CheckCircle2 size={18} />} onClick={() => { drafts.off(); setStatus('Paid') }} />
       </div>
-      <div className="toolbar slim"><div className="seg" role="tablist">{CLAIM_TABS.map(o => <button key={o} role="tab" aria-selected={status === o && !drafts.on} className={status === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setStatus(o) }}>{o === 'Open' ? 'Not yet paid' : o}</button>)}{drafts.tab}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{CLAIM_TABS.map(o => <button key={o} role="tab" aria-selected={status === o && !drafts.on} className={status === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setStatus(o) }}>{tx(o === 'Open' ? 'Not yet paid' : o)}</button>)}{drafts.tab}</div></div>
       {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'claim', id: String(r._id) })} empty={<EmptyState title="No claims here">Add one with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Claim' }, { key: 'emp', label: 'Employee' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Expenses' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
       <DemoScope>Mirrors ERPNext's expense claim: approval books the cost to the employee's branch and recovers VAT on tax invoices; payment clears what is owed to the employee. A version for sale can also pay claims through the next payroll.</DemoScope>

@@ -420,5 +420,18 @@ test('gap audit: every master picker on the five forms has its own "+ New" for a
     const picks = await root.locator('select').evaluateAll(els => els.map(e => ({ id: (e as HTMLElement).dataset.testid ?? e.getAttribute('aria-label') ?? e.closest('label')?.textContent?.slice(0, 20) ?? '?', n: (e as HTMLSelectElement).options.length, plus: [...(e as HTMLSelectElement).options].filter(o => /^\s*\+/.test(o.textContent ?? '')).map(o => o.textContent) })))
     console.log('PICKERS', name, JSON.stringify(picks))
     await shot(page, `mg-95-audit-${name}`)
+    for (const p of picks.filter(x => x.plus.length)) expect(p.plus, `${name} ${p.id}`).toHaveLength(1)
+  }
+  // "+ New employee" opens over the form and Back returns to it with what was typed
+  for (const [hash, btn, pick, typed] of [['/hr/claims', /New claim/i, 'claim-emp', 'claim-desc-0'], ['/hr/leave', /New leave request/i, 'lv-emp', 'lv-note']] as [string, RegExp, string, string][]) {
+    await go(page, hash)
+    await page.locator('main').getByRole('button', { name: btn }).first().click()
+    await page.getByTestId(typed).fill('Keep this text')
+    const plus = await page.getByTestId(pick).locator('option').filter({ hasText: '+ New employee' }).getAttribute('value')
+    await page.getByTestId(pick).selectOption(plus!)
+    await expect(page.locator('.drawer, .modal, [role="dialog"]').last()).toContainText(/New employee|Add employee/i)
+    await shot(page, `mg-96-new-employee-over-${pick}`)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId(typed)).toHaveValue('Keep this text')
   }
 })

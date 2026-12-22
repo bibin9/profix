@@ -331,7 +331,7 @@ export function ServerLeavePage() {
           </div>}
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }} data-testid={`lv-tab-${o}`}>{o}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}{drafts.tab}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }} data-testid={`lv-tab-${o}`}>{tr(o)}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}{drafts.tab}</div></div>
       {drafts.on ? drafts.table : <div className="card table-card" data-testid="lv-list"><DataTable tools rows={shown.map(x => ({ _id: x.id, no: x.docNo, name: x.name, type: x.type, from: x.from, to: x.to, days: n(x.days), status: x.status, by: x.requestedByName ?? '' }))}
         onRowClick={r => { setOpen(String(r._id)); setAsking(false) }} empty="No leave requests here."
         cols={[{ key: 'no', label: 'Request' }, { key: 'name', label: 'Employee' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Working days', type: 'num' },

@@ -154,14 +154,14 @@ export function ClaimNew({ draft }: { draft?: DraftEdit } = {}) {
       {/* a new employee is added right here, over the claim: the lines typed so far stay, and the new employee is picked (UI gap audit, 9 Dec) */}
       {newEmp && <EmployeePopup testid="claim-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
         onSaved={id => { setNewEmp(false); void claimEmployeesOnServer().then(r => { setSrvEmps(r); setEmp(id) }, () => setEmp(id)) }} />}
-      <table className="dt jv-table"><thead><tr><th>{tx('What for')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount (before VAT)')}</th><th>{tx('Tax invoice')}</th><th /></tr></thead>
+      <table className="dt jv-table line-cards"><thead><tr><th>{tx('What for')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount (before VAT)')}</th><th>{tx('Tax invoice')}</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
-          <td><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder="Taxi to customs" data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
-          <td><MasterSelect kind="account" accountType="Expense" newOnServer noOpen value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`} testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
-          <td className="num"><input type="number" min={0} step="0.01" className="amt" value={l.amount} onChange={e => set(i, 'amount', e.target.value)} data-testid={`claim-amt-${i}`} aria-label={`Amount line ${i + 1}`} /></td>
-          <td><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={`VAT line ${i + 1}`} data-testid={`claim-vat-${i}`} /></td>
-          <td>{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
-      <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', description: '', amount: '', withVat: false }])}><Plus size={13} /> Add line</button>
+          <td className="lc-item" data-label={tx('What for')}><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder={tx('Taxi to customs')} data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
+          <td className="lc-info" data-label={tx('Account')}><MasterSelect kind="account" accountType="Expense" newOnServer noOpen value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`} testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
+          <td className="num" data-label={tx('Amount (before VAT)')}><input type="number" min={0} step="0.01" className="amt" value={l.amount} onChange={e => set(i, 'amount', e.target.value)} data-testid={`claim-amt-${i}`} aria-label={`Amount line ${i + 1}`} /></td>
+          <td data-label={tx('Tax invoice')}><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={`VAT line ${i + 1}`} data-testid={`claim-vat-${i}`} /></td>
+          <td className="lc-remove">{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
+      <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', description: '', amount: '', withVat: false }])}><Plus size={13} /> {tx('Add line')}</button>
     </Drawer>
   )
 }
