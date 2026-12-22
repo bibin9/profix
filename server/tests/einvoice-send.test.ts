@@ -237,3 +237,23 @@ test('the connection stays through a factory reset with the rest of the setup', 
   assert.ok(kept.includes('einv_connection') && kept.includes('einv_settings') && kept.includes('mail_settings'))
   assert.ok(!kept.includes('einv_doc') && !kept.includes('einv_attempt'))
 })
+
+test('a sent e-invoice cannot be deleted or amended (it is corrected with a credit note); a test send does not hold the invoice', async () => {
+  const inv = await invoice()
+  const e = /as an e-invoice/
+  const has = (x: { problems: { text: string }[] }) => x.problems.some(q => e.test(q.text))
+  // a test send never left PROfix: the invoice can still be deleted as before
+  await owner.query(`INSERT INTO einv_doc (company_id, kind, doc_id, doc_no, einv_uuid, provider, test, status, xml_hash, xml) VALUES ('marwa','invoice',$1,$2,gen_random_uuid(),'test',true,'accepted','h','<x/>')`, [inv.id, inv.docNo])
+  assert.equal(has(await ok(req('GET', `/api/posted-delete/sales_invoice/${inv.id}`, FIN))), false)
+  // sent for real: delete and amend name the reason, and the delete is refused
+  await owner.query(`UPDATE einv_doc SET test=false, status='sent' WHERE company_id='marwa' AND doc_id=$1`, [inv.id])
+  const held = await ok(req('GET', `/api/posted-delete/sales_invoice/${inv.id}`, FIN))
+  assert.ok(has(held), JSON.stringify(held.problems))
+  assert.match(held.problems.find((q: { text: string }) => e.test(q.text)).text, /was sent to the ASP as an e-invoice\. A sent e-invoice cannot be deleted or changed: issue a credit note instead\./)
+  await code(req('POST', `/api/posted-delete/sales_invoice/${inv.id}`, FIN, { reason: 'Wrong customer' }), 409, e)
+  const am = await ok(req('GET', `/api/posted-amend/sales_invoice/${inv.id}`, FIN))
+  assert.equal(am.available, false)
+  assert.ok(has(am))
+  assert.equal((await owner.query(`SELECT count(*)::int n FROM sales_invoice WHERE company_id='marwa' AND id=$1`, [inv.id])).rows[0]!.n, 1, 'the invoice is still there')
+})
+
