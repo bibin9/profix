@@ -9,6 +9,7 @@ import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode, fmtDate, today } from '../../lib/util'
 import { ageingBoth, lopsided, minBarPx, type AgeRow, type Ageing } from './ageing'
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip } from './ChartCard'
+import { AGE_BAR } from './AgeBar'
 import { FC, fcAxisNum, fcMoney, fcShort, fcTick } from './fc'
 import './charts.css'
 
@@ -31,7 +32,7 @@ export function AgeingBars({ a, height = 240, showSmall }: { a: Ageing; height?:
   const small = !!showSmall && lopsided(a.receivable, a.payable)
   const floor = (v: number | undefined | null) => minBarPx(Number(v ?? 0), small)
   const label = small ? <LabelList position="top" formatter={(v: unknown) => (Math.abs(Number(v)) > 0.004 ? fcAxisNum(Number(v)) : '')} className="fc-barlabel" /> : null
-  // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
+  // the steady hook keeps the figures still; the bars themselves are drawn at once (AGE_BAR), never blank first
   const anim = useSteadyChart(data).anim
   return (
     <div className="fc-chart fc-vars" style={{ height }} data-testid="ageing-bars" data-small={small || undefined}>
@@ -42,8 +43,8 @@ export function AgeingBars({ a, height = 240, showSmall }: { a: Ageing; height?:
           <YAxis orientation={isRtl() ? 'right' : 'left'} tick={fcTick} tickFormatter={fcAxisNum} width={46} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 10, fontSize: 11, fill: 'var(--fc-axis)' }} />
           <Tooltip content={AgeTip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
           <ReferenceLine y={0} stroke="var(--fc-axis)" />
-          <Bar dataKey="receivable" name={tr('Customers owe us')} fill={FC.blue} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim}>{label}</Bar>
-          <Bar dataKey="payable" name={tr('We owe suppliers')} fill={FC.amber} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim}>{label}</Bar>
+          <Bar dataKey="receivable" name={tr('Customers owe us')} fill={FC.blue} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim} {...AGE_BAR}>{label}</Bar>
+          <Bar dataKey="payable" name={tr('We owe suppliers')} fill={FC.amber} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim} {...AGE_BAR}>{label}</Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>

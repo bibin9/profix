@@ -26,7 +26,7 @@ import { CustomerGroupForm } from '../pages/CustomerGroups'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
-import { brandNeeded, categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
+import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { FormJump, FormSeg, type JumpSeg } from '../components/FormSegments'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
@@ -123,8 +123,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       // required on the server build: a code, a name, the stock unit and, for a stock item, its stock category (round 2: a
       // service or non-stock item is never in stock, so its category is optional)
       // item catalogue (BR-15): Brand (a service exempt), SKU / Part Number, name, unit and, for a stock item, its category in the tree
-      // BR-84: Brand required on a new stock item (a service or non-stock item exempt); Category optional for every item
-      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true, brand: f.brand, brandOptional: !!existing }))
+      // owner's choice, 22 Dec (changes BR-84): Brand and Category are optional for every item
+      const miss = missingFields(itemRequired({ sku: existing?.sku ?? f.sku, name: f.name, uom: f.uom, category: f.catId ?? (existing && !existing.catId ? f.category : ''), kind: family ? undefined : f.kind, catalogue: true }))
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       // a pack of 1 (or with no unit) was left out of the save while the save said it worked (Codex report): say so instead
       const packBad = packProblem(f.uom, f.uoms)
@@ -193,11 +193,11 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       <div className="form-grid flat" data-testid="quick-item">
         {server ? <>
           {/* BRD v1.3 BR-85: the same order as the full form: Part Number, Item Name, Barcode, Brand, Category, Picture; then the
-              stock unit and prices. BR-84: Brand required (a quick item is a stock item), Category optional */}
+              stock unit and prices. Brand (22 Dec) and Category are optional */}
           <Field label="SKU / Part Number" required><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
           <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
           <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
-          <Field label="Brand" required hint={tx('From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
           <Field label="Stock unit" required><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
@@ -347,8 +347,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
           {descField}
           <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>
-          {/* BR-84: required on a new stock item; a service, a non-stock item and an item saved before the rule are exempt */}
-          <Field label="Brand" required={!existing && brandNeeded({ kind: f.kind })} hint={f.kind ? tx('Optional for a service or non-stock item') : existing && !existing.brand ? tx('No brand yet: pick one. Items with no brand show as "No brand" in the stock reports') : tx('From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          {/* optional for every item (owner's choice, 22 Dec; changes BR-84) */}
+          <Field label="Brand" hint={f.kind ? tx('Optional for a service or non-stock item') : existing && !existing.brand ? tx('Optional. No brand yet: items with no brand show as "No brand" in the stock reports') : tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           {picField}
         </div>
@@ -389,11 +389,11 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       <div className="form-grid">
         {server ? <>
           {/* the server build shows this page for a product family (a single item has the one-page form above). BR-85: Part
-              Number, name and description, Brand, Category, picture. BR-84: Brand required, Category optional */}
+              Number, name and description, Brand, Category, picture. Brand (22 Dec) and Category are optional */}
           <Field label="SKU / Part Number" required hint={family ? "The family's own code; each variant gets its own below" : "One code for the item. The maker's code and old code are search aliases under More details"}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
           <Field label="Item name" wide required hint={family ? 'The family name, e.g. Faber Castell Ball Pen 1423' : undefined}><input value={f.name} onChange={s('name')} /></Field>
           {descField}
-          <Field label="Brand" required hint={tx('From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
+          <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
           {picField}

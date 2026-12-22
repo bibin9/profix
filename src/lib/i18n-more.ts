@@ -3017,10 +3017,10 @@ export const MORE_AR: Record<string, string> = {
   'Stock values at cost are not shown for your role.': 'لا تُعرض قيم المخزون بالتكلفة لدورك.',
   'Gross profit is restricted for your role.': 'إجمالي الربح مقيّد لدورك.',
   'Goods received by month (value restricted)': 'البضائع المستلمة شهريًا (القيمة مقيّدة)',
-  // BRD v1.3 BR-84 to BR-88 (15 Dec): the item form on one page, Brand required, UQC on the item's units
+  // BRD v1.3 BR-84 to BR-88 (15 Dec): the item form on one page (Brand optional since 22 Dec), UQC on the item's units
   'Jump to': 'انتقل إلى', 'Item information': 'بيانات الصنف', 'Unit & Pack': 'الوحدة والعبوة', 'UQC': 'رمز كمية الوحدة (UQC)',
   'From the Brands list; + New adds one': 'من قائمة العلامات التجارية؛ + جديد يضيف واحدة',
-  'No brand yet: pick one. Items with no brand show as "No brand" in the stock reports': 'لا توجد علامة تجارية بعد: اختر واحدة. تظهر الأصناف بلا علامة تجارية باسم "No brand" في تقارير المخزون',
+  'Optional. No brand yet: items with no brand show as "No brand" in the stock reports': 'اختياري. لا توجد علامة تجارية بعد: تظهر الأصناف بلا علامة تجارية باسم "No brand" في تقارير المخزون',
   'Unit Quantity Code of the stock unit, for e-invoices': 'رمز كمية وحدة المخزون، للفواتير الإلكترونية',
   'Saving changes the UQC of {unit} in Units of Measure, for every item that uses {unit} ({n} now).': 'الحفظ يغيّر رمز UQC للوحدة {unit} في وحدات القياس، لكل صنف يستخدم {unit} ({n} حاليًا).',
   // what the Alerts and Client Demo buttons say beyond their own words (accessibility, 16 Dec)
@@ -3055,4 +3055,16 @@ export const MORE_AR: Record<string, string> = {
   'material receipt': 'استلام مواد',
   'landed cost': 'تكلفة الوصول',
   'post-dated cheque': 'شيك آجل',
+  // 22 Dec (UAT deep test fixes)
+  'Payables overdue or due in 14 days': 'مستحقات متأخرة أو تستحق خلال 14 يوماً',
+  'Win rate {pct}%: {won} accepted of {n} decided (accepted or declined). Open and expired quotes are not counted.': 'نسبة الفوز {pct}%: قُبل {won} من أصل {n} عرضاً محسوماً (مقبول أو مرفوض). لا تُحتسب العروض المفتوحة والمنتهية.',
+  'Win rate shows once a quote is accepted or declined.': 'تظهر نسبة الفوز بعد قبول عرض أو رفضه.',
+  'Loading the audit log…': 'جارٍ تحميل سجل التدقيق…',
+  'Goods supplier': 'مورد البضاعة',
+  'Charges billed by': 'التكاليف مفوترة من',
+  'Charges owed on': 'التكاليف مستحقة على',
+  'Charges invoice number': 'رقم فاتورة التكاليف',
+  'Charges added': 'التكاليف المضافة',
+  'The charges are bill {no}: {total} incl. VAT, owed to {supplier} and due {due}. The goods are billed separately by {goods}.': 'التكاليف هي الفاتورة {no}: {total} شاملة الضريبة، مستحقة لـ {supplier} بتاريخ {due}. تُفوتر البضاعة على حدة من {goods}.',
+  'Outstanding = dispatched − received as of the selected date. Value at the cost the goods left the sender with, as on the Transfers list and in the ledger. A branch filter matches the origin or destination.': 'المعلق = المُرسل − المُستلم حتى التاريخ المحدد. القيمة بالتكلفة التي غادرت بها البضاعة المُرسِل، كما في قائمة التحويلات ودفتر الأستاذ. يطابق عامل تصفية الفرع المصدر أو الوجهة.',
 }

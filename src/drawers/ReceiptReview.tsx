@@ -119,7 +119,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>{tx('Landed costs')} <span className="muted small">{tx('if any: freight, customs duty, clearing… each from its own supplier')}</span></h3>
         <Btn size="sm" icon={<Plus size={14} />} onClick={() => setCharges(cs => { const act = (types?.rows ?? []).filter(r => r.active), ty = act[cs.length]; return [...cs, ty ? { supplierId: '', supplierInvoiceNo: '', label: ty.name, chargeType: ty.code, amount: '', vat: ty.vatDefault } : { supplierId: '', supplierInvoiceNo: '', label: types ? '' : CHARGE_NAMES[cs.length] ?? '', amount: '', vat: false }] })} data-testid="landed-add">{tx('Add landed cost')}</Btn></div>
       {charges.length > 0 && <>
-        <table className="dt line-table" data-testid="landed-lines"><thead><tr><th>{tx('Charge')}</th><th>{tx('Supplier')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th><th /></tr></thead>
+        <table className="dt line-table" data-testid="landed-lines"><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th><th /></tr></thead>
           <tbody>{charges.map((x, i) => <tr key={i} data-testid={`landed-row-${i}`}>
             <td>{types ? <select value={x.chargeType ?? ''} onChange={e => { if (e.target.value === '__new') setNewType(i); else pickType(i, e.target.value) }} aria-label={tx('Charge')} data-testid={`landed-label-${i}`}>
                 <option value="">{tx('Choose…')}</option>

@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /*
- * Item master (owner's ask, 14 Dec; Brand rule and order changed by BRD v1.3 BR-84/85, 15 Dec: Brand required on a new
- * stock item and placed after Barcode, before Category): the description is on the first segment under the name, beside
+ * Item master (owner's ask, 14 Dec; order changed by BRD v1.3 BR-85, 15 Dec: Brand after Barcode, before Category;
+ * Brand optional again since the owner's choice of 22 Dec): the description is on the first segment under the name, beside
  * Category, and the description shows wherever an item is previewed or viewed: the hover card and its details panel,
  * the document line tooltip, the item picker popup, the item view and the item profile. As Owner, Sales, Finance,
  * Warehouse and HR, and on a phone. Screenshots go to SHOTS when set.
@@ -28,7 +28,7 @@ async function signIn(page: Page, who: string) {
 const labelsOf = async (page: Page) => (await dr(page).locator('[data-seg="basic"] .form-grid').first().locator('.field-label').allInnerTexts()).map(s => s.replace(/\s*\*$/, '').trim())
 
 test.describe.configure({ mode: 'serial' })
-// BR-84: a new stock item needs a brand; make sure the one these steps pick is on the Brands list (it may be there already)
+// make sure the one these steps pick is on the Brands list (it may be there already)
 test.beforeAll(async ({ playwright }) => {
   const r = await playwright.request.newContext({ baseURL: 'http://localhost:4100' })
   await r.post('/api/auth/login', { data: { email: 'layla@marwacoast.example', password: PW } })
@@ -37,7 +37,7 @@ test.beforeAll(async ({ playwright }) => {
 })
 test.beforeEach(async ({ page }) => { page.on('pageerror', e => { throw e }) })
 
-test('Owner: new item: Description under the name, Brand (required) before Category; saved with a brand and the description', async ({ page }) => {
+test('Owner: new item: Description under the name, Brand (optional) before Category; saved with a brand and the description', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
@@ -46,14 +46,14 @@ test('Owner: new item: Description under the name, Brand (required) before Categ
   expect(at('Description')).toBe(at('Item name') + 1)
   expect(at('Category')).toBe(at('Brand') + 1)
   await expect(dr(page).getByTestId('item-desc')).toBeVisible()
-  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
+  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
   await shot(page, 'db-01-owner-new-item-basic-tab')
   // the picture is in the first segment now (BR-85), after Category
   expect(at('Picture')).toBe(at('Category') + 1)
   await shot(page, 'db-02-owner-picture-in-first-segment')
-  // blank: Brand is among the required fields named, Category is not
+  // blank: neither Brand nor Category is among the required fields named
   await dr(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Brand.')
+  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name.')
   await dr(page).getByTestId('item-sku').fill(`DB-${n}`)
   await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Branded panel ${n}`)
   await dr(page).getByTestId('item-desc').fill(DESC)
@@ -106,7 +106,7 @@ test('Owner: hover card and the item opened from View details (a new tab, 18 Dec
   await tab.close()
 })
 
-test('Owner: quick item popup from an invoice: Brand (required) before Category; saved and put on the line', async ({ page }) => {
+test('Owner: quick item popup from an invoice: Brand (optional) before Category; saved and put on the line', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
@@ -115,7 +115,7 @@ test('Owner: quick item popup from an invoice: Brand (required) before Category;
   const labels = await labelsOf(page)
   expect(labels.findIndex(x => x.startsWith('Category'))).toBe(labels.findIndex(x => x.startsWith('Brand')) + 1)
   expect(labels.findIndex(x => x.startsWith('Description'))).toBe(labels.findIndex(x => x.startsWith('Item name')) + 1)
-  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
+  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
   await dr(page).getByTestId('item-sku').fill(`DQ-${n}`)
   await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Quick item ${n}`)
   await dr(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })

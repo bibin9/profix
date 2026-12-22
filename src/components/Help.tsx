@@ -4,7 +4,7 @@ import { BRAND_HTML, logoSvg } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, ChevronRight, CircleHelp, Printer, Search, X } from 'lucide-react'
 import { useApp, moduleById, MODULES } from '../lib/store'
-import { screenGroups } from '../lib/masters'
+import { screenGroups, masterOf } from '../lib/masters'
 import type { ModuleId } from '../lib/types'
 import { editionOf, industriesOf, type EditionId } from '../lib/industry'
 import { GETTING_STARTED, GLOSSARY, type Para } from '../lib/help/basics'
@@ -16,14 +16,14 @@ import { markHintSeen } from './FirstHint'
 
 const RANK: Record<EditionId, number> = { starter: 0, business: 1, enterprise: 2 }
 const FOCUS = 'qanat.help.focus'
-const labelOf = (key: string) => { const [m, p] = key.split(':'); const mod = moduleById(m as ModuleId); return { mod: mod.label, page: mod.pages.find(x => x.id === p)?.label ?? p } }
+const labelOf = (key: string) => { const [m, p] = key.split(':'); const mod = moduleById(m as ModuleId); return { mod: mod.label, page: mod.pages.find(x => x.id === p)?.label ?? masterOf(m as ModuleId, p)?.label ?? p } }
 
 /** Which workflows and screens apply to this company: its industries, its edition and the screens it has switched on. */
 export function useHelpScope(everything = false) {
   const { data, allPagesOf, shown } = useApp()
   const inds = industriesOf(data.company), ed = editionOf(data.company)
   return useMemo(() => {
-    const screenOn = (key: string) => { if (everything) return true; const [m, p] = key.split(':') as [ModuleId, string]; return (m === 'reports' || m === 'settings' || shown(m)) && allPagesOf(m).some(x => x.id === p) }
+    const screenOn = (key: string) => { if (everything) return true; const [m, p] = key.split(':') as [ModuleId, string]; return (m === 'reports' || m === 'settings' || shown(m)) && (allPagesOf(m).some(x => x.id === p) || !!masterOf(m, p)) }
     const flowOn = (w: Workflow) => everything || ((!w.industries || w.industries.some(i => inds.includes(i))) && (!w.minEdition || RANK[ed] >= RANK[w.minEdition]) && w.steps.some(s => screenOn(s.screen)))
     return { screenOn, flowOn, flows: WORKFLOWS.filter(flowOn) }
   }, [everything, inds, ed, allPagesOf, shown])

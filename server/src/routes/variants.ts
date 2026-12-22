@@ -183,8 +183,7 @@ export async function variantRoutes(app: FastifyInstance) {
     }
     if (new Set(attrs.map(a => a.name.toLowerCase())).size !== attrs.length) throw badRequest('Each attribute name can appear once.')
     if (!b.variants && combos(attrs).length > 200) throw badRequest('That makes more than 200 variants. Split it into smaller templates.')
-    // BRD v1.3 BR-84: a product family is a stock item, so it needs its brand (its variants take it)
-    if (b.variants && !b.brand?.trim()) throw badRequest('Choose the brand. Every new stock item needs one; a service or non-stock item does not.')
+    // Brand is optional for a product family too (owner's choice, 22 Dec; changes BRD v1.3 BR-84); its variants take it when set
     return withCompany(db, p.companyId, async tx => {
       if (b.variants) return familyWithChosen(tx, p, b as typeof b & { variants: NonNullable<typeof b.variants> }, attrs, req.ip)
       if ((await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, b.sku])).rowCount) throw conflict(`Item ${b.sku} already exists.`)

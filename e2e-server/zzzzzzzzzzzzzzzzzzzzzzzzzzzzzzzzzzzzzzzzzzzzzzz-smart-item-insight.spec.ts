@@ -162,7 +162,7 @@ test('Owner, purchase order: 14 days suggests nothing more; Northgate is the bes
   await picker(page).getByTestId('ip-add-selected').click()
   await expect(dr.getByTestId(`qty-${SKU}`)).toHaveValue('32')
   await expect(page.getByTestId('po-supplier')).toHaveValue('s2')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   const confirm = page.getByTestId('buy-confirm-issue')
   if (await confirm.isVisible().catch(() => false)) await confirm.click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)
