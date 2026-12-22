@@ -46,7 +46,7 @@ test('the masters that had no Help button have one, with steps', async ({ page }
 })
 test('screen help says Save keeps a draft and Submit posts', async ({ page }) => {
   await signIn(page, 'layla')
-  for (const [r, text] of [['inventory/transfers', 'Ask another branch for stock'], ['settings/process', 'Turn the draft step on or off'], ['inventory/entries', 'Find entries not posted yet'], ['sales/price-lists', 'Give a customer or a group a price with dates']] as const) {
+  for (const [r, text] of [['reports/builder', 'Build it step by step'], ['inventory/transfers', 'Ask another branch for stock'], ['settings/process', 'Turn the draft step on or off'], ['inventory/entries', 'Find entries not posted yet'], ['sales/price-lists', 'Give a customer or a group a price with dates']] as const) {
     await open(page, r)
     await page.getByTestId('help-btn').click()
     const step = page.getByTestId('help-panel').getByText(text, { exact: true })

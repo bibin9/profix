@@ -47,6 +47,7 @@ export const DEC22_AR: Record<string, string> = {
   'Write your own message for each document': 'اكتب رسالتك الخاصة لكل نوع مستند',
   'When returns are approved first': 'عندما تحتاج المرتجعات إلى موافقة أولًا',
   'Correct an invoice after posting': 'صحّح فاتورة بعد ترحيلها',
+  'Build it step by step': 'أنشئه خطوة بخطوة',
   'Add one': 'أضف سجلًا',
   'Change or stop using one': 'غيّر سجلًا أو أوقف استخدامه',
   'Add one while filling in a form': 'أضف سجلًا أثناء تعبئة نموذج',
