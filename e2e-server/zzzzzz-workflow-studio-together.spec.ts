@@ -59,6 +59,21 @@ test('Finance sends a journal; the Owner sends it back from My Tasks; it is unde
   await page.getByTestId('pa-doc').selectOption('Journal entry')
   await expect(page.getByTestId(`pa-row-${NO}`)).toHaveCount(1)
   await shot(page, 'together-02-owner-my-tasks-journal')
+  // UAT 22 Dec: in a narrow window the buttons were cut off at the edge of the list and could not be reached
+  const wide = page.viewportSize()!
+  for (const width of [1440, 1219, 1024, 918, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(150)
+    for (const b of ['approve', 'back', 'reject', 'reassign']) {
+      const at = page.getByTestId(`pa-${b}-${NO}`)
+      // up and down only: a script can scroll a cut-off list sideways, a person cannot
+      await at.evaluate(e => { e.scrollIntoView({ block: 'center' }); for (let p = e.parentElement; p; p = p.parentElement) p.scrollLeft = 0 })
+      const reach = await at.evaluate(e => { const r = e.getBoundingClientRect(), p = (x: number) => { const h = document.elementFromPoint(x, r.top + r.height / 2); return !!h && e.contains(h) }; return p(r.left + 4) && p(r.right - 4) })
+      expect(reach, `${b} at ${width}px`).toBe(true)
+    }
+    await shot(page, `together-02-width-${width}`)
+  }
+  await page.setViewportSize(wide)
   await page.getByTestId(`pa-back-${NO}`).click(); await page.getByTestId('pa-reason').fill('Name the building'); await page.getByTestId('pa-reason-save').click()
   await expect(page.getByTestId(`pa-row-${NO}`)).toHaveCount(0)
   await tasks(page, 'done'); await expect(page.getByTestId(`pa-row-${NO}`)).toContainText('Sent back')
@@ -91,4 +106,16 @@ test('approved in My Tasks, then posted once; it leaves nothing waiting; the sta
   await shot(page, 'together-06-finance-opens-posted')
   await signIn(page, 'layla')
   await call(page, '/process/templates/pt-books/draft', { definition: {} }, 'put'); await call(page, '/process/templates/pt-books/publish', { note: 'browser test' })
+})
+
+test('Stock Count in a narrow window: the last columns can be scrolled to', async ({ page }) => {
+  await signIn(page, 'yousuf')
+  await page.setViewportSize({ width: 918, height: 900 })
+  await page.goto('/#/inventory/count')
+  const card = page.locator('main .table-card:has(> table.line-table)')
+  await expect(card).toBeVisible()
+  expect(await card.evaluate(c => c.scrollWidth <= c.clientWidth || getComputedStyle(c).overflowX === 'auto')).toBe(true)
+  await card.evaluate(c => { c.scrollLeft = c.scrollWidth })
+  await page.waitForTimeout(500)
+  await shot(page, 'together-07-stock-count-narrow')
 })
