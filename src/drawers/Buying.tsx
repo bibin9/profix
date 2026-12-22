@@ -1,4 +1,5 @@
 import { ReturnedTogether } from './CombinePending'
+import { draftTitle } from '../lib/draftTitle'
 import { t as tx } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
@@ -237,7 +238,7 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
     .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
   return (
-    <Drawer wide title={`Return goods on ${po.no}`} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
+    <Drawer wide title={draftTitle(draft, 'purchase return', `Return goods on ${po.no}`)} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">{server ? 'Save' : 'Return and raise debit note'}</Btn></Actions>}>
       <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>

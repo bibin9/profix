@@ -457,6 +457,8 @@ export async function removeDocs(tx: Tx, p: Principal, t: DocType, id: string, x
     .map(d => ({ type: d.type, label: d.label, id: d.id, no: d.no, date: d.date, amount: d.amount, currency: d.currency, status: d.status, party: d.party }))
   await tx.query(`INSERT INTO chain_deletion (company_id, id, doc_no, deleted_by, reason, docs, impact) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [p.companyId, delId, docNo, p.userId, reason, JSON.stringify(docs), JSON.stringify(x.impact)])
+  // a deleted (or amended) bill gives up the supplier's invoice number too: the same invoice is entered again as the correct one
+  for (const d of x.sel) if (d.type === 'purchase_bill') await tx.query(`UPDATE purchase_bill SET supplier_invoice_no = supplier_invoice_no || '~' || $3 WHERE company_id=$1 AND id=$2`, [p.companyId, d.id, docNo])
   if (beforeHide) await beforeHide(docNo)
   // last: hide them (every read after this leaves them out)
   for (const d of x.sel) await tx.query('INSERT INTO hidden_doc (company_id, id, kind, deletion_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [p.companyId, d.id, d.type, delId])

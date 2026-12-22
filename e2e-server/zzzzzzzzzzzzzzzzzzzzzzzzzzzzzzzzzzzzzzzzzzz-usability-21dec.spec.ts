@@ -82,13 +82,13 @@ for (const [w, who] of [[1440, 'layla'], [1280, 'layla'], [1280, 'arjun'], [1440
     if (!(await fs.isVisible().catch(() => false))) continue
     const m = await fs.evaluate(f => {
       const bar = f.closest('.toolbar')!, rtl = getComputedStyle(bar).direction === 'rtl', b = bar.getBoundingClientRect(), pad = parseFloat(getComputedStyle(bar).paddingInlineEnd)
-      const r = f.getBoundingClientRect(), rf = bar.querySelector('[data-testid=list-refresh]')!.getBoundingClientRect()
+      const r = f.getBoundingClientRect(), rf = f.previousElementSibling!.getBoundingClientRect() // the tool beside it: Refresh is beside Help since 22 Dec
       const mid = (x: DOMRect) => x.top + x.height / 2
       return { gap: rtl ? r.left - (b.left + pad) : (b.right - pad) - r.right, sameRow: Math.abs(mid(r) - mid(rf)) < 8, inTools: !!f.closest('.list-tools') }
     })
-    // the group ends at the toolbar's end edge, and Full screen never sits alone on a row away from Refresh
+    // the group ends at the toolbar's end edge, and Full screen never sits alone on a row away from the other tools
     expect(Math.abs(m.gap), `${hash}: Full screen is ${m.gap}px from the toolbar's end`).toBeLessThanOrEqual(2)
-    expect(m.sameRow, `${hash}: Full screen apart from Refresh`).toBe(true)
+    expect(m.sameRow, `${hash}: Full screen apart from the other tools`).toBe(true)
     expect(m.inTools, `${hash}: Full screen is in the list tools group`).toBe(true)
   }
   await shot(page, `tools-${w}-${who}`)
@@ -99,9 +99,9 @@ test('4b. phones: the list tools fold behind Filters as before, and the count st
   await signIn(page, 'layla')
   await open(page, 'sales/invoices')
   await expect(page.getByTestId('list-count')).toBeVisible()
-  await expect(page.getByTestId('list-refresh')).toBeHidden()
+  await expect(page.getByTestId('full-view')).toBeHidden()
   await page.getByTestId('list-filters-toggle').click()
-  await expect(page.getByTestId('list-refresh')).toBeVisible()
+  await expect(page.getByTestId('screen-refresh')).toBeVisible() // one Refresh, beside Help
   await expect(page.getByTestId('full-view')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(393)
   await shot(page, 'phone-tools-open')

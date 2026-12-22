@@ -80,7 +80,7 @@ export interface HistoryRow {
 
 async function readDoc(tx: Tx, companyId: string, d: DocDef, id: string) {
   const sel = d.stamps.map(([u, t], i) => `t.${u} AS u${i}, ${t ? `t.${t}` : `NULL::timestamptz`} AS t${i}`).join(', ')
-  const dateCol = d.table === 'payroll_run' ? `NULL::date` : d.table === 'journal' ? 't.journal_date' : d.table === 'deal' ? 't.created' : 't.doc_date'
+  const dateCol = d.table === 'payroll_run' ? `NULL::date` : d.table === 'journal' ? 't.journal_date' : d.table === 'deal' ? 't.created' : d.table === 'pdc' ? 't.received_on' : 't.doc_date'
   return (await tx.query<Record<string, unknown>>(
     // a manual journal is known on the screens, and in the trail, by its source id (the journal row has its own)
     `SELECT ${d.table === 'posting_draft' ? 't.draft_no' : 't.doc_no'} AS "docNo", ${d.branches} AS branches, ${dateCol} AS "docDate", ${d.table === 'journal' ? `ARRAY[t.id, t.source_id]` : `ARRAY[t.id]`} AS keys${sel ? `, ${sel}` : ''}

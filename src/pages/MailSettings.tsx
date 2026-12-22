@@ -2,6 +2,7 @@
    and statements can be emailed from PROfix with their PDF attached, from the company's address. Off until an
    administrator sets it up; until then the Email popup opens each user's own email program, as before.
    The password is write-only: once saved it is never shown again, only that one is saved. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useState } from 'react'
 import { Mail, Send, KeyRound } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -29,6 +30,8 @@ export function MailSettingsPage() {
   const [testTo, setTestTo] = useState('')
   const load = () => mailSettingsOnServer().then(r => { setS(r); setF(formOf(r)) }, e => setErr((e as Error).message))
   useEffect(() => { void load() }, [])
+  // typed but not saved yet: the form stays as typed
+  useOnRefresh(() => { if (!s || !f || (JSON.stringify({ ...f, password: '' }) === JSON.stringify(formOf(s)) && !f.password)) void load() })
   if (err && !s) return <EmptyState art="lock" title="Email Sending">{err}</EmptyState>
   if (!s || !f) return <p className="small muted">Loading…</p>
   const set = (patch: Partial<Form>) => setF(x => x ? { ...x, ...patch } : x)

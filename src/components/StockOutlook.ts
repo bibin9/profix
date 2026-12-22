@@ -1,3 +1,4 @@
+import { onDataRefresh } from '../lib/dataRefresh'
 import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/server'
@@ -11,9 +12,10 @@ import { openPOLines } from '../lib/onorder'
 export interface Outlook { coming: number; firstExpected: string | null; orders?: { docNo: string; toCome: number; expected: string | null }[] }
 
 const cache = new Map<string, { at: number; p: Promise<Record<string, Outlook>> }>()
+onDataRefresh(() => cache.clear())
 
 export function useStockOutlook(wh: string, skus: string[]): Record<string, Outlook> | undefined {
-  const { server, idx } = useApp()
+  const { server, idx, refreshTick } = useApp()
   const want = [...new Set(skus.filter(Boolean))].sort()
   const key = wh && want.length ? `${wh}|${want.join(',')}` : ''
   const [res, setRes] = useState<{ key: string; v: Record<string, Outlook> } | null>(null)
@@ -35,6 +37,6 @@ export function useStockOutlook(wh: string, skus: string[]): Record<string, Outl
     hit.p.then(v => { if (live) setRes({ key, v }) }, () => { /* nothing shown when it cannot be read */ })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the question is its key
-  }, [key])
+  }, [key, refreshTick])
   return res && res.key === key ? res.v : undefined
 }

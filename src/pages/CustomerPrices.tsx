@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Upload, History, Pencil, CalendarX, Trash2, FileSpreadsheet } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -41,6 +42,7 @@ export function CustomerPrices({ customerId }: { customerId?: string }) {
     customerPricesOnServer({ customerId, status: show }).then(r => { setRows(r); setErr('') }, (e: Error) => setErr(e.message))
   }, [customerId, show])
   useEffect(() => { load() }, [load])
+  useOnRefresh(load)
   const { serverAct } = useApp()
   // on a customer's own record their group's prices are shown only: a change there would change them for the whole group
   const mine = (r: object) => edit && !(customerId && (r as Row).customerGroupId)
@@ -160,6 +162,7 @@ const ACTION: Record<SCustomerPriceEvent['action'], string> = { set: 'Set', chan
 function PriceHistory({ row, onClose }: { row: Row; onClose: () => void }) {
   const [ev, setEv] = useState<SCustomerPriceEvent[] | null>(null)
   useEffect(() => { customerPriceHistoryOnServer(row.id).then(setEv, () => setEv([])) }, [row.id])
+  useOnRefresh(() => void customerPriceHistoryOnServer(row.id).then(setEv, () => undefined))
   const said = (e: SCustomerPriceEvent) => {
     const b = e.before ?? {}, a = e.after ?? {}
     const bits: string[] = []
