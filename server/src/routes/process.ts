@@ -7,6 +7,7 @@ import { can, canBranch, forbidden, notFound, badRequest, conflict, type Princip
 import { me } from '../app.js'
 import { CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
+import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { mailSettings, mailReady } from '../mail.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
@@ -14,7 +15,7 @@ import { mailSettings, mailReady } from '../mail.js'
 
 const canView = (p: Principal) => can(p, 'settings', 'view') || can(p, 'finance', 'view')
 const canEdit = (p: Principal) => can(p, 'settings', 'create')
-const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the process setup.') }
+const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the Workflow Studio setup.') }
 
 interface TplRow { id: string; flow: Flow; scope_kind: 'company' | 'branch' | 'department'; branch_id: string | null; department: string | null }
 interface VerRow { id: string; template_id: string; version_no: number; status: string; definition: Override; note: string; created_by: string | null; created_at: Date; published_by: string | null; published_at: Date | null }
@@ -84,7 +85,7 @@ export async function processRoutes(app: FastifyInstance) {
   /* ============================== the setup screen ============================== */
   app.get('/process/setup', async req => {
     const p = me(req)
-    if (!canView(p)) throw forbidden('Your role cannot see the process setup.')
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
     return withCompany(db, p.companyId, async tx => {
       await ensureTemplates(tx, p.companyId)
       const tpls = (await tx.query<TplRow>('SELECT id, flow, scope_kind, branch_id, department FROM process_template WHERE company_id=$1 ORDER BY flow, scope_kind, branch_id, department', [p.companyId])).rows
@@ -317,7 +318,7 @@ export async function processRoutes(app: FastifyInstance) {
   /** The test panel: for a sample document, which steps apply and who would have to approve it. `draft` tries a draft not yet published. */
   app.post('/process/simulate', async req => {
     const p = me(req)
-    if (!canView(p)) throw forbidden('Your role cannot see the process setup.')
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
     const b = z.object({
       flow: z.enum(FLOWS), branchId: z.string().min(1), department: z.string().max(80).optional(), draftTemplateId: z.string().optional(),
       amount: z.number().min(0).max(1e12).default(0), discountPct: z.number().min(0).max(100).default(0), marginPct: z.number().min(-1000).max(100).nullable().default(null),
@@ -379,6 +380,21 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     const q = z.object({ scope: z.enum(['mine', 'sent', 'all']).default('mine') }).parse(req.query)
     return withCompany(db, p.companyId, tx => proc.inbox(tx, p, q.scope))
+  })
+
+  /* My Tasks: every approval in one list, those of the setup above and those the modules carry themselves (process/tasks.ts). */
+  app.get('/approvals/tasks', async req => {
+    const p = me(req)
+    const { box } = z.object({ box: z.enum(BOXES).default('mine') }).parse(req.query)
+    return withCompany(db, p.companyId, async tx => {
+      const rows = await tasks(tx, p, box)
+      return { rows, counts: { mine: box === 'mine' ? rows.length : (await tasks(tx, p, 'mine')).length, returned: box === 'returned' ? rows.length : (await tasks(tx, p, 'returned')).length } }
+    })
+  })
+  app.get('/approvals/tasks/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = z.object({ type: z.enum(MODULE_TASKS), id: z.string().min(1).max(80) }).parse(req.params)
+    return withCompany(db, p.companyId, tx => taskDetail(tx, p, type, id))
   })
 
   app.post('/approvals', async req => {

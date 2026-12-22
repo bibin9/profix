@@ -139,6 +139,15 @@ const DeviceIn = WhereIn.extend({ name: z.string().trim().min(1, 'Name the devic
   serial: z.string().trim().min(1, 'Enter the serial number printed on the device.').max(60), ip: z.string().trim().max(40).default('') })
 const LogIn = z.object({ deviceId: z.string().min(1, 'Choose the device the log came from.'), text: z.string().max(2_000_000), file: z.string().max(200).default('') })
 
+/** The next valid steps for this user on a site muster. */
+export const sheetActions = (p: Principal, s: { status: string }, lines: number) => {
+  const out: string[] = []
+  if (s.status === 'Draft' && can(p, 'hr', 'create')) { out.push('edit'); if (lines) out.push('submit') }
+  if (s.status === 'Submitted' && can(p, 'hr', 'post')) out.push('approve')
+  if (s.status !== 'Draft' && can(p, 'hr', 'post')) out.push('reopen')
+  return out
+}
+
 export async function hrTimeRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -291,14 +300,6 @@ export async function hrTimeRoutes(app: FastifyInstance) {
       WHERE l.company_id=$1 AND l.emp_id=$2 AND s.work_date=$3 AND ($4::text IS NULL OR s.id <> $4)`, [companyId, empId, date, notSheet])).rows
     return { share: r.reduce((t, x) => t + MARK_DAY[x.mark], 0), no: r[0]?.no ?? null }
   }
-  const sheetActions = (p: Principal, s: Sheet, lines: number) => {
-    const out: string[] = []
-    if (s.status === 'Draft' && can(p, 'hr', 'create')) { out.push('edit'); if (lines) out.push('submit') }
-    if (s.status === 'Submitted' && can(p, 'hr', 'post')) out.push('approve')
-    if (s.status !== 'Draft' && can(p, 'hr', 'post')) out.push('reopen')
-    return out
-  }
-
   app.get('/musters', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'view')

@@ -97,7 +97,7 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
 }
 
 /** The next valid steps for this user on a transfer, so screens show only buttons that will work. */
-function transferActions(p: Principal, t: { status: string; fromBranch: string; toBranch: string }) {
+export function transferActions(p: Principal, t: { status: string; fromBranch: string; toBranch: string }) {
   const post = screenCan(p.perms, 'inventory:transfers', 'post')
   const create = screenCan(p.perms, 'inventory:transfers', 'create')
   const a: string[] = []

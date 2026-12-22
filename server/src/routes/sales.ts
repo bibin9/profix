@@ -1396,7 +1396,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId)
       if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
-      else if (gate.creditApproved) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: 'Approved through Process Setup', total: D(o.total).toFixed(2) }, ip)
+      else if (gate.creditApproved) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: 'Approved through Workflow Studio', total: D(o.total).toFixed(2) }, ip)
       else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
       const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, ip)
       const short: string[] = []

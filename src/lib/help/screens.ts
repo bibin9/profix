@@ -179,13 +179,14 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a figure to see the list behind it. In "Needs attention", buttons such as Transfer 20 start the fix straight away.' },
     ] },
   ], flows: ['low-stock'] },
-  'reports:approvals': { purpose: 'Everything waiting for a manager\'s OK: discounts, low-margin prices, large purchase orders, requests and claims. Business and Enterprise only.', steps: [
+  'reports:approvals': { purpose: 'Every approval in one list: quotations, orders, returns and transfers your company\'s rules hold, and material requests, stock requests, expense claims, leave, payroll, site musters and estimates. Business and Enterprise only.', steps: [
     { title: 'Approve or reject', clicks: [
-      { do: 'Choose Waiting for me to see what needs your decision.' },
-      { do: 'Click a row to open the document and read why it needs approval.' },
-      { do: 'Click Approve, or type a reason and click Reject.', see: 'The person who asked is notified, and the document moves on or goes back to them.' },
+      { do: 'Choose To approve to see what needs your decision. The number beside it says how many.', see: 'Overdue marks what was not decided in time.' },
+      { do: 'To find one, type a number, name or reason, or pick a document or branch.' },
+      { do: 'Click the document number to read it and see why it needs approval. Payroll and stock requests have a Review button: look at them first, then decide.' },
+      { do: 'Click Approve on the row, or Send back or Reject and type the reason.', see: 'The document moves on, or goes back to the person who asked.' },
     ] },
-    { title: 'Follow your own requests', clicks: [{ do: 'Choose Sent by me to see what you are waiting for.' }] },
+    { title: 'Follow your own requests', clicks: [{ do: 'Choose Sent by me to see what you are waiting for.' }, { do: 'Choose Returned to me for documents sent back or rejected. Click Open and change, correct it and send it again.' }, { do: 'Choose Done to see what you decided before.' }] },
   ], mistakes: ['Expecting to approve your own request: someone else must approve it.'], terms: ['Approval'] },
   'reports:help': { purpose: 'This user manual: getting started, the full workflows, help for every screen and a glossary of the words used, for this company\'s industries and edition.', steps: [
     { title: 'Find what you need', clicks: [
@@ -407,7 +408,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
       { do: 'Click Save.', see: 'The order is kept under the Draft tab. Nothing is ordered yet.' },
-      { do: 'Click Submit.', see: 'The order shows as Pending receipt, or waits for approval if Process Setup asks for it.' },
+      { do: 'Click Submit.', see: 'The order shows as Pending receipt, or waits for approval if Workflow Studio asks for it.' },
     ] },
     { title: 'When goods arrive', clicks: [
       { do: 'Open the order and click Receive goods. In the popup lower Receive now if only part came, and add freight or duty under Landed costs.' },
@@ -497,7 +498,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
-      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Process Setup asks for it.' },
+      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
     { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Make sales order, or Customer declined with a reason. If the customer took only some lines or part of a quantity, type what was declined and why in the popup and click Continue; the order opens with what was accepted. Save it, then Submit.' }] },
@@ -1263,7 +1264,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Approval'] },
   'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
     { title: 'Choose the flow and who it applies to', clicks: [
-      { do: 'Click Sales, Purchase, Stock transfer or Accounts, stock and staff entries. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
+      { do: 'Click Sales, Purchase, Stock transfer or Accounts, stock and staff entries, or pick a document in the Documents list to go straight to its approval rules. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
     ] },
     { title: 'Set the steps', clicks: [
       { do: 'On a step click Optional, Mandatory or Off. Steps marked Built in always run.' },
@@ -1282,7 +1283,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
     ] },
     { title: 'Approve, reject or send back', clicks: [
-      { do: 'Approvers open Reports › Approvals or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
+      { do: 'Approvers open Transactions › My Tasks or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
       { do: 'Going on leave? Under Out of office on the Approvals screen click Add delegate.' },
     ] },
   ], terms: ['Approval'] },

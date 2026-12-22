@@ -96,7 +96,7 @@ const isOwner = (p: Principal) => p.roleId === 'owner'
 // BRD 20 Dec (BR-104): draft true saves the request as a draft; left out it goes for approval at once, as before
 const MrIn = z.object({ wh: z.string().min(1), neededBy: dateStr, purpose: z.string().trim().max(200).default(''), lines: Lines, draft: z.boolean().default(false) })
 const canRaiseMR = (p: Principal) => can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
-function mrActions(p: Principal, mr: MR, plan: { transfer: string; buy: string }[]) {
+export function mrActions(p: Principal, mr: Pick<MR, 'branchId' | 'status' | 'requestedBy'>, plan: { transfer: string; buy: string }[]) {
   const a: string[] = []
   if (!canBranch(p, mr.branchId)) return a
   // BRD 20 Dec (BR-104): a draft is finished and submitted for approval by whoever may raise requests

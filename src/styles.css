@@ -2948,6 +2948,14 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-live { margin: 6px 2px 12px; }
 .ps-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
+.ps-studio { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ps-docs { padding: 12px; } .ps-docs h3 { margin: 0; font-size: 1em; } .ps-docs > p { margin: 2px 0 6px; }
+.ps-docs-group { display: grid; gap: 2px; margin-top: 8px; }
+.ps-docs-group button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: start; border: 1px solid transparent; background: none; color: var(--text); border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; }
+.ps-docs-group button:hover:not(:disabled) { background: var(--surface-3); } .ps-docs-group button.on { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal-2); font-weight: 600; }
+.ps-docs-group button:disabled { opacity: .55; cursor: not-allowed; }
+.ps-docs-n { min-width: 22px; text-align: center; border-radius: 999px; font-size: .85em; color: var(--muted); } .ps-docs-n.has { background: var(--teal-soft); color: var(--teal-2); font-weight: 600; }
+@media (max-width: 1200px) { .ps-studio { grid-template-columns: minmax(0, 1fr); } .ps-docs { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; } .ps-docs > p { margin: 0; } .ps-docs-group { display: flex; flex-wrap: wrap; align-items: baseline; margin-top: 0; flex-basis: 100%; } }
 .ps-arrow { display: flex; justify-content: center; color: var(--muted); padding: 2px 0; }
 .ps-step { background: var(--card); border: 1px solid var(--line); border-inline-start: 4px solid var(--teal); border-radius: var(--radius); padding: 10px 12px; box-shadow: var(--shadow); }
 .ps-step.ps-optional { border-inline-start-color: var(--line-strong); }
@@ -2988,9 +2996,21 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-when-vals { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0; }
 .dt[data-testid=pa-table] td:nth-child(2), .dt[data-testid=pa-table] td:nth-child(4), .dt[data-testid=pa-table] td:nth-child(6) { white-space: normal; }
 .pa-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; min-width: 190px; }
+.menu-n { margin-inline-start: 8px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--teal-soft); color: var(--teal-2); font-size: .82em; font-weight: 700; text-align: center; display: inline-block; }
+.pa-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pa-bar > .seg { max-width: 100%; overflow-x: auto; }
+.pa-bar > .pa-find, .pa-bar > select { font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); min-width: 0; max-width: 100%; }
+.pa-bar > .pa-find { flex: 1 1 200px; max-width: 320px; }
+.pa-stack.table-card { margin-bottom: 14px; }
+.ps-panel:has(.pa-stack) { width: min(720px, 100vw); }
+/* the reason popup opens over the review panel, not behind it */
+.ps-panel-wrap ~ .modal-wrap { z-index: 61; }
+@media (max-width: 760px) { .pa-stack table.dt.dt-stack td:first-child { box-shadow: none !important; } .pa-stack table.dt.dt-stack td:last-child:has(.pa-acts) { justify-content: flex-start; padding-top: 8px !important; } .pa-stack.table-card { background: none; border: 0; box-shadow: none; } }
+.pa-review-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+@media (max-width: 640px) { .pa-acts { justify-content: flex-start; min-width: 0; } .pa-bar > .pa-find { max-width: none; flex-basis: 100%; } .pa-bar > select { flex: 1 1 130px; } }
 .ps-people-save { margin: 10px 0 16px; }
 .ps-pop { max-height: 68vh; overflow: auto; padding-inline-end: 4px; min-width: min(640px, 86vw); }
-@media (max-width: 640px) { .ps-pop { min-width: 0; } }
+@media (max-width: 640px) { .ps-pop { min-width: 0; } .ps-pop .btn { white-space: normal; text-align: start; } }
 .ps-pop h4 { margin: 14px 0 4px; }
 .ps-problems { color: var(--red); font-weight: 600; }
 .ps-panel-wrap { position: fixed; inset: 0; z-index: 60; }
@@ -3207,16 +3227,16 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
    line (item name and code, then each figure under its column's name) instead of scrolling sideways; the footer keeps its one
    row and gets a More button when its buttons run past the screen; the "Can't delete" note wraps inside the screen. */
 @media (max-width: 760px) {
-  .drawer table.dt.dt-stack, .drawer table.dt.dt-stack tbody, .drawer table.dt.dt-stack tfoot { display: block; max-width: 100%; overflow: visible; }
-  .drawer table.dt.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .drawer table.dt.dt-stack tbody tr, .drawer table.dt.dt-stack tfoot tr { display: block; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; padding: 6px 10px; background: var(--card); }
-  .drawer table.dt.dt-stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; min-width: 0; overflow-wrap: anywhere; position: static !important; }
-  .drawer table.dt.dt-stack td::before { content: attr(data-stack-label); color: var(--muted); font-weight: 500; text-align: start; flex: none; max-width: 45%; }
-  .drawer table.dt.dt-stack td:not([data-stack-label])::before { content: none; }
-  .drawer table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
-  .drawer table.dt.dt-stack tbody td:first-child::before { content: none; }
-  .drawer table.dt.dt-stack td:empty { display: none; }
-  .drawer table.dt.dt-stack td input { max-width: 140px; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack, :is(.drawer, .pa-stack) table.dt.dt-stack tbody, :is(.drawer, .pa-stack) table.dt.dt-stack tfoot { display: block; max-width: 100%; overflow: visible; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tbody tr, :is(.drawer, .pa-stack) table.dt.dt-stack tfoot tr { display: block; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; padding: 6px 10px; background: var(--card); }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; min-width: 0; overflow-wrap: anywhere; position: static !important; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td::before { content: attr(data-stack-label); color: var(--muted); font-weight: 500; text-align: start; flex: none; max-width: 45%; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td:not([data-stack-label])::before { content: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child::before { content: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td:empty { display: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td input { max-width: 140px; }
   .drawer .dt-scroll:has(> table.dt-stack) { overflow: visible; }
   /* footer: the blocked-delete note wraps to the screen's width instead of running off it */
   .drawer-foot .drawer-del:has(.del-blocked) { flex: 0 0 auto; max-width: calc(100vw - 24px); }

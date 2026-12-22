@@ -43,9 +43,9 @@ export const GETTING_STARTED: GuideSection[] = [
   { id: 'documents', title: 'Documents: the record of what happened', intro: 'A document is one business event: a quotation, a sales order, a delivery, an invoice, a payment. Each gets its own number, such as QT-0112 or INV-0106, so you can find it again.', body: [
     { h: 'A document moves through stages', list: [
       'Draft: Save always makes a draft. Nothing has changed in stock or money yet, and you can still edit or delete it. Submit moves it on.',
-      'Awaiting approval: Process Setup says this document needs someone\'s OK first.',
+      'Awaiting approval: Workflow Studio says this document needs someone\'s OK first.',
       'Confirmed, sent or issued: agreed with the customer or supplier.',
-      'Posted: it has changed stock or money. It is corrected with another document, such as a return or a credit note. The Owner and Finance can also Amend or Delete most posted documents with a reason, if Process Setup allows it.',
+      'Posted: it has changed stock or money. It is corrected with another document, such as a return or a credit note. The Owner and Finance can also Amend or Delete most posted documents with a reason, if Workflow Studio allows it.',
     ] },
     { h: 'Documents link to each other', p: 'Most work is a chain. A quotation becomes a sales order, the order becomes a delivery, what was delivered is invoiced and the payment settles the invoice. Each document shows the stages at the top, so you always know what comes next, and links to the documents before and after it.' },
   ] },
@@ -58,13 +58,13 @@ export const GETTING_STARTED: GuideSection[] = [
     ] },
     { p: 'Because of this, the Profit & Loss, Balance Sheet, VAT return and stock reports are always up to date. Your accountant can see every automatic entry under Finance › Journal Entries.' },
   ] },
-  { id: 'approvals', title: 'Approvals: a second pair of eyes', intro: 'In the Business and Enterprise editions, some documents wait for a manager before they go ahead. Starter has no approval steps: documents go straight through. Which documents wait, and for whom, is set under Settings › Process Setup.', body: [
+  { id: 'approvals', title: 'Approvals: a second pair of eyes', intro: 'In the Business and Enterprise editions, some documents wait for a manager before they go ahead. Starter has no approval steps: documents go straight through. Which documents wait, and for whom, is set under Settings › Workflow Studio.', body: [
     { list: [
       'A quotation with a deep discount, or a price below the minimum margin.',
       'A purchase order above the company\'s limit.',
       'Material requests, leave requests, expense claims and payroll.',
     ] },
-    { p: 'Approvers find everything waiting for them under Reports › Approvals and in the bell. Nobody can approve their own request. In Enterprise you can design your own approval stages under Settings › Workflows.' },
+    { p: 'Approvers find everything waiting for them under Transactions › My Tasks and in the bell. Nobody can approve their own request. You can design your own approval steps under Settings › Workflow Studio.' },
   ] },
   { id: 'roles', title: 'Users, roles and branches', intro: 'Each person signs in as themselves and sees only what their role allows.', body: [
     { list: [

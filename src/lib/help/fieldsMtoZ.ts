@@ -357,6 +357,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'visit-charge': 'What the customer pays for the visit, before VAT. 0 for a goodwill visit.',
   'visit-date': 'The date of the service visit.',
   'waiting': 'Quantity waiting for stock.',
+  'why-it-needs-approval': 'What made this document wait: the reason from the approval rule, or what was asked for on a request, claim or leave.',
   'warehouse': 'The warehouse the stock is in or goes to.',
   'warehouse-code': 'A short code for the warehouse.',
   'warehouse-name': 'The warehouse\'s name as it appears in pickers and on documents.',
