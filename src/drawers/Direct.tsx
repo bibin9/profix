@@ -130,7 +130,7 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
       {shown.length ? <table data-qcols="4" className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>{tx('Date')}</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>
-        : <p className="muted">{kind === 'grn' ? 'No purchase order is waiting for goods. Raise a purchase order first.' : 'Nothing that can be returned.'}</p>}
+        : <p className="muted">{kind === 'grn' ? alone ? 'No purchase order is waiting for goods. Raise a purchase order first.' : 'No billed purchase order is waiting for goods. An order shows here once its supplier bill is in.' : 'Nothing that can be returned.'}</p>}
     </Drawer>
   )
 }

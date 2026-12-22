@@ -764,7 +764,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {idx.data.bills.filter(b => b.poId === po.id || !!b.poIds?.includes(po.id)).map(b => <div key={b.id} className="wh-row"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: b.id })}>{b.no} · {b.supplierRef}</button><span>{fmtAED(b.total)} · <span data-testid="po-bill-status">{tStatus(b.hold ? 'On hold' : billStatus(b, today()))}</span></span></div>)}
         {/* client feedback 16 Dec (4a): Record supplier bill is with the order's other next steps at the top */}
         {unbilledReceipts(idx.data, po.id).length > 0 ? <p className="muted small" data-testid="po-unbilled-note">{tf('{n} goods receipt(s) not yet billed.', { n: unbilledReceipts(idx.data, po.id).length })} {can('finance', 'create') ? tx('Record the supplier bill from the top of this order.') : ''}</p>
-          : !idx.data.bills.some(b => b.poId === po.id || !!b.poIds?.includes(po.id)) && <p className="muted small">{tx(billsFirst(po) ? 'No bill yet. It comes before the goods on this order.' : 'Bills can be recorded once goods are received.')}</p>}
+          : !idx.data.bills.some(b => b.poId === po.id || !!b.poIds?.includes(po.id)) && <p className="muted small">{!billsFirst(po) ? tx('Bills can be recorded once goods are received.') : po.lines.some(l => (l.billed ?? 0) > 0) ? tf('{n} units billed. Finance keeps the bill.', { n: fmtQty(po.lines.reduce((s, l) => s + (l.billed ?? 0), 0)) }) : tx('No bill yet. It comes before the goods on this order.')}</p>}
       </Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />

@@ -131,6 +131,8 @@ function ServerPickLists() {
   const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
   const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => x.invoiceNo ? `${x.invoiceNo} with ${x.deliveryNo}` : x.deliveryNo).join(', ')}.`)
   const cancel = (p: SPickList) => void serverAct(() => cancelPickListOnServer(p.id), 'Pick list cancelled. The orders are ready to pick again.')
+  // Workflow Studio 2A: an order whose invoice only follows its delivery note leaves on the note alone
+  const noteOnly = (p: SPickList) => p.lines.some(l => { const o = idx.data.salesOrders.find(s => s.id === l.soId)?.saleOrder; return !!o && o.includes('delivery_first') && !o.includes('together') })
   const invoices = (p: SPickList) => [...new Map(p.lines.filter(l => l.invoiceId).map(l => [l.invoiceId!, l.invoiceNo ?? ''])).entries()]
   return (
     <div>
@@ -165,9 +167,9 @@ function ServerPickLists() {
         <DraftsFrom rows={waits} />
         <div className="inline-form">
           {sel.actions.includes('confirm') && <Btn variant="primary" disabled={busy} onClick={() => confirm(sel)} data-testid="pick-confirm">Confirm picked</Btn>}
-          {sel.actions.includes('deliver') && !waits.length && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">Deliver and invoice</Btn>}
+          {sel.actions.includes('deliver') && !waits.length && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">{noteOnly(sel) ? 'Deliver' : 'Deliver and invoice'}</Btn>}
           {sel.actions.includes('cancel') && !waits.length && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
-          {sel.status === 'Delivered' && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}
+          {sel.status === 'Delivered' && invoices(sel).length > 0 && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}
         </div>
       </Section>}
 

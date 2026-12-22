@@ -137,7 +137,13 @@ test('invoice first: no delivery note or pick-up of its own is offered; the form
   await expect(drawer(page)).toContainText('Goods not yet sent stay in the store'); await shot(page, 'sales-several-orders-invoiced-first')
   await page.getByTestId('so-multi-save').click()
   await expect.poll(async () => (await get(page, `/sales-orders/${b.id}`)).lines[0].invoiced * 1).toBe(2)
-  // the pick list knows them too
+  // the pick list raises the invoice and its delivery note for what was picked, in that order
+  const c = await order(page, [{ sku: 'LED-12', qty: 2 }])
+  await signIn(page, 'zayd'); await go(page, '/#/inventory/pick-lists')
+  await page.getByTestId('pick-wh').selectOption('WH-DXB-MAIN'); await page.getByTestId(`pick-tick-${c.docNo}`).check(); await page.getByTestId('pick-create').click()
+  await page.getByTestId('pick-confirm').click(); await expect(page.getByTestId('pick-deliver')).toHaveText('Deliver and invoice'); await shot(page, 'warehouse-pick-list-invoice-first')
+  await page.getByTestId('pick-deliver').click()
+  await expect.poll(async () => { const l = (await get(page, `/sales-orders/${c.id}`)).lines[0]; return [l.delivered * 1, l.invoiced * 1] }).toEqual([2, 2])
   await signIn(page, 'omar'); await openSO(page, a.docNo); await expect(drawer(page).locator('[data-testid^="so-send-dn-"]')).toHaveCount(1); await shot(page, 'branch-manager-order-invoiced-first')
 })
 
@@ -182,6 +188,12 @@ test('together only, then delivery note only: one leading button each, and the o
   await signIn(page, 'zayd'); await openSO(page, d.docNo); await lead(page, 'so-send-dn'); await none(page, 'so-deliver', 'so-invoice'); await shot(page, 'warehouse-delivery-note-only')
   await page.getByTestId('so-send-dn').click(); await review(page)
   await expect.poll(async () => (await get(page, `/sales-orders/${d.id}`)).lines[0].delivered * 1).toBe(2)
+  // a pick list sends the goods and leaves the invoice for later
+  await signIn(page, 'layla'); const q = await order(page, [{ sku: 'LED-12', qty: 1 }])
+  await signIn(page, 'zayd'); await go(page, '/#/inventory/pick-lists'); await page.getByTestId('pick-wh').selectOption('WH-DXB-MAIN'); await page.getByTestId(`pick-tick-${q.docNo}`).check(); await page.getByTestId('pick-create').click(); await page.getByTestId('pick-confirm').click()
+  await expect(page.getByTestId('pick-deliver')).toHaveText('Deliver'); await shot(page, 'warehouse-pick-list-note-only'); await page.getByTestId('pick-deliver').click()
+  await expect.poll(async () => { const l = (await get(page, `/sales-orders/${q.id}`)).lines[0]; return [l.delivered * 1, l.invoiced * 1] }).toEqual([1, 0])
+  await expect(page.getByTestId('pick-invoices')).toHaveCount(0)
   await signIn(page, 'aisha'); await openSO(page, d.docNo); await lead(page, 'so-invoice'); await none(page, 'so-send-dn', 'so-deliver'); await shot(page, 'sales-invoices-what-went-out'); await page.getByTestId('so-invoice').click()
   await expect.poll(async () => (await get(page, `/sales-orders/${d.id}`)).lines[0].invoiced * 1).toBe(2)
 })
@@ -194,8 +206,7 @@ test('bill, then goods receipt: the warehouse waits for the bill, then receives 
   await page.getByTestId('ps-publish').click(); await page.getByTestId('ps-publish-note').fill('Bill before the goods'); await page.getByTestId('ps-publish-save').click(); await expect(page.getByText('“Bill before the goods”')).toBeVisible()
   const o = await call(page, '/purchase-orders', { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 10, unitPrice: '20' }] }); await call(page, `/purchase-orders/${o.id}/confirm`)
   await signIn(page, 'zayd'); await openPO(page, o.docNo); await none(page, 'po-receive', 'po-receive-multi', 'po-bill'); await shot(page, 'warehouse-waits-for-the-bill')
-  await go(page, '/#/inventory/receipts'); const pick = page.getByTestId('grn-new')
-  if (await pick.count()) { await pick.click(); await none(page, 'pick-without-btn', `pick-${o.docNo}`); await shot(page, 'warehouse-new-receipt-without-early-orders') }
+  await go(page, '/#/procurement/receipts'); await page.getByTestId('grn-new').click(); await expect(page.getByTestId('pick-filter')).toBeVisible(); await none(page, 'pick-without-btn', `pick-${o.docNo}`); await expect(drawer(page)).toContainText('once its supplier bill is in'); await shot(page, 'warehouse-new-receipt-without-early-orders')
   await signIn(page, 'arjun'); await openPO(page, o.docNo); await lead(page, 'po-bill'); await none(page, 'po-receive'); await shot(page, 'finance-bill-leads')
   await page.getByTestId('po-bill').click(); await expect(page.getByTestId('bill-po-ahead-LED-12')).toContainText('10 not received yet')
   await page.getByTestId('bill-ref').fill(`BF-${Date.now() % 100000}`); await page.getByTestId('bill-po-qty-LED-12').fill('6'); await shot(page, 'finance-bill-before-goods'); await page.getByTestId('bill-save').click()
@@ -203,7 +214,7 @@ test('bill, then goods receipt: the warehouse waits for the bill, then receives 
   await signIn(page, 'zayd'); await openPO(page, o.docNo); await lead(page, 'po-receive'); await expect(page.getByTestId('po-receive-LED-12')).toHaveValue('6'); await expect(drawer(page)).not.toContainText(`${o.docNo} received`); await expect(page.getByTestId('chain-bill')).toContainText('Partly billed'); await shot(page, 'warehouse-receives-what-is-billed')
   await page.getByTestId('po-receive').click(); await review(page)
   await expect.poll(async () => (await get(page, `/purchase-orders/${o.id}`)).lines[0].received * 1).toBe(6)
-  await openPO(page, o.docNo); await none(page, 'po-receive'); await shot(page, 'warehouse-rest-waits-for-its-bill')
+  await openPO(page, o.docNo); await none(page, 'po-receive'); await expect(drawer(page)).not.toContainText('No bill yet'); await shot(page, 'warehouse-rest-waits-for-its-bill')
   await signIn(page, 'layla'); await publish(page, 'purchase', {})
 })
 
