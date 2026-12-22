@@ -1,5 +1,6 @@
 /** Report step 2 (20 Dec): Arabic for the Delivery Notes list and panel. An entry already in AR wins. */
 export const DN_AR: Record<string, string> = {
+  'Back-ordered lines are filled with what is held for them; the rest goes out when stock arrives.': 'تُملأ البنود المؤجلة بما هو محجوز لها؛ ويُسلَّم الباقي عند وصول المخزون.',
   'Delivery Notes': 'إذونات التسليم', 'Delivery note': 'إذن تسليم', 'Delivery notes': 'إذونات التسليم',
   'Every delivery to a customer: from an order, from an invoice, or without an order. Part deliveries of one order each have their own note.':
     'كل تسليم لعميل: من أمر بيع أو من فاتورة أو بدون أمر. لكل تسليم جزئي من الأمر نفسه إذن خاص به.',
