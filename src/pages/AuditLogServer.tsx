@@ -1,11 +1,13 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { actionLabel, auditDetail, auditTarget, entityLabel, type AuditEntry, type AuditPage } from '../lib/auditLog'
 import { api } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { PageHeader, EmptyState } from '../components/ui'
 import { Pager } from '../components/Pager'
+import { RefreshButton } from '../components/ListTools'
 import { usePageExport, useOnReportBar } from '../lib/exportActions'
 import { downloadText } from '../lib/util'
 import { companyWhen } from '../lib/when'
@@ -29,6 +31,7 @@ export function ServerAuditLog() {
   // 22 Dec: until the first page arrives the screen says it is loading; it said "0 entries" and "No activity yet"
   const [busy, setBusy] = useState(true)
   const [tick, setTick] = useState(0)
+  useOnRefresh(() => setTick(n => n + 1))
   // the search box waits until typing pauses, so each key does not ask the server
   useEffect(() => { const h = setTimeout(() => { setF(x => (x.q === q.trim() ? x : { ...x, q: q.trim() })); setPage(0) }, 300); return () => clearTimeout(h) }, [q])
   const query = useCallback((limit: number, offset: number) => {
@@ -66,7 +69,7 @@ export function ServerAuditLog() {
   return (
     <div>
       <PageHeader title="Audit Log" subtitle={<span className="muted">{t('Who did what and when, with the role they acted in. Each document also shows its own history.')}</span>}
-        actions={<>{exportBtn}<button type="button" className="btn btn-ghost" onClick={() => setTick(n => n + 1)} data-testid="audit-refresh" title={t('Refresh')}><RefreshCw size={16} /><span className="hide-sm">{t('Refresh')}</span></button></>} />
+        actions={<>{exportBtn}<RefreshButton testid="audit-refresh" /></>} />
       <div className="toolbar slim audit-filters" data-testid="audit-filters">
         <label className="tf"><span>{t('From')}</span><input type="date" value={f.from} max={f.to || undefined} onChange={e => set('from', e.target.value)} data-testid="audit-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={f.to} min={f.from || undefined} onChange={e => set('to', e.target.value)} data-testid="audit-to" /></label>

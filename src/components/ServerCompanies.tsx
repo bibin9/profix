@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useState } from 'react'
 import { Lock, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -24,6 +25,7 @@ export function ServerCompaniesPage() {
     if (can('finance', 'view')) groupSummaryOnServer().then(setSum).catch(() => setSum(null))
   }, [can])
   useEffect(load, [load])
+  useOnRefresh(load)
   const isOwner = role.id === 'owner'
   const set = (k: Exclude<keyof typeof empty, 'other'>) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setErr(''); setF({ ...f, [k]: e.target.value }) }
   const save = async () => {
