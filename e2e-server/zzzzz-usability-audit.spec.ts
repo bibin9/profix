@@ -38,13 +38,13 @@ test('a draft purchase order is confirmed from its own screen, then received; an
   const a = await draftPO(page, '30'), b = await draftPO(page, '12')
   expect(a.status).toBe('draft')
   await openPO(page, a.docNo)
-  await expect(drawer(page)).toContainText('Awaiting approval')
+  await expect(drawer(page).locator('h2')).toContainText('Draft') // saved and not submitted: a draft, not waiting for anyone
   await expect(page.getByTestId('po-confirm')).toBeVisible()
   await expect(page.getByTestId('po-cancel')).toBeVisible()
   await expect(page.getByTestId('po-receive')).toHaveCount(0) // nothing to receive until the order is issued
   await shot(page, 'ua-01-draft-po-confirm-offered')
   await page.getByTestId('po-confirm').click()
-  await okToast(page, `Purchase order ${a.docNo} confirmed and issued`)
+  await okToast(page, `Purchase order ${a.docNo} submitted and issued`)
   expect((await (await page.request.get(`/api/purchase-orders/${a.id}`)).json()).status).toBe('open')
   await expect(page.getByTestId('po-confirm')).toHaveCount(0)
   await expect(page.getByTestId('po-cancel')).toHaveCount(0)

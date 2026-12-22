@@ -144,15 +144,15 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   amendPosted?: { type: string; id: string; no?: string; reason: string } } & (
   | { kind: 'posting-draft'; id: string }
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string }
-  | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
-  | { kind: 'transfer-request-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number } }
+  | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** change this draft */ edit?: string }
+  | { kind: 'transfer-request-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number }; edit?: string }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }
   | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string; customerId?: string; amend?: string; declines?: import('./server').QuoteDeclineIn[] } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
   | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'retreq'; id: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'enquiry-edit'; id: string } | { kind: 'quote-new'; fromEnquiry?: string; customerId?: string } | { kind: 'quote-edit'; id: string } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean } | { kind: 'grni' } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
-  | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage' } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
+  | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'count-new' } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage' } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
   | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'time-new'; projectId?: string } | { kind: 'service'; id: string } | { kind: 'service-new' }
   | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
@@ -664,7 +664,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (isDraftSaved(r)) {
         const d = r.postingDraft
         window.dispatchEvent(new Event('profix-drafts'))
-        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. Nothing is posted until you submit it.`)
+        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. ${d.docType === 'expense_claim' || d.docType === 'leave' ? 'It is not sent until you submit it.' : 'Nothing is posted until you submit it.'}`)
         if (r.closeForm) setDrawers([])
         openDrawer({ kind: 'posting-draft', id: d.id }, !r.closeForm && !r.over)
         return undefined

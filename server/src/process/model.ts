@@ -142,7 +142,7 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
     steps: [
       { id: 'material_request', label: 'Purchase request', modes: ['optional', 'mandatory', 'disabled'], draft: true, help: { optional: 'Buying may start with a request or straight at the order.', mandatory: 'Supplier quotes and purchase orders must come from an approved request.', disabled: 'New purchase requests are switched off.' } },
       { id: 'rfq', label: 'Supplier quotes (RFQ)', modes: ['optional', 'mandatory', 'disabled'], skippable: true, draft: true, help: { optional: 'Quotes can be compared before ordering.', mandatory: 'Every purchase order must come from an awarded request for quotation.', disabled: 'Requests for quotation are switched off.' } },
-      { id: 'purchase_order', label: 'Purchase order', modes: ['optional', 'mandatory'], gate: 'purchase_order', skippable: true,
+      { id: 'purchase_order', label: 'Purchase order', modes: ['optional', 'mandatory'], gate: 'purchase_order', skippable: true, draft: true,
         fields: [{ id: 'supplierRef', label: 'Supplier reference' }, { id: 'expectedDate', label: 'Expected date' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'Goods may be received without a purchase order.', mandatory: 'No goods receipt without a purchase order.' } },
       { id: 'goods_receipt', label: 'Goods receipt (GRN)', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: stock comes in on a goods receipt.', help: {} },
@@ -157,21 +157,24 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
     label: 'Stock transfer',
     rules: ['numbering'],
     steps: [
-      { id: 'transfer', label: 'Transfer request (draft)', modes: ['mandatory'], gate: 'transfer', fields: [{ id: 'notes', label: 'Notes' }], locked: 'Built in: a transfer starts as a draft; stock does not move yet.', help: {} },
+      { id: 'transfer', label: 'Transfer request (draft)', modes: ['mandatory'], gate: 'transfer', draft: true, fields: [{ id: 'notes', label: 'Notes' }], locked: 'Built in: a transfer starts as a draft; stock does not move yet.', help: {} },
       { id: 'dispatch', label: 'Dispatch', modes: ['mandatory'], locked: 'Built in: the sending store dispatches; the stock is in transit.', help: {} },
       { id: 'receive', label: 'Receive', modes: ['mandatory'], locked: 'Built in: the receiving store receives all or part.', help: {} },
     ],
   },
-  // BRD 20 Dec (BR-104 stage 3): documents outside the sales and purchase flows that post to stock or the books. Each is
+  // BRD 20 Dec (BR-104 stage 3): documents outside the sales and purchase flows that post to stock or the books, and staff claims and leave. Each is
   // saved as a draft and posted on Submit; the switch makes Save post at once instead.
   books: {
-    label: 'Accounts and stock entries',
+    label: 'Accounts, stock and staff entries',
     rules: [],
     steps: [
       { id: 'journal', label: 'Journal entry', modes: ['mandatory'], draft: true, locked: 'Built in: Finance posts manual journals; debits equal credits.', help: {} },
       { id: 'pdc', label: 'Post-dated cheque', modes: ['mandatory'], draft: true, locked: 'Built in: cheques received from customers and issued to suppliers, cleared on their date.', help: {} },
       { id: 'stock_entry', label: 'Stock entry and damage', modes: ['mandatory'], draft: true, locked: 'Built in: stock issued, received or written off as damaged, with its reason.', help: {} },
       { id: 'landed_cost', label: 'Landed cost', modes: ['mandatory'], draft: true, locked: 'Built in: freight, duty and other charges spread over a goods receipt.', help: {} },
+      { id: 'stock_count', label: 'Stock count', modes: ['mandatory'], draft: true, locked: 'Built in: the counted quantities; the differences are posted as an adjustment.', help: {} },
+      { id: 'expense_claim', label: 'Expense claim', modes: ['mandatory'], draft: true, locked: 'Built in: a submitted claim waits for Finance to approve and reimburse it.', help: {} },
+      { id: 'leave', label: 'Leave request', modes: ['mandatory'], draft: true, locked: 'Built in: a submitted request waits for HR to approve it.', help: {} },
     ],
   },
 }

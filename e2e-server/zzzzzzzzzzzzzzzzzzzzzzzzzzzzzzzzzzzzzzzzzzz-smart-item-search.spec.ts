@@ -133,7 +133,7 @@ test('Owner, purchase order: a slip in Find items is corrected and the order is 
   await picker(page).getByTestId(`ip-qty-${QS}`).fill('40')
   await picker(page).getByTestId('ip-add-selected').click()
   await expect(dr.getByTestId(`qty-${QS}`)).toHaveValue('40')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   const confirm = page.getByTestId('buy-confirm-issue')
   if (await confirm.isVisible().catch(() => false)) await confirm.click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)

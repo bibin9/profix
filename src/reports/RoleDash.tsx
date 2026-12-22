@@ -5,7 +5,8 @@ import { useChartMotion } from '../lib/motion'
 import { useSteadyChart } from '../lib/chartData'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AGE_BAR, AgeBarLabel } from './charts/AgeBar'
 import { Banknote, Boxes, CalendarClock, Handshake, Percent, ReceiptText, ShoppingCart, Target, Trophy, Wallet, Landmark, Users, IdCard, CalendarDays, Plane } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Btn, PageHeader, ScopeBadge } from '../components/ui'
@@ -13,7 +14,8 @@ import { Delta, Kpi } from '../components/Kpi'
 import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, fmtAxis, fmtRange } from '../lib/util'
 import { dealValue, deliveredLines, docValue, invoiceBalance, whInScope } from '../lib/engine'
 import { inventory, monthly, pipeline, receivables, salesBetween, change } from '../lib/metrics'
-import { payablesFromBills, cashPosition, journalFor, monthName } from '../lib/accounting'
+import { payablesFromBills, cashPosition, journalFor, monthName, PAY_DUE_LABEL, payDueText } from '../lib/accounting'
+import { BILLS_TAB_KEY, openTabNext } from '../lib/startTab'
 import { docAlerts, onLeave, monthOf, fixedPay, decideLeave } from '../lib/hr'
 import { AR_BUCKETS, arBucket } from './defs'
 import { DEAL_STAGES } from '../lib/types'
@@ -59,7 +61,7 @@ export function FinanceDash() {
         <Kpi testid="kpi-margin" label="Gross margin" value={`${(m.cur.pct * 100).toFixed(1)}%`} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />}
           delta={<Delta value={m.cur.pct - m.prev.pct} points />} onClick={() => goReport('sales-margin', { from, to: t })} />
         <Kpi testid="kpi-ar" label="Overdue receivables" value={fmtAEDShort(m.ar.overdue)} sub={`of ${fmtAEDShort(m.ar.total)} unpaid · ${fmtAEDShort(m.ar.over60)} over 60 days`} tone={m.ar.over60 ? 'red' : 'amber'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />
-        <Kpi testid="kpi-ap" label="Payables due in 14 days" value={fmtAEDShort(m.ap.dueSoon)} sub={`of ${fmtAEDShort(m.ap.total)} in open supplier bills`} tone="navy" icon={<ReceiptText size={18} />} onClick={() => navigate({ module: 'finance', page: 'bills' })} />
+        <Kpi testid="kpi-ap" label={PAY_DUE_LABEL} value={fmtAEDShort(m.ap.overdue + m.ap.dueSoon)} sub={`${payDueText(m.ap.overdue, m.ap.dueSoon, tr)} · ${tr('of')} ${fmtAEDShort(m.ap.total)} ${tr('open')}`} tone={m.ap.overdue ? 'amber' : 'navy'} icon={<ReceiptText size={18} />} onClick={() => { if (m.ap.overdue > 0) openTabNext(BILLS_TAB_KEY, 'Overdue'); navigate({ module: 'finance', page: 'bills' }) }} />
         <Kpi testid="kpi-value" label="Inventory value" value={fmtAEDShort(m.inv.value)} sub={`${m.inv.lowSkus} low-stock SKUs · Valuation`} tone="blue" icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
         <Kpi testid="kpi-cash" label="Cash and bank" value={fmtAEDShort(m.cash)} sub="Book balance · Bank & Cash" tone="green" icon={<Landmark size={18} />} onClick={() => navigate({ module: 'finance', page: 'bank' })} />
       </div>}
@@ -67,11 +69,11 @@ export function FinanceDash() {
         <div className="card">
           <div className="card-head"><h3>{tr('Receivables aging')}</h3><span className="muted small">Unpaid balance by days past due · click to open</span></div>
           <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={m.buckets} margin={{ top: 6, right: 8, left: 4, bottom: 0 }} onClick={() => goReport('receivables-aging')}>
+            <BarChart data={m.buckets} margin={{ top: 20, right: 8, left: 4, bottom: 0 }} onClick={() => goReport('receivables-aging')}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
               <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={v => [fmtAED(Number(v)), 'Balance']} cursor={{ fill: '#eef3f7' }} />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" {...anim}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[i]} />)}</Bar>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} {...AGE_BAR}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[i]} />)}<LabelList dataKey="value" content={<AgeBarLabel short={m.buckets.length > 2} />} /></Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

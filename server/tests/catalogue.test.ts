@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { setup, login } from './helpers.js'
 
-/* Item catalogue (BRD v1.2, BR-12 to BR-21): Brand required on a new item (a service exempt), one SKU / Part Number with the
+/* Item catalogue (BRD v1.2, BR-12 to BR-21): Brand optional for every item (owner's choice, 22 Dec), one SKU / Part Number with the
    maker's code and old code still found by search, the nested category tree built from today's stock categories and groups,
    rename / move / switch off / delete with integrity checks, per-category attributes with inheritance, and a product family
    made from the variants picked on the preview, each its own stock item. */
@@ -74,9 +74,15 @@ test('attributes per category, inherited by subcategories, checked on the item',
   await ok(req('PUT', '/api/items/FC-1423-BK', OWN, { name: cur.name, uom: 'PCS', salePrice: '5', version: cur.version, catId: BALL }))
 })
 
-test('BR-84: Brand required on a new stock item (a service or non-stock item exempt), Category optional; SKU / Part Number single code, maker\'s code and old code still searchable', async () => {
-  await fails(req('POST', '/api/items', OWN, { sku: 'NOBRAND-1', name: 'No brand', uom: 'PCS' }), 400, /Choose the brand/)
-  await fails(req('POST', '/api/items', OWN, { sku: 'NOBRAND-1', name: 'No brand', uom: 'PCS', brand: '  ' }), 400, /Choose the brand/)
+test('Brand (22 Dec) and Category optional for every item; SKU / Part Number single code, maker\'s code and old code still searchable', async () => {
+  const brandsBefore = await ok(req('GET', '/api/lists/brand', OWN))
+  assert.equal((await ok(req('POST', '/api/items', OWN, { sku: 'NOBRAND-1', name: 'No brand', uom: 'PCS' }))).brand, '')
+  // spaces only is no brand, and puts no blank value on the Brands list
+  assert.equal((await ok(req('POST', '/api/items', OWN, { sku: 'NOBRAND-3', name: 'No brand', uom: 'PCS', brand: '  ' }))).brand, '')
+  assert.deepEqual(await ok(req('GET', '/api/lists/brand', OWN)), brandsBefore)
+  // a brand is added to it later
+  const nb = await ok(req('GET', '/api/items/NOBRAND-1', OWN))
+  assert.equal((await ok(req('PUT', '/api/items/NOBRAND-1', OWN, { name: nb.name, uom: 'PCS', brand: 'Philips', version: nb.version }))).brand, 'Philips')
   // a non-stock item and a service need no brand
   assert.equal((await ok(req('POST', '/api/items', OWN, { sku: 'NOBRAND-2', name: 'No brand', uom: 'PCS', kind: 'nonstock' }))).brand, '')
   await ok(req('POST', '/api/items', OWN, { sku: 'SVC-FIT', name: 'Fitting service', uom: 'PCS', kind: 'service' }))
@@ -129,9 +135,9 @@ test('a family from the preview: only the ticked variants, with their edited cod
   const fam = { sku: 'FC-BP-1423', name: 'Faber Castell Ball Pen 1423', uom: 'PCS', cost: '3', price: '5', brand: 'Faber Castell', catId: BALL, spec: { 'Tip size': '0.7', Model: '1423', Packing: '1x10' },
     attributes: [{ name: 'Ink colour', values: [{ value: 'Black' }, { value: 'Blue' }, { value: 'Green' }, { value: 'Red' }, { value: 'Purple' }] }] }
   const v = (c: string, sku: string, extra: object = {}) => ({ values: { 'Ink colour': c }, sku, name: `Ball Pen 0.7 Faber Castell 1423 ${c}`, ...extra })
-  // BR-84: a family is a stock item, so it needs its brand; nothing is made without one
-  await fails(req('POST', '/api/item-templates', OWN, { ...fam, sku: 'NB-FAM-1', name: 'No brand family', brand: undefined, variants: [v('Blue', 'NB-FAM-1-BL')] }), 400, /Choose the brand/)
-  await fails(req('GET', '/api/items/NB-FAM-1-BL', OWN), 404)
+  // a family may have no brand (22 Dec); its variants have none either
+  await ok(req('POST', '/api/item-templates', OWN, { ...fam, sku: 'NB-FAM-1', name: 'No brand family', brand: undefined, variants: [v('Blue', 'NB-FAM-1-BL', { name: 'No brand family Blue' })] }))
+  assert.equal((await ok(req('GET', '/api/items/NB-FAM-1-BL', OWN))).brand, '')
   await fails(req('POST', '/api/item-templates', OWN, { ...fam, variants: [v('Blue', 'FC-1423-BK')] }), 400, /already exists/)
   await fails(req('POST', '/api/item-templates', OWN, { ...fam, variants: [v('Blue', 'X1', { barcode: '777001' }), v('Green', 'X2', { barcode: '777001' })] }), 400, /used twice/)
   await fails(req('POST', '/api/item-templates', OWN, { ...fam, variants: [v('Blue', 'X1'), v('Blue', 'X2')] }), 400, /twice/)

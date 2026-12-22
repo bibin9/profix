@@ -42,4 +42,4 @@ installTabsA11y()
 installSpellCheck()
 installPwa(import.meta.env.PROD && import.meta.env.VITE_SERVER === '1')
 
-createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><SelectSearch /><FieldHelpHost /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><AppErrorBoundary quiet><SelectSearch /></AppErrorBoundary><AppErrorBoundary quiet><FieldHelpHost /></AppErrorBoundary></StrictMode>)

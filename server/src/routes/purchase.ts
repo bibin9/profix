@@ -9,6 +9,7 @@ import { D, r2, parseDec, calcDocument, Decimal, r4 } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue, recordCostAdjust } from '../stock.js'
 import { me } from '../app.js'
+import { afterDraftSave } from '../draftSwitch.js'
 import * as proc from '../process/engine.js'
 import { partyTerms } from './pricing.js'
 import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
@@ -785,8 +786,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.post('/purchase-orders', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
-    const b = POIn.parse(req.body)
-    return withCompany(db, p.companyId, tx => createPO(tx, p, b, req.ip))
+    // draft (22 Dec, PROfix save concept): the screen's one Save keeps a draft and Submit issues the order; where Process
+    // Setup switches the draft off for purchase orders, it is submitted as soon as it is saved
+    const { draft, ...b } = POIn.extend({ draft: z.boolean().optional() }).parse(req.body)
+    const saved = await withCompany(db, p.companyId, tx => createPO(tx, p, b, req.ip))
+    return !draft ? saved : afterDraftSave(app, req, { flow: 'purchase', step: 'purchase_order', branchId: saved.branchId, saved, submit: `/api/purchase-orders/${saved.id}/confirm`, gate: 'purchase_order' })
   })
 
   app.put('/purchase-orders/:id', async req => {

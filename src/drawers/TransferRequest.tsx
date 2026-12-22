@@ -1,5 +1,5 @@
 /* BR-109 (20 Dec): stock transfer request and approval between branches.
- * The receiving branch asks for stock (Save makes a draft, Send request submits it); the sending branch approves all, approves
+ * The receiving branch asks for stock (Save makes a draft, Submit sends it); the sending branch approves all, approves
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
@@ -19,7 +19,7 @@ import { printHtml } from '../lib/printDoc'
 import { transferLeft } from '../lib/docFacts'
 import type { Transfer } from '../lib/types'
 import {
-  transferSourcesOnServer, sourceStockOnServer, requestTransferOnServer, submitTransferRequestOnServer, approveTransferOnServer, rejectTransferOnServer,
+  transferSourcesOnServer, sourceStockOnServer, requestTransferOnServer, updateTransferOnServer, draftSaved, submitTransferRequestOnServer, approveTransferOnServer, rejectTransferOnServer,
   dispatchTransferOnServer, refuseTransferOnServer, settleTransferOnServer, cancelTransferOnServer, type TransferSource,
 } from '../lib/server'
 
@@ -38,31 +38,35 @@ function useSourceStock(wh: string) {
 }
 
 /** New request: from a warehouse of another branch, to one of mine, items and quantities, needed by and why. */
-export function TransferRequestNew({ preset }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number } }) {
+export function TransferRequestNew({ preset, edit }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number }; /** change this request while it is a draft (22 Dec) */ edit?: string }) {
   const { idx, prefs, openDrawer, serverAct, busy } = useApp()
   const [sources, setSources] = useState<TransferSource[]>([])
   useEffect(() => { transferSourcesOnServer().then(setSources, () => setSources([])) }, [])
   useOnRefresh(() => void transferSourcesOnServer().then(setSources, () => undefined))
   const mine = idx.data.warehouses
-  const [toWh, setToWh] = useState(preset?.toWh ?? (prefs.warehouse !== 'all' && mine.some(w => w.id === prefs.warehouse) ? prefs.warehouse : mine[0]?.id ?? ''))
+  const old = edit ? idx.data.transfers.find(x => x.id === edit) : undefined
+  const [toWh, setToWh] = useState(old?.toWh ?? preset?.toWh ?? (prefs.warehouse !== 'all' && mine.some(w => w.id === prefs.warehouse) ? prefs.warehouse : mine[0]?.id ?? ''))
   const toBranch = mine.find(w => w.id === toWh)?.branchId
-  const [fromWh, setFromWh] = useState(preset?.fromWh ?? '')
-  const [neededBy, setNeededBy] = useState(addDays(today(), 3))
-  const [reason, setReason] = useState('')
-  const [note, setNote] = useState('')
-  const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? '')
+  const [neededBy, setNeededBy] = useState(old ? old.neededBy ?? '' : addDays(today(), 3))
+  const [reason, setReason] = useState(old?.reason ?? '')
+  const [note, setNote] = useState(old?.note ?? '')
+  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.requested ?? l.qty })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
   const avail = useSourceStock(fromWh)
   const from = sources.find(s => s.id === fromWh)
   const branches = useMemo(() => [...new Map(sources.map(s => [s.branchId, s.branchName])).entries()], [sources])
   const noLines = !lines.some(l => l.sku && Number(l.qty) > 0)
   const why = !fromWh ? tx('Choose the warehouse to ask from.') : !toWh ? tx('Choose your warehouse the stock goes to.') : noLines ? tx('Add at least one item with a quantity.')
     : reason.trim().length < 3 ? tx('Say why the stock is needed.') : ''
-  const save = () => void serverAct(() => requestTransferOnServer({ fromWh, toWh, neededBy, reason: reason.trim(), note, lines: lines.filter(l => l.sku && Number(l.qty) > 0).map(l => ({ sku: l.sku, qty: Number(l.qty) })) }),
-    r => r.kind === 'request' && from?.branchId !== toBranch ? tf('Request {no} saved as a draft. Send it when it is ready.', { no: r.docNo }) : tf('Transfer {no} saved as draft.', { no: r.docNo }))
+  const sent = lines.filter(l => l.sku && Number(l.qty) > 0).map(l => ({ sku: l.sku, qty: Number(l.qty) }))
+  const save = () => void serverAct(() => old ? updateTransferOnServer(old.id, { fromWh, toWh, note, lines: sent, request: { neededBy, reason: reason.trim() } }) : requestTransferOnServer({ fromWh, toWh, neededBy, reason: reason.trim(), note, lines: sent }),
+    r => r.kind === 'request' && from?.branchId !== toBranch
+      ? draftSaved(r, tf('Request {no}', { no: r.docNo }), tf('Request {no} saved as a draft. Submit it when it is ready.', { no: r.docNo }), tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: from?.name ?? '' }))
+      : draftSaved(r, tf('Transfer {no}', { no: r.docNo }), tf('Transfer {no} saved as draft.', { no: r.docNo }), tf('Transfer {no} saved and dispatched. Stock is now in transit.', { no: r.docNo })))
     .then(r => { if (r) openDrawer({ kind: 'transfer', id: r.id }, true) })
   return (
-    <Drawer wide title={tx('Request stock from another branch')} subtitle={<span className="muted small">{tx('Saved as a draft. Send it to the other branch when it is ready; nothing moves until they approve and dispatch it.')}</span>}
-      footer={<Actions><Btn perm={['inventory', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy || !!why} title={why || undefined} onClick={save} data-testid="trq-save">{tx('Save')}</Btn></Actions>}>
+    <Drawer wide title={old ? tf('Edit request {no}', { no: old.no }) : tx('Request stock from another branch')} subtitle={<span className="muted small">{tx('Saved as a draft. Submit it to the other branch when it is ready; nothing moves until they approve and dispatch it.')}</span>}
+      footer={<Actions><Btn perm={['inventory', 'create']} variant="primary" disabled={busy || !!why} title={why || undefined} onClick={save} data-testid="trq-save">{tx('Save')}</Btn></Actions>}>
       <div className="form-grid">
         <Field label={tx('Ask from (source)')} required>
           <select value={fromWh} onChange={e => setFromWh(e.target.value)} data-testid="trq-from">
@@ -139,7 +143,7 @@ export function TransferRequestButtons({ t, fromName, toName, ask: [, setAsk] }:
   const note = () => printTransferNote(t, { from: fromName, to: toName, company: idx.data.company.legalName ?? idx.data.company.name }, sku => idx.items.get(sku)?.name ?? sku)
   return <>
     {may('submit_request') && <Btn perm={['inventory', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="trq-submit"
-      onClick={() => void serverAct(() => submitTransferRequestOnServer(t.id), r => tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: fromName }))}>{tx('Send request')}</Btn>}
+      onClick={() => void serverAct(() => submitTransferRequestOnServer(t.id), r => tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: fromName }))}>{tx('Submit')}</Btn>}
     {may('approve') && <Btn perm={['inventory', 'post']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="trq-approve" onClick={() => open('approve')}>{tx('Approve')}</Btn>}
     {may('reject') && <Btn perm={['inventory', 'post']} variant="danger" icon={<X size={16} />} disabled={busy} data-testid="trq-reject" onClick={() => open('reject')}>{tx('Reject')}</Btn>}
     {(t.status === 'Approved' || t.status === 'Part approved') && may('dispatch') && <Btn perm={['inventory', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid="trq-dispatch" onClick={() => open('dispatch')}>{tx('Dispatch')}</Btn>}
