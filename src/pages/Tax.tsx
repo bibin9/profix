@@ -315,7 +315,10 @@ function ServerCorporateTaxPage() {
             {num('cpMax', 'Largest payment to one connected person (AED)', 'An owner, director or officer, with their related parties')}
           </div>
           <CtChecks c={c} />
-          {editable && dirty && <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctSettingsOnServer({ ...form, year: c.year }), t('Corporate tax adjustments saved.'))} data-testid="ct-save">{t('Save adjustments')}</Btn><Btn variant="ghost" onClick={() => setForm(c.settings)}>{t('Undo')}</Btn></div>}
+          {editable && dirty && <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctSettingsOnServer({ ...form, year: c.year }), t('Corporate tax adjustments saved.')).then(r => {
+            // saved: the form takes the settings as the server keeps them (amounts to the fils, notes trimmed), so Save goes away
+            // at once and the read that follows does not take the typed copy for an unsaved change
+            if (r) { lastRead.current = { to, settings: JSON.stringify(r.settings) }; setForm(r.settings); setC(x => x ? { ...x, settings: r.settings } : x) } })} data-testid="ct-save">{t('Save adjustments')}</Btn><Btn variant="ghost" onClick={() => setForm(c.settings)}>{t('Undo')}</Btn></div>}
         </Section>
       </div>
       <CtLossRegister c={c} />
