@@ -105,6 +105,7 @@ test('a quotation made from an enquiry starts at the customer\'s discount, excep
   await expect(page.getByTestId('so-inv-totals')).toContainText('239.40')
   await page.getByTestId('disc-LED-06').scrollIntoViewIfNeeded()
   await shot(page, 'sd-02-invoice-with-changes-extra-item-5pc')
+  const shown = Number(/Total AED ([\d.,]+)/.exec((await page.getByTestId('so-inv-totals').textContent())!)![1]!.replace(',', ''))
   await page.getByTestId('so-inv-edit-post').click()
   await expect(page.locator('.toast').last()).toContainText(/Tax invoice INV-\S+ raised/)
   const no = /INV-[^\s.;]+/.exec((await page.locator('.toast').last().textContent())!)![0]
@@ -114,7 +115,7 @@ test('a quotation made from an enquiry starts at the customer\'s discount, excep
   const led = inv.lines.find((l: Row) => l.sku === 'LED-12'), x = inv.lines.find((l: Row) => l.sku === 'LED-06')
   expect([Number(led.qty), pctOf(led), Number(led.net)]).toEqual([3, 5, 108.3])
   expect([Number(x.qty), pctOf(x)]).toEqual([2, 5])
-  expect(Number(inv.subtotal)).toBe(239.4)
+  expect([Number(inv.subtotal), Number(inv.total)]).toEqual([239.4, shown])
   await expect(page.locator('.drawer').last()).toContainText(no)
   await shot(page, 'sd-03-invoice-carries-discount')
 })

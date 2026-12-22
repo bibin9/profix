@@ -361,7 +361,9 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
   const changed = (r: typeof rows[number]) => price[r.lineNo] !== undefined && pOf(r) !== (r.line?.price ?? 0)
   const orderNet = (r: typeof rows[number], q: number) => r.line?.lineNet != null && r.line.qty ? round2(r.line.lineNet * q / r.line.qty) : round2(q * (r.line?.price ?? 0))
   const offOf = (r: typeof rows[number]) => { const g = (r.line?.price ?? 0) * (r.line?.qty ?? 0); return g > 0 && !changed(r) ? Math.round((1 - orderNet(r, r.line!.qty) / g) * 1000) / 10 : 0 }
-  const net = round2(rows.reduce((s, r) => s + (changed(r) ? round2(qOf(r) * pOf(r)) : orderNet(r, qOf(r))), 0) + extra.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0))
+  // each line in whole fils, and its VAT too, as the invoice is posted
+  const nets = [...rows.map(r => changed(r) ? round2(qOf(r) * pOf(r)) : orderNet(r, qOf(r))), ...extra.map(l => round2(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)))]
+  const net = round2(nets.reduce((s, x) => s + x, 0)), vat = round2(nets.reduce((s, x) => s + round2(x * VAT_RATE), 0))
   const over = rows.find(r => qOf(r) > r.toInvoice)
   const ready = !over && net > 0
   const post = () => void serverAct(() => invoiceSOEditedOnServer(so.id, today(), rows.map(r => ({ lineNo: r.lineNo, qty: qOf(r), ...(price[r.lineNo] !== undefined ? { price: pOf(r) } : {}), ...(desc[r.lineNo] ? { description: desc[r.lineNo] } : {}) })),
@@ -379,7 +381,7 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
       {over && <p className="error small">{over.sku}: only {fmtQty(over.toInvoice)} is delivered and not yet invoiced.</p>}
       <h4 className="small">Items not on the order</h4>
       <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
-      <div className="totals" data-testid="so-inv-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <div className="totals" data-testid="so-inv-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Create invoice</Btn></Actions>
     </Section>
   )
