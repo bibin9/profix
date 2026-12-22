@@ -180,6 +180,7 @@ test('5. no connection, then a session that ended: it says so and keeps what was
   await shot(page, '10-session-ended-sign-in')
   if (await page.getByTestId('login-email').isEditable()) await page.getByTestId('login-email').fill('layla@marwacoast.example')
   await page.getByTestId('login-password').fill(PW); await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('login-password')).toHaveCount(0, { timeout: 20_000 })
   await expect(page.getByTestId('amt-LED-12')).toHaveValue('19.75')
   expect(await typed(page)).toEqual(before)
   await shot(page, '11-signed-in-again-typing-kept')
