@@ -118,3 +118,22 @@ test('the list page offers column filters and Mine, and Clear filters empties ev
   assert.match(s, /onClick=\{\(\) => \{ g\.setQ\(''\); g\.setPreset\('All dates'\); g\.colFilters\.clear\(\); setMineOn\(false\) \}\}/)
   assert.equal((s.match(/mine=\{r =>/g) ?? []).length, 3, 'Enquiries, Quotations and Purchase Orders')
 })
+
+test('reports keep Hide filters and add the side arrow and its tab, with Arabic for both', () => {
+  const s = src('reports/ReportView.tsx')
+  for (const kept of ['report-filters-hide', 'report-filters-toggle', 'rv-filters-off']) assert.ok(s.includes(kept), `still there: ${kept}`)
+  for (const added of ['report-filters-slide"', 'report-filters-slide-open']) assert.ok(s.includes(added), `added: ${added}`)
+  setLang('ar'); try { for (const k of ['Slide the filters away', 'Slide the filters back']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+})
+test('the Report Builder opens step by step, keeps the drag-and-drop layout one click away, and slides its settings panel', () => {
+  const s = readFileSync('src/reports/Builder.tsx', 'utf8')
+  // the drag-and-drop layout and its zones are all still there (nothing removed)
+  for (const kept of ['rb-design', 'rb-zone-columns', 'rb-zone-filters', 'rb-zone-sort', 'rb-levels', 'rb-footer', 'rb-pivot', 'rb-matrix-on', 'rb-chart-of', 'rb-source', 'rb-fields']) assert.ok(s.includes(kept), `kept: ${kept}`)
+  // the steps are the default, and the choice is remembered
+  assert.match(s, /localStorage\.getItem\(VIEW_KEY\) === 'design' \? 'design' : 'steps'/)
+  assert.match(s, /useState<number\[\]>\(\[1\]\)/, 'only Step 1 starts open')
+  for (const added of ['rb-steps', 'rb-view-steps', 'rb-view-design', 'rb-avail', 'rb-display', 'rb-cols-add', 'rb-cols-remove', 'rb-cols-up', 'rb-cols-down', 'rb-s-add-filter', 'rb-s-group', 'rb-s-shape-normal', 'rb-s-chart', 'rb-run', 'rb-cancel', 'rb-side-slide', 'rb-side-open', 'id="rb-result"']) assert.ok(s.includes(added), `added: ${added}`)
+  setLang('ar'); try {
+    for (const k of ['Select columns to display', 'Available columns', 'Display columns', 'Filter options', 'Select column to group', 'Select summary type', 'Charts', 'Run report', 'Step by step', 'Drag and drop', 'Slide the settings panel away', 'Slide the settings panel back', 'Hold Ctrl (or Shift) and click to pick several. Double-click a column to move it across.']) assert.notEqual(t(k), k, k)
+  } finally { setLang('en') }
+})
