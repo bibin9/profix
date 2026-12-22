@@ -33,7 +33,7 @@ export function StatementButton({ side, id }: { side: 'customer' | 'supplier'; i
 }
 
 export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supplier'; id: string; onClose: () => void }) {
-  const { idx, can } = useApp()
+  const { idx, can, refreshTick } = useApp()
   const [kind, setKind] = useState<Kind>('ledger')
   const [from, setFrom] = useState(yearStart())
   const [to, setTo] = useState(today())
@@ -53,7 +53,7 @@ export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supp
       : outstandingOnServer(side, id, asOf).then(r => { if (live) setOut(r) })
     go.catch(e => { if (live) setErr((e as Error).message) }).finally(() => { if (live) setBusy(false) })
     return () => { live = false }
-  }, [kind, side, id, from, to, asOf])
+  }, [kind, side, id, from, to, asOf, refreshTick])
   const list = side === 'customer' ? idx.data.customers : idx.data.suppliers
   const p = list.find(x => x.id === id)
   const name = p ? partyShownName(p) : id
