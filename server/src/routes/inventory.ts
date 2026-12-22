@@ -10,6 +10,7 @@ import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
+import { afterDraftSave } from '../draftSwitch.js'
 import * as proc from '../process/engine.js'
 import { FxIn, fxCols } from '../fx.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
@@ -466,6 +467,14 @@ export async function inventoryRoutes(app: FastifyInstance) {
          WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
+      // a stock count's own figures: counted is the balance its posting left, and the system quantity is that less the difference
+      const counts = h.filter(x => x.reason === 'count').map(x => x.id)
+      const left = new Map(counts.length ? (await tx.query<{ doc: string; sku: string; bal: string }>(
+        'SELECT DISTINCT ON (doc_id, sku) doc_id AS doc, sku, balance_qty AS bal FROM stock_move WHERE company_id=$1 AND doc_id = ANY($2) ORDER BY doc_id, sku, id DESC', [p.companyId, counts])).rows.map(r => [`${r.doc}|${r.sku}`, r.bal]) : [])
+      for (const y of l) {
+        const bal = left.get(`${y.adjustmentId}|${y.sku}`)
+        if (bal !== undefined) Object.assign(y, { counted: D(bal).toFixed(4), book: D(bal).minus(y.qty).toFixed(4) })
+      }
       const cost = seesCost(p) // security review B19
       return h.map(x => ({ ...x, lines: l.filter(y => y.adjustmentId === x.id).map(({ adjustmentId: _a, ...y }) => cost ? y : { ...y, unitCost: null }) }))
     })
@@ -513,8 +522,14 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'create')
     // dispatch: create and dispatch in one step (UAT retest 1). Both happen in one transaction, so a dispatch that is refused
     // (not enough stock) leaves nothing behind: no draft and no transfer number used up.
-    const { dispatch, ...b } = TransferIn.extend({ dispatch: z.boolean().optional() }).parse(req.body)
+    // draft (22 Dec, PROfix save concept): the screen's one Save keeps a draft and Submit dispatches it; where Process Setup
+    // switches the draft off for transfers, it is submitted as soon as it is saved
+    const { dispatch, draft, ...b } = TransferIn.extend({ dispatch: z.boolean().optional(), draft: z.boolean().optional() }).parse(req.body)
     if (dispatch) requirePerm(p, 'inventory', 'post')
+    if (draft) {
+      const saved = await withCompany(db, p.companyId, tx => createTransferDraft(tx, p, b, req.ip))
+      return afterDraftSave(app, req, { flow: 'transfer', step: 'transfer', branchId: saved.fromBranch, saved, submit: `/api/transfers/${saved.id}/dispatch`, read: `/api/transfers/${saved.id}`, gate: 'transfer' })
+    }
     return withCompany(db, p.companyId, async tx => {
       const t = await createTransferDraft(tx, p, b, req.ip)
       if (!dispatch) return t
@@ -530,19 +545,23 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const id = (req.params as { id: string }).id
-    const b = TransferIn.extend({ version: z.number().int().positive() }).parse(req.body)
+    const b = TransferIn.extend({ version: z.number().int().positive(), neededBy: dateStr.nullish(), reason: z.string().trim().min(3, 'Say why the stock is needed.').max(300).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const before = await readTransfer(tx, p.companyId, id)
       if (!before || !(canBranch(p, before.fromBranch) || canBranch(p, before.toBranch))) throw notFound('Transfer')
       if (before.kind === 'request' && before.fromBranch !== before.toBranch) requireBranch(p, before.toBranch)
       if (before.status !== 'draft') throw conflict(`This transfer is already ${before.status.replace('_', ' ')} and can no longer be edited.`)
-      await checkTransferInput(tx, p, b)
+      const { from, to } = await checkTransferInput(tx, p, b)
+      if (b.reason !== undefined) requireBranch(p, to.branchId)
+      if (b.neededBy && b.neededBy < b.date) throw badRequest('The needed-by date cannot be before the request date.')
       await proc.requireFields(tx, p, 'transfer', 'transfer', before.fromBranch, { notes: b.notes }, await proc.docDef(tx, p.companyId, 'transfer', id))
       // a changed transfer is a different transfer: an approval asked for or given on the old one no longer counts
       await proc.cancelPending(tx, p, 'transfer', id, 'the transfer was changed', req.ip)
       const r = await tx.query(`UPDATE transfer SET doc_date=$3, from_wh=$4, to_wh=$5, notes=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$7`,
         [p.companyId, id, b.date, b.fromWh, b.toWh, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this transfer after you opened it. Reload and try again.')
+      // a request: when and why it is needed (22 Dec). It stays a request only while it asks another branch.
+      if (b.reason !== undefined) await tx.query('UPDATE transfer SET needed_by=$3, reason=$4, kind=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.neededBy ?? null, b.reason, to.branchId === from.branchId ? 'transfer' : 'request'])
       // Draft lines are replaced; a draft has never moved stock, so this is safe.
       await tx.query(`DELETE FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
       let n = 0
@@ -684,8 +703,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.post('/transfers/request', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
-    const b = TransferIn.extend({ neededBy: dateStr.optional(), reason: z.string().trim().min(3, 'Say why the stock is needed.').max(300) }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    const b = TransferIn.extend({ neededBy: dateStr.optional(), reason: z.string().trim().min(3, 'Say why the stock is needed.').max(300), draft: z.boolean().optional() }).parse(req.body)
+    const saved = await withCompany(db, p.companyId, async tx => {
       const { from, to } = await checkTransferInput(tx, p, b)
       requireBranch(p, to.branchId)
       if (b.neededBy && b.neededBy < b.date) throw badRequest('The needed-by date cannot be before the request date.')
@@ -698,6 +717,10 @@ export async function inventoryRoutes(app: FastifyInstance) {
       await audit(tx, p, 'request', 'transfer', t.id, null, { status: t.status, neededBy: b.neededBy ?? null, reason: b.reason }, req.ip)
       return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })
     })
+    if (!b.draft) return saved
+    // Process Setup, draft switched off: a request goes to the sending branch at once; within one branch it is dispatched
+    const asks = saved.kind === 'request'
+    return afterDraftSave(app, req, { flow: 'transfer', step: 'transfer', branchId: saved.fromBranch, saved, submit: `/api/transfers/${saved.id}/${asks ? 'submit-request' : 'dispatch'}`, read: `/api/transfers/${saved.id}`, ...(asks ? {} : { gate: 'transfer' as const }) })
   })
 
   /** BR-109: every warehouse a request can ask from, at every branch (a branch's own users see only their branches elsewhere). */

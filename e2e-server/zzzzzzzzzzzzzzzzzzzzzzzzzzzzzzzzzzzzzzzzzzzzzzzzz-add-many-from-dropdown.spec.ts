@@ -120,7 +120,7 @@ test('Owner, purchase order on a desktop: keyboard ticks (Ctrl+Space, Insert), C
   await shot(page, 'am-07-desktop-select-all-shown')
   await sheet(page).getByTestId('ss-add-many').click()
   for (const s of [RED, BLUE, BLACK]) await expect(dr.getByTestId(`qty-${s}`)).toHaveValue(s === first || s === second ? '2' : '1')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   const confirm = page.getByTestId('buy-confirm-issue')
   if (await confirm.isVisible().catch(() => false)) await confirm.click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)
