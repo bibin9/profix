@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -15,7 +15,7 @@ import { me } from '../app.js'
    = cost, one task per BOQ section) and raises a material request for the stock items that are short.
    The build-up is the same as the screen's (src/lib/estimate.ts). */
 export const CREW_RATES: Record<string, number> = { Electrician: 28, Plumber: 26, 'HVAC technician': 30, Fitter: 27, Carpenter: 25, Welder: 32, Painter: 20, Helper: 15 }
-const MIN_MARGIN = 15
+export const MIN_MARGIN = 15
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const nonNeg = z.number().min(0, 'Rates and hours cannot be negative.').max(1e9)
@@ -67,6 +67,10 @@ async function checkLines(tx: Tx, companyId: string, lines: BoqLine[]) {
   }
   for (const l of lines) if (l.subcontract && !l.bids?.some(b => b.supplierId === l.subcontract)) throw badRequest('That subcontractor has not bid on this line.')
 }
+
+/** What this user may decide on an estimate now, as the approve step below checks it (My Tasks). */
+export const estimateActions = (p: Principal, e: { status: string; branchId: string; marginPct: number }) =>
+  e.status === 'Submitted' && can(p, 'projects', 'post') && canBranch(p, e.branchId) && (e.marginPct >= MIN_MARGIN || p.roleId === 'owner') ? ['approve'] : []
 
 export async function estimateRoutes(app: FastifyInstance) {
   const db = app.db

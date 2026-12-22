@@ -60,12 +60,14 @@ export const approvalsOn = (c: CompanyProfile) => editionOf(c) !== 'starter'
 const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
 export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
   !(ON_SERVER && editionOf(c) === 'business' && pageKey(m, p) === 'finance:group') && EDITION_HIDES[editionOf(c)].includes(pageKey(m, p))
-/** Screens whose saving has not moved to the server yet: the server build leaves them out of every menu, list and link
+/** 22 Dec (the Owner's choice): Settings › Workflows never saved on the server; Workflow Studio does its work there, and the
+ *  old address opens it (lib/routeAlias.ts).
+ *  Screens whose saving has not moved to the server yet: the server build leaves them out of every menu, list and link
  *  until each is built there, so no one fills in a form that cannot be saved (UI gap audit, the Owner's choice, 9 Dec).
  *  The offline demo keeps them all. Bank Rules stays: the client asked for that screen by name on 8 Dec.
  *  Built on the server since (9 Dec) and back in the build: landed costs, supplier and customer advances, recurring,
  *  amortization, expense claims, recruitment, estimates, and CRM leads, tasks and activities, campaigns and contacts. */
-export const NOT_ON_SERVER: string[] = []
+export const NOT_ON_SERVER: string[] = ['settings:workflows']
 /** Screens that only exist with the server (they have nothing to save to in the offline demo): left out of the demo's menus. */
 export const ONLY_ON_SERVER: string[] = ['settings:process']
 export const serverLacksPage = (m: ModuleId, p: string) => (ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))) || (!ON_SERVER && ONLY_ON_SERVER.includes(pageKey(m, p)))

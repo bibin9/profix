@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Check, Send, Undo2, X, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Btn, Modal, Field } from './ui'
-import { decideApprovalOnServer, sendForApprovalOnServer, setFieldAsker, FIELD_LABEL, type FieldAsk, type ProcDocType, type ProcState } from '../lib/process'
+import { decideApprovalOnServer, withdrawApprovalOnServer, sendForApprovalOnServer, setFieldAsker, FIELD_LABEL, type FieldAsk, type ProcDocType, type ProcState } from '../lib/process'
 
 
 const TONE: Record<string, string> = { required: 'warn', pending: 'warn', rejected: 'warn', sent_back: 'warn', approved: 'info' }
@@ -40,6 +40,7 @@ export function ProcessBox({ docType, id, no, proc, next }: { docType: ProcDocTy
         <Btn icon={<Undo2 size={15} />} disabled={busy} data-testid="proc-send-back" onClick={() => { setReason(''); setAsk('send-back') }}>Send back for revision</Btn>
         <Btn variant="danger" icon={<X size={15} />} disabled={busy} data-testid="proc-reject" onClick={() => { setReason(''); setAsk('reject') }}>Reject</Btn>
       </div>}
+      {can('withdraw') && a.requestId && <div className="inline-form"><Btn icon={<Undo2 size={15} />} disabled={busy} data-testid="proc-withdraw" onClick={() => void serverAct(() => withdrawApprovalOnServer(a.requestId!), `${no} is no longer waiting for approval. You can change it or send it again.`)}>Withdraw from approval</Btn></div>}
       {next && a.status === 'approved' && <div className="inline-form"><Btn variant="primary" icon={<Check size={15} />} disabled={busy} data-testid="proc-next" onClick={() => void serverAct(next.run, next.done)}>{next.label}</Btn></div>}
       {ask && <Modal title={ask === 'reject' ? `Reject ${no}` : `Send ${no} back for revision`} onClose={() => setAsk(null)} actions={<>
         <Btn variant={ask === 'reject' ? 'danger' : 'primary'} disabled={busy || reason.trim().length < 3} data-testid="proc-reason-save" onClick={() => decide(ask)}>{ask === 'reject' ? 'Reject' : 'Send back'}</Btn>
