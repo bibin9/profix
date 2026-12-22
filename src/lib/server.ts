@@ -717,11 +717,11 @@ export const cancelActivityOnServer = (id: string) => api<SActivity>('POST', `/a
 /* ---------------- estimates and BOQ ---------------- */
 export interface SEstimate { id: string; no: string; rev: number; parentId: string | null; date: string; branchId: string; customerId: string; title: string; trade: Estimate['trade']; site: string; supply: Estimate['supply']
   overheadPct: number; contingencyPct: number; markupPct: number; validDays: number; lines: Estimate['lines']; status: Estimate['status']; approvedBy: string | null; notes: string | null; lostReason: string | null
-  customerPo: string | null; start: string | null; end: string | null; mrId: string | null; mrNo: string | null; version: number }
+  customerPo: string | null; start: string | null; end: string | null; mrId: string | null; mrNo: string | null; projectId: string | null; projectNo: string | null; version: number }
 export const mapEstimate = (e: SEstimate): Estimate => ({ id: e.id, no: e.no, rev: e.rev, date: e.date, customerId: e.customerId, title: e.title, trade: e.trade, site: e.site, supply: e.supply, overheadPct: e.overheadPct,
   contingencyPct: e.contingencyPct, markupPct: e.markupPct, validDays: e.validDays, lines: e.lines, status: e.status, branchId: e.branchId, version: e.version,
   ...(e.approvedBy ? { approvedBy: e.approvedBy } : {}), ...(e.parentId ? { parentId: e.parentId } : {}), ...(e.notes ? { notes: e.notes } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}),
-  ...(e.customerPo ? { customerPo: e.customerPo } : {}), ...(e.mrId ? { mrId: e.mrId } : {}), ...(e.mrNo ? { mrNo: e.mrNo } : {}) })
+  ...(e.customerPo ? { customerPo: e.customerPo } : {}), ...(e.mrId ? { mrId: e.mrId } : {}), ...(e.mrNo ? { mrNo: e.mrNo } : {}), ...(e.projectId ? { projectId: e.projectId } : {}), ...(e.projectNo ? { projectNo: e.projectNo } : {}) })
 export const estimateOnServer = (b: { customerId: string; title: string; trade: Estimate['trade']; site: string; branchId?: string }) => api<SEstimate>('POST', '/estimates', b)
 export const saveEstimateOnServer = (e: Estimate) => api<SEstimate>('PUT', `/estimates/${e.id}`, { overheadPct: e.overheadPct, contingencyPct: e.contingencyPct, markupPct: e.markupPct, supply: e.supply, validDays: e.validDays, lines: e.lines, version: e.version ?? 1 })
 export const estimateStepOnServer = (id: string, step: 'submit' | 'approve' | 'send' | 'revise' | 'lose' | 'win', body: object = {}) => api<SEstimate>('POST', `/estimates/${id}/${step}`, body)
@@ -982,13 +982,14 @@ export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/q
 
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
 export interface SAdj { id: string; docNo: string; date: string; wh: string; reason: string; notes: string; account: string | null; purpose: string | null; damageType: string | null; postedBy: string | null
-  lines: { sku: string; qty: string; unitCost: string }[] }
+  /** book, counted: on a stock count, what the system held and what was counted */
+  lines: { sku: string; qty: string; unitCost: string; book?: string; counted?: string }[] }
 const ADJ_PURPOSE: Record<string, StockEntry['purpose']> = { issue: 'Material Issue', receipt: 'Material Receipt', damage: 'Damage', count: 'Stock Count' }
 function mapAdjustment(a: SAdj): StockEntry | null {
   if (a.reason === 'opening') return null
   const purpose = ADJ_PURPOSE[a.purpose ?? ''] ?? (a.reason === 'damage' || a.reason === 'write_off' ? 'Damage' : a.reason === 'count' ? 'Stock Count' : a.lines.some(l => n(l.qty) > 0) ? 'Material Receipt' : 'Material Issue')
   return { id: a.id, no: a.docNo, date: String(a.date).slice(0, 10), purpose, wh: a.wh, account: a.account ?? '5100', reason: a.notes, by: a.postedBy ?? '',
-    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost) })), ...(a.damageType ? { damageType: a.damageType } : {}) }
+    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost), ...(l.counted != null ? { book: n(l.book), counted: n(l.counted) } : {}) })), ...(a.damageType ? { damageType: a.damageType } : {}) }
 }
 /** Material issue (goods used), material receipt (goods in without an order) or damage, to the account chosen. */
 export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; wh: string; account: string; reason: string; damageType?: string; lines: { sku: string; qty: number; cost?: number }[] }) {

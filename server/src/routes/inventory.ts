@@ -466,6 +466,14 @@ export async function inventoryRoutes(app: FastifyInstance) {
          WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
+      // a stock count's own figures: counted is the balance its posting left, and the system quantity is that less the difference
+      const counts = h.filter(x => x.reason === 'count').map(x => x.id)
+      const left = new Map(counts.length ? (await tx.query<{ doc: string; sku: string; bal: string }>(
+        'SELECT DISTINCT ON (doc_id, sku) doc_id AS doc, sku, balance_qty AS bal FROM stock_move WHERE company_id=$1 AND doc_id = ANY($2) ORDER BY doc_id, sku, id DESC', [p.companyId, counts])).rows.map(r => [`${r.doc}|${r.sku}`, r.bal]) : [])
+      for (const y of l) {
+        const bal = left.get(`${y.adjustmentId}|${y.sku}`)
+        if (bal !== undefined) Object.assign(y, { counted: D(bal).toFixed(4), book: D(bal).minus(y.qty).toFixed(4) })
+      }
       const cost = seesCost(p) // security review B19
       return h.map(x => ({ ...x, lines: l.filter(y => y.adjustmentId === x.id).map(({ adjustmentId: _a, ...y }) => cost ? y : { ...y, unitCost: null }) }))
     })

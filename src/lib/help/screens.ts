@@ -1190,8 +1190,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New estimate and add the BOQ lines.' },
       { do: 'For MEP drawings, use Drawing take-off to count points from a DXF plan.' },
       { do: 'Click Submit; a manager clicks Approve. Click Print and send proposal for the customer.' },
-      { do: 'Click Won when awarded, or Revise to make a new revision.', see: 'Won asks for the customer\'s PO number and the dates, and raises a material request for stock items that are short.' },
-      { do: 'Then open Projects › Projects and click New project, with the price as contract value and the labour cost as budget.' },
+      { do: 'Click Won when awarded, or Revise to make a new revision.', see: 'Won asks for the customer\'s PO number and the dates. Create project then makes the project, with the price as contract value and the cost as budget, and raises a material request for stock items that are short.' },
+      { do: 'Click Open project to assign the tasks and record the work.' },
     ] },
   ], flows: ['estimate-to-invoice'], terms: ['BOQ', 'Estimate'] },
   'projects:list': { purpose: 'Jobs for customers: tasks, hours, materials used, what has been billed and the margin so far.', steps: [
