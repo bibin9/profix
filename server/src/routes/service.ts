@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
@@ -93,13 +94,13 @@ export async function serviceRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'projects', 'create')
     const { id } = req.params as { id: string }
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'invoice', path: `/service-calls/${id}/${path}`, payload: req.body, text: 'Service visit' }, () => withCompany(db, p.companyId, async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`svc:${p.companyId}:${id}`])
       const c = (await calls(tx, p.companyId, id))[0]
       if (!c) throw notFound('Service call')
       await fn(tx, p, c, req.body, req.ip)
       return shape(p, (await calls(tx, p.companyId, id))[0]!)
-    })
+    }))
   })
   step('schedule', async (tx, p, c, body, ip) => {
     const b = z.object({ empId: z.string().min(1, 'Choose the technician.'), date: z.string().regex(dateRe) }).parse(body)

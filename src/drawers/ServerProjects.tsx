@@ -1,3 +1,4 @@
+import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { useStartTab } from '../lib/startTab'
 import { ItemOptions } from '../components/LazyOptions'
 import { t as tr, tStatus } from '../lib/i18n'
@@ -69,6 +70,8 @@ export function ServerProjectsList() {
 }
 
 export function ServerProjectView({ id }: { id: string }) {
+  // Workflow Studio 1B: its billing kept as a draft that waits for approval takes the place of the button
+  const waits = useDraftsFrom(id)
   const { busy, serverAct, openDrawer } = useApp()
   const d = useProjects()
   const [pctIn, setPct] = useState('25')
@@ -96,8 +99,9 @@ export function ServerProjectView({ id }: { id: string }) {
       {d.seesCost && (p.budgetUsed ?? 0) > p.progress + 0.15 && <p className="banner warn small" data-testid="prj-over">Labour is at {Math.round((p.budgetUsed ?? 0) * 100)}% of budget with {Math.round(p.progress * 100)}% of the tasks done.</p>}
       {p.status === 'Open' && p.tasks > p.done && d.canPost && <p className="small muted" data-testid="prj-why-open">Mark completed shows once every task is done.</p>}
       <KV items={[['Hours logged', `${n(p.hours)} (${n(p.billableHours)} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Branch (cost centre)', p.branchName], ['Still to bill', fmtAED(n(p.toBill))]]} />
-      {(has('bill') || p.invoices.length > 0) && <Section title="Bill the customer">
-        {has('bill') && (p.billing === 'time'
+      {(has('bill') || p.invoices.length > 0 || waits.length > 0) && <Section title="Bill the customer">
+        <DraftsFrom rows={waits} />
+        {has('bill') && !waits.length && (p.billing === 'time'
           ? <><p className="small">{n(p.unbilledHours)} billable hours not yet invoiced, at {fmtAED(n(p.rate))} an hour: <b>{fmtAED(n(p.toBill))}</b> before VAT.</p>
             <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => billProjectOnServer(p.id, {}), r => `Invoice ${r.invoiceNo} raised for ${n(r.hours)} hours: ${fmtAED(n(r.total))} with VAT.`)} data-testid="prj-bill">Invoice unbilled hours</Btn></>
           : <div className="inline-form"><Field label="Stage to bill (% of contract)" hint={`${fmtAED(n(p.toBill))} left of ${fmtAED(n(p.contractValue))}`}><input type="number" min={1} max={100} value={pctIn} onChange={e => setPct(e.target.value)} data-testid="prj-pct" /></Field>
@@ -294,6 +298,7 @@ export function ServerServiceCallsPage() {
 export function ServerServiceView({ id }: { id: string }) {
   const { busy, serverAct, openDrawer } = useApp()
   const d = useServiceCalls()
+  const waits = useDraftsFrom(id)
   const [tech, setTech] = useState('')
   const [visit, setVisit] = useState(addDays(today(), 1))
   const [resolution, setRes] = useState('')
@@ -315,14 +320,15 @@ export function ServerServiceView({ id }: { id: string }) {
       {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(c.due)}).</p>}
       <KV items={[['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Warranty check', c.warrantyNote ?? '—'], ['Technician', c.empName ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—']]} />
       {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })} data-testid="svc-invoice">Open the visit invoice {c.invoiceNo}</button></p>}
-      {has('schedule') && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
+      <DraftsFrom rows={waits} />
+      {has('schedule') && !waits.length && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
         <div className="form-grid">
           <Field label="Technician *"><EmployeeSelect value={tech || c.empId || ''} onChange={setTech} none="Choose…" employees={d.employees} testid="svc-tech" /></Field>
           <Field label="Visit date *"><input type="date" min={c.opened} value={visit} onChange={e => setVisit(e.target.value)} data-testid="svc-visit" /></Field>
         </div>
         <Btn disabled={busy || !(tech || c.empId) || !visit} onClick={() => step('schedule', { empId: tech || c.empId, date: visit }, () => 'Visit booked.')} data-testid="svc-schedule">Book visit</Btn>
       </Section>}
-      {has('resolve') && <Section title="Resolve">
+      {has('resolve') && !waits.length && <Section title="Resolve">
         <div className="form-grid">
           <Field label="What was done *" wide><input value={resolution} onChange={e => setRes(e.target.value)} placeholder="Replaced the driver, tested OK" data-testid="svc-resolution" /></Field>
           {!free && <Field label="Visit charge (AED, before VAT)" hint="0 for a goodwill visit"><input type="number" min={0} value={charge} onChange={e => setCharge(e.target.value)} data-testid="svc-charge" /></Field>}

@@ -4,10 +4,22 @@ import { api, ApiError } from './server'
 
 export type Flow = 'sales' | 'purchase' | 'transfer' | 'books'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
-export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+/** The documents held where they are posted (Workflow Studio 1B): what waits for approval is their draft. */
+export type ProcPostingType = 'delivery' | 'invoice' | 'receipt' | 'grn' | 'bill' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost'
+/** The documents held on their own record before their next step. */
+export type ProcRecordType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+export type ProcDocType = ProcRecordType | ProcPostingType
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
-export interface Level { name: string; need: 'any' | 'all'; roles: string[]; users: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string }
-export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; levels: Level[] }
+export type FieldId = string
+export type TestOp = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'empty' | 'yes' | 'no' | 'in' | 'notIn'
+export interface Test { field: FieldId; op: TestOp; value?: number; to?: number; values?: string[] }
+/** Grouped conditions: tests and groups joined by all of or any of. */
+export interface When { join: 'all' | 'any'; items: (Test | When)[] }
+export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role'; docs: string[] }
+export type Position = 'reporting_manager' | 'branch_manager' | 'department_head'
+export interface ApproverGroup { id: string; name: string; active: boolean; members: string[] }
+export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string }
+export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
 export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'> }
@@ -20,13 +32,14 @@ export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'bran
   versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
 export interface Setup {
   canEdit: boolean
-  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[] }
-  roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string }[]; departments: string[]; categories: string[]
-  users: { id: string; name: string; roleId: string; department: string }[]; templates: Template[]
+  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[] }
+  roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
+  users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
+  heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
 }
 export interface SimResult {
   steps: { id: string; label: string; mode: StepMode; locked: boolean; skipped: boolean; skipReason: string | null }[]
-  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; need: string; approvers: string[]; escalation: string | null }[] }[]
+  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; need: string; min?: number; approvers: string[]; escalation: string | null }[] }[]
   rules: Required<Rules>; sources: { scope: string; versionNo: number; label: string }[]
 }
 /** The approval state of one document, as the server sends it with the document. */
@@ -38,7 +51,7 @@ export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { pr
 
 /** True when Process Setup holds the document's next step (confirm, accept, dispatch) for approval: the screen leaves that button out. */
 export const heldForApproval = (proc: ProcState | undefined, step: string) => !!proc && proc.approval.status !== 'approved' && !proc.actions.includes(step)
-export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; amount: string; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
+export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; /** null: the cost of stock, for a role that does not see cost */ amount: string | null; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
   level: number; levels: number; note: string; escalated: boolean; requestedBy: string; requestedAt: string; decidedAt: string | null; waitingFor: string | null; actingFor: string | null; message: string
   steps: { level: number; by: string; actingFor: string | null; decision: string; reason: string; at: string }[]; actions: string[] }
 export interface Delegate { id: string; userId: string; userName: string; delegateId: string; delegateName: string; from: string; to: string; note: string; active: boolean; inForce: boolean }
@@ -59,17 +72,29 @@ export const discardDraftOnServer = (id: string) => api('DELETE', `/process/temp
 export const publishOnServer = (id: string, note: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note })
 export const restoreVersionOnServer = (id: string, versionId: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId })
 export const retireTemplateOnServer = (id: string) => api('POST', `/process/templates/${id}/retire`, {})
+export const savePeopleOnServer = (b: { branches: { id: string; managerId: string | null }[]; heads: { department: string; userId: string | null }[]; users: { id: string; department: string; managerId: string | null }[] }) => api<{ changed: number }>('PUT', '/process/people', b)
+export const saveGroupOnServer = (b: { id?: string; name: string; members: string[]; active: boolean }) => api<{ id: string }>('PUT', '/process/groups', b)
 export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/simulate', b)
 
 export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRow[]>('GET', `/approvals?scope=${scope}`)
+/** My Tasks: every approval in one list, the company's rules (workflow) and the modules' own approvals (module). */
+export type TaskBox = 'mine' | 'sent' | 'returned' | 'done' | 'all'
+export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_claim' | 'leave' | 'payroll' | 'muster' | 'estimate'
+export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean }
+export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
+export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
+export const taskDetailOnServer = (type: ModuleTask, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number }>('POST', `/approvals/${id}/${what}`, { reason })
+export const withdrawApprovalOnServer = (id: string) => api<{ status: string }>('POST', `/approvals/${id}/withdraw`, {})
+export const reassignApprovalOnServer = (id: string, userId: string, reason: string) => api<{ waitingFor: string }>('POST', `/approvals/${id}/reassign`, { userId, reason })
 export const delegatesOnServer = () => api<{ rows: Delegate[]; users: { id: string; name: string; roleId: string }[]; canSetForOthers: boolean; me: string }>('GET', '/approvals/delegates')
 export const addDelegateOnServer = (b: { userId?: string; delegateId: string; from: string; to: string; note: string }) => api<{ id: string }>('POST', '/approvals/delegates', b)
 export const endDelegateOnServer = (id: string) => api('POST', `/approvals/delegates/${id}/end`, {})
 export const notificationsOnServer = () => api<{ unread: number; rows: Note[] }>('GET', '/notifications')
 export const readNotificationsOnServer = (ids?: string[]) => api('POST', '/notifications/read', ids ? { ids } : {})
-export const outboxOnServer = () => api<{ mailService: boolean; rows: { id: string; to: string; subject: string; status: string; at: string }[] }>('GET', '/notifications/outbox')
+export const outboxOnServer = () => api<{ mailService: boolean; rows: { id: string; to: string; subject: string; status: string; attempts: number; error: string | null; at: string; sentAt: string | null }[] }>('GET', '/notifications/outbox')
+export const retryEmailOnServer = (id: string) => api('POST', `/notifications/outbox/${id}/retry`, {})
 
 /**
  * Take a step that the company's setup may hold for approval (confirm an order, dispatch a transfer). When the server

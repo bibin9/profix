@@ -32,6 +32,17 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.equal((await post(`/api/purchase-orders/${po.id}/receive`, { lines: [{ lineNo: 1, qty: 4 }] }, o)).statusCode, 200)
   const sister = await post('/api/companies', { name: 'Marwa Sister Co', owner: { name: 'Sam', email: 'sam@sister.example', password: 'Harbour-lamp-2026' } }, o)
   assert.equal(sister.statusCode, 200, sister.body)
+  // Process Setup and its approvers are setup, not transactions (Workflow Studio 1A): a published rule, a group, managers, a delegate
+  const put = (url: string, payload: object) => app.inject({ method: 'PUT', url, payload, headers: { cookie: o } })
+  assert.equal((await get('/api/process/setup', o)).statusCode, 200)
+  const uid = async (email: string) => String((await owner.query('SELECT id FROM app_user WHERE email=$1', [email])).rows[0].id)
+  const [finId, salId] = [await uid(FIN), await uid(SALES)]
+  const group = await put('/api/process/groups', { name: 'Committee', members: [finId] }); assert.equal(group.statusCode, 200, group.body)
+  const ppl = await put('/api/process/people', { branches: [{ id: 'BR-DXB', managerId: finId }], heads: [{ department: 'Sales', userId: finId }], users: [{ id: salId, department: 'Sales', managerId: finId }] }); assert.equal(ppl.statusCode, 200, ppl.body)
+  const dr = await put('/api/process/templates/pt-sales/draft', { definition: { approvals: [{ id: 'r', name: 'All orders', gate: 'sales_order.confirm', conditions: {}, levels: [{ groups: [group.json().id] }] }] } }); assert.equal(dr.statusCode, 200, dr.body)
+  assert.equal((await post('/api/process/templates/pt-sales/publish', { note: 'before the reset' }, o)).statusCode, 200)
+  const setupOf = async () => { const x = (await get('/api/process/setup', o)).json(); return { live: x.templates.map((t: { id: string; live?: { versionNo: number; definition: object } }) => [t.id, t.live?.versionNo, t.live?.definition]), heads: x.heads, groups: x.groups, managers: x.branches.map((b: { id: string; managerId: string | null }) => [b.id, b.managerId]), reports: x.users.map((u: { id: string; managerId: string | null }) => [u.id, u.managerId]) } }
+  const setupBefore = await setupOf()
   await owner.query(`UPDATE company SET books_closed_through = current_date - 400 WHERE id='marwa'`)
 
   const before = {
@@ -69,6 +80,7 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   // cleared: every table the preview counted
   for (const t of Object.keys(pv.tables)) assert.equal(await n(`SELECT count(*) n FROM ${t} WHERE company_id='marwa'`), 0, t)
   assert.equal((await get('/api/company/factory-reset', o)).json().total, 0)
+  assert.deepEqual(await setupOf(), setupBefore, 'Process Setup, groups and managers are kept')
   // kept: users, roles, accounts, warehouses; the Owner stays signed in; the closed period is reopened
   assert.equal(await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), before.users)
   assert.equal(await n(`SELECT count(*) n FROM role WHERE company_id='marwa'`), before.roles)

@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { submitting, type Submitting } from '../process/posting.js'
+import { draftForApproval } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
@@ -53,7 +55,11 @@ async function read(tx: Tx, companyId: string, id?: string) {
   const runs = (await tx.query<{ profileId: string; forDate: string; date: string; docId: string; docNo: string; total: string }>(
     `SELECT profile_id AS "profileId", to_char(for_date,'YYYY-MM-DD') AS "forDate", to_char(doc_date,'YYYY-MM-DD') AS date, doc_id AS "docId", doc_no AS "docNo", total
        FROM recurring_run WHERE company_id=$1 AND status='done' AND profile_id = ANY($2) ORDER BY for_date`, [companyId, ps.map(p => p.id)])).rows
-  return ps.map(p => ({ ...p, created: runs.filter(r => r.profileId === p.id).map(r => ({ forDate: r.forDate, date: r.date, docId: r.docId, docNo: r.docNo, total: r.total })) }))
+  // made, and waiting for approval before they are posted (Workflow Studio 1B)
+  const waits = (await tx.query<{ profileId: string; forDate: string; draftId: string; draftNo: string }>(
+    `SELECT r.profile_id AS "profileId", to_char(r.for_date,'YYYY-MM-DD') AS "forDate", r.draft_id AS "draftId", d.draft_no AS "draftNo" FROM recurring_run r JOIN posting_draft d ON d.company_id=r.company_id AND d.id=r.draft_id
+      WHERE r.company_id=$1 AND r.status='waiting' AND r.profile_id = ANY($2) ORDER BY r.for_date`, [companyId, ps.map(p => p.id)])).rows
+  return ps.map(p => ({ ...p, waiting: waits.filter(w => w.profileId === p.id).map(({ profileId: _p, ...w }) => w), created: runs.filter(r => r.profileId === p.id).map(r => ({ forDate: r.forDate, date: r.date, docId: r.docId, docNo: r.docNo, total: r.total })) }))
 }
 
 /** Check a profile against the books: the party, items, accounts and branch exist and the user may use them. */
@@ -114,6 +120,28 @@ const cols = (b: ProfileInT, c: Awaited<ReturnType<typeof check>>) => ({
   supplier_id: b.kind === 'bill' ? b.supplierId! : null, account: b.kind === 'bill' ? b.account! : null, net: b.kind === 'bill' ? b.net!.toFixed(2) : null, supplier_ref: b.kind === 'bill' ? b.supplierRef : '',
   journal: b.kind === 'journal' ? JSON.stringify(c.journal!.map(l => ({ account: l.account, debit: l.debit.toFixed(2), credit: l.credit.toFixed(2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) }))) : null,
 })
+
+/**
+ * Workflow Studio 1B: a recurring document that waits for approval keeps its date, so it is not made twice. Its draft posted, the
+ * date is done; its draft deleted, the date is given back as if it had not been run (unless a later one was made since: then it
+ * is left out, as Skip does).
+ */
+export async function recurringDraftPosted(tx: Tx, p: Principal, draftId: string, d: { doc_type: string; form: unknown }, doc: { id: string | null; no: string | null }, body: unknown) {
+  if (!(d.form as { recurring?: unknown } | null)?.recurring) return
+  const b = (body ?? {}) as { sourceId?: string; total?: string }
+  const r = (await tx.query<{ profile_id: string; for_date: string }>(`UPDATE recurring_run SET status='done', doc_id=$3, doc_no=$4, total=$5 WHERE company_id=$1 AND draft_id=$2 AND status='waiting' RETURNING profile_id, to_char(for_date,'YYYY-MM-DD') AS for_date`,
+    [p.companyId, draftId, (d.doc_type === 'journal' ? b.sourceId : null) ?? doc.id ?? '', doc.no ?? '', String(b.total ?? '0')])).rows[0]
+  if (r) await audit(tx, p, 'run', 'recurring_profile', r.profile_id, null, { forDate: r.for_date, docNo: doc.no, total: b.total, approved: true })
+}
+export async function recurringDraftDeleted(tx: Tx, p: Principal, draftId: string, ip?: string) {
+  const r = (await tx.query<{ profile_id: string; for_date: string }>(`DELETE FROM recurring_run WHERE company_id=$1 AND draft_id=$2 AND status='waiting' RETURNING profile_id, to_char(for_date,'YYYY-MM-DD') AS for_date`, [p.companyId, draftId])).rows[0]
+  if (!r) return
+  const x = (await tx.query<{ next: string; frequency: Frequency; status: string }>(`SELECT to_char(next_run,'YYYY-MM-DD') AS next, frequency, status FROM recurring_profile WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, r.profile_id])).rows[0]
+  const back = !!x && x.next === nextDate(r.for_date, x.frequency)
+  // an ended profile that ended with this very date runs it again; one that was stopped by hand stays stopped
+  if (back) await tx.query(`UPDATE recurring_profile SET next_run=$3, status=CASE WHEN status='Ended' AND end_date IS NOT NULL AND next_run > end_date THEN 'Active' ELSE status END, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, r.profile_id, r.for_date])
+  await audit(tx, p, back ? 'run_undone' : 'skip', 'recurring_profile', r.profile_id, { forDate: r.for_date, waiting: true }, { nextRun: back ? r.for_date : x?.next }, ip)
+}
 
 export async function recurringRoutes(app: FastifyInstance) {
   const db = app.db
@@ -237,8 +265,19 @@ export async function recurringRoutes(app: FastifyInstance) {
     } else {
       call = { url: '/api/journals', payload: { date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } }
     }
-    const r = await app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } })
+    const s: Submitting = {}
+    const r = await submitting.run(s, async () => await app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } }))
     const body = r.json() as { id?: string; sourceId?: string; docNo?: string; total?: string; message?: string }
+    // a rule of Process Setup holds it: it waits as a draft, sent for approval, and its date stays used so it is made only once
+    if (r.statusCode !== 200 && s.held) {
+      const held = s.held
+      return withCompany(db, p.companyId, async tx => {
+        const d = await draftForApproval(tx, p, { docType: x.kind, path: call.url.replace(/^\/api/, ''), payload: call.payload as Record<string, unknown>, text: `${x.no} · ${x.name} (${period})`, form: { recurring: x.id } }, held, req.ip)
+        await tx.query(`UPDATE recurring_run SET status='waiting', draft_id=$4, total=$5 WHERE company_id=$1 AND profile_id=$2 AND for_date=$3`, [p.companyId, id, forDate, d.id, held.amount])
+        await audit(tx, p, 'run', 'recurring_profile', id, null, { forDate, docDate, draftNo: d.draftNo, waiting: true, total: held.amount }, req.ip)
+        return { profile: x.no, forDate, date: docDate, docId: d.id, docNo: d.draftNo, total: held.amount, waiting: d.message }
+      })
+    }
     if (r.statusCode !== 200) {
       // refused (closed period, credit limit, no permission …): give the date back, as if it had not been run
       await withCompany(db, p.companyId, async tx => {

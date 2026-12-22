@@ -166,7 +166,7 @@ interface RunRow { id: string; docNo: string; month: string; status: 'Draft' | '
 const RUN_COLS = `r.id, r.doc_no AS "docNo", r.month, r.status, r.created_by AS "createdBy", cu.name AS "createdByName", r.approved_by AS "approvedBy", au.name AS "approvedByName", to_char(r.approved_on,'YYYY-MM-DD') AS "approvedOn",
   to_char(r.paid_on,'YYYY-MM-DD') AS "paidOn", r.bank_account AS "bankAccount"`
 const RUN_FROM = `FROM payroll_run r LEFT JOIN app_user cu ON cu.company_id=r.company_id AND cu.id=r.created_by LEFT JOIN app_user au ON au.company_id=r.company_id AND au.id=r.approved_by`
-const runActions = (p: Principal, r: RunRow) => r.status === 'Draft' ? [...(can(p, 'hr', 'create') ? ['recalc', 'discard'] : []), ...(can(p, 'hr', 'post') && (r.createdBy !== p.userId || p.roleId === 'owner') ? ['approve'] : [])]
+export const runActions = (p: Principal, r: Pick<RunRow, 'status' | 'createdBy'>) => r.status === 'Draft' ? [...(can(p, 'hr', 'create') ? ['recalc', 'discard'] : []), ...(can(p, 'hr', 'post') && (r.createdBy !== p.userId || p.roleId === 'owner') ? ['approve'] : [])]
   : r.status === 'Approved' ? [...(can(p, 'hr', 'post') ? ['pay'] : []), ...(can(p, 'hr', 'export') ? ['sif'] : [])] : can(p, 'hr', 'export') ? ['sif'] : []
 async function readRun(tx: Tx, p: Principal, id: string, lock = false) {
   if (lock) await tx.query('SELECT 1 FROM payroll_run WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
@@ -195,6 +195,9 @@ function checkEmp(b: z.infer<typeof EmpIn>) {
   if (b.payMethod === 'bank' && !/^AE\d{21}$/.test(b.iban.replace(/\s/g, ''))) throw badRequest('Enter the UAE IBAN for salary by bank: AE and 21 digits.')
   if (b.payMethod !== 'cash' && !b.laborCardNo) throw badRequest('Enter the labour card (MOHRE person) number: the WPS salary file needs it.')
 }
+
+/** The next valid steps for this user on a leave request; nobody approves their own (the Owner may). */
+export const leaveActions = (p: Principal, l: { status: string; empUserId: string | null; from: string }) => !can(p, 'hr', 'create') ? [] : l.status === 'Requested' ? (l.empUserId === p.userId && p.roleId !== 'owner' ? [] : ['approve', 'reject']) : l.status === 'Approved' && l.from > today() ? ['cancel'] : []
 
 export async function hrRoutes(app: FastifyInstance) {
   const db = app.db
@@ -422,7 +425,6 @@ export async function hrRoutes(app: FastifyInstance) {
     l.days, l.status, l.note, l.requested_by AS "requestedBy", ru.name AS "requestedByName", to_char(l.requested_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD') AS "requested", du.name AS "decidedByName", l.decide_note AS "decideNote"`
   const LEAVE_FROM = `FROM leave_request l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id LEFT JOIN app_user ru ON ru.company_id=l.company_id AND ru.id=l.requested_by LEFT JOIN app_user du ON du.company_id=l.company_id AND du.id=l.decided_by`
   type Leave = { id: string; docNo: string; empId: string; name: string; branchId: string; empUserId: string | null; balance: string; type: string; from: string; to: string; days: string; status: string }
-  const leaveActions = (p: Principal, l: Leave) => !can(p, 'hr', 'create') ? [] : l.status === 'Requested' ? (l.empUserId === p.userId && p.roleId !== 'owner' ? [] : ['approve', 'reject']) : l.status === 'Approved' && l.from > today() ? ['cancel'] : []
   async function readLeave(tx: Tx, p: Principal, id: string, lock = false) {
     if (lock) await tx.query('SELECT 1 FROM leave_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
     const l = (await tx.query<Leave>(`SELECT ${LEAVE_COLS} ${LEAVE_FROM} WHERE l.company_id=$1 AND l.id=$2`, [p.companyId, id])).rows[0]
