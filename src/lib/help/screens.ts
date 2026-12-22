@@ -550,6 +550,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Double-click any price in the grid to change it.' },
       { do: 'Assign customers to the list in "Who buys on which list", or on the customer\'s record.' },
     ] },
+    { title: 'Price several customers together', clicks: [
+      { do: 'Under Customer groups, click New customer group. Give it a name, a discount and a price list.' },
+      { do: 'Search and tick the customers, then Save. A customer is in one group at a time.' },
+      { do: 'A customer\'s own fixed price, price list or discount is used before the group\'s.' },
+    ] },
   ], terms: ['Price list'] },
   'sales:portal': { purpose: 'What your customers see when they sign in to your website: their orders, quotations, invoices to pay by card, statements and support.', steps: [
     { title: 'Give a customer access', clicks: [{ do: 'Under Who has access, click Invite and choose the customer contact. Click Remove to take access away.' }] },
