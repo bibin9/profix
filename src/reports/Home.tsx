@@ -23,7 +23,8 @@ import { marginMeaningful } from './mis/fmt'
 import { Greeting, useGoReport } from './dashBits'
 import { reportById } from './defs'
 import { addDays, cx, daysBetween, fmtAEDShort, fmtDate, fmtQty, fmtRange, newLabel, today } from '../lib/util'
-import { billBalance, cashPosition, journalFor } from '../lib/accounting'
+import { billBalance, cashPosition, journalFor, PAY_DUE_LABEL, payDueText } from '../lib/accounting'
+import { BILLS_TAB_KEY, openTabNext } from '../lib/startTab'
 import { inventory, pipeline, receivables, fmtByUnit } from '../lib/metrics'
 import { whInScope } from '../lib/engine'
 import { costRestricted } from '../lib/costAccess'
@@ -241,7 +242,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
       onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: range.id === '30d' ? 'custom' : range.id, compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
   }
   if (k.ar) cards.push({ key: 'ar', label: 'Overdue receivables', value: fmtAEDShort(k.ar.overdue), sub: `${tr('of')} ${fmtAEDShort(k.ar.total)} ${tr('unpaid')}, ${tr('incl. VAT')}${k.ar.over60 ? ` · ${fmtAEDShort(k.ar.over60)} ${tr('over 60 days')}` : ''}`, basis: today_, alert: k.ar.over60 > 0, tone: k.ar.over60 ? 'red' : k.ar.overdue ? 'amber' : 'green', icon: <Wallet size={18} />, onClick: () => goReport('receivables-aging') })
-  if (seeFin) cards.push({ key: 'ap', label: 'Payables due in 14 days', value: fmtAEDShort(k.apSoon), sub: `${tr('of')} ${fmtAEDShort(k.apTotal)} ${tr('open')}, ${tr('incl. VAT')}${k.apLate ? ` · ${fmtAEDShort(k.apLate)} ${tr('overdue')}` : ''}`, basis: today_, tone: 'navy', icon: <ReceiptText size={18} />, onClick: opens('finance', 'bills') ? () => navigate({ module: 'finance', page: 'bills' }) : undefined })
+  if (seeFin) cards.push({ key: 'ap', label: PAY_DUE_LABEL, value: fmtAEDShort(k.apLate + k.apSoon), sub: `${payDueText(k.apLate, k.apSoon, tr)} · ${tr('of')} ${fmtAEDShort(k.apTotal)} ${tr('open')}, ${tr('incl. VAT')}`, basis: today_, alert: k.apLate > 0, tone: k.apLate > 0 ? 'amber' : 'navy', icon: <ReceiptText size={18} />, onClick: opens('finance', 'bills') ? () => { if (k.apLate > 0) openTabNext(BILLS_TAB_KEY, 'Overdue'); navigate({ module: 'finance', page: 'bills' }) } : undefined })
   if (seeFin) cards.push({ key: 'cash', label: 'Cash and bank', value: (k.cash < 0 ? '−' : '') + fmtAEDShort(Math.abs(k.cash)), sub: tr('Book balance of every bank and cash account'), basis: today_, alert: k.cash < 0, tone: 'green', icon: <Landmark size={18} />, onClick: opens('finance', 'bank') ? () => navigate({ module: 'finance', page: 'bank' }) : undefined })
   if (k.inv && seeStockValue) cards.push({ key: 'value', label: 'Inventory value', value: fmtAEDShort(k.inv.value), sub: tr('At average cost'), basis: today_, tone: 'blue', icon: <Boxes size={18} />, onClick: () => goReport('stock-valuation') })
   if (k.inv) cards.push({ key: 'low', label: 'Items low on stock', value: String(k.inv.lowSkus), sub: `${k.inv.low} ${tr(k.inv.low === 1 ? 'location below reorder' : 'locations below reorder')}`, basis: nowBasis, alert: k.inv.low > 0, tone: k.inv.low ? 'red' : 'green', icon: <AlertTriangle size={18} />, onClick: () => goReport('low-stock') })

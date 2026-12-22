@@ -107,7 +107,7 @@ async function buy(page: Page, route: 'menu' | 'in place', ref: string) {
   await m.pick(dr.getByRole('combobox').nth(1), 'WH-DXB-MAIN')
   await m.click(page.getByTestId('line-add-item')); await m.typeKeys('LED-12'); await m.key('Enter')
   await m.type(dr.locator('input[type=number]').first(), '10')
-  await m.click(dr.getByRole('button', { name: 'Issue purchase order', exact: true }))
+  await m.click(dr.getByRole('button', { name: 'Save', exact: true }))
   const ask = page.getByTestId('buy-confirm-issue'); if (await ask.isVisible({ timeout: 2500 }).catch(() => false)) await m.click(ask)
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
   const po = (await api<{ id: string; docNo: string }[]>(page, '/purchase-orders'))[0]!

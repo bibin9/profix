@@ -411,7 +411,7 @@ button.pipe.on { border-color: var(--accent, #0f766e); box-shadow: inset 0 0 0 1
 @media (max-width: 1360px) {
   :root { --sb-w: 226px; }
   .dt td, .dt th { padding-inline-start: 10px; padding-inline-end: 10px; }
-  .tf select { max-width: 150px; }
+  .tf select, .tf .ms-pick > .ms-sel { max-width: 150px; }
   .tf input[type=date] { width: 136px; }
   .page-actions .btn { padding: 7px 10px; }
   .hide-sm { display: none; }
@@ -2680,6 +2680,10 @@ html[data-theme="daylight"] .kpi:nth-child(2n), html[data-theme="midnight"] .kpi
 .login-brand .login-logo, html.dark .sb-mobile .logo { --wm-accent: #6fd8d8; }
 /* while a chart screen's code loads: a quiet placeholder, no spinner loop */
 .page-loading { min-height: 50vh; }
+.audit-loading { display: flex; align-items: center; gap: 8px; min-height: 120px; justify-content: center; }
+.audit-loading svg { animation: audit-spin .9s linear infinite; }
+@keyframes audit-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .audit-loading svg { animation: none; } }
 .chart-loading { min-height: 260px; border-radius: var(--radius); background: var(--surface-2); }
 /* the warehouse picker inside a screen's location badge */
 .scope .scope-wh { border: 0; background: transparent; color: inherit; font: inherit; padding: 0 2px; cursor: pointer; max-width: 220px; }
@@ -3440,6 +3444,7 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 
 /* round 5: shown instead of a blank page when a screen cannot be drawn */
 .app-error { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg, #f5f7fa); }
+.app-error-inline { min-height: 50vh; background: none; }
 .app-error-card { max-width: 440px; padding: 24px; text-align: center; }
 .app-error-card h2 { margin: 0 0 8px; font-size: 18px; }
 .app-error-card p { margin: 0 0 16px; }
@@ -3897,6 +3902,10 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .ms-pick > .ms-sel > select { width: 100%; min-width: 0; grid-area: 1 / 1; }
 .ms-pick > .ms-sel > .ms-sel-text { grid-area: 1 / 1; align-self: stretch; display: flex; align-items: center; pointer-events: none; white-space: normal; overflow-wrap: anywhere; color: var(--text); z-index: 1; min-width: 0; }
 .ms-pick > .ms-sel.ms-long > select { height: auto; align-self: stretch; }
+/* in a filter bar: the name over the box is not in capitals like the label, and wraps inside the box, which .tf caps.
+   The select itself keeps its width: the picker measures it, so changing it only while the name is long would loop. */
+.tf .ms-sel-text { text-transform: none; letter-spacing: 0; }
+.tf .ms-pick > .ms-sel { max-width: 180px; }
 .ms-pick > .ms-sel.ms-long > select option, .ms-pick > .ms-sel.ms-long > select optgroup { color: var(--text); }
 .lines > .scan-row > .ms-pick .ms-sel > select { width: 100%; }
 

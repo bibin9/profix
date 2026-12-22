@@ -61,13 +61,15 @@ export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: n
  *   some received, more to come:              Partially Received
  *   everything received (or closed short), some received goods not billed yet: Pending Billing
  *   everything received and billed:            Closed (Billed)
+ *   saved, not submitted yet (server):         Draft
  * Waiting for approval and Cancelled are as before.
  */
-export type PoShownStatus = 'Awaiting approval' | 'Pending Receipt' | 'Partially Received' | 'Pending Billing' | 'Closed (Billed)' | 'Cancelled'
+export type PoShownStatus = 'Draft' | 'Awaiting approval' | 'Pending Receipt' | 'Partially Received' | 'Pending Billing' | 'Closed (Billed)' | 'Cancelled'
 /** The filter tabs on the purchase order list, in the order an order moves through them. */
 export const PO_STATUS_TABS: PoShownStatus[] = ['Pending Receipt', 'Partially Received', 'Pending Billing', 'Closed (Billed)']
-export function poShownStatus(po: { status: POStatus; cancelled?: boolean }, unbilled: boolean): PoShownStatus {
+export function poShownStatus(po: { status: POStatus; cancelled?: boolean; draft?: boolean }, unbilled: boolean): PoShownStatus {
   if (po.cancelled) return 'Cancelled'
+  if (po.draft) return 'Draft'
   if (po.status === 'Open') return 'Pending Receipt'
   if (po.status === 'Received') return unbilled ? 'Pending Billing' : 'Closed (Billed)'
   return po.status
