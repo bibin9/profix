@@ -273,8 +273,6 @@ test('BR-54 (sales and finance): linked documents from an invoice show its recei
     return post(page, '/customer-receipts', { customerId: 'c2', date: day(0), bankAccount: banks.find(a => a.bank)?.code, amount: '105', reference: 'CW', allocations: [{ invoiceId: inv1.id, amount: '105' }] })
   })
   await page.goto('/#/sales/invoices')
-  // the branch last chosen is remembered for the person, also from another suite on the same server
-  await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'All branches' })
   await page.getByText(inv1.docNo).first().click()
   await page.locator('[data-testid$="-linked"]').first().click()
   await expect(page.getByTestId('linked-docs')).toBeVisible()

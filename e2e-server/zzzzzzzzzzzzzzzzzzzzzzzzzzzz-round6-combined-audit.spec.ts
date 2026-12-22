@@ -89,9 +89,6 @@ const grnList = async (page: Page, who: string, seesBillButtons: boolean) => {
 const transfersList = async (page: Page, who: string, seesDubaiOnly: boolean) => {
   await fresh(page, '/#/inventory/transfers')
   await expect(page.locator('table.dt thead')).toBeVisible()
-  // the branch last chosen is remembered for the person, also from another suite on the same server
-  const branch = page.getByRole('combobox', { name: 'Branch', exact: true })
-  if (seesDubaiOnly && await branch.count()) await branch.selectOption({ label: 'All branches' })
   // item lines stay out of the list; since 15 Dec (e9a2939, "a Lines count takes the width") it shows how many lines instead
   await expect(header(page, 'Lines')).toHaveCount(1)
   await expect(header(page, 'Items')).toHaveCount(0)
