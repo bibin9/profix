@@ -7,7 +7,7 @@ import { Drawer, Section, StatusBadge, Iso } from '../components/ui'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
 import { Attachments } from '../components/Attachments'
-import { invoiceBalance, avgCostAsOf, key, docValue, VAT_RATE } from '../lib/engine'
+import { customerGroupOf, customerPriceList, invoiceBalance, avgCostAsOf, key, docValue, VAT_RATE } from '../lib/engine'
 import { billBalance, billStatus } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { onOrderQty } from '../lib/onorder'
@@ -72,7 +72,9 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       const overdue = invs.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
       const ytd = invs.filter(i => i.date >= yearStart).reduce((s, i) => s + i.total, 0)
       tiles = [['Balance due', fmtAED(due)], ['Overdue', fmtAED(overdue), overdue > 0 ? 'neg' : ''], ['Sales this year', fmtAED(ytd)], ['Credit limit', p.creditLimit ? fmtAED(p.creditLimit) : 'No limit']]
-      facts.push(['Price list', d.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'])
+      facts.push(['Price list', customerPriceList(d, p.id)?.list.name ?? 'Standard selling'])
+      const grp = customerGroupOf(d, p.id)
+      if (grp) facts.push(['Customer group', grp.name])
       rows = [
         ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, amount: i.total, balance: invoiceBalance(i), status: invoiceStatus(i), open: { kind: 'invoice', id: i.id } })),
         ...d.payments.filter(x => x.kind === 'receipt' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Receipt', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),

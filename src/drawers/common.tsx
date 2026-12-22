@@ -16,7 +16,7 @@ import { SelCheck } from '../components/Selection'
 import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { CustomerPriceTag } from '../components/CustomerPriceTag'
-import { customerPriceOn } from '../lib/engine'
+import { customerPriceOn, customerPriceList } from '../lib/engine'
 import { fmtFx } from '../lib/currency'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
@@ -120,6 +120,29 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   useEffect(() => { setInsertAt(null) }, [lines.length])
   // the customer's default discount % (stationery checklist 2.6) starts each new line; not one at the customer's own fixed price (BR-103), which is their price already
   const discIn = (sku: string, uom?: string) => withDisc && defaultDisc && defaultDisc > 0 && !customerPriceOn(idx.data, priceOf?.customerId, sku, priceOf?.date, uom) ? { disc: defaultDisc } : {}
+  // 22 Dec: the customer chosen or changed after the items: a line still at the last customer's price and standing discount
+  // (or at the standard price, before one was chosen) takes the new customer's; a price or discount typed on the line stays.
+  // A saved document or draft opened again keeps its own.
+  const custId = priceOf?.customerId
+  const custList = priceOf ? customerPriceList(idx.data, custId)?.list : undefined
+  const startedAs = useRef({ custId, disc: defaultDisc, list: custList })
+  useEffect(() => {
+    const was = startedAs.current, now = { custId, disc: defaultDisc, list: custList }
+    if (was.custId === now.custId && was.disc === now.disc && was.list?.id === now.list?.id) return
+    startedAs.current = now
+    if (side !== 'sell' || !priceOf || !lines.length) return
+    const unit = (l: EditLine) => l.mix ? undefined : l.uom
+    const own = (l: EditLine, c: typeof now) => customerPriceOn(idx.data, c.custId, l.sku, priceOf.date, unit(l))
+    const disc = (l: EditLine, c: typeof now) => withDisc && c.disc && !own(l, c) ? c.disc : 0
+    const price = (l: EditLine, it: Item, c: typeof now) => amountIn(it, unit(l) ?? it.uom, own(l, c)?.perBase ?? c.list?.prices[l.sku] ?? it.price)
+    const next = lines.map(l => {
+      const it = idx.items.get(l.sku), patch: Partial<EditLine> = {}
+      if ((l.disc ?? 0) === disc(l, was) && disc(l, now) !== disc(l, was)) patch.disc = disc(l, now) || undefined
+      if (defaultAmount && it && l.amount != null && Math.abs(l.amount - (price(l, it, was) ?? NaN)) < 0.00005 && price(l, it, now) !== l.amount) patch.amount = price(l, it, now)
+      return Object.keys(patch).length ? { ...l, ...patch } : l
+    })
+    if (next.some((l, i) => l !== lines[i])) onChange(next)
+  }) // every render: it acts only when the customer, their discount or their price list is not what it was
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)

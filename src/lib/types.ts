@@ -81,6 +81,8 @@ export interface Party {
   creditLimit?: number; priceListId?: string
   /** Customers only (21 Dec): default discount % filled on each new sales line, still changeable on the line. */
   defaultDiscount?: number
+  /** Customers only (22 Dec): the group whose price list and discount they get where they have none of their own. */
+  customerGroupId?: string
   /** Default payment terms (instalments) for their invoices or bills. */
   paymentTermsId?: string
   /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
@@ -305,8 +307,10 @@ export interface SalesReturn {
   group?: string
 }
 export interface PriceList { id: string; name: string; note?: string; prices: Record<string, number> }
+/** 22 Dec: customers priced together: a discount % and a price list for everyone in the group without their own. */
+export interface CustomerGroup { id: string; name: string; note?: string; discount: number; priceListId?: string; version: number }
 /** BR-103: one customer's own price for an item, in one unit and currency, from a date and (optionally) to a date. */
-export interface CustomerPrice { id: string; customerId: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
+export interface CustomerPrice { id: string; /** whose price: a customer's, or everyone's in a customer group */ customerId?: string; customerGroupId?: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
 
 /* ---------- Buying: material request → RFQ → supplier quotes → PO → returns ---------- */
 export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'
@@ -399,6 +403,8 @@ export interface Data {
   salesReturns?: SalesReturn[]; priceLists?: PriceList[]
   /** BR-103: customer prices that are current or still to start (server). */
   customerPrices?: CustomerPrice[]
+  /** 22 Dec: customer groups for pricing (server) */
+  customerGroups?: CustomerGroup[]
   /** Server: past sales imported from Tally (stationery checklist 10.5, 10.6), read-only; they feed last rates and price history. */
   salesHistory?: SalesHistoryRow[]
   /** Server mode: goods receipts as posted, with or without an order (start at any stage). */

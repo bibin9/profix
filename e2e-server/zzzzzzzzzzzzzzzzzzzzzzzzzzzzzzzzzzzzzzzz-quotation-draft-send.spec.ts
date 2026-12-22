@@ -176,6 +176,8 @@ for (const who of [{ u: 'layla', role: 'Owner', all: true }, { u: 'arjun', role:
       await shot(page, `qds-role-${who.role.toLowerCase()}`)
       return
     }
+    // the quotation is Dubai's; an earlier spec may have left this person's remembered branch elsewhere
+    await page.getByRole('combobox', { name: 'Branch' }).selectOption({ label: 'Dubai' })
     await page.getByRole('tab', { name: 'Draft', exact: true }).click()
     await page.getByRole('row', { name: new RegExp(d.docNo) }).first().click()
     await expect(drawer(page)).toContainText(d.docNo)
