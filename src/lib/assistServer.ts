@@ -3,9 +3,9 @@
    and answers from the existing reports. Nothing here keeps data in the browser. */
 import { api } from './server'
 
-export type AlertRule = 'overdueInvoices' | 'latePayers' | 'billsDue' | 'shortStock' | 'slowStock' | 'unusualExpenses' | 'lowMargin' | 'cashFlow' | 'customerPrices'
-export type AlertArea = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash'
-export type AlertOpen = { kind: 'invoice'; id: string } | { kind: 'bill'; id: string } | { kind: 'item'; sku: string }
+export type AlertRule = 'overdueInvoices' | 'latePayers' | 'billsDue' | 'shortStock' | 'slowStock' | 'unusualExpenses' | 'lowMargin' | 'cashFlow' | 'customerPrices' | 'oldDrafts'
+export type AlertArea = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash' | 'drafts'
+export type AlertOpen = { kind: 'invoice'; id: string } | { kind: 'bill'; id: string } | { kind: 'item'; sku: string } | { kind: 'draft'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'account'; code: string }
 export interface SmartAlert {
   id: AlertRule; area: AlertArea; severity: 'high' | 'medium' | 'info'; title: string; detail: string; count: number; amount?: string
@@ -20,6 +20,7 @@ export interface AlertSettings {
   lowMargin: { on: boolean; pct: number; days: number }; cashFlow: { on: boolean; days: number }
   /** BR-103: customer prices ending within these days */
   customerPrices?: { on: boolean; days: number }
+  oldDrafts?: { on: boolean; days: number }
 }
 export const alertSettingsOnServer = () => api<{ settings: AlertSettings; defaults: AlertSettings; labels: Record<AlertRule, string> }>('GET', '/settings/alerts')
 export const saveAlertSettingsOnServer = (s: AlertSettings) => api<{ settings: AlertSettings }>('PUT', '/settings/alerts', s)

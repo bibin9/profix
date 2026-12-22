@@ -11,6 +11,7 @@ import { overdrawnAccounts, receiptAdvance } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
+import { useDraftTab } from '../drawers/PostingDraft'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
 import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billStatus, billSourceLabel, billPoIds, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
 import { useGridControls } from '../components/GridControls'
@@ -314,6 +315,8 @@ export function GeneralLedger() {
 
 export function JournalEntries() {
   const { idx, openDrawer } = useApp()
+  // BR-104 stage 3: manual journals saved as drafts, under a Draft tab
+  const jDrafts = useDraftTab(['journal'])
   const entries = useBranchEntries()
   const tagged = entries.some(e => e.lines.some(l => l.br))
   const brName = new Map(idx.data.branches.map(b => [b.id, b.name]))
@@ -328,11 +331,11 @@ export function JournalEntries() {
       <PageHeader title="Journal Entries" subtitle={<span className="muted">Automatic postings from documents plus manual journals. Click a line to open its source.</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'journal-new' })} data-testid="journal-new">New journal entry</Btn>} />
       {bar}
-      <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{tStatus(k)}</button>)}</div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k && !jDrafts.on} className={kind === k && !jDrafts.on ? 'on' : ''} onClick={() => { jDrafts.off(); setKind(k) }}>{tStatus(k)}</button>)}{jDrafts.tab}</div>
         <span className="chips-count">{tCount(rows.length, 'line', 'lines')}</span><DensityToggle /></div>
-      <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
+      {jDrafts.on ? jDrafts.table : <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
         ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
-        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }] as Col[]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>
+        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }] as Col[]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>}
       <DemoScope />
     </div>
   )
@@ -399,6 +402,8 @@ function useNewByAddress(page: string, spec: DrawerSpec) {
 const BILL_TABS = ['Open', 'Overdue', 'Paid', 'All']
 export function Bills() {
   const { idx, openDrawer } = useApp()
+  // BR-104 stage 3: bills saved as drafts, under a Draft tab
+  const bDrafts = useDraftTab(['bill'])
   useNewByAddress('bills', { kind: 'bill-new', full: true })
   const t = today()
   const ap = payablesFromBills(idx, t)
@@ -428,14 +433,16 @@ export function Bills() {
           : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
       <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{BILL_TABS.map(o => { const n = idx.data.bills.filter(b => inTab(o, b)).length
-        return <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} title={tCount(n, 'bill', 'bills')}>{tStatus(o)}<span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span></button> })}</div>{g.dateBox}<span className="list-tools"><span className="chips-count">{tCount(g.count, 'bill', 'bills')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></span></div>
-      <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined} />{g.pager}</div>
+        return <button key={o} role="tab" aria-selected={tab === o && !bDrafts.on} className={tab === o && !bDrafts.on ? 'on' : ''} onClick={() => { bDrafts.off(); setTab(o) }} title={tCount(n, 'bill', 'bills')}>{tStatus(o)}<span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span></button> })}{bDrafts.tab}</div>{g.dateBox}<span className="list-tools"><span className="chips-count">{tCount(g.count, 'bill', 'bills')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></span></div>
+      {bDrafts.on ? bDrafts.table : <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined} />{g.pager}</div>}
       <DemoScope />
     </div>
   )
 }
 export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
   const { idx, openDrawer } = useApp()
+  // BR-104 stage 3: receipts or payments saved as drafts, under a Draft tab
+  const pDrafts = useDraftTab([kind === 'receipt' ? 'receipt' : 'supplier_payment'])
   useNewByAddress(kind === 'supplier' ? 'supplier-payments' : 'receipts', kind === 'supplier' ? { kind: 'supplier-pay', full: true } : { kind: 'receipt-new', full: true })
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   // the invoices (or bills) each receipt settled, by number, so a row links straight to them (review 11 Dec)
@@ -453,9 +460,10 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
     <div>
       <PageHeader title={kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments'} subtitle={<span className="muted">{kind === 'receipt' ? 'Money received against customer invoices. Record a receipt over one or several invoices with New receipt.' : 'Payments to suppliers, allocated to their oldest open bills first.'}</span>}
         actions={kind === 'supplier' ? <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })} data-testid="pay-new">Pay supplier</Btn> : <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-new">New receipt</Btn>} />
+      {pDrafts.bar}
       <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="list-tools"><span className="chips-count">{kind === 'receipt' ? tCount(g.count, 'receipt', 'receipts') : tCount(g.count, 'payment', 'payments')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></span></div>
-      <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined}
-        empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState> : undefined} />{g.pager}</div>
+      {pDrafts.on ? pDrafts.table : <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined}
+        empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState> : undefined} />{g.pager}</div>}
     </div>
   )
 }

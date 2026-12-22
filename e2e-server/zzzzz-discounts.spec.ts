@@ -19,7 +19,8 @@ const aed = (s: string) => Number(s.replace(/[^0-9.-]/g, ''))
 test('sales: 12.5% off a line and AED 1.11 off the invoice; the saved invoice equals the total shown', async ({ page }) => {
   await signIn(page, 'aisha')
   const posted: { body: Record<string, unknown> }[] = []
-  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/sales-invoices')) posted.push({ body: r.postDataJSON() }) })
+  // BR-104 stage 3: Save keeps the invoice's own request as a draft (its payload), and Submit posts exactly that
+  page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/sales-invoices')) posted.push({ body: r.postDataJSON() }); if (r.method() === 'POST' && r.url().endsWith('/api/posting-drafts')) posted.push({ body: r.postDataJSON().payload }) })
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })

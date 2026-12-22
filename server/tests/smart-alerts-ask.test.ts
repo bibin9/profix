@@ -77,8 +77,8 @@ test('alerts: the owner sees overdue invoices, late payers, low margin and short
   // worst first
   const rank = { high: 0, medium: 1, info: 2 } as Record<string, number>
   for (let k = 1; k < a.alerts.length; k++) assert.ok(rank[a.alerts[k - 1]!.severity]! <= rank[a.alerts[k]!.severity]!)
-  // 8 rules, and BR-103's customer prices ending (9)
-  assert.ok(a.rules.length === 9 && a.rules.every(r => r.on))
+  // 8 rules, BR-103's customer prices ending (9) and BR-104's drafts not submitted (10)
+  assert.ok(a.rules.length === 10 && a.rules.every(r => r.on))
 })
 
 test('alerts by role and branch: Sales (Dubai) sees money owed but no margin, bills, expenses or cash; the Sharjah warehouse sees only stock there; HR sees none', async () => {
@@ -86,7 +86,7 @@ test('alerts by role and branch: Sales (Dubai) sees money owed but no margin, bi
   assert.ok(s.alerts.some(x => x.id === 'overdueInvoices'))
   for (const id of ['lowMargin', 'billsDue', 'unusualExpenses', 'cashFlow']) assert.ok(!s.alerts.some(x => x.id === id), `sales must not see ${id}`)
   // BR-103: sales staff also see customer prices ending
-  assert.deepEqual(s.rules.map(r => r.id).sort(), ['customerPrices', 'latePayers', 'overdueInvoices', 'shortStock', 'slowStock'])
+  assert.deepEqual(s.rules.map(r => r.id).sort(), ['customerPrices', 'latePayers', 'oldDrafts', 'overdueInvoices', 'shortStock', 'slowStock'])
   const w = await alerts(WH)
   assert.ok(!w.alerts.some(x => x.id === 'overdueInvoices' || x.id === 'lowMargin'), 'the warehouse sees no money alerts')
   const short = w.alerts.find(x => x.id === 'shortStock')

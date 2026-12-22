@@ -1,3 +1,4 @@
+import { ambient } from './db.js'
 import type { Tx } from './db.js'
 
 /**
@@ -6,6 +7,9 @@ import type { Tx } from './db.js'
  * posting gives its number back.
  */
 export async function nextDocNo(tx: Tx, companyId: string, docType: string, date: string, prefix = docType): Promise<string> {
+  // BR-105: an amended document keeps its number (the first number of its series asked for while the amend posts it)
+  const a = ambient.getStore()
+  if (a?.forced && !a.forced.used && a.companyId === companyId && docType.split('@')[0] === a.forced.series) { a.forced.used = true; return a.forced.no }
   const year = Number(date.slice(0, 4))
   // one statement (one round trip): a new series starts at 1 and stores 2 as the next; an existing one is bumped under its row lock
   const r = await tx.query<{ prefix: string; next_no: number }>(

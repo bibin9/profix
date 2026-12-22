@@ -12,6 +12,8 @@ export type AttachDocType = 'quotation' | 'sales_order' | 'sales_invoice' | 'cre
   | 'supplier_payment' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'item' | 'customer' | 'supplier'
   // BRD v1.3, BR-79: the documents dropbox on the screens that had none
   | 'enquiry' | 'delivery_note' | 'purchase_return' | 'return_request'
+  // BR-104 stage 3: files on a posting draft, moved to the posted document on Submit
+  | 'posting_draft'
 interface Att { id: string; fileName: string; mime: string; size: number; note: string; kind?: AttachKind | null; uploadedAt: string; uploadedBy: string | null; canRemove: boolean }
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xls,.docx,.doc,.csv,.txt'

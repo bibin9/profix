@@ -22,6 +22,7 @@ const RULES: { id: AlertRule; label: string; hint: string; nums: Num[] }[] = [
   { id: 'lowMargin', label: 'Margin below the minimum', hint: 'Invoices in the last days whose margin on delivered stock is below this %. An item with no cost is left out, never counted as 100%. Seen by Finance.', nums: [{ k: 'pct', label: 'Minimum margin', min: 0, max: 95, unit: '%' }, { k: 'days', label: 'Look back', min: 1, max: 365, unit: 'days' }] },
   { id: 'cashFlow', label: 'Cash flow trend', hint: 'More cash out than in over the last days, or bank and cash plus customers due less bills due going below zero in the next days. Seen by Finance.', nums: [{ k: 'days', label: 'Window', min: 7, max: 90, unit: 'days' }] },
   { id: 'customerPrices', label: 'Customer prices ending', hint: 'Fixed customer prices whose last day is within this many days, unless a following price takes over. Seen by sales staff and Finance.', nums: [{ k: 'days', label: 'Ending within', min: 1, max: 90, unit: 'days' }] },
+  { id: 'oldDrafts', label: 'Drafts not submitted', hint: 'Invoices, receipts, payments, bills, journals and stock entries saved as drafts and not submitted after this many days. Each person sees their own; the Owner sees all.', nums: [{ k: 'days', label: 'Older than', min: 1, max: 365, unit: 'days' }] },
 ]
 
 export function AssistSettingsPage() {

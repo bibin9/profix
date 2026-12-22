@@ -1,6 +1,7 @@
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
+import { AMENDABLE, PostedAmend } from './PostedDelete'
 import { pageIcon } from './PageIcon'
 import { BarChart3, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
@@ -294,7 +295,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitle}</div>}
           </div>
-          {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
+          {(topActs || (del && AMENDABLE.has(del.type))) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{del && AMENDABLE.has(del.type) && <PostedAmend type={del.type} id={del.id} />}{topActs}</div>}
           {nav && <div className="doc-nav" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
