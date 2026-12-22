@@ -130,7 +130,7 @@ test('Owner, purchase order on a desktop: the category table shows the cost too;
   await picker(page).getByTestId('ip-add-selected').click()
   await expect(dr.getByTestId(`qty-${RED}`)).toHaveValue('24')
   await expect(dr.getByTestId(`qty-${BLUE}`)).toHaveValue('1')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   const confirm = page.getByTestId('buy-confirm-issue')
   if (await confirm.isVisible().catch(() => false)) await confirm.click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)

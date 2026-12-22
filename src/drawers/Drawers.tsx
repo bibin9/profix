@@ -30,10 +30,11 @@ import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, W
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { OrderAdvanceNew } from './OrderAdvance'
 import { PostingDraftView, DraftLoader } from './PostingDraft'
+import { CountEdit } from './StockCount'
 import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
-const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'quote-edit', 'enquiry-new', 'enquiry-edit', 'po-new', 'journal-new', 'transfer-new', 'transfer-request-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new'])
+const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'quote-edit', 'enquiry-new', 'enquiry-edit', 'po-new', 'journal-new', 'transfer-new', 'transfer-request-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new', 'count-new'])
 /** UAT 11 Dec (one screen per task): a purchase bill, a supplier payment and a customer receipt open as a side panel over
  *  the screen they are raised from. The full-screen voucher stays for the Tally keys (F9, F5, F6) and the addresses
  *  #/finance/bills/new, #/finance/supplier-payments/new and #/finance/receipts/new, which ask for it with full. */
@@ -48,7 +49,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // purchase
   'mr', 'mr-new', 'rfq', 'rfq-new', 'rfq-ask', 'po', 'po-new', 'grn', 'grn-new', 'grn-multi', 'bill', 'bill-new', 'bill-multi', 'prn', 'prn-new', 'ret-direct', 'return-multi',
   // stock
-  'transfer', 'transfer-new', 'transfer-request-new', 'ste', 'ste-new', 'lcv', 'lcv-new', 'opening',
+  'transfer', 'transfer-new', 'transfer-request-new', 'ste', 'ste-new', 'count-new', 'lcv', 'lcv-new', 'opening',
   // finance
   'receipt-new', 'supplier-pay', 'payment', 'posting-draft', 'journal', 'journal-new', 'pdc', 'pdc-new', 'claim', 'claim-new',
   // the first step of a goods receipt or a return: pick the order or invoice it comes from
@@ -94,8 +95,8 @@ function one(d: DrawerSpec, k: string) {
     case 'item-new': return <ItemForm key={k} pick={d.pick} typed={d.typed} family={d.family} />
     case 'item-edit': return <ItemForm key={k} sku={d.sku} />
     case 'transfer': return <TransferView key={k} id={d.id} />
-    case 'transfer-new': return <TransferNew key={k} preset={d.preset} />
-    case 'transfer-request-new': return <TransferRequestNew key={k} preset={d.preset} />
+    case 'transfer-new': return <TransferNew key={k} preset={d.preset} edit={d.edit} />
+    case 'transfer-request-new': return <TransferRequestNew key={k} preset={d.preset} edit={d.edit} />
     case 'po': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <POView id={d.id} draft={x} />}</DraftLoader> : <POView key={k} id={d.id} />
     case 'po-new': return <PONew key={k} preset={d.preset} amend={d.amend} />
     case 'so': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <SOView id={d.id} draft={x} />}</DraftLoader> : <SOView key={k} id={d.id} />
@@ -148,7 +149,7 @@ function one(d: DrawerSpec, k: string) {
     case 'asset': return <AssetView key={k} id={d.id} />
     case 'asset-new': return <AssetNew key={k} />
     case 'claim': return <ClaimView key={k} id={d.id} />
-    case 'claim-new': return <ClaimNew key={k} />
+    case 'claim-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <ClaimNew draft={x} />}</DraftLoader> : <ClaimNew key={k} />
     case 'pdc-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PDCNew direction={d.direction} draft={x} />}</DraftLoader> : <PDCNew key={k} direction={d.direction} partyId={d.partyId} />
     case 'srn': return <SRNView key={k} id={d.id} />
     case 'srn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SRNNew invoiceId={d.invoiceId} draft={x} />}</DraftLoader> : <SRNNew key={k} invoiceId={d.invoiceId} />
@@ -177,7 +178,8 @@ function one(d: DrawerSpec, k: string) {
     case 'journal-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <JournalNew draft={x} />}</DraftLoader> : <JournalNew key={k} />
     case 'posting-draft': return <PostingDraftView key={k} id={d.id} />
     case 'employee': return <EmployeeView key={k} id={d.id} />
-    case 'leave-new': return <LeaveNew key={k} empId={d.empId} />
+    case 'leave-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <LeaveNew draft={x} />}</DraftLoader> : <LeaveNew key={k} empId={d.empId} />
+    case 'count-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <CountEdit draft={x} />}</DraftLoader> : null
     case 'payroll': return <PayrollView key={k} id={d.id} />
     case 'payslip': return <Payslip key={k} runId={d.runId} empId={d.empId} />
     case 'order-advance': return <OrderAdvanceNew key={k} side={d.side} id={d.id} />

@@ -78,6 +78,24 @@ export function landedReceipts(d: Data): { po: Data['pos'][number]; r: { id?: st
   return d.landedReceipts.flatMap(x => { const po = d.pos.find(p => p.id === x.poId); const g = po?.grns?.find(g => g.id === x.id)
     return po ? [{ po, r: { id: x.id, no: x.no, date: x.date, lines: g?.lines ?? [] } }] : [] })
 }
+/**
+ * Splits an amount over weights so the parts, each to the fils, add up to it exactly (22 Dec: 60.00 showed as 0.55 + 5.46 a
+ * unit, 60.10 in all). Every part is rounded down, then the fils left over go to the parts that lost the most in rounding.
+ */
+export function spreadExact(total: number, weights: number[]): number[] {
+  const base = weights.reduce((a, w) => a + w, 0)
+  if (!(base > 0)) return weights.map(() => 0)
+  const fils = Math.round(total * 100), raw = weights.map(w => fils * w / base), out = raw.map(x => Math.floor(x + 1e-9))
+  const left = fils - out.reduce((a, x) => a + x, 0)
+  raw.map((x, i) => ({ i, lost: x - out[i]! })).sort((a, b) => b.lost - a.lost || a.i - b.i).slice(0, left).forEach(x => { out[x.i]!++ })
+  return out.map(x => x / 100)
+}
+/** What each line of a landed cost took of the charges, adding up to them exactly. The server keeps it; an older demo voucher
+ *  kept only the cost per unit, so it is spread again by that. */
+export function landedAmounts(l: Pick<LandedCost, 'alloc' | 'charges'>): number[] {
+  if (l.alloc.every(a => a.amount !== undefined)) return l.alloc.map(a => a.amount!)
+  return spreadExact(round2(l.charges.reduce((s, c) => s + c.amount, 0)), l.alloc.map(a => a.perUnit * a.qty))
+}
 /** Spread freight, duty and clearing over one goods receipt by value or by quantity, and book the charges as a bill. */
 export function createLandedCost(d: Data, p: { poId: string; receiptNo: string; supplierId: string; supplierRef: string; charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'; date?: string }, by: string): LandedCost {
   const po = d.pos.find(x => x.id === p.poId) ?? fail('Purchase order not found.')
@@ -93,7 +111,8 @@ export function createLandedCost(d: Data, p: { poId: string; receiptNo: string; 
   const movs = d.movements.filter(m => m.refNo === r.no && m.kind === 'RECEIPT')
   const base = movs.reduce((s, m) => s + (p.method === 'qty' ? m.qty : m.qty * (m.unitCost ?? 0)), 0)
   if (!(base > 0)) fail('Nothing to spread the charges over.')
-  const alloc = movs.map(m => { const share = (p.method === 'qty' ? m.qty : m.qty * (m.unitCost ?? 0)) / base; return { movementId: m.id, sku: m.sku, qty: m.qty, perUnit: round2((total * share) / m.qty * 10000) / 10000 } })
+  const parts = spreadExact(total, movs.map(m => (p.method === 'qty' ? m.qty : m.qty * (m.unitCost ?? 0))))
+  const alloc = movs.map((m, i) => ({ movementId: m.id, sku: m.sku, qty: m.qty, amount: parts[i]!, perUnit: Math.round(parts[i]! / m.qty * 10000) / 10000 }))
   const net = total, vat = round2(charges.filter(c => c.vat).reduce((s, c) => s + c.amount, 0) * VAT_RATE)
   const bill: Bill = { id: uid('bill'), no: nextNo(d, 'BILL'), supplierRef: p.supplierRef.trim(), date, dueDate: addDays(date, sup.creditDays), supplierId: sup.id, branchId: d.warehouses.find(w => w.id === po.wh)?.branchId ?? 'BR-DXB',
     receiptIds: [], expenseAccount: ACC.inventory, memo: `Landed cost on ${r.no} (${po.no}): ${charges.map(c => c.label).join(', ')}`, net, vat, total: round2(net + vat), paid: 0 }

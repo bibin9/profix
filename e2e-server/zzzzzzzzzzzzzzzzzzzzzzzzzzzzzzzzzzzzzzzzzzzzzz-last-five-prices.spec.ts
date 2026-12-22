@@ -104,7 +104,7 @@ test('Owner, purchase order: purchases first, from this supplier; sales of every
   await expect(sales.getByTestId('price-five-sales-end')).toBeVisible()
   await shot(page, 'l5-04-po-purchases-first')
   await page.mouse.move(0, 0)
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   const confirm = page.getByTestId('buy-confirm-issue')
   if (await confirm.isVisible().catch(() => false)) await confirm.click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)

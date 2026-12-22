@@ -11,7 +11,8 @@ import { me } from '../app.js'
 /* Estimates and BOQ (Projects > Estimates). A draft is saved whole (its BOQ lines and its overheads, contingency and
    markup) while it is a draft; then it is submitted, approved (Finance or the owner; under the minimum margin only the
    owner), sent, won or lost; a revision copies it as the next rev and keeps the old one as superseded. On award the
-   estimate records the customer's PO and dates and raises a material request for the stock items that are short.
+   estimate records the customer's PO and dates, becomes a fixed price project (contract value = selling price, cost budget
+   = cost, one task per BOQ section) and raises a material request for the stock items that are short.
    The build-up is the same as the screen's (src/lib/estimate.ts). */
 export const CREW_RATES: Record<string, number> = { Electrician: 28, Plumber: 26, 'HVAC technician': 30, Fitter: 27, Carpenter: 25, Welder: 32, Painter: 20, Helper: 15 }
 const MIN_MARGIN = 15
@@ -43,14 +44,14 @@ export function totals(e: { lines: BoqLine[]; supply: 'turnkey' | 'foc'; overhea
 
 interface Row { id: string; no: string; rev: number; parentId: string | null; date: string; branchId: string; customerId: string; title: string; trade: string; site: string; supply: 'turnkey' | 'foc'
   overheadPct: number; contingencyPct: number; markupPct: number; validDays: number; lines: BoqLine[]; status: string; approvedBy: string | null; notes: string | null; lostReason: string | null
-  customerPo: string | null; start: string | null; end: string | null; mrId: string | null; mrNo: string | null; createdBy: string | null; version: number }
+  customerPo: string | null; start: string | null; end: string | null; mrId: string | null; mrNo: string | null; projectId: string | null; projectNo: string | null; createdBy: string | null; version: number }
 async function read(tx: Tx, companyId: string, id?: string) {
   return (await tx.query<Row>(
     `SELECT e.id, e.doc_no AS no, e.rev, e.parent_id AS "parentId", to_char(e.doc_date,'YYYY-MM-DD') AS date, e.branch_id AS "branchId", e.customer_id AS "customerId", e.title, e.trade, e.site, e.supply,
             e.overhead_pct::float AS "overheadPct", e.contingency_pct::float AS "contingencyPct", e.markup_pct::float AS "markupPct", e.valid_days AS "validDays", e.lines, e.status, e.approved_by AS "approvedBy",
-            e.notes, e.lost_reason AS "lostReason", e.customer_po AS "customerPo", to_char(e.start_date,'YYYY-MM-DD') AS start, to_char(e.end_date,'YYYY-MM-DD') AS "end", e.mr_id AS "mrId", m.doc_no AS "mrNo",
+            e.notes, e.lost_reason AS "lostReason", e.customer_po AS "customerPo", to_char(e.start_date,'YYYY-MM-DD') AS start, to_char(e.end_date,'YYYY-MM-DD') AS "end", e.mr_id AS "mrId", m.doc_no AS "mrNo", e.project_id AS "projectId", pr.doc_no AS "projectNo",
             e.created_by AS "createdBy", e.version
-       FROM estimate e LEFT JOIN material_request m ON m.company_id=e.company_id AND m.id=e.mr_id
+       FROM estimate e LEFT JOIN material_request m ON m.company_id=e.company_id AND m.id=e.mr_id LEFT JOIN project pr ON pr.company_id=e.company_id AND pr.id=e.project_id
       WHERE e.company_id=$1 AND ($2::text IS NULL OR e.id=$2) ORDER BY e.doc_date, e.doc_no, e.rev`, [companyId, id ?? null])).rows
 }
 async function checkLines(tx: Tx, companyId: string, lines: BoqLine[]) {
@@ -172,12 +173,26 @@ export async function estimateRoutes(app: FastifyInstance) {
     return { from: ['Submitted', 'Approved', 'Sent', 'Lost'], set: { status: 'Superseded' }, what: 'revise', ret: nid }
   }))
 
-  /** Award: the customer's PO and the dates; a material request for the stock items that are short (to approve as usual). */
+  /** Award: the customer's PO and the dates; the project with the estimate as its budget; a material request for the stock items that are short (to approve as usual). */
   app.post('/estimates/:id/win', step('create', async (tx, p, e, body) => {
     const b = z.object({ customerPo: z.string().trim().max(60).default(''), start: dateStr, end: dateStr }).parse(body)
     if (e.status !== 'Sent' && e.status !== 'Approved') throw conflict('Send the proposal before recording the award.')
     if (!b.customerPo) throw badRequest('Enter the customer\'s PO or LOA number.')
     if (b.end < b.start) throw badRequest('The finish date must be after the start.')
+    const t0 = totals(e)
+    if (!(t0.sell > 0)) throw badRequest('The estimate has no selling price, so it cannot become a project. Revise it and price the BOQ.')
+    // the project: the same as the Projects screen makes (fixed price), with a task for each section of the BOQ
+    const projectId = randomUUID()
+    const projectNo = await nextDocNo(tx, p.companyId, 'PRJ', b.start)
+    const name = `${e.title.slice(0, 160 - b.customerPo.length - 3)} (${b.customerPo})`
+    await tx.query(`INSERT INTO project (company_id, id, doc_no, name, customer_id, branch_id, manager_id, start_date, end_date, billing, rate, contract_value, budget_cost, created_by)
+                    VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,$8,'fixed',0,$9,$10,$11)`,
+      [p.companyId, projectId, projectNo, name, e.customerId, e.branchId, b.start, b.end, t0.sell.toFixed(2), t0.cost.toFixed(2), p.userId])
+    const hours = new Map<string, number>()
+    for (const l of e.lines) hours.set(l.section, (hours.get(l.section) ?? 0) + (l.subcontract ? 0 : l.qty * l.labourHrs))
+    for (const [section, h] of hours) await tx.query('INSERT INTO project_task (company_id, id, doc_no, project_id, title, due_date, est_hours, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [p.companyId, randomUUID(), await nextDocNo(tx, p.companyId, 'TASK', today()), projectId, section, b.end, Math.min(round2(h), 999999.99).toFixed(2), p.userId])
+    await audit(tx, p, 'create', 'project', projectId, null, { no: projectNo, name, billing: 'fixed', from: `${e.no} rev ${e.rev}` })
     let mrId: string | null = null
     if (e.supply === 'turnkey') {
       const need = new Map<string, number>()
@@ -199,6 +214,6 @@ export async function estimateRoutes(app: FastifyInstance) {
         }
       }
     }
-    return { from: ['Sent', 'Approved'], set: { status: 'Won', customer_po: b.customerPo, start_date: b.start, end_date: b.end, mr_id: mrId }, what: 'win' }
+    return { from: ['Sent', 'Approved'], set: { status: 'Won', customer_po: b.customerPo, start_date: b.start, end_date: b.end, mr_id: mrId, project_id: projectId }, what: 'win' }
   }))
 }

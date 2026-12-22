@@ -52,6 +52,10 @@ export const POSTING_TYPES: Record<string, TypeInfo> = {
   pdc: { label: 'Post-dated cheque', flow: 'books', step: 'pdc', modules: ['finance'], view: 'pdc', paths: [/^\/pdcs\/(receive|issue)$/] },
   stock_entry: { attach: 'adjustment', label: 'Stock entry', flow: 'books', step: 'stock_entry', modules: ['inventory'], view: 'ste', paths: [/^\/adjustments$/] },
   landed_cost: { label: 'Landed cost', flow: 'books', step: 'landed_cost', modules: ['procurement'], view: 'landed', paths: [/^\/landed-costs$/] },
+  // 22 Dec (gaps found writing the manual): counts, claims and leave follow the same Save, then Submit
+  stock_count: { attach: 'adjustment', label: 'Stock count', flow: 'books', step: 'stock_count', modules: ['inventory'], view: 'ste', paths: [/^\/stock-counts$/] },
+  expense_claim: { label: 'Expense claim', flow: 'books', step: 'expense_claim', modules: ['hr'], view: 'claim', paths: [/^\/expense-claims$/] },
+  leave: { label: 'Leave request', flow: 'books', step: 'leave', modules: ['hr'], view: 'leave', paths: [/^\/leaves$/] },
 }
 const TYPES = Object.keys(POSTING_TYPES) as [string, ...string[]]
 
@@ -83,7 +87,8 @@ const EditZ = SaveZ.extend({ version: z.number().int().min(1) })
 
 const isMaker = (p: Principal, r: Pick<Row, 'created_by'>) => r.created_by === p.userId
 const mayChange = (p: Principal, r: Pick<Row, 'created_by'>) => isMaker(p, r) || isFullAdmin(p)
-const mayCreate = (p: Principal, t: TypeInfo) => t.modules.some(m => can(p, m, 'create') || can(p, m, 'post'))
+/** Posting rights stand in for create on the documents that post; a claim or a leave request is raised with create only. */
+const mayCreate = (p: Principal, t: TypeInfo) => t.modules[0] === 'hr' ? can(p, 'hr', 'create') : t.modules.some(m => can(p, m, 'create') || can(p, m, 'post'))
 /** The user as the draft's own posting screen sees them: a role that gives rights screen by screen is read by that screen's ticks. */
 const onScreen = (p: Principal, path: string): Principal => isScreenBased(p.perms) ? { ...p, screen: screenOfPath('POST', `/api${path}`) } : p
 /** Who may open a draft: whoever may open the posted document (its own list's rule), never a wider circle. */
@@ -102,6 +107,7 @@ const maySubmit = (p: Principal, r: Pick<Row, 'doc_type' | 'path' | 'payload'>) 
     bill: () => can(q, 'finance', 'create'), purchase_return: () => can(q, 'procurement', 'post'), supplier_payment: () => can(q, 'finance', 'post'),
     journal: () => can(q, 'finance', 'post'), pdc: () => can(q, 'finance', 'post'), stock_entry: () => can(q, 'inventory', 'post'),
     landed_cost: () => can(q, 'procurement', 'post') || can(q, 'procurement', 'create'),
+    stock_count: () => can(q, 'inventory', 'post'), expense_claim: () => can(q, 'hr', 'create'), leave: () => can(q, 'hr', 'create'),
   }
   return ok[r.doc_type]?.() ?? false
 }
@@ -137,6 +143,7 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
     ?? await one('SELECT branch_id AS b FROM goods_receipt WHERE company_id=$1 AND id=$2', s(b.receiptId))
     ?? await one('SELECT branch_id AS b FROM sales_invoice WHERE company_id=$1 AND id=$2', s(invoices?.invoiceId) ?? first(b.invoiceIds))
     ?? await one('SELECT branch_id AS b FROM purchase_bill WHERE company_id=$1 AND id=$2', first(b.billIds))
+    ?? await one('SELECT branch_id AS b FROM employee WHERE company_id=$1 AND id=$2', s(b.empId))
     ?? (p.branches === 'all' ? null : p.branches[0] ?? null)
 }
 

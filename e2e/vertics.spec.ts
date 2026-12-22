@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
+// the Report Builder opens step by step since 20 Dec; these checks drive the drag-and-drop layout, so they open that one
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('profix.builder.view', 'design') } catch { /* ignore */ } }) })
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { sessionStorage.setItem('qanat.auth', 'u1') } catch { /* ignore */ } }) })

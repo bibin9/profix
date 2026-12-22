@@ -25,6 +25,7 @@ import { SalesReportsPage } from './reports/SalesReports'
 import { ServerCatalogueReportsPage } from './pages/ServerCatalogueReports'
 import { ServerOnlyNote } from './pages/ServerProcReports'
 import { MisBoundary, MisLoading } from './reports/mis/shell'
+import { AppErrorBoundary } from './components/AppErrorBoundary'
 // the MIS report screens load on first use, with their charts, so the first screen stays light
 const ReportHub = lazy(() => import('./reports/mis/ReportHub'))
 const ExecutiveMis = lazy(() => import('./reports/mis/ExecutiveMis'))
@@ -203,7 +204,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace" inert={(compactNav && menu) || undefined}>
         {!compactNav && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={compactNav ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></div></main>
+        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></AppErrorBoundary></div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       <Drawers />

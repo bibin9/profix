@@ -52,7 +52,7 @@ export const DOCS = {
   rfq: { table: 'rfq', entities: ['rfq'], view: ['procurement'], branches: B, stamps: [['created_by', 'created_at', 'create'], ['awarded_by', 'awarded_on', 'award']] },
   letter_of_credit: { table: 'letter_of_credit', entities: ['letter_of_credit'], view: ['finance'], branches: B, stamps: [['created_by', 'created_at', 'open']] },
   // BR-104 stage 3: a saved draft of a posting document: who saved, changed, submitted or deleted it
-  posting_draft: { table: 'posting_draft', entities: ['posting_draft'], view: ['sales', 'finance', 'procurement', 'inventory'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
+  posting_draft: { table: 'posting_draft', entities: ['posting_draft'], view: ['sales', 'finance', 'procurement', 'inventory', 'hr'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
   payroll_run: { table: 'payroll_run', entities: ['payroll_run'], view: ['hr'], branches: 'ARRAY[]::text[]', wholeCompany: true,
     stamps: [['created_by', 'created_at', 'create'], ['approved_by', 'approved_on', 'approve'], ['paid_by', 'paid_on', 'pay']] },
 } as const satisfies Record<string, DocDef>

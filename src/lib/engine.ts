@@ -1,3 +1,4 @@
+import { transitLineLeft } from './moneyfigures'
 import { riskCheck } from './ratings'
 import { termsOnCreate } from './terms'
 import { CURRENCIES, fxTag, rateOn } from './currency'
@@ -599,7 +600,9 @@ export function stockAsOf(idx: Index, asOf: string): Map<string, number> {
   for (const m of idx.sorted) { if (m.date > asOf) break; out.set(key(m.sku, m.wh), (out.get(key(m.sku, m.wh)) ?? 0) + m.qty) }
   return out
 }
-export interface TransitLine { transfer: Transfer; sku: string; dispatched: number; received: number; outstanding: number; dispatchDate: string; lastReceipt?: string }
+export interface TransitLine { transfer: Transfer; sku: string; dispatched: number; received: number; outstanding: number; dispatchDate: string; lastReceipt?: string
+  /** value still in transit, as the Transfers list and the ledger have it (moneyfigures transitLineLeft) */
+  value: number }
 export function transitLines(idx: Index, asOf: string): TransitLine[] {
   const out: TransitLine[] = []
   for (const t of idx.data.transfers) {
@@ -607,7 +610,9 @@ export function transitLines(idx: Index, asOf: string): TransitLine[] {
     for (const l of t.lines) {
       let received = 0; let last: string | undefined
       for (const r of t.receipts) if (r.date <= asOf) for (const rl of r.lines) if (rl.sku === l.sku) { received += rl.qty; last = r.date }
-      out.push({ transfer: t, sku: l.sku, dispatched: l.qty, received, outstanding: l.qty - received, dispatchDate: t.dispatch.date, lastReceipt: last })
+      // what went back to the sender or was written off is no longer on the move (BR-109), as on the Transfers list
+      const outstanding = Math.max(0, l.qty - received - (l.returned ?? 0) - (l.writtenOff ?? 0))
+      out.push({ transfer: t, sku: l.sku, dispatched: l.qty, received, outstanding, dispatchDate: t.dispatch.date, lastReceipt: last, value: transitLineLeft(t, l, outstanding, idx.data.movements, asOf, avgCostAsOf(idx, l.sku, asOf)) })
     }
   }
   return out
