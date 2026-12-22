@@ -6,7 +6,7 @@ import { tGoods } from '../lib/goodsWords'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
-import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, recurringOnServer, supplierPaymentOnServer, type LandedChargeIn, asDraft, type DraftEdit } from '../lib/server'
+import { api, ApiError, isDraftSaved, submitPostingDraftOnServer, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, recurringOnServer, supplierPaymentOnServer, type LandedChargeIn, asDraft, type DraftEdit } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -481,12 +481,20 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
     const jl = serverLines()
     const post = () => journalOnServer({ date, narration: memo, branchId, costCentre: cc || undefined, lines: jl, ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) })
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; a recurring journal is set up and posted at once, as before
-    void serverAct(() => rec.on ? post() : asDraft({ docType: 'journal', form: { date, memo, cc, branchId, lines, fxp }, summary: { amount: dr, date, text: memo.trim() }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, post), r => `Journal ${r.docNo} posted.`)
+    const keep = () => asDraft({ docType: 'journal', form: { date, memo, cc, branchId, lines, fxp }, summary: { amount: dr, date, text: memo.trim() }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, post)
+    const repeat = () => recurringOnServer(undefined, { name: memo.trim() || tx('Recurring journal'), kind: 'journal', frequency: rec.frequency, start: nextDate(date, rec.frequency), end: rec.end || undefined, branchId, memo: memo.trim(), journal: jl.filter(l => l.debit || l.credit) })
+    // Workflow Studio 1B: where the journal needs approval it is kept as a draft and sent, and the repeat is set up all the same
+    const postNow = async () => { try { return await post() } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'approval_required') throw e
+      const k = await keep() as unknown
+      if (isDraftSaved(k)) { if (!k.waiting) k.waiting = (await submitPostingDraftOnServer(k.postingDraft.id)).waiting; const p = await repeat(); toast('ok', tf('Set to repeat {f}: profile {no}, next on {d}.', { f: tx(rec.frequency.toLowerCase()), no: p.no, d: fmtDate(nextDate(date, rec.frequency)) })) }
+      return k as Awaited<ReturnType<typeof post>> } }
+    void serverAct(() => rec.on ? postNow() : keep(), r => `Journal ${r.docNo} posted.`)
       .then(async r => {
         if (!r) return
         await att.uploadTo('journal', r.sourceId)
         if (rec.on) {
-          const made = await serverAct(() => recurringOnServer(undefined, { name: memo.trim() || tx('Recurring journal'), kind: 'journal', frequency: rec.frequency, start: nextDate(date, rec.frequency), end: rec.end || undefined, branchId, memo: memo.trim(), journal: jl.filter(l => l.debit || l.credit) }),
+          const made = await serverAct(repeat,
             p => tf('Set to repeat {f}: profile {no}, next on {d}.', { f: tx(rec.frequency.toLowerCase()), no: p.no, d: fmtDate(nextDate(date, rec.frequency)) }))
           if (!made) toast('err', tf('Journal {no} is posted, but the repeat was not set up. Set it up under Finance > Recurring Transactions.', { no: r.docNo }))
         }

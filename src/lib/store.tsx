@@ -644,7 +644,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (isDraftSaved(r)) {
         const d = r.postingDraft
         window.dispatchEvent(new Event('profix-drafts'))
-        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. ${d.docType === 'expense_claim' || d.docType === 'leave' ? 'It is not sent until you submit it.' : 'Nothing is posted until you submit it.'}`)
+        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. ${r.waiting ? `${r.waiting}. Nothing is posted yet.` : d.docType === 'expense_claim' || d.docType === 'leave' ? 'It is not sent until you submit it.' : 'Nothing is posted until you submit it.'}`)
         if (r.closeForm) setDrawers([])
         openDrawer({ kind: 'posting-draft', id: d.id }, !r.closeForm && !r.over)
         return undefined
@@ -657,6 +657,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return r
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
+      // Workflow Studio 1B: a rule held what this screen posts, and the server kept it as a draft that waits for approval:
+      // the popup that asked for it closes, and the draft opens over the screen it came from
+      else if (e instanceof ApiError && e.code?.startsWith('held_for_approval:')) {
+        window.dispatchEvent(new Event('profix-held')); window.dispatchEvent(new Event('profix-drafts'))
+        toast('ok', e.message)
+        // an advance is taken on a form of its own over its order: that form is done too
+        setDrawers(s => s[s.length - 1]?.kind === 'order-advance' ? s.slice(0, -1) : s)
+        openDrawer({ kind: 'posting-draft', id: e.code.slice('held_for_approval:'.length) })
+      }
       else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return undefined
     } finally { setTimeout(() => setBusy(false), 300) }

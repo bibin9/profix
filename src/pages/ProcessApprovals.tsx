@@ -84,7 +84,8 @@ export function ServerApprovals() {
   const decide = (row: TaskRow, what: Decision, why = '') => void serverAct(() => decideTask(row, what, why.trim()), r => said(row, what, r.status))
     .then(r => { if (r) { setAsk(null); setReason(''); setReview(null) } })
   const askWhy = (row: TaskRow, what: 'reject' | 'send-back') => { setReason(''); setAsk({ row, what }) }
-  const show = (r: TaskRow) => { const d = DRAWER[r.docType]; if (d) openDrawer(d(r.docId)); else setReview(r) }
+  // a document held before it is posted is still a draft: its draft opens
+  const show = (r: TaskRow) => { const d = DRAWER[r.docType]; if (d) openDrawer(d(r.docId)); else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
   return (
     <div data-testid="proc-approvals">
       <div className="toolbar slim pa-bar">
@@ -103,7 +104,7 @@ export function ServerApprovals() {
             <tbody>{shown.map(r => <Fragment key={`${r.source}-${r.id}`}>
               <tr data-testid={`pa-row-${r.docNo}`}>
                 <td><button className="link" onClick={() => show(r)} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{tx(r.doc)} · {tx(r.branchName)}</div></td>
-                <td data-stack-label={tx('For')}>{r.party || '–'}</td><td className="num" data-stack-label={tx('Value')}>{r.amount === null ? '–' : fmtAED(Number(r.amount))}</td>
+                <td data-stack-label={tx('For')}>{r.party || '–'}</td><td className="num" data-stack-label={tx('Value')}>{r.amount == null ? '–' : fmtAED(Number(r.amount))}</td>
                 <td data-stack-label={tx('Why it needs approval')}><div>{r.reasons.join('; ')}{(r.rule || r.note) && <div className="small muted">{r.rule ? tf('Rule: {rule}', { rule: r.rule }) : ''}{r.levels > 1 ? ` · ${tf('level {level} of {levels}', { level: r.level, levels: r.levels })}` : ''}{r.note ? ` · ${tf('note: {note}', { note: r.note })}` : ''}</div>}</div></td>
                 <td data-stack-label={tx('Sent by')}><div>{r.requestedBy || '–'}<div className="small muted">{when(r.requestedAt)}</div></div></td>
                 <td data-stack-label={tx('Status')}><div><Badge tone={TONE[r.status] ?? 'blue'}>{tx(WORD[r.status] ?? r.status)}</Badge>{r.overdue && <> <Badge tone="red">{tx('Overdue')}</Badge></>}{r.status === 'pending' && r.waitingFor && <div className="small muted">{tf('for {who}', { who: tx(r.waitingFor) })}{r.escalated ? ` · ${tx('escalated')}` : ''}</div>}{r.actingFor && <div className="small muted">{tf('you decide for {who}', { who: r.actingFor })}</div>}

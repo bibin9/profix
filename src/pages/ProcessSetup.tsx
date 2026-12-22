@@ -302,13 +302,14 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
 }
 
 /* ---------------- condition fields shared by rules and skips ---------------- */
-function CondFields({ c, onChange, setup, sales, forSkip, cash, ret }: { c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
+function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, money, at = 'incl. VAT' }: { /** a document without items */ money?: boolean; /** what the total is */ at?: string; c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
+  const totalIs = (edge: string) => at ? `Total ${edge} (AED, ${at})` : `Total ${edge} (AED)`
   const put = (patch: Cond) => { const n = { ...c, ...patch }; for (const k of Object.keys(n) as (keyof Cond)[]) { const v = n[k]; if (v === undefined || v === false || (Array.isArray(v) && !v.length)) delete n[k] } onChange(n) }
   const toggle = (list: string[] | undefined, v: string) => (list ?? []).includes(v) ? (list ?? []).filter(x => x !== v) : [...(list ?? []), v]
   return <>
     <div className="form-grid">
-      {!forSkip && <Field label="Total above (AED, incl. VAT)" hint="Leave empty for any amount"><input inputMode="decimal" value={c.amountFrom ?? ''} onChange={e => put({ amountFrom: num(e.target.value) })} data-testid="ps-c-amountFrom" /></Field>}
-      <Field label="Total up to (AED, incl. VAT)" hint="Leave empty for no upper limit"><input inputMode="decimal" value={c.amountTo ?? ''} onChange={e => put({ amountTo: num(e.target.value) })} data-testid="ps-c-amountTo" /></Field>
+      {!forSkip && <Field label={at === 'incl. VAT' ? 'Total above (AED, incl. VAT)' : totalIs('above')} helpId="total-above" hint="Leave empty for any amount"><input inputMode="decimal" value={c.amountFrom ?? ''} onChange={e => put({ amountFrom: num(e.target.value) })} data-testid="ps-c-amountFrom" /></Field>}
+      <Field label={at === 'incl. VAT' ? 'Total up to (AED, incl. VAT)' : totalIs('up to')} helpId="total-up-to" hint="Leave empty for no upper limit"><input inputMode="decimal" value={c.amountTo ?? ''} onChange={e => put({ amountTo: num(e.target.value) })} data-testid="ps-c-amountTo" /></Field>
       {sales && !forSkip && <Field label="Line discount above (%)"><input inputMode="decimal" value={c.discountPctAbove ?? ''} onChange={e => put({ discountPctAbove: num(e.target.value) })} data-testid="ps-c-discount" /></Field>}
       {sales && !forSkip && <Field label="Margin below (%)" hint="On any stock line, against its cost"><input inputMode="decimal" value={c.marginPctBelow ?? ''} onChange={e => put({ marginPctBelow: num(e.target.value) })} data-testid="ps-c-margin" /></Field>}
     </div>
@@ -318,7 +319,7 @@ function CondFields({ c, onChange, setup, sales, forSkip, cash, ret }: { c: Cond
       {sales && forSkip && cash && <label className="ps-check"><input type="checkbox" checked={!!c.cashSale} onChange={e => put({ cashSale: e.target.checked })} data-testid="ps-c-cash" /> Cash sale</label>}
       {ret && <label className="ps-check"><input type="checkbox" checked={!!c.warrantyCase} onChange={e => put({ warrantyCase: e.target.checked })} data-testid="ps-c-warranty" /> Warranty case (ticked on the return)</label>}
     </div>
-    {setup.categories.length > 0 && <Field label="Only when it includes items of category" wide hint="None ticked means any item">
+    {!money && setup.categories.length > 0 && <Field label="Only when it includes items of category" wide hint="None ticked means any item">
       <div className="ps-checks">{setup.categories.map(x => <label key={x} className="ps-check"><input type="checkbox" checked={(c.itemCategories ?? []).includes(x)} onChange={() => put({ itemCategories: toggle(c.itemCategories, x) })} data-testid={`ps-c-cat-${x}`} /> {x}</label>)}</div></Field>}
     {setup.branches.length > 1 && <Field label="Only in branch" wide hint="None ticked means every branch">
       <div className="ps-checks">{setup.branches.map(b => <label key={b.id} className="ps-check"><input type="checkbox" checked={(c.branchIds ?? []).includes(b.id)} onChange={() => put({ branchIds: toggle(c.branchIds, b.id) })} data-testid={`ps-c-branch-${b.code}`} /> {b.name}</label>)}</div></Field>}
@@ -327,7 +328,10 @@ function CondFields({ c, onChange, setup, sales, forSkip, cash, ret }: { c: Cond
 
 function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, taken }: { reload: () => Promise<unknown>; rule: ApprovalRule; isNew: boolean; docType: string; setup: Setup; onClose: () => void; onSave: (r: ApprovalRule) => void; taken: string[] }) {
   const [r, setR] = useState<ApprovalRule>(rule)
-  const sales = docType === 'quotation' || docType === 'sales_order'
+  const sales = docType === 'quotation' || docType === 'sales_order' || docType === 'invoice'
+  // money documents hold no items; goods received and stock entries are valued at cost
+  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost'].includes(docType)
+  const at = docType === 'grn' ? 'before VAT' : docType === 'stock_entry' ? 'at cost' : money && docType !== 'landed_cost' ? '' : undefined
   const ret = docType === 'sales_return' || docType === 'purchase_return'
   const setLevel = (i: number, patch: Partial<Level>) => setR(x => ({ ...x, levels: x.levels.map((l, j) => j === i ? { ...l, ...patch } : l) }))
   const tog = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v]
@@ -350,7 +354,7 @@ function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, taken }
         </div>
         <h4>When does it apply?</h4>
         <p className="small muted">Every condition you fill in must hold. Leave all empty to send every document for approval.</p>
-        <CondFields c={r.conditions} onChange={c => setR({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} />
+        <CondFields c={r.conditions} onChange={c => setR({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} at={at} />
         {r.when ? <><p className="small muted">{Object.keys(r.conditions).length ? 'And also:' : 'It applies when:'}</p>
           <WhenEditor w={r.when} onChange={w => setR({ ...r, when: w })} onRemove={() => setR(x => { const n = { ...x }; delete n.when; return n })} fields={fields} setup={setup} docType={docType} /></>
           : <Btn size="sm" icon={<Plus size={14} />} onClick={() => setR({ ...r, when: newGroup(fields) })} data-testid="ps-when-start">Add “any of” or grouped conditions</Btn>}

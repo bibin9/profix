@@ -1284,7 +1284,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Approve, reject or send back', clicks: [
       { do: 'Approvers open Transactions › My Tasks or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
-      { do: 'Going on leave? Under Out of office on the Approvals screen click Add delegate.' },
+      { do: 'Going on leave? Under Out of office on the My Tasks screen click Add delegate.' },
     ] },
   ], terms: ['Approval'] },
   'settings:web-shop': { purpose: 'Sell online from the same stock. Connect a WooCommerce shop, publish items with their price and free stock, push changes, and bring web orders in as sales orders (the shopper is added as a customer). Enterprise only. The demo checks the keys but sends nothing.', steps: [

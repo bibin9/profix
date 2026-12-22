@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { gatePosting } from '../process/posting.js'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, screenCan, seesStockCost, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
@@ -145,7 +146,8 @@ const AdjIn = z.object({
     lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
   })
 type AdjBody = z.infer<typeof AdjIn>
-export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: string | undefined) {
+/** `gate` false: the differences of a stock count, which is its own step (Workflow Studio 1B leaves it as it is). */
+export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: string | undefined, gate = true) {
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   const id = randomUUID()
@@ -159,6 +161,7 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
   }
   await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by, account, purpose, damage_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
     [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null])
+  if (gate) gatePosting(tx, p, 'stock_entry', id)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
   const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
   const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit, ccDefault: x.ccDefault } : x)
@@ -451,7 +454,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         await audit(tx, p, 'count', 'warehouse', b.wh, null, { date: b.date, items: counted.length, differences: 0 }, req.ip)
         return { id: null, docNo: null, differences: 0, counted: counted.length }
       }
-      const r = await postAdjustment(tx, p, { date: b.date, wh: b.wh, reason: 'count', purpose: 'count', notes: b.notes || `Stock count: ${counted.length} items counted, ${lines.length} differences`, lines }, req.ip)
+      const r = await postAdjustment(tx, p, { date: b.date, wh: b.wh, reason: 'count', purpose: 'count', notes: b.notes || `Stock count: ${counted.length} items counted, ${lines.length} differences`, lines }, req.ip, false)
       return { ...r, differences: lines.length, counted: counted.length }
     })
   })
@@ -1055,6 +1058,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       for (const [i, l] of b.lines.entries()) if (l.taxCode)
         await tx.query('INSERT INTO journal_tax_line (company_id, journal_id, line_no, branch_id, account, tax_code, net, vat, doc_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
           [p.companyId, j!.id, i + 1, branchId, l.account, l.taxCode, (l.debit.gt(0) ? l.debit : l.credit.neg()).toFixed(2), (l.debit.gt(0) ? lineVat[i]! : lineVat[i]!.neg()).toFixed(2), b.date])
+      gatePosting(tx, p, 'journal', j!.id)
       await audit(tx, p, 'post', 'journal', id, null, { docNo: j?.docNo, narration: b.narration, total: dr.toFixed(2) }, req.ip)
       return { id: j!.id, docNo: j!.docNo, sourceId: id, total: dr.toFixed(2) }
     })
