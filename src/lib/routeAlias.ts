@@ -12,11 +12,15 @@ export const ROUTE_ALIASES: Readonly<Record<string, { module: ModuleId; page: st
   'finance/bank-cash': { module: 'finance', page: 'bank' },
   // round 2 (11 Dec): a one-word address for the items list (#/items) opened "Page not found"
   'items': { module: 'inventory', page: 'items' },
+  // 22 Dec: Process Setup is called Workflow Studio; its own address stays, and its new name works too
+  'settings/workflow-studio': { module: 'settings', page: 'process' },
 }
+/** With the server only: the older Workflows screen is replaced by Workflow Studio. The offline demo keeps it. */
+const SERVER_ALIASES: typeof ROUTE_ALIASES = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1' ? { 'settings/workflows': { module: 'settings', page: 'process' } } : {}
 
 /** The screen an alias address stands for, or undefined when the address is a screen's own. A one-word alias (#/items) is
  *  never the name of a module, so a module's own address (#/sales) is left alone. */
 export function routeAlias(module: string, page?: string): { module: ModuleId; page: string } | undefined {
   const k = page ? `${module}/${page}` : module
-  return Object.hasOwn(ROUTE_ALIASES, k) ? ROUTE_ALIASES[k] : undefined
+  return Object.hasOwn(ROUTE_ALIASES, k) ? ROUTE_ALIASES[k] : Object.hasOwn(SERVER_ALIASES, k) ? SERVER_ALIASES[k] : undefined
 }

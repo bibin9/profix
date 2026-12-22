@@ -203,7 +203,7 @@ const blocked = (message: string) => new HttpError(409, message, 'process_setup'
 /** Refuse a step the company has switched off. */
 export async function requireStep(tx: Tx, p: Principal, flow: Flow, step: string, branchId: string | null) {
   const def = await currentDef(tx, p, flow, branchId)
-  if (def && def.steps[step] === 'disabled') throw blocked(`${stepLabel(flow, step)} is switched off in Process Setup for this ${branchId ? 'branch' : 'company'}.`)
+  if (def && def.steps[step] === 'disabled') throw blocked(`${stepLabel(flow, step)} is switched off in Workflow Studio for this ${branchId ? 'branch' : 'company'}.`)
 }
 
 /**
@@ -219,7 +219,7 @@ export async function requirePrior(tx: Tx, p: Principal, flow: Flow, step: strin
     if (skips.some(s => matches(s.conditions, f).ok)) return
   }
   const allowed = skips.length ? ` Allowed without one: ${skips.map(s => s.name || matches(s.conditions, { amount: 0, maxDiscountPct: 0, minMarginPct: null, overCreditLimit: true, categories: s.conditions.itemCategories ?? [], branchId: s.conditions.branchIds?.[0] ?? branchId, serviceOnly: true, cashSale: true }).reasons.join(', ')).join('; ')}.` : ''
-  throw blocked(`${stepLabel(flow, step)} is mandatory in Process Setup: ${doing}.${allowed}`)
+  throw blocked(`${stepLabel(flow, step)} is mandatory in Workflow Studio: ${doing}.${allowed}`)
 }
 
 /** The mode of a step in the setup that applies now (optional when nothing is set up). */
@@ -235,7 +235,7 @@ export async function requireFields(tx: Tx, p: Principal, flow: Flow, step: stri
   if (!need?.length) return
   const info = CATALOG[flow].steps.find(s => s.id === step)
   const missing = need.filter(f => values[f] === undefined || values[f] === null || String(values[f]).trim() === '')
-  if (missing.length) throw new HttpError(400, `${missing.map(f => info?.fields?.find(x => x.id === f)?.label ?? f).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} mandatory on a ${stepLabel(flow, step).toLowerCase()} (Process Setup).`, `fields_required:${missing.join(',')}`)
+  if (missing.length) throw new HttpError(400, `${missing.map(f => info?.fields?.find(x => x.id === f)?.label ?? f).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} mandatory on a ${stepLabel(flow, step).toLowerCase()} (Workflow Studio).`, `fields_required:${missing.join(',')}`)
 }
 
 /** A business rule of the setup a document follows (its own snapshot), or of the setup in force now. */
@@ -248,7 +248,7 @@ export async function ruleOf<K extends keyof Def['rules']>(tx: Tx, p: Principal,
 export function requireWhole(allowed: boolean, what: string, lines: { sku: string; left: string | number; qty: string | number | null }[]) {
   if (allowed) return
   const short = lines.find(l => D(l.left).gt(0) && (l.qty === null || D(l.qty).lt(l.left)))
-  if (short) throw blocked(`Part ${what} is switched off in Process Setup: ${what === 'invoicing' ? 'invoice' : what === 'receipt' ? 'receive' : 'deliver'} everything that is left in one go (${short.sku} has ${D(short.left).toFixed()} left${short.qty === null ? '' : `, you entered ${D(short.qty).toFixed()}`}).`)
+  if (short) throw blocked(`Part ${what} is switched off in Workflow Studio: ${what === 'invoicing' ? 'invoice' : what === 'receipt' ? 'receive' : 'deliver'} everything that is left in one go (${short.sku} has ${D(short.left).toFixed()} left${short.qty === null ? '' : `, you entered ${D(short.qty).toFixed()}`}).`)
 }
 
 /** Document number: one series per company (as always), or one per branch where the setup asks for it. */
@@ -279,7 +279,7 @@ const DOC_SQL: Record<DocType, string> = {
                     NULL AS "partyId", f.name || ' to ' || w.name AS "partyName", t.created_by AS "createdBy", t.process_snapshot_id AS "snapshotId"
                FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh WHERE t.company_id=$1 AND t.id = ANY($2)`,
 }
-async function docRows(tx: Tx, companyId: string, docType: DocType, ids: string[]): Promise<Map<string, DocRow>> {
+export async function docRows(tx: Tx, companyId: string, docType: DocType, ids: string[]): Promise<Map<string, DocRow>> {
   const out = new Map<string, DocRow>()
   if (ids.length) for (const r of (await tx.query<DocRow>(DOC_SQL[docType], [companyId, ids])).rows) out.set(r.id, r)
   return out
@@ -530,7 +530,7 @@ function view(req: Req, n: Names, steps: Step[], canDecide: boolean): ApprovalVi
 type WithActions = { id: string; actions: string[] }
 // the gated step waits on a document that is still open: a draft, except a quotation, whose gate (convert) applies once
 // it is submitted, Ready to send or Sent (BRD 20 Dec, BR-104/BR-107); a quotation still in draft cannot be converted at all
-const isDraft = (status: string, docType?: DocType) => docType === 'quotation' ? status === 'ready' || status === 'sent' : status === 'draft'
+export const isDraft = (status: string, docType?: DocType) => docType === 'quotation' ? status === 'ready' || status === 'sent' : status === 'draft'
 
 /**
  * The single place that turns "what the document could do next" into "what this company's setup allows now":
@@ -801,10 +801,11 @@ export async function cancelPending(tx: Tx, p: Principal, docType: DocType, id: 
   if (r.rowCount) await audit(tx, p, 'approval_cancel', docType, id, { approval: 'pending' }, { approval: 'cancelled', why }, ip)
 }
 
-/** The approvals list: waiting for me, sent by me, and (for those who see the setup) everything, newest first. */
-export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all') {
+/** The approvals list: waiting for me, sent by me, decided by me (My Tasks), and (for those who see the setup) everything, newest first. */
+export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all' | 'done') {
   await sweep(tx, p.companyId)
-  const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status NOT IN ('cancelled','withdrawn') AND ($2 <> 'mine' OR status='pending') AND ($2 <> 'sent' OR requested_by=$3) ORDER BY (status='pending') DESC, requested_at DESC LIMIT 300`, [p.companyId, scope, p.userId])).rows
+  const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status NOT IN ('cancelled','withdrawn') AND ($2 <> 'mine' OR status='pending') AND ($2 <> 'sent' OR requested_by=$3)
+    AND ($2 <> 'done' OR EXISTS (SELECT 1 FROM approval_step s WHERE s.company_id=approval_request.company_id AND s.request_id=approval_request.id AND s.approver_id=$3)) ORDER BY (status='pending') DESC, requested_at DESC LIMIT 300`, [p.companyId, scope, p.userId])).rows
   if (!reqs.length) return []
   const n = await names(tx, p.companyId), dels = await delegations(tx, p.companyId)
   const steps = (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2) ORDER BY at`, [p.companyId, reqs.map(r => r.id)])).rows
@@ -815,7 +816,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
     const canDecide = !!mine && !decided && stillOpen(r, n, dels, mine.slots, steps)
     if (scope === 'mine' && !canDecide) continue
     if (scope === 'all' && !canBranch(p, r.branch_id)) continue
-    if (scope !== 'mine' && r.requested_by !== p.userId && !canDecide && !can(p, 'settings', 'view') && !can(p, 'finance', 'view')) continue
+    if (scope !== 'mine' && scope !== 'done' && r.requested_by !== p.userId && !canDecide && !can(p, 'settings', 'view') && !can(p, 'finance', 'view')) continue
     out.push({
       id: r.id, docType: r.doc_type, docId: r.doc_id, docNo: r.doc_no, doc: docLabel(r.doc_type), party: r.party_name, amount: r.amount, branchId: r.branch_id, branchName: n.branches.get(r.branch_id) ?? '',
       rule: r.rule.name, reasons: r.reasons, status: r.status, level: r.current_level, levels: r.rule.levels.length, note: r.note, escalated: r.escalated,

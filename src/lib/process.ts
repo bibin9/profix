@@ -73,6 +73,13 @@ export const saveGroupOnServer = (b: { id?: string; name: string; members: strin
 export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/simulate', b)
 
 export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRow[]>('GET', `/approvals?scope=${scope}`)
+/** My Tasks: every approval in one list, the company's rules (workflow) and the modules' own approvals (module). */
+export type TaskBox = 'mine' | 'sent' | 'returned' | 'done' | 'all'
+export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_claim' | 'leave' | 'payroll' | 'muster' | 'estimate'
+export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean }
+export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
+export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
+export const taskDetailOnServer = (type: ModuleTask, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number }>('POST', `/approvals/${id}/${what}`, { reason })
 export const withdrawApprovalOnServer = (id: string) => api<{ status: string }>('POST', `/approvals/${id}/withdraw`, {})

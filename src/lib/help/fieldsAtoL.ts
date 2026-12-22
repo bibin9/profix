@@ -191,7 +191,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'debit': 'The amount debited on this line. In a journal, total debits must equal total credits.',
   'decimal-places': 'How many decimals amounts in this currency are kept and printed with: 2 for most currencies, 3 for KWD, BHD and OMR, 0 for JPY.',
   'deductions': 'Amounts taken off pay this month, such as advances or fines.',
-  'default-discount-pct': 'The line discount this customer usually gets. It fills in on each new quotation, order and invoice line for them and can still be changed on the line. Discount approval rules in Process Setup still apply.',
+  'default-discount-pct': 'The line discount this customer usually gets. It fills in on each new quotation, order and invoice line for them and can still be changed on the line. Discount approval rules in Workflow Studio still apply.',
   'default-branch': 'The branch new documents open in. Users can still switch branch at the top of the screen.',
   'deliver-to': 'The warehouse the goods are delivered to or received into. Stock goes up in this warehouse.',
   'delivered': 'How much of this line has already been delivered to the customer.',

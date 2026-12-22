@@ -1,79 +1,168 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import { TransferRequestsWaiting } from '../drawers/TransferRequest'
-import { Check, Undo2, X, UserCheck, UserPlus, Plus } from 'lucide-react'
+import { Check, Eye, Pencil, Undo2, X, UserCheck, UserPlus, Plus } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { Btn, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
+import { Btn, Section, Badge, Field, KV, Modal, EmptyState } from '../components/ui'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
-import { approvalsOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcDocType } from '../lib/process'
+import { t as tx, tf } from '../lib/i18n'
+import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateStepOnServer, musterStepOnServer, payrollStepOnServer } from '../lib/server'
+import { SidePanel } from './ProcessSetup'
+import { tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type Delegate, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
 
-const DRAWER: Record<ProcDocType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
-  sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }) }
-const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue' }
-const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back' }
-const when = (iso: string) => companyWhen(iso, { year: false })
-const TABS = [['mine', 'Waiting for me'], ['sent', 'Sent by me'], ['all', 'All']] as const
+const DRAWER: Partial<Record<TaskRow['docType'], (id: string) => DrawerSpec>> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
+  sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }), transfer_request: id => ({ kind: 'transfer', id }), expense_claim: id => ({ kind: 'claim', id }) }
+const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue' | 'neutral'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue', cancelled: 'neutral' }
+const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back', cancelled: 'Cancelled' }
+const when = (at: string) => !at ? '' : at.length === 10 ? fmtDate(at) : companyWhen(at, { year: false })
+const TABS: [TaskBox, string][] = [['mine', 'To approve'], ['sent', 'Sent by me'], ['returned', 'Returned to me'], ['done', 'Done'], ['all', 'All']]
+const EMPTY: Record<TaskBox, [string, string]> = {
+  mine: ['Nothing is waiting for you', 'Documents that need your approval appear here, and in the bell at the top.'],
+  sent: ['Nothing here', 'Documents you sent for approval appear here until they are decided and after.'],
+  returned: ['Nothing was returned to you', 'Documents sent back or rejected appear here until you change them and send them again.'],
+  done: ['Nothing here', 'Documents you approved, rejected or sent back appear here.'],
+  all: ['Nothing here', 'Approval requests appear here once a document is sent for approval.'],
+}
+/** Payroll is decided after a look at its figures, and a transfer request in its own panel, where part of it can be approved. */
+const reviewFirst = (r: TaskRow) => r.docType === 'payroll' || r.docType === 'transfer_request'
+
+type Decision = 'approve' | 'reject' | 'send-back'
+/** The decision goes to whoever owns the document: the approval rules, or the module's own approval step. */
+async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ status: string }> {
+  if (r.source === 'workflow') return decideApprovalOnServer(r.id, what, why)
+  const yes = what === 'approve'
+  switch (r.docType) {
+    case 'material_request': await decideMrOnServer(r.docId, yes ? 'approve' : 'reject', why); break
+    case 'expense_claim': await decideClaimOnServer(r.docId, yes, why); break
+    case 'leave': await decideLeaveOnServer(r.docId, yes ? 'approve' : 'reject', why); break
+    case 'payroll': await payrollStepOnServer(r.docId, 'approve'); break
+    case 'muster': await musterStepOnServer(r.docId, 'approve'); break
+    case 'estimate': await estimateStepOnServer(r.docId, 'approve'); break
+    default: throw new Error(tf('{no} is decided on its own screen.', { no: r.docNo }))
+  }
+  return { status: yes ? 'approved' : 'rejected' }
+}
 
 /**
- * Approvals from Process Setup (server): what waits for me, with Approve / Send back / Reject on the row so it is
- * decided from this one screen; what I sent; and who decides for me while I am away.
+ * My Tasks (server): every approval in one list, the ones the company's rules ask for and the ones material requests,
+ * transfer requests, claims, leave, payroll, musters and estimates carry themselves. Decided from this one screen; what I
+ * sent, what came back to me, what I decided; and who decides for me while I am away.
  */
 export function ServerApprovals() {
   const { idx, serverAct, busy, openDrawer, toast } = useApp()
-  const [tab, setTab] = useState<'mine' | 'sent' | 'all'>('mine')
-  const [rows, setRows] = useState<InboxRow[] | null>(null)
-  const [ask, setAsk] = useState<{ row: InboxRow; what: 'reject' | 'send-back' } | null>(null)
+  const [tab, setTab] = useState<TaskBox>('mine')
+  const [got, setGot] = useState<{ tab: TaskBox; rows: TaskRow[] } | null>(null)
+  const [counts, setCounts] = useState({ mine: 0, returned: 0 })
+  const [ask, setAsk] = useState<{ row: TaskRow; what: 'reject' | 'send-back' } | null>(null)
   const [reason, setReason] = useState('')
-  const [move, setMove] = useState<InboxRow | null>(null)
+  const [move, setMove] = useState<TaskRow | null>(null)
   const [open, setOpen] = useState<string | null>(null)
-  const load = useCallback(() => { approvalsOnServer(tab).then(setRows, e => { setRows([]); toast('err', (e as Error).message) }) }, [tab, toast])
+  const [review, setReview] = useState<TaskRow | null>(null)
+  const [find, setFind] = useState('')
+  const [doc, setDoc] = useState('')
+  const [branch, setBranch] = useState('')
+  const [late, setLate] = useState(false)
+  const load = useCallback(() => { tasksOnServer(tab).then(r => { setGot({ tab, rows: r.rows }); setCounts(r.counts) }, e => { setGot({ tab, rows: [] }); toast('err', (e as Error).message) }) }, [tab, toast])
   // read again whenever the books reload (a decision here or on a document)
   useEffect(() => { load() }, [load, idx.data])
-  const decide = (row: InboxRow, what: 'approve' | 'reject' | 'send-back', why = '') => void serverAct(() => decideApprovalOnServer(row.id, what, why),
-    r => what === 'approve' ? (r.status === 'approved' ? `${row.docNo} approved. ${row.requestedBy} has been told.` : `${row.docNo} approved at your level. It now waits for the next level.`) : what === 'reject' ? `${row.docNo} rejected. ${row.requestedBy} has been told why.` : `${row.docNo} sent back to ${row.requestedBy} for revision.`)
-    .then(r => { if (r) { setAsk(null); setReason('') } })
+  // an answer for the tab just left is not shown under the new one
+  const rows = got?.tab === tab ? got.rows : null
+  const docs = [...new Set((rows ?? []).map(r => r.doc))].sort(), branches = [...new Map((rows ?? []).filter(r => r.branchId).map(r => [r.branchId, r.branchName]))]
+  // a choice the rows of this tab do not have stays off, so a filter never hides everything without showing why
+  const docOn = docs.includes(doc) ? doc : '', branchOn = branches.some(([id]) => id === branch) ? branch : ''
+  const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = (rows ?? []).filter(r => (!docOn || r.doc === docOn) && (!branchOn || r.branchId === branchOn) && (!late || r.overdue)
+    && (!words.length || (hay => words.every(w => hay.includes(w)))([r.docNo, r.doc, r.party, r.requestedBy, r.rule ?? '', ...r.reasons].join(' ').toLowerCase())))
+  const filtered = !!(words.length || docOn || branchOn || late)
+  const clear = () => { setFind(''); setDoc(''); setBranch(''); setLate(false) }
+  const said = (row: TaskRow, what: Decision, status: string) => {
+    const v = { no: row.docNo, who: row.requestedBy || tx('its maker') }
+    if (row.source === 'module') return what === 'approve' ? tf('{no} approved.', v) : tf('{no} rejected.', v)
+    return what === 'approve' ? (status === 'approved' ? tf('{no} approved. {who} has been told.', v) : tf('{no} approved at your level. It now waits for the next level.', v))
+      : what === 'reject' ? tf('{no} rejected. {who} has been told why.', v) : tf('{no} sent back to {who} for revision.', v)
+  }
+  const decide = (row: TaskRow, what: Decision, why = '') => void serverAct(() => decideTask(row, what, why.trim()), r => said(row, what, r.status))
+    .then(r => { if (r) { setAsk(null); setReason(''); setReview(null) } })
+  const askWhy = (row: TaskRow, what: 'reject' | 'send-back') => { setReason(''); setAsk({ row, what }) }
+  const show = (r: TaskRow) => { const d = DRAWER[r.docType]; if (d) openDrawer(d(r.docId)); else setReview(r) }
   return (
     <div data-testid="proc-approvals">
-      {tab === 'mine' && <TransferRequestsWaiting />}
-      <div className="toolbar slim"><div className="seg" role="tablist">{TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { if (id === tab) { load(); return } setRows(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{label}</button>)}</div></div>
-      <div className="card table-card">
-        {!rows ? <p className="small muted" style={{ padding: 14 }}>Loading…</p> : !rows.length ? <EmptyState title={tab === 'mine' ? 'Nothing is waiting for you' : 'Nothing here'}>{tab === 'mine' ? 'Documents that need your approval appear here, and in the bell at the top.' : 'Approval requests appear here once a document is sent for approval.'}</EmptyState> : (
-          <table className="dt" data-testid="pa-table"><thead><tr><th>Document</th><th>Customer / supplier</th><th className="num">Value</th><th>Why it needs approval</th><th>Sent by</th><th>Status</th><th /></tr></thead>
-            <tbody>{rows.map(r => <Fragment key={r.id}>
+      <div className="toolbar slim pa-bar">
+        <div className="seg" role="tablist" aria-label={tx('My Tasks')}>{TABS.map(([id, label]) => { const n = id === 'mine' ? counts.mine : id === 'returned' ? counts.returned : 0
+          return <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { if (id === tab) { load(); return } setOpen(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{tx(label)}{n > 0 && <span data-testid={`pa-count-${id}`}> ({n})</span>}</button> })}</div>
+        <input type="search" className="pa-find" value={find} onChange={e => setFind(e.target.value)} placeholder={tx('Search number, name or reason')} aria-label={tx('Search number, name or reason')} data-testid="pa-find" />
+        <select value={docOn} onChange={e => setDoc(e.target.value)} aria-label={tx('Document')} data-testid="pa-doc"><option value="">{tx('All documents')}</option>{docs.map(d => <option key={d} value={d}>{tx(d)}</option>)}</select>
+        <select value={branchOn} onChange={e => setBranch(e.target.value)} aria-label={tx('Branch')} data-testid="pa-branch"><option value="">{tx('All branches')}</option>{branches.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+        <label className="ps-check"><input type="checkbox" checked={late} onChange={e => setLate(e.target.checked)} data-testid="pa-late" /> {tx('Overdue only')}</label>
+      </div>
+      <div className="card table-card pa-stack">
+        {!rows ? <p className="small muted" style={{ padding: 14 }}>{tx('Loading…')}</p>
+          : !rows.length ? <EmptyState title={EMPTY[tab][0]}>{tx(EMPTY[tab][1])}</EmptyState>
+          : !shown.length && filtered ? <EmptyState title="Nothing matches these filters" action={<Btn onClick={clear} data-testid="pa-clear">Clear filters</Btn>}>{tx('Change the search or the filters to see more.')}</EmptyState> : (
+          <table className="dt dt-stack" data-testid="pa-table"><thead><tr><th>{tx('Document')}</th><th>{tx('For')}</th><th className="num">{tx('Value')}</th><th>{tx('Why it needs approval')}</th><th>{tx('Sent by')}</th><th>{tx('Status')}</th><th /></tr></thead>
+            <tbody>{shown.map(r => <Fragment key={`${r.source}-${r.id}`}>
               <tr data-testid={`pa-row-${r.docNo}`}>
-                <td><button className="link" onClick={() => openDrawer(DRAWER[r.docType](r.docId))} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{r.doc} · {r.branchName}</div></td>
-                <td>{r.party}</td><td className="num">{fmtAED(Number(r.amount))}</td>
-                <td>{r.reasons.join('; ')}<div className="small muted">Rule: {r.rule}{r.levels > 1 ? ` · level ${r.level} of ${r.levels}` : ''}{r.note ? ` · note: ${r.note}` : ''}</div></td>
-                <td>{r.requestedBy}<div className="small muted">{when(r.requestedAt)}</div></td>
-                <td><Badge tone={TONE[r.status] ?? 'blue'}>{WORD[r.status] ?? r.status}</Badge>{r.status === 'pending' && r.waitingFor && <div className="small muted">for {r.waitingFor}{r.escalated ? ' · escalated' : ''}</div>}{r.actingFor && <div className="small muted">you decide for {r.actingFor}</div>}</td>
+                <td><button className="link" onClick={() => show(r)} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{tx(r.doc)} · {tx(r.branchName)}</div></td>
+                <td data-stack-label={tx('For')}>{r.party || '–'}</td><td className="num" data-stack-label={tx('Value')}>{r.amount === null ? '–' : fmtAED(Number(r.amount))}</td>
+                <td data-stack-label={tx('Why it needs approval')}><div>{r.reasons.join('; ')}{(r.rule || r.note) && <div className="small muted">{r.rule ? tf('Rule: {rule}', { rule: r.rule }) : ''}{r.levels > 1 ? ` · ${tf('level {level} of {levels}', { level: r.level, levels: r.levels })}` : ''}{r.note ? ` · ${tf('note: {note}', { note: r.note })}` : ''}</div>}</div></td>
+                <td data-stack-label={tx('Sent by')}><div>{r.requestedBy || '–'}<div className="small muted">{when(r.requestedAt)}</div></div></td>
+                <td data-stack-label={tx('Status')}><div><Badge tone={TONE[r.status] ?? 'blue'}>{tx(WORD[r.status] ?? r.status)}</Badge>{r.overdue && <> <Badge tone="red">{tx('Overdue')}</Badge></>}{r.status === 'pending' && r.waitingFor && <div className="small muted">{tf('for {who}', { who: tx(r.waitingFor) })}{r.escalated ? ` · ${tx('escalated')}` : ''}</div>}{r.actingFor && <div className="small muted">{tf('you decide for {who}', { who: r.actingFor })}</div>}
+                  {r.status !== 'pending' && r.steps.length > 0 && <div className="small muted">{r.steps.at(-1)!.by}{r.steps.at(-1)!.reason ? `: ${r.steps.at(-1)!.reason}` : ''}</div>}</div></td>
                 <td className="num"><div className="pa-acts">
-                  {r.actions.includes('approve') && <><Btn size="sm" variant="primary" icon={<Check size={14} />} disabled={busy} onClick={() => decide(r, 'approve')} data-testid={`pa-approve-${r.docNo}`}>Approve</Btn>{' '}
-                    <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => { setReason(''); setAsk({ row: r, what: 'send-back' }) }} data-testid={`pa-back-${r.docNo}`}>Send back</Btn>{' '}
-                    <Btn size="sm" variant="danger" icon={<X size={14} />} disabled={busy} onClick={() => { setReason(''); setAsk({ row: r, what: 'reject' }) }} data-testid={`pa-reject-${r.docNo}`}>Reject</Btn>{' '}</>}
-                  {r.actions.includes('withdraw') && <><Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => void serverAct(() => withdrawApprovalOnServer(r.id), `${r.docNo} is no longer waiting for approval. You can change it or send it again.`)} data-testid={`pa-withdraw-${r.docNo}`}>Withdraw</Btn>{' '}</>}
-                  {r.actions.includes('reassign') && <><Btn size="sm" icon={<UserPlus size={14} />} disabled={busy} onClick={() => setMove(r)} data-testid={`pa-reassign-${r.docNo}`}>Reassign</Btn>{' '}</>}
-                  {r.steps.length > 0 && <button className="link small" onClick={() => setOpen(open === r.id ? null : r.id)} data-testid={`pa-trail-${r.docNo}`}>{open === r.id ? 'Hide trail' : 'Trail'}</button>}
+                  {r.actions.includes('approve') && reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Eye size={14} />} disabled={busy} onClick={() => show(r)} data-testid={`pa-review-${r.docNo}`}>Review</Btn>}
+                  {r.actions.includes('approve') && !reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Check size={14} />} disabled={busy} onClick={() => decide(r, 'approve')} data-testid={`pa-approve-${r.docNo}`}>Approve</Btn>}
+                  {r.actions.includes('send_back') && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => askWhy(r, 'send-back')} data-testid={`pa-back-${r.docNo}`}>Send back</Btn>}
+                  {r.actions.includes('reject') && !reviewFirst(r) && <Btn size="sm" variant="danger" icon={<X size={14} />} disabled={busy} onClick={() => askWhy(r, 'reject')} data-testid={`pa-reject-${r.docNo}`}>Reject</Btn>}
+                  {tab === 'returned' && <Btn size="sm" variant="primary" icon={<Pencil size={14} />} onClick={() => show(r)} data-testid={`pa-fix-${r.docNo}`}>Open and change</Btn>}
+                  {r.actions.includes('withdraw') && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => void serverAct(() => withdrawApprovalOnServer(r.id), tf('{no} is no longer waiting for approval. You can change it or send it again.', { no: r.docNo }))} data-testid={`pa-withdraw-${r.docNo}`}>Withdraw</Btn>}
+                  {r.actions.includes('reassign') && <Btn size="sm" icon={<UserPlus size={14} />} disabled={busy} onClick={() => setMove(r)} data-testid={`pa-reassign-${r.docNo}`}>Reassign</Btn>}
+                  {r.steps.length > 0 && <button className="link small" onClick={() => setOpen(open === r.id ? null : r.id)} data-testid={`pa-trail-${r.docNo}`}>{tx(open === r.id ? 'Hide trail' : 'Trail')}</button>}
                 </div></td>
               </tr>
-              {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>Level {s.level}: {WORD[s.decision] ?? s.decision}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> (for {s.actingFor})</span> : null}</span></li>)}</ul></td></tr>}
+              {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>{r.source === 'workflow' ? `${tf('Level {n}', { n: s.level })}: ` : ''}{tx(WORD[s.decision] ?? s.decision)}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> ({tf('for {who}', { who: s.actingFor })})</span> : null}</span></li>)}</ul></td></tr>}
             </Fragment>)}</tbody></table>)}
       </div>
       <Delegates />
+      {review && <Review row={review} busy={busy} onClose={() => setReview(null)} onApprove={() => decide(review, 'approve')} onReject={() => askWhy(review, 'reject')} />}
       {move && <Reassign row={move} onClose={() => setMove(null)} />}
-      {ask && <Modal title={ask.what === 'reject' ? `Reject ${ask.row.docNo}` : `Send ${ask.row.docNo} back for revision`} onClose={() => setAsk(null)} actions={<>
+      {ask && <Modal title={tf(ask.what === 'reject' ? 'Reject {no}' : 'Send {no} back for revision', { no: ask.row.docNo })} onClose={() => setAsk(null)} actions={<>
         <Btn variant={ask.what === 'reject' ? 'danger' : 'primary'} disabled={busy || reason.trim().length < 3} onClick={() => decide(ask.row, ask.what, reason)} data-testid="pa-reason-save">{ask.what === 'reject' ? 'Reject' : 'Send back'}</Btn>
         <Btn onClick={() => setAsk(null)}>Cancel</Btn></>}>
-        <Field label={ask.what === 'reject' ? 'Why is it rejected?' : 'What should be revised?'} required wide hint={`${ask.row.requestedBy} sees this on the document and in their notifications.`}>
-          <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} data-testid="pa-reason" />
+        <Field label={ask.what === 'reject' ? 'Why is it rejected?' : 'What should be revised?'} required wide hint={ask.row.source === 'workflow' ? tf('{who} sees this on the document and in their notifications.', { who: ask.row.requestedBy }) : tx('Kept on the document for whoever sent it.')}>
+          <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} maxLength={ask.row.source === 'workflow' ? 500 : 300} data-testid="pa-reason" />
         </Field>
       </Modal>}
     </div>
   )
 }
 
+/** A document without a panel of its own (leave, payroll, material request, muster, estimate): its facts and lines, and the decision. */
+function Review({ row, busy, onClose, onApprove, onReject }: { row: TaskRow; busy: boolean; onClose: () => void; onApprove: () => void; onReject: () => void }) {
+  const [d, setD] = useState<TaskDetail | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { let live = true; taskDetailOnServer(row.docType as ModuleTask, row.docId).then(r => { if (live) setD(r) }, e => { if (live) setErr((e as Error).message) }); return () => { live = false } }, [row])
+  const val = (f: TaskDetail['facts'][number]) => f.kind === 'date' ? fmtDate(f.value) : f.kind === 'money' ? fmtAED(Number(f.value)) : tx(f.value)
+  const cell = (key: string, v: string | null) => v === null || v === '' ? '–' : ['gross', 'ded', 'net', 'amount', 'vat'].includes(key) ? fmtAED(Number(v)) : key === 'mark' ? tx(v) : v
+  // the row is read again with the detail, so a document someone else has just decided offers no button here
+  const can = (a: string) => !!d?.row.actions.includes(a)
+  return <SidePanel title={`${tx(row.doc)} ${row.docNo}`} onClose={onClose} testid="pa-review">
+    {err ? <p className="ps-problems">{err}</p> : !d ? <p className="small muted">{tx('Loading…')}</p> : <>
+      <p><Badge tone={TONE[d.row.status] ?? 'blue'}>{tx(WORD[d.row.status] ?? d.row.status)}</Badge>{d.row.overdue && <> <Badge tone="red">{tx('Overdue')}</Badge></>} <span className="small muted">{tf('Sent by {who} on {date}', { who: d.row.requestedBy || '–', date: when(d.row.requestedAt) })}</span></p>
+      {d.row.status !== 'pending' && <p className="small" data-testid="pa-review-outcome">{d.row.message}</p>}
+      <KV items={d.facts.map(f => [f.label, val(f)] as [string, string])} />
+      {d.lines.length > 0 && <div className="card table-card pa-stack" style={{ marginTop: 12 }}><table className="dt dt-stack" data-testid="pa-review-lines"><thead><tr>{d.cols.map(c => <th key={c.key} className={c.num ? 'num' : ''}>{tx(c.label)}</th>)}</tr></thead>
+        <tbody>{d.lines.map((l, i) => <tr key={i}>{d.cols.map(c => <td key={c.key} data-stack-label={tx(c.label)} className={c.num ? 'num' : ''}>{cell(c.key, l[c.key] ?? null)}</td>)}</tr>)}</tbody></table></div>}
+      {row.docType === 'payroll' && can('approve') && <p className="small muted" style={{ marginTop: 12 }}>{tx('Approving books the salaries in each branch. Paying them is a separate step on the Payroll screen.')}</p>}
+      {(can('approve') || can('reject')) && <div className="pa-review-acts">
+        {can('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={onApprove} data-testid="pa-review-approve">Approve</Btn>}
+        {can('reject') && <Btn variant="danger" icon={<X size={15} />} disabled={busy} onClick={onReject} data-testid="pa-review-reject">Reject</Btn>}
+      </div>}
+    </>}
+  </SidePanel>
+}
+
 /** An administrator moves a waiting approval to one person, with a reason (the approver is away or has left). */
-function Reassign({ row, onClose }: { row: InboxRow; onClose: () => void }) {
+function Reassign({ row, onClose }: { row: TaskRow; onClose: () => void }) {
   const { serverAct, busy, toast } = useApp()
   const [users, setUsers] = useState<{ id: string; name: string }[]>([])
   const [to, setTo] = useState('')

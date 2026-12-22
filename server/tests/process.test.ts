@@ -304,7 +304,7 @@ test('steps: quotation mandatory with allowed skips (services, small orders); sa
   await publish('sales', { steps: { quotation: 'mandatory', sales_order: 'mandatory', enquiry: 'disabled', sales_return: 'disabled', delivery_receipt: 'disabled' },
     skips: [{ step: 'quotation', name: 'Service-only orders', conditions: { serviceOnly: true } }, { step: 'quotation', name: 'Orders up to AED 500', conditions: { amountTo: 500 } }] }, 'Strict sales flow')
   // a stock order with no quotation is refused, with what is allowed
-  const r = await refused(send('/api/sales-orders', { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 100 }] }, SAL), 409, /Quotation is mandatory in Process Setup/)
+  const r = await refused(send('/api/sales-orders', { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 100 }] }, SAL), 409, /Quotation is mandatory in Workflow Studio/)
   assert.match(r.message, /Service-only orders|Orders up to AED 500/)
   // allowed skips: a service-only order, and a small order
   await so(SAL, [{ sku: 'SRV-INST', qty: 40 }])
@@ -336,7 +336,7 @@ test('business rules: part delivery and part invoice switched off; mandatory fie
   assert.match(auh.docNo, /^SO-AUH-/)
   assert.notEqual(o.docNo.split('-').pop(), undefined)
   await ok(send(`/api/sales-orders/${o.id}/confirm`, {}, SAL))
-  await refused(send(`/api/sales-orders/${o.id}/deliver`, { lines: [{ lineNo: 1, qty: 4 }] }, OWN), 409, /Part delivery is switched off in Process Setup/)
+  await refused(send(`/api/sales-orders/${o.id}/deliver`, { lines: [{ lineNo: 1, qty: 4 }] }, OWN), 409, /Part delivery is switched off in Workflow Studio/)
   const d = await ok(send(`/api/sales-orders/${o.id}/deliver`, {}, OWN))
   assert.match(d.delivery.docNo, /^DN-DXB-/)
   await refused(send(`/api/sales-orders/${o.id}/invoice`, { lines: [{ lineNo: 1, qty: 3 }] }, SAL), 409, /Part invoicing is switched off/)

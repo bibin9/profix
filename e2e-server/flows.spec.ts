@@ -1555,7 +1555,7 @@ test('opening stock page and goods receipt with batches on the server: several i
   expect(String(r2?.expiryDate)).toContain('2027-10-01')
 })
 
-test('menus on the server: Transactions opens by area like Masters, each area listing its entry screens; Approvals sits in Transactions, no longer in Reports', async ({ page }) => {
+test('menus on the server: Transactions opens by area like Masters, each area listing its entry screens; My Tasks (Approvals) sits in Transactions, no longer in Reports', async ({ page }) => {
   await signInMarwa(page, 'layla')
   await switchToFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
@@ -1574,7 +1574,7 @@ test('menus on the server: Transactions opens by area like Masters, each area li
   // the Reports menu shows one area at a time (UAT review 11 Dec): Approvals is in none of them
   for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) {
     await a.click()
-    await expect(page.locator('.tn-menu').getByRole('button', { name: 'Approvals', exact: true })).toHaveCount(0)
+    for (const name of ['Approvals', 'My Tasks']) await expect(page.locator('.tn-menu').getByRole('button', { name, exact: true })).toHaveCount(0)
   }
   await shot(page, 'srv-72-reports-menu-no-approvals')
 })

@@ -92,9 +92,9 @@ test('Sharjah sees it on Home and in Approvals, approves 80 of 100 with a reason
   await expect(page.getByTestId('home-trq-waiting')).toContainText(req.docNo)
   await shot(page, 'trq-04-home-waiting-sharjah')
   await page.goto('/#/reports/approvals'); await page.reload(); await ready(page)
-  await expect(page.getByTestId('appr-trq-waiting')).toContainText(req.docNo)
+  await expect(page.getByTestId(`pa-row-${req.docNo}`)).toContainText('100 × ' + SKU) // My Tasks: in the one list, 22 Dec
   await shot(page, 'trq-05-approvals-waiting-sharjah')
-  await page.getByTestId(`trq-open-${req.docNo}`).click()
+  await page.getByTestId(`pa-review-${req.docNo}`).click()
   const d = drawer(page)
   await expect(d).toContainText(req.docNo)
   // only the sending branch's steps: Approve and Reject; no Receive, no Withdraw

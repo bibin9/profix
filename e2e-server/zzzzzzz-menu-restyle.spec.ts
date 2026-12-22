@@ -1,5 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { switchToFourMenus } from './menu-view'
+import { forgetBranches } from './branch-memory'
+
+// a test before this one may have picked a branch: each starts at the user's default
+test.beforeEach(() => forgetBranches())
 
 /* Menu restyle (9 Dec, after the user's Hostinger reference): Masters and Transactions open a wide panel with the areas in
    a rail and the open area's screens, each with its description, beside it; with no area open, what can be started (the

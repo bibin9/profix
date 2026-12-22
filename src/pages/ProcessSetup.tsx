@@ -12,8 +12,10 @@ import {
 } from '../lib/process'
 import { WhenEditor, newGroup, whenProblem, whenWords } from './process/Conditions'
 import { ApproversBody, GroupPop } from './process/Approvers'
+import { StudioDocs } from './process/StudioDocs'
+import { t as tx } from '../lib/i18n'
 
-/* Settings › Process Setup (server build): one screen where an administrator sets how sales, purchase and stock
+/* Settings › Workflow Studio (server build; Process Setup until 22 Dec): one screen where an administrator sets how sales, purchase and stock
    transfers run in this company, a branch or a department. Changes are a draft until published; documents already
    in progress keep the version they started with. */
 
@@ -79,8 +81,8 @@ export function ProcessSetupPage() {
   const [seenKey, setSeenKey] = useState('')
   if (seenKey !== baseKey) { setSeenKey(baseKey); setWork(base); setSaved(base) }
 
-  if (err) return <div><PageHeader title="Process Setup" /><EmptyState art="lock" title="Not available">{err}</EmptyState></div>
-  if (!setup || !tpl) return <div><PageHeader title="Process Setup" /><p className="muted" style={{ padding: 20 }}>Loading…</p></div>
+  if (err) return <div><PageHeader title="Workflow Studio" /><EmptyState art="lock" title="Not available">{err}</EmptyState></div>
+  if (!setup || !tpl) return <div><PageHeader title="Workflow Studio" /><p className="muted" style={{ padding: 20 }}>Loading…</p></div>
 
   const cat = setup.catalog.flows.find(f => f.id === flow)!
   const names: Names = { role: id => setup.roles.find(r => r.id === id)?.name ?? id, user: id => setup.users.find(u => u.id === id)?.name ?? 'a former user', branch: id => setup.branches.find(b => b.id === id)?.name ?? id,
@@ -116,11 +118,13 @@ export function ProcessSetupPage() {
   const setDraft = (id: string, on: boolean) => setWork(w => { const d = { ...(w.rules?.draft ?? {}) }; if (on === (parent.rules.draft?.[id] !== false)) delete d[id]; else d[id] = on; const rules: Rules = { ...(w.rules ?? {}), draft: d }; if (!Object.keys(d).length) delete rules.draft; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })
   const setStep = (id: string, mode: StepMode | 'inherit') => setWork(w => { const steps = { ...(w.steps ?? {}) }; if (mode === 'inherit' || mode === parent.steps[id]) delete steps[id]; else steps[id] = mode; const n: Override = { ...w, steps }; if (!Object.keys(steps).length) delete n.steps; return n })
   const setRule = <K extends keyof Rules>(k: K, v: Rules[K] | undefined) => setWork(w => { const rules = { ...(w.rules ?? {}) }; if (v === undefined || same(v, parent.rules[k])) delete rules[k]; else rules[k] = v; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })
+  // the rules another flow has for the whole company, for the counts in the Documents list
+  const companyDef = (f: Flow): Def => { const t = setup.templates.find(x => x.flow === f && x.scopeKind === 'company'); return applyOverride(setup.catalog.flows.find(x => x.id === f)!.defaults, t?.draft?.definition ?? t?.live?.definition) }
   const stepInfo = panel?.kind === 'step' ? cat.steps.find(s => s.id === panel.step) : undefined
 
   return (
     <div className="ps" data-testid="process-setup">
-      <PageHeader title="Process Setup" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
+      <PageHeader title="Workflow Studio" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
         actions={<>
           <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
           <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
@@ -147,6 +151,10 @@ export function ProcessSetupPage() {
       </div>
       {tpl.live && <p className="small muted ps-live" data-testid="ps-live-note">Live: version {tpl.live.versionNo}, published by {tpl.live.publishedBy ?? 'the system'} on {when(tpl.live.publishedAt)}{tpl.live.note ? ` · “${tpl.live.note}”` : ''}</p>}
 
+      <div className="ps-studio">
+      <StudioDocs flows={setup.catalog.flows} flow={flow} step={panel?.kind === 'step' ? panel.step : null} locked={dirty}
+        rulesOf={(f, gate) => (f === flow ? shown : companyDef(f)).approvals.filter(r => r.active && r.gate === gate).length}
+        onPick={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } setPanel({ kind: 'step', step }) }} />
       <div className="ps-grid">
         <div className="ps-flow" data-testid="ps-steps">
           {cat.steps.map((s, i) => {
@@ -203,6 +211,7 @@ export function ProcessSetupPage() {
           <NotifySection shown={shown} parent={parent} own={work.notifications !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} onChange={list => list === null ? unset('notifications') : set({ notifications: list })} />
         </div>
       </div>
+      </div>
 
       {stepInfo && <StepPanel step={stepInfo} shown={shown} work={work} parent={parent} isCompany={isCompany} ro={ro} setup={setup} names={names} above={above} reload={() => load()}
         onClose={() => setPanel(null)} set={set} unset={unset}
@@ -226,7 +235,7 @@ export function ProcessSetupPage() {
 }
 
 /* ---------------- the side panel of one step: approval rules, allowed skips, mandatory fields ---------------- */
-function SidePanel({ title, onClose, children, testid }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; testid: string }) {
+export function SidePanel({ title, onClose, children, testid }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; testid: string }) {
   return <div className="ps-panel-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
     <div className="drawer-backdrop" onClick={onClose} />
     <aside className="ps-panel" role="dialog" aria-modal="true" data-testid={testid}>
@@ -259,6 +268,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
             <button className="btn btn-ghost" aria-label={`Remove ${r.name}`} onClick={() => set({ approvals: shown.approvals.filter(x => x.id !== r.id) })} data-testid={`ps-rule-del-${r.name}`}><Trash2 size={15} /></button></span>}
         </li>)}</ul>}
         {rules.length > 1 && <p className="small muted">The first rule that fits a document is the one used, from the top.</p>}
+        {rules.some(r => r.active) && <p className="small muted" data-testid="ps-otherwise">{tx('Otherwise: no approval is needed.')}</p>}
       </Section>}
       {step.skippable && <Section title={<><SkipForward size={15} aria-hidden /> Allowed skips</>} actions={!ro && mode === 'mandatory' && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setSkip({ index: -1, skip: { step: step.id, name: '', conditions: {} } })} data-testid="ps-skip-new">Add skip</Btn>}>
         {mode !== 'mandatory' ? <p className="small muted">{step.label} is {mode === 'disabled' ? 'switched off' : 'optional'}, so there is nothing to skip. Set it to Mandatory to say when it may be left out.</p> : <>
