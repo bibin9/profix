@@ -1,5 +1,12 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'why-is-it-moved': 'The reason the approval goes to someone else, such as leave. It is kept in the audit log.',
+  'who-should-decide-it': 'The person who decides this approval instead. They must be able to see the branch of the document.',
+  'sent-by': 'The person who sends the document for approval. Choosing one shows which managers would approve it.',
+  'payment-terms': 'The payment days of the customer or supplier to try the rules with.',
+  'or-by-role': 'The role whose users approve at this step. Anyone with the role may decide.',
+  'or-by-group': 'An approver group from Approvers. Its members may decide, whatever their role is.',
+  'members': 'The people in this approver group. Any of them may approve where a rule names the group.',
   'dashboard-break-down-by': 'How the tile splits its figure, such as by branch, customer or month.',
   'dashboard-colour': 'The colour theme of the tile. It changes only the look, not the figures.',
   'dashboard-how-many': 'How many bars or rows the tile shows, largest first. The rest are left out of the tile, not out of the totals.',

@@ -1,12 +1,12 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { TransferRequestsWaiting } from '../drawers/TransferRequest'
-import { Check, Undo2, X, UserCheck, Plus } from 'lucide-react'
+import { Check, Undo2, X, UserCheck, UserPlus, Plus } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { Btn, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
-import { approvalsOnServer, decideApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcDocType } from '../lib/process'
+import { approvalsOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcDocType } from '../lib/process'
 
 const DRAWER: Record<ProcDocType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
   sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }) }
@@ -25,6 +25,7 @@ export function ServerApprovals() {
   const [rows, setRows] = useState<InboxRow[] | null>(null)
   const [ask, setAsk] = useState<{ row: InboxRow; what: 'reject' | 'send-back' } | null>(null)
   const [reason, setReason] = useState('')
+  const [move, setMove] = useState<InboxRow | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const load = useCallback(() => { approvalsOnServer(tab).then(setRows, e => { setRows([]); toast('err', (e as Error).message) }) }, [tab, toast])
   // read again whenever the books reload (a decision here or on a document)
@@ -35,7 +36,7 @@ export function ServerApprovals() {
   return (
     <div data-testid="proc-approvals">
       {tab === 'mine' && <TransferRequestsWaiting />}
-      <div className="toolbar slim"><div className="seg" role="tablist">{TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setRows(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{label}</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { if (id === tab) { load(); return } setRows(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{label}</button>)}</div></div>
       <div className="card table-card">
         {!rows ? <p className="small muted" style={{ padding: 14 }}>Loading…</p> : !rows.length ? <EmptyState title={tab === 'mine' ? 'Nothing is waiting for you' : 'Nothing here'}>{tab === 'mine' ? 'Documents that need your approval appear here, and in the bell at the top.' : 'Approval requests appear here once a document is sent for approval.'}</EmptyState> : (
           <table className="dt" data-testid="pa-table"><thead><tr><th>Document</th><th>Customer / supplier</th><th className="num">Value</th><th>Why it needs approval</th><th>Sent by</th><th>Status</th><th /></tr></thead>
@@ -46,17 +47,20 @@ export function ServerApprovals() {
                 <td>{r.reasons.join('; ')}<div className="small muted">Rule: {r.rule}{r.levels > 1 ? ` · level ${r.level} of ${r.levels}` : ''}{r.note ? ` · note: ${r.note}` : ''}</div></td>
                 <td>{r.requestedBy}<div className="small muted">{when(r.requestedAt)}</div></td>
                 <td><Badge tone={TONE[r.status] ?? 'blue'}>{WORD[r.status] ?? r.status}</Badge>{r.status === 'pending' && r.waitingFor && <div className="small muted">for {r.waitingFor}{r.escalated ? ' · escalated' : ''}</div>}{r.actingFor && <div className="small muted">you decide for {r.actingFor}</div>}</td>
-                <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                <td className="num"><div className="pa-acts">
                   {r.actions.includes('approve') && <><Btn size="sm" variant="primary" icon={<Check size={14} />} disabled={busy} onClick={() => decide(r, 'approve')} data-testid={`pa-approve-${r.docNo}`}>Approve</Btn>{' '}
                     <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => { setReason(''); setAsk({ row: r, what: 'send-back' }) }} data-testid={`pa-back-${r.docNo}`}>Send back</Btn>{' '}
                     <Btn size="sm" variant="danger" icon={<X size={14} />} disabled={busy} onClick={() => { setReason(''); setAsk({ row: r, what: 'reject' }) }} data-testid={`pa-reject-${r.docNo}`}>Reject</Btn>{' '}</>}
+                  {r.actions.includes('withdraw') && <><Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => void serverAct(() => withdrawApprovalOnServer(r.id), `${r.docNo} is no longer waiting for approval. You can change it or send it again.`)} data-testid={`pa-withdraw-${r.docNo}`}>Withdraw</Btn>{' '}</>}
+                  {r.actions.includes('reassign') && <><Btn size="sm" icon={<UserPlus size={14} />} disabled={busy} onClick={() => setMove(r)} data-testid={`pa-reassign-${r.docNo}`}>Reassign</Btn>{' '}</>}
                   {r.steps.length > 0 && <button className="link small" onClick={() => setOpen(open === r.id ? null : r.id)} data-testid={`pa-trail-${r.docNo}`}>{open === r.id ? 'Hide trail' : 'Trail'}</button>}
-                </td>
+                </div></td>
               </tr>
               {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>Level {s.level}: {WORD[s.decision] ?? s.decision}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> (for {s.actingFor})</span> : null}</span></li>)}</ul></td></tr>}
             </Fragment>)}</tbody></table>)}
       </div>
       <Delegates />
+      {move && <Reassign row={move} onClose={() => setMove(null)} />}
       {ask && <Modal title={ask.what === 'reject' ? `Reject ${ask.row.docNo}` : `Send ${ask.row.docNo} back for revision`} onClose={() => setAsk(null)} actions={<>
         <Btn variant={ask.what === 'reject' ? 'danger' : 'primary'} disabled={busy || reason.trim().length < 3} onClick={() => decide(ask.row, ask.what, reason)} data-testid="pa-reason-save">{ask.what === 'reject' ? 'Reject' : 'Send back'}</Btn>
         <Btn onClick={() => setAsk(null)}>Cancel</Btn></>}>
@@ -65,6 +69,24 @@ export function ServerApprovals() {
         </Field>
       </Modal>}
     </div>
+  )
+}
+
+/** An administrator moves a waiting approval to one person, with a reason (the approver is away or has left). */
+function Reassign({ row, onClose }: { row: InboxRow; onClose: () => void }) {
+  const { serverAct, busy, toast } = useApp()
+  const [users, setUsers] = useState<{ id: string; name: string }[]>([])
+  const [to, setTo] = useState('')
+  const [why, setWhy] = useState('')
+  useEffect(() => { delegatesOnServer().then(d => setUsers(d.users), e => toast('err', (e as Error).message)) }, [toast])
+  return (
+    <Modal title={`Reassign ${row.docNo}`} onClose={onClose} actions={<>
+      <Btn variant="primary" disabled={busy || !to || why.trim().length < 3} onClick={() => void serverAct(() => reassignApprovalOnServer(row.id, to, why.trim()), r => `${row.docNo} now waits for ${r.waitingFor}. They have been told.`).then(r => { if (r) onClose() })} data-testid="pa-reassign-save">Reassign</Btn>
+      <Btn onClick={onClose}>Cancel</Btn></>}>
+      <p className="small muted">It waits for {row.waitingFor ?? 'an approver'} now. The person you choose decides this level alone; the next levels stay as they are set up.</p>
+      <Field label="Who should decide it" required wide><select value={to} onChange={e => setTo(e.target.value)} data-testid="pa-reassign-to"><option value="">Choose a person</option>{users.filter(u => u.name !== row.requestedBy).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+      <Field label="Why is it moved?" required wide hint="Kept in the audit log"><textarea rows={2} value={why} onChange={e => setWhy(e.target.value)} maxLength={300} data-testid="pa-reassign-why" /></Field>
+    </Modal>
   )
 }
 

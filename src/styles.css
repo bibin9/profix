@@ -2975,6 +2975,20 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-check input { width: auto; }
 .ps-level { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
 .ps-level-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.ps-when { border: 1px solid var(--teal-line); border-inline-start-width: 4px; border-radius: 10px; padding: 8px 10px; margin: 6px 0; display: grid; gap: 8px; background: var(--surface-2); min-width: 0; }
+.ps-when .ps-when { background: var(--card); }
+.ps-when-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ps-when-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.ps-when select, .ps-when input[type=number] { font-size: 14px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); max-width: 100%; }
+.ps-when-row > select:first-child { flex: 1 1 180px; min-width: 0; }
+.ps-when-num input[type=number] { width: 104px; }
+.ps-panel [data-testid=ps-people] { width: 100%; table-layout: fixed; }
+.ps-panel [data-testid=ps-people] select, .ps-panel [data-testid=ps-people] input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ps-when-row > .btn { margin-inline-start: auto; }
+.ps-when-vals { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0; }
+.dt[data-testid=pa-table] td:nth-child(2), .dt[data-testid=pa-table] td:nth-child(4), .dt[data-testid=pa-table] td:nth-child(6) { white-space: normal; }
+.pa-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; min-width: 190px; }
+.ps-people-save { margin: 10px 0 16px; }
 .ps-pop { max-height: 68vh; overflow: auto; padding-inline-end: 4px; min-width: min(640px, 86vw); }
 @media (max-width: 640px) { .ps-pop { min-width: 0; } }
 .ps-pop h4 { margin: 14px 0 4px; }

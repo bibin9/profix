@@ -1,15 +1,17 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, ListChecks, Scale, X, FilePen } from 'lucide-react'
+import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
 import { MasterSelect } from '../components/MasterSelect'
 import {
-  applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, restoreVersionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer,
+  applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, restoreVersionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer, retryEmailOnServer,
   type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Level, type Cond, type Skip, type Notify, type Rules, type SimResult,
 } from '../lib/process'
+import { WhenEditor, newGroup, whenProblem, whenWords } from './process/Conditions'
+import { ApproversBody, GroupPop } from './process/Approvers'
 
 /* Settings › Process Setup (server build): one screen where an administrator sets how sales, purchase and stock
    transfers run in this company, a branch or a department. Changes are a draft until published; documents already
@@ -22,7 +24,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const num = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? undefined : Number(s))
 const newId = () => `r-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-type Names = { role: (id: string) => string; user: (id: string) => string; branch: (id: string) => string }
+type Names = { role: (id: string) => string; user: (id: string) => string; branch: (id: string) => string; group: (id: string) => string; position: (id: string) => string; when: (r: ApprovalRule) => string }
 /** A condition in plain words. */
 function condWords(c: Cond, n: Names): string {
   const out: string[] = []
@@ -38,11 +40,14 @@ function condWords(c: Cond, n: Names): string {
   if (c.warrantyCase) out.push('warranty case')
   return out.length ? out.join(' and ') : 'every document'
 }
-const levelWords = (l: Level, n: Names) => (l.name ? `${l.name}: ` : '') + [...l.roles.map(n.role), ...l.users.map(n.user)].join(l.need === 'all' ? ' and ' : ' or ') + (l.need === 'all' && l.roles.length + l.users.length > 1 ? ' (all must approve)' : '')
+/** A rule's conditions in plain words: the simple ones and the grouped ones. */
+const ruleWords = (r: ApprovalRule, n: Names) => !r.when ? condWords(r.conditions, n) : Object.keys(r.conditions).length ? `${condWords(r.conditions, n)} and (${n.when(r)})` : n.when(r)
+const levelPeople = (l: Level, n: Names) => [...(l.positions ?? []).map(n.position), ...l.roles.map(n.role), ...(l.groups ?? []).map(n.group), ...l.users.map(n.user)]
+const levelWords = (l: Level, n: Names) => (l.name ? `${l.name}: ` : '') + (l.need === 'min' ? `at least ${l.min} of ${levelPeople(l, n).join(', ')}` : levelPeople(l, n).join(l.need === 'all' ? ' and ' : ' or ')) + (l.need === 'all' && levelPeople(l, n).length > 1 ? ' (all must approve)' : '')
   + (l.escalateAfterHours ? `, escalates after ${l.escalateAfterHours} h to ${l.escalateToRole ? n.role(l.escalateToRole) : n.user(l.escalateToUser ?? '')}` : '')
 
 export function ProcessSetupPage() {
-  const { toast, branchesAllowed } = useApp()
+  const { toast, branchesAllowed, idx } = useApp()
   void branchesAllowed
   const [setup, setSetup] = useState<Setup | null>(null)
   const [err, setErr] = useState('')
@@ -51,7 +56,7 @@ export function ProcessSetupPage() {
   const [work, setWork] = useState<Override>({})
   const [saved, setSaved] = useState<Override>({})
   const [busy, setBusy] = useState(false)
-  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions' } | { kind: 'test' } | null>(null)
+  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions' } | { kind: 'test' } | { kind: 'approvers' } | null>(null)
   const [pop, setPop] = useState<'publish' | 'scope' | null>(null)
 
   const load = useCallback(async (keep?: string) => {
@@ -78,7 +83,9 @@ export function ProcessSetupPage() {
   if (!setup || !tpl) return <div><PageHeader title="Process Setup" /><p className="muted" style={{ padding: 20 }}>Loading…</p></div>
 
   const cat = setup.catalog.flows.find(f => f.id === flow)!
-  const names: Names = { role: id => setup.roles.find(r => r.id === id)?.name ?? id, user: id => setup.users.find(u => u.id === id)?.name ?? 'a former user', branch: id => setup.branches.find(b => b.id === id)?.name ?? id }
+  const names: Names = { role: id => setup.roles.find(r => r.id === id)?.name ?? id, user: id => setup.users.find(u => u.id === id)?.name ?? 'a former user', branch: id => setup.branches.find(b => b.id === id)?.name ?? id,
+    group: id => setup.groups.find(g => g.id === id)?.name ?? 'a former group', position: id => setup.catalog.positions.find(p => p.id === id)?.label ?? id,
+    when: r => r.when ? whenWords(r.when, setup, id => setup.parties.find(p => p.id === id)?.name ?? [...idx.data.customers, ...idx.data.suppliers].find(p => p.id === id)?.name ?? id) : '' }
   const company = tpls.find(t => t.scopeKind === 'company')
   const isCompany = tpl.scopeKind === 'company'
   // what this scope inherits: the shipped default for the company; the company's live setup for a branch or department
@@ -116,6 +123,7 @@ export function ProcessSetupPage() {
       <PageHeader title="Process Setup" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
         actions={<>
           <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
+          <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
           <Btn icon={<History size={15} />} onClick={() => setPanel({ kind: 'versions' })} data-testid="ps-versions">Versions ({tpl.versions.filter(v => v.status !== 'draft').length})</Btn>
         </>} />
       <div className="toolbar slim ps-bar">
@@ -196,12 +204,13 @@ export function ProcessSetupPage() {
         </div>
       </div>
 
-      {stepInfo && <StepPanel step={stepInfo} shown={shown} work={work} parent={parent} isCompany={isCompany} ro={ro} setup={setup} names={names} above={above}
+      {stepInfo && <StepPanel step={stepInfo} shown={shown} work={work} parent={parent} isCompany={isCompany} ro={ro} setup={setup} names={names} above={above} reload={() => load()}
         onClose={() => setPanel(null)} set={set} unset={unset}
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
+      {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'versions' && <VersionsPanel tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPanel(null); void load() } })} />}
-      {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} hasDraft={hasDraft} dirty={dirty} saveDraft={() => saveDraft(true)} onClose={() => setPanel(null)} />}
+      {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={() => saveDraft(true)} onClose={() => setPanel(null)} />}
 
       {pop === 'publish' && <PublishPop scope={scopeName(tpl)} flowLabel={cat.label} busy={busy} onClose={() => setPop(null)} onPublish={async note => {
         if (dirty && !(await saveDraft(true))) return
@@ -227,7 +236,7 @@ function SidePanel({ title, onClose, children, testid }: { title: React.ReactNod
   </div>
 }
 
-function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, onClose, set, unset, setFields }: { step: StepInfo; shown: Def; work: Override; parent: Def; isCompany: boolean; ro: boolean; setup: Setup; names: Names; above: string
+function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, reload, onClose, set, unset, setFields }: { reload: () => Promise<unknown>; step: StepInfo; shown: Def; work: Override; parent: Def; isCompany: boolean; ro: boolean; setup: Setup; names: Names; above: string
   onClose: () => void; set: (p: Override) => void; unset: (k: keyof Override) => void; setFields: (f: string[]) => void }) {
   const [edit, setEdit] = useState<{ rule: ApprovalRule; isNew: boolean } | null>(null)
   const [skip, setSkip] = useState<{ skip: Skip; index: number } | null>(null)
@@ -241,10 +250,10 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, onCl
   const inherited = (own: boolean, key: 'approvals' | 'skips', what: string) => !isCompany && <p className="small muted" data-testid={`ps-inherit-${key}`}>{own ? <>This scope has its own {what}. <button className="link small" disabled={ro} onClick={() => unset(key)}>Use the company's instead</button></> : <>These come from the company setup. Changing them here gives this scope its own {what} for the whole flow.</>}</p>
   return (
     <SidePanel title={step.label} onClose={onClose} testid="ps-step-panel">
-      {step.gate && <Section title={<><ShieldCheck size={15} aria-hidden /> Approval before: {step.gate.label.toLowerCase()}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setEdit({ isNew: true, rule: { id: newId(), name: '', gate: gate!, active: true, conditions: {}, levels: [{ name: '', need: 'any', roles: [], users: [] }] } })} data-testid="ps-rule-new">Add rule</Btn>}>
+      {step.gate && <Section title={<><ShieldCheck size={15} aria-hidden /> Approval before: {step.gate.label.toLowerCase()}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setEdit({ isNew: true, rule: { id: newId(), name: '', gate: gate!, active: true, conditions: {}, separate: true, levels: [{ name: '', need: 'any', roles: [], users: [] }] } })} data-testid="ps-rule-new">Add rule</Btn>}>
         {inherited(ownRules, 'approvals', 'approval rules')}
         {!rules.length ? <p className="small muted" data-testid="ps-rules-empty">No approval: the user takes this step directly.</p> : <ul className="ps-list" data-testid="ps-rule-list">{rules.map(r => <li key={r.id} className={r.active ? '' : 'off'} data-testid={`ps-rule-${r.name}`}>
-          <div><b>{r.name}</b> {!r.active && <Badge tone="neutral">Off</Badge>}<div className="small">When: {condWords(r.conditions, names)}</div>
+          <div><b>{r.name}</b> {!r.active && <Badge tone="neutral">Off</Badge>}<div className="small">When: {ruleWords(r, names)}</div>
             <ol className="small ps-levels">{r.levels.map((l, i) => <li key={i}>{levelWords(l, names)}</li>)}</ol></div>
           {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={`Edit ${r.name}`} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
             <button className="btn btn-ghost" aria-label={`Remove ${r.name}`} onClick={() => set({ approvals: shown.approvals.filter(x => x.id !== r.id) })} data-testid={`ps-rule-del-${r.name}`}><Trash2 size={15} /></button></span>}
@@ -265,7 +274,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, onCl
       </Section>}
       <p className="small muted">Changes here are part of the draft. Close this panel and use Save draft or Publish at the top. Anything you do not set follows {above}.</p>
       <div className="inline-form"><Btn variant="primary" onClick={onClose} data-testid="ps-panel-done">Done</Btn></div>
-      {edit && <RulePop rule={edit.rule} isNew={edit.isNew} docType={step.gate!.docType} setup={setup} onClose={() => setEdit(null)} onSave={r => saveRule(r, edit.isNew)} taken={shown.approvals.filter(x => x.id !== edit.rule.id).map(x => x.name.toLowerCase())} />}
+      {edit && <RulePop rule={edit.rule} isNew={edit.isNew} docType={step.gate!.docType} setup={setup} reload={reload} onClose={() => setEdit(null)} onSave={r => saveRule(r, edit.isNew)} taken={shown.approvals.filter(x => x.id !== edit.rule.id).map(x => x.name.toLowerCase())} />}
       {skip && <SkipPop skip={skip.skip} stepId={step.id} setup={setup} onClose={() => setSkip(null)} onSave={k => { set({ skips: skip.index < 0 ? [...shown.skips, k] : shown.skips.map((x, j) => j === skip.index ? k : x) }); setSkip(null) }} />}
     </SidePanel>
   )
@@ -295,18 +304,21 @@ function CondFields({ c, onChange, setup, sales, forSkip, cash, ret }: { c: Cond
   </>
 }
 
-function RulePop({ rule, isNew, docType, setup, onClose, onSave, taken }: { rule: ApprovalRule; isNew: boolean; docType: string; setup: Setup; onClose: () => void; onSave: (r: ApprovalRule) => void; taken: string[] }) {
+function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, taken }: { reload: () => Promise<unknown>; rule: ApprovalRule; isNew: boolean; docType: string; setup: Setup; onClose: () => void; onSave: (r: ApprovalRule) => void; taken: string[] }) {
   const [r, setR] = useState<ApprovalRule>(rule)
   const sales = docType === 'quotation' || docType === 'sales_order'
   const ret = docType === 'sales_return' || docType === 'purchase_return'
   const setLevel = (i: number, patch: Partial<Level>) => setR(x => ({ ...x, levels: x.levels.map((l, j) => j === i ? { ...l, ...patch } : l) }))
   const tog = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v]
+  const fields = setup.catalog.fields.filter(f => f.docs.includes(docType))
+  const [groupFor, setGroupFor] = useState<number | null>(null)
   const problems: string[] = []
   if (!r.name.trim()) problems.push('Give the rule a name.')
   else if (taken.includes(r.name.trim().toLowerCase())) problems.push('Another rule already has this name.')
   if (r.conditions.amountFrom !== undefined && r.conditions.amountTo !== undefined && r.conditions.amountTo < r.conditions.amountFrom) problems.push('The amount range ends before it starts.')
-  r.levels.forEach((l, i) => { if (!l.roles.length && !l.users.length) problems.push(`Level ${i + 1}: choose at least one approver.`); if (l.escalateAfterHours && !l.escalateToRole && !l.escalateToUser) problems.push(`Level ${i + 1}: choose who it escalates to.`) })
-  const clean = (): ApprovalRule => ({ ...r, name: r.name.trim(), levels: r.levels.map(l => { const n: Level = { name: l.name.trim(), need: l.need, roles: l.roles, users: l.users }; if (l.escalateAfterHours) { n.escalateAfterHours = l.escalateAfterHours; if (l.escalateToRole) n.escalateToRole = l.escalateToRole; else if (l.escalateToUser) n.escalateToUser = l.escalateToUser } return n }) })
+  r.levels.forEach((l, i) => { if (!l.roles.length && !l.users.length && !l.positions?.length && !l.groups?.length) problems.push(`Level ${i + 1}: choose at least one approver.`); if (l.need === 'min' && !(Number.isInteger(l.min) && l.min! >= 2 && l.min! <= 10)) problems.push(`Level ${i + 1}: say how many people must approve (2 to 10).`); if (l.escalateAfterHours && !l.escalateToRole && !l.escalateToUser) problems.push(`Level ${i + 1}: choose who it escalates to.`) })
+  if (whenProblem(r.when)) problems.push(whenProblem(r.when))
+  const clean = (): ApprovalRule => ({ ...r, name: r.name.trim(), levels: r.levels.map(l => { const n: Level = { name: l.name.trim(), need: l.need, roles: l.roles, users: l.users }; if (l.need === 'min') n.min = l.min; if (l.positions?.length) n.positions = l.positions; if (l.groups?.length) n.groups = l.groups; if (l.escalateAfterHours) { n.escalateAfterHours = l.escalateAfterHours; if (l.escalateToRole) n.escalateToRole = l.escalateToRole; else if (l.escalateToUser) n.escalateToUser = l.escalateToUser } return n }) })
   return (
     <Modal title={isNew ? 'New approval rule' : `Approval rule: ${rule.name}`} onClose={onClose} actions={<>
       <Btn variant="primary" disabled={problems.length > 0} onClick={() => onSave(clean())} data-testid="ps-rule-save">{isNew ? 'Add rule' : 'Save rule'}</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
@@ -318,15 +330,22 @@ function RulePop({ rule, isNew, docType, setup, onClose, onSave, taken }: { rule
         <h4>When does it apply?</h4>
         <p className="small muted">Every condition you fill in must hold. Leave all empty to send every document for approval.</p>
         <CondFields c={r.conditions} onChange={c => setR({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} />
+        {r.when ? <><p className="small muted">{Object.keys(r.conditions).length ? 'And also:' : 'It applies when:'}</p>
+          <WhenEditor w={r.when} onChange={w => setR({ ...r, when: w })} onRemove={() => setR(x => { const n = { ...x }; delete n.when; return n })} fields={fields} setup={setup} docType={docType} /></>
+          : <Btn size="sm" icon={<Plus size={14} />} onClick={() => setR({ ...r, when: newGroup(fields) })} data-testid="ps-when-start">Add “any of” or grouped conditions</Btn>}
         <h4>Who approves?</h4>
-        <p className="small muted">Levels run one after the other. Inside a level, choose whether one approver is enough or all must approve.</p>
+        <p className="small muted">Levels run one after the other. Inside a level, choose whether one approver is enough, a number of them, or all.</p>
         {r.levels.map((l, i) => <div key={i} className="ps-level" data-testid={`ps-level-${i + 1}`}>
           <div className="ps-level-head"><b>Level {i + 1}</b>{r.levels.length > 1 && <button className="link small" onClick={() => setR({ ...r, levels: r.levels.filter((_, j) => j !== i) })} data-testid={`ps-level-del-${i + 1}`}>Remove level</button>}</div>
           <div className="form-grid">
             <Field label="Shown as" hint="Optional, e.g. Finance Manager"><input value={l.name} onChange={e => setLevel(i, { name: e.target.value })} maxLength={60} data-testid={`ps-level-name-${i + 1}`} /></Field>
-            <Field label="Needed"><select value={l.need} onChange={e => setLevel(i, { need: e.target.value as Level['need'] })} data-testid={`ps-level-need-${i + 1}`}><option value="any">Any one of them</option><option value="all">All of them</option></select></Field>
+            <Field label="Needed"><select value={l.need} onChange={e => setLevel(i, { need: e.target.value as Level['need'] })} data-testid={`ps-level-need-${i + 1}`}><option value="any">Any one of them</option><option value="min">At least a number of them</option><option value="all">All of them</option></select></Field>
+            {l.need === 'min' && <Field label="How many people" required hint="Different people; if there are fewer, the Owner fills the gap"><input type="number" min={2} max={10} value={l.min ?? ''} onChange={e => setLevel(i, { min: num(e.target.value) })} data-testid={`ps-level-min-${i + 1}`} /></Field>}
           </div>
-          <Field label="By role" wide required><div className="ps-checks">{setup.roles.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.roles.includes(x.id)} onChange={() => setLevel(i, { roles: tog(l.roles, x.id) })} data-testid={`ps-level-role-${i + 1}-${x.id}`} /> {x.name}</label>)}</div></Field>
+          <Field label="By position" wide hint="Found for each document from Approvers; one that is not set goes to the Owner"><div className="ps-checks">{setup.catalog.positions.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={!!l.positions?.includes(x.id)} onChange={() => setLevel(i, { positions: tog(l.positions ?? [], x.id) as Level['positions'] })} data-testid={`ps-level-pos-${i + 1}-${x.id}`} /> {x.label} <span className="muted small">({x.help})</span></label>)}</div></Field>
+          <Field label="Or by role" wide><div className="ps-checks">{setup.roles.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.roles.includes(x.id)} onChange={() => setLevel(i, { roles: tog(l.roles, x.id) })} data-testid={`ps-level-role-${i + 1}-${x.id}`} /> {x.name}</label>)}</div></Field>
+          <Field label="Or by group" wide><div className="ps-checks">{setup.groups.filter(g => g.active || l.groups?.includes(g.id)).map(g => <label key={g.id} className="ps-check"><input type="checkbox" checked={!!l.groups?.includes(g.id)} onChange={() => setLevel(i, { groups: tog(l.groups ?? [], g.id) })} data-testid={`ps-level-group-${i + 1}-${g.name}`} /> {g.name} <span className="muted small">({g.members.length})</span></label>)}
+            <button type="button" className="link small" onClick={e => { e.preventDefault(); setGroupFor(i) }} data-testid={`ps-level-group-new-${i + 1}`}>+ New group</button></div></Field>
           <Field label="Or by named user" wide><div className="ps-checks">{setup.users.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.users.includes(x.id)} onChange={() => setLevel(i, { users: tog(l.users, x.id) })} data-testid={`ps-level-user-${i + 1}-${x.name}`} /> {x.name} <span className="muted small">({setup.roles.find(q => q.id === x.roleId)?.name})</span></label>)}</div></Field>
           <div className="form-grid">
             <Field label="Escalate if not decided within (hours)" hint="Leave empty for no escalation"><input inputMode="decimal" value={l.escalateAfterHours ?? ''} onChange={e => setLevel(i, { escalateAfterHours: num(e.target.value) })} data-testid={`ps-level-esc-${i + 1}`} /></Field>
@@ -335,7 +354,12 @@ function RulePop({ rule, isNew, docType, setup, onClose, onSave, taken }: { rule
           </div>
         </div>)}
         {r.levels.length < 5 && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setR({ ...r, levels: [...r.levels, { name: '', need: 'any', roles: [], users: [] }] })} data-testid="ps-level-add">Add another level</Btn>}
+        <div className="ps-checks">
+          <label className="ps-check"><input type="checkbox" checked={!!r.separate} onChange={e => setR(x => { const n = { ...x, separate: true }; if (!e.target.checked) delete (n as ApprovalRule).separate; return n })} data-testid="ps-rule-separate" /> A different person at each level</label>
+          <label className="ps-check"><input type="checkbox" checked={r.ownerSelf === false} onChange={e => setR(x => { const n: ApprovalRule = { ...x, ownerSelf: false }; if (!e.target.checked) delete n.ownerSelf; return n })} data-testid="ps-rule-ownerself" /> An Owner may not approve their own document (unless there is no other Owner)</label>
+        </div>
         {problems.length > 0 && <p className="small ps-problems" data-testid="ps-rule-problems">{problems.join(' ')}</p>}
+        {groupFor !== null && <GroupPop setup={setup} onClose={() => setGroupFor(null)} onSaved={async id => { await reload(); setLevel(groupFor, { groups: [...(r.levels[groupFor]?.groups ?? []), id] }); setGroupFor(null) }} />}
       </div>
     </Modal>
   )
@@ -358,6 +382,7 @@ function SkipPop({ skip, stepId, setup, onClose, onSave }: { skip: Skip; stepId:
 
 /* ---------------- notifications ---------------- */
 function NotifySection({ shown, own, isCompany, ro, setup, flow, names, onChange }: { shown: Def; parent: Def; own: boolean; isCompany: boolean; ro: boolean; setup: Setup; flow: Flow; names: Names; onChange: (l: Notify[] | null) => void }) {
+  const { toast } = useApp()
   const [edit, setEdit] = useState<{ n: Notify; index: number } | null>(null)
   const [outbox, setOutbox] = useState<Awaited<ReturnType<typeof outboxOnServer>> | null>(null)
   const events = setup.catalog.events.filter(e => !e.flow || e.flow === flow)
@@ -372,9 +397,9 @@ function NotifySection({ shown, own, isCompany, ro, setup, flow, names, onChange
         {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={`Edit ${label(n.event)}`} onClick={() => setEdit({ n, index: i })} data-testid={`ps-notify-edit-${n.event}`}><Pencil size={15} /></button><button className="btn btn-ghost" aria-label={`Remove ${label(n.event)}`} onClick={() => onChange(shown.notifications.filter((_, j) => j !== i))} data-testid={`ps-notify-del-${n.event}`}><Trash2 size={15} /></button></span>}
       </li>)}</ul>
       {!shown.notifications.length && <p className="small muted">No notifications are sent.</p>}
-      {emails && <p className="small muted" data-testid="ps-email-note">Email: no mail service is connected to this system yet, so emails wait in the outbox and are not sent. In-app notifications work now. {!ro && <button className="link small" onClick={() => void outboxOnServer().then(setOutbox, () => undefined)} data-testid="ps-outbox">Show the outbox</button>}</p>}
-      {outbox && <Modal title="Email outbox" onClose={() => setOutbox(null)} actions={<Btn onClick={() => setOutbox(null)}>Close</Btn>}>
-        {!outbox.rows.length ? <p className="muted">Nothing is waiting.</p> : <table className="dt" data-testid="ps-outbox-table"><thead><tr><th>To</th><th>Subject</th><th>Status</th><th>When</th></tr></thead><tbody>{outbox.rows.map(m => <tr key={m.id}><td>{m.to}</td><td>{m.subject}</td><td>{m.status === 'queued' ? 'Waiting (not sent)' : m.status}</td><td>{when(m.at)}</td></tr>)}</tbody></table>}
+      {emails && <p className="small muted" data-testid="ps-email-note">{setup.mailReady ? 'Email: sent from your company’s mail account within a minute or so.' : 'Email: sending is off, so emails wait and are not sent. Turn it on in Settings › Email Sending. In-app notifications work now.'} {!ro && <button className="link small" onClick={() => void outboxOnServer().then(setOutbox, () => undefined)} data-testid="ps-outbox">Show the emails</button>}</p>}
+      {outbox && <Modal wide title="Approval emails" onClose={() => setOutbox(null)} actions={<Btn onClick={() => setOutbox(null)}>Close</Btn>}>
+        {!outbox.rows.length ? <p className="muted">No emails yet.</p> : <table className="dt" data-testid="ps-outbox-table"><thead><tr><th>To</th><th>Subject</th><th>Status</th><th>When</th><th /></tr></thead><tbody>{outbox.rows.map(m => <tr key={m.id}><td>{m.to}</td><td>{m.subject}</td><td>{m.status === 'queued' ? (outbox.mailService ? 'Waiting to be sent' : 'Waiting (not sent)') : m.status === 'sent' ? 'Sent' : 'Not sent'}{m.error && <div className="small muted">{m.error}</div>}</td><td>{when(m.sentAt ?? m.at)}</td><td>{m.status === 'failed' && outbox.mailService && <Btn size="sm" onClick={() => void retryEmailOnServer(m.id).then(outboxOnServer).then(setOutbox, e => toast('err', (e as Error).message))} data-testid={`ps-outbox-retry-${m.id}`}>Send again</Btn>}</td></tr>)}</tbody></table>}
       </Modal>}
       {edit && <NotifyPop n={edit.n} events={events} setup={setup} onClose={() => setEdit(null)} onSave={n => { onChange(edit.index < 0 ? [...shown.notifications, n] : shown.notifications.map((x, j) => j === edit.index ? n : x)); setEdit(null) }} />}
     </Section>
@@ -397,7 +422,7 @@ function NotifyPop({ n, events, setup, onClose, onSave }: { n: Notify; events: S
         <p className="small muted">A role is told only for documents of the branches its users may see.</p>
         <Field label="How" required wide><div className="ps-checks">
           <label className="ps-check"><input type="checkbox" checked={v.channels.includes('inapp')} onChange={() => setV({ ...v, channels: tog(v.channels, 'inapp' as const) })} data-testid="ps-notify-inapp" /> In the app (the bell)</label>
-          <label className="ps-check"><input type="checkbox" checked={v.channels.includes('email')} onChange={() => setV({ ...v, channels: tog(v.channels, 'email' as const) })} data-testid="ps-notify-email" /> Email (waits in the outbox until a mail service is connected)</label>
+          <label className="ps-check"><input type="checkbox" checked={v.channels.includes('email')} onChange={() => setV({ ...v, channels: tog(v.channels, 'email' as const) })} data-testid="ps-notify-email" /> Email{setup.mailReady ? '' : ' (waits until email sending is on in Settings)'}</label>
         </div></Field>
         {nobody && <p className="small ps-problems">Choose who is told.</p>}
       </div>
@@ -409,7 +434,7 @@ function NotifyPop({ n, events, setup, onClose, onSave }: { n: Notify; events: S
 function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names): string[] {
   const out: string[] = []
   for (const [id, m] of Object.entries(o.steps ?? {})) out.push(`${cat.steps.find(s => s.id === id)?.label ?? id}: ${MODE_LABEL[m]}`)
-  for (const r of o.approvals ?? []) out.push(`Approval “${r.name}”${r.active ? '' : ' (off)'}: ${condWords(r.conditions, n)} → ${r.levels.map(l => levelWords(l, n)).join(', then ')}`)
+  for (const r of o.approvals ?? []) out.push(`Approval “${r.name}”${r.active ? '' : ' (off)'}: ${ruleWords(r, n)} → ${r.levels.map(l => levelWords(l, n)).join(', then ')}`)
   for (const k of o.skips ?? []) out.push(`${cat.steps.find(s => s.id === k.step)?.label ?? k.step} may be skipped: ${condWords(k.conditions, n)}`)
   const R = o.rules ?? {}
   if (R.creditLimit) out.push(`Credit limit: ${{ block: 'stop the order', approval: 'send for approval', off: 'no check' }[R.creditLimit]}`)
@@ -440,16 +465,20 @@ function VersionsPanel({ tpl, ro, busy, names, cat, onClose, onRestore }: { tpl:
 }
 
 /* ---------------- test a sample document ---------------- */
-function TestPanel({ setup, flow, tpl, hasDraft, dirty, saveDraft, onClose }: { setup: Setup; flow: Flow; tpl: Template; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
-  const { toast } = useApp()
-  const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft })
+function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onClose }: { setup: Setup; flow: Flow; tpl: Template; work: Override; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
+  const { toast, idx } = useApp()
+  const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft,
+    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false })
   const [res, setRes] = useState<SimResult | null>(null)
+  // the extra questions appear only where a rule of this flow (live or being edited) asks about them
+  const uses = (id: string) => JSON.stringify(setup.templates.filter(t => t.flow === flow).map(t => [t.live?.definition, t.draft?.definition])).includes(`"field":"${id}"`) || JSON.stringify(work).includes(`"field":"${id}"`)
   const sales = flow === 'sales'
   const go = async () => {
     try {
       if (f.useDraft && dirty && !(await saveDraft())) return
       setRes(await simulateOnServer({ flow, branchId: f.branchId, ...(f.department ? { department: f.department } : {}), ...(f.useDraft ? { draftTemplateId: tpl.id } : {}), amount: Number(f.amount) || 0, discountPct: Number(f.discountPct) || 0, marginPct: f.marginPct.trim() === '' ? null : Number(f.marginPct),
-        overCreditLimit: f.overCreditLimit, category: f.category, serviceOnly: f.serviceOnly, cashSale: f.cashSale }))
+        overCreditLimit: f.overCreditLimit, category: f.category, serviceOnly: f.serviceOnly, cashSale: f.cashSale, newParty: f.newParty, warrantyCase: f.warrantyCase, currency: f.currency, creditDays: f.creditDays.trim() === '' ? null : Number(f.creditDays),
+        ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}) }))
     } catch (e) { toast('err', (e as Error).message) }
   }
   return (
@@ -457,13 +486,21 @@ function TestPanel({ setup, flow, tpl, hasDraft, dirty, saveDraft, onClose }: { 
       <p className="small muted">Describe a document and see which steps it goes through and who would have to approve it. Nothing is saved.</p>
       <div className="form-grid">
         <Field label="Branch" required><MasterSelect kind="branch" noOpen value={f.branchId} onChange={v => { setF({ ...f, branchId: v }); setRes(null) }} testid="ps-t-branch">{setup.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+        <Field label="Sent by" hint="Names the managers who would approve"><select value={f.makerId} onChange={e => setF({ ...f, makerId: e.target.value })} data-testid="ps-t-maker"><option value="">Anyone</option>{setup.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
         {setup.departments.length > 0 && <Field label="Maker's department"><select value={f.department} onChange={e => setF({ ...f, department: e.target.value })} data-testid="ps-t-dept"><option value="">Any</option>{setup.departments.map(d => <option key={d} value={d}>{d}</option>)}</select></Field>}
         <Field label="Total (AED, incl. VAT)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="ps-t-amount" /></Field>
         {sales && <Field label="Highest line discount (%)"><input inputMode="decimal" value={f.discountPct} onChange={e => setF({ ...f, discountPct: e.target.value })} data-testid="ps-t-discount" /></Field>}
         {sales && <Field label="Lowest margin (%)"><input inputMode="decimal" value={f.marginPct} onChange={e => setF({ ...f, marginPct: e.target.value })} data-testid="ps-t-margin" /></Field>}
         <Field label="Item category"><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })} data-testid="ps-t-category"><option value="">Any</option>{setup.categories.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>
+        {uses('warehouse') && <Field label="Warehouse"><MasterSelect kind="warehouse" noOpen value={f.warehouse} onChange={v => setF({ ...f, warehouse: v })} testid="ps-t-warehouse"><option value="">Any</option>{setup.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>}
+        {uses('party') && <Field label={flow === 'purchase' ? 'Supplier' : 'Customer'}><MasterSelect kind={flow === 'purchase' ? 'supplier' : 'customer'} noOpen value={f.partyId} onChange={v => setF({ ...f, partyId: v })} testid="ps-t-party"><option value="">Any</option>{(flow === 'purchase' ? idx.data.suppliers : idx.data.customers).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></Field>}
+        {uses('partyGroup') && <Field label="Customer group"><select value={f.partyGroup} onChange={e => setF({ ...f, partyGroup: e.target.value })} data-testid="ps-t-group"><option value="">Any</option>{setup.partyGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>}
+        {uses('currency') && <Field label="Currency"><select value={f.currency} onChange={e => setF({ ...f, currency: e.target.value })} data-testid="ps-t-currency">{setup.currencies.map(c => <option key={c}>{c}</option>)}</select></Field>}
+        {uses('creditDays') && <Field label="Payment terms (days)"><input inputMode="numeric" value={f.creditDays} onChange={e => setF({ ...f, creditDays: e.target.value })} data-testid="ps-t-days" /></Field>}
       </div>
       <div className="ps-checks">
+        {uses('newParty') && <label className="ps-check"><input type="checkbox" checked={f.newParty} onChange={e => setF({ ...f, newParty: e.target.checked })} data-testid="ps-t-new" /> New customer or supplier</label>}
+        {uses('warrantyCase') && <label className="ps-check"><input type="checkbox" checked={f.warrantyCase} onChange={e => setF({ ...f, warrantyCase: e.target.checked })} data-testid="ps-t-warranty" /> Warranty case</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.overCreditLimit} onChange={e => setF({ ...f, overCreditLimit: e.target.checked })} data-testid="ps-t-credit" /> Customer over credit limit</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.serviceOnly} onChange={e => setF({ ...f, serviceOnly: e.target.checked })} data-testid="ps-t-service" /> Services only</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.cashSale} onChange={e => setF({ ...f, cashSale: e.target.checked })} data-testid="ps-t-cash" /> Cash sale</label>}
@@ -475,7 +512,7 @@ function TestPanel({ setup, flow, tpl, hasDraft, dirty, saveDraft, onClose }: { 
         <ol className="ps-sim">{res.steps.map(s => { const g = res.gates.find(x => x.step === s.id); return <li key={s.id} className={s.mode === 'disabled' ? 'off' : ''} data-testid={`ps-t-step-${s.id}`}>
           <b>{s.label}</b> <Badge tone={s.mode === 'disabled' ? 'neutral' : s.skipped ? 'blue' : s.mode === 'mandatory' ? 'teal' : 'neutral'}>{s.mode === 'disabled' ? 'Off' : s.skipped ? 'May be skipped' : MODE_LABEL[s.mode]}</Badge>
           {s.skipped && <div className="small muted">{s.skipReason}</div>}
-          {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{g.levels.map(l => <li key={l.level}>{l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</li>)}</ol></div>
+          {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{g.levels.map(l => <li key={l.level}>{l.need === 'min' ? `at least ${l.min} of ${l.approvers.join(', ')}` : l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</li>)}</ol></div>
             : <div className="small muted" data-testid={`ps-t-gate-${s.id}`}>No approval needed.</div>)}
         </li> })}</ol>
       </div>}
@@ -507,7 +544,7 @@ function ScopePop({ setup, flow, taken, busy, onClose, onSave }: { setup: Setup;
         <p className="small muted">The most specific setup wins: a department's over its branch's, a branch's over the company's. Anything it does not set follows the company.</p>
         <Field label="For" required><select value={kind} onChange={e => setKind(e.target.value as 'branch' | 'department')} data-testid="ps-scope-kind"><option value="branch">A branch</option><option value="department">A department</option></select></Field>
         {kind === 'branch' ? <Field label="Branch" required hint={free.length ? undefined : 'Every branch already has its own setup for this flow.'}><MasterSelect kind="branch" noOpen value={branchId} onChange={setBranchId} testid="ps-scope-branch">{setup.branches.map(b => <option key={b.id} value={b.id} disabled={!free.some(x => x.id === b.id)}>{b.name}{free.some(x => x.id === b.id) ? '' : ' (has its own setup)'}</option>)}</MasterSelect></Field>
-          : <Field label="Department" required hint={dup ? 'This department already has its own setup for this flow.' : 'Choose one or type a new name. A user\'s department is taken from their employee record.'}><input list="ps-depts" value={department} onChange={e => setDepartment(e.target.value)} maxLength={80} data-testid="ps-scope-dept" /><datalist id="ps-depts">{setup.departments.map(d => <option key={d} value={d} />)}</datalist></Field>}
+          : <Field label="Department" required hint={dup ? 'This department already has its own setup for this flow.' : 'Choose one or type a new name. A user\'s department is set in Approvers.'}><input list="ps-depts" value={department} onChange={e => setDepartment(e.target.value)} maxLength={80} data-testid="ps-scope-dept" /><datalist id="ps-depts">{setup.departments.map(d => <option key={d} value={d} />)}</datalist></Field>}
       </div>
     </Modal>
   )

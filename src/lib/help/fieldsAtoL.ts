@@ -1,5 +1,8 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'how-many-people': 'How many different people of those named must approve before this step is passed.',
+  'group-is': 'Off keeps the group for old approvals but no rule can choose it any more.',
+  'by-position': 'The manager or head who approves, found for each document from the people set in Approvers. A position that is not set goes to the Owner.',
   'api-path-value': 'The value that goes into the address of this request, such as a document number or item code.',
   'about': 'A short note on who this lead or contact is and what they are interested in. For your team only; never printed.',
   'about-the-job': 'What the job involves, as candidates will read it on the job opening. Write the main duties and where the work is.',
@@ -104,7 +107,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'business-whatsapp-number': 'Your company\'s WhatsApp Business number, with the country code. Messages to customers come from it.',
   'buy-in': 'The unit purchase orders and requests start in, for example CTN. Stock is still counted in the stock unit.',
   'by-purchase': 'The quantity to buy from a supplier to meet this request.',
-  'by-role': 'The role whose users approve at this step. Anyone with the role may decide.',
   'by-transfer': 'The quantity to bring from another warehouse to meet this request, instead of buying.',
   'calling-code': 'The country dialling code of the phone number, such as +971. It follows the country; change it for a number from elsewhere.',
   'came-from': 'Where the candidate heard of the job or was found, for example a referral or a job site.',

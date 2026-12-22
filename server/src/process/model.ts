@@ -37,16 +37,71 @@ export const CondZ = z.object({
 }).strict()
 export type Cond = z.infer<typeof CondZ>
 
+/* ---- grouped conditions (Workflow Studio 1A, 22 Dec) ------------------------------------------------------
+   A small tree of tests joined by "all of" or "any of", up to three groups deep, over a fixed list of facts the server
+   works out itself. There is no formula or code in it. A fact that is not known (a margin on a service) never satisfies
+   a comparison; only "is not known" does. */
+export const FIELDS = [
+  { id: 'amount', label: 'Total (AED, incl. VAT)', type: 'number', unit: 'AED', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
+  { id: 'discountPct', label: 'Highest line discount', type: 'number', unit: '%', docs: ['quotation', 'sales_order'] },
+  { id: 'marginPct', label: 'Lowest margin on a stock line', type: 'number', unit: '%', docs: ['quotation', 'sales_order'] },
+  { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return'] },
+  { id: 'overCreditLimit', label: 'Customer is over their credit limit', type: 'yesno', docs: ['quotation', 'sales_order'] },
+  { id: 'newParty', label: 'New customer or supplier (nothing invoiced yet)', type: 'yesno', docs: ['quotation', 'sales_order', 'purchase_order'] },
+  { id: 'serviceOnly', label: 'Services only', type: 'yesno', docs: ['quotation', 'sales_order'] },
+  { id: 'warrantyCase', label: 'Warranty case', type: 'yesno', docs: ['sales_return', 'purchase_return'] },
+  { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
+  { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
+  { id: 'warehouse', label: 'Warehouse', type: 'choice', of: 'warehouse', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer'] },
+  { id: 'party', label: 'Customer or supplier', type: 'choice', of: 'party', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return'] },
+  { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return'] },
+  { id: 'currency', label: 'Currency', type: 'choice', of: 'currency', docs: ['quotation', 'sales_order', 'purchase_order'] },
+  { id: 'department', label: 'Department of the person sending it', type: 'choice', of: 'department', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
+  { id: 'makerRole', label: 'Role of the person sending it', type: 'choice', of: 'role', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
+] as const
+export type FieldId = typeof FIELDS[number]['id']
+export const OPS = { number: ['gt', 'gte', 'lt', 'lte', 'between', 'empty'], yesno: ['yes', 'no'], choice: ['in', 'notIn', 'empty'] } as const
+const Num = z.number().min(-1e12).max(1e12)
+export const TestZ = z.object({
+  field: z.enum(FIELDS.map(f => f.id) as [FieldId, ...FieldId[]], 'A condition uses something PROfix does not know.'),
+  op: z.enum(['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'], 'A condition compares in a way PROfix does not know.'),
+  value: Num.optional(), to: Num.optional(),
+  values: z.array(z.string().min(1).max(120)).max(100).optional(),
+}).strict()
+export type Test = z.infer<typeof TestZ>
+export interface Group { join: 'all' | 'any'; items: (Test | Group)[] }
+export type When = Group
+export const isGroup = (x: Test | Group): x is Group => 'join' in x
+const groupZ = (depth: number): z.ZodType<Group> => z.object({
+  join: z.enum(['all', 'any']),
+  items: z.array(depth > 1 ? z.union([TestZ, groupZ(depth - 1)]) : TestZ).min(1, 'A group of conditions is empty: add a condition or remove the group.').max(20),
+}).strict() as unknown as z.ZodType<Group>
+export const WhenZ = groupZ(3)
+export const testsOf = (g: Group | undefined): Test[] => !g ? [] : g.items.flatMap(x => isGroup(x) ? testsOf(x) : [x])
+
+/** Approvers by position, worked out for each document when it is sent. */
+export const POSITIONS = [
+  { id: 'reporting_manager', label: 'Reporting manager', help: 'of the person who sends the document' },
+  { id: 'branch_manager', label: 'Branch manager', help: 'of the document’s branch' },
+  { id: 'department_head', label: 'Department head', help: 'of the sender’s department' },
+] as const
+export type Position = typeof POSITIONS[number]['id']
+
 export const LevelZ = z.object({
   name: z.string().trim().max(60).default(''),
-  /** any: one of the approvers is enough. all: every role and every user named must approve (in parallel). */
-  need: z.enum(['any', 'all']).default('any'),
+  /** any: one of the approvers is enough. all: every role and every user named must approve (in parallel). min: a number of people. */
+  need: z.enum(['any', 'all', 'min']).default('any'),
+  /** min: at least this many different people of those named */
+  min: z.number().int().min(2).max(10).optional(),
   roles: z.array(z.string().min(1)).max(20).default([]),
   users: z.array(z.string().min(1)).max(50).default([]),
+  positions: z.array(z.enum(['reporting_manager', 'branch_manager', 'department_head'])).max(3).optional(),
+  groups: z.array(z.string().min(1)).max(20).optional(),
   escalateAfterHours: z.number().min(0.01).max(24 * 60).optional(),
   escalateToRole: z.string().min(1).optional(),
   escalateToUser: z.string().min(1).optional(),
-}).strict().refine(l => l.roles.length + l.users.length > 0, 'Choose at least one approver (a role or a user).')
+}).strict().refine(l => l.roles.length + l.users.length + (l.positions?.length ?? 0) + (l.groups?.length ?? 0) > 0, 'Choose at least one approver (a position, a role, a group or a user).')
+  .refine(l => l.need !== 'min' || !!l.min, 'Say how many people must approve.')
   .refine(l => !l.escalateAfterHours || !!(l.escalateToRole || l.escalateToUser), 'Choose who the approval escalates to.')
 export type Level = z.infer<typeof LevelZ>
 
@@ -56,6 +111,12 @@ export const ApprovalRuleZ = z.object({
   gate: z.string(),
   active: z.boolean().default(true),
   conditions: CondZ.default({}),
+  /** grouped conditions, on top of the ones above: both must hold */
+  when: WhenZ.optional(),
+  /** true: someone who approved one level is not asked again at a later one */
+  separate: z.boolean().optional(),
+  /** false: an Owner may not approve a document they sent themselves, while another approver exists */
+  ownerSelf: z.boolean().optional(),
   levels: z.array(LevelZ).min(1, 'Add at least one approval level.').max(5),
 }).strict()
 export type ApprovalRule = z.infer<typeof ApprovalRuleZ>
@@ -268,6 +329,15 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     ids.add(r.id)
     const c = r.conditions
     if (c.amountFrom !== undefined && c.amountTo !== undefined && c.amountTo < c.amountFrom) bad(`${r.name}: the amount range ends before it starts.`)
+    const doc = gateDocType(r.gate)
+    for (const t of testsOf(r.when)) {
+      const f = FIELDS.find(x => x.id === t.field)!
+      if (!doc || !(f.docs as readonly string[]).includes(doc)) bad(`${r.name}: “${f.label}” cannot be used on this document.`)
+      if (!(OPS[f.type] as readonly string[]).includes(t.op)) bad(`${r.name}: “${f.label}” cannot be compared that way.`)
+      if (f.type === 'number' && t.op !== 'empty' && t.value === undefined) bad(`${r.name}: enter a number for “${f.label}”.`)
+      if (t.op === 'between' && (t.to === undefined || t.to < t.value!)) bad(`${r.name}: the range for “${f.label}” ends before it starts.`)
+      if ((t.op === 'in' || t.op === 'notIn') && !t.values?.length) bad(`${r.name}: choose at least one value for “${f.label}”.`)
+    }
   }
   for (const n of o.notifications ?? []) {
     const e = EVENTS.find(x => x.id === n.event) ?? bad(`${n.event} is not an event.`)
