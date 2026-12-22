@@ -314,7 +314,7 @@ function ServerCorporateTaxPage() {
       </div>
       <CtLossRegister c={c} />
       <DemoScope>{t('Estimate only. Transfer pricing, related-party payments, interest limits, free zone qualifying income, groups and withholding tax are not modelled. Check with your tax agent before filing on EmaraTax.')}</DemoScope>
-      {pop === 'profile' && <CtProfileModal c={c} onClose={() => setPop('')} />}
+      {pop === 'profile' && <CtProfileModal c={c} onClose={() => setPop('')} onSaved={pf => setC(x => x ? { ...x, profile: pf } : x)} />}
       {pop === 'pack' && <CtPackModal to={to} onClose={() => setPop('')} />}
       {pop === 'final' && <CtFinalModal c={c} onClose={() => setPop('')} />}
       {pop === 'reopen' && <CtReopenModal c={c} onClose={() => setPop('')} />}

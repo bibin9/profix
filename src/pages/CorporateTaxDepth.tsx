@@ -78,7 +78,9 @@ export function CtChecks({ c }: { c: SCorpTax }) {
 }
 
 /** The tax profile popup: financial year start, first period, CT TRN, MNE group, free zone person, revenue before PROfix. */
-export function CtProfileModal({ c, onClose }: { c: SCorpTax; onClose: () => void }) {
+export function CtProfileModal({ c, onClose, onSaved }: { c: SCorpTax; onClose: () => void
+  /** the saved profile, shown at once: the screen's own refresh can come later than the popup is opened again */
+  onSaved?: (p: SCtProfile) => void }) {
   const { busy, serverAct } = useApp()
   const saved: SCtProfile = c.profile ?? { fyStartMonth: 1, firstFrom: null, firstTo: null, ctTrn: '', mneMember: false, qfzp: false }
   const [f, setF] = useState<SCtProfile>(saved)
@@ -88,7 +90,7 @@ export function CtProfileModal({ c, onClose }: { c: SCorpTax; onClose: () => voi
   const locked = (c.register ?? []).some(r => r.final) || !!c.final
   return (
     <Modal title="Corporate tax profile" onClose={onClose} wide testid="ct-profile" actions={<>
-      {edit && dirty && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctProfileOnServer(f), t('Corporate tax profile saved.')).then(r => { if (r) onClose() })} data-testid="ct-profile-save">{t('Save profile')}</Btn>}
+      {edit && dirty && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctProfileOnServer(f), t('Corporate tax profile saved.')).then(r => { if (r) { onSaved?.(r.profile); onClose() } })} data-testid="ct-profile-save">{t('Save profile')}</Btn>}
       <Btn onClick={onClose} data-testid="ct-profile-close">{t('Close')}</Btn></>}>
       <p className="small muted">{t('The tax period is worked out from these. A company that does not change them is taxed by calendar year, as before.')}</p>
       <div className="form-grid">
