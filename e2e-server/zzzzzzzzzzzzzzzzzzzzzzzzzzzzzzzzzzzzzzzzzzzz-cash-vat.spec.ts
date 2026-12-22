@@ -5,6 +5,8 @@ import { test, expect, type Page, type Browser, devices } from '@playwright/test
      date it applies from to 1 Jan 2026 (put back at the end).
    - Finance enters an expense bill of AED 150,000 + VAT and picks Cash under How will you pay?: the warning says what VAT
      may be lost and that a bank transfer protects it; with Bank transfer it goes. The bill saves either way.
+   - Since UAT's Save then Submit (22 Dec): Save keeps the bill as a draft; Edit reopens it with How will you pay? still on
+     Cash; Submit posts it, and the bill is recorded as to be paid in cash. The payment goes the same way.
    - Finance pays it from Petty Cash: Paid by starts at Cash (from the account), the warning shows; switched to Bank
      transfer it goes; the payment is kept as paid by bank transfer.
    - The screen: the 12-month cash total, room left, VAT at risk; a bill opens in a popup; bills not yet sorted are set in
@@ -60,7 +62,7 @@ test('the Owner opens the screen and its Settings popup, and moves the date the 
   expect(st.effectiveFrom).toBe('2026-01-01')
 })
 
-test('Finance: Cash on a bill over AED 100,000 warns about the VAT; Bank transfer takes the warning away; the bill saves', async ({ page }) => {
+test('Finance: Cash on a bill over AED 100,000 warns about the VAT; Bank transfer takes the warning away; the draft keeps Cash and Submit records it', async ({ page }) => {
   await signIn(page, 'arjun')
   await newBill(page)
   await page.getByTestId('bill-ref').fill(`CASH-${run}`)
@@ -79,7 +81,20 @@ test('Finance: Cash on a bill over AED 100,000 warns about the VAT; Bank transfe
   await page.getByTestId('bill-pay-intent').selectOption('cash')
   await expect(page.getByTestId('bill-cash-vat')).toBeVisible()
   await page.getByTestId('bill-save').click()
-  await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
+  // Save keeps a draft; nothing is posted yet
+  await expect(page.locator('.toast').last()).toContainText(/saved as draft/)
+  await expect(page.getByTestId('pdraft-submit')).toBeVisible()
+  // Edit reopens the form with how it will be paid as it was saved
+  await page.getByTestId('pdraft-edit').click()
+  await expect(page.getByTestId('bill-pay-intent')).toHaveValue('cash')
+  await expect(page.getByTestId('bill-cash-vat')).toBeVisible()
+  await shot(page, 'cv-04b-draft-reopened-cash')
+  await page.getByTestId('bill-save').click()
+  await expect(page.getByTestId('pdraft-submit')).toBeVisible()
+  await shot(page, 'cv-04c-bill-draft')
+  await page.getByTestId('pdraft-submit').click()
+  await expect(page.locator('.toast').last()).toContainText(/posted from draft/)
+  await expect(page.getByTestId('pdraft-submit')).toHaveCount(0)
   const bills = await api<{ id: string; docNo: string; supplierInvoiceNo: string }[]>(page, 'GET', '/purchase-bills')
   const b = bills.find(x => x.supplierInvoiceNo === `CASH-${run}`)!
   billId = b.id; billNo = b.docNo
@@ -106,7 +121,9 @@ test('Finance pays it from Petty Cash: Paid by starts at Cash, the warning shows
   { const od = page.getByTestId('pay-overdraft-ok'); if (await od.isVisible().catch(() => false)) await od.check() }
   await shot(page, 'cv-06-payment-bank-transfer')
   await page.getByTestId('pay-save').click()
-  await expect(page.locator('.toast').last()).toContainText(/Supplier payment .+ recorded/)
+  await expect(page.locator('.toast').last()).toContainText(/saved as draft/)
+  await page.getByTestId('pdraft-submit').click()
+  await expect(page.locator('.toast').last()).toContainText(/posted from draft/)
   const one = await api<{ bill: { cash: string; bank: string; parts: { method: string; from: string; amount: string }[]; flags: string[] } }>(page, 'GET', `/cash-vat/bills/${billId}`)
   expect(one.bill.parts.map(p => [p.method, p.from, p.amount])).toEqual([['bank_transfer', 'payment', '50000.00']])
   expect(one.bill.bank).toBe('50000.00')
