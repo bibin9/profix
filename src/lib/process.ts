@@ -4,7 +4,11 @@ import { api, ApiError } from './server'
 
 export type Flow = 'sales' | 'purchase' | 'transfer' | 'books'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
-export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+/** The documents held where they are posted (Workflow Studio 1B): what waits for approval is their draft. */
+export type ProcPostingType = 'delivery' | 'invoice' | 'receipt' | 'grn' | 'bill' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost'
+/** The documents held on their own record before their next step. */
+export type ProcRecordType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+export type ProcDocType = ProcRecordType | ProcPostingType
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
 export type FieldId = string
 export type TestOp = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'empty' | 'yes' | 'no' | 'in' | 'notIn'
@@ -47,7 +51,7 @@ export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { pr
 
 /** True when Process Setup holds the document's next step (confirm, accept, dispatch) for approval: the screen leaves that button out. */
 export const heldForApproval = (proc: ProcState | undefined, step: string) => !!proc && proc.approval.status !== 'approved' && !proc.actions.includes(step)
-export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; amount: string; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
+export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; /** null: the cost of stock, for a role that does not see cost */ amount: string | null; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
   level: number; levels: number; note: string; escalated: boolean; requestedBy: string; requestedAt: string; decidedAt: string | null; waitingFor: string | null; actingFor: string | null; message: string
   steps: { level: number; by: string; actingFor: string | null; decision: string; reason: string; at: string }[]; actions: string[] }
 export interface Delegate { id: string; userId: string; userName: string; delegateId: string; delegateName: string; from: string; to: string; note: string; active: boolean; inForce: boolean }

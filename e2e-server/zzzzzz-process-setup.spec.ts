@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
@@ -18,6 +18,8 @@ async function stepInView(page: Page, id: string) {
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+/** Types a value and sees that the field took it: a popup that is still opening moves the cursor into its first field. */
+const put = (field: Locator, v: string) => expect(async () => { await field.fill(v); await expect(field).toHaveValue(v, { timeout: 500 }) }).toPass({ timeout: 15_000 })
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
   await page.goto('/')
@@ -431,7 +433,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await signIn(page, 'layla')
   await list(page, '/#/sales/orders')
   await page.getByRole('row', { name: new RegExp(so!.docNo) }).first().click()
-  await page.getByTestId('so-part-TUB-T8').fill('5')
+  await put(page.getByTestId('so-part-TUB-T8'), '5')
   await page.getByTestId('so-dn-part').click()
   await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Part delivery is switched off in Process Setup')

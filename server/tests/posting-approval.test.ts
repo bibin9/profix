@@ -297,7 +297,7 @@ test('screens that post as part of their own work: kept as a draft and sent, onc
   const before = await books()
   const adv = { partyId: 's3', amount: '100', bankAccount: '1110', branchId: 'BR-DXB', ref: 'TT 7' }
   const h = await no(req('POST', '/supplier-advances', 'arjun', adv), 409, /kept as draft DRF-/)
-  assert.equal(h.error ?? h.code, 'held_for_approval')
+  assert.match(h.error, /^held_for_approval:pd-/)
   await no(req('POST', '/supplier-advances', 'arjun', adv), 409, /already kept as draft/)
   assert.equal(await books(), before)
   const d = (await ok(req('GET', '/posting-drafts?type=supplier_payment', 'arjun'))).drafts[0]

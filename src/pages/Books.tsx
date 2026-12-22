@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
+import { t as tx, tf } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { rateOf, useTaxCodes } from '../lib/taxCodes'
 import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, schedule, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
@@ -30,10 +31,11 @@ export function RecurringPage() {
   const [form, setForm] = useState<null | { id?: string }>(null)
   const r = list.find(x => x.id === sel)
   // on the server each step posts there (the documents are real invoices, bills and journals); the demo keeps them in the browser
-  const made = (r: { made: unknown[] }) => `${r.made.length} document${r.made.length === 1 ? '' : 's'} created.`
+  const made = (r: { made: { docNo: string; waiting?: string }[] }) => { const w = r.made.filter(x => x.waiting), n = r.made.length - w.length
+    return [...(n || !w.length ? [`${n} document${n === 1 ? '' : 's'} created.`] : []), ...(w.length ? [`${w.map(x => x.docNo).join(', ')} made as ${w.length === 1 ? 'a draft' : 'drafts'} and sent for approval. Nothing is posted until ${w.length === 1 ? 'it is' : 'they are'} approved.`] : [])].join(' ') }
   const runAllDue = () => server ? void serverAct(() => runRecurringOnServer(), made) : act(dd => { runDue(dd, user.id) }, () => `${due.length} due profile${due.length > 1 ? 's' : ''} run: documents created.`)
   const runOneDue = (id: string) => server ? void serverAct(() => runRecurringOnServer(id, 'due'), made) : act(dd => { runDue(dd, user.id, T, id) }, 'Created for every date that was due.')
-  const runEarly = (id: string) => server ? void serverAct(() => runRecurringOnServer(id, 'now'), 'Next one created early, dated today.') : act(dd => { runNow(dd, id, user.id) }, 'Next one created early, dated today.')
+  const runEarly = (id: string) => server ? void serverAct(() => runRecurringOnServer(id, 'now'), r => r.made.some(x => x.waiting) ? made(r) : 'Next one created early, dated today.') : act(dd => { runNow(dd, id, user.id) }, 'Next one created early, dated today.')
   const skip = (id: string) => server ? void serverAct(() => skipRecurringOnServer(id), 'Next date skipped.') : act(dd => skipNext(dd, id, user.id), 'Next date skipped.')
   const status = (id: string, st: 'Active' | 'Paused' | 'Ended', ok: string) => server ? void serverAct(() => recurringStatusOnServer(id, st), ok) : act(dd => setRecurStatus(dd, id, st, user.id), ok)
   const openDoc = (kind: RecurKind, id: string) => openDrawer(kind === 'invoice' ? { kind: 'invoice', id } : kind === 'bill' ? { kind: 'bill', id } : { kind: 'journal', id })
@@ -68,8 +70,8 @@ export function RecurringPage() {
           <h4>Next dates</h4>
           <p data-testid="rec-upcoming">{upcoming(r).length ? upcoming(r).map(x => <Badge key={x} tone={x <= T ? 'amber' : 'blue'}>{fmtDate(x)}</Badge>) : <span className="muted">No more dates: the profile has ended.</span>}</p>
           {/* client notes 17 Dec (6.5): every date from the first to the end date, not only the next few */}
-          {(() => { const sc = schedule(r, T); const tone = { made: 'green', skipped: 'neutral', due: 'amber', upcoming: 'blue', stopped: 'neutral' } as const; const word = { made: 'made', skipped: 'skipped', due: 'due', upcoming: 'to come', stopped: 'stopped' } as const
-            return <div data-testid="rec-schedule"><h4>{sc.endless ? `Schedule (no end date: the next ${sc.rows.filter(x => x.state !== 'made' && x.state !== 'skipped').length} shown)` : `Whole schedule to ${fmtDate(r.end!)} (${sc.rows.length + sc.more} dates)`}</h4>
+          {(() => { const sc = schedule(r, T); const tone = { made: 'green', waiting: 'amber', skipped: 'neutral', due: 'amber', upcoming: 'blue', stopped: 'neutral' } as const; const word = { made: 'made', waiting: 'waiting for approval', skipped: 'skipped', due: 'due', upcoming: 'to come', stopped: 'stopped' } as const
+            return <div data-testid="rec-schedule"><h4>{sc.endless ? `Schedule (no end date: the next ${sc.rows.filter(x => x.state !== 'made' && x.state !== 'waiting' && x.state !== 'skipped').length} shown)` : `Whole schedule to ${fmtDate(r.end!)} (${sc.rows.length + sc.more} dates)`}</h4>
               <p className="rec-schedule">{sc.rows.map(x => <span key={x.date} data-testid={`rec-sched-${x.date}`} data-state={x.state}><Badge tone={tone[x.state]}>{fmtDate(x.date)} · {word[x.state]}{x.docNo ? ` · ${x.docNo}` : ''}</Badge></span>)}{sc.more ? <span className="muted small"> and {sc.more} more</span> : null}</p></div> })()}
           {canPost && <div className="inline-form">
             {isDue(r, T) && <Btn variant="primary" disabled={busy} icon={<Play size={14} />} onClick={() => runOneDue(r.id)} data-testid="rec-run-one">Create what is due</Btn>}
@@ -80,6 +82,7 @@ export function RecurringPage() {
             {r.status !== 'Ended' && <Btn variant="ghost" disabled={busy} onClick={() => status(r.id, 'Ended', 'Stopped. Documents already created stay as they are.')} data-testid="rec-stop">Stop for good</Btn>}
             <Btn onClick={() => setForm({ id: r.id })} data-testid="rec-edit">Edit</Btn>
           </div>}
+          {!!r.waiting?.length && <div className="callout" data-testid="rec-waiting"><b>{tx('Made as drafts, not posted yet:')}</b> {r.waiting.map(w => <span key={w.draftId} className="rec-wait"><button type="button" className="link" onClick={() => openDrawer({ kind: 'posting-draft', id: w.draftId })} data-testid={`rec-wait-${w.draftNo}`}>{w.draftNo}</button> <span className="muted">{tf('for {d}', { d: fmtDate(w.date) })}</span> </span>)}</div>}
           <h4>Created so far ({r.created.length})</h4>
           <DataTable compact cols={[{ key: 'date', label: 'For date', type: 'date' }, { key: 'docNo', label: 'Document', render: x => <button className="link" onClick={() => openDoc(r.kind, String(x.docId))}>{String(x.docNo)}</button> }, { key: 'total', label: 'Amount', type: 'aed', total: true }]}
             rows={[...r.created].reverse().map(c => ({ _id: c.docId, ...c }))} empty="Nothing created yet. The first one is created on its date." />

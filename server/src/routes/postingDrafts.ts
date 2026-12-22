@@ -165,8 +165,8 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
 function sourcesOf(path: string, payload: unknown): string[] {
   const b = (payload ?? {}) as Record<string, unknown>
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
-  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
-  for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId)
+  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
+  for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId, x?.docId)
   return [...new Set(ids.filter((x): x is string => typeof x === 'string' && !!x))]
 }
 
@@ -281,7 +281,7 @@ export async function draftForApproval(tx: Tx, p: Principal, d: { docType: strin
  * foreign payment, a picked order…): where a rule holds the posting, the request is kept as a draft and sent for approval, and
  * the answer says so. Once approved it is posted from that draft, by the same call.
  */
-export async function orHold<T>(app: FastifyInstance, req: FastifyRequest, d: { docType: string; path: string; payload: unknown; text: string }, fn: () => Promise<T>): Promise<T> {
+export async function orHold<T>(app: FastifyInstance, req: FastifyRequest, d: { docType: string; path: string; payload: unknown; text: string; /** the items it posts, where the request does not name them: the approver sees them on the draft */ shown?: (tx: Tx) => Promise<{ sku: string; qty: string }[]> }, fn: () => Promise<T>): Promise<T> {
   // already inside the Submit of a draft: the draft waits, not another one
   if (submitting.getStore()) return fn()
   const p = me(req), s: Submitting = {}
@@ -294,9 +294,9 @@ export async function orHold<T>(app: FastifyInstance, req: FastifyRequest, d: { 
       const was = (await tx.query<{ draft_no: string }>(`SELECT draft_no FROM posting_draft WHERE company_id=$1 AND path=$2 AND status IN ('draft','submitting') AND ($3 OR payload=$4::jsonb) LIMIT 1`,
         [p.companyId, d.path, d.path.split('/').length > 3, JSON.stringify(payload)])).rows[0]
       if (was) throw conflict(`This is already kept as draft ${was.draft_no}. Post it from there once it is approved, or delete that draft first.`)
-      return draftForApproval(tx, p, { docType: d.docType, path: d.path, payload, text: d.text }, s.held!, req.ip)
+      return draftForApproval(tx, p, { docType: d.docType, path: d.path, payload, text: d.text, form: d.shown ? { shown: await d.shown(tx) } : undefined }, s.held!, req.ip)
     })
-    throw Object.assign(conflict(`${kept.message}. Nothing is posted yet: it is kept as draft ${kept.draftNo}. Post it from there once it is approved.`), { code: 'held_for_approval' })
+    throw Object.assign(conflict(`${kept.message}. Nothing is posted yet: it is kept as draft ${kept.draftNo}. Post it from there once it is approved.`), { code: `held_for_approval:${kept.id}` })
   }
 }
 
@@ -312,10 +312,10 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const p = me(req)
     const q = z.object({ type: z.enum(TYPES).optional(), mine: z.string().optional(), status: z.enum(['draft', 'submitted', 'all']).default('draft') }).parse(req.query)
     const types = Object.entries(POSTING_TYPES).filter(([k, t]) => (!q.type || q.type === k) && t.modules.some(m => can(p, m, 'view'))).map(([k]) => k)
-    if (!types.length) return { drafts: [] }
     return withCompany(app.db, p.companyId, async tx => {
-      const params: unknown[] = [p.companyId, types]
-      let where = 'company_id=$1 AND doc_type = ANY($2)'
+      const params: unknown[] = [p.companyId, types, p.userId, q.type ?? null]
+      // with their own work kept from another screen to wait for approval (a storekeeper's picked order), whatever modules they open
+      let where = `company_id=$1 AND (doc_type = ANY($2) OR (created_by=$3 AND form->>'held'='true' AND ($4::text IS NULL OR doc_type=$4)))`
       if (q.status !== 'all') { params.push(q.status === 'draft' ? ['draft', 'submitting'] : ['submitted']); where += ` AND status = ANY($${params.length})` }
       if (q.mine) { params.push(p.userId); where += ` AND created_by=$${params.length}` }
       if (p.branches !== 'all') { params.push(p.branches, p.userId); where += ` AND (branch_id IS NULL OR branch_id = ANY($${params.length - 1}) OR created_by=$${params.length})` }

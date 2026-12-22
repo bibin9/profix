@@ -6,10 +6,12 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { Btn, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
-import { approvalsOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcDocType } from '../lib/process'
+import { approvalsOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type InboxRow, type Delegate, type ProcRecordType } from '../lib/process'
 
-const DRAWER: Record<ProcDocType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
+const DRAWER: Record<ProcRecordType, (id: string) => DrawerSpec> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
   sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }) }
+/** A document held before it is posted is still a draft: its draft opens. */
+const drawerOf = (r: InboxRow): DrawerSpec => (DRAWER[r.docType as ProcRecordType] ?? ((id: string) => ({ kind: 'posting-draft', id })))(r.docId)
 const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue' }
 const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back' }
 const when = (iso: string) => companyWhen(iso, { year: false })
@@ -42,8 +44,8 @@ export function ServerApprovals() {
           <table className="dt" data-testid="pa-table"><thead><tr><th>Document</th><th>Customer / supplier</th><th className="num">Value</th><th>Why it needs approval</th><th>Sent by</th><th>Status</th><th /></tr></thead>
             <tbody>{rows.map(r => <Fragment key={r.id}>
               <tr data-testid={`pa-row-${r.docNo}`}>
-                <td><button className="link" onClick={() => openDrawer(DRAWER[r.docType](r.docId))} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{r.doc} · {r.branchName}</div></td>
-                <td>{r.party}</td><td className="num">{fmtAED(Number(r.amount))}</td>
+                <td><button className="link" onClick={() => openDrawer(drawerOf(r))} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{r.doc} · {r.branchName}</div></td>
+                <td>{r.party}</td><td className="num">{r.amount == null ? '' : fmtAED(Number(r.amount))}</td>
                 <td>{r.reasons.join('; ')}<div className="small muted">Rule: {r.rule}{r.levels > 1 ? ` · level ${r.level} of ${r.levels}` : ''}{r.note ? ` · note: ${r.note}` : ''}</div></td>
                 <td>{r.requestedBy}<div className="small muted">{when(r.requestedAt)}</div></td>
                 <td><Badge tone={TONE[r.status] ?? 'blue'}>{WORD[r.status] ?? r.status}</Badge>{r.status === 'pending' && r.waitingFor && <div className="small muted">for {r.waitingFor}{r.escalated ? ' · escalated' : ''}</div>}{r.actingFor && <div className="small muted">you decide for {r.actingFor}</div>}</td>

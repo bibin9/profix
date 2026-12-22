@@ -183,7 +183,8 @@ export async function pickingRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
-    return orHold(app, req, { docType: 'delivery', path: `/pick-lists/${id}/deliver`, payload: req.body, text: 'Picked goods delivered and invoiced' }, () => withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'delivery', path: `/pick-lists/${id}/deliver`, payload: req.body, text: 'Picked goods delivered and invoiced',
+      shown: async tx => (await tx.query<{ sku: string; qty: string }>('SELECT sku, sum(picked)::text AS qty FROM pick_list_line WHERE company_id=$1 AND pick_id=$2 AND picked > 0 GROUP BY sku ORDER BY sku', [p.companyId, id])).rows }, () => withCompany(db, p.companyId, async tx => {
       const k = await lockList(tx, p, id)
       if (k.status === 'Open') throw conflict('Confirm what was picked first.')
       if (k.status !== 'Picked') throw conflict(`${k.doc_no} is already ${k.status.toLowerCase()}.`)
