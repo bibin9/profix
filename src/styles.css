@@ -2939,7 +2939,7 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-acts { margin-inline-start: auto; }
 .ps-live { margin: 6px 2px 12px; }
 .ps-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 1000px) { .ps-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
 .ps-arrow { display: flex; justify-content: center; color: var(--muted); padding: 2px 0; }
 .ps-step { background: var(--card); border: 1px solid var(--line); border-inline-start: 4px solid var(--teal); border-radius: var(--radius); padding: 10px 12px; box-shadow: var(--shadow); }
 .ps-step.ps-optional { border-inline-start-color: var(--line-strong); }
@@ -2954,6 +2954,7 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .ps-chips:empty { display: none; }
 .ps-chip { cursor: pointer; align-items: center; color: var(--text-2); }
+@media (max-width: 640px) { .ps-chip { white-space: normal; text-align: start; max-width: 100%; } .ps-chip svg { flex-shrink: 0; } }
 .ps-chip.has { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal-2); font-weight: 600; }
 .ps-rules { display: grid; gap: 10px; }
 .ps-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
@@ -2967,6 +2968,7 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-level { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
 .ps-level-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
 .ps-pop { max-height: 68vh; overflow: auto; padding-inline-end: 4px; min-width: min(640px, 86vw); }
+@media (max-width: 640px) { .ps-pop { min-width: 0; } }
 .ps-pop h4 { margin: 14px 0 4px; }
 .ps-problems { color: var(--red); font-weight: 600; }
 .ps-panel-wrap { position: fixed; inset: 0; z-index: 60; }
