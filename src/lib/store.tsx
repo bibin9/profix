@@ -420,7 +420,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // form, on every transaction screen, so its next step (Submit) is right there. This replaces the 17 Dec list landing.
     // A form that goes back to the document it was started from (Record supplier bill on a PO) still does so itself.
     drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
-    setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
+    setDrawers(s => {
+      if (!replace) return [...s, d]
+      // an amended document opens in place of its form, and its old version, now reversed, is no longer behind it for Back
+      const old = s[s.length - 1]?.amendPosted?.id
+      return [...s.slice(0, -1).filter(x => !old || !('id' in x) || x.id !== old), d]
+    })
   }, [toast])
   // round 8: closing or cancelling a form takes its error message away with it
   const closeDrawer = useCallback(() => { setDrawers(s => s.slice(0, -1)); setToasts(withoutErrors) }, [])

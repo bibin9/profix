@@ -73,7 +73,13 @@ const amend = async (page: Page, no: string, change: () => Promise<unknown>, sav
   await page.getByTestId(save).click()
   await expect(page.getByTestId(save)).toHaveCount(0)
   await expect(toast(page)).toContainText(no)
+  // the amended document itself is on the screen, and Back never leads to its reversed version
+  await expect(drawer(page).locator('h2').first()).toContainText(no)
+  await expect(page.getByTestId('posted-amend')).toBeVisible()
   await shot(page, `${name}-5-amended`)
+  await page.getByTestId('drawer-back').click()
+  await expect(page.getByText('no longer exists')).toHaveCount(0)
+  await expect(page.getByText(/not found$/)).toHaveCount(0)
 }
 const remove = async (page: Page, name: string) => {
   await page.getByTestId('posted-delete').click()
