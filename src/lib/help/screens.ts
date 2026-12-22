@@ -1,6 +1,7 @@
 import type { Click } from './workflows'
 import { REPORT_HELP, REPORT_TERMS } from './reports'
 import { GLOSSARY } from './basics'
+import { DEC22_SCREENS, DEC22_TERMS, SERVER_MASTER_HELP } from './dec22'
 
 /** The user manual, part 3: help for every screen. Keys are `module:page`. */
 export interface ScreenHelp { purpose: string; steps: { title: string; clicks: Click[] }[]; mistakes?: string[]; flows?: string[]; terms?: string[]; tips?: string[]
@@ -184,7 +185,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a row to open the document and read why it needs approval.' },
       { do: 'Click Approve, or type a reason and click Reject.', see: 'The person who asked is notified, and the document moves on or goes back to them.' },
     ] },
-    { title: 'Follow your own requests', clicks: [{ do: 'Choose My requests to see what you are waiting for.' }] },
+    { title: 'Follow your own requests', clicks: [{ do: 'Choose Sent by me to see what you are waiting for.' }] },
   ], mistakes: ['Expecting to approve your own request: someone else must approve it.'], terms: ['Approval'] },
   'reports:help': { purpose: 'This user manual: getting started, the full workflows, help for every screen and a glossary of the words used, for this company\'s industries and edition.', steps: [
     { title: 'Find what you need', clicks: [
@@ -306,10 +307,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an item', clicks: [
       { do: 'Click New item.' },
-      { do: 'Fill in the SKU (a short code like LED-12), the name, unit, category, cost and list price. Add the barcode if it has one.' },
+      { do: 'Fill in the SKU (a short code like LED-12), the name, brand, unit, category, cost and list price. Add the barcode if it has one.' },
       { do: 'Set the reorder level: below this quantity the item shows as low stock.' },
       { do: 'Tick batch or serial tracking only if you must trace lots or individual units.' },
-      { do: 'Click Create item.' },
+      { do: 'Click Save.' },
     ] },
     { title: 'Change a price or reorder level', clicks: [{ do: 'Double-click the price or reorder level in the list, type the new value and press Enter.' }] },
   ], mistakes: ['Two items with the same product under different codes. Search before you add.', 'Leaving the reorder level at 0: the item will never show as low stock.'], terms: ['SKU', 'Barcode', 'Unit (UOM)', 'Reorder level'] },
@@ -362,7 +363,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Record a movement', clicks: [
       { do: 'Click Material issue to take stock out, or Material receipt to bring stock in.' },
       { do: 'Choose the warehouse, add the items and quantities and write the reason.' },
-      { do: 'Save. The stock and its value change straight away.' },
+      { do: 'Click Save, then Submit on the draft. The stock and its value change on Submit.' },
     ] },
   ], mistakes: ['Using a material issue for a sale. Sales must go through a sales order so the customer is invoiced.'] },
   'inventory:count': { purpose: 'Count what is on the shelves and post the differences as gains or losses in one go.', steps: [
@@ -404,25 +405,25 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Order from a supplier', clicks: [
       { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
-      { do: 'Click Issue purchase order.', see: 'The order shows as Pending receipt, or waits for approval if it is large.' },
+      { do: 'Click Issue purchase order.', see: 'The order shows as Pending receipt, or waits for approval if Process Setup asks for it.' },
     ] },
     { title: 'When goods arrive', clicks: [
-      { do: 'Open the order. To receive part, type the quantities that arrived; otherwise leave them.' },
-      { do: 'Click Receive goods.', see: 'A goods receipt (GRN) is created and stock goes up.' },
+      { do: 'Open the order and click Receive goods. In the popup lower Receive now if only part came, and add freight or duty under Landed costs.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'The goods receipt (GRN) gets its number and stock goes up.' },
       { do: 'Click Record supplier bill when their invoice comes, or Return goods for anything faulty.' },
     ] },
   ], mistakes: ['Receiving the full quantity when only part arrived.'], flows: ['procure-to-pay', 'purchase-return'], terms: ['Purchase order (PO)', 'GRN'] },
   'procurement:requests': { purpose: 'Branches and sites ask for items here. Once approved, fill the request from a warehouse with spare stock, or ask suppliers for quotes.', steps: [
     list('requests', 'New material request'),
     { title: 'Ask for items', clicks: [
-      { do: 'Click New material request, choose where they are needed and by when, add items and click Send for approval.' },
+      { do: 'Click New material request, choose where they are needed and by when, add items and click Save, then Submit.', see: 'It shows Awaiting approval.' },
     ] },
     { title: 'Fill a request', clicks: [{ do: 'Open an approved request. Transfer from the warehouses listed as having spare, or request supplier quotes for the rest.' }] },
   ], flows: ['material-request'], terms: ['Material request (MR)'] },
   'procurement:rfqs': { purpose: 'Ask several suppliers for prices on the same items and compare them side by side, with each supplier\'s scorecard grade.', steps: [
     list('requests for quotation', 'New request for quotation'),
     { title: 'Compare and award', clicks: [
-      { do: 'Click New request for quotation, add items and tick the suppliers. Click Send to suppliers.' },
+      { do: 'Click New request for quotation, add items and tick the suppliers. Click Save, then Submit.' },
       { do: 'Type each supplier\'s prices as they reply.', see: 'The lowest price per item and the lowest total are highlighted.' },
       { do: 'Click Award and raise PO.', see: 'A purchase order is created for the winning supplier.' },
     ] },
@@ -494,15 +495,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
-      { do: 'Click Prepare quotation, check the prices and click Send to customer (or Send for approval if the discount is large).' },
+      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Process Setup asks for it.' },
+      { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
-    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order, then save the order), or Decline with a reason. If the customer took only some lines or part of a quantity, tick those lines in the Accept popup and decline them with the reason; the order opens with what was accepted.' }] },
+    { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Make sales order, or Customer declined with a reason. If the customer took only some lines or part of a quantity, type what was declined and why in the popup and click Continue; the order opens with what was accepted. Save it, then Submit.' }] },
   ], mistakes: ['Letting quotations expire unnoticed: check the Expired tab weekly.'], flows: ['quote-to-cash'], terms: ['Quotation (QT)'] },
-  'sales:orders': { purpose: 'Confirmed customer orders. Delivering an order takes the stock out and raises the tax invoice.', steps: [
+  'sales:orders': { purpose: 'Customer orders. A submitted order reserves stock; its delivery note takes the stock out, and the tax invoice follows for what was delivered.', steps: [
     list('orders', 'New sales order'),
     { title: 'Deliver', clicks: [
-      { do: 'Open the order and click Confirm delivery.', see: 'Stock goes down, the delivery note and invoice are created.' },
-      { do: 'For part of the order, type quantities in "Deliver now" and click Deliver these quantities.' },
+      { do: 'Open the order and click Create delivery note. Lower Deliver now for a part delivery, click Save, then Submit on the draft.', see: 'Stock goes down and the delivery note gets its number.' },
+      { do: 'Click Invoice delivered goods, check the draft and click Submit.', see: 'The tax invoice is posted for what went out.' },
+      { do: 'Deliver and invoice together does both from one draft, for roles that may do both.' },
       { do: 'Click Proforma invoice if the customer must pay before delivery.' },
     ] },
   ], mistakes: ['Delivering an order that is On credit hold: Finance must release it first.'], flows: ['quote-to-cash', 'quick-sale'], terms: ['Sales order (SO)', 'Credit hold', 'Proforma invoice'] },
@@ -511,7 +514,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New invoice.', see: 'The New sales invoice panel opens.' },
       { do: 'Choose the customer, the invoice date and the warehouse the goods go from.', see: 'Credit limit and overdue warnings show at once if the customer is over their limit.' },
       { do: 'Scan or type each item, then the quantity, unit price and any discount. Available stock, the last price they paid and the bottom price show under each line.' },
-      { do: 'Click Post sales invoice.', see: 'Stock is issued, the tax invoice is posted with VAT, and it opens ready to print. Behind it a sales order and delivery note are made so every report stays the same.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'Stock is issued, the tax invoice is posted with VAT, and it opens ready to print. Behind it a sales order and delivery note are made so every report stays the same.' },
       { do: 'If the customer is over the credit controls, it is saved as a sales order on credit hold instead; deliver it once Finance releases it.' },
     ] },
     { title: 'Collect payment', clicks: [
@@ -524,7 +527,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Return goods', clicks: [
       { do: 'Click New sales return.', see: 'Recent invoices with goods that can still come back are listed.' },
       { do: 'Filter by invoice number, customer or item and click the invoice.', see: 'The return form opens with what can be returned on each line.' },
-      { do: 'Enter the quantities coming back, the reason and the warehouse, then post.', see: 'Stock goes back and a credit note (CN) reduces what the customer owes.' },
+      { do: 'Enter the quantities coming back, the reason and the warehouse, click Save, then Submit on the draft.', see: 'Stock goes back and a credit note (CN) reduces what the customer owes.' },
       { do: 'Or open the invoice and click Return goods.' },
     ] },
   ], flows: ['sales-return'], terms: ['Credit note'] },
@@ -584,7 +587,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:journal': { purpose: 'All accounting entries: the automatic ones from documents and the manual ones your accountant makes.', steps: [
     { title: 'Find or add an entry', clicks: [
       { do: 'Use the tabs (Sales, Purchases, Stock, Payments, Payroll, Manual) to filter.' },
-      { do: 'To correct something manually, click New journal entry, add lines whose debits equal credits and click Post journal.' },
+      { do: 'To correct something manually, click New journal entry, add lines whose debits equal credits and click Save, then Submit on the draft.' },
     ] },
   ], mistakes: ['Using a manual journal to fix stock or an invoice. Use the right document (return, credit note, count) so stock and customer balances also change.'], terms: ['Journal entry', 'Debit and credit'] },
   'finance:accounts': { purpose: 'The chart of accounts: the headings money is recorded under, filed in groups and sub-groups as in Tally. Group totals roll up from the accounts and sub-groups beneath them. System accounts are used by automatic postings and cannot be removed.', steps: [
@@ -603,12 +606,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [
       { do: 'For goods, open the purchase order and click Record supplier bill. For an expense, click New bill.' },
-      { do: 'Type the supplier\'s invoice number, date and amounts from their paper and click Save bill.', see: 'If it does not match the goods received, it is held for checking.' },
+      { do: 'Type the supplier\'s invoice number, date and amounts from their paper and click Save, then Submit on the draft.', see: 'The supplier is owed the amount. A price that differs from the order is posted as a price difference.' },
       { do: 'Click Pay this bill to pay it now.' },
     ] },
   ], flows: ['procure-to-pay', 'ai-bill'], terms: ['Purchase bill', 'Payables'] },
   'finance:supplier-payments': { purpose: 'Payments you made to suppliers, allocated to the bills you tick, or to their oldest open bills first. You can type the amount to pay on each bill.', steps: [
-    { title: 'Pay a supplier', clicks: [{ do: 'Click Pay supplier, choose the supplier and bank account, type the amount and click Record payment.' }] },
+    { title: 'Pay a supplier', clicks: [{ do: 'Click Pay supplier, choose the supplier and bank account, tick the bills (or type the amount for the oldest first) and click Save payment, then Submit on the draft.' }] },
   ], flows: ['procure-to-pay'] },
   'finance:balances': { purpose: 'How much each customer owes in total and how much is overdue.', steps: [
     { title: 'Use it', clicks: [{ do: 'Sort by Overdue to see who to chase. Click a customer to open their record and invoices.' }] },
@@ -618,13 +621,13 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New receipt.', see: 'The customer list shows only customers who owe money.' },
       { do: 'Choose the customer and the bank or cash account it went into.', see: 'Their unpaid invoices are listed, oldest first, with the total owed.' },
       { do: 'Tick the invoices being paid, or leave all unticked to settle the oldest first. Type the amount (empty means everything ticked, or everything owed).' },
-      { do: 'Add the transfer reference or cheque number and click Record receipt.', see: 'A receipt voucher (RV) is posted: bank debited, receivables credited, and each invoice\'s balance drops.' },
+      { do: 'Add the transfer reference or cheque number and click Save receipt, then Submit on the draft.', see: 'The receipt (RCT) is posted: bank debited, receivables credited, and each invoice\'s balance drops.' },
     ] },
-    { title: 'Other ways in', clicks: [{ do: 'From a customer (Masters › Customers) click Receive payment, or from an invoice click Record payment. Post-dated cheques go through Post-Dated Cheques.' }] },
+    { title: 'Other ways in', clicks: [{ do: 'From a customer (Masters › Customers) click Receive payment, or from an invoice click Receive payment. Post-dated cheques go through Post-Dated Cheques.' }] },
   ], mistakes: ['Receiving foreign-currency invoices here: open the invoice and use its foreign-currency panel so the exchange difference is booked.'], flows: ['quote-to-cash', 'direct-invoice'] },
   'finance:cheques': { purpose: 'Post-dated cheques from customers and to suppliers. They settle invoices when received and reach the bank on their date.', steps: [
     { title: 'Received cheques', clicks: [
-      { do: 'Click Receive cheque, fill in the customer, cheque number, bank, date, amount and invoices it pays. Click Record cheque.' },
+      { do: 'Click Receive cheque, fill in the customer, cheque number, bank, date, amount and invoices it pays. Click Save, then Submit on the draft.' },
       { do: 'On its date, open it and click Deposit, then Mark cleared, or Mark returned unpaid if it bounced.' },
     ] },
     { title: 'Cheques you give', clicks: [{ do: 'Click Issue cheque for a supplier. Mark it paid by bank when it clears.' }] },
@@ -824,7 +827,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('customers', 'New customer'),
     { title: 'Add a customer', clicks: [
       { do: 'Click New customer. Fill in the name, contact, phone, email, city and payment terms. Add the TRN if they are VAT registered.' },
-      { do: 'Set a credit limit if you give credit. Click Create customer.' },
+      { do: 'Set a credit limit if you give credit. Click Save.' },
     ] },
   ], mistakes: ['Forgetting the customer\'s TRN: business customers need it on their tax invoices.'], terms: ['Credit limit', 'Price list', 'TRN'] },
   'crm:suppliers': { purpose: 'Your supplier list with contacts and payment terms.', steps: [
@@ -1031,7 +1034,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'inventory:damage': { purpose: 'Write off goods that are broken, expired, water-damaged or missing. Their cost comes off stock and is charged to Stock Damage & Write-off in the P&L.', steps: [
     { title: 'Record damage', clicks: [
       { do: 'Click New damage entry. Choose the warehouse and what happened.' },
-      { do: 'Add the items and quantities, describe the damage, and click Write off.', see: 'Stock is down and the P&L shows the loss.' },
+      { do: 'Add the items and quantities, describe the damage, and click Save, then Submit on the draft.', see: 'Stock is down and the P&L shows the loss.' },
     ] },
   ], terms: ['Damage write-off'] },
   'reports:category-brand': report('Sales, profitability, stock availability, variant valuation, family summary, fast and slow moving items and customer purchases, grouped by category (any level of the tree), subcategory, brand, product family, an attribute such as colour or size, or the item. Each item is counted once, and quantities are only added within one unit.', { extra: [{ do: 'Pick a report on the left. Choose the dates, Group by, and any category (its subcategories come with it), brand, family, attribute value, branch or warehouse.' }, { do: 'Click a group to see its items, then an item to see the invoices, credit notes and stock behind its figures. Click a document to open it. The trail above the table takes you back.' }, { do: 'Print or save as PDF, or export CSV, at any level.' }],
@@ -1242,7 +1245,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Add a person', clicks: [{ do: 'Click Add user, type their name, choose a role and the branches they work in.' }] },
     { title: 'Change what a role can do', clicks: [{ do: 'Under Role permissions, tick view, create, post or approve for each area.' }] },
   ] },
-  'settings:navigation': { purpose: 'Arrange the menu, the shortcut buttons in the top bar and the Quick Create list for this device.', steps: [
+  'settings:navigation': { purpose: 'Arrange the menu, the shortcut buttons in the top bar and the Quick actions list for this device.', steps: [
     { title: 'Four menus or every module', clicks: [
       { do: 'Under What the menu shows, keep Four menus (default) for just Masters, Transactions, Reports and Settings.', see: 'Every screen is still one or two clicks away: entry screens under Transactions, lists under Masters, dashboards and reports under Reports › All Reports, setup under Settings.' },
       { do: 'Choose Every module to add the Inventory, Sales, Finance, HR and other module menus back. Edit menu in the menu bar has the same switch.' },
@@ -1257,7 +1260,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Approval'] },
   'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
     { title: 'Choose the flow and who it applies to', clicks: [
-      { do: 'Click Sales, Purchase or Stock transfer. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
+      { do: 'Click Sales, Purchase, Stock transfer or Accounts and stock entries. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
     ] },
     { title: 'Set the steps', clicks: [
       { do: 'On a step click Optional, Mandatory or Off. Steps marked Built in always run.' },
@@ -1407,7 +1410,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
     ] },
     { title: 'Several orders on one tax invoice', clicks: [
       { do: 'Click Invoice several orders and choose the customer (Sales and Owner can also start from New invoice).', see: 'Each order shows "Delivery notes: DN-…" under its number and what is ready to invoice.' },
-      { do: 'Tick the orders, check Invoice now and click Raise invoice.', see: 'One tax invoice with VAT; each order keeps its own invoiced quantities.' },
+      { do: 'Tick the orders, check Invoice now and click Save, then Submit on the draft.', see: 'One tax invoice with VAT; each order keeps its own invoiced quantities.' },
       { do: 'Sales and Owner only: tick Also deliver goods not yet sent to bill and deliver in one step. Lines show "+2 not yet sent"; a delivery note is made with the invoice.' },
       COMBINE_RULES,
     ] },
@@ -1417,7 +1420,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
       { do: 'Click New invoice and choose the customer.', see: 'With two or more orders waiting, a blue note says "… has 3 orders waiting to be invoiced" with the button Invoice pending orders together.' },
       { do: 'Click the button. Match the delivery note numbers under each order to the signed delivery notes in your file, and tick those orders.' },
       { do: 'Lower Invoice now to invoice only part. Check the total with VAT at the bottom.' },
-      { do: 'Click Raise invoice.', see: 'The invoice opens. The message names every order on it.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'The invoice opens. The message names every order on it.' },
       { do: 'To bill goods still in the warehouse too (Sales and Owner, not Finance), tick Also deliver goods not yet sent before ticking the orders.', see: 'The message ends "the goods went out on DN-…". Record the delivery receipt on the invoice once the customer signs.' },
       COMBINE_RULES,
     ] },
@@ -1434,7 +1437,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
       { do: 'Click New goods receipt, then Receive several orders together. (Or Receive without a purchase order, choose the supplier, and click Receive pending orders together in the blue note.)' },
       { do: 'Choose the supplier if asked. Tick the orders on the truck; the box in the header ticks all.', see: 'Each order shows its date, store and what is still to come.' },
       { do: 'Count the goods and type what really arrived on each line.', see: 'Anything short stays open on its order.' },
-      { do: 'Click Receive goods.', see: 'Stock goes up. The receipt lists all its purchase orders, and each line shows the order and line it came from.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'Stock goes up. The receipt lists all its purchase orders, and each line shows the order and line it came from.' },
       COMBINE_RULES,
     ] },
   ], mistakes: ['Receiving the full ordered quantity on every line without counting: type what really came.'], flows: ['combine-buying'], terms: ['Pending documents'] },
@@ -1443,8 +1446,8 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
       { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill received orders together. Or click New bill on Match a purchase order and choose an order of that supplier.', see: 'The note says how many orders have goods received and not yet billed.' },
       { do: 'Tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
       { do: 'On each line: lower Bill now if they billed part; change Unit price if they charged a different price. Type the price before discount: the order\'s discount comes over by itself.' },
-      { do: 'Type the Supplier invoice no. (Save bill stays grey without it) and check the net after order discounts against their invoice before VAT.' },
-      { do: 'Click Save bill.', see: 'One bill with VAT. The message names its orders; each order lists the bill. A price you changed is posted as a price difference.' },
+      { do: 'Type the Supplier invoice no. (Save stays grey without it) and check the net after order discounts against their invoice before VAT.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'One bill with VAT. The message names its orders; each order lists the bill. A price you changed is posted as a price difference.' },
     ] },
   ], mistakes: ['Recording one bill per order when the supplier sent one invoice: the supplier\'s invoice number would then appear twice.'], flows: ['combine-buying'], terms: ['Pending documents'] },
   'finance:supplier-payments': { steps: [
@@ -1453,7 +1456,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
       { do: 'Choose Pay from (bank or cash account) and the Payment date. Lower the Amount to pay part: the oldest bills are paid first.' },
       { do: 'Type the cheque number or transfer reference.' },
       { do: 'If the payment takes the account below zero, the balance before and after is shown: tick Pay it anyway, or pay from another account.' },
-      { do: 'Click Record payment, then open it from the list.', see: 'Allocated to lists each bill and the amount set against it.' },
+      { do: 'Click Save payment, then Submit on the draft, and open it from the list.', see: 'Allocated to lists each bill and the amount set against it.' },
     ] },
   ], mistakes: ['Expecting to choose the bills: the payment always settles the oldest first. To pay one particular bill, open that bill and pay from there.'], flows: ['combine-buying'] },
   'finance:receipts': { steps: [
@@ -1506,7 +1509,7 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
     { title: 'Bill a goods receipt that covers several orders (Finance, Owner)', clicks: [
       { do: 'Open the goods receipt and click Record supplier bill.', see: 'The button shows only to Finance and the Owner, and only while goods on the receipt are not billed. The warehouse never sees it.' },
       { do: 'For a receipt of two or more orders, Bill several orders together opens with every order of the receipt still to bill already ticked, and all their lines filled in. The receipt stays open underneath.', see: 'A receipt of one order opens the normal one-order bill, as before.' },
-      { do: 'Type the Supplier invoice no., check the net after discounts against the supplier\'s invoice before VAT, and click Save bill.', see: 'One bill for all the orders. Record supplier bill is no longer shown on the receipt.' },
+      { do: 'Type the Supplier invoice no., check the net after discounts against the supplier\'s invoice before VAT, and click Save, then Submit on the draft.', see: 'One bill for all the orders. Record supplier bill is no longer shown on the receipt.' },
       { do: 'Open Linked documents on the receipt.', see: 'Every order, the receipt itself and the bill.' },
     ] },
   ], mistakes: ['Billing each purchase order on its own when the supplier sent one invoice for the whole delivery: click Record supplier bill on the goods receipt instead.'], terms: ['Linked documents'] },
@@ -1648,3 +1651,15 @@ for (const [k, add] of Object.entries(ITEM_LINES_HELP)) {
   const h = SCREEN_HELP[k]
   if (h) h.steps = [...h.steps, ...add.steps]
 }
+
+/* 22 Dec: draft and submit, approvals, stock requests, amend, customer prices and the masters that exist only with the
+   server. Added only. The server masters have a page only in the server build, so their help is there only too. */
+for (const g of DEC22_TERMS) if (!GLOSSARY.some(x => x.term === g.term)) GLOSSARY.push(g)
+for (const [k, add] of Object.entries(DEC22_SCREENS)) {
+  const h = SCREEN_HELP[k]
+  if (!h) continue
+  h.steps = [...h.steps, ...add.steps]
+  if (add.flows) h.flows = [...new Set([...(h.flows ?? []), ...add.flows])]
+  if (add.terms) h.terms = [...new Set([...(h.terms ?? []), ...add.terms])]
+}
+if (import.meta.env?.VITE_SERVER === '1') for (const [k, h] of Object.entries(SERVER_MASTER_HELP)) SCREEN_HELP[k] ??= h

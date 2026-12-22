@@ -14,13 +14,15 @@ export const GETTING_STARTED: GuideSection[] = [
   ] },
   { id: 'screen', title: 'Finding your way around', intro: 'Every screen has the same layout, so once you know one you know them all.', body: [
     { h: 'The parts of the screen', list: [
-      'Top menu (dark bar): four entries. Masters holds the lists you set up once, such as items, customers and units. Transactions holds every entry screen, such as orders, invoices, receipts, leads and payroll, and each one has a New button. Reports holds dashboards and reports (All Reports lists every one). Settings holds company setup. Click one to open its list of screens. Rarely used screens are under "More" at the bottom of each list.',
+      'Top menu (dark bar): Masters, Transactions, Operations, Finance & Relationships, HR & Payroll, Reports and Settings. You see only what your role allows. Masters holds the lists you set up once, such as items, customers and units. Transactions holds every entry screen, such as orders, invoices, receipts, leads and payroll, and each one has a New button. Operations (Sales, Purchase, Inventory, Projects), Finance & Relationships (Finance, CRM) and HR & Payroll open each area\'s own screens. Reports holds dashboards and reports (All Reports lists every one). Settings holds company setup. Click one to open its list of screens. Rarely used screens are under "More" at the bottom of each list.',
       'Prefer a menu per module (Inventory, Sales, Finance, HR and so on)? Open Settings › Navigation and choose Every module.',
-      'Branch and Warehouse (just below the menu): choose which location you are looking at. "All branches" shows the whole company.',
+      'Branch (just below the menu): choose which branch you are looking at. "All branches" shows the whole company. If you work in some branches only, you see one branch at a time: a document that is missing from a list is often in your other branch.',
       'Search box: type a product code (SKU), barcode, customer name or document number such as SO-0104 and press Enter.',
-      'Quick Create (blue button, top right): start a new document from anywhere, for example a sales order or a purchase order.',
+      'Quick actions (top right, or Alt+Q): find any screen, or start any document with its New button. Star the ones you use most.',
+      'Clock icon: the screens and documents you opened last.',
+      'Process finder (the path icon): type what you want to do and get the steps for it.',
       'Bell icon: notifications, such as approvals waiting for you or documents about to expire.',
-      'Your initials (top right): switch user, change the menu layout, switch light or dark mode, take the product tour or Sign out.',
+      'Your name (top right): change the menu layout, switch light or dark mode, change your password, take the product tour or Sign out.',
       'The ? button next to the page title: help for the screen you are on, with step-by-step instructions.',
       'The small ? after a field\'s name: what the field is for and what to type. Point at it, tap it on a phone, or press F1 while the cursor is in the field. Column headings with a dotted underline explain themselves the same way.',
     ] },
@@ -39,12 +41,12 @@ export const GETTING_STARTED: GuideSection[] = [
   ] },
   { id: 'documents', title: 'Documents: the record of what happened', intro: 'A document is one business event: a quotation, a sales order, a delivery, an invoice, a payment. Each gets its own number, such as QT-0112 or INV-0106, so you can find it again.', body: [
     { h: 'A document moves through stages', list: [
-      'Draft: being prepared. Nothing has changed in stock or money yet, and you can still edit it.',
-      'Awaiting approval: it needs a manager\'s OK first (Business and Enterprise editions only).',
+      'Draft: Save always makes a draft. Nothing has changed in stock or money yet, and you can still edit or delete it. Submit moves it on.',
+      'Awaiting approval: Process Setup says this document needs someone\'s OK first.',
       'Confirmed, sent or issued: agreed with the customer or supplier.',
-      'Posted: it has changed stock or money. A posted document cannot be edited; you correct it with another document, such as a return or a credit note.',
+      'Posted: it has changed stock or money. It is corrected with another document, such as a return or a credit note. The Owner and Finance can also Amend or Delete most posted documents with a reason, if Process Setup allows it.',
     ] },
-    { h: 'Documents link to each other', p: 'Most work is a chain. A quotation becomes a sales order, the order becomes a delivery, the delivery raises the invoice and the payment settles the invoice. Each document shows the stages at the top, so you always know what comes next, and links to the documents before and after it.' },
+    { h: 'Documents link to each other', p: 'Most work is a chain. A quotation becomes a sales order, the order becomes a delivery, what was delivered is invoiced and the payment settles the invoice. Each document shows the stages at the top, so you always know what comes next, and links to the documents before and after it.' },
   ] },
   { id: 'posting', title: 'Posting: when stock and money change', intro: 'Posting is the moment a document takes effect. You do not need to do any bookkeeping yourself: the system writes the accounting entries for you.', body: [
     { list: [
@@ -55,7 +57,7 @@ export const GETTING_STARTED: GuideSection[] = [
     ] },
     { p: 'Because of this, the Profit & Loss, Balance Sheet, VAT return and stock reports are always up to date. Your accountant can see every automatic entry under Finance › Journal Entries.' },
   ] },
-  { id: 'approvals', title: 'Approvals: a second pair of eyes', intro: 'In the Business and Enterprise editions, some documents wait for a manager before they go ahead. Starter has no approval steps: documents go straight through.', body: [
+  { id: 'approvals', title: 'Approvals: a second pair of eyes', intro: 'In the Business and Enterprise editions, some documents wait for a manager before they go ahead. Starter has no approval steps: documents go straight through. Which documents wait, and for whom, is set under Settings › Process Setup.', body: [
     { list: [
       'A quotation with a deep discount, or a price below the minimum margin.',
       'A purchase order above the company\'s limit.',
@@ -71,7 +73,7 @@ export const GETTING_STARTED: GuideSection[] = [
       'Sales: customers, quotations and orders for their branches.',
       'HR & Payroll Officer: employees, leave, documents and payroll.',
     ] },
-    { p: 'The Owner sets this up under Settings › Users & Roles. In this demo you can switch user from your initials at the top right to see the system as someone else.' },
+    { p: 'The Owner sets this up under Settings › Users & Roles. Each user can sign in with an email address or a username, and may be limited to certain branches and screens.' },
   ] },
   { id: 'first-day', title: 'Your first day: setting up a new company', intro: 'If you are starting fresh, do these in order. Each step has its own help page with the clicks.', body: [
     { list: [
@@ -91,8 +93,8 @@ export const GLOSSARY: Term[] = [
   { term: 'ERP', meaning: 'Enterprise Resource Planning: one system for buying, selling, stock, money and people.' },
   { term: 'Master', meaning: 'A list you set up once and reuse, such as items, customers or suppliers.' },
   { term: 'Document', meaning: 'One business event with its own number, such as a sales order or an invoice.' },
-  { term: 'Draft', meaning: 'A document still being prepared. It has not changed stock or money and can be edited.' },
-  { term: 'Posting', meaning: 'The moment a document takes effect and changes stock or money. Posted documents are corrected with a new document, not edited.' },
+  { term: 'Draft', meaning: 'A document that is saved but not submitted. It has not changed stock or money and can be edited or deleted.' },
+  { term: 'Posting', meaning: 'The moment a document takes effect and changes stock or money. Posted documents are corrected with a new document, or amended with a reason by the Owner or Finance.' },
   { term: 'Approval', meaning: 'A manager\'s OK before a document can go ahead. Business and Enterprise only.' },
   { term: 'SKU', meaning: 'Stock Keeping Unit: the short code for an item, such as LED-12.' },
   { term: 'Barcode', meaning: 'The number printed under the stripes on a product. Scanning it finds the item.' },
@@ -115,7 +117,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Enquiry', meaning: 'A customer asking for a price. The start of a sale.' },
   { term: 'Quotation (QT)', meaning: 'The prices you offer a customer, valid until a date. When accepted it becomes a sales order.' },
   { term: 'Sales order (SO)', meaning: 'The customer\'s confirmed order. It reserves stock until delivery.' },
-  { term: 'Delivery note (DN)', meaning: 'The paper that goes with the goods to the customer. Delivering also raises the invoice here.' },
+  { term: 'Delivery note (DN)', meaning: 'The paper that goes with the goods to the customer. Stock goes down when it is submitted; the invoice follows for what was delivered.' },
   { term: 'Tax invoice (INV)', meaning: 'The bill to the customer, including 5% VAT, as required by the FTA.' },
   { term: 'Proforma invoice', meaning: 'A preview invoice sent before delivery, usually to collect an advance. It is not a tax invoice.' },
   { term: 'Credit note', meaning: 'A document that reduces what a customer owes, for example after a return.' },
