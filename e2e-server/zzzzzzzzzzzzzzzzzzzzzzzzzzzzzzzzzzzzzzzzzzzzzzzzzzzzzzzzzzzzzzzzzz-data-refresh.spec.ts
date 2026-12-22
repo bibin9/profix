@@ -11,7 +11,8 @@ import { seedGridDocs } from './grid-seed'
    5. no connection, or a session that ended: it says so and what was typed is kept;
    6. the document still asks before it is closed, and a failed or repeated press does no harm;
    7. every role, Arabic and phone: the button is there, works, and the page never reloads;
-   8. each screen shows one Refresh, also in full screen and on a phone's Home. */
+   8. each screen shows one Refresh, also in full screen and on a phone's Home;
+   9. a saved draft opened to edit, and a posted invoice opened to amend, keep what was changed on them. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/refresh-${name}.png` }) }
@@ -240,4 +241,62 @@ for (const [who, w] of [['layla', 1440], ['layla', 390], ['aisha', 1440], ['arju
     }
   }
   await sameLoad(page)
+})
+
+test.describe('9. opened from a saved draft', () => {
+  test('a sales invoice draft being edited, then the posted invoice being amended', async ({ page, browser }) => {
+    const other = await asOwner(browser)
+    await signIn(page, 'layla'); await page.evaluate(() => localStorage.removeItem('profix.e2e.submitDrafts'))
+    await halfInvoice(page)
+    await page.getByTestId('inv-save').click()
+    await expect(page.getByTestId('pdraft-view')).toBeVisible()
+    // Refresh on the draft itself: still there, with its own next steps
+    await press(page); await expect(page.getByTestId('pdraft-edit')).toBeVisible(); await expect(page.getByTestId('pdraft-submit')).toBeVisible()
+    await page.getByTestId('pdraft-edit').click()
+    await expect(page.getByTestId('qty-LED-12')).toHaveValue('7')
+    await page.getByTestId('qty-LED-12').fill('6'); await page.getByTestId('amt-LED-12').fill('21.5'); await page.waitForTimeout(500)
+    const a = await typed(page), n = uniq()
+    await other.add('/customers', { name: `Draft Customer ${n}`, phone: '+971 4 555 0101', city: 'Dubai' })
+    await press(page); await page.waitForTimeout(500)
+    expect(await typed(page)).toEqual(a)
+    await expect(option(page, 'so-customer', `Draft Customer ${n}`)).toHaveCount(1)
+    await shot(page, '30-invoice-draft-edited-kept')
+    await page.getByTestId('inv-save').click()
+    await expect(page.getByTestId('pdraft-submit')).toBeVisible()
+    await page.getByTestId('pdraft-submit').click()
+    await expect(page.getByTestId('pdraft-submit')).toHaveCount(0)
+    await expect(page.locator('.drawer').last().getByTestId('posted-amend')).toBeVisible({ timeout: 15_000 })
+    await press(page)
+    await page.getByTestId('posted-amend').click()
+    await page.getByTestId('posted-amend-reason').fill('The price agreed was lower'); await page.getByTestId('posted-amend-go').click()
+    await expect(page.getByTestId('qty-LED-12')).toHaveValue('6')
+    await page.getByTestId('qty-LED-12').fill('5'); await page.waitForTimeout(500)
+    const b = await typed(page)
+    await press(page); await page.waitForTimeout(500)
+    expect(await typed(page)).toEqual(b)
+    await sameLoad(page); await shot(page, '31-posted-invoice-amend-kept')
+    await other.close()
+  })
+
+  test('a bill draft made from a purchase order keeps its part quantity, also after it is changed again', async ({ page, browser }) => {
+    const other = await asOwner(browser)
+    const po = await other.add('/purchase-orders', { supplierId: 's1', wh: 'WH-SHJ', lines: [{ sku: 'CBL-25', qty: '12', unitPrice: '4' }] })
+    await other.add(`/purchase-orders/${po.id}/confirm`, {}); await other.add(`/purchase-orders/${po.id}/receive`, {})
+    await signIn(page, 'arjun'); await page.evaluate(() => localStorage.removeItem('profix.e2e.submitDrafts'))
+    await go(page, 'procurement/orders')
+    await page.getByRole('row', { name: new RegExp(po.docNo) }).locator('td').first().click()
+    await page.getByTestId('po-bill').click()
+    const qty = page.getByTestId('bill-po-lines').locator('input[type=number]').first()
+    await qty.fill('5'); await page.getByTestId('bill-ref').or(page.getByPlaceholder('e.g. INV-20931')).first().fill(`RF-${uniq()}`)
+    await page.getByTestId('bill-save').click()
+    await page.getByTestId('pdraft-edit').click()
+    await expect(qty).toHaveValue('5')
+    await press(page); await page.waitForTimeout(500); await expect(qty).toHaveValue('5')
+    await qty.fill('6'); await page.waitForTimeout(300)
+    const a = await typed(page)
+    await press(page); await page.waitForTimeout(500)
+    expect(await typed(page)).toEqual(a); await expect(qty).toHaveValue('6')
+    await sameLoad(page); await shot(page, '32-bill-draft-kept')
+    await other.close()
+  })
 })
