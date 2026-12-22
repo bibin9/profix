@@ -1185,12 +1185,13 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], flows: ['make'] },
   // ---------- Projects ----------
   'projects:home': home('projects', ['estimate-to-invoice', 'service-call']),
-  'projects:estimates': { purpose: 'Price a job from its bill of quantities: materials with wastage, labour by trade, equipment or a subcontractor, then overheads and markup. A won estimate becomes the project budget.', steps: [
+  'projects:estimates': { purpose: 'Price a job from its bill of quantities: materials with wastage, labour by trade, equipment or a subcontractor, then overheads and markup. When it is won, start the project with its price and cost.', steps: [
     { title: 'Build an estimate', clicks: [
       { do: 'Click New estimate and add the BOQ lines.' },
       { do: 'For MEP drawings, use Drawing take-off to count points from a DXF plan.' },
       { do: 'Click Submit; a manager clicks Approve. Click Print and send proposal for the customer.' },
-      { do: 'Click Won when awarded, or Revise to make a new revision.' },
+      { do: 'Click Won when awarded, or Revise to make a new revision.', see: 'Won asks for the customer\'s PO number and the dates, and raises a material request for stock items that are short.' },
+      { do: 'Then open Projects › Projects and click New project, with the price as contract value and the labour cost as budget.' },
     ] },
   ], flows: ['estimate-to-invoice'], terms: ['BOQ', 'Estimate'] },
   'projects:list': { purpose: 'Jobs for customers: tasks, hours, materials used, what has been billed and the margin so far.', steps: [

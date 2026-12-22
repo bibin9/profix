@@ -568,9 +568,10 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Estimate (contracting)', screen: 'projects:estimates', clicks: [
         { do: 'Click New estimate. Add BOQ lines with materials, labour hours, equipment or a subcontractor\'s rate.', see: 'Overheads, contingency and markup are added to give the price.' },
         { do: 'Use Drawing take-off to count lights and sockets from a DXF plan.' },
-        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won.', see: 'The estimate becomes the project budget.' },
+        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won, type the customer\'s PO number and the dates, and click Record the award.', see: 'A material request is raised for stock items that are short.' },
       ] },
       { title: 'Run the project', screen: 'projects:list', clicks: [
+        { do: 'Click New project. Type the name, customer, start and end, choose Fixed price or Time and materials, and type the contract value and, as cost budget, the labour cost from the estimate. Click Create project.' },
         { do: 'Open the project to see budget used, cost so far and margin.' },
         { do: 'Add tasks under Projects › Tasks and move them as work moves.' },
       ] },
