@@ -266,7 +266,7 @@ export async function recurringRoutes(app: FastifyInstance) {
       call = { url: '/api/journals', payload: { date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } }
     }
     const s: Submitting = {}
-    const r = await submitting.run(s, () => app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } }))
+    const r = await submitting.run(s, async () => await app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } }))
     const body = r.json() as { id?: string; sourceId?: string; docNo?: string; total?: string; message?: string }
     // a rule of Process Setup holds it: it waits as a draft, sent for approval, and its date stays used so it is made only once
     if (r.statusCode !== 200 && s.held) {

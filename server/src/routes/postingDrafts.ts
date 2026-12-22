@@ -232,7 +232,11 @@ function asUser(req: FastifyRequest, key?: string): Record<string, string> {
   return h
 }
 /** The posted document's id and number, as the posting route answered them (some answer a wrapper). */
-function docOf(j: unknown, docType?: string): { id: string | null; no: string | null } {
+function docOf(j: unknown, docType?: string, part = false): { id: string | null; no: string | null } {
+  const r = (j ?? {}) as Record<string, unknown>
+  // posted as part of another screen's work (a picked order, goods scrapped, a project's billing): the answer is that work, with the numbers inside it
+  const nos = Array.isArray(r.invoices) ? (r.invoices as { invoiceNo?: string; deliveryNo?: string }[]).flatMap(x => [x.deliveryNo, x.invoiceNo]).filter(Boolean).join(', ') : ''
+  if (part) for (const no of [nos, r.outDocNo, r.invoiceNo]) if (typeof no === 'string' && no) return { id: typeof r.invoiceId === 'string' ? r.invoiceId : null, no }
   const o = (j ?? {}) as Record<string, unknown>
   const pick = (x: Record<string, unknown> | undefined) => x ? { id: typeof x.id === 'string' ? x.id : null, no: typeof x.docNo === 'string' ? x.docNo : typeof x.no === 'string' ? x.no : null } : null
   // a return on an invoice, a delivery on an order and a receipt on a purchase order answer the invoice or the order, with the new document inside it
@@ -245,9 +249,6 @@ function docOf(j: unknown, docType?: string): { id: string | null; no: string | 
   for (const k of ['creditNotes', 'returns']) { const a = o[k]; if (Array.isArray(a) && a.length) { const x = pick(a[0] as Record<string, unknown>); if (x?.no) return { id: x.id, no: a.map(y => (y as { docNo?: string }).docNo).filter(Boolean).join(', ') } } }
   const rr = o.returnRequest as Record<string, unknown> | undefined
   if (rr) return { id: typeof rr.id === 'string' ? rr.id : null, no: typeof rr.docNo === 'string' ? rr.docNo : null }
-  // posted as part of another screen's work (a project's billing, a picked order, goods scrapped)
-  const inv = Array.isArray(o.invoices) ? (o.invoices as { invoiceNo?: string; deliveryNo?: string }[]).flatMap(x => [x.deliveryNo, x.invoiceNo]).filter(Boolean).join(', ') : ''
-  for (const no of [o.invoiceNo, o.outDocNo, inv]) if (typeof no === 'string' && no) return { id: typeof o.invoiceId === 'string' ? o.invoiceId : null, no }
   return { id: direct?.id ?? null, no: null }
 }
 
@@ -446,7 +447,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       throw Object.assign(badRequest(`${msg} It stays a draft.`), { status: res.status >= 400 && res.status < 500 ? res.status : 400, code: e?.error ?? e?.code ?? 'error' })
     }
     return withCompany(app.db, p.companyId, async tx => {
-      const d = docOf(res.body, claimed.doc_type)
+      const d = docOf(res.body, claimed.doc_type, noForm(claimed) && !(claimed.form as { recurring?: unknown }).recurring)
       await tx.query(`UPDATE posting_draft SET status='submitted', submitted_by=$3, submitted_at=now(), submitted_doc_id=$4, submitted_doc_no=$5, last_error=NULL, updated_at=now()
         WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, d.id, d.no])
       await recurringDraftPosted(tx, p, id, claimed, d, res.body)
@@ -455,7 +456,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const target = claimed.doc_type === 'journal' ? ((res.body as { sourceId?: string } | null)?.sourceId ?? d.id) : d.id
       if (t2?.attach && target) await tx.query(`UPDATE attachment SET doc_type=$3, doc_id=$4 WHERE company_id=$1 AND doc_type='posting_draft' AND doc_id=$2 AND removed_at IS NULL`, [p.companyId, id, t2.attach, target])
       await audit(tx, p, 'draft.submit', 'posting_draft', id, { draftNo: claimed.draft_no }, { docType: claimed.doc_type, docId: d.id, docNo: d.no })
-      return { submitted: true, docType: claimed.doc_type, view: t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
+      return { submitted: true, docType: claimed.doc_type, view: noForm(claimed) && !d.id ? null : t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
     })
   })
   // ---- BR-105: amend a posted document ----

@@ -9,8 +9,10 @@ DO $$ BEGIN
      OR EXISTS (SELECT 1 FROM process_version WHERE status IN ('published','draft') AND definition::text ~ '"(delivery|invoice|receipt|grn|bill|supplier_payment|journal|pdc|stock_entry|landed_cost)\.post"')
   THEN RAISE EXCEPTION 'a draft waits for approval, or a setup still holds a posting document for approval: decide or change them first'; END IF;
 END $$;
+ALTER TABLE approval_step DISABLE TRIGGER approval_step_append_only;
 DELETE FROM approval_step s USING approval_request r WHERE r.company_id=s.company_id AND r.id=s.request_id
   AND r.doc_type IN ('delivery','invoice','receipt','grn','bill','supplier_payment','journal','pdc','stock_entry','landed_cost');
+ALTER TABLE approval_step ENABLE TRIGGER approval_step_append_only;
 DELETE FROM approval_request WHERE doc_type IN ('delivery','invoice','receipt','grn','bill','supplier_payment','journal','pdc','stock_entry','landed_cost');
 ALTER TABLE approval_request DROP CONSTRAINT approval_request_doc_type_check;
 ALTER TABLE approval_request ADD CONSTRAINT approval_request_doc_type_check
