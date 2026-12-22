@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
@@ -211,7 +211,13 @@ function ServerCorporateTaxPage() {
   const [to, setTo] = useState(t)
   const [c, setC] = useState<SCorpTax | null>(null)
   const [form, setForm] = useState<SCtSettings | null>(null)
-  useEffect(() => { corporateTaxOnServer(to).then(r => { setC(r); setForm(r.settings) }, () => setC(null)) }, [to, idx.data])
+  // the adjustments follow the server until one is typed; read again (Refresh, another tab), typed ones stay for Save
+  const lastRead = useRef<{ to: string; settings: string } | null>(null)
+  useEffect(() => { corporateTaxOnServer(to).then(r => {
+    const was = lastRead.current
+    lastRead.current = { to, settings: JSON.stringify(r.settings) }
+    setC(r); setForm(f => f && was && was.to === to && JSON.stringify(f) !== was.settings ? f : r.settings)
+  }, () => setC(null)) }, [to, idx.data])
   if (!c || !form) return <div><PageHeader title="Corporate Tax" /><p className="muted">Loading…</p></div>
   const n = (v: string) => Number(v)
   const editable = c.canEdit

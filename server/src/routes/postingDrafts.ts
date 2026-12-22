@@ -4,7 +4,7 @@ import { withCompany, ambient, type Tx } from '../db.js'
 import { randomUUID } from 'node:crypto'
 import { postedTyped, mayDeletePosted, postedPlan, removeDocs, SPECS } from './chaindelete.js'
 import { audit } from '../audit.js'
-import { can, canBranch, forbidden, notFound, conflict, badRequest, isFullAdmin, requireScreenForPath, type Principal, type ModuleId } from '../access.js'
+import { can, canBranch, forbidden, notFound, conflict, badRequest, isFullAdmin, isScreenBased, requireScreenForPath, screenCan, screenOfPath, seesStockCost, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 import { draftOff } from '../draftSwitch.js'
 import type { Flow } from '../process/model.js'
@@ -35,14 +35,14 @@ import type { Flow } from '../process/model.js'
 interface TypeInfo { label: string; flow: Flow; step: string; modules: ModuleId[]; paths: RegExp[]; view: string; attach?: string }
 const ID = '[A-Za-z0-9_.-]+'
 export const POSTING_TYPES: Record<string, TypeInfo> = {
-  invoice: { attach: 'sales_invoice', label: 'Sales invoice', flow: 'sales', step: 'invoice', modules: ['sales'], view: 'invoice',
+  invoice: { attach: 'sales_invoice', label: 'Sales invoice', flow: 'sales', step: 'invoice', modules: ['sales', 'finance'], view: 'invoice',
     paths: [/^\/sales-invoices$/, new RegExp(`^/sales-orders/${ID}/invoice$`), /^\/sales-orders\/invoice-many$/] },
-  delivery: { attach: 'delivery_note', label: 'Delivery note', flow: 'sales', step: 'delivery_note', modules: ['sales', 'inventory'], view: 'delivery',
-    paths: [/^\/delivery-notes$/, new RegExp(`^/sales-orders/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/] },
+  delivery: { attach: 'delivery_note', label: 'Delivery note', flow: 'sales', step: 'delivery_note', modules: ['sales'], view: 'delivery',
+    paths: [/^\/delivery-notes$/, new RegExp(`^/(sales-orders|sales-invoices)/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/] },
   credit_note: { attach: 'credit_note', label: 'Sales return', flow: 'sales', step: 'sales_return', modules: ['finance', 'sales'], view: 'srn',
     paths: [/^\/credit-notes$/, new RegExp(`^/sales-invoices/${ID}/credit-note$`), /^\/credit-notes\/many$/] },
   receipt: { attach: 'customer_receipt', label: 'Customer receipt', flow: 'sales', step: 'payment', modules: ['finance'], view: 'receipt', paths: [/^\/customer-receipts$/] },
-  grn: { attach: 'goods_receipt', label: 'Goods receipt', flow: 'purchase', step: 'goods_receipt', modules: ['procurement', 'inventory'], view: 'grn',
+  grn: { attach: 'goods_receipt', label: 'Goods receipt', flow: 'purchase', step: 'goods_receipt', modules: ['procurement'], view: 'grn',
     paths: [/^\/goods-receipts$/, new RegExp(`^/purchase-orders/${ID}/receive$`)] },
   bill: { attach: 'purchase_bill', label: 'Supplier bill', flow: 'purchase', step: 'bill', modules: ['finance'], view: 'bill', paths: [/^\/purchase-bills$/] },
   purchase_return: { attach: 'purchase_return', label: 'Purchase return', flow: 'purchase', step: 'purchase_return', modules: ['procurement'], view: 'prn',
@@ -84,7 +84,27 @@ const EditZ = SaveZ.extend({ version: z.number().int().min(1) })
 const isMaker = (p: Principal, r: Pick<Row, 'created_by'>) => r.created_by === p.userId
 const mayChange = (p: Principal, r: Pick<Row, 'created_by'>) => isMaker(p, r) || isFullAdmin(p)
 const mayCreate = (p: Principal, t: TypeInfo) => t.modules.some(m => can(p, m, 'create') || can(p, m, 'post'))
-const mayView = (p: Principal, t: TypeInfo) => t.modules.some(m => can(p, m, 'view'))
+/** The user as the draft's own posting screen sees them: a role that gives rights screen by screen is read by that screen's ticks. */
+const onScreen = (p: Principal, path: string): Principal => isScreenBased(p.perms) ? { ...p, screen: screenOfPath('POST', `/api${path}`) } : p
+/** Who may open a draft: whoever may open the posted document (its own list's rule), never a wider circle. */
+const mayView = (p: Principal, t: TypeInfo, path: string) => {
+  const q = onScreen(p, path)
+  return (!q.screen || screenCan(p.perms, q.screen, 'view')) && t.modules.some(m => can(q, m, 'view'))
+}
+/** Who may submit a draft: whoever the posting itself lets post it, so Submit never shows to someone it would refuse. */
+const maySubmit = (p: Principal, r: Pick<Row, 'doc_type' | 'path' | 'payload'>) => {
+  const q = onScreen(p, r.path)
+  // an invoice of an order that also delivers is refused to a role that cannot deliver; a direct one is posted without its delivery
+  const deliver = (r.payload as { deliver?: boolean } | null)?.deliver === true
+  const ok: Record<string, () => boolean> = {
+    invoice: () => (can(q, 'sales', 'create') || can(q, 'finance', 'create')) && (!deliver || /^\/sales-invoices$/.test(r.path) || can(q, 'sales', 'post')), delivery: () => can(q, 'sales', 'post'),
+    credit_note: () => can(q, 'finance', 'create'), receipt: () => can(q, 'finance', 'post'), grn: () => can(q, 'procurement', 'post'),
+    bill: () => can(q, 'finance', 'create'), purchase_return: () => can(q, 'procurement', 'post'), supplier_payment: () => can(q, 'finance', 'post'),
+    journal: () => can(q, 'finance', 'post'), pdc: () => can(q, 'finance', 'post'), stock_entry: () => can(q, 'inventory', 'post'),
+    landed_cost: () => can(q, 'procurement', 'post') || can(q, 'procurement', 'create'),
+  }
+  return ok[r.doc_type]?.() ?? false
+}
 
 function typeOf(docType: string): TypeInfo {
   const t = POSTING_TYPES[docType]
@@ -120,11 +140,20 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
     ?? (p.branches === 'all' ? null : p.branches[0] ?? null)
 }
 
+/** The orders, invoices and receipts a draft is made from, so each of them can show it (22 Dec: their own buttons save drafts). */
+function sourcesOf(path: string, payload: unknown): string[] {
+  const b = (payload ?? {}) as Record<string, unknown>
+  const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
+  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
+  for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId)
+  return [...new Set(ids.filter((x): x is string => typeof x === 'string' && !!x))]
+}
+
 function actionsFor(p: Principal, r: Row): string[] {
   if (r.status !== 'draft') return []
   const out: string[] = []
   if (mayChange(p, r)) out.push('edit')
-  out.push('submit')
+  if (maySubmit(p, r)) out.push('submit')
   if (mayChange(p, r)) out.push('delete')
   return out
 }
@@ -134,17 +163,24 @@ async function names(tx: Tx, companyId: string, ids: (string | null)[]): Promise
   const r = await tx.query<{ id: string; name: string }>('SELECT id, name FROM app_user WHERE company_id=$1 AND id = ANY($2)', [companyId, want])
   return new Map(r.rows.map(x => [x.id, x.name]))
 }
+/** A draft's content without its costs. */
+function withoutCost(payload: unknown): unknown {
+  const o = (payload ?? {}) as { lines?: unknown }
+  return Array.isArray(o.lines) ? { ...o, lines: o.lines.map(l => { const { unitCost: _c, ...rest } = l as Record<string, unknown>; return rest }) } : o
+}
 function out(p: Principal, r: Row, who: Map<string, string>, full: boolean) {
   const t = POSTING_TYPES[r.doc_type]
+  // a stock entry's cost is kept from the roles that do not see cost, as on the posted entry (security review B19)
+  const noCost = r.doc_type === 'stock_entry' && !seesStockCost(p) && !isMaker(p, r)
   return {
     id: r.id, docType: r.doc_type, typeLabel: t?.label ?? r.doc_type, view: t?.view ?? null, draftNo: r.draft_no, branchId: r.branch_id,
-    party: r.party_name, amount: r.amount, date: r.doc_date, summary: r.summary, status: r.status, version: r.version, lastError: r.last_error,
+    party: r.party_name, amount: noCost ? null : r.amount, date: r.doc_date, summary: r.summary, status: r.status, version: r.version, lastError: r.last_error,
     createdBy: r.created_by, createdByName: r.created_by ? who.get(r.created_by) ?? '' : '', createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(), updatedByName: r.updated_by ? who.get(r.updated_by) ?? '' : '',
     submittedDocId: r.submitted_doc_id, submittedDocNo: r.submitted_doc_no, submittedAt: r.submitted_at?.toISOString() ?? null,
     ageDays: Math.floor((Date.now() - r.created_at.getTime()) / 86400000),
-    actions: actionsFor(p, r),
-    ...(full ? { path: r.path, payload: r.payload, form: r.form } : {}),
+    actions: actionsFor(p, r), sourceIds: sourcesOf(r.path, r.payload), delivers: (r.payload as { deliver?: boolean } | null)?.deliver === true,
+    ...(full ? { path: r.path, payload: noCost ? withoutCost(r.payload) : r.payload, form: noCost ? {} : r.form } : {}),
   }
 }
 
@@ -152,7 +188,7 @@ async function load(tx: Tx, p: Principal, id: string, lock = false): Promise<Row
   const r = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [p.companyId, id])).rows[0]
   if (!r) throw notFound('Draft')
   const t = POSTING_TYPES[r.doc_type]
-  if (!t || !mayView(p, t)) throw forbidden('Your role cannot open this draft.')
+  if (!t || !mayView(p, t, r.path)) throw forbidden('Your role cannot open this draft.')
   if (r.branch_id && !canBranch(p, r.branch_id) && !isMaker(p, r)) throw forbidden('This draft is for a branch you do not work in.')
   return r
 }
@@ -169,9 +205,13 @@ function asUser(req: FastifyRequest, key?: string): Record<string, string> {
   return h
 }
 /** The posted document's id and number, as the posting route answered them (some answer a wrapper). */
-function docOf(j: unknown): { id: string | null; no: string | null } {
+function docOf(j: unknown, docType?: string): { id: string | null; no: string | null } {
   const o = (j ?? {}) as Record<string, unknown>
   const pick = (x: Record<string, unknown> | undefined) => x ? { id: typeof x.id === 'string' ? x.id : null, no: typeof x.docNo === 'string' ? x.docNo : typeof x.no === 'string' ? x.no : null } : null
+  // a return on an invoice, a delivery on an order and a receipt on a purchase order answer the invoice or the order, with the new document inside it
+  const own = docType === 'credit_note' ? 'creditNote' : docType === 'delivery' ? 'delivery' : docType === 'grn' ? 'receipt' : null
+  const inside = own ? pick(o[own] as Record<string, unknown> | undefined) : null
+  if (inside?.no) return inside
   const direct = pick(o)
   if (direct?.no) return direct
   for (const k of ['creditNote', 'delivery', 'receipt']) { const x = pick(o[k] as Record<string, unknown> | undefined); if (x?.no) return x }
@@ -192,7 +232,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
   app.get('/posting-drafts', async req => {
     const p = me(req)
     const q = z.object({ type: z.enum(TYPES).optional(), mine: z.string().optional(), status: z.enum(['draft', 'submitted', 'all']).default('draft') }).parse(req.query)
-    const types = Object.entries(POSTING_TYPES).filter(([k, t]) => (!q.type || q.type === k) && mayView(p, t)).map(([k]) => k)
+    const types = Object.entries(POSTING_TYPES).filter(([k, t]) => (!q.type || q.type === k) && t.modules.some(m => can(p, m, 'view'))).map(([k]) => k)
     if (!types.length) return { drafts: [] }
     return withCompany(app.db, p.companyId, async tx => {
       const params: unknown[] = [p.companyId, types]
@@ -201,6 +241,8 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       if (q.mine) { params.push(p.userId); where += ` AND created_by=$${params.length}` }
       if (p.branches !== 'all') { params.push(p.branches, p.userId); where += ` AND (branch_id IS NULL OR branch_id = ANY($${params.length - 1}) OR created_by=$${params.length})` }
       const rows = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE ${where} ORDER BY updated_at DESC LIMIT 500`, params)).rows
+        // a role that gives rights screen by screen lists only the drafts it could open
+        .filter(r => isMaker(p, r) || mayView(p, typeOf(r.doc_type), r.path))
       const who = await names(tx, p.companyId, rows.flatMap(r => [r.created_by, r.updated_by]))
       return { drafts: rows.map(r => out(p, r, who, false)) }
     })
@@ -310,7 +352,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       throw Object.assign(badRequest(`${msg} It stays a draft.`), { status: res.status >= 400 && res.status < 500 ? res.status : 400, code: e?.error ?? e?.code ?? 'error' })
     }
     return withCompany(app.db, p.companyId, async tx => {
-      const d = docOf(res.body)
+      const d = docOf(res.body, claimed.doc_type)
       await tx.query(`UPDATE posting_draft SET status='submitted', submitted_by=$3, submitted_at=now(), submitted_doc_id=$4, submitted_doc_no=$5, last_error=NULL, updated_at=now()
         WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, d.id, d.no])
       // the files attached to the draft go with it (a manual journal's files are kept by its source id, as on its screen)
@@ -324,6 +366,11 @@ export async function postingDraftRoutes(app: FastifyInstance) {
   // ---- BR-105: amend a posted document ----
   const AMEND_DRAFT: Record<string, string> = { sales_invoice: 'invoice', delivery_note: 'delivery', customer_receipt: 'receipt', goods_receipt: 'grn', purchase_bill: 'bill', supplier_payment: 'supplier_payment' }
   /** the draft it was posted from, and the deliveries made with an invoice in the same posting (they are posted again with it) */
+  // one document over several orders (or invoices): its form lists what is open on each, which no longer holds what this one took
+  const multiOf = (d: Row) => (d.form as { multi?: boolean } | null)?.multi === true
+  // saved from a button on its order, invoice or receipt: its form is that document's own, which no longer holds what this one took
+  const fromSource = (d: Row) => typeof (d.form as { from?: string } | null)?.from === 'string'
+  const FROM_SOURCE = 'It was made from its order, so it cannot be changed here. Delete it and make it again from the order instead.'
   const amendBase = async (tx: Tx, p: Principal, type: string, id: string) => {
     const t = postedTyped(type)
     await mayDeletePosted(tx, p, t, id)
@@ -342,6 +389,8 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const b = await amendBase(tx, p, type, id)
       const x = await postedPlan(tx, p, b.t, id, b.withIt)
       const problems = [...(b.d ? [] : [{ text: 'It was not entered through Save and Submit, so its form cannot be opened again. Delete it and enter it again instead.' }]),
+        ...(b.d && multiOf(b.d) ? [{ text: 'It was made from several documents together, so it cannot be changed here. Delete it and enter it again instead.' }] : []),
+        ...(b.d && fromSource(b.d) ? [{ text: FROM_SOURCE }] : []),
         // its goods went out with it, and are sent again with the amended one: only someone who may deliver can amend it
         ...(b.withIt.length && !can(p, 'sales', 'post') ? [{ text: 'Its goods were delivered with it, and your role cannot deliver goods. Ask the Owner or a sales manager to amend it.' }] : []), ...x.problems]
       return { available: !problems.length, draftId: b.d?.id ?? null, problems, docNo: b.no, date: b.date }
@@ -355,6 +404,8 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
       const b = await amendBase(tx, p, type, id)
       if (!b.d) throw conflict('It was not entered through Save and Submit, so it cannot be amended here. Delete it and enter it again instead.')
+      if (multiOf(b.d)) throw conflict('It was made from several documents together, so it cannot be amended here. Delete it and enter it again instead.')
+      if (fromSource(b.d)) throw conflict(FROM_SOURCE)
       const dt = typeOf(b.d.doc_type)
       if (body.docType !== b.d.doc_type) throw badRequest('The amended document must be the same kind of document.')
       checkPath(dt, body.path)
@@ -378,10 +429,10 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       }
       // an invoice delivered with it is posted again with its delivery; a user who may not deliver would leave it undelivered
       if (b.withIt.length && !(res.body as { delivery?: unknown } | null)?.delivery) throw forbidden('It was delivered with the invoice, and your role cannot deliver goods. Ask someone who can deliver to amend it. Nothing was changed.')
-      const nd = docOf(res.body)
+      const nd = docOf(res.body, body.docType)
       if (nd.no !== b.no) throw conflict(`The amended document did not keep its number ${b.no}. Nothing was changed.`)
       await tx.query(`UPDATE posting_draft SET path=$3, payload=$4, form=$5, party_name=$6, amount=$7, summary=$8, submitted_doc_id=$9, version=version+1, updated_by=$10, updated_at=now()
-        WHERE company_id=$1 AND id=$2`, [p.companyId, b.d.id, body.path, JSON.stringify(payload), JSON.stringify(body.form ?? {}), body.summary.party ?? '', amountOf(body.summary.amount), JSON.stringify(body.summary), nd.id, p.userId])
+        WHERE company_id=$1 AND id=$2`, [p.companyId, b.d.id, body.path, JSON.stringify(payload), JSON.stringify(body.form ?? {}), body.summary.party ?? '', amountOf(body.summary.amount), body.summary.text, nd.id, p.userId])
       // History: the amended document carries the old values, the new ones and the reason
       await audit(tx, p, 'amend', b.t, nd.id!, old, { docNo: nd.no, amount: amountOf(body.summary.amount), party: body.summary.party ?? '', reason: body.reason, replaces: id }, req.ip)
       return { amended: true, docNo: nd.no, docId: nd.id, view: dt.view, result: res.body }

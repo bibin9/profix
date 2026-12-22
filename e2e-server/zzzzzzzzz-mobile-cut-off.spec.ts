@@ -101,6 +101,64 @@ for (const [w, h] of [[360, 800], [375, 667], [390, 844], [412, 915], [430, 932]
   })
 }
 
+/* 22 Dec: Process Setup was 28 px too wide on a 360 phone. Every flow, side panel and popup of it, changing nothing. */
+for (const w of [360, 375]) {
+  test(`Process Setup fits a ${w} wide phone: each flow, side panel and popup`, async ({ page }) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize({ width: w, height: 800 })
+    await signIn(page, 'layla')
+    const wide = (sel: string) => page.evaluate(sel => {
+      const vw = document.documentElement.clientWidth, root = [...document.querySelectorAll(sel)].pop()
+      if (!root) return [`${sel} is not open`]
+      return [root, ...root.querySelectorAll('*')].filter(e => !e.closest('svg') && e.getBoundingClientRect().width > 2
+        && (e.getBoundingClientRect().right > vw + 1 || e.getBoundingClientRect().left < -1 || (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1)))
+        .map(e => `${e.tagName}.${e.className} ${((e as HTMLElement).innerText || '').slice(0, 30)}`)
+    }, sel)
+    const shot = async (name: string) => { if (DIR) await page.screenshot({ path: `${DIR}/ps-${name}-${w}.png` }) }
+    const close = async () => { await page.getByTestId('ps-panel-close').click(); await expect(page.locator('.ps-panel')).toHaveCount(0) }
+    const cancel = async () => { await page.locator('.modal').last().getByRole('button', { name: 'Cancel' }).click(); await expect(page.locator('.modal')).toHaveCount(0) }
+    await go(page, 'settings/process')
+    await expect(page.getByTestId('ps-steps')).toBeVisible()
+    const flows = page.getByRole('tablist', { name: 'Flow' }).getByRole('tab')
+    for (let i = 0; i < await flows.count(); i++) {
+      await flows.nth(i).click()
+      await expect(page.getByTestId('ps-steps')).toBeVisible()
+      expect(await wide('[data-testid="process-setup"]'), await flows.nth(i).innerText()).toEqual([])
+      if (DIR) await page.screenshot({ path: `${DIR}/ps-flow${i + 1}-${w}.png`, fullPage: true })
+      const open = page.locator('[data-testid^="ps-open-"]')
+      for (let k = 0; k < await open.count(); k++) {
+        await open.nth(k).click()
+        expect(await wide('.ps-panel'), `side panel ${k + 1}`).toEqual([])
+        if (!k) await shot(`panel${i + 1}`)
+        await close()
+      }
+    }
+    await flows.first().click()
+    await page.getByTestId('ps-open-sales_order').click()
+    await page.locator('.ps-panel').getByRole('button', { name: /Add/ }).first().click()
+    await page.getByTestId('ps-level-add').click()
+    expect(await wide('.modal'), 'approval rule').toEqual([])
+    await shot('rule')
+    await cancel(); await close()
+    await page.locator('[data-testid^="ps-notify-edit-"]').first().click()
+    expect(await wide('.modal'), 'notification').toEqual([])
+    await shot('notification')
+    await cancel()
+    await page.getByTestId('ps-scope').selectOption('+')
+    expect(await wide('.modal'), 'new setup for a branch').toEqual([])
+    await shot('branch')
+    await cancel()
+    await page.getByTestId('ps-versions').click()
+    expect(await wide('.ps-panel'), 'versions').toEqual([])
+    await close()
+    await page.getByTestId('ps-test').click()
+    await page.getByTestId('ps-t-run').click()
+    await expect(page.getByTestId('ps-t-result')).toBeVisible()
+    expect(await wide('.ps-panel'), 'test a document').toEqual([])
+    await shot('test-a-document')
+  })
+}
+
 test('desktop keeps the document panel side by side and the record count beside the arrows', async ({ page }) => {
   await signIn(page, 'layla')
   await ensureInvoice(page)

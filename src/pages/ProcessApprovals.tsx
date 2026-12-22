@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { TransferRequestsWaiting } from '../drawers/TransferRequest'
 import { Check, Undo2, X, UserCheck, Plus } from 'lucide-react'
@@ -76,6 +77,7 @@ function Delegates() {
   const [f, setF] = useState(blank)
   const load = useCallback(() => { delegatesOnServer().then(setD, e => toast('err', (e as Error).message)) }, [toast])
   useEffect(() => { load() }, [load])
+  useOnRefresh(load)
   if (!d) return null
   const who = f.userId || d.me
   const save = () => void serverAct(() => addDelegateOnServer({ ...(f.userId && f.userId !== d.me ? { userId: f.userId } : {}), delegateId: f.delegateId, from: f.from, to: f.to, note: f.note.trim() }), 'Delegate saved. They can decide in your place on those days.').then(r => { if (r) { setAdd(false); setF(blank()); load() } })

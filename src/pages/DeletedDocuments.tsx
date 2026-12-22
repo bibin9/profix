@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useState } from 'react'
 import { FileSpreadsheet } from 'lucide-react'
 import { api } from '../lib/server'
@@ -24,6 +25,7 @@ export function DeletedDocuments() {
   const [err, setErr] = useState('')
   const [open, setOpen] = useState<Deletion | null>(null)
   useEffect(() => { api<{ rows: Deletion[] }>('GET', '/deleted-documents').then(r => setRows(r.rows), (e: Error) => setErr(e.message)) }, [])
+  useOnRefresh(() => void api<{ rows: Deletion[] }>('GET', '/deleted-documents').then(r => setRows(r.rows), () => undefined))
   const exportAll = () => {
     const lines = (rows ?? []).flatMap(d => d.docs.map(x => ({ cells: [d.docNo, when(d.deletedAt), d.deletedBy ?? '', d.reason, t(x.label), x.no, x.date, x.party ?? '', x.amount == null ? '' : Number(x.amount), x.currency ?? ''] })))
     downloadBytes('profix-deleted-documents.xlsx', writeSheet('Deleted documents', [t('Deleted documents')],
