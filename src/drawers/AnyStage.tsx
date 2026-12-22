@@ -110,7 +110,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
     .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); openDrawer({ kind: 'grn', id: r.id }, true) } })
   return (
     <Drawer wide title="New goods receipt without a purchase order" subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
+      footer={<Actions><Btn perm={draft?.amend ? undefined : ['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
@@ -411,7 +411,7 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
     .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer({ kind: 'so', id: r.soId }, true) } })
   return (
     <Drawer wide title={quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order'} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
-      footer={<Actions><Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
+      footer={<Actions><Btn perm={draft?.amend ? undefined : ['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>

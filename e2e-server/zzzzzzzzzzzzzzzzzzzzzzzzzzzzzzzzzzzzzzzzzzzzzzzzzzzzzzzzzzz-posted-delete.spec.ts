@@ -25,9 +25,9 @@ const onHand = async (page: Page, sku: string, wh: string) => Number(((await (aw
 const today = () => new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10)
 const open = async (page: Page, url: string, no: string) => {
   await page.goto(url); await page.reload(); await ready(page)
-  // the list follows the branch chosen at the top: these are Dubai's
   const b = page.getByTestId('branch-select')
-  if (await b.isVisible().catch(() => false)) await b.selectOption({ label: 'Dubai' }).catch(() => undefined)
+  // every branch the user works in (a document lands in the branch its store belongs to)
+  if (await b.isVisible().catch(() => false)) await b.selectOption('all').catch(() => b.selectOption({ label: 'Dubai' }).catch(() => undefined))
   const f = page.getByPlaceholder(/Filter this list|Search|Filter/).first()
   if (await f.isVisible().catch(() => false)) await f.fill(no)
   await page.getByRole('row', { name: new RegExp(no) }).first().locator('td').first().click()

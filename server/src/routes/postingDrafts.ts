@@ -339,7 +339,9 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     return withCompany(app.db, p.companyId, async tx => {
       const b = await amendBase(tx, p, type, id)
       const x = await postedPlan(tx, p, b.t, id, b.withIt)
-      const problems = [...(b.d ? [] : [{ text: 'It was not entered through Save and Submit, so its form cannot be opened again. Delete it and enter it again instead.' }]), ...x.problems]
+      const problems = [...(b.d ? [] : [{ text: 'It was not entered through Save and Submit, so its form cannot be opened again. Delete it and enter it again instead.' }]),
+        // its goods went out with it, and are sent again with the amended one: only someone who may deliver can amend it
+        ...(b.withIt.length && !can(p, 'sales', 'post') ? [{ text: 'Its goods were delivered with it, and your role cannot deliver goods. Ask the Owner or a sales manager to amend it.' }] : []), ...x.problems]
       return { available: !problems.length, draftId: b.d?.id ?? null, problems, docNo: b.no, date: b.date }
     })
   })
