@@ -7,12 +7,15 @@ import { deleteReasonText as reasonText, deleteNoteListed } from '../lib/docFact
 import { usedByCount, usedByLabel, usedBySep } from '../lib/usedBy'
 import { Btn, Modal } from './ui'
 import { cx } from '../lib/util'
+import { PostedDelete } from './PostedDelete'
 
 /** What the server says about deleting a record (GET /api/records/:type/:id/dependents). */
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null
   blockers: { label: string; no: string; kind?: string; id?: string; count?: number }[]
   /** a reason with counts in it (a transfer's units still on the move): its English template and values, shown with tf */
-  reasonKey?: string; reasonVars?: Record<string, string | number> }
+  reasonKey?: string; reasonVars?: Record<string, string | number>
+  /** BR-105: a posted document the Owner or Finance may delete with a reason */
+  withReason?: boolean }
 
 /** Screens that a blocking document opens in. */
 const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn'])
@@ -70,6 +73,8 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
     </>
   }
   if (!server || !c || !c.allowed) return null
+  // BR-105: a posted document, for the Owner and Finance: Delete with a reason while nothing was made from it
+  if (!c.deletable && c.withReason) return <PostedDelete type={type} id={id} fallback={instead ? <span className="small" data-testid="rec-delete-instead">{instead}</span> : null} />
   if (!c.deletable) {
     if (deleteNoteListed(c.blockers.length)) {
       const n = c.blockers.length

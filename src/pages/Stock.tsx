@@ -4,6 +4,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { compoundHint, growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { useDraftTab } from '../drawers/PostingDraft'
 import { countSheet, postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
 import { stockCountOnServer, serialsOnServer, type SSerial } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
@@ -14,6 +15,8 @@ import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, round2, today }
 /* ---------------- stock entries ---------------- */
 export function StockEntries() {
   const { idx, openDrawer } = useApp()
+  // BR-104 stage 3: stock entries saved as drafts, under a Draft tab
+  const drafts = useDraftTab(['stock_entry'])
   const [tab, setTab] = useState('All')
   const rows: Row[] = (idx.data.stockEntries ?? []).filter(e => tab === 'All' || e.purpose === tab).map(e => {
     const value = round2(idx.sorted.filter(m => m.docId === e.id).reduce((s, m) => s + m.qty * (idx.movCost.get(m.id) ?? 0), 0))
@@ -24,9 +27,9 @@ export function StockEntries() {
       <PageHeader title="Stock Entries" subtitle={<span className="muted">Stock moved for reasons other than buying, selling or transfers: goods used on a job or for display, goods brought in without an order, and count differences.</span>}
         actions={<><Btn perm={['inventory', 'post']} variant="primary" icon={<PackageMinus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue' })} data-testid="ste-new-issue">Material issue</Btn>
           <Btn perm={['inventory', 'post']} icon={<PackagePlus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Receipt' })} data-testid="ste-new-receipt">Material receipt</Btn></>} />
-      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
-      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No stock entries">Issue or receive goods with the buttons above.</EmptyState>}
-        cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'purpose', label: 'Purpose', render: r => <StatusBadge status={String(r.purpose)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'reason', label: 'Reason' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }}>{tStatus(o)}</button>)}{drafts.tab}</div></div>
+      {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No stock entries">Issue or receive goods with the buttons above.</EmptyState>}
+        cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'purpose', label: 'Purpose', render: r => <StatusBadge status={String(r.purpose)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'reason', label: 'Reason' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>}
     </div>
   )
 }
@@ -144,6 +147,8 @@ export function SerialsPage() {
 
 /* ---------------- landed costs ---------------- */
 export function LandedCostsPage() {
+  // BR-104 stage 3: landed costs saved as drafts, under a Draft tab
+  const lcvDrafts = useDraftTab(['landed_cost'])
   const { idx, openDrawer } = useApp()
   const rows: Row[] = (idx.data.landedCosts ?? []).map(l => { const po = idx.data.pos.find(p => p.id === l.poId)
     return { _id: l.id, no: l.no, date: l.date, receipt: l.receiptNo, po: po?.no, supplier: idx.suppliers.get(po?.supplierId ?? '')?.name, by: l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : idx.suppliers.get(l.supplierId)?.name, method: l.method === 'qty' ? 'Quantity' : 'Value', total: round2(l.charges.reduce((s, c) => s + c.amount, 0)) } }).reverse()
@@ -156,8 +161,9 @@ export function LandedCostsPage() {
       <div className="kpis kpis-4">
         <Kpi testid="lcv-total" label="Landed costs this year" value={fmtAEDShort(rows.filter(r => String(r.date) >= `${today().slice(0, 4)}-01-01`).reduce((s, r) => s + Number(r.total), 0))} sub={`${rows.length} vouchers`} icon={<PackagePlus size={18} />} onClick={() => {}} />
       </div>
-      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'lcv', id: r._id })} empty={<EmptyState title="No landed costs yet">Add freight and duty to an import receipt.</EmptyState>}
-        cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods from' }, { key: 'by', label: 'Charged by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }]} /></div>
+      {lcvDrafts.bar}
+      {lcvDrafts.on ? lcvDrafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'lcv', id: r._id })} empty={<EmptyState title="No landed costs yet">Add freight and duty to an import receipt.</EmptyState>}
+        cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods from' }, { key: 'by', label: 'Charged by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }]} /></div>}
     </div>
   )
 }

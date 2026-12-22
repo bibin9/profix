@@ -101,6 +101,8 @@ export function ProcessSetupPage() {
   const set = (patch: Override) => setWork(w => ({ ...w, ...patch }))
   const unset = (key: keyof Override) => setWork(w => { const n = { ...w }; delete n[key]; return n })
   // 21 Dec (client): Save makes a draft first, per document type; off, Save submits at once (same checks and approval flow)
+  // 22 Dec (client): who may delete or amend a posted document of a step; the company default is the Owner and Finance
+  const setPosted = (id: string, v: 'owner_finance' | 'owner' | 'off') => setWork(w => { const d = { ...(w.rules?.posted ?? {}) }; if (v === (parent.rules.posted?.[id] ?? 'owner_finance')) delete d[id]; else d[id] = v; const rules: Rules = { ...(w.rules ?? {}), posted: d }; if (!Object.keys(d).length) delete rules.posted; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })
   const setDraft = (id: string, on: boolean) => setWork(w => { const d = { ...(w.rules?.draft ?? {}) }; if (on === (parent.rules.draft?.[id] !== false)) delete d[id]; else d[id] = on; const rules: Rules = { ...(w.rules ?? {}), draft: d }; if (!Object.keys(d).length) delete rules.draft; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })
   const setStep = (id: string, mode: StepMode | 'inherit') => setWork(w => { const steps = { ...(w.steps ?? {}) }; if (mode === 'inherit' || mode === parent.steps[id]) delete steps[id]; else steps[id] = mode; const n: Override = { ...w, steps }; if (!Object.keys(steps).length) delete n.steps; return n })
   const setRule = <K extends keyof Rules>(k: K, v: Rules[K] | undefined) => setWork(w => { const rules = { ...(w.rules ?? {}) }; if (v === undefined || same(v, parent.rules[k])) delete rules[k]; else rules[k] = v; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })
@@ -162,6 +164,11 @@ export function ProcessSetupPage() {
                     return <button className={`chip-lite ps-chip${on ? '' : ' has'}`} aria-pressed={on} disabled={ro} onClick={() => setDraft(s.id, !on)} data-testid={`ps-draft-${s.id}`} data-on={on ? 'true' : 'false'}
                       title={on ? 'Save keeps a draft; Submit moves it on. Click to make Save submit at once.' : 'Save submits at once, through the same checks and approvals. Click to keep a draft first.'}>
                       <FilePen size={13} aria-hidden /> {on ? 'Save as draft, then Submit' : 'Save submits at once (no draft)'}</button> })()}
+                  {s.posted && (() => { const v = shown.rules.posted?.[s.id] ?? 'owner_finance'
+                    const next = v === 'owner_finance' ? 'owner' : v === 'owner' ? 'off' : 'owner_finance'
+                    return <button className={`chip-lite ps-chip${v === 'owner_finance' ? '' : ' has'}`} disabled={ro} onClick={() => setPosted(s.id, next)} data-testid={`ps-posted-${s.id}`} data-value={v}
+                      title={'Who may delete or amend it after it is posted (its posting is reversed, with a reason). Click to change.'}>
+                      <Pencil size={13} aria-hidden /> {v === 'owner_finance' ? 'After posting: Owner and Finance may amend or delete' : v === 'owner' ? 'After posting: only the Owner may amend or delete' : 'After posting: no amend or delete'}</button> })()}
                   {canOpen && <button className="link small" onClick={() => setPanel({ kind: 'step', step: s.id })} data-testid={`ps-open-${s.id}`}>{ro ? 'View' : 'Set up'}</button>}
                 </div>
               </div>

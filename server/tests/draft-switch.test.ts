@@ -30,11 +30,15 @@ const quote = () => ({ customerId: 'c1', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', 
 const order = () => ({ customerId: 'c1', wh: 'WH-DXB-MAIN', date: today, lines: [{ sku: 'LED-12', qty: 1 }], draft: true })
 
 
-test('the switch is offered on the five draft steps only; another step is refused', async () => {
+test('the switch is offered on the draft steps only; another step is refused', async () => {
   const s = await ok(req('GET', '/api/process/setup', OWN))
-  const draftSteps = (s.catalog.flows as Row[]).flatMap(f => (f.steps as Row[]).filter(x => x.draft).map(x => x.id)).sort()
-  assert.deepEqual(draftSteps, ['enquiry', 'material_request', 'quotation', 'rfq', 'sales_order'])
-  const bad = await req('PUT', '/api/process/templates/pt-sales/draft', OWN, { definition: { rules: { draft: { invoice: false } } } })
+  const draftSteps = (s.catalog.flows as Row[]).flatMap(f => (f.steps as Row[]).filter(x => x.draft).map(x => `${f.id}.${x.id}`)).sort()
+  // BR-104 stage 3 (22 Dec): the posting documents (invoice, delivery, returns, receipts, payments, bills, goods
+  // receipts, journals, cheques, stock entries, landed cost) have the switch too
+  assert.deepEqual(draftSteps, ['books.journal', 'books.landed_cost', 'books.pdc', 'books.stock_entry',
+    'purchase.bill', 'purchase.goods_receipt', 'purchase.material_request', 'purchase.payment', 'purchase.purchase_return', 'purchase.rfq',
+    'sales.delivery_note', 'sales.enquiry', 'sales.invoice', 'sales.payment', 'sales.quotation', 'sales.sales_order', 'sales.sales_return'])
+  const bad = await req('PUT', '/api/process/templates/pt-sales/draft', OWN, { definition: { rules: { draft: { delivery_receipt: false } } } })
   assert.equal(bad.statusCode, 400, bad.body)
   assert.match(bad.body, /no draft to switch off/)
 })
