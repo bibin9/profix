@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { mailSettings, mailReady } from '../mail.js'
@@ -113,7 +113,7 @@ export async function processRoutes(app: FastifyInstance) {
       const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null } : null
       return {
         canEdit: canEdit(p),
-        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS },
+        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS },
         roles, branches, heads, groups, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
