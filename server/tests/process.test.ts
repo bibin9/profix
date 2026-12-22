@@ -44,7 +44,7 @@ const inbox = async (cookie: string, scope = 'mine') => (await get(`/api/approva
 
 test('default setup: nothing changes. Documents carry the same actions, no approval, no pinned version; every company has its default templates', async () => {
   const s = await ok(get('/api/process/setup', OWN) as never)
-  assert.deepEqual(s.templates.map((t: Row) => [t.id, t.live.versionNo, JSON.stringify(t.live.definition)]), [['pt-purchase', 1, '{}'], ['pt-sales', 1, '{}'], ['pt-transfer', 1, '{}']])
+  assert.deepEqual(s.templates.map((t: Row) => [t.id, t.live.versionNo, JSON.stringify(t.live.definition)]), [['pt-books', 1, '{}'], ['pt-purchase', 1, '{}'], ['pt-sales', 1, '{}'], ['pt-transfer', 1, '{}']])
   const o = await so(SAL, [{ sku: 'LED-12', qty: 20 }])
   assert.ok(o.actions.includes('confirm')); assert.equal(o.approval, undefined)
   const c = await ok(send(`/api/sales-orders/${o.id}/confirm`, {}, SAL))
@@ -461,7 +461,7 @@ test('two companies: one with approvals and one without. The second company is u
   const Z = await login(app, 'zed@marwaelectric.example', 'Electric-2026')
   // its own default templates, nothing of the first company's
   const s = (await get('/api/process/setup', Z)).json() as Row
-  assert.deepEqual(s.templates.map((t: Row) => JSON.stringify(t.live.definition)), ['{}', '{}', '{}'])
+  assert.deepEqual(s.templates.map((t: Row) => JSON.stringify(t.live.definition)), ['{}', '{}', '{}', '{}'])
   assert.equal((await send('/api/process/templates/pt-sales/publish', { note: 'nothing' }, Z)).statusCode, 409)
   const wh = ((await get('/api/branches', Z)).json() as Row[])[0]!.warehouses[0]
   const cust = await ok(send('/api/customers', { name: 'Ajman Lights LLC' }, Z))

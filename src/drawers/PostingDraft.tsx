@@ -1,0 +1,230 @@
+/* BR-104 stage 3 (20 Dec BRD; PROfix save concept): a posting document saved as a draft.
+ * Save on an invoice, delivery note, return, goods receipt, bill, receipt, payment, journal, cheque, stock entry or landed
+ * cost keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
+ * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
+ * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
+import { useEffect, useState, type ReactNode } from 'react'
+import { Send, Pencil, Trash2, FileClock } from 'lucide-react'
+import { useApp, type DrawerSpec } from '../lib/store'
+import { t as tx, tf } from '../lib/i18n'
+import { Drawer, Field, Modal, AsideBlock, AsideRow, Badge, Section } from '../components/ui'
+import { Btn, Actions } from './common'
+import { Attachments } from '../components/Attachments'
+import { RecordDetails } from '../components/RecordDetails'
+import { History } from '../components/Approvals'
+import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
+
+/** The open drafts of one or more document types, read again whenever a draft is saved, submitted or deleted. */
+export function usePostingDrafts(types: PostingDocType[] | null, mine = false): SPostingDraft[] | null {
+  const { server } = useApp()
+  const [rows, setRows] = useState<SPostingDraft[] | null>(null)
+  const want = types?.join(',') ?? ''
+  useEffect(() => {
+    if (!server || !types) return
+    let live = true
+    const load = () => Promise.all(types.length === 1 ? [postingDraftsOnServer({ type: types[0], mine })] : [postingDraftsOnServer({ mine })])
+      .then(([r]) => { if (live) setRows(r!.drafts.filter(d => !types.length || types.includes(d.docType))) }).catch(() => { if (live) setRows([]) })
+    void load()
+    window.addEventListener('profix-drafts', load)
+    return () => { live = false; window.removeEventListener('profix-drafts', load) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server, want, mine])
+  return rows
+}
+
+/** The form a draft of this type is edited in. */
+export function draftFormSpec(d: Pick<SPostingDraft, 'docType' | 'id'> & { form?: Record<string, unknown> }): DrawerSpec | null {
+  const f = d.form ?? {}
+  const of = { draftOf: d.id }
+  switch (d.docType) {
+    case 'journal': return { kind: 'journal-new', ...of }
+    case 'supplier_payment': return { kind: 'supplier-pay', ...of }
+    case 'receipt': return { kind: 'receipt-new', ...of }
+    case 'bill': return { kind: 'bill-new', ...of }
+    case 'invoice': return { kind: 'invoice-new', ...of }
+    case 'delivery': return { kind: 'dn-new', ...of }
+    case 'grn': return { kind: 'grn-new', ...of }
+    case 'credit_note': return typeof f.invoiceId === 'string' ? { kind: 'srn-new', invoiceId: f.invoiceId, ...of } : { kind: 'ret-direct', for: 'srn', ...of }
+    case 'purchase_return': return typeof f.poId === 'string' ? { kind: 'prn-new', poId: f.poId, ...of } : { kind: 'ret-direct', for: 'prn', ...of }
+    case 'stock_entry': return { kind: 'ste-new', purpose: (f.purpose as 'Material Issue' | 'Material Receipt' | 'Damage') ?? 'Material Issue', ...of }
+    case 'pdc': return { kind: 'pdc-new', direction: f.direction === 'out' ? 'out' : 'in', ...of }
+    case 'landed_cost': return { kind: 'lcv-new', ...of }
+  }
+  return null
+}
+
+/** The posted document's own panel, after Submit. */
+export function postedSpec(s: Pick<PostingSubmitted, 'view' | 'docId' | 'result'>): DrawerSpec | null {
+  const id = s.docId
+  if (!id) return null
+  switch (s.view) {
+    case 'invoice': return { kind: 'invoice', id }
+    case 'delivery': return { kind: 'dn', id }
+    case 'srn': return { kind: 'srn', id }
+    case 'receipt': case 'payment': return { kind: 'payment', id }
+    case 'grn': return { kind: 'grn', id }
+    case 'bill': return { kind: 'bill', id }
+    case 'prn': return { kind: 'prn', id }
+    case 'journal': return { kind: 'journal', id: String(s.result?.sourceId ?? id) }
+    case 'pdc': return { kind: 'pdc', id }
+    case 'ste': return { kind: 'ste', id }
+    case 'landed': return { kind: 'lcv', id }
+  }
+  return null
+}
+
+const STATUS_WORDS: Record<SPostingDraft['status'], string> = { draft: 'Draft', submitting: 'Submitting', submitted: 'Submitted' }
+
+/** Loads a draft for Edit, then draws its form with it. */
+export function DraftLoader({ id, children, amend }: { id: string; children: (d: DraftEdit) => ReactNode; amend?: DraftEdit['amend'] }) {
+  const { closeDrawer, toast } = useApp()
+  const [d, setD] = useState<DraftEdit | null>(null)
+  useEffect(() => {
+    let live = true
+    postingDraftOnServer(id).then(r => {
+      if (!live) return
+      // BR-105: the draft a posted document was submitted from, reopened to amend it (the server checks who may)
+      if (amend) { setD({ id: r.id, version: r.version, form: r.form ?? {}, amend }); return }
+      if (!r.actions.includes('edit')) { toast('err', r.status === 'submitted' ? tf('This draft was already submitted as {no}.', { no: r.submittedDocNo ?? '' }) : tx('Only the person who made this draft, or the Owner, can change it.')); closeDrawer(); return }
+      setD({ id: r.id, version: r.version, form: r.form ?? {} })
+    }).catch(e => { if (live) { toast('err', (e as Error).message); closeDrawer() } })
+    return () => { live = false }
+  }, [id, closeDrawer, toast, amend])
+  if (!d) return <Drawer title={tx('Opening the draft…')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
+  return <>{children(d)}</>
+}
+
+/** What a draft holds, as its lines: items with quantity and price, or accounts with debit and credit. */
+function DraftLines({ payload }: { payload: Record<string, unknown> }) {
+  const { idx } = useApp()
+  const lines = (Array.isArray(payload.lines) ? payload.lines : Array.isArray(payload.charges) ? payload.charges : []) as Record<string, unknown>[]
+  const allocs = (Array.isArray(payload.allocations) ? payload.allocations : []) as Record<string, unknown>[]
+  if (!lines.length && !allocs.length) return null
+  const n = (v: unknown) => Number(v ?? 0)
+  if (lines.some(l => 'account' in l && ('debit' in l || 'credit' in l))) {
+    return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Account')}</th><th>{tx('Narration')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
+      <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.account)} · {idx.data.accounts.find(a => a.code === l.account)?.name ?? ''}</td><td>{String(l.narration ?? '')}</td><td className="num">{n(l.debit) ? fmtAED(n(l.debit)) : ''}</td><td className="num">{n(l.credit) ? fmtAED(n(l.credit)) : ''}</td></tr>)}</tbody></table></Section>
+  }
+  if (lines.some(l => 'label' in l && 'amount' in l)) {
+    return <Section title={tx('Charges')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Charge')}</th><th className="num">{tx('Amount')}</th></tr></thead>
+      <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.label)}</td><td className="num">{fmtAED(n(l.amount))}</td></tr>)}</tbody></table></Section>
+  }
+  if (lines.length) {
+    const price = (l: Record<string, unknown>) => l.unitPrice ?? l.unitCost ?? l.price
+    return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Quantity')}</th><th className="num">{tx('Price')}</th></tr></thead>
+      <tbody>{lines.map((l, i) => { const sku = String(l.sku ?? ''); const it = sku ? idx.items.get(sku) : undefined
+        return <tr key={i}><td>{sku ? `${sku} · ${it?.name ?? ''}` : l.lineNo != null ? tf('Line {n} of the order', { n: String(l.lineNo) }) : ''}</td><td className="num">{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}</td><td className="num">{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
+  }
+  return <Section title={tx('Against')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Document')}</th><th className="num">{tx('Amount')}</th></tr></thead>
+    <tbody>{allocs.map((a, i) => { const id = String(a.invoiceId ?? a.billId ?? ''); const no = idx.data.invoices.find(x => x.id === id)?.no ?? idx.data.bills.find(x => x.id === id)?.no ?? id
+      return <tr key={i}><td>{no}</td><td className="num">{fmtAED(n(a.amount))}</td></tr> })}</tbody></table></Section>
+}
+
+/** A saved draft: what it holds, and Submit, Edit and Delete for whoever may take them. */
+export function PostingDraftView({ id }: { id: string }) {
+  const { idx, openDrawer, closeDrawer, serverAct, toast, busy } = useApp()
+  const [d, setD] = useState<SPostingDraft | null>(null)
+  const [ask, setAsk] = useState(false)
+  const load = () => postingDraftOnServer(id).then(setD).catch(e => toast('err', (e as Error).message))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load() }, [id])
+  if (!d) return <Drawer title={tx('Draft')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
+  const may = (a: string) => d.actions.includes(a)
+  const submit = () => void serverAct(() => submitPostingDraftOnServer(d.id), r => tf('{type} {no} posted from draft {draft}.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo }))
+    .then(r => { window.dispatchEvent(new Event('profix-drafts')); if (!r) { void load(); return } const to = postedSpec(r); if (to) openDrawer(to, true); else closeDrawer() })
+  const del = () => void serverAct(() => deletePostingDraftOnServer(d.id), r => tf('Draft {no} deleted. Nothing had been posted.', { no: r.draftNo }))
+    .then(r => { setAsk(false); if (r) { window.dispatchEvent(new Event('profix-drafts')); closeDrawer() } })
+  const edit = () => { const to = draftFormSpec(d); if (to) openDrawer(to, true) }
+  const branch = d.branchId ? idx.branches.get(d.branchId)?.name ?? d.branchId : ''
+  const status = <Badge tone={d.status === 'submitted' ? 'green' : 'amber'}>{tx(STATUS_WORDS[d.status])}</Badge>
+  return (
+    <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx('Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
+      top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
+      aside={<AsideBlock title="Draft">
+        <AsideRow label="Saved by">{d.createdByName || '—'}</AsideRow>
+        <AsideRow label="Saved on">{fmtDate(d.createdAt.slice(0, 10))}</AsideRow>
+        {d.updatedByName && d.updatedAt !== d.createdAt && <AsideRow label="Last changed by">{d.updatedByName}</AsideRow>}
+        {branch && <AsideRow label="Branch">{branch}</AsideRow>}
+        <AsideRow label="Age">{tf('{n} days', { n: d.ageDays })}</AsideRow>
+        {d.submittedDocNo && <AsideRow label="Posted as">{d.submittedDocNo}</AsideRow>}
+      </AsideBlock>}
+      footer={<Actions>
+        {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
+        {may('submit') && <Btn variant="primary" icon={<Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">Submit</Btn>}
+      </Actions>}>
+      <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
+        {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
+        <div className="form-grid">
+          <Field label="Document">{tx(d.typeLabel)}</Field>
+          {d.party && <Field label="Customer or supplier"><span data-testid="pdraft-party">{d.party}</span></Field>}
+          {d.date && <Field label="Date">{fmtDate(d.date)}</Field>}
+          {d.amount != null && <Field label="Amount"><b data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b></Field>}
+          {d.summary && <Field label="Details" wide>{d.summary}</Field>}
+        </div>
+        {d.payload && <DraftLines payload={d.payload} />}
+        <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />
+        {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
+        <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>
+      </div>
+      {ask && <Modal title={tf('Delete draft {no}?', { no: d.draftNo })} onClose={() => setAsk(false)} testid="pdraft-delete-ask"
+        actions={<><Btn onClick={() => setAsk(false)}>Keep it</Btn><Btn variant="danger" onClick={del} disabled={busy} data-testid="pdraft-delete-yes">Delete draft</Btn></>}>
+        <p>{tx('The draft goes. Nothing was posted from it, so there is nothing to reverse.')}</p>
+      </Modal>}
+    </Drawer>
+  )
+}
+
+/** The Draft tab of a posting list: the open drafts of its document type. */
+export function PostingDraftTable({ rows }: { rows: SPostingDraft[] | null }) {
+  const { openDrawer } = useApp()
+  if (!rows) return <p className="muted" style={{ padding: 14 }}>{tx('Loading drafts…')}</p>
+  if (!rows.length) return <p className="muted" style={{ padding: 14 }} data-testid="pdraft-none">{tx('No drafts. Save keeps a document here until it is submitted.')}</p>
+  return (
+    <table className="dt line-cards" data-testid="pdraft-table"><thead><tr><th>{tx('Draft')}</th><th>{tx('Date')}</th><th>{tx('Customer or supplier')}</th><th>{tx('Details')}</th><th className="num">{tx('Amount')}</th><th>{tx('Saved by')}</th><th>{tx('Age')}</th><th>{tx('Status')}</th></tr></thead>
+      <tbody>{rows.map(d => <tr key={d.id} className="clickable" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`pdraft-row-${d.draftNo}`}>
+        <td data-label={tx('Draft')}><button type="button" className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'posting-draft', id: d.id }) }}><b>{d.draftNo}</b></button></td>
+        <td data-label={tx('Date')}>{d.date ? fmtDate(d.date) : ''}</td><td data-label={tx('Customer or supplier')}>{d.party}</td><td data-label={tx('Details')}>{d.summary}</td>
+        <td className="num" data-label={tx('Amount')}>{d.amount != null ? fmtAED(Number(d.amount)) : ''}</td><td data-label={tx('Saved by')}>{d.createdByName}</td>
+        <td data-label={tx('Age')}>{d.ageDays > 30 ? <Badge tone="red">{tf('{n} days', { n: d.ageDays })}</Badge> : tf('{n} days', { n: d.ageDays })}</td>
+        <td data-label={tx('Status')}>{d.lastError ? <Badge tone="red">{tx('Submit refused')}</Badge> : <Badge tone="amber">{tx(STATUS_WORDS[d.status])}</Badge>}</td>
+      </tr>)}</tbody></table>
+  )
+}
+
+/** Home: the signed-in person's own drafts of posting documents, oldest first flagged after 30 days. */
+export function MyPostingDrafts() {
+  const { openDrawer, server } = useApp()
+  const rows = usePostingDrafts(server ? [] as PostingDocType[] : null, true)
+  // all types: an empty list of types asks for every type (filtered below)
+  if (!server || !rows || !rows.length) return null
+  const old = rows.filter(d => d.ageDays > 30).length
+  return (
+    <div className="callout" style={{ margin: '12px 0' }} data-testid="home-my-drafts">
+      <b><FileClock size={15} aria-hidden /> {tf('My drafts: {n} not yet submitted', { n: rows.length })}</b>{old > 0 && <> <Badge tone="red">{tf('{n} older than 30 days', { n: old })}</Badge></>}
+      <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
+        {rows.slice(0, 5).map(d => <li key={d.id}>
+          <button type="button" className="link" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`home-draft-${d.draftNo}`}><b>{d.draftNo}</b></button>
+          {' · '}{tx(d.typeLabel)}{d.party ? ` · ${d.party}` : ''}{d.amount != null ? ` · ${fmtAED(Number(d.amount))}` : ''}{` · ${tf('{n} days', { n: d.ageDays })}`}{d.lastError ? ` · ${tx('Submit refused')}` : ''}
+        </li>)}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * The Draft tab of a list page that draws its own tabs (BR-104 stage 3): the tab button, with its count, to put in the page's
+ * tab bar, and the drafts table to show in place of the list while it is on. The page's own tabs call off() when pressed.
+ */
+export function useDraftTab(types: PostingDocType[]) {
+  const { server } = useApp()
+  const rows = usePostingDrafts(server ? types : null)
+  const [on, setOn] = useState(false)
+  const n = rows?.length ?? 0
+  const tab = server ? <button key="__draft" role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => setOn(true)} title={tf('{n} drafts', { n })} data-testid="tab-draft">{tx('Draft')}<span className="tab-count" aria-hidden="true" data-testid="tab-count-Draft">{n}</span></button> : null
+  const table = <div className="card table-card" data-testid="list-drafts"><PostingDraftTable rows={rows} /></div>
+  // a page with no tabs of its own: All and Draft
+  const bar = server ? <div className="toolbar slim" data-testid="draft-tabbar"><div className="seg" role="tablist">
+    <button role="tab" aria-selected={!on} className={on ? '' : 'on'} onClick={() => setOn(false)} data-testid="tab-all">{tx('All')}</button>{tab}</div></div> : null
+  return { on: server && on, off: () => setOn(false), show: () => setOn(true), tab, table, bar, count: n }
+}

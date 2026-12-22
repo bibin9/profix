@@ -16,7 +16,7 @@ type Dev = keyof typeof DEVICES
 
 async function open(browser: Browser, dev: Dev) {
   const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce',
-    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
   return { ctx, page: await ctx.newPage() }
 }
 async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
