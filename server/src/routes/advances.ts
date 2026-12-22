@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { gatePosting } from '../process/posting.js'
+import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
@@ -99,7 +101,7 @@ export async function advanceRoutes(app: FastifyInstance) {
         withVat: z.boolean().optional(),
       }).parse(req.body)
       if (b.withVat && kind !== 'customer') throw badRequest('VAT is included only on a deposit received from a customer.')
-      return withCompany(db, p.companyId, async tx => {
+      return orHold(app, req, { docType: kind === 'supplier' ? 'supplier_payment' : 'receipt', path: base, payload: req.body, text: `${kind === 'supplier' ? 'Advance to supplier' : 'Advance from customer'} ${b.ref}`.trim() }, () => withCompany(db, p.companyId, async tx => {
         const pt = await party(tx, p.companyId, b.partyId, kind)
         await bankAccount(tx, p.companyId, b.bankAccount, kind === 'supplier' ? 'paid from' : 'received into')
         let pct: Decimal | null = null
@@ -141,6 +143,7 @@ export async function advanceRoutes(app: FastifyInstance) {
         await tx.query(`INSERT INTO party_advance (company_id, id, doc_no, kind, doc_date, party_id, branch_id, amount, bank_account, recovery_pct, order_id, ref, note, posted_by, vat)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
           [p.companyId, id, docNo, kind, b.date, pt.id, branchId, b.amount.toFixed(2), b.bankAccount, pct?.toFixed(2) ?? null, b.orderId ?? null, b.ref, b.note, p.userId, vat.toFixed(2)])
+        gatePosting(tx, p, kind === 'supplier' ? 'supplier_payment' : 'receipt', id)
         // with VAT: the VAT is due now (VAT Output), held against 1415 VAT on Customer Deposits until the invoice charges it
         const lines = kind === 'supplier'
           ? [{ purpose: 'supplier_advance', debit: b.amount, partyId: pt.id }, { account: b.bankAccount, credit: b.amount }]
@@ -150,7 +153,7 @@ export async function advanceRoutes(app: FastifyInstance) {
           narration: `${kind === 'supplier' ? 'Advance paid to' : 'Advance received from'} ${pt.name} (${docNo})${b.ref ? ` ${b.ref}` : ''}`, lines })
         await audit(tx, p, 'post', `${kind}_advance`, id, null, { docNo, partyId: pt.id, amount: b.amount.toFixed(2), orderId: b.orderId ?? null, recoveryPct: pct?.toFixed(2) ?? null, ...(vat.gt(0) ? { vat: vat.toFixed(2) } : {}) }, req.ip)
         return { ...(await readAdvances(tx, p.companyId, kind, id))[0]!, journal: j?.docNo ?? null }
-      })
+      }))
     })
 
     /** Set part of the advance against one of the party's open bills (Dr Payables, Cr Advances to Suppliers) or invoices (Dr Advances from Customers, Cr Receivables). */

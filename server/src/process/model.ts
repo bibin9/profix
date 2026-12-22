@@ -6,8 +6,12 @@ import { z } from 'zod'
 export const FLOWS = ['sales', 'purchase', 'transfer', 'books'] as const
 export type Flow = typeof FLOWS[number]
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
-export type DocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
-export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return']
+/** Workflow Studio 1B: documents that post to stock or the books. Each waits as its posting draft (posting_draft.doc_type). */
+export const POSTING_DOCS = ['delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'journal', 'pdc', 'stock_entry', 'landed_cost'] as const
+export type PostingDoc = typeof POSTING_DOCS[number]
+export type DocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | PostingDoc
+export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS]
+export const isPostingDoc = (t: string): t is PostingDoc => (POSTING_DOCS as readonly string[]).includes(t)
 
 /** Where each document stops for approval: the action that waits, and what it is called on the screens. */
 export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; label: string; doc: string; table: string }> = {
@@ -18,6 +22,17 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   // client feedback 16 Dec (8.2, 8.5): a return request is approved before the return (credit or debit note) is posted
   sales_return: { gate: 'sales_return.post', flow: 'sales', action: 'post', label: 'Post sales return (goods back and credit note)', doc: 'Sales return request', table: 'return_request' },
   purchase_return: { gate: 'purchase_return.post', flow: 'purchase', action: 'post', label: 'Post purchase return (goods out and debit note)', doc: 'Purchase return request', table: 'return_request' },
+  // Workflow Studio 1B (22 Dec): Submit on the draft of a posting document. Sales and purchase returns have their gates above.
+  delivery: { gate: 'delivery.post', flow: 'sales', action: 'submit', label: 'Post delivery note (goods out, at their selling price)', doc: 'Delivery note', table: 'posting_draft' },
+  invoice: { gate: 'invoice.post', flow: 'sales', action: 'submit', label: 'Post sales invoice', doc: 'Sales invoice', table: 'posting_draft' },
+  receipt: { gate: 'receipt.post', flow: 'sales', action: 'submit', label: 'Post customer receipt', doc: 'Customer receipt', table: 'posting_draft' },
+  grn: { gate: 'grn.post', flow: 'purchase', action: 'submit', label: 'Post goods receipt (goods in, at cost before VAT)', doc: 'Goods receipt', table: 'posting_draft' },
+  bill: { gate: 'bill.post', flow: 'purchase', action: 'submit', label: 'Post supplier bill', doc: 'Supplier bill', table: 'posting_draft' },
+  supplier_payment: { gate: 'supplier_payment.post', flow: 'purchase', action: 'submit', label: 'Post supplier payment', doc: 'Supplier payment', table: 'posting_draft' },
+  journal: { gate: 'journal.post', flow: 'books', action: 'submit', label: 'Post journal entry', doc: 'Journal entry', table: 'posting_draft' },
+  pdc: { gate: 'pdc.post', flow: 'books', action: 'submit', label: 'Record post-dated cheque', doc: 'Post-dated cheque', table: 'posting_draft' },
+  stock_entry: { gate: 'stock_entry.post', flow: 'books', action: 'submit', label: 'Post stock entry or damage (at cost)', doc: 'Stock entry', table: 'posting_draft' },
+  landed_cost: { gate: 'landed_cost.post', flow: 'books', action: 'submit', label: 'Post landed cost', doc: 'Landed cost', table: 'posting_draft' },
 }
 export const gateDocType = (gate: string) => DOC_TYPES.find(t => GATES[t].gate === gate)
 
@@ -42,22 +57,22 @@ export type Cond = z.infer<typeof CondZ>
    works out itself. There is no formula or code in it. A fact that is not known (a margin on a service) never satisfies
    a comparison; only "is not known" does. */
 export const FIELDS = [
-  { id: 'amount', label: 'Total (AED, incl. VAT)', type: 'number', unit: 'AED', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
-  { id: 'discountPct', label: 'Highest line discount', type: 'number', unit: '%', docs: ['quotation', 'sales_order'] },
-  { id: 'marginPct', label: 'Lowest margin on a stock line', type: 'number', unit: '%', docs: ['quotation', 'sales_order'] },
-  { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return'] },
-  { id: 'overCreditLimit', label: 'Customer is over their credit limit', type: 'yesno', docs: ['quotation', 'sales_order'] },
-  { id: 'newParty', label: 'New customer or supplier (nothing invoiced yet)', type: 'yesno', docs: ['quotation', 'sales_order', 'purchase_order'] },
-  { id: 'serviceOnly', label: 'Services only', type: 'yesno', docs: ['quotation', 'sales_order'] },
+  { id: 'amount', label: 'Total (AED, incl. VAT)', type: 'number', unit: 'AED', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+  { id: 'discountPct', label: 'Highest line discount', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'marginPct', label: 'Lowest margin on a stock line', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
+  { id: 'overCreditLimit', label: 'Customer is over their credit limit', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'newParty', label: 'New customer or supplier (nothing invoiced yet)', type: 'yesno', docs: ['quotation', 'sales_order', 'purchase_order', 'delivery', 'invoice', 'grn', 'bill', 'supplier_payment'] },
+  { id: 'serviceOnly', label: 'Services only', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'warrantyCase', label: 'Warranty case', type: 'yesno', docs: ['sales_return', 'purchase_return'] },
-  { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
-  { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
-  { id: 'warehouse', label: 'Warehouse', type: 'choice', of: 'warehouse', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer'] },
-  { id: 'party', label: 'Customer or supplier', type: 'choice', of: 'party', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return'] },
-  { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return'] },
-  { id: 'currency', label: 'Currency', type: 'choice', of: 'currency', docs: ['quotation', 'sales_order', 'purchase_order'] },
-  { id: 'department', label: 'Department of the person sending it', type: 'choice', of: 'department', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
-  { id: 'makerRole', label: 'Role of the person sending it', type: 'choice', of: 'role', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return'] },
+  { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'grn', 'bill', 'stock_entry'] },
+  { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+  { id: 'warehouse', label: 'Warehouse', type: 'choice', of: 'warehouse', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'delivery', 'invoice', 'grn', 'stock_entry', 'landed_cost'] },
+  { id: 'party', label: 'Customer or supplier', type: 'choice', of: 'party', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
+  { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return', 'delivery', 'invoice', 'receipt'] },
+  { id: 'currency', label: 'Currency', type: 'choice', of: 'currency', docs: ['quotation', 'sales_order', 'purchase_order', 'invoice', 'receipt', 'bill', 'supplier_payment', 'journal'] },
+  { id: 'department', label: 'Department of the person sending it', type: 'choice', of: 'department', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+  { id: 'makerRole', label: 'Role of the person sending it', type: 'choice', of: 'role', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
 ] as const
 export type FieldId = typeof FIELDS[number]['id']
 export const OPS = { number: ['gt', 'gte', 'lt', 'lte', 'between', 'empty'], yesno: ['yes', 'no'], choice: ['in', 'notIn', 'empty'] } as const
@@ -188,10 +203,10 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'sales_order', label: 'Sales order', modes: ['optional', 'mandatory'], gate: 'sales_order', skippable: true, draft: true,
         fields: [{ id: 'customerRef', label: 'Customer PO / reference' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'An invoice or delivery note may be raised without a sales order.', mandatory: 'No invoice or delivery note without a sales order.' } },
-      { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: stock items on an order go out on a delivery note before they are invoiced. Services have no delivery.', help: {} },
-      { id: 'invoice', label: 'Tax invoice', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: every sale ends in a tax invoice.', help: {} },
+      { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], gate: 'delivery', draft: true, posted: true, locked: 'Built in: stock items on an order go out on a delivery note before they are invoiced. Services have no delivery.', help: {} },
+      { id: 'invoice', label: 'Tax invoice', modes: ['mandatory'], gate: 'invoice', draft: true, posted: true, locked: 'Built in: every sale ends in a tax invoice.', help: {} },
       { id: 'delivery_receipt', label: 'Customer delivery receipt', modes: ['optional', 'disabled'], help: { optional: 'The customer\'s signed receipt can be recorded on the invoice.', disabled: 'Delivery receipts are not recorded.' } },
-      { id: 'payment', label: 'Customer payment', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: Finance records the receipt against the invoice.', help: {} },
+      { id: 'payment', label: 'Customer payment', modes: ['mandatory'], gate: 'receipt', draft: true, posted: true, locked: 'Built in: Finance records the receipt against the invoice.', help: {} },
       { id: 'sales_return', label: 'Sales return / credit note', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Finance can issue credit notes and take goods back.', disabled: 'Credit notes are switched off.' } },
       { id: 'sales_return_request', label: 'Sales return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'sales_return',
         help: { optional: 'A return posts at once, unless an approval rule for returns holds it for approval first.', mandatory: 'Every sales return is raised as a return request first. It posts the goods back and the credit note once approved (where a rule applies).' } },
@@ -206,9 +221,9 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'purchase_order', label: 'Purchase order', modes: ['optional', 'mandatory'], gate: 'purchase_order', skippable: true, draft: true,
         fields: [{ id: 'supplierRef', label: 'Supplier reference' }, { id: 'expectedDate', label: 'Expected date' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'Goods may be received without a purchase order.', mandatory: 'No goods receipt without a purchase order.' } },
-      { id: 'goods_receipt', label: 'Goods receipt (GRN)', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: stock comes in on a goods receipt.', help: {} },
-      { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: Finance enters the supplier\'s invoice against what was received.', help: {} },
-      { id: 'payment', label: 'Supplier payment', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: Finance pays against the bill.', help: {} },
+      { id: 'goods_receipt', label: 'Goods receipt (GRN)', modes: ['mandatory'], gate: 'grn', draft: true, posted: true, locked: 'Built in: stock comes in on a goods receipt.', help: {} },
+      { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], gate: 'bill', draft: true, posted: true, locked: 'Built in: Finance enters the supplier\'s invoice against what was received.', help: {} },
+      { id: 'payment', label: 'Supplier payment', modes: ['mandatory'], gate: 'supplier_payment', draft: true, posted: true, locked: 'Built in: Finance pays against the bill.', help: {} },
       { id: 'purchase_return', label: 'Purchase return', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Goods can be sent back to the supplier.', disabled: 'Purchase returns are switched off.' } },
       { id: 'purchase_return_request', label: 'Purchase return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'purchase_return',
         help: { optional: 'A purchase return posts at once, unless an approval rule for returns holds it for approval first.', mandatory: 'Every purchase return is raised as a return request first. It posts the goods out and the debit note once approved (where a rule applies).' } },
@@ -229,10 +244,10 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
     label: 'Accounts, stock and staff entries',
     rules: [],
     steps: [
-      { id: 'journal', label: 'Journal entry', modes: ['mandatory'], draft: true, locked: 'Built in: Finance posts manual journals; debits equal credits.', help: {} },
-      { id: 'pdc', label: 'Post-dated cheque', modes: ['mandatory'], draft: true, locked: 'Built in: cheques received from customers and issued to suppliers, cleared on their date.', help: {} },
-      { id: 'stock_entry', label: 'Stock entry and damage', modes: ['mandatory'], draft: true, locked: 'Built in: stock issued, received or written off as damaged, with its reason.', help: {} },
-      { id: 'landed_cost', label: 'Landed cost', modes: ['mandatory'], draft: true, locked: 'Built in: freight, duty and other charges spread over a goods receipt.', help: {} },
+      { id: 'journal', label: 'Journal entry', modes: ['mandatory'], gate: 'journal', draft: true, locked: 'Built in: Finance posts manual journals; debits equal credits.', help: {} },
+      { id: 'pdc', label: 'Post-dated cheque', modes: ['mandatory'], gate: 'pdc', draft: true, locked: 'Built in: cheques received from customers and issued to suppliers, cleared on their date.', help: {} },
+      { id: 'stock_entry', label: 'Stock entry and damage', modes: ['mandatory'], gate: 'stock_entry', draft: true, locked: 'Built in: stock issued, received or written off as damaged, with its reason.', help: {} },
+      { id: 'landed_cost', label: 'Landed cost', modes: ['mandatory'], gate: 'landed_cost', draft: true, locked: 'Built in: freight, duty and other charges spread over a goods receipt.', help: {} },
       { id: 'stock_count', label: 'Stock count', modes: ['mandatory'], draft: true, locked: 'Built in: the counted quantities; the differences are posted as an adjustment.', help: {} },
       { id: 'expense_claim', label: 'Expense claim', modes: ['mandatory'], draft: true, locked: 'Built in: a submitted claim waits for Finance to approve and reimburse it.', help: {} },
       { id: 'leave', label: 'Leave request', modes: ['mandatory'], draft: true, locked: 'Built in: a submitted request waits for HR to approve it.', help: {} },

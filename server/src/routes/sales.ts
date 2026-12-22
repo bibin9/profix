@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { gatePosting, neverWaits } from '../process/posting.js'
+import { orHold } from './postingDrafts.js'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requireBranch, canBranch, can, roleDocsSql, docVisible, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
@@ -473,6 +475,7 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
   await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id, terms_id)
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
     [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId === null ? null : (f.salesmanId ?? p.userId), terms?.termsId ?? null])
+  gatePosting(tx, p, 'invoice', id)
   if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx, f.fxTotal)
   let n = 0
   for (const l of f.lines)
@@ -543,6 +546,7 @@ async function receiveWithInvoice(tx: Tx, p: Principal, f: { date: string; custo
   await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by)
                   VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10)`,
     [p.companyId, id, docNo, f.date, f.customer.id, f.payment.bankAccount, f.payment.amount.toFixed(2), f.payment.reference, f.branchId, p.userId])
+  gatePosting(tx, p, 'receipt', id)
   await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, f.invoiceId, f.payment.amount.toFixed(2)])
   await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, f.invoiceId, f.payment.amount.toFixed(2)])
   await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'customer_receipt', sourceId: id,
@@ -574,6 +578,7 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
   const docNo = await proc.docNo(tx, p, 'sales', 'DN', b.date, v.branchId)
   await tx.query(`INSERT INTO delivery_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, wh, vehicle, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [p.companyId, did, docNo, b.date, id, v.customerId, v.wh, b.vehicle, p.userId])
+  gatePosting(tx, p, 'delivery', did)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: v.customerId }
   const w = await warehouse(tx, p.companyId, v.wh)
   let total = D(0)
@@ -656,6 +661,7 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
   const docNo = await proc.docNo(tx, p, 'sales', 'DN', b.date, o.branchId)
   await tx.query(`INSERT INTO delivery_note (company_id, id, doc_no, doc_date, invoice_id, so_id, customer_id, wh, vehicle, posted_by) VALUES ($1,$2,$3,$4,NULL,$5,$6,$7,$8,$9)`,
     [p.companyId, did, docNo, b.date, id, o.customerId, o.wh, b.vehicle, p.userId])
+  gatePosting(tx, p, 'delivery', did)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: o.customerId }
   const w = await warehouse(tx, p.companyId, o.wh)
   let total = D(0)
@@ -849,6 +855,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
   const docNo = await proc.docNo(tx, p, 'sales', 'DN', b.date, base.branchId)
   await tx.query(`INSERT INTO delivery_note (company_id, id, doc_no, doc_date, invoice_id, so_id, customer_id, wh, vehicle, posted_by) VALUES ($1,$2,$3,$4,NULL,$5,$6,$7,$8,$9)`,
     [p.companyId, did, docNo, b.date, base.id, base.customerId, base.wh, b.vehicle, p.userId])
+  gatePosting(tx, p, 'delivery', did)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: base.customerId }
   const w = await warehouse(tx, p.companyId, base.wh)
   let total = D(0)
@@ -2112,6 +2119,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, id, docNo, b.date, c.id, b.bankAccount, b.amount.toFixed(2), advance.toFixed(2), b.reference, branchId, p.userId])
+      gatePosting(tx, p, 'receipt', id)
       for (const a of allocs) {
         await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, a.id, a.amount.toFixed(2)])
         await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, a.id, a.amount.toFixed(2)])
@@ -2134,7 +2142,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'finance', 'post')) throw forbidden('Your role cannot record receipts.')
     const b = z.object({ invoiceId: z.string().min(1), ...ForeignSettleIn, date: docDate }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'receipt', path: '/customer-receipts/foreign', payload: req.body, text: `Foreign receipt ${b.reference}`.trim() }, () => withCompany(db, p.companyId, async tx => {
       const inv = (await tx.query<{ doc_no: string; customer_id: string; total: string; paid: string; credited: string; branch_id: string; currency: string | null; fx_rate: string | null; fx_total: string | null }>(
         'SELECT doc_no, customer_id, total, paid, credited, branch_id, currency, fx_rate, fx_total FROM sales_invoice WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.invoiceId])).rows[0]
       if (!inv) throw notFound('Invoice')
@@ -2153,6 +2161,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by, currency, fx_rate, fx_amount, fx_diff)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,$14)`,
         [p.companyId, id, docNo, b.date, c.id, b.bankAccount, s.cash.toFixed(2), b.reference, inv.branch_id, p.userId, inv.currency, b.rate.toFixed(6), b.amount.toFixed(2), s.diff.toFixed(2)])
+      gatePosting(tx, p, 'receipt', id)
       await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount, fx_amount, doc_rate, fx_diff) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, b.invoiceId, s.settle.toFixed(2), b.amount.toFixed(4), D(inv.fx_rate).toFixed(6), s.diff.toFixed(2)])
       await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.invoiceId, s.settle.toFixed(2)])
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: inv.branch_id, sourceType: 'customer_receipt', sourceId: id, bankCurrency: inv.currency,
@@ -2161,7 +2170,7 @@ export async function salesRoutes(app: FastifyInstance) {
           s.diff.gt(0) ? { purpose: 'fx', credit: s.diff } : { purpose: 'fx', debit: s.diff.neg() }] })
       await audit(tx, p, 'post', 'customer_receipt', id, null, { docNo, invoice: inv.doc_no, currency: inv.currency, amount: b.amount.toFixed(2), rate: b.rate.toFixed(), aed: s.cash.toFixed(2), diff: s.diff.toFixed(2) }, req.ip)
       return { id, docNo, allocated: s.settle.toFixed(2), received: s.cash.toFixed(2), diff: s.diff.toFixed(2), journal: j?.docNo ?? null }
-    })
+    }))
   })
 
   /**
@@ -2444,6 +2453,8 @@ export async function salesRoutes(app: FastifyInstance) {
         payment: { bankAccount: await acct(tx, p.companyId, 'bank'), amount: b.card, reference: `Card ${b.cardRef}` } })
       if (cashKept.gt(0)) await receiveWithInvoice(tx, p, { date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total.minus(b.card), branchId: sh.branch_id,
         payment: { bankAccount: await acct(tx, p.companyId, 'till'), amount: cashKept, reference: sh.doc_no } })
+      // Workflow Studio 1B: the customer is at the counter, so a sale here never waits for approval
+      neverWaits(tx, p)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'POS', date)
       await tx.query(`INSERT INTO pos_sale (company_id, id, doc_no, shift_id, sale_date, invoice_id, customer_id, net, vat, total, cash, card, change, card_ref, sold_by)

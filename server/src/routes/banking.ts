@@ -1,3 +1,4 @@
+import { gatePosting } from '../process/posting.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
@@ -95,6 +96,7 @@ export async function bankingRoutes(app: FastifyInstance) {
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'PDC', b.date)
       await tx.query(`INSERT INTO pdc (company_id, id, doc_no, direction, party_id, cheque_no, bank_name, cheque_date, received_on, amount, bank_account, branch_id, status, posted_by)
                       VALUES ($1,$2,$3,'in',$4,$5,$6,$7,$8,$9,$10,$11,'In hand',$12)`, [p.companyId, id, docNo, b.customerId, b.chequeNo, b.bankName, b.chequeDate, b.date, b.amount.toFixed(2), b.bankAccount, branchId, p.userId])
+      gatePosting(tx, p, 'pdc', id)
       let left = b.amount
       for (const i of open) {
         if (left.lte(0)) break
@@ -136,6 +138,7 @@ export async function bankingRoutes(app: FastifyInstance) {
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'PDC', b.date)
       await tx.query(`INSERT INTO pdc (company_id, id, doc_no, direction, party_id, cheque_no, bank_name, cheque_date, received_on, amount, bank_account, branch_id, status, posted_by)
                       VALUES ($1,$2,$3,'out',$4,$5,$6,$7,$8,$9,$10,$11,'Issued',$12)`, [p.companyId, id, docNo, b.supplierId, b.chequeNo, bank.name, b.chequeDate, b.date, b.amount.toFixed(2), b.bankAccount, branchId, p.userId])
+      gatePosting(tx, p, 'pdc', id)
       let left = b.amount
       for (const i of open) {
         if (left.lte(0)) break

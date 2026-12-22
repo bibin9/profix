@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
@@ -165,7 +166,7 @@ export async function qualityRoutes(app: FastifyInstance) {
     const b = z.object({ disposition: z.enum(DISPOSITIONS), rootCause: z.string().trim().max(300).default(''), action: z.string().trim().max(300).default(''), date: docDate }).parse(req.body)
     if (!b.rootCause) throw badRequest('Record the root cause, even if it is the supplier.')
     if (!b.action) throw badRequest('Record the corrective action so it does not happen again.')
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'stock_entry', path: `/quality/ncrs/${id}/decide`, payload: req.body, text: 'Scrapped after a quality check' }, () => withCompany(db, p.companyId, async tx => {
       const n = await lockNcr(tx, p, id)
       if (n.status !== 'Open') throw conflict(`${n.doc_no} already has a decision.`)
       let outDoc: string | null = null
@@ -185,7 +186,7 @@ export async function qualityRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE ncr SET status='Action taken', disposition=$3, root_cause=$4, action=$5, out_doc_no=$6 WHERE company_id=$1 AND id=$2`, [p.companyId, id, b.disposition, b.rootCause, b.action, outDoc])
       await audit(tx, p, 'decide', 'ncr', id, { status: 'Open' }, { status: 'Action taken', disposition: b.disposition, doc: outDoc }, req.ip)
       return { id, status: 'Action taken', disposition: b.disposition, outDocNo: outDoc }
-    })
+    }))
   })
 
   app.post('/quality/ncrs/:id/close', async req => {
