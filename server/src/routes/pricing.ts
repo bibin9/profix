@@ -112,6 +112,8 @@ export async function pricingRoutes(app: FastifyInstance) {
       if (!b.active) {
         const used = (await tx.query<{ name: string }>('SELECT name FROM party WHERE company_id=$1 AND price_list_id=$2 AND active ORDER BY name LIMIT 3', [p.companyId, id])).rows
         if (used.length) throw conflict(`${used.map(x => x.name).join(', ')} still buy on this list. Move them to another list first.`)
+        const groups = (await tx.query<{ name: string }>('SELECT name FROM customer_group WHERE company_id=$1 AND price_list_id=$2 ORDER BY name LIMIT 3', [p.companyId, id])).rows
+        if (groups.length) throw conflict(`The customer group ${groups.map(x => x.name).join(', ')} still buys on this list. Give the group another list first.`)
       }
       await tx.query('UPDATE price_list SET name=$3, note=$4, active=$5, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.note, b.active])
       await audit(tx, p, 'update', 'price_list', id, cur, b, req.ip)

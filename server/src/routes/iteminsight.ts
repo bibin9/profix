@@ -117,10 +117,14 @@ export async function itemInsightRoutes(app: FastifyInstance) {
         // the suggested rate and why: the customer's price list, else their last net rate, else the item's selling price
         let rate = Number(it.price ?? 0), reason = 'The item\'s selling price.'
         if (saleParty) {
-          const pl = (await tx.query<{ price: string; list: string }>(
-            `SELECT pp.price::text AS price, pl.name AS list FROM party c JOIN price_list_price pp ON pp.company_id=c.company_id AND pp.list_id=c.price_list_id AND pp.sku=$3
-               JOIN price_list pl ON pl.company_id=pp.company_id AND pl.id=pp.list_id WHERE c.company_id=$1 AND c.id=$2`, [p.companyId, saleParty, q.sku])).rows[0]
-          if (pl) { rate = Number(pl.price); reason = `The customer's price list, ${pl.list}.` }
+          const pl = (await tx.query<{ price: string; list: string; group: string | null }>(
+            // their own list first, else their customer group's (22 Dec)
+            `SELECT pp.price::text AS price, pl.name AS list, CASE WHEN pp.list_id = c.price_list_id THEN NULL ELSE g.name END AS "group"
+               FROM party c LEFT JOIN customer_group g ON g.company_id=c.company_id AND g.id=c.customer_group_id
+               JOIN price_list_price pp ON pp.company_id=c.company_id AND pp.list_id IN (c.price_list_id, g.price_list_id) AND pp.sku=$3
+               JOIN price_list pl ON pl.company_id=pp.company_id AND pl.id=pp.list_id WHERE c.company_id=$1 AND c.id=$2
+              ORDER BY (pp.list_id = c.price_list_id) DESC NULLS LAST LIMIT 1`, [p.companyId, saleParty, q.sku])).rows[0]
+          if (pl) { rate = Number(pl.price); reason = pl.group ? `The price list of the customer's group ${pl.group}, ${pl.list}.` : `The customer's price list, ${pl.list}.` }
           else if (sales[0]) { rate = Number(sales[0].net); reason = `This customer's last rate, on ${sales[0].docNo}.` }
           else reason = 'No sales to this customer yet: the item\'s selling price.'
         }
