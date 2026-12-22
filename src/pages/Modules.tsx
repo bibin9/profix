@@ -4,7 +4,8 @@ import { NotFoundPage } from '../components/NotFound'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
-import { SERVER, productWording } from '../lib/server'
+import { SERVER, productWording, type PostingDocType } from '../lib/server'
+import { PostingDraftTable, usePostingDrafts } from '../drawers/PostingDraft'
 import { BankAccountsPage, CostCentresMaster, CustomerTypesPage, TitlesPage, IntercoServerPage, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
 import { compound, compoundHint } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
@@ -89,11 +90,13 @@ import { findItem } from '../drawers/common'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
+/** BR-104 stage 3: the tab of a posting list that shows its saved drafts */
+const DRAFT_TAB = 'Draft'
 import { ALL_TAB, QUOTE_ACTION_TABS, QUOTE_START_TAB, QUOTE_TAB_KEY, actionTab, offerShowAll, useStartTab } from '../lib/startTab'
 import { stagesOf } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
 
-function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk, mine }: {
+function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk, mine, drafts }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
   tabs?: { value: string; set: (v: string) => void; options: string[]; /** how many records each tab holds, shown on the tab (20 Dec) */ count?: (o: string) => number }; search?: boolean; empty?: React.ReactNode; scope?: boolean; rowActions?: RowAction[]
   /** A note between the tools and the table, e.g. the item data checks. */
@@ -116,7 +119,20 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
   /** 20 Dec: the records that are the signed-in person's own (they made it, or it is in their name). Given, a Mine button
    *  with its count narrows the list to them. */
   mine?: (r: Row) => boolean
+  /** BR-104 stage 3 (PROfix save concept): the posting document types whose saved drafts this list shows under a Draft tab */
+  drafts?: PostingDocType[]
 }) {
+  const { server: onServer } = useApp()
+  const draftRows = usePostingDrafts(onServer && drafts ? drafts : null)
+  const [draftTab, setDraftTab] = useState(false)
+  // the Draft tab sits after the first tab (All), or is the second tab of a list that had none
+  const tabs: typeof ownTabs = !(onServer && drafts) ? ownTabs : (() => {
+    const base = ownTabs ?? { value: ALL_TAB, set: () => undefined, options: [ALL_TAB], count: () => rows.length }
+    const options = base.options.includes(DRAFT_TAB) ? base.options : [base.options[0]!, DRAFT_TAB, ...base.options.slice(1)]
+    return { value: draftTab ? DRAFT_TAB : base.value, options,
+      set: (v: string) => { if (v === DRAFT_TAB) setDraftTab(true); else { setDraftTab(false); base.set(v) } },
+      count: (o: string) => o === DRAFT_TAB ? draftRows?.length ?? 0 : base.count ? base.count(o) : o === base.options[0] ? rows.length : undefined as unknown as number }
+  })()
   const [mineOn, setMineOn] = useState(false)
   const mineCount = mine ? rows.filter(mine).length : 0
   const g = useGridControls(mine && mineOn ? rows.filter(mine) : rows, cols, { title, search })
@@ -150,7 +166,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
         {foldable && <button type="button" className="btn btn-default lt-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="list-filters-toggle"><SlidersHorizontal size={16} aria-hidden /> {t(filtersOpen ? 'Hide filters' : 'Filters')}{applied ? ` (${applied})` : ''}</button>}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => { const n = tabs.count?.(o)
           // the count sits beside the tab's name and is left out of its spoken name, which stays the status (20 Dec)
-          return <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)} title={n != null ? tCount(n, 'record', 'records') : undefined}>{tStatus(o)}{n != null && <span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span>}</button> })}</div>}
+          return <button key={o} role="tab" aria-selected={tabs.value === o} className={tabs.value === o ? 'on' : ''} onClick={() => tabs.set(o)} data-testid={o === DRAFT_TAB ? 'tab-draft' : undefined} title={n != null ? tCount(n, 'record', 'records') : undefined}>{tStatus(o)}{n != null && <span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span>}</button> })}</div>}
         {g.dateBox}
         {/* a search or date range narrows the list: one click puts every record back (retest review 11 Dec, Invoices) */}
         {mine && <button type="button" className={cx('btn btn-default btn-sm mine-chip', mineOn && 'on')} aria-pressed={mineOn} onClick={() => setMineOn(v => !v)} title={t('Only the records you made or that are in your name')} data-testid="list-mine">{t('Mine')}<span className="tab-count" aria-hidden="true" data-testid="list-mine-count">{mineCount}</span></button>}
@@ -173,9 +189,10 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs, search = true,
       {bulkOn && bulk && <SelectBar sel={sel} shown={g.pageRows} matching={g.filtered} noun={bulk.noun}>
         <ListBulkActions sel={sel} rows={acting} cols={lc.visibleCols} title={title} exportOk={can('reports', 'export')} del={delType ? { type: delType, nameOf: r => String(r.no ?? r.name ?? r._id) } : null} />
       </SelectBar>}
+      {draftTab && drafts && onServer ? <div className="card table-card" data-testid="list-drafts"><PostingDraftTable rows={draftRows} /></div> :
       <div className={cx('card table-card', flow && 'list-flow')}><DataTable select={bulkOn ? sel : undefined} cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} headFilters={!phone && g.colFilters.on ? c => g.colFilters.cell(c) : undefined} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
         : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState> : undefined)}
-        rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>
+        rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>}
     </div>
   )
 }
@@ -358,7 +375,7 @@ function GoodsReceipts() {
     // an older receipt of several orders, shown from its orders: once
     .filter(r => !seen.has(r._id) && !!seen.add(r._id))
     .sort((a, b) => b.date.localeCompare(a.date))
-  return <ListPage title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
+  return <ListPage drafts={['grn']} title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
     bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
@@ -417,7 +434,7 @@ function PurchaseReturns() {
   const rows: Row[] = [...idx.data.purchaseReturns].reverse().filter(r => scope.has(r.wh)).map(r => ({
     _id: r.id, no: r.no, dn: r.debitNoteNo, date: r.date, po: idx.data.pos.find(p => p.id === r.poId)?.no, supplier: idx.suppliers.get(r.supplierId)?.name, reason: r.reason,
     lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill' }))
-  return <ListPage title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
+  return <ListPage drafts={['purchase_return']} title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
     summary={server ? <ReturnRequestList kind="purchase" /> : undefined}
     bulk={{ noun: ['return', 'returns'], all: new Set(idx.data.purchaseReturns.map(x => x.id)) }}
     actions={<>{server && <Btn perm={['procurement', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'ret-direct', for: 'prn' })} data-testid="prn-direct">Return without a PO</Btn>}
@@ -528,7 +545,7 @@ function Invoices() {
   const [tab, setTab] = useState('All')
   const rows: Row[] = [...idx.data.invoices].reverse().filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tab] ?? INV_TABS.All)(invoiceStatus(i))).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, net: i.net, total: i.total, balance: invoiceBalance(i), paidShare: i.total > 0 ? Math.max(0, Math.min(1, (i.total - invoiceBalance(i)) / i.total)) : null,
     status: invoiceStatus(i) }))
-  return <ListPage title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
+  return <ListPage drafts={['invoice']} title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
     bulk={{ noun: ['invoice', 'invoices'], all: new Set(idx.data.invoices.map(x => x.id)) }}
     tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS), count: tb => idx.data.invoices.filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tb] ?? INV_TABS.All)(invoiceStatus(i))).length }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}

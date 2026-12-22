@@ -51,6 +51,8 @@ export const DOCS = {
     stamps: [['requested_by', 'created_at', 'create'], ['decided_by', 'decided_at', 'decide']] },
   rfq: { table: 'rfq', entities: ['rfq'], view: ['procurement'], branches: B, stamps: [['created_by', 'created_at', 'create'], ['awarded_by', 'awarded_on', 'award']] },
   letter_of_credit: { table: 'letter_of_credit', entities: ['letter_of_credit'], view: ['finance'], branches: B, stamps: [['created_by', 'created_at', 'open']] },
+  // BR-104 stage 3: a saved draft of a posting document: who saved, changed, submitted or deleted it
+  posting_draft: { table: 'posting_draft', entities: ['posting_draft'], view: ['sales', 'finance', 'procurement', 'inventory'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
   payroll_run: { table: 'payroll_run', entities: ['payroll_run'], view: ['hr'], branches: 'ARRAY[]::text[]', wholeCompany: true,
     stamps: [['created_by', 'created_at', 'create'], ['approved_by', 'approved_on', 'approve'], ['paid_by', 'paid_on', 'pay']] },
 } as const satisfies Record<string, DocDef>
@@ -81,7 +83,7 @@ async function readDoc(tx: Tx, companyId: string, d: DocDef, id: string) {
   const dateCol = d.table === 'payroll_run' ? `NULL::date` : d.table === 'journal' ? 't.journal_date' : d.table === 'deal' ? 't.created' : 't.doc_date'
   return (await tx.query<Record<string, unknown>>(
     // a manual journal is known on the screens, and in the trail, by its source id (the journal row has its own)
-    `SELECT t.doc_no AS "docNo", ${d.branches} AS branches, ${dateCol} AS "docDate", ${d.table === 'journal' ? `ARRAY[t.id, t.source_id]` : `ARRAY[t.id]`} AS keys${sel ? `, ${sel}` : ''}
+    `SELECT ${d.table === 'posting_draft' ? 't.draft_no' : 't.doc_no'} AS "docNo", ${d.branches} AS branches, ${dateCol} AS "docDate", ${d.table === 'journal' ? `ARRAY[t.id, t.source_id]` : `ARRAY[t.id]`} AS keys${sel ? `, ${sel}` : ''}
        FROM ${d.table} t WHERE t.company_id=$1 AND ${d.table === 'journal' ? `(t.id=$2 OR (t.source_type='manual' AND t.source_id=$2))` : 't.id=$2'} LIMIT 1`,
     [companyId, id])).rows[0]
 }

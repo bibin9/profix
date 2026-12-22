@@ -9,7 +9,7 @@ import { pickFirst } from './first-party'
    3. A line over its limit shows a dash, the totals wait, the box widens while typed (fix/qty-too-large).
    Where they meet: a "+ New bank account" popup opened in the middle of picking invoices or bills, a "+ New" popup
    opened while a line is over its limit, and documents of other branches, as every role that reaches them. */
-test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
