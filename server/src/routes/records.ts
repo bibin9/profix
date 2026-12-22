@@ -64,7 +64,7 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   pos_sale: { label: 'Point of sale' }, pos_sale_line: { label: 'Point of sale', parent: { table: 'pos_sale', fk: 'sale_id' } },
   pick_list: { label: 'Pick list' }, pick_list_line: { label: 'Pick list', parent: { table: 'pick_list', fk: 'pick_id' } },
   price_list_price: { label: 'Price list', parent: { table: 'price_list', fk: 'list_id' } },
-  customer_price: { label: 'Customer price' },
+  customer_price: { label: 'Customer price' }, customer_group: { label: 'Customer group' },
   landed_cost_alloc: { label: 'Purchase bill', kind: 'bill', parent: { table: 'purchase_bill', fk: 'bill_id' } },
   landed_voucher: { label: 'Landed cost voucher' }, item_cost_adjust: { label: 'Stock cost change' }, landed_voucher_alloc: { label: 'Landed cost voucher' },
   party: { label: 'Customer or supplier', kind: 'party' }, item: { label: 'Item', kind: 'item' }, warehouse: { label: 'Warehouse' },
@@ -99,6 +99,7 @@ const MASTERS: Record<string, MasterSpec> = {
     check: async (_tx, _p, row) => row.system ? 'A system account the books post to cannot be deleted.' : row.purpose ? 'The books post to this account automatically, so it cannot be deleted.' : null },
   uom: { table: 'uom', key: 'code', what: 'unit', nameSql: "code || ' · ' || name", may: p => can(p, 'inventory', 'create'), refCols: ['uom', 'buy_uom', 'sell_uom', 'first', 'second'], own: [] },
   price_list: { table: 'price_list', key: 'id', what: 'price list', nameSql: 'name', may: p => can(p, 'sales', 'create') || can(p, 'finance', 'create'), refCols: ['price_list_id'], own: ['price_list_price'] },
+  customer_group: { table: 'customer_group', key: 'id', what: 'customer group', nameSql: 'name', may: p => can(p, 'sales', 'create'), refCols: ['customer_group_id'], own: [] },
   payment_terms: { table: 'payment_terms', key: 'id', what: 'payment terms', nameSql: 'name', may: p => can(p, 'finance', 'create') || can(p, 'sales', 'create'), refCols: ['payment_terms_id', 'terms_id'], own: [] },
   bank_account: { table: 'bank_account', key: 'id', what: 'bank account', nameSql: "bank_name || ' · ' || account_no", may: p => can(p, 'finance', 'create'), refCols: ['bank_account_id'], own: [],
     // the bank account is a ledger account too: it goes only while nothing has been posted to it

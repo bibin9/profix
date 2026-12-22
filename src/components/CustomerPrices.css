@@ -14,3 +14,14 @@
 .cp-hist li:first-child { border-top: 0; }
 .cp-import-errors { margin: 8px 0 0; padding-inline-start: 18px; color: var(--red); font-size: 13px; }
 .cp-preview { max-height: 260px; overflow: auto; }
+/* 22 Dec: customer groups */
+.cg-tools p { margin: 0; flex: 1 1 320px; margin-inline-end: auto; }
+.cg-who { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cg-find { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 6px; }
+.cg-find input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.cg-list { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.cg-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.cg-row.cg-all { border-top: 0; position: sticky; top: 0; background: var(--card); z-index: 1; }
+.cg-name { flex: 1 1 auto; min-width: 0; }
+.cg-moves { color: var(--amber, #b45309); }
+.cg-none { padding: 8px 10px; margin: 0; }

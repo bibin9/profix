@@ -28,7 +28,7 @@ export function factoryResetEnabled(env: NodeJS.ProcessEnv = process.env): boole
 
 /** What the screen groups the cleared tables under, so the Owner sees what will go in plain words. */
 const AREAS: [string, RegExp][] = [
-  ['Customers and suppliers', /^(party|party_address|party_advance|party_advance_use|portal_access|price_list|price_list_price|customer_price|payment_terms|salesman_)/],
+  ['Customers and suppliers', /^(party|party_address|party_advance|party_advance_use|portal_access|price_list|price_list_price|customer_price|customer_group|payment_terms|salesman_)/],
   ['Items and stock', /^(item|stock_|cost_layer|transfer|landed_|pick_list|package|qc_|ncr)/],
   ['Sales', /^(enquiry|quotation|sales_|delivery_note|credit_note|customer_receipt|deal|estimate|pos_|commission_|payment_reminder|crm_)/],
   ['Purchases', /^(purchase_|goods_receipt|supplier_payment|material_request|rfq|letter_of_credit|trust_receipt)/],

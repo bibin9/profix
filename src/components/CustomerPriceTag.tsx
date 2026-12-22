@@ -1,6 +1,6 @@
-import { Tag } from 'lucide-react'
+import { Tag, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { customerPriceOn } from '../lib/engine'
+import { customerPriceList, customerPriceOn } from '../lib/engine'
 import { t, tf } from '../lib/i18n'
 import { cx, fmtDate } from '../lib/util'
 import './CustomerPrices.css'
@@ -14,7 +14,12 @@ import './CustomerPrices.css'
 export function CustomerPriceTag({ customerId, date, sku, uom, amount, money }: { customerId?: string; date?: string; sku: string; uom?: string; amount?: number; money: (aed: number) => string }) {
   const { idx } = useApp()
   const cp = customerPriceOn(idx.data, customerId, sku, date, uom)
-  if (!cp) return null
+  if (!cp) {
+    // 22 Dec: the price comes from the customer's group: say which, so the seller knows
+    const pl = customerPriceList(idx.data, customerId), p = pl?.group ? pl.list.prices[sku] : undefined
+    if (!pl?.group || p == null || amount == null || Math.abs(amount - p) > 0.00005) return null
+    return <small className="cp-tag" data-testid={`cg-tag-${sku}`} title={pl.list.name}><Users size={11} aria-hidden /> {tf('Group price: {group}', { group: pl.group.name })}</small>
+  }
   const it = idx.items.get(sku)
   const f = uom && uom !== it?.uom ? it?.uoms?.find(u => u.uom === uom)?.factor ?? 1 : 1
   const changed = amount != null && Math.abs(amount - cp.perBase) > 0.00005

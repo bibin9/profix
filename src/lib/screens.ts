@@ -88,6 +88,7 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'salesman-targets': { screen: 'sales:salesman-reports', block: 'all' },
   'price-lists': { screen: 'sales:price-lists', block: 'write' },
   'customer-prices': { screen: 'sales:price-lists', block: 'write' },
+  'customer-groups': { screen: 'sales:price-lists', block: 'write' },
   'commissions': { screen: 'sales:commissions', block: 'all' },
   'commission-plans': { screen: 'sales:commissions', block: 'all' },
   'portal-access': { screen: 'sales:portal', block: 'all' },

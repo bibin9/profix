@@ -13,7 +13,7 @@ import { ss } from '../lib/tenants'
 import { useRef, useState } from 'react'
 import { CustomFieldsSection } from '../components/Customize'
 import { useApp } from '../lib/store'
-import { addBranch, addItem, addParty, addWarehouse, customerExposure, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
+import { addBranch, addItem, addParty, addWarehouse, customerDiscount, customerExposure, customerGroupOf, customerPriceList, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
 import { contacts } from '../lib/crm'
 import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
@@ -22,6 +22,7 @@ import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, pack
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
+import { CustomerGroupForm } from '../pages/CustomerGroups'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
@@ -502,6 +503,8 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const [obBranch, setObBranch] = useState(myBranches[0]?.id ?? '')
   const [newPl, setNewPl] = useState<{ typed?: string } | null>(null)
   const plRef = useRef<HTMLSelectElement>(null)
+  const [newGrp, setNewGrp] = useState<{ typed?: string } | null>(null)
+  const grpRef = useRef<HTMLSelectElement>(null)
   const postOb = (d: Data, pid: string) => {
     if (!(ob.amount > 0)) return
     const ref = ob.ref.trim() || `OPENING-${d[type].find(x => x.id === pid)?.code ?? ''}`
@@ -828,6 +831,11 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
               s('priceListId')(e)
             }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s price list.'} data-testid="party-price-list"><option value="">Standard selling</option>{can('sales', 'create') && <option value="__new__">+ New price list…</option>}{(idx.data.priceLists ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></span>
               {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}</Field>}
+            {cust && <Field label="Customer group" hint="Its price list and discount are used where this customer has none of their own"><span className="ms-pick"><select ref={grpRef} value={f.customerGroupId ?? ''} onChange={e => {
+              if (e.target.value === '__new__') { setNewGrp({ typed: e.target.dataset.typed?.trim() }); return }
+              setF(x => ({ ...x, customerGroupId: e.target.value || undefined }))
+            }} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : tx('Only sales staff can change a customer\'s group.')} data-testid="party-group"><option value="">{tx('No group')}</option>{can('sales', 'create') && <option value="__new__">{tx('+ New customer group…')}</option>}{(idx.data.customerGroups ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></span>
+              {newGrp && <CustomerGroupForm typed={newGrp.typed} exclude={existing?.id} onClose={() => { setNewGrp(null); setTimeout(() => grpRef.current?.focus(), 0) }} onSaved={id => { setNewGrp(null); setF(x => ({ ...x, customerGroupId: id })) }} />}</Field>}
             {cust && <Field label="Default discount %" hint="Filled on each new quotation, order and invoice line; still changeable on the line"><input type="number" min={0} max={99} step={0.5} inputMode="decimal" value={f.defaultDiscount ?? ''} placeholder="0" onChange={e => setF(x => ({ ...x, defaultDiscount: e.target.value === '' ? 0 : Math.min(99, Number(e.target.value)) }))} disabled={!can('sales', 'create')} title={can('sales', 'create') ? undefined : 'Only sales staff can change a customer\'s discount.'} data-testid="party-default-disc" /></Field>}
           </div>
           <h4 className="form-sub">{tx('Bank details')}</h4>
@@ -956,7 +964,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
       <LicenceWarning expiry={p.tradeLicenceExpiry} />
       <PartyFinance side={type} id={p.id} />
-      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ['Price list', idx.data.priceLists?.find(x => x.id === p.priceListId)?.name ?? 'Standard selling'] as [string, React.ReactNode], ['Default discount', p.defaultDiscount ? `${p.defaultDiscount}%` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ...(server ? [['Customer group', customerGroupOf(idx.data, p.id)?.name ?? 'None'] as [string, React.ReactNode]] : []), ['Price list', `${customerPriceList(idx.data, p.id)?.list.name ?? 'Standard selling'}${customerPriceList(idx.data, p.id)?.group ? ` (${tx('from the group')})` : ''}`] as [string, React.ReactNode], ['Default discount', customerDiscount(idx.data, p.id) ? `${customerDiscount(idx.data, p.id)}%${p.defaultDiscount ? '' : ` (${tx('from the group')})`}` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}

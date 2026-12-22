@@ -245,13 +245,28 @@ export function customerPriceOn(d: Data, customerId: string | undefined, sku: st
   if (!(rate > 0)) return undefined
   return { rec, perBase: round4(rec.price * rate / factor) }
 }
-/** Customer's price for an item: their own fixed price on the date (BR-103), else their price list, else the item's standard selling price. */
+/** 22 Dec: the customer group a customer is priced with, if any. */
+export function customerGroupOf(d: Data, customerId: string | undefined) {
+  const id = customerId ? d.customers.find(c => c.id === customerId)?.customerGroupId : undefined
+  return id ? d.customerGroups?.find(g => g.id === id) : undefined
+}
+/** The discount % a new sales line starts at: the customer's own default discount, else their group's. */
+export function customerDiscount(d: Data, customerId: string | undefined): number | undefined {
+  return d.customers.find(c => c.id === customerId)?.defaultDiscount || customerGroupOf(d, customerId)?.discount || undefined
+}
+/** The price list a customer buys on: their own, else their group's. group: it comes from the group. */
+export function customerPriceList(d: Data, customerId: string | undefined) {
+  const find = (id?: string) => id ? d.priceLists?.find(p => p.id === id) : undefined
+  const own = find(d.customers.find(c => c.id === customerId)?.priceListId)
+  if (own) return { list: own }
+  const group = customerGroupOf(d, customerId), list = find(group?.priceListId)
+  return list ? { list, group } : undefined
+}
+/** Customer's price for an item: their own fixed price on the date (BR-103), else their price list, else their customer group's price list, else the item's standard selling price. */
 export function priceFor(d: Data, customerId: string | undefined, sku: string, date?: string, uom?: string) {
   const own = customerPriceOn(d, customerId, sku, date, uom)
   if (own) return own.perBase
-  const c = d.customers.find(x => x.id === customerId)
-  const pl = c?.priceListId ? d.priceLists?.find(p => p.id === c.priceListId) : undefined
-  return pl?.prices[sku] ?? d.items.find(i => i.sku === sku)?.price ?? 0
+  return customerPriceList(d, customerId)?.list.prices[sku] ?? d.items.find(i => i.sku === sku)?.price ?? 0
 }
 /** What the customer owes plus what they have ordered and not yet been invoiced for, VAT included. */
 export function customerExposure(d: Data, customerId: string, excludeSo?: string) {
