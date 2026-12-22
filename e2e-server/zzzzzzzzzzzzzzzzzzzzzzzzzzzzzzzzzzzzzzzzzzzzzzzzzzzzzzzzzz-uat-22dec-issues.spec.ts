@@ -54,8 +54,8 @@ test('A screen that fails to draw keeps the menus, and the next screen opens', a
   await page.evaluate(() => {
     const w = window as unknown as { boom: boolean }, was = Array.prototype.filter; w.boom = true
     Array.prototype.filter = function (this: unknown[], ...a: Parameters<typeof was>) {
-      const x = this[0] as Record<string, unknown> | undefined
-      if (w.boom && x && typeof x === 'object' && 'reorder' in x && 'available' in x) throw new Error('forced by the test')
+      // the report's own file fails, whatever the records are; the rest of the app does not
+      if (w.boom && /ReportView/.test(new Error().stack ?? '')) throw new Error('forced by the test')
       return was.apply(this, a)
     } as typeof was
   })
