@@ -91,3 +91,5 @@ REVOKE UPDATE ON mail_log FROM profix_app;
 REVOKE UPDATE ON sales_history FROM profix_app;
 -- BR-106 chain delete: the record of a deletion and the hidden ids are added to, never changed
 REVOKE UPDATE, DELETE ON chain_deletion, hidden_doc FROM profix_app;
+-- 22 Dec, WhatsApp PR 1: every opt-in and opt-out is kept as it happened, added to and never changed
+REVOKE UPDATE, DELETE ON wa_contact_event FROM profix_app;
