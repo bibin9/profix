@@ -45,6 +45,14 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   const setupBefore = await setupOf()
   await owner.query(`UPDATE company SET books_closed_through = current_date - 400 WHERE id='marwa'`)
 
+  // item categories (22 Dec): the sample's, and one made on the tree with a subcategory; the sister company has its own of the same name
+  const cat = await post('/api/item-categories', { name: 'Reset Fasteners', parentId: null }, o); assert.equal(cat.statusCode, 200, cat.body)
+  const sub = await post('/api/item-categories', { name: 'Reset Bolts', parentId: cat.json().id }, o); assert.equal(sub.statusCode, 200, sub.body)
+  await owner.query(`INSERT INTO list_value (company_id, list, code, name) VALUES ('marwa-sister-co','item_category','Reset Fasteners','Reset Fasteners')`)
+  const CATS = `list IN ('item_category','item_group')`
+  assert.ok(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND ${CATS}`) >= 4)
+  const otherLists = await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND NOT ${CATS}`)
+
   const before = {
     users: await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), roles: await n(`SELECT count(*) n FROM role WHERE company_id='marwa'`),
     accounts: await n(`SELECT count(*) n FROM account WHERE company_id='marwa'`), wh: await n(`SELECT count(*) n FROM warehouse WHERE company_id='marwa'`),
@@ -62,6 +70,9 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.equal(pv.enabled, true); assert.equal(pv.company, 'Marwa Coast Trading LLC')
   assert.ok(pv.total > 50, String(pv.total))
   assert.ok(pv.areas.some((a: { area: string }) => a.area === 'Sales'))
+  // each category is counted once, though the first two levels are on the lists and in the tree
+  const catRows = pv.areas.find((a: { area: string }) => a.area === 'Item categories').rows
+  assert.equal(catRows, await n(`SELECT count(*) n FROM item_cat WHERE company_id='marwa'`) + await n(`SELECT count(*) n FROM item_cat_attr WHERE company_id='marwa'`))
   assert.ok(pv.tables.party > 0 && pv.tables.item > 0 && pv.tables.employee > 0 && pv.tables.sales_invoice > 0)
   assert.equal(pv.tables.app_user, undefined); assert.equal(pv.tables.account, undefined)
 
@@ -78,8 +89,14 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.ok(r.json().rows >= pv.total)
 
   // cleared: every table the preview counted
-  for (const t of Object.keys(pv.tables)) assert.equal(await n(`SELECT count(*) n FROM ${t} WHERE company_id='marwa'`), 0, t)
+  for (const t of Object.keys(pv.tables).filter(x => x !== 'item_category_list')) assert.equal(await n(`SELECT count(*) n FROM ${t} WHERE company_id='marwa'`), 0, t)
   assert.equal((await get('/api/company/factory-reset', o)).json().total, 0)
+  // categories and subcategories are gone and do not come back when the tree is opened; brands and every other list stay
+  assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND ${CATS}`), 0)
+  assert.deepEqual((await get('/api/item-categories', o)).json().nodes, [])
+  assert.equal(await n(`SELECT count(*) n FROM item_cat WHERE company_id='marwa'`), 0)
+  assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND NOT ${CATS}`), otherLists)
+  assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa-sister-co' AND ${CATS}`), 1)
   assert.deepEqual(await setupOf(), setupBefore, 'Process Setup, groups and managers are kept')
   // kept: users, roles, accounts, warehouses; the Owner stays signed in; the closed period is reopened
   assert.equal(await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), before.users)
@@ -107,6 +124,16 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.equal(bk.data.sales_invoice.length, pv.tables.sales_invoice); assert.equal(bk.data.party.length, pv.tables.party)
   assert.equal(bk.data.app_user.length, before.users)
   assert.equal(bk.data.company[0].name, 'Marwa Coast Trading LLC')
+
+  assert.ok(bk.data.list_value.some((v: { list: string; code: string }) => v.list === 'item_category' && v.code === 'Reset Fasteners'), 'the backup holds the categories')
+  // a company reset before this change (items gone, categories still on the lists) can be reset again to clear them
+  await owner.query(`INSERT INTO list_value (company_id, list, code, name, parent) VALUES ('marwa','item_category','Left Over','Left Over',NULL), ('marwa','item_group','Left Sub','Left Sub','Left Over')`)
+  const again = (await get('/api/company/factory-reset', o)).json()
+  assert.deepEqual(again.areas.filter((a: { area: string }) => a.area === 'Item categories'), [{ area: 'Item categories', rows: 2 }])
+  assert.equal((await post('/api/company/factory-reset', { password: PW, confirmName: 'Marwa Coast Trading LLC' }, o)).statusCode, 200)
+  assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND ${CATS}`), 0)
+  // the same category name can be used again
+  assert.equal((await post('/api/item-categories', { name: 'Reset Fasteners', parentId: null }, o)).statusCode, 200)
 
   // the company works again from empty: new customer, item, opening and an invoice, with numbering from 1
   const c = await post('/api/customers', { name: 'After Reset LLC', city: 'Dubai' }, o)

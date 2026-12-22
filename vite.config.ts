@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { scaleText } from './scripts/scale-text.ts'
 
 // Server build (VITE_SERVER=1): /api goes to the PROfix server while developing or previewing; in production the
 // server serves this build itself, on the same origin. The demo build is unchanged.
@@ -13,4 +14,4 @@ const vendor = [
   // html2canvas-pro (the WhatsApp PDF, 13 Dec) loads only when a WhatsApp popup opens, like pdfjs-dist
   { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro)/ },
 ]
-export default defineConfig({ plugins: [react()], base: './', build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })
+export default defineConfig({ plugins: [react()], base: './', css: { postcss: { plugins: [scaleText()] } }, build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })

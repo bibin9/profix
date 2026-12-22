@@ -40,7 +40,7 @@ for (const [w, h] of [[390, 844], [1000, 900], [1280, 900]] as const) test(`long
 })
 
 // the unit box beside a quantity wraps the same way, keeps its place and width, and stays centred on the quantity row
-for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, false]] as const) test(`a long unit (BOX = 24 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
+for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, false]] as const) test(`a long unit (BOX = 2400 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h })
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
@@ -52,14 +52,14 @@ for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, fa
   await itf.getByLabel('List price (AED)').fill('0.5')
   await page.getByTestId('iu-add').click()
   await page.getByTestId('iu-uom-0').selectOption('BOX')
-  await page.getByTestId('iu-factor-0').fill('24')
+  await page.getByTestId('iu-factor-0').fill('2400')
   await page.getByTestId('item-sell-uom').selectOption('BOX')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   const unit = page.getByTestId('uom-CBL-TIE-24')
   await expect(unit).toHaveValue('BOX')
   const full = page.getByTestId('uom-CBL-TIE-24-full')
   if (!wraps) { await expect(full).toHaveCount(0); return }
-  await expect(full).toHaveText('BOX = 24 PCS')
+  await expect(full).toHaveText('BOX = 2400 PCS')
   const [u, f, q] = [await unit.boundingBox(), await full.boundingBox(), await page.getByTestId('qty-CBL-TIE-24').boundingBox()]
   // the full text sits inside the unit box, and the box is centred on the quantity box beside it
   expect(f!.x).toBeGreaterThanOrEqual(u!.x - 1); expect(f!.x + f!.width).toBeLessThanOrEqual(u!.x + u!.width + 1)
