@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { gatePosting } from '../process/posting.js'
+import { orHold } from './postingDrafts.js'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, roleDocsSql, docVisible, notFound, badRequest, conflict, forbidden, isFullAdmin, type Principal } from '../access.js'
@@ -364,6 +366,7 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
       await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by, landed_for)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [p.companyId, id, docNo, f.date, due, s.id, c.supplierInvoiceNo, f.branchId, net.toFixed(2), vat.toFixed(2), payable.toFixed(2), `${type} for bill ${f.billNo}`, p.userId, f.billId])
+      gatePosting(tx, p, 'bill', id)
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${c.supplierInvoiceNo} from ${s.name} has already been entered.`)
       throw e
@@ -591,6 +594,7 @@ async function postLandedVoucher(tx: Tx, p: Principal, g: LandedReceipt,
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
           [p.companyId, billId, billNo, b.date, due, s.id, b.supplierInvoiceNo, g.branchId, net.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2),
             `Landed cost on ${g.docNo} (${g.poNo}): ${charges.map(c => c.label).join(', ')}`, p.userId])
+        gatePosting(tx, p, 'bill', billId)
       } catch (e) {
         if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${b.supplierInvoiceNo} from ${s.name} has already been entered.`)
         throw e
@@ -605,6 +609,7 @@ async function postLandedVoucher(tx: Tx, p: Principal, g: LandedReceipt,
         await tx.query(`INSERT INTO landed_voucher (company_id, id, doc_no, doc_date, receipt_id, po_id, supplier_id, supplier_invoice_no, charge_bill_id, allocate_by, total, created_by)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
           [p.companyId, id, docNo, b.date, g.id, g.poId, s.id, b.supplierInvoiceNo, billId, b.allocateBy, net.toFixed(2), p.userId])
+        gatePosting(tx, p, 'landed_cost', id)
       } catch (e) {
         if ((e as { code?: string }).code === '23505') throw conflict(`${g.docNo} already has landed costs.`)
         throw e
@@ -665,6 +670,7 @@ async function postLandedOnAccount(tx: Tx, p: Principal, g: LandedReceipt,
     await tx.query(`INSERT INTO landed_voucher (company_id, id, doc_no, doc_date, receipt_id, po_id, supplier_id, supplier_invoice_no, charge_bill_id, allocate_by, total, created_by, payable_account)
                     VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,NULL,$8,$9,$10,$11)`,
       [p.companyId, id, docNo, b.date, g.id, g.poId, b.reference, b.allocateBy, net.toFixed(2), p.userId, acc.code])
+    gatePosting(tx, p, 'landed_cost', id)
   } catch (e) {
     if ((e as { code?: string }).code === '23505') throw conflict(`${g.docNo} already has landed costs owed on ${acc.code} ${acc.name}.`)
     throw e
@@ -917,6 +923,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const docNo = await proc.docNo(tx, p, 'purchase', 'GRN', b.date, o.branchId)
       await tx.query(`INSERT INTO goods_receipt (company_id, id, doc_no, doc_date, po_id, supplier_id, wh, delivery_note, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [p.companyId, rid, docNo, b.date, id, o.supplierId, o.wh, b.deliveryNote, p.userId])
+      gatePosting(tx, p, 'grn', rid)
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: o.supplierId, sourceId: id }
       let total = D(0)
       const credits: PostLine[] = []
@@ -1040,6 +1047,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const docNo = await proc.docNo(tx, p, 'purchase', 'GRN', b.date, branchId)
       await tx.query(`INSERT INTO goods_receipt (company_id, id, doc_no, doc_date, po_id, supplier_id, wh, delivery_note, posted_by, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, rid, docNo, b.date, o?.id ?? null, s.id, whId, b.deliveryNote, p.userId, branchId])
+      gatePosting(tx, p, 'grn', rid)
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: s.id, ...(o ? { sourceId: o.id } : {}) }
       let stockTotal = D(0), costTotal = D(0), own = 0
       // order lines: Goods in Transit for units billed before they arrived (15 Dec 3.1), GRNI for the rest
@@ -1345,6 +1353,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, po_id, branch_id, subtotal, vat, total, notes, posted_by, terms_id, doc_discount)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
           [p.companyId, id, docNo, b.date, due, s.id, b.supplierInvoiceNo, po?.id ?? null, branchId, calc.taxable.toFixed(2), calc.vat.toFixed(2), payable.toFixed(2), b.notes, p.userId, terms?.termsId ?? null, billDiscount.toFixed(2)])
+        gatePosting(tx, p, 'bill', id)
         // a bill for a purchase order is in the order's currency; a bill without one in the currency chosen on it
         await tagFx(tx, 'purchase_bill', p.companyId, id, billFx, fxTotal)
       } catch (e) {
@@ -1635,6 +1644,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO supplier_payment (company_id, id, doc_no, doc_date, supplier_id, bank_account, amount, advance, reference, branch_id, posted_by)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, id, docNo, b.date, s.id, b.bankAccount, b.amount.toFixed(2), advance.toFixed(2), b.reference, branchId, p.userId])
+      gatePosting(tx, p, 'supplier_payment', id)
       for (const a of bills) {
         await tx.query('INSERT INTO supplier_payment_allocation (company_id, payment_id, bill_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, a.id, a.amount.toFixed(2)])
         await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, a.id, a.amount.toFixed(2)])
@@ -1653,7 +1663,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
     const b = z.object({ billId: z.string().min(1), ...ForeignSettleIn, date: docDate, payMethod: z.enum(CASH_VAT_METHODS).nullish() }).parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'supplier_payment', path: '/supplier-payments/foreign', payload: req.body, text: `Foreign payment ${b.reference}`.trim() }, () => withCompany(db, p.companyId, async tx => {
       const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; currency: string | null; fx_rate: string | null; fx_total: string | null }>(
         'SELECT doc_no, supplier_id, total, paid, branch_id, currency, fx_rate, fx_total FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.billId])).rows[0]
       if (!bill) throw notFound('Bill')
@@ -1674,6 +1684,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO supplier_payment (company_id, id, doc_no, doc_date, supplier_id, bank_account, amount, advance, reference, branch_id, posted_by, currency, fx_rate, fx_amount, fx_diff)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,$14)`,
         [p.companyId, id, docNo, b.date, s.id, b.bankAccount, st.cash.toFixed(2), b.reference, bill.branch_id, p.userId, bill.currency, b.rate.toFixed(6), b.amount.toFixed(2), gain.toFixed(2)])
+      gatePosting(tx, p, 'supplier_payment', id)
       await tx.query('INSERT INTO supplier_payment_allocation (company_id, payment_id, bill_id, amount, fx_amount, doc_rate, fx_diff) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, b.billId, st.settle.toFixed(2), b.amount.toFixed(4), D(bill.fx_rate).toFixed(6), gain.toFixed(2)])
       await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.billId, st.settle.toFixed(2)])
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: bill.branch_id, sourceType: 'supplier_payment', sourceId: id, bankCurrency: bill.currency,
@@ -1683,7 +1694,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, bill: bill.doc_no, currency: bill.currency, amount: b.amount.toFixed(2), rate: b.rate.toFixed(), aed: st.cash.toFixed(2), diff: gain.toFixed(2) }, req.ip)
       await recordPaymentMethod(tx, p, id, b.payMethod)
       return { id, docNo, allocated: st.settle.toFixed(2), paid: st.cash.toFixed(2), diff: gain.toFixed(2), journal: j?.docNo ?? null }
-    })
+    }))
   })
 
   /** Payables by supplier, aged by days past the bill's due date. */

@@ -668,6 +668,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
   // and not fully paid in advance, for those who pay suppliers
   const advRoom = round2(orderTotal('po', po) - advPaid.total)
   const payAdvanceNow = !po.cancelled && !isDraft && po.status !== 'Awaiting approval' && poStatusOf(idx.data, po) !== 'Closed (Billed)' && advRoom > 0.004 && can('finance', 'post')
+    && !waiting.some(d => d.docType === 'supplier_payment') // an advance already waits on this order: it is posted from its draft
   const receiptProgress = !rl ? undefined : <span className="ds-from po-progress" data-testid="po-receipt-progress">
     {rl.kind === 'none' ? <span className={`ds-${steps.fully}`} data-testid="po-step-none">{tx('Not received yet')} · {unitsToCome(rl.toCome)}</span>
       : rl.kind === 'part' ? <><span className="ds-done" data-testid="po-step-partly">✓ {tf('{done} of {all} units received', { done: fmtQty(rl.done), all: fmtQty(rl.all) })}{lastIn ? ` · ${lastIn}` : ''}</span>
@@ -957,7 +958,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo, draft: true }),
       r => draftSaved(r, `Sales order ${r.so.docNo}`, `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`, `Sales order ${r.so.docNo} saved and confirmed.`)).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
     void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo }),
-      r => r.waiting ? `Sales order ${r.so.docNo} saved as draft. ${r.waiting}` : r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.inv ? `Sales order ${r.so.docNo} confirmed${server ? ', delivered' : ''} and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
+      r => r.waiting ? `Sales order ${r.so.docNo} saved as draft. ${r.waiting}` : r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.invWaiting ? `Sales order ${r.so.docNo} confirmed. ${r.invWaiting}` : r.inv ? `Sales order ${r.so.docNo} confirmed${server ? ', delivered' : ''} and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.so.id); openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) } })
   }
   // UX review 11 Dec, problem 6: the post button is live only once there is something to post, and says what is missing
@@ -1216,7 +1217,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   // UAT 11 Dec (one screen per task): money due on the order's invoices is received from the order itself, while any is due
   const owed = dueOnInvoices(invs)
   // client feedback 16 Dec (sheet 4.3, 5a): Finance collects a deposit from the order itself, until all of it is invoiced
-  const depositNow = so.status !== 'Cancelled' && !(invs.length > 0 && !toInv.length) && can('finance', 'post')
+  const depositNow = so.status !== 'Cancelled' && !(invs.length > 0 && !toInv.length) && can('finance', 'post') && !ofOrder.some(d => d.docType === 'receipt')
   const canTakePay = !waitingDrafts.some(d => d.docType === 'receipt') && owed.total > 0 && so.status !== 'Cancelled' && can('finance', 'post')
   const otherNext = pendingDn.length > 0 || (!!flow && dnNext && dnOk) || canInvoice
   // round 9 (UAT retest): the primary footer step is the stepper's next step: delivered goods not yet invoiced are invoiced first

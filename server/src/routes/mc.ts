@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { orHold } from './postingDrafts.js'
+import { gatePosting } from '../process/posting.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, requirePerm, requireBranch, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
@@ -186,7 +188,7 @@ export async function mcRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
     const b = SettleIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: b.kind === 'customer' ? 'receipt' : 'supplier_payment', path: '/fx-settlements', payload: req.body, text: `${b.kind === 'customer' ? 'Foreign receipt' : 'Foreign payment'} ${b.reference}`.trim() }, () => withCompany(db, p.companyId, async tx => {
       const x = await planSettlement(tx, p, b, true)
       const d = DOC[b.kind]
       await checkMoneyAccount(tx, p.companyId, b.bankAccount, b.kind === 'customer' ? 'Receive into a bank or cash account.' : 'Pay from a bank or cash account.')
@@ -196,6 +198,7 @@ export async function mcRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO ${d.head} (company_id, id, doc_no, doc_date, ${d.party}, bank_account, amount, advance, reference, branch_id, posted_by, currency, fx_rate, fx_amount, fx_diff)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,$14)`,
         [p.companyId, id, docNo, x.date, x.party.id, b.bankAccount, f2(x.cash), b.reference, x.branchId, p.userId, b.currency, b.rate.toFixed(6), x.foreign.toFixed(4), f2(x.diff)])
+      gatePosting(tx, p, b.kind === 'customer' ? 'receipt' : 'supplier_payment', id)
       for (const l of x.lines) {
         await tx.query(`INSERT INTO ${d.alloc} (company_id, ${d.allocHead}, ${d.allocDoc}, amount, fx_amount, doc_rate, fx_diff) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [p.companyId, id, l.docId, f2(l.settle), l.amount.toFixed(4), l.docRate.toFixed(6), f2(l.diff)])
@@ -211,7 +214,7 @@ export async function mcRoutes(app: FastifyInstance) {
       await audit(tx, p, 'post', d.head, id, null, { docNo, currency: b.currency, rate: b.rate.toFixed(), amount: x.foreign.toFixed(2), base: f2(x.cash), diff: f2(x.diff),
         allocations: x.lines.map(l => ({ doc: l.docNo, amount: l.amount.toFixed(), docRate: l.docRate.toFixed(), cleared: f2(l.settle), diff: f2(l.diff) })) }, req.ip)
       return { id, docNo, journal: j?.docNo ?? null, ...planOut(b, x) }
-    })
+    }))
   })
 
   /**

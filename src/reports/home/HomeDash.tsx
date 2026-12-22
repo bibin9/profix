@@ -512,7 +512,7 @@ function AttentionW(p: WP) {
     }
     const pend = pendingFor(data, user).length
     if (pend && opens('reports', 'approvals')) out.push({ id: 'approvals', tone: 'blue', icon: <CheckSquare size={17} />, title: attTitle(pend, 'approval waiting for you', 'approvals waiting for you'), detail: tr('Documents waiting for your decision.'), count: pend,
-      act: { label: 'Approvals', run: () => navigate({ module: 'reports', page: 'approvals' } as Route) } })
+      act: { label: 'My Tasks', run: () => navigate({ module: 'reports', page: 'approvals' } as Route) } })
     if (p.people.seeHr) {
       const soon = p.people.docs.filter(d => d.days < 60)
       if (soon.length) out.push({ id: 'docs', tone: soon.some(d => d.days < 15) ? 'red' : 'amber', icon: <IdCard size={17} />, title: attTitle(soon.length, 'document expiring', 'documents expiring'), detail: tr('Visas, IDs and permits within 60 days.'), count: soon.length,
