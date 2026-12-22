@@ -36,14 +36,15 @@ const publish = async (page: Page, note: string) => {
 test.describe.configure({ mode: 'serial' })
 test.beforeEach(() => forgetBranches())
 
-test('Owner: the switch shows on the five draft documents only; quotation switched off and published', async ({ page }) => {
+test('Owner: the switch shows on every document that saves as a draft; quotation switched off and published', async ({ page }) => {
   await signIn(page, 'layla')
   await page.request.get('/api/process/setup')
   await reset(page)
   await page.goto('/#/settings/process')
   await expect(page.getByTestId('process-setup')).toBeVisible()
   for (const s of ['enquiry', 'quotation', 'sales_order']) await expect(page.getByTestId(`ps-draft-${s}`)).toHaveAttribute('data-on', 'true')
-  for (const s of ['delivery_note', 'invoice', 'payment']) await expect(page.getByTestId(`ps-draft-${s}`)).toHaveCount(0)
+  // BR-104 stage 3 (22 Dec): posting documents save as a draft too, so they have the switch as well
+  for (const s of ['delivery_note', 'invoice', 'payment']) await expect(page.getByTestId(`ps-draft-${s}`)).toHaveAttribute('data-on', 'true')
   await expect(page.getByTestId('ps-draft-quotation')).toHaveText('Save as draft, then Submit')
   await page.getByTestId('ps-draft-quotation').click()
   await expect(page.getByTestId('ps-draft-quotation')).toHaveAttribute('data-on', 'false')

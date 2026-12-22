@@ -123,7 +123,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   /** BR-104 stage 3: a posting form opened again to edit this saved draft (by its id) */
   draftOf?: string
   /** BR-105: with draftOf, the form reopened to amend the posted document it was submitted as */
-  amendPosted?: { type: string; id: string; reason: string } } & (
+  amendPosted?: { type: string; id: string; no?: string; reason: string } } & (
   | { kind: 'posting-draft'; id: string }
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
@@ -196,6 +196,14 @@ interface Ctx {
 }
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
+/** The same app over changed books: an amend form sees them as if its document were already reversed (asReversed). */
+export function WithBooks({ change, children }: { change: (d: Data) => Data; children: ReactNode }) {
+  const app = useApp()
+  const { data } = app.idx
+  const idx = useMemo(() => buildIndex(change(data)), [data, change])
+  const value = useMemo(() => ({ ...app, idx }), [app, idx])
+  return <C.Provider value={value}>{children}</C.Provider>
+}
 
 function parseHash(landing: ModuleId): Route {
   const h = location.hash.replace(/^#\/?/, '')
@@ -412,7 +420,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // form, on every transaction screen, so its next step (Submit) is right there. This replaces the 17 Dec list landing.
     // A form that goes back to the document it was started from (Record supplier bill on a PO) still does so itself.
     drawerOn.current.set(d, routeKey(parseHash(landingRef.current)))
-    setDrawers(s => (replace ? [...s.slice(0, -1), d] : [...s, d]))
+    setDrawers(s => {
+      if (!replace) return [...s, d]
+      // an amended document opens in place of its form, and its old version, now reversed, is no longer behind it for Back
+      const old = s[s.length - 1]?.amendPosted?.id
+      return [...s.slice(0, -1).filter(x => !old || !('id' in x) || x.id !== old), d]
+    })
   }, [toast])
   // round 8: closing or cancelling a form takes its error message away with it
   const closeDrawer = useCallback(() => { setDrawers(s => s.slice(0, -1)); setToasts(withoutErrors) }, [])
@@ -577,7 +590,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const d = r.postingDraft
         window.dispatchEvent(new Event('profix-drafts'))
         toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. Nothing is posted until you submit it.`)
-        openDrawer({ kind: 'posting-draft', id: d.id }, true)
+        if (r.closeForm) setDrawers([])
+        openDrawer({ kind: 'posting-draft', id: d.id }, !r.closeForm && !r.over)
         return undefined
       }
       // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)

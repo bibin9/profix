@@ -33,31 +33,36 @@ export function spreadCharges(total: number, basis: number[]): number[] {
   return basis.map((b, i) => { if (i === basis.length - 1) return round2(left); const v = round2(total * b / base); left = round2(left - v); return v })
 }
 
+/** What the review holds: each line's quantity and changed cost, the supplier's note and the landed costs. */
+export interface ReviewResult { qty: Record<string, number>; cost: Record<string, number>; note: string; landed?: { allocateBy: 'value' | 'qty'; charges: ReviewCharge[] } }
+
 /**
  * Client feedback 16 Dec (2.2), built on the client's answer: the goods receipt (and the delivery) no longer posts the
  * moment the button is pressed. A popup over the order, filled from it, shows each line with what was ordered, what came
- * before and what this one takes. Quantities are changed there (less for a part delivery), and the document is posted
- * from the popup; the user never leaves the order. On a goods receipt an Admin may also change the cost (2.3, answered
+ * before and what this one takes. Quantities are changed there (less for a part delivery), and Save keeps
+ * it as a draft (22 Dec) to submit; with the draft switched off in Process Setup it is posted. The user never leaves the order. On a goods receipt an Admin may also change the cost (2.3, answered
  * 15 Dec 4.9: "Admin with full power"); everyone else sees the order's cost.
  */
-export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk }: {
+export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial }: {
   kind: 'receipt' | 'delivery'; title: string; intro: string; lines: ReviewLine[]
   /** the cost column is an input (an Admin on a goods receipt) */
   costEditable?: boolean
   fx?: { currency: string; rate: number } | null
   onClose: () => void
-  onPost: (r: { qty: Record<string, number>; cost: Record<string, number>; note: string; landed?: { allocateBy: 'value' | 'qty'; charges: ReviewCharge[] } }) => Promise<boolean>
+  onPost: (r: ReviewResult) => Promise<boolean>
   /** a receipt of one order: landed costs (freight, duty…) can go with it, if any */
   landedOk?: boolean
+  /** a saved draft opened again: what was typed */
+  initial?: ReviewResult
 }) {
   const { idx, busy, server } = useApp()
-  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(lines.map(l => [l.key, l.qty])))
-  const [cost, setCost] = useState<Record<string, string>>({})
-  const [note, setNote] = useState('')
+  const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(lines.map(l => [l.key, initial ? initial.qty[l.key] ?? 0 : l.qty])))
+  const [cost, setCost] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initial?.cost ?? {}).map(([k, v]) => [k, String(v)])))
+  const [note, setNote] = useState(initial?.note ?? '')
   const [posting, setPosting] = useState(false)
   // landed costs, if any: none until "Add landed cost" is pressed
-  const [charges, setCharges] = useState<ReviewCharge[]>([])
-  const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>('value')
+  const [charges, setCharges] = useState<ReviewCharge[]>(initial?.landed?.charges ?? [])
+  const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>(initial?.landed?.allocateBy ?? 'value')
   // 21 Dec: the charge types master: each type's account (owed on it, no supplier needed) and VAT default
   const [types, setTypes] = useState<{ canEdit: boolean; rows: LandedChargeType[] } | null>(null)
   const [newType, setNewType] = useState<number | null>(null)
@@ -88,7 +93,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
     } finally { setPosting(false) }
   }
   return <Modal wide title={title} onClose={onClose} testid={receipt ? 'grn-review' : 'dn-review'}
-    actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!chargeGap} title={chargeGap || undefined} onClick={() => void post()} data-testid="review-post">{receipt ? 'Post goods receipt' : 'Post delivery note'}</Btn>
+    actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!chargeGap} title={chargeGap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
       <Btn onClick={onClose} data-testid="review-back">Cancel</Btn></>}>
     <p className="muted small" data-testid="review-intro">{intro}</p>
     <table data-qcols="2 3 4 5" className="dt dt-stack" data-testid="review-lines">

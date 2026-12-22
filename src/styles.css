@@ -926,6 +926,8 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .vat-pay { font-size: 1.1em; color: var(--teal-2); border-bottom: 0 !important; background: var(--teal-soft); padding: 10px 12px !important; border-radius: 8px; }
 .callout { display: flex; align-items: center; gap: 8px; background: var(--blue-soft); color: var(--blue); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
 .callout.warn { background: var(--amber-soft); color: var(--amber); display: block; }
+.drafts-from-row { display: flex; align-items: center; gap: 12px; }
+.drafts-from-row .btn { flex-shrink: 0; }
 .row-btns { display: inline-flex; gap: 6px; }
 .doc-alerts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .doc-alert { display: flex; gap: 10px; align-items: flex-start; text-align: start; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px; cursor: pointer; box-shadow: var(--shadow); }
@@ -2507,6 +2509,8 @@ tr:hover .profile-link-ico, .profile-link-ico:focus-visible { opacity: 1; backgr
   body:has(.drawer-wrap) .toasts { top: auto; bottom: 20px; left: 20px; transform: none; align-items: flex-start; }
   /* round 6: over a full-screen form the footer spans the width, so messages sit just above it, never over Save or Cancel */
   body:has(.drawer-full .drawer-foot) .toasts { bottom: calc(var(--drawer-foot-h, 64px) + 12px); }
+  /* 22 Dec: the same over every document at the full window width (a saved draft's Submit and Delete are in its footer) */
+  body:has(.drawer-txn .drawer-foot) .toasts { bottom: calc(var(--drawer-foot-h, 64px) + 12px); }
 }
 
 /* usability audit UX-011: Help links big enough to tap, and the Open link outside the fold's header */
