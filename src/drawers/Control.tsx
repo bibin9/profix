@@ -122,7 +122,7 @@ export function ClaimView({ id }: { id: string }) {
 
 const NEW_EMP = '__new_employee'
 export function ClaimNew() {
-  const { idx, act, user, busy, openDrawer, server, serverAct, can, prefs, branchesAllowed } = useApp()
+  const { idx, act, user, busy, openDrawer, server, serverAct, can, prefs, branchesAllowed, refreshTick } = useApp()
   // server books: the employees HR may claim for come from the server (the demo keeps them in the data)
   const [srvEmps, setSrvEmps] = useState<{ id: string; name: string }[] | null>(null)
   const emps = server ? srvEmps ?? [] : idx.data.employees.filter(e => e.status !== 'Left')
@@ -135,7 +135,7 @@ export function ClaimNew() {
     let live = true
     void claimEmployeesOnServer().then(r => { if (!live) return; setSrvEmps(r); setEmp(e => e || r[0]?.id || '') }, () => { if (live) setSrvEmps([]) })
     return () => { live = false }
-  }, [server])
+  }, [server, refreshTick])
   const [lines, setLines] = useState([{ account: '6200', description: '', amount: '', withVat: false }])
   const set = (i: number, k: string, v: string | boolean) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const total = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0) * (l.withVat ? 1.05 : 1), 0))

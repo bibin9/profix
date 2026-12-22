@@ -67,7 +67,7 @@ test.describe('iPhone', () => {
     await page.waitForTimeout(900)
     await expect(page.locator('.rp-card')).toHaveCount(0)
     await page.locator('.ss-pop .ss-opt').first().tap()
-    const post = page.locator('.drawer-foot button').filter({ hasText: /Post/ }).first()
+    const post = page.getByTestId('inv-save') // Save since 21 Dec: it was Post before drafts came first
     await expect(post).toBeEnabled()
     await post.tap()
     await expect(page.locator('.toast').first()).toBeVisible()

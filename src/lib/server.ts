@@ -3,6 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
+import { tellOtherTabs } from './dataRefresh'
 import { seesStockCostPerms, serverWithheldCost } from './costAccess'
 import { pathRefused, permsCan } from './screens'
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost, CustomerPrice } from './types'
@@ -111,6 +112,7 @@ async function send<T>(method: string, path: string, body?: unknown, key?: strin
     // the server names the error in `error` (such as credit_limit); `code` is kept for older answers
     throw new ApiError(r.status, (e?.issues?.[0] ? friendlyIssue(e.issues[0] as ZIssue) : undefined) ?? e?.message ?? `The server answered ${r.status}.`, e?.code ?? e?.error)
   }
+  tellOtherTabs(method, path, books.key)
   return j as T
 }
 
@@ -298,6 +300,8 @@ export const groupSummaryOnServer = () => api<{ month: string; companies: SGroup
  * full list is read again, so the screens always hold exactly what a full read would give, in the same order. */
 const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[]; items?: HeldItems } = { key: '' }
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
+/** The company and person the books on screen belong to (dataRefresh: a tab takes news only of the same books). */
+export const booksOf = () => books.key
 export function forgetBooks() { books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined }
 /** The item list as read (stream J, BR-35 and BR-69), in the server's order, with the screens' items made from it; those
  *  are kept as they are while no item changed, so a save does not rebuild 50,000 items. */

@@ -32,7 +32,7 @@ interface SPOFull { id: string; docNo: string; date: string; branchId: string; w
 
 /** How many documents of this party are pending for the kind of document being made (null while it is worked out). */
 function usePendingCount(kind: Kind, partyId: string): number | null {
-  const { idx, server, can } = useApp()
+  const { idx, server, can, refreshTick } = useApp()
   const [n, setN] = useState<{ key: string; n: number } | null>(null)
   const key = `${kind}:${partyId}`
   const local = kind === 'bill' ? idx.data.pos.filter(p => p.supplierId === partyId && unbilledReceipts(idx.data, p.id).length > 0).length
@@ -50,7 +50,7 @@ function usePendingCount(kind: Kind, partyId: string): number | null {
       : openSOLinesOnServer({ customerId: partyId, for: kind === 'deliver' ? 'deliver' : 'invoice', withUndelivered: withGoods }).then(r => new Set(r.map(x => x.soId)).size)
     p.then(c => { if (on) setN({ key, n: c }) }, () => { if (on) setN({ key, n: 0 }) })
     return () => { on = false }
-  }, [server, remote, partyId, kind, key, withGoods])
+  }, [server, remote, partyId, kind, key, withGoods, refreshTick])
   if (!server || !partyId) return 0
   return remote ? (n?.key === key ? n.n : null) : local
 }
@@ -110,7 +110,7 @@ export function PendingStarts({ type, id }: { type: 'customers' | 'suppliers'; i
  */
 export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?: string; poIds?: string[]; fromForm?: boolean; draft?: DraftEdit }) {
   const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string }
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const pos = idx.data.pos.filter(p => p.supplierId === sup && unbilledReceipts(idx.data, p.id).length > 0)
   const ids = pos.map(p => p.id).join(',')
@@ -129,7 +129,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       setGot({ key, rows: out })
     })
     return () => { on = false }
-  }, [sup, ids, key])
+  }, [sup, ids, key, refreshTick])
   // round 6 (15 Dec): opened from a goods receipt over several orders, those orders come ticked
   const [picked, setPicked] = useState<string[]>(() => df.picked ?? poIds ?? [])
   const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set(df.offLines ?? []))
@@ -291,7 +291,7 @@ export function ReturnedTogether({ side, id }: { side: 'customer' | 'supplier'; 
  */
 export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'customer' | 'supplier'; partyId?: string; fromForm?: boolean; draft?: DraftEdit }) {
   const df = (draft?.form ?? {}) as { party?: string; picked?: string[]; qty?: Record<string, string>; warranty?: boolean; reason?: string; date?: string }
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const cust = side === 'customer'
   const [party, setParty] = useState(df.party ?? partyId ?? '')
   const docs = !party ? [] : cust
@@ -317,7 +317,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
         lineNo: l.lineNo, sku: l.sku, name: l.name, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice) }))))
     load.then(r => { if (on) setGot({ key, rows: r.filter(x => x.max > 0) }) })
     return () => { on = false }
-  }, [party, ids, key, cust])
+  }, [party, ids, key, cust, refreshTick])
   const [picked, setPicked] = useState<string[]>(df.picked ?? [])
   const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
   const [warranty, setWarranty] = useState(df.warranty ?? false)
