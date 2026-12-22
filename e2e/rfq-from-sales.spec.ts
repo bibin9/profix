@@ -45,6 +45,9 @@ test('trading, Business: the short order asks for quotes from a side panel; then
   await expect(dialog(page).getByTestId('rfq-wh')).toHaveValue('WH-SHJ')
   await expect(dialog(page).getByRole('row').filter({ hasText: 'LED-12' }).locator('input[type=number]').first()).toHaveValue('4')
   if (big) await shot(page, 'rfq-demo-01-side-panel')
+  // no supplier is ticked for the user any more: they pick at least two
+  const boxes = dialog(page).getByTestId('rfq-sups').locator('input[type=checkbox]')
+  await boxes.nth(0).check(); await boxes.nth(1).check()
   await dialog(page).getByTestId('rfq-save').click()
   await okToast(page, 'Request for quotation sent.')
   await page.keyboard.press('Escape') // the RFQ opened on top; the order is underneath

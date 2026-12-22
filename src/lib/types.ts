@@ -1,3 +1,4 @@
+import type { FontId } from './fonts'
 export type ModuleId =
   | 'reports' | 'inventory' | 'procurement' | 'sales'
   | 'finance' | 'crm' | 'hr' | 'projects' | 'manufacturing' | 'transactions' | 'masters' | 'branches' | 'settings'
@@ -631,7 +632,9 @@ export interface Prefs {
   look?: 'daylight' | 'midnight' | 'company'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
   /** The user's text size (20 Dec): normal unless chosen; larger sizes scale the body text and tables. */
-  textSize?: 'normal' | 'large' | 'larger'
+  textSize?: 'smaller' | 'small' | 'normal' | 'large' | 'larger'
+  /** The user's own font (22 Dec); unset is the standard one. */
+  font?: FontId
   /** Offline demo: the branch each user last worked in, so signing in as someone else starts in their own branch, not the previous person's. (The server keeps it with the user's account.) */
   branchByUser?: Record<string, string>
   /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */
