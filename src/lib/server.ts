@@ -1556,10 +1556,10 @@ export interface CustomerGroupIn { name: string; note: string; discount: string;
 export const customerGroupSaveOnServer = (b: CustomerGroupIn, cur?: { id: string; version: number }) =>
   api<{ id: string; name: string; customers: number }>(cur ? 'PUT' : 'POST', cur ? `/customer-groups/${encodeURIComponent(cur.id)}` : '/customer-groups', cur ? { ...b, version: cur.version } : b)
 /* ---------- BR-103: fixed customer prices ---------- */
-export interface SCustomerPrice { id: string; customerId: string; customerName: string; customerCode: string; sku: string; itemName: string; uom: string; price: string; currency: string
+export interface SCustomerPrice { id: string; /** '' on a group's price */ customerId: string; customerGroupId: string | null; customerName: string; customerCode: string; sku: string; itemName: string; uom: string; price: string; currency: string
   validFrom: string; validTo: string | null; note: string; setByName: string | null; updatedByName?: string | null; updatedAt?: string; version: number; status?: 'active' | 'upcoming' | 'ended' }
-export const customerPriceOf = (r: SCustomerPrice): CustomerPrice => ({ id: r.id, customerId: r.customerId, sku: r.sku, uom: r.uom, price: n(r.price), currency: r.currency, validFrom: r.validFrom, validTo: r.validTo, ...(r.note ? { note: r.note } : {}) })
-export type CustomerPriceIn = { customerId: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string | null; note?: string }
+export const customerPriceOf = (r: SCustomerPrice): CustomerPrice => ({ id: r.id, ...(r.customerGroupId ? { customerGroupId: r.customerGroupId } : { customerId: r.customerId }), sku: r.sku, uom: r.uom, price: n(r.price), currency: r.currency, validFrom: r.validFrom, validTo: r.validTo, ...(r.note ? { note: r.note } : {}) })
+export type CustomerPriceIn = { customerId?: string; customerGroupId?: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string | null; note?: string }
 export const customerPricesOnServer = (q: { customerId?: string; sku?: string; status?: 'current' | 'active' | 'upcoming' | 'ended' | 'all' } = {}) =>
   api<(SCustomerPrice & { status: 'active' | 'upcoming' | 'ended' })[]>('GET', `/customer-prices?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`)
 export const customerPriceNewOnServer = (b: CustomerPriceIn) => api<SCustomerPrice>('POST', '/customer-prices', b)
@@ -1568,7 +1568,7 @@ export const customerPriceEndOnServer = (id: string, version: number, lastDay?: 
 export const customerPriceDeleteOnServer = (id: string) => api<{ ok: true }>('DELETE', `/customer-prices/${encodeURIComponent(id)}`)
 export interface SCustomerPriceEvent { action: 'set' | 'changed' | 'ended' | 'removed' | 'imported'; oldPrice: string | null; newPrice: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; at: string; userName: string | null }
 export const customerPriceHistoryOnServer = (id: string) => api<SCustomerPriceEvent[]>('GET', `/customer-prices/${encodeURIComponent(id)}/history`)
-export type CustomerPriceSheetRow = { customer: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string; note?: string }
+export type CustomerPriceSheetRow = { customer?: string; customerGroup?: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string; note?: string }
 export const customerPriceImportOnServer = (rows: CustomerPriceSheetRow[], check = false) => api<{ ok: boolean; saved: number; checked: number; errors: { row: number; message: string }[] }>('POST', '/customer-prices/import', { rows, check })
 /** Save payment terms (new, or an edit with the version just read). */
 export async function termsOnServer(t: { id?: string; name: string; lines: { label: string; pct: number; days: number }[] }) {

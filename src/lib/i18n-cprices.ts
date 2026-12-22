@@ -25,8 +25,8 @@ export const CPRICES_AR: Record<string, string> = {
   'No rows found under a heading row that starts with Customer.': 'لم يتم العثور على صفوف تحت صف عناوين يبدأ بكلمة Customer.',
   'Nothing was imported.': 'لم يتم استيراد شيء.',
   'Old .xls files cannot be read. In Excel use Save As › Excel Workbook (.xlsx) or CSV.': 'لا يمكن قراءة ملفات ‎.xls‎ القديمة. في Excel استخدم حفظ باسم › مصنف Excel ‏(.xlsx) أو CSV.',
-  'One row per price: Customer (code or name), Item (SKU), Unit, Price, Currency, Valid from, Valid to, Note. Unit and Currency may be left empty for the item\'s own unit and the base currency; Valid to for no end date. All rows are checked first; nothing is saved while any row is wrong.':
-    'صف واحد لكل سعر: العميل (الرمز أو الاسم)، الصنف (SKU)، الوحدة، السعر، العملة، ساري من، ساري حتى، ملاحظة. يمكن ترك الوحدة والعملة فارغتين لوحدة الصنف والعملة الأساسية، وساري حتى لعدم وجود تاريخ انتهاء. تُفحص كل الصفوف أولاً، ولا يُحفظ شيء ما دام هناك صف خاطئ.',
+  'One row per price: Customer (code or name) or Customer group (name), Item (SKU), Unit, Price, Currency, Valid from, Valid to, Note. Unit and Currency may be left empty for the item\'s own unit and the base currency; Valid to for no end date. All rows are checked first; nothing is saved while any row is wrong.':
+    'صف واحد لكل سعر: العميل (الرمز أو الاسم) أو مجموعة العملاء (الاسم)، الصنف (SKU)، الوحدة، السعر، العملة، ساري من، ساري حتى، ملاحظة. يمكن ترك الوحدة والعملة فارغتين لوحدة الصنف والعملة الأساسية، وساري حتى لعدم وجود تاريخ انتهاء. تُفحص كل الصفوف أولاً، ولا يُحفظ شيء ما دام هناك صف خاطئ.',
   'Price history': 'سجل السعر',
   'Prices': 'الأسعار',
   'Removed': 'تمت الإزالة',
@@ -95,5 +95,15 @@ export const CPRICES_AR: Record<string, string> = {
   '{list} (from the group)': '{list} (من المجموعة)',
   'Its price list and discount are used where this customer has none of their own': 'تُستخدم قائمة أسعارها وخصمها حيث لا يملك هذا العميل ما يخصه',
   'Only sales staff can change a customer\'s group.': 'موظفو المبيعات فقط يمكنهم تغيير مجموعة العميل.',
+  // 22 Dec: a fixed price for a whole group, with dates
+  'Customer or group': 'العميل أو المجموعة',
+  'Group': 'مجموعة',
+  'Group: {name}': 'المجموعة: {name}',
+  'Price for': 'السعر لـ',
+  'One customer': 'عميل واحد',
+  'A customer group': 'مجموعة عملاء',
+  'Everyone in {group} now buys {sku} at {price}.': 'يشتري كل من في {group} الآن {sku} بسعر {price}.',
+  'Group price until {date}: {group}': 'سعر المجموعة حتى {date}: {group}',
+  'Whoever sells to a customer in this group gets this price on their quotations, orders, deliveries and invoices for these dates, and may still change it on the line; discount limits and approvals then apply. A customer\'s own fixed price or price list comes first.': 'كل من يبيع لعميل في هذه المجموعة يحصل على هذا السعر في عروض الأسعار والأوامر والتسليمات والفواتير خلال هذه التواريخ، ويمكنه تغييره في السطر؛ وعندها تنطبق حدود الخصم والموافقات. السعر الثابت الخاص بالعميل أو قائمة أسعاره يأتي أولاً.',
   '+ New price list…': '+ قائمة أسعار جديدة…',
 }

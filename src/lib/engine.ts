@@ -236,14 +236,20 @@ export function invoiceLines(d: Data, inv: Invoice) {
  */
 export function customerPriceOn(d: Data, customerId: string | undefined, sku: string, date = today(), uom?: string) {
   if (!customerId || !d.customerPrices?.length) return undefined
-  const live = d.customerPrices.filter(p => p.customerId === customerId && p.sku === sku && p.validFrom <= date && (!p.validTo || p.validTo >= date))
+  const at = d.customerPrices.filter(p => p.sku === sku && p.validFrom <= date && (!p.validTo || p.validTo >= date))
+  let live = at.filter(p => p.customerId === customerId), group: ReturnType<typeof customerGroupOf>
+  // 22 Dec: else their group's fixed price, unless the customer's own price list has the item: what is their own comes first
+  if (!live.length && at.length) {
+    const c = d.customers.find(x => x.id === customerId)
+    if (d.priceLists?.find(p => p.id === c?.priceListId)?.prices[sku] == null && (group = customerGroupOf(d, customerId))) live = at.filter(p => p.customerGroupId === group!.id)
+  }
   if (!live.length) return undefined
   const it = d.items.find(i => i.sku === sku)
   const rec = (uom ? live.find(p => p.uom === uom) : undefined) ?? live.find(p => p.uom === it?.uom) ?? live[0]!
   const factor = rec.uom === it?.uom ? 1 : it?.uoms?.find(u => u.uom === rec.uom)?.factor ?? 1
   const rate = rec.currency === currencyCode() ? 1 : rateOn(d, rec.currency, date)
   if (!(rate > 0)) return undefined
-  return { rec, perBase: round4(rec.price * rate / factor) }
+  return { rec, perBase: round4(rec.price * rate / factor), ...(group ? { group } : {}) }
 }
 /** 22 Dec: the customer group a customer is priced with, if any. */
 export function customerGroupOf(d: Data, customerId: string | undefined) {
@@ -262,7 +268,7 @@ export function customerPriceList(d: Data, customerId: string | undefined) {
   const group = customerGroupOf(d, customerId), list = find(group?.priceListId)
   return list ? { list, group } : undefined
 }
-/** Customer's price for an item: their own fixed price on the date (BR-103), else their price list, else their customer group's price list, else the item's standard selling price. */
+/** Customer's price for an item: their own fixed price on the date (BR-103), else their price list, else their customer group's fixed price, else its price list, else the item's standard selling price. */
 export function priceFor(d: Data, customerId: string | undefined, sku: string, date?: string, uom?: string) {
   const own = customerPriceOn(d, customerId, sku, date, uom)
   if (own) return own.perBase

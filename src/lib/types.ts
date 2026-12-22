@@ -310,7 +310,7 @@ export interface PriceList { id: string; name: string; note?: string; prices: Re
 /** 22 Dec: customers priced together: a discount % and a price list for everyone in the group without their own. */
 export interface CustomerGroup { id: string; name: string; note?: string; discount: number; priceListId?: string; version: number }
 /** BR-103: one customer's own price for an item, in one unit and currency, from a date and (optionally) to a date. */
-export interface CustomerPrice { id: string; customerId: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
+export interface CustomerPrice { id: string; /** whose price: a customer's, or everyone's in a customer group */ customerId?: string; customerGroupId?: string; sku: string; uom: string; price: number; currency: string; validFrom: string; validTo: string | null; note?: string }
 
 /* ---------- Buying: material request → RFQ → supplier quotes → PO → returns ---------- */
 export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'

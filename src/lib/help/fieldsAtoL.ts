@@ -207,6 +207,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'direction': 'Whether the call or message came in from the customer or went out from you.',
   'disc-pct': 'Discount on this line, as a percentage of the rate. The net is worked out for you.',
   'discount': 'The discount given, taken off before VAT.',
+  'price-for-group': 'Everyone in this group gets the price for the dates you set. A customer\'s own fixed price or their own price list comes first.',
   'discount-pct': 'The line discount for everyone in this customer group. It fills in on each new sales line, except where the customer has a discount of their own, and can still be changed on the line.',
   'discount-on-the-whole-bill': 'A discount the supplier gave on the whole invoice. Only if their invoice shows one. Spread over the lines before VAT.',
   'documents-this-role-sees': 'Every document in the branches the user may use, or only the sales invoices and purchase bills posted by users who have this same role.',

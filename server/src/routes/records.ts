@@ -99,7 +99,7 @@ const MASTERS: Record<string, MasterSpec> = {
     check: async (_tx, _p, row) => row.system ? 'A system account the books post to cannot be deleted.' : row.purpose ? 'The books post to this account automatically, so it cannot be deleted.' : null },
   uom: { table: 'uom', key: 'code', what: 'unit', nameSql: "code || ' · ' || name", may: p => can(p, 'inventory', 'create'), refCols: ['uom', 'buy_uom', 'sell_uom', 'first', 'second'], own: [] },
   price_list: { table: 'price_list', key: 'id', what: 'price list', nameSql: 'name', may: p => can(p, 'sales', 'create') || can(p, 'finance', 'create'), refCols: ['price_list_id'], own: ['price_list_price'] },
-  customer_group: { table: 'customer_group', key: 'id', what: 'customer group', nameSql: 'name', may: p => can(p, 'sales', 'create'), refCols: ['customer_group_id'], own: [] },
+  customer_group: { table: 'customer_group', key: 'id', what: 'customer group', nameSql: 'name', may: p => can(p, 'sales', 'create'), refCols: ['customer_group_id'], own: ['customer_price'] },
   payment_terms: { table: 'payment_terms', key: 'id', what: 'payment terms', nameSql: 'name', may: p => can(p, 'finance', 'create') || can(p, 'sales', 'create'), refCols: ['payment_terms_id', 'terms_id'], own: [] },
   bank_account: { table: 'bank_account', key: 'id', what: 'bank account', nameSql: "bank_name || ' · ' || account_no", may: p => can(p, 'finance', 'create'), refCols: ['bank_account_id'], own: [],
     // the bank account is a ledger account too: it goes only while nothing has been posted to it
@@ -348,7 +348,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
     const deletable = allowed && !why && !b.length
     return { ...base, name, allowed, deletable, reason: why ?? (b.length ? `Used by ${b.length === 1 ? 'another record' : 'other records'}.` : null), blockers: b,
       remove: async () => {
-        for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
+        for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t === 'customer_price' ? 'customer_group_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
         for (const z of m.zeroRows ?? []) await tx.query(`DELETE FROM ${z.table} WHERE company_id=$1 AND ${m.table === 'item' ? 'sku' : 'wh'}=$2`, [p.companyId, row[m.key]])
         await tx.query(`DELETE FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2`, [p.companyId, row[m.key]])
       } }
