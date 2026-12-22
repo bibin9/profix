@@ -22,6 +22,7 @@ import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGro
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
+import { applyFont } from './fonts'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, booksOf, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
@@ -376,7 +377,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', on)
   }, [])
   useEffect(() => { document.documentElement.classList.toggle('presentation', prefs.presentation) }, [prefs.presentation])
-  useEffect(() => { const c = document.documentElement.classList; c.toggle('ts-large', prefs.textSize === 'large'); c.toggle('ts-larger', prefs.textSize === 'larger') }, [prefs.textSize])
+  useEffect(() => { const c = document.documentElement.classList; for (const s of ['smaller', 'small', 'large', 'larger']) c.toggle(`ts-${s}`, prefs.textSize === s) }, [prefs.textSize])
+  useEffect(() => { applyFont(prefs.font) }, [prefs.font])
 
   const idx = useMemo(() => buildIndex(data), [data])
   const toast = useCallback((kind: Toast['kind'], text: string) => {
@@ -546,7 +548,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (mine && newPerson) {
       const sd = mine.display as Partial<Prefs> | undefined
       if (sd && typeof sd === 'object') display = pickDisplay(sd as Record<string, unknown>) as Partial<Prefs>
-      else if (prevUser !== me.user.id) { const d0 = defaultPrefs(); display = { navLayout: d0.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, textSize: undefined } }
+      else if (prevUser !== me.user.id) { const d0 = defaultPrefs(); display = { navLayout: d0.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, textSize: undefined, font: undefined } }
       for (const k of DISPLAY_KEYS) if (!(k in display) && sd) (display as Record<string, unknown>)[k] = undefined
       const sv = mine.views as SavedView[] | undefined
       if (Array.isArray(sv)) setViewsState(sv)

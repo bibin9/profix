@@ -25,12 +25,17 @@ export function FactoryReset() {
   const load = useCallback(() => api<Preview>('GET', '/company/factory-reset').then(setP, () => setP({ enabled: false })), [])
   useEffect(() => { void load() }, [load])
   if (!p?.enabled) return null
-  const matches = name.trim().toLowerCase() === (p.company ?? '').trim().toLowerCase()
+  // spaces are compared loosely: a double or non-breaking space in the saved name looks like one space on the screen
+  const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
+  const matches = plain(name) === plain(p.company ?? '')
+  const missing = !name.trim() ? 'Type the company name to turn on Clear everything.'
+    : !matches ? 'The company name does not match yet. Type it in full, as shown above.'
+    : !password ? 'Enter your password to turn on Clear everything.' : ''
   const close = () => { if (running) return; setOpen(false); setName(''); setPassword(''); setErr('') }
   const run = async () => {
     setRunning(true); setErr('')
     try {
-      const r = await api<{ backupId: string; rows: number }>('POST', '/company/factory-reset', { password, confirmName: name })
+      const r = await api<{ backupId: string; rows: number }>('POST', '/company/factory-reset', { password, confirmName: p.company ?? name })
       setOpen(false); setName(''); setPassword('')
       await reload()
       await load()
@@ -44,7 +49,7 @@ export function FactoryReset() {
     <Section title="Factory reset" className="span-2 danger-zone">
       <div data-testid="factory-reset">
         <p className="small">For testing: clears <b>every transaction</b> of {p.company} and the masters that go with them
-          (customers, suppliers, items, employees, price lists, projects and so on), so you can start again from empty. Only this company is cleared.</p>
+          (customers, suppliers, items, item categories, employees, price lists, projects and so on), so you can start again from empty. Only this company is cleared.</p>
         <p className="small">Kept: {(p.keeps ?? []).join(', ')}. A full backup is taken first and can be downloaded below.</p>
         {p.total ? <table className="dt compact-table" data-testid="factory-reset-areas"><thead><tr><th>Will be cleared</th><th className="num">Records</th></tr></thead>
           <tbody>{(p.areas ?? []).map(a => <tr key={a.area}><td>{a.area}</td><td className="num">{a.rows.toLocaleString()}</td></tr>)}</tbody></table>
@@ -68,6 +73,7 @@ export function FactoryReset() {
         <Field label={`Type the company name to confirm: ${p.company}`}><input value={name} onChange={e => setName(e.target.value)} autoComplete="off" data-testid="factory-reset-name" /></Field>
         <Field label="Your password"><input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" data-testid="factory-reset-password"
           onKeyDown={e => { if (e.key === 'Enter' && matches && password && !running) void run() }} /></Field>
+        {missing && <p className="small muted" role="status" data-testid="factory-reset-missing">{missing}</p>}
         {err && <p className="small neg" role="alert" data-testid="factory-reset-error">{err}</p>}
       </Modal>, document.body)}
   </>)
