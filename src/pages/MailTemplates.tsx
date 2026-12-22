@@ -2,6 +2,7 @@
    starts with in the Email popup, in the company's own words, with fields such as the customer's name, the document
    number and the amount filled in from the document. Without one, PROfix's standard wording is used. An administrator
    changes them; everyone else's Email popup uses them. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useState } from 'react'
 import { FileText, RotateCcw, Save } from 'lucide-react'
 import { Btn, Field, Section } from '../components/ui'
@@ -37,6 +38,7 @@ export function MailTemplatesSection({ admin }: { admin: boolean }) {
   useEffect(() => { mailTemplatesOnServer().then(rs => { setRows(rs); setF(startOf('quotation', rs)) }, () => setRows([])) }, [])
   const pick = (k: MailDocType) => { setKind(k); setF(startOf(k, rows)); setMsg(null) }
   const dirty = JSON.stringify(f) !== JSON.stringify(startOf(kind, rows))
+  useOnRefresh(() => { if (!dirty) mailTemplatesOnServer().then(rs => { setRows(rs); setF(startOf(kind, rs)) }, () => { /* the last ones stay */ }) })
   const save = async () => {
     setBusy(true); setMsg(null)
     try { const r = await saveMailTemplateOnServer(kind, { subject: f.subject.trim(), body: f.body.trim() }); setRows(rs => [...(rs ?? []).filter(x => x.docType !== kind), r]); setMsg({ ok: true, text: tx('Saved. The Email popup of this kind of document now starts with this wording.') }) }

@@ -90,6 +90,9 @@ test('1, 2: on a full-screen form the save messages sit above its footer, never 
   assert.match(ui, /setProperty\('--drawer-foot-h'/)
   const css = readFileSync('src/styles.css', 'utf8')
   assert.match(css, /body:has\(\.drawer-full \.drawer-foot\) \.toasts \{ bottom: calc\(var\(--drawer-foot-h, 64px\) \+ 12px\); \}/)
+  // 22 Dec: documents at the full window width too, whose footer holds a draft's Submit
+  assert.match(css, /body:has\(\.drawer-txn \.drawer-foot\) \.toasts \{ bottom: calc\(var\(--drawer-foot-h, 64px\) \+ 12px\); \}/)
+  assert.match(ui, /useFootHeight\(footRef, !!top && \(!!full \|\| !!txn\)/)
   // the bottom-left place for messages over a form (UX-017) is kept
   assert.match(css, /body:has\(\.drawer-wrap\) \.toasts \{ top: auto; bottom: 20px; left: 20px;/)
   // the transfer's over-stock reason sits on its own line, so the footer buttons stay on one row

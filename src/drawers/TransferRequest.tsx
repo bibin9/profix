@@ -3,6 +3,7 @@
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Send, Check, X, Truck, Printer, Undo2, Trash2, Ban } from 'lucide-react'
@@ -32,6 +33,7 @@ function useSourceStock(wh: string) {
     sourceStockOnServer(wh).then(r => { if (live) setRows(new Map(r.map(x => [x.sku, Number(x.available)]))) }, () => { if (live) setRows(new Map()) })
     return () => { live = false }
   }, [wh])
+  useOnRefresh(() => { if (wh) sourceStockOnServer(wh).then(r => setRows(new Map(r.map(x => [x.sku, Number(x.available)]))), () => undefined) })
   return rows
 }
 
@@ -40,6 +42,7 @@ export function TransferRequestNew({ preset }: { preset?: { sku?: string; toWh?:
   const { idx, prefs, openDrawer, serverAct, busy } = useApp()
   const [sources, setSources] = useState<TransferSource[]>([])
   useEffect(() => { transferSourcesOnServer().then(setSources, () => setSources([])) }, [])
+  useOnRefresh(() => void transferSourcesOnServer().then(setSources, () => undefined))
   const mine = idx.data.warehouses
   const [toWh, setToWh] = useState(preset?.toWh ?? (prefs.warehouse !== 'all' && mine.some(w => w.id === prefs.warehouse) ? prefs.warehouse : mine[0]?.id ?? ''))
   const toBranch = mine.find(w => w.id === toWh)?.branchId

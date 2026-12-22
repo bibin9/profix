@@ -1,3 +1,4 @@
+import { onDataRefresh } from './dataRefresh'
 import { useEffect, useState } from 'react'
 import { api, SERVER } from './server'
 
@@ -23,7 +24,10 @@ function load(): Promise<TaxCodeRow[]> {
   return loading
 }
 
-/** The company's tax codes, read once per page load (server mode only; the browser demo has none and shows no column). */
+// Refresh: a code added since is offered too; the codes in use stay until the new list arrives
+onDataRefresh(() => { if (cache) void api<TaxCodeRow[]>('GET', '/tax-codes').then(r => { cache = r; listeners.forEach(f => f(r)) }, () => { /* the last list stays */ }) })
+
+/** The company's tax codes, read once per page load and again on Refresh (server mode only; the browser demo has none and shows no column). */
 export function useTaxCodes(): TaxCodeRow[] | null {
   const [codes, setCodes] = useState<TaxCodeRow[] | null>(cache)
   useEffect(() => {

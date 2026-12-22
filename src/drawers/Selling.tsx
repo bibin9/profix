@@ -1,4 +1,5 @@
 import { ReturnedTogether } from './CombinePending'
+import { draftTitle } from '../lib/draftTitle'
 import { t as tx } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
@@ -43,7 +44,7 @@ export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftE
     }
     let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
   return (
-    <Drawer wide title={`Return goods on ${inv.no}`} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
+    <Drawer wide title={draftTitle(draft, 'sales return', `Return goods on ${inv.no}`)} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
       footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">{server ? 'Save' : 'Receive return and issue credit note'}</Btn></Actions>}>
       <Section title="What came back">
         <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Return now')}</th></tr></thead>

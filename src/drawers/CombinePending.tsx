@@ -5,6 +5,7 @@
    is lost when it is closed; once the combined document is posted the form closes and the new document opens.
    Documents go together only from one party, one branch (and store, where goods move) and one currency; the others are
    shown greyed with the reason. Server mode only. */
+import { draftTitle } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
 import { FileText, ClipboardList, Layers, Undo2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -14,7 +15,7 @@ import { t as tr, tf } from '../lib/i18n'
 import { SelCheck } from '../components/Selection'
 import { pageState, toggle as toggleSel } from '../lib/selection'
 import { MasterSelect } from '../components/MasterSelect'
-import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer, isReturnRequest } from '../lib/server'
+import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
@@ -31,7 +32,7 @@ interface SPOFull { id: string; docNo: string; date: string; branchId: string; w
 
 /** How many documents of this party are pending for the kind of document being made (null while it is worked out). */
 function usePendingCount(kind: Kind, partyId: string): number | null {
-  const { idx, server, can } = useApp()
+  const { idx, server, can, refreshTick } = useApp()
   const [n, setN] = useState<{ key: string; n: number } | null>(null)
   const key = `${kind}:${partyId}`
   const local = kind === 'bill' ? idx.data.pos.filter(p => p.supplierId === partyId && unbilledReceipts(idx.data, p.id).length > 0).length
@@ -49,7 +50,7 @@ function usePendingCount(kind: Kind, partyId: string): number | null {
       : openSOLinesOnServer({ customerId: partyId, for: kind === 'deliver' ? 'deliver' : 'invoice', withUndelivered: withGoods }).then(r => new Set(r.map(x => x.soId)).size)
     p.then(c => { if (on) setN({ key, n: c }) }, () => { if (on) setN({ key, n: 0 }) })
     return () => { on = false }
-  }, [server, remote, partyId, kind, key, withGoods])
+  }, [server, remote, partyId, kind, key, withGoods, refreshTick])
   if (!server || !partyId) return 0
   return remote ? (n?.key === key ? n.n : null) : local
 }
@@ -107,9 +108,10 @@ export function PendingStarts({ type, id }: { type: 'customers' | 'suppliers'; i
  * quantity (bill part) or the price (the supplier's own), and post one bill. The order's discounts come over once for
  * the quantity billed, as on a bill for one order. The orders go together only from one branch and in one currency.
  */
-export function BillMulti({ supplierId, poIds, fromForm }: { supplierId?: string; poIds?: string[]; fromForm?: boolean }) {
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
-  const [sup, setSup] = useState(supplierId ?? '')
+export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?: string; poIds?: string[]; fromForm?: boolean; draft?: DraftEdit }) {
+  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string }
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
+  const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const pos = idx.data.pos.filter(p => p.supplierId === sup && unbilledReceipts(idx.data, p.id).length > 0)
   const ids = pos.map(p => p.id).join(',')
   const [got, setGot] = useState<{ key: string; rows: BillRow[] } | null>(null)
@@ -127,14 +129,14 @@ export function BillMulti({ supplierId, poIds, fromForm }: { supplierId?: string
       setGot({ key, rows: out })
     })
     return () => { on = false }
-  }, [sup, ids, key])
+  }, [sup, ids, key, refreshTick])
   // round 6 (15 Dec): opened from a goods receipt over several orders, those orders come ticked
-  const [picked, setPicked] = useState<string[]>(() => poIds ?? [])
-  const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set())
-  const [qty, setQty] = useState<Record<string, string>>({})
-  const [price, setPrice] = useState<Record<string, string>>({})
-  const [ref, setRef] = useState('')
-  const [date, setDate] = useState(today())
+  const [picked, setPicked] = useState<string[]>(() => df.picked ?? poIds ?? [])
+  const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set(df.offLines ?? []))
+  const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
+  const [price, setPrice] = useState<Record<string, string>>(df.price ?? {})
+  const [ref, setRef] = useState(df.ref ?? '')
+  const [date, setDate] = useState(df.date ?? today())
   const pickSupplier = (v: string) => { setSup(v); setPicked([]); setQty({}); setPrice({}); setOffLines(new Set()) }
   const orders = [...new Map((rows ?? []).map(r => [r.poId, r])).values()].sort((a, b) => a.date.localeCompare(b.date) || a.docNo.localeCompare(b.docNo))
   const first = orders.find(o => o.poId === picked[0])
@@ -157,13 +159,15 @@ export function BillMulti({ supplierId, poIds, fromForm }: { supplierId?: string
   const sendingOrders = [...new Set(sending.map(r => r.poId))]
   const ready = sendingOrders.length >= 1 && !over && !!ref.trim()
   const nos = () => sendingOrders.map(id => orders.find(o => o.poId === id)?.docNo).join(', ')
-  const save = () => void serverAct(() => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) }),
+  // PROfix save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
+  const save = () => void serverAct(() => asDraft({ docType: 'bill', form: { multi: true, sup, picked, offLines: [...offLines], qty, price, ref, date },
+    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date, text: [ref.trim(), nos()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, () => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) })),
     r => tf('Bill {bill} posted for orders {nos}: {total}.', { bill: r.docNo, nos: nos(), total: fmtAED(Number(r.total)) }))
     .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'bill', id: r.id }, !fromForm) } })
   const t = (x: string) => tr(x)
   return (
-    <Drawer xwide dirty={picked.length > 0 || !!ref} title="Bill several orders together" subtitle="One supplier bill for goods received on several orders of one supplier: tick the orders, change any quantity or price, and post."
-      footer={<Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="bill-multi-save">Save bill</Btn></Actions>}>
+    <Drawer xwide dirty={picked.length > 0 || !!ref} title={draftTitle(draft, 'purchase bill', 'Bill several orders together')} subtitle="One supplier bill for goods received on several orders of one supplier: tick the orders, change any quantity or price, and save."
+      footer={<Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="bill-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder="As on the supplier's invoice" data-testid="bill-multi-ref" /></Field>
@@ -285,10 +289,11 @@ export function ReturnedTogether({ side, id }: { side: 'customer' | 'supplier'; 
  * Customer side: stock lines come back into the store they were delivered from; a service or non-stock line is credited
  * only. Supplier side: goods go back from the order's store; what was billed raises a debit note set off on its bills.
  */
-export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 'supplier'; partyId?: string; fromForm?: boolean }) {
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
+export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'customer' | 'supplier'; partyId?: string; fromForm?: boolean; draft?: DraftEdit }) {
+  const df = (draft?.form ?? {}) as { party?: string; picked?: string[]; qty?: Record<string, string>; warranty?: boolean; reason?: string; date?: string }
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const cust = side === 'customer'
-  const [party, setParty] = useState(partyId ?? '')
+  const [party, setParty] = useState(df.party ?? partyId ?? '')
   const docs = !party ? [] : cust
     ? idx.data.invoices.filter(i => i.customerId === party && returnableOnInvoice(idx.data, i.id).some(r => r.left > 0)).map(i => i.id)
     : idx.data.pos.filter(o => o.supplierId === party && returnable(idx.data, o.id).some(r => r.left > 0)).map(o => o.id)
@@ -312,12 +317,12 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
         lineNo: l.lineNo, sku: l.sku, name: l.name, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice) }))))
     load.then(r => { if (on) setGot({ key, rows: r.filter(x => x.max > 0) }) })
     return () => { on = false }
-  }, [party, ids, key, cust])
-  const [picked, setPicked] = useState<string[]>([])
-  const [qty, setQty] = useState<Record<string, string>>({})
-  const [warranty, setWarranty] = useState(false)
-  const [reason, setReason] = useState('')
-  const [date, setDate] = useState(today())
+  }, [party, ids, key, cust, refreshTick])
+  const [picked, setPicked] = useState<string[]>(df.picked ?? [])
+  const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
+  const [warranty, setWarranty] = useState(df.warranty ?? false)
+  const [reason, setReason] = useState(df.reason ?? '')
+  const [date, setDate] = useState(df.date ?? today())
   const pickParty = (v: string) => { setParty(v); setPicked([]); setQty({}) }
   const sources = [...new Map((rows ?? []).map(r => [r.docId, r])).values()].sort((a, b) => a.date.localeCompare(b.date) || a.docNo.localeCompare(b.docNo))
   const first = sources.find(o => o.docId === picked[0])
@@ -338,21 +343,23 @@ export function ReturnMulti({ side, partyId, fromForm }: { side: 'customer' | 's
   const ready = sendingDocs.length >= 2 && !over && reason.trim().length >= 3
   const t = (x: string) => tr(x)
   const save = () => {
+    // PROfix save concept (BR-104 stage 3): Save keeps the return as one draft; Submit posts a note for each document
+    const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: cust ? 'credit_note' : 'purchase_return', form: { multi: true, party, picked, qty, warranty, reason, date },
+      summary: { party: (cust ? idx.data.customers : idx.data.suppliers).find(x => x.id === party)?.name ?? '', amount: value, date, text: [sendingDocs.map(id => sources.find(o => o.docId === id)?.docNo).join(', '), reason.trim()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, fn)
     const by = sendingDocs.map(id => ({ id, lines: sending.filter(r => r.docId === id) }))
-    if (cust) void serverAct(() => creditManyOnServer({ customerId: party, date, reason, warranty, invoices: by.map(x => ({ invoiceId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r), back: r.stock ? q(r) : 0 })) })) }),
+    if (cust) void serverAct(() => keep(() => creditManyOnServer({ customerId: party, date, reason, warranty, invoices: by.map(x => ({ invoiceId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r), back: r.stock ? q(r) : 0 })) })) })),
       r => tf('Goods received back on {n} invoices. Credit notes {nos} issued: {total}.', { n: r.creditNotes.length, nos: r.creditNotes.map(c => c.docNo).join(', '), total: fmtAED(Number(r.total)) })
         + (Number(r.refundDue) > 0 ? ' ' + tf("{amt} more than the invoices still owed is held as the customer's credit.", { amt: fmtAED(Number(r.refundDue)) }) : ''))
       .then(r => { if (r && isReturnRequest(r)) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, !fromForm); return } if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'srn', id: r.creditNotes[0]!.id }, !fromForm) } })
-    else void serverAct(() => purchaseReturnManyOnServer({ supplierId: party, date, reason, warranty, orders: by.map(x => ({ poId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r) })) })) }),
+    else void serverAct(() => keep(() => purchaseReturnManyOnServer({ supplierId: party, date, reason, warranty, orders: by.map(x => ({ poId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r) })) })) })),
       r => tf('Goods sent back on {n} orders. Returns {nos} posted with their debit notes: {total}.', { n: r.returns.length, nos: r.returns.map(c => c.docNo).join(', '), total: fmtAED(Number(r.total)) }))
       .then(r => { if (r && isReturnRequest(r)) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, !fromForm); return } if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'prn', id: r.returns[0]!.id }, !fromForm) } })
   }
   const docWord = cust ? t('Invoice') : t('Purchase order')
   return (
-    <Drawer xwide dirty={picked.length > 0 || !!reason} title={cust ? 'Return from several invoices' : 'Return on several orders'}
+    <Drawer xwide dirty={picked.length > 0 || !!reason} title={draftTitle(draft, cust ? 'sales return' : 'purchase return', cust ? 'Return from several invoices' : 'Return on several orders')}
       subtitle={cust ? 'Goods back from several invoices of one customer in one step: a credit note is issued for each invoice, and the notes are linked.' : 'Goods back to one supplier from several orders in one step: each order gets its return and debit note, and they are linked.'}
-      footer={<Actions><Btn perm={cust ? ['finance', 'create'] : ['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid="ret-multi-save">
-        {cust ? 'Receive return and issue credit notes' : 'Return and raise debit notes'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={cust ? ['finance', 'create'] : ['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid="ret-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label={cust ? 'Customer' : 'Supplier'} required>{cust
           ? <MasterSelect kind="customer" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>

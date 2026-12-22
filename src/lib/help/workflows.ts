@@ -39,7 +39,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Send the invoice and collect payment', screen: 'sales:invoices', clicks: [
         { do: 'Open the invoice from the order (Open invoice) or from Sales › Invoices.' },
         { do: 'Click Print tax invoice to print or save it as PDF for the customer.' },
-        { do: 'When the money arrives, type the amount (or leave it empty for the full balance) and click Record payment.', see: 'The invoice shows Paid, and the customer\'s balance goes down.' },
+        { do: 'When the money arrives, type the amount (or leave it empty for the full balance), click Save, then Submit on the draft.', see: 'The invoice shows Paid, and the customer\'s balance goes down.' },
         { do: 'If they pay by a future-dated cheque, use Finance › Post-Dated Cheques instead.' },
       ] },
     ],
@@ -110,7 +110,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Deliver and invoice in one click', screen: 'sales:orders', clicks: [
         { do: 'Click Confirm delivery.', see: 'Stock goes down and the invoice is raised.' },
-        { do: 'Click Open invoice, type the amount received and click Record payment.', see: 'The invoice shows Paid.' },
+        { do: 'Click Open invoice, type the amount received, click Save, then Submit on the draft.', see: 'The invoice shows Paid.' },
       ] },
     ] },
   { id: 'pos', area: 'Selling', title: 'Shop counter: open the till, sell, close the drawer', who: 'Cashier', industries: ['retail'],
