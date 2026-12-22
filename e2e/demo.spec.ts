@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { strFromU8, unzipSync } from 'fflate'
 import { addItem } from './add-item'
 
+// the Report Builder opens step by step since 20 Dec; these checks drive the drag-and-drop layout, so they open that one
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('profix.builder.view', 'design') } catch { /* ignore */ } }) })
 /* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
 const startNew = async (page: Page, name: string) => {
   await page.getByTestId('topnav-transactions').click()
