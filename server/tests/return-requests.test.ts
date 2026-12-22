@@ -101,7 +101,7 @@ test('approval rule by amount: a big return waits for the Owner; Finance cannot 
   const id = big.returnRequest.id
   const f = await req(id, FIN)
   assert.equal(f.approval.status, 'pending')
-  assert.deepEqual(f.actions, ['cancel'])
+  assert.deepEqual(f.actions, ['cancel', 'withdraw'])
   await refused(send(`/api/return-requests/${id}/post`, {}, FIN), 409, /Waiting for Owner approval/)
   // the Owner sees it in the approvals inbox and decides
   const box = (await get('/api/approvals?scope=mine', OWN)).json() as Row[]

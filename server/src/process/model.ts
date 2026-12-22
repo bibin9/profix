@@ -6,8 +6,12 @@ import { z } from 'zod'
 export const FLOWS = ['sales', 'purchase', 'transfer', 'books'] as const
 export type Flow = typeof FLOWS[number]
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
-export type DocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
-export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return']
+/** Workflow Studio 1B: documents that post to stock or the books. Each waits as its posting draft (posting_draft.doc_type). */
+export const POSTING_DOCS = ['delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'journal', 'pdc', 'stock_entry', 'landed_cost'] as const
+export type PostingDoc = typeof POSTING_DOCS[number]
+export type DocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | PostingDoc
+export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS]
+export const isPostingDoc = (t: string): t is PostingDoc => (POSTING_DOCS as readonly string[]).includes(t)
 
 /** Where each document stops for approval: the action that waits, and what it is called on the screens. */
 export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; label: string; doc: string; table: string }> = {
@@ -18,6 +22,17 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   // client feedback 16 Dec (8.2, 8.5): a return request is approved before the return (credit or debit note) is posted
   sales_return: { gate: 'sales_return.post', flow: 'sales', action: 'post', label: 'Post sales return (goods back and credit note)', doc: 'Sales return request', table: 'return_request' },
   purchase_return: { gate: 'purchase_return.post', flow: 'purchase', action: 'post', label: 'Post purchase return (goods out and debit note)', doc: 'Purchase return request', table: 'return_request' },
+  // Workflow Studio 1B (22 Dec): Submit on the draft of a posting document. Sales and purchase returns have their gates above.
+  delivery: { gate: 'delivery.post', flow: 'sales', action: 'submit', label: 'Post delivery note (goods out, at their selling price)', doc: 'Delivery note', table: 'posting_draft' },
+  invoice: { gate: 'invoice.post', flow: 'sales', action: 'submit', label: 'Post sales invoice', doc: 'Sales invoice', table: 'posting_draft' },
+  receipt: { gate: 'receipt.post', flow: 'sales', action: 'submit', label: 'Post customer receipt', doc: 'Customer receipt', table: 'posting_draft' },
+  grn: { gate: 'grn.post', flow: 'purchase', action: 'submit', label: 'Post goods receipt (goods in, at cost before VAT)', doc: 'Goods receipt', table: 'posting_draft' },
+  bill: { gate: 'bill.post', flow: 'purchase', action: 'submit', label: 'Post supplier bill', doc: 'Supplier bill', table: 'posting_draft' },
+  supplier_payment: { gate: 'supplier_payment.post', flow: 'purchase', action: 'submit', label: 'Post supplier payment', doc: 'Supplier payment', table: 'posting_draft' },
+  journal: { gate: 'journal.post', flow: 'books', action: 'submit', label: 'Post journal entry', doc: 'Journal entry', table: 'posting_draft' },
+  pdc: { gate: 'pdc.post', flow: 'books', action: 'submit', label: 'Record post-dated cheque', doc: 'Post-dated cheque', table: 'posting_draft' },
+  stock_entry: { gate: 'stock_entry.post', flow: 'books', action: 'submit', label: 'Post stock entry or damage (at cost)', doc: 'Stock entry', table: 'posting_draft' },
+  landed_cost: { gate: 'landed_cost.post', flow: 'books', action: 'submit', label: 'Post landed cost', doc: 'Landed cost', table: 'posting_draft' },
 }
 export const gateDocType = (gate: string) => DOC_TYPES.find(t => GATES[t].gate === gate)
 
@@ -37,16 +52,71 @@ export const CondZ = z.object({
 }).strict()
 export type Cond = z.infer<typeof CondZ>
 
+/* ---- grouped conditions (Workflow Studio 1A, 22 Dec) ------------------------------------------------------
+   A small tree of tests joined by "all of" or "any of", up to three groups deep, over a fixed list of facts the server
+   works out itself. There is no formula or code in it. A fact that is not known (a margin on a service) never satisfies
+   a comparison; only "is not known" does. */
+export const FIELDS = [
+  { id: 'amount', label: 'Total (AED, incl. VAT)', type: 'number', unit: 'AED', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+  { id: 'discountPct', label: 'Highest line discount', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'marginPct', label: 'Lowest margin on a stock line', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
+  { id: 'overCreditLimit', label: 'Customer is over their credit limit', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'newParty', label: 'New customer or supplier (nothing invoiced yet)', type: 'yesno', docs: ['quotation', 'sales_order', 'purchase_order', 'delivery', 'invoice', 'grn', 'bill', 'supplier_payment'] },
+  { id: 'serviceOnly', label: 'Services only', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
+  { id: 'warrantyCase', label: 'Warranty case', type: 'yesno', docs: ['sales_return', 'purchase_return'] },
+  { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'grn', 'bill', 'stock_entry'] },
+  { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+  { id: 'warehouse', label: 'Warehouse', type: 'choice', of: 'warehouse', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'delivery', 'invoice', 'grn', 'stock_entry', 'landed_cost'] },
+  { id: 'party', label: 'Customer or supplier', type: 'choice', of: 'party', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
+  { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return', 'delivery', 'invoice', 'receipt'] },
+  { id: 'currency', label: 'Currency', type: 'choice', of: 'currency', docs: ['quotation', 'sales_order', 'purchase_order', 'invoice', 'receipt', 'bill', 'supplier_payment', 'journal'] },
+  { id: 'department', label: 'Department of the person sending it', type: 'choice', of: 'department', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+  { id: 'makerRole', label: 'Role of the person sending it', type: 'choice', of: 'role', docs: ['quotation', 'sales_order', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS] },
+] as const
+export type FieldId = typeof FIELDS[number]['id']
+export const OPS = { number: ['gt', 'gte', 'lt', 'lte', 'between', 'empty'], yesno: ['yes', 'no'], choice: ['in', 'notIn', 'empty'] } as const
+const Num = z.number().min(-1e12).max(1e12)
+export const TestZ = z.object({
+  field: z.enum(FIELDS.map(f => f.id) as [FieldId, ...FieldId[]], 'A condition uses something PROfix does not know.'),
+  op: z.enum(['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'], 'A condition compares in a way PROfix does not know.'),
+  value: Num.optional(), to: Num.optional(),
+  values: z.array(z.string().min(1).max(120)).max(100).optional(),
+}).strict()
+export type Test = z.infer<typeof TestZ>
+export interface Group { join: 'all' | 'any'; items: (Test | Group)[] }
+export type When = Group
+export const isGroup = (x: Test | Group): x is Group => 'join' in x
+const groupZ = (depth: number): z.ZodType<Group> => z.object({
+  join: z.enum(['all', 'any']),
+  items: z.array(depth > 1 ? z.union([TestZ, groupZ(depth - 1)]) : TestZ).min(1, 'A group of conditions is empty: add a condition or remove the group.').max(20),
+}).strict() as unknown as z.ZodType<Group>
+export const WhenZ = groupZ(3)
+export const testsOf = (g: Group | undefined): Test[] => !g ? [] : g.items.flatMap(x => isGroup(x) ? testsOf(x) : [x])
+
+/** Approvers by position, worked out for each document when it is sent. */
+export const POSITIONS = [
+  { id: 'reporting_manager', label: 'Reporting manager', help: 'of the person who sends the document' },
+  { id: 'branch_manager', label: 'Branch manager', help: 'of the document’s branch' },
+  { id: 'department_head', label: 'Department head', help: 'of the sender’s department' },
+] as const
+export type Position = typeof POSITIONS[number]['id']
+
 export const LevelZ = z.object({
   name: z.string().trim().max(60).default(''),
-  /** any: one of the approvers is enough. all: every role and every user named must approve (in parallel). */
-  need: z.enum(['any', 'all']).default('any'),
+  /** any: one of the approvers is enough. all: every role and every user named must approve (in parallel). min: a number of people. */
+  need: z.enum(['any', 'all', 'min']).default('any'),
+  /** min: at least this many different people of those named */
+  min: z.number().int().min(2).max(10).optional(),
   roles: z.array(z.string().min(1)).max(20).default([]),
   users: z.array(z.string().min(1)).max(50).default([]),
+  positions: z.array(z.enum(['reporting_manager', 'branch_manager', 'department_head'])).max(3).optional(),
+  groups: z.array(z.string().min(1)).max(20).optional(),
   escalateAfterHours: z.number().min(0.01).max(24 * 60).optional(),
   escalateToRole: z.string().min(1).optional(),
   escalateToUser: z.string().min(1).optional(),
-}).strict().refine(l => l.roles.length + l.users.length > 0, 'Choose at least one approver (a role or a user).')
+}).strict().refine(l => l.roles.length + l.users.length + (l.positions?.length ?? 0) + (l.groups?.length ?? 0) > 0, 'Choose at least one approver (a position, a role, a group or a user).')
+  .refine(l => l.need !== 'min' || !!l.min, 'Say how many people must approve.')
   .refine(l => !l.escalateAfterHours || !!(l.escalateToRole || l.escalateToUser), 'Choose who the approval escalates to.')
 export type Level = z.infer<typeof LevelZ>
 
@@ -56,6 +126,12 @@ export const ApprovalRuleZ = z.object({
   gate: z.string(),
   active: z.boolean().default(true),
   conditions: CondZ.default({}),
+  /** grouped conditions, on top of the ones above: both must hold */
+  when: WhenZ.optional(),
+  /** true: someone who approved one level is not asked again at a later one */
+  separate: z.boolean().optional(),
+  /** false: an Owner may not approve a document they sent themselves, while another approver exists */
+  ownerSelf: z.boolean().optional(),
   levels: z.array(LevelZ).min(1, 'Add at least one approval level.').max(5),
 }).strict()
 export type ApprovalRule = z.infer<typeof ApprovalRuleZ>
@@ -127,10 +203,10 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'sales_order', label: 'Sales order', modes: ['optional', 'mandatory'], gate: 'sales_order', skippable: true, draft: true,
         fields: [{ id: 'customerRef', label: 'Customer PO / reference' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'An invoice or delivery note may be raised without a sales order.', mandatory: 'No invoice or delivery note without a sales order.' } },
-      { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: stock items on an order go out on a delivery note before they are invoiced. Services have no delivery.', help: {} },
-      { id: 'invoice', label: 'Tax invoice', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: every sale ends in a tax invoice.', help: {} },
+      { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], gate: 'delivery', draft: true, posted: true, locked: 'Built in: stock items on an order go out on a delivery note before they are invoiced. Services have no delivery.', help: {} },
+      { id: 'invoice', label: 'Tax invoice', modes: ['mandatory'], gate: 'invoice', draft: true, posted: true, locked: 'Built in: every sale ends in a tax invoice.', help: {} },
       { id: 'delivery_receipt', label: 'Customer delivery receipt', modes: ['optional', 'disabled'], help: { optional: 'The customer\'s signed receipt can be recorded on the invoice.', disabled: 'Delivery receipts are not recorded.' } },
-      { id: 'payment', label: 'Customer payment', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: Finance records the receipt against the invoice.', help: {} },
+      { id: 'payment', label: 'Customer payment', modes: ['mandatory'], gate: 'receipt', draft: true, posted: true, locked: 'Built in: Finance records the receipt against the invoice.', help: {} },
       { id: 'sales_return', label: 'Sales return / credit note', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Finance can issue credit notes and take goods back.', disabled: 'Credit notes are switched off.' } },
       { id: 'sales_return_request', label: 'Sales return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'sales_return',
         help: { optional: 'A return posts at once, unless an approval rule for returns holds it for approval first.', mandatory: 'Every sales return is raised as a return request first. It posts the goods back and the credit note once approved (where a rule applies).' } },
@@ -145,9 +221,9 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'purchase_order', label: 'Purchase order', modes: ['optional', 'mandatory'], gate: 'purchase_order', skippable: true, draft: true,
         fields: [{ id: 'supplierRef', label: 'Supplier reference' }, { id: 'expectedDate', label: 'Expected date' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'Goods may be received without a purchase order.', mandatory: 'No goods receipt without a purchase order.' } },
-      { id: 'goods_receipt', label: 'Goods receipt (GRN)', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: stock comes in on a goods receipt.', help: {} },
-      { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: Finance enters the supplier\'s invoice against what was received.', help: {} },
-      { id: 'payment', label: 'Supplier payment', modes: ['mandatory'], draft: true, posted: true, locked: 'Built in: Finance pays against the bill.', help: {} },
+      { id: 'goods_receipt', label: 'Goods receipt (GRN)', modes: ['mandatory'], gate: 'grn', draft: true, posted: true, locked: 'Built in: stock comes in on a goods receipt.', help: {} },
+      { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], gate: 'bill', draft: true, posted: true, locked: 'Built in: Finance enters the supplier\'s invoice against what was received.', help: {} },
+      { id: 'payment', label: 'Supplier payment', modes: ['mandatory'], gate: 'supplier_payment', draft: true, posted: true, locked: 'Built in: Finance pays against the bill.', help: {} },
       { id: 'purchase_return', label: 'Purchase return', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Goods can be sent back to the supplier.', disabled: 'Purchase returns are switched off.' } },
       { id: 'purchase_return_request', label: 'Purchase return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'purchase_return',
         help: { optional: 'A purchase return posts at once, unless an approval rule for returns holds it for approval first.', mandatory: 'Every purchase return is raised as a return request first. It posts the goods out and the debit note once approved (where a rule applies).' } },
@@ -168,10 +244,10 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
     label: 'Accounts, stock and staff entries',
     rules: [],
     steps: [
-      { id: 'journal', label: 'Journal entry', modes: ['mandatory'], draft: true, locked: 'Built in: Finance posts manual journals; debits equal credits.', help: {} },
-      { id: 'pdc', label: 'Post-dated cheque', modes: ['mandatory'], draft: true, locked: 'Built in: cheques received from customers and issued to suppliers, cleared on their date.', help: {} },
-      { id: 'stock_entry', label: 'Stock entry and damage', modes: ['mandatory'], draft: true, locked: 'Built in: stock issued, received or written off as damaged, with its reason.', help: {} },
-      { id: 'landed_cost', label: 'Landed cost', modes: ['mandatory'], draft: true, locked: 'Built in: freight, duty and other charges spread over a goods receipt.', help: {} },
+      { id: 'journal', label: 'Journal entry', modes: ['mandatory'], gate: 'journal', draft: true, locked: 'Built in: Finance posts manual journals; debits equal credits.', help: {} },
+      { id: 'pdc', label: 'Post-dated cheque', modes: ['mandatory'], gate: 'pdc', draft: true, locked: 'Built in: cheques received from customers and issued to suppliers, cleared on their date.', help: {} },
+      { id: 'stock_entry', label: 'Stock entry and damage', modes: ['mandatory'], gate: 'stock_entry', draft: true, locked: 'Built in: stock issued, received or written off as damaged, with its reason.', help: {} },
+      { id: 'landed_cost', label: 'Landed cost', modes: ['mandatory'], gate: 'landed_cost', draft: true, locked: 'Built in: freight, duty and other charges spread over a goods receipt.', help: {} },
       { id: 'stock_count', label: 'Stock count', modes: ['mandatory'], draft: true, locked: 'Built in: the counted quantities; the differences are posted as an adjustment.', help: {} },
       { id: 'expense_claim', label: 'Expense claim', modes: ['mandatory'], draft: true, locked: 'Built in: a submitted claim waits for Finance to approve and reimburse it.', help: {} },
       { id: 'leave', label: 'Leave request', modes: ['mandatory'], draft: true, locked: 'Built in: a submitted request waits for HR to approve it.', help: {} },
@@ -268,6 +344,15 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     ids.add(r.id)
     const c = r.conditions
     if (c.amountFrom !== undefined && c.amountTo !== undefined && c.amountTo < c.amountFrom) bad(`${r.name}: the amount range ends before it starts.`)
+    const doc = gateDocType(r.gate)
+    for (const t of testsOf(r.when)) {
+      const f = FIELDS.find(x => x.id === t.field)!
+      if (!doc || !(f.docs as readonly string[]).includes(doc)) bad(`${r.name}: “${f.label}” cannot be used on this document.`)
+      if (!(OPS[f.type] as readonly string[]).includes(t.op)) bad(`${r.name}: “${f.label}” cannot be compared that way.`)
+      if (f.type === 'number' && t.op !== 'empty' && t.value === undefined) bad(`${r.name}: enter a number for “${f.label}”.`)
+      if (t.op === 'between' && (t.to === undefined || t.to < t.value!)) bad(`${r.name}: the range for “${f.label}” ends before it starts.`)
+      if ((t.op === 'in' || t.op === 'notIn') && !t.values?.length) bad(`${r.name}: choose at least one value for “${f.label}”.`)
+    }
   }
   for (const n of o.notifications ?? []) {
     const e = EVENTS.find(x => x.id === n.event) ?? bad(`${n.event} is not an event.`)

@@ -360,6 +360,9 @@ export function Modal({ title, children, onClose, actions, onEscape, wide, testi
   wide?: boolean; testid?: string }) {
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
+  // what it asked for was kept as a draft that waits for approval: the draft opens, so the popup is done
+  const close = useRef(onClose); close.current = onClose
+  useEffect(() => { const h = () => close.current(); window.addEventListener('profix-held', h); return () => window.removeEventListener('profix-held', h) }, [])
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />

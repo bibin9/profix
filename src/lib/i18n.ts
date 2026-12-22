@@ -36,6 +36,7 @@ import { AUDIT_AR } from './i18n-audit'
 import { DN_AR } from './i18n-dn'
 import { DEC22_AR } from './i18n-dec22'
 import { DRAFTS_AR } from './i18n-drafts'
+import { STUDIO_AR } from './i18n-studio'
 import { CTAX_AR } from './i18n-ctax'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
@@ -221,6 +222,7 @@ for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DRAFTS_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(STUDIO_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CTAX_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {

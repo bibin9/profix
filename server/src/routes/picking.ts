@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
@@ -182,7 +183,8 @@ export async function pickingRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'delivery', path: `/pick-lists/${id}/deliver`, payload: req.body, text: 'Picked goods delivered and invoiced',
+      shown: async tx => (await tx.query<{ sku: string; qty: string }>('SELECT sku, sum(picked)::text AS qty FROM pick_list_line WHERE company_id=$1 AND pick_id=$2 AND picked > 0 GROUP BY sku ORDER BY sku', [p.companyId, id])).rows }, () => withCompany(db, p.companyId, async tx => {
       const k = await lockList(tx, p, id)
       if (k.status === 'Open') throw conflict('Confirm what was picked first.')
       if (k.status !== 'Picked') throw conflict(`${k.doc_no} is already ${k.status.toLowerCase()}.`)
@@ -203,7 +205,7 @@ export async function pickingRoutes(app: FastifyInstance) {
       await audit(tx, p, 'deliver', 'pick_list', id, { status: 'Picked' }, { status: 'Delivered', invoices }, req.ip)
       const l = (await readLists(tx, p, id))[0]!
       return { ...l, actions: actions(p, l), invoices }
-    })
+    }))
   })
 
   app.post('/pick-lists/:id/cancel', async req => {

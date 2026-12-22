@@ -5,6 +5,7 @@ import { Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Section, Field, Modal } from '../components/ui'
 import { Btn } from './common'
+import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { settleForeign } from '../lib/fx'
 import { settleForeignOnServer, fxSettlePreviewOnServer, fxSettleOnServer, reversalsOnServer, reverseSettlementOnServer, type SFxPlan, type SReversal } from '../lib/server'
 import { rateOn, fmtFx, currencyDp, rateDirection } from '../lib/currency'
@@ -42,6 +43,8 @@ export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: strin
   const others = !server || !fx || !mayPay ? [] : (kind === 'bill' ? idx.data.bills.filter(b => b.supplierId === partyId) : idx.data.invoices.filter(i => i.customerId === partyId))
     .filter(x => x.id !== id && x.fx?.currency === fx.currency && openOf(x) > 0.005 && (x as { branchId?: string }).branchId === (doc as { branchId?: string } | undefined)?.branchId)
   const extra = others.filter(x => more[x.id] !== undefined)
+  // Workflow Studio 1B: a payment of it kept as a draft that waits for approval takes the place of the button
+  const waits = useDraftsFrom(doc?.id ?? '').filter(d => d.docType === (kind === 'bill' ? 'supplier_payment' : 'receipt'))
   const bal = doc ? openOf(doc) : 0
   const fBal = doc && fx ? fOpen(doc) : 0
   const amt = Number(amount || fBal), r = Number(rate) || 0
@@ -77,7 +80,8 @@ export function ForeignPanel({ kind, id }: { kind: 'bill' | 'invoice'; id: strin
         return <div key={p.id} className="wh-row small" data-testid={`fx-pay-${p.no}`}><span><b>{p.no}</b> · {fmtFx(p.fx!.amount, p.fx!.currency)} at {p.fx!.rate}{rv && <> · <span className="neg">reversed by {rv.docNo}</span></>}</span>
           <span><span className={p.fx!.diff < 0 ? 'neg' : 'pos'}>{p.fx!.diff === 0 ? 'no difference' : `${p.fx!.diff > 0 ? 'gain' : 'loss'} ${fmtAED(Math.abs(p.fx!.diff))}`}</span>
             {server && !rv && !p.advance && can('finance', 'post') && <> · <button className="link" onClick={() => { setReversing(p); setReason('') }} data-testid={`fx-reverse-${p.no}`}>Reverse</button></>}</span></div> })}
-      {bal > 0.005 && <>
+      {kind === 'bill' && <DraftsFrom rows={waits} />}
+      {bal > 0.005 && !waits.length && <>
         <div className="form-grid">
           <Field label={`Amount (${fx.currency})`} helpId="amount"><input type="number" min={0} step={dp ? 1 / 10 ** dp : 1} value={amount} placeholder={fBal.toFixed(dp)} onChange={e => setAmount(e.target.value)} data-testid="fx-amount" /></Field>
           <Field label="Rate on the day" hint={r > 0 ? rateDirection(fx.currency, r) : undefined}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRate(e.target.value)} data-testid="fx-rate" /></Field>

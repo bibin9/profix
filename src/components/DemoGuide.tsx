@@ -153,7 +153,7 @@ export function DemoGuide({ nav }: { collapsed: boolean; nav?: boolean }) {
       { label: 'Report library: every report by business question', done: seen('reports', 'report-hub') || seen('reports', 'library'), go: R('reports', 'report-hub') },
       { label: 'Open any list as a report: columns, filters, group, chart', done: seen('reports', 'builder'), go: R('crm', 'customers') },
       { label: 'Save a report for the whole company', done: grew('reports'), go: R('reports', 'builder') },
-      { label: 'Approvals inbox and the audit log', done: seen('reports', 'approvals') && seen('settings', 'audit'), go: R('reports', 'approvals') },
+      { label: 'My Tasks and the audit log', done: seen('reports', 'approvals') && seen('settings', 'audit'), go: R('reports', 'approvals') },
       { label: 'Industries and edition: switch screens on and off', done: seen('settings', 'company'), go: R('settings', 'company') },
       { label: 'Edit menu: hide what this user does not need', done: (prefs.hiddenPages ?? []).length > 0 || prefs.hidden.length > 0, go: undefined },
       { label: 'Arabic, right to left', done: !!demoProgress.arabic, go: undefined },
