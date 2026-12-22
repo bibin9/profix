@@ -13,7 +13,7 @@ const DOC_OF_ENTITY = new Map<string, string>(Object.entries(DOCS).flatMap(([k, 
  * Audit Log showed the record's internal id. The document's own number is looked up from its table, one row per entry.
  */
 const DOC_NO = `(SELECT d.doc_no FROM (${[...new Set(Object.values(DOCS).map(d => d.table as string))].map(t =>
-  `SELECT doc_no FROM ${t} x WHERE x.company_id=a.company_id AND x.id=a.entity_id AND a.entity = ANY(ARRAY[${
+  `SELECT ${t === 'posting_draft' ? 'draft_no' : 'doc_no'} AS doc_no FROM ${t} x WHERE x.company_id=a.company_id AND x.id=a.entity_id AND a.entity = ANY(ARRAY[${
     Object.values(DOCS).filter(d => d.table === t).flatMap(d => [...d.entities]).map(e => `'${e}'`).join(',')}])`).join(' UNION ALL ')}) d LIMIT 1)`
 
 /** The reference people know a record by, from what the entry recorded (document number, name, SKU or code). */
