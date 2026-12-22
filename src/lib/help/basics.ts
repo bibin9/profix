@@ -20,6 +20,7 @@ export const GETTING_STARTED: GuideSection[] = [
       'Search box: type a product code (SKU), barcode, customer name or document number such as SO-0104 and press Enter.',
       'Quick actions (top right, or Alt+Q): find any screen, or start any document with its New button. Star the ones you use most.',
       'Clock icon: the screens and documents you opened last.',
+      'Refresh (the round arrows beside Help on a screen, and beside Close on a form): shows what was just added in another tab or by someone else. The page does not reload and what you typed stays.',
       'Process finder (the path icon): type what you want to do and get the steps for it.',
       'Bell icon: notifications, such as approvals waiting for you or documents about to expire.',
       'Your name (top right): change the menu layout, switch light or dark mode, change your password, take the product tour or Sign out.',
