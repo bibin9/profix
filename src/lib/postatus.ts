@@ -48,7 +48,9 @@ export function poReceiptLine(po: { status: POStatus; cancelled?: boolean; lines
  * everything is in (or the order is closed) and some received units are not billed yet, it is the bill.
  */
 export type PoNextStep = 'receive' | 'bill'
-export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: number }): PoNextStep | undefined {
+/** Workflow Studio 2A (billFirst): where the bill comes before the goods, goods already billed come in first, then the next bill. */
+export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: number; billFirst?: { onTheWay: number } }): PoNextStep | undefined {
+  if (f.billFirst && f.billFirst.onTheWay < 0.0001 && f.unbilled > 0.0001) return 'bill'
   if (f.canReceive && f.toCome > 0.0001) return 'receive'
   if (f.unbilled > 0.0001) return 'bill'
   return undefined
