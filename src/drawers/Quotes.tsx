@@ -11,10 +11,9 @@ import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer, Pencil, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
-import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE } from '../lib/engine'
+import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE, customerDiscount, priceFor, customerPriceOn } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { printedHtml } from '../lib/printDoc'
-import { priceFor } from '../lib/engine'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Modal, Badge } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
@@ -151,7 +150,11 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
   const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
   // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
   // lines before the quotation is issued; the enquiry itself stays as it was
-  const seed = (id: string): EditLine[] => (open.find(x => x.id === id)?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}) }))
+  // each line starts at the customer's standing discount, as a new line does; not one at their own fixed price (22 Dec)
+  const seed = (id: string): EditLine[] => {
+    const e = open.find(x => x.id === id), disc = customerDiscount(idx.data, e?.customerId)
+    return (e?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(disc && !customerPriceOn(idx.data, e?.customerId, l.sku, undefined, l.uom) ? { disc } : {}), ...(l.uom ? { uom: l.uom } : {}) }))
+  }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
   const [f, setF] = useState({ customerId: editing?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: editing?.wh || (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN') })
@@ -216,7 +219,7 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
-          <LineEditor side="sell" withDisc defaultDisc={idx.data.customers.find(c => c.id === pick.customerId)?.defaultDiscount} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
+          <LineEditor key={enq} side="sell" withDisc defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
           {elines.length > 0 && <QuoteTotals lines={elines} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
@@ -230,7 +233,7 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
         </div>
-        <LineEditor side="sell" withDisc defaultDisc={idx.data.customers.find(c => c.id === f.customerId)?.defaultDiscount} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
+        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
         {lines.length > 0 && <QuoteTotals lines={lines} />}
         {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
