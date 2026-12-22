@@ -1283,10 +1283,14 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
           const ol = so.lines.find(x => x.lineNo === l.lineNo) ?? so.lines.find(x => x.sku === l.sku)
           const left = l.kind === 'stock' ? l.toDeliver : l.toInvoice
           const given = dnReview.lines?.find(x => x.sku === l.sku)
-          return { key: String(l.lineNo), sku: l.sku, ordered: ol?.qty ?? left, done: l.delivered, left, qty: dnReview.lines ? Math.min(given?.qty ?? 0, left) : left, price: ol?.price ?? 0 }
+          // QA 21 Dec: a back-ordered line is filled with what is held for it, not all that is due. Filling the whole due quantity
+          // made Post delivery note fail with "Not enough stock" until the line was cut by hand.
+          const held = l.kind === 'stock' && (ol?.backOrdered ?? 0) > 0 && ol?.allocated != null ? Math.max(0, Math.min(ol.allocated, left)) : left
+          return { key: String(l.lineNo), sku: l.sku, ordered: ol?.qty ?? left, done: l.delivered, left, qty: dnReview.lines ? Math.min(given?.qty ?? 0, left) : held, price: ol?.price ?? 0 }
         })
+        const shortHeld = !dnReview.lines && rows.some(x => x.qty < x.left)
         return <ReviewPost kind="delivery" title={tf(dnReview.mode === 'both' ? 'Review delivery and invoice for {no}' : 'Review delivery note for {no}', { no: so.no })} fx={so.fx}
-          intro={tf(dnReview.mode === 'both' ? 'Filled from {no}: change any quantity (less for a part delivery). The delivery note and its tax invoice go together.' : 'Filled from {no}: change any quantity (less for a part delivery). The goods leave {wh}; the invoice follows for what went out.', { no: so.no, wh: idx.whs.get(so.wh)?.name ?? '' })}
+          intro={tf(dnReview.mode === 'both' ? 'Filled from {no}: change any quantity (less for a part delivery). The delivery note and its tax invoice go together.' : 'Filled from {no}: change any quantity (less for a part delivery). The goods leave {wh}; the invoice follows for what went out.', { no: so.no, wh: idx.whs.get(so.wh)?.name ?? '' }) + (shortHeld && !df.review ? ' ' + tx('Back-ordered lines are filled with what is held for them; the rest goes out when stock arrives.') : '')}
           lines={rows} initial={df.review} onClose={() => draft ? toDraft() : setDnReview(null)}
           onPost={async r => {
             const picked = rows.map(x => ({ sku: x.sku, qty: r.qty[x.key] ?? 0 }))
