@@ -2,7 +2,7 @@ import { api, ApiError } from './server'
 
 /* Process Setup on the screens (server build): the shapes the server answers with, and the calls. */
 
-export type Flow = 'sales' | 'purchase' | 'transfer'
+export type Flow = 'sales' | 'purchase' | 'transfer' | 'books'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
 export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
