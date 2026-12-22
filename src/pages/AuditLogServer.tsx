@@ -1,6 +1,6 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { X } from 'lucide-react'
+import { RefreshCw, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { actionLabel, auditDetail, auditTarget, entityLabel, type AuditEntry, type AuditPage } from '../lib/auditLog'
 import { api } from '../lib/server'
