@@ -22,7 +22,7 @@ import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from '.
 import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
-import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest } from './server'
+import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -119,7 +119,12 @@ export interface Route { module: ModuleId; page?: string }
 /** Supplier quotes asked for from another screen (10 Dec): the sales order short of stock, or the Low Stock list.
  *  The request opens as a side panel over that screen, filled in with its warehouse and items. */
 export interface RfqPreset { wh: string; lines: { sku: string; qty: number }[]; soId?: string; soNo?: string; from: 'so' | 'low-stock' }
-export type DrawerSpec = { keep?: boolean; typed?: string } & (
+export type DrawerSpec = { keep?: boolean; typed?: string
+  /** BR-104 stage 3: a posting form opened again to edit this saved draft (by its id) */
+  draftOf?: string
+  /** BR-105: with draftOf, the form reopened to amend the posted document it was submitted as */
+  amendPosted?: { type: string; id: string; reason: string } } & (
+  | { kind: 'posting-draft'; id: string }
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
   | { kind: 'transfer-request-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number } }
@@ -566,6 +571,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBusy(true)
     try {
       const r = await fn()
+      // BR-104 stage 3 (PROfix save concept): Save kept a draft; nothing was posted. The draft opens in place of the form,
+      // with its Submit, Edit and Delete; the form's own steps after posting do not run
+      if (isDraftSaved(r)) {
+        const d = r.postingDraft
+        window.dispatchEvent(new Event('profix-drafts'))
+        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. Nothing is posted until you submit it.`)
+        openDrawer({ kind: 'posting-draft', id: d.id }, true)
+        return undefined
+      }
       // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)
       // a return kept as a return request (Process Setup): say so, not that the return was posted
       const said = isReturnRequest(r) ? () => r.returnRequest.message : typeof ok === 'function' ? () => ok(r) : () => ok ?? ''
@@ -577,7 +591,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return undefined
     } finally { setTimeout(() => setBusy(false), 300) }
-  }, [reload, toast])
+  }, [reload, toast, openDrawer])
   const value: Ctx = {
     data, idx, prefs, views, route, navigate, drawers,
     openDrawer, closeDrawer, closeAllDrawers,

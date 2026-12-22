@@ -26,7 +26,8 @@ test('finance: the connection drops after the receipt was saved; the screen send
   // the first send reaches the server and is saved, then the answer is lost on the way back
   const keys: string[] = []
   let dropped = false
-  await page.route('**/api/customer-receipts', async route => {
+  // BR-104 stage 3: Save sends the receipt as a draft first (then Submit posts it once); that save is the one dropped here
+  await page.route('**/api/posting-drafts', async route => {
     if (route.request().method() !== 'POST') return route.continue()
     keys.push(route.request().headers()['idempotency-key'] ?? '')
     if (!dropped) { dropped = true; await route.fetch(); return route.abort('connectionreset') }
@@ -45,6 +46,9 @@ test('finance: the connection drops after the receipt was saved; the screen send
   const after = await receiptsOf(page, c.id)
   expect(after.length - before).toBe(1)
   expect(after.filter(r => r.allocations.some(a => a.invoiceId === inv.id))).toHaveLength(1)
+  // and one draft, not two (the repeated save answered from the first)
+  const drafts = ((await (await page.request.get('/api/posting-drafts?status=all&type=receipt&mine=1')).json()).drafts as { summary: string }[]).filter(d => d.summary === inv.docNo)
+  expect(drafts).toHaveLength(1)
   const open = (await apiGet<{ id: string; outstanding: string }[]>(page, '/sales-invoices')).find(i => i.id === inv.id)!
   expect(Number(open.outstanding)).toBe(0)
 })

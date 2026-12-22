@@ -5,7 +5,8 @@ import { addItem } from './add-item'
    saved, a transaction stays open as the saved document, in place of its form, with its next step (Submit on a draft)
    right there. Started from another document (Record supplier bill on a PO), the form closes back onto that document,
    whose next step has moved on. These tests run as a new user would: without the older tests' setting that keeps the saved document open. */
-test.use({ storageState: { cookies: [], origins: [] } })
+// written before Save then Submit (BR-104 stage 3): Save and Submit in one step, as before; no other saved settings
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR

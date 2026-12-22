@@ -21,7 +21,7 @@ const PO_STATE: Record<string, string> = { open: 'Pending receipt', partly_recei
 import { MasterSelect } from '../components/MasterSelect'
 import { FxAmt } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
-import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest } from '../lib/server'
+import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE, customerPriceOn } from '../lib/engine'
@@ -89,24 +89,28 @@ function useMyStores() {
 }
 
 /** A goods receipt without a purchase order: the supplier, the store, and the items at their cost. */
-export function GRNNew({ supplierId }: { supplierId?: string } = {}) {
+export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: DraftEdit } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ sup: string; wh: string; dn: string; lines: EditLine[] }>
   // raised from the supplier's screen (10 Dec): the supplier is filled in
-  const [sup, setSup] = useState(supplierId ?? '')
-  const [wh, setWh] = useState(first)
-  const [dn, setDn] = useState('')
-  const [lines, setLines] = useState<EditLine[]>([])
+  const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
+  const [wh, setWh] = useState(df.wh ?? first)
+  const [dn, setDn] = useState(df.dn ?? '')
+  const [lines, setLines] = useState<EditLine[]>(df.lines ?? [])
   // BR-79: the supplier's delivery note or invoice, attached while receiving
   const att = usePendingFiles('buy')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
   const ready = !!sup && !!wh && lines.some(l => l.sku && l.qty > 0)
-  const save = () => void serverAct(() => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) }),
+  // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
+  const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { sup, wh, dn, lines }, summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date: today(), text: [dn.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    () => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })),
     r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}). Bill them from the receipt when the supplier's invoice comes.`)
     .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); openDrawer({ kind: 'grn', id: r.id }, true) } })
   return (
     <Drawer wide title="New goods receipt without a purchase order" subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Receive goods</Btn></Actions>}>
+      footer={<Actions><Btn perm={draft?.amend ? undefined : ['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
@@ -277,14 +281,16 @@ export function GRNView({ id }: { id: string }) {
 }
 
 /** A return without its source document: to a supplier (no purchase order) or from a customer (no invoice). */
-export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyId?: string }) {
+export function DirectReturnNew({ kind, partyId, draft }: { kind: 'prn' | 'srn'; partyId?: string; draft?: DraftEdit }) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
-  const [party, setParty] = useState(partyId ?? '')
-  const [wh, setWh] = useState(first)
-  const [reason, setReason] = useState('')
-  const [warranty, setWarranty] = useState(false)
-  const [lines, setLines] = useState<EditLine[]>([])
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ party: string; wh: string; reason: string; warranty: boolean; lines: EditLine[] }>
+  const [party, setParty] = useState(df.party ?? partyId ?? '')
+  const [wh, setWh] = useState(df.wh ?? first)
+  const [reason, setReason] = useState(df.reason ?? '')
+  const [warranty, setWarranty] = useState(df.warranty ?? false)
+  const [lines, setLines] = useState<EditLine[]>(df.lines ?? [])
   const prn = kind === 'prn'
   const att = usePendingFiles(prn ? 'buy' : 'sell')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
@@ -300,17 +306,19 @@ export function DirectReturnNew({ kind, partyId }: { kind: 'prn' | 'srn'; partyI
   const ready = !!party && !!wh && reason.trim().length >= 3 && lines.some(l => l.sku && l.qty > 0)
   const save = () => {
     const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && taxOk(l.tax) ? { tax: l.tax } : {}) }))
-    if (prn) void serverAct(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, warranty, lines: ls }),
+    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit posts the return (or raises its return request)
+    const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: prn ? 'purchase_return' : 'credit_note', form: { party, wh, reason, warranty, lines }, summary: { party: (prn ? idx.data.suppliers : idx.data.customers).find(x => x.id === party)?.name ?? '', amount: round2(net + vat), date: today(), text: [reason.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, fn)
+    if (prn) void serverAct(() => keep(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, warranty, lines: ls })),
       r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
       .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
-    else void serverAct(() => directCreditNoteOnServer({ customerId: party, wh, reason, warranty, lines: ls }),
+    else void serverAct(() => keep(() => directCreditNoteOnServer({ customerId: party, wh, reason, warranty, lines: ls })),
       r => `Goods received back. Credit note ${r.docNo} issued; ${fmtAED(Number(r.refundDue))} is held as the customer's credit: Apply advance on their next invoice uses it.`)
       .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.id); openDrawer({ kind: 'srn', id: r.id }, true) } })
   }
   return (
     <Drawer wide title={prn ? 'New purchase return without a purchase order' : 'New sales return without an invoice'}
       subtitle={prn ? 'Goods go back to the supplier at the price they credit. The debit note is held with them to set against their bills.' : 'Goods come back into the store at their current cost. The credit note is held as the customer\'s credit.'}
-      footer={<Actions><Btn perm={prn ? ['procurement', 'post'] : ['finance', 'create']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid={`${kind}-direct-save`}>{prn ? 'Return and raise debit note' : 'Receive return and issue credit note'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={prn ? ['procurement', 'post'] : ['finance', 'create']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid={`${kind}-direct-save`}>Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label={prn ? 'Supplier' : 'Customer'} required>{prn
           ? <MasterSelect kind="supplier" value={party} onChange={setParty} testid="ret-party"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
@@ -375,30 +383,35 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
 
 /** A delivery note without a sales order (10 Dec): the customer, the store and the goods going out. The stock leaves at
  *  cost now; an order is kept behind the note so the goods are invoiced from it later, in part if need be. */
-export function DNNew({ customerId, fromQuote }: { customerId?: string; fromQuote?: string } = {}) {
+export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; fromQuote?: string; draft?: DraftEdit } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ fromQuote: string; cust: string; wh: string; date: string; vehicle: string; ref: string; lines: EditLine[] }>
+  if (df.fromQuote) fromQuote = df.fromQuote
   // 21 Dec (stationery checklist 1.1): a submitted quotation goes straight to a delivery note, its lines, prices and
   // discounts copied; the quotation is accepted when the goods go out, and the order kept behind the note names it
   const quote = fromQuote ? idx.data.quotations.find(x => x.id === fromQuote) : undefined
-  const [cust, setCust] = useState(quote?.customerId ?? customerId ?? '')
-  const [wh, setWh] = useState(quote?.wh && whs.some(w => w.id === quote.wh) ? quote.wh : first)
-  const [date, setDate] = useState(today())
-  const [vehicle, setVehicle] = useState('')
-  const [ref, setRef] = useState('')
-  const [lines, setLines] = useState<EditLine[]>(() => (quote?.lines ?? []).filter(l => !idx.items.get(l.sku)?.kind).map(l => { const x = l as typeof l & { list?: number; disc?: number }
+  const [cust, setCust] = useState(df.cust ?? quote?.customerId ?? customerId ?? '')
+  const [wh, setWh] = useState(df.wh ?? (quote?.wh && whs.some(w => w.id === quote.wh) ? quote.wh : first))
+  const [date, setDate] = useState(df.date ?? today())
+  const [vehicle, setVehicle] = useState(df.vehicle ?? '')
+  const [ref, setRef] = useState(df.ref ?? '')
+  const [lines, setLines] = useState<EditLine[]>(() => df.lines ?? (quote?.lines ?? []).filter(l => !idx.items.get(l.sku)?.kind).map(l => { const x = l as typeof l & { list?: number; disc?: number }
     return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
   const att = usePendingFiles('stock')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), 0))
   const stockLines = lines.filter(l => l.sku && l.qty > 0 && !idx.items.get(l.sku)?.kind)
   const ready = !!cust && !!wh && stockLines.length > 0
-  const save = () => void serverAct(() => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, tax: l.tax })) }),
+  // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit sends the goods out
+  const save = () => void serverAct(() => asDraft({ docType: 'delivery', form: { ...(quote ? { fromQuote: quote.id } : {}), cust, wh, date, vehicle, ref, lines }, summary: { party: idx.data.customers.find(x => x.id === cust)?.name ?? '', amount: net, date, text: [quote?.no, vehicle.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    () => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, tax: l.tax })) })),
     r => quote ? `Delivery note ${r.docNo} posted from quotation ${quote.no}: the goods left ${idx.whs.get(wh)?.name}. ${quote.no} is accepted; invoice the goods from order ${r.soNo} when you are ready.`
       : `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
     .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer({ kind: 'so', id: r.soId }, true) } })
   return (
     <Drawer wide title={quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order'} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
-      footer={<Actions><Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Deliver goods</Btn></Actions>}>
+      footer={<Actions><Btn perm={draft?.amend ? undefined : ['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>

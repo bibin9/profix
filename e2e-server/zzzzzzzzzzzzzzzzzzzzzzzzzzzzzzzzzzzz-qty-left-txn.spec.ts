@@ -3,7 +3,8 @@ import { test, expect, type Page } from '@playwright/test'
 /* UAT 17 Dec ("can we keep left alignment?", "only for txn screens"): quantity columns on transaction screens are
    left-aligned, the same as the line grid; money stays right-aligned. Checked on a purchase order, receiving against
    it and the bill made from it. */
-test.use({ storageState: { cookies: [], origins: [] } })
+// written before Save then Submit (BR-104 stage 3): Save and Submit in one step, as before; no other saved settings
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR

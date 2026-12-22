@@ -4,6 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
+import { POSTED_DELETE, mayDeletePostedRole } from './chaindelete.js'
 
 /*
  * Delete on every master and transaction screen (9 Dec). A record can be deleted only while nothing downstream uses it.
@@ -30,6 +31,8 @@ export function ledgerBlocker(type: string, x: { id: string; doc_no: string; sou
     ...(x.source_type === 'manual' && type !== 'journal' ? { id: x.source_id, kind: 'journal' } : {}) }
 }
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null; blockers: Blocker[]
+  /** BR-105: a posted document the Owner or Finance may delete with a reason (POST /posted-delete) */
+  withReason?: boolean
   /** a reason with counts in it: its English template and the values, so the screen can show it in its own language (reason is it filled in) */
   reasonKey?: string; reasonVars?: Record<string, string | number> }
 /** A reason with values in it, e.g. how many units of a transfer are still on the move. */
@@ -431,8 +434,10 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       if (!(await columnsOf(tx, r.table)).has(r.col)) continue
       blockers.push(...(await blockersIn(tx, p.companyId, r.table, r.col, id)).map(x => ({ ...x, label: r.label, ...(r.kind ? { kind: r.kind } : {}) })))
     }
-    return { ...base, name: `${ps.label} ${row.doc_no ?? ''}`.trim(), allowed: can(p, ps.module, 'create') || can(p, ps.module, 'post'), deletable: false,
-      reason: `Posted to the books, so it is kept. ${ps.undo}`, blockers: uniq(blockers) }
+    return { ...base, name: `${ps.label} ${row.doc_no ?? ''}`.trim(), allowed: can(p, ps.module, 'create') || can(p, ps.module, 'post') || (POSTED_DELETE.has(type) && mayDeletePostedRole(p)), deletable: false,
+      reason: `Posted to the books, so it is kept. ${ps.undo}`, blockers: uniq(blockers),
+      // BR-105: the Owner and Finance may delete it with a reason (its posting is reversed); the screen asks the server first
+      ...(POSTED_DELETE.has(type) && mayDeletePostedRole(p) ? { withReason: true } : {}) }
   }
   throw notFound('Record type')
 }

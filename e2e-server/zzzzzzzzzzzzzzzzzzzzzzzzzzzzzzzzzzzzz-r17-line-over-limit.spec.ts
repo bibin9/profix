@@ -12,7 +12,7 @@ import { pickFirst } from './first-party'
    column moves; Save stays held with the cursor on the box. Once the line is fixed, everything is back as before.
    Roles: Finance (purchase bill, bill from a PO), Sales (quotation, sales order), Owner (purchase order, invoice),
    Warehouse (transfer). Also a phone, a tablet and Arabic. */
-test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR

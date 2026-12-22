@@ -59,6 +59,8 @@ export function api<T = unknown>(method: string, path: string, body?: unknown): 
   // a list of a screen the role may not open is not asked for: the server would refuse it, and the screens get it empty
   if (method === 'GET' && pathRefused(limitPerms, method, path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
   if (method === 'GET') return send<T>(method, path, body)
+  // BR-104 stage 3: a posting screen's Save, wrapped in asDraft, keeps the posting as a draft instead of sending it
+  if (draftCapture && method === 'POST') { const c = draftCapture; draftCapture = null; return keepAsDraft(c, path, body) as Promise<T> }
   const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
   const running = inFlight.get(sig)
   if (running) return running as Promise<T>
@@ -145,7 +147,7 @@ export async function detectServer(): Promise<boolean> {
 export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
-  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt'
+  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt' | 'posting_draft'
 export interface SHistory { at: string; action: string; entity: string; userName: string | null; roleName: string | null; before: unknown; after: unknown; fromDoc?: { kind: HistoryKind; id: string; docNo: string }; stamp?: true; dateOnly?: true }
 export const historyOnServer = (kind: HistoryKind, id: string) => api<SHistory[]>('GET', `/history/${kind}/${encodeURIComponent(id)}`)
 export const serverMe = () => api<Me>('GET', '/auth/me')
@@ -1424,6 +1426,8 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
 export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number
+  /** report step 11: how the bill will be paid (cash-payment VAT limit), recorded with the bill */
+  payIntent?: string
   /** 10 Dec: the order's lines as changed on the bill (part quantities, another price, lines left out), and items not on the order, received into wh. */
   edit?: { lines: { poLineNo: number; qty: number; price: number; tax?: string }[]; extra: { sku: string; qty: number; price: number; tax?: string }[]; wh?: string } }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
@@ -1434,17 +1438,17 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
     amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
   return api<{ id: string; docNo: string; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
-    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}), ...(p.payIntent ? { payIntent: p.payIntent } : {}) })
 }
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string }[]; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
+export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string }[]; fx?: DFx; costCentre?: string; payIntent?: string }) {
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh, ...(p.payIntent ? { payIntent: p.payIntent } : {}),
     lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
-export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string; payIntent?: string }) {
+  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...(p.payIntent ? { payIntent: p.payIntent } : {}), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
 /* ---------------- advances applied, purchase returns ---------------- */
 /** What a customer or supplier holds in advance (AED, all branches). */
@@ -1496,8 +1500,8 @@ export const directCreditNoteOnServer = (b: { customerId: string; wh: string; re
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; warranty?: boolean; lines: { lineNo: number; qty: number }[] }) =>
   api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })), ...warrantyOf(b.warranty) })
 
-export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
+export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[]; payMethod?: string }) =>
+  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.payMethod ? { payMethod: p.payMethod } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
 
 /* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
 /** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */
@@ -2098,3 +2102,62 @@ export const landedChargeTypeNewOnServer = (b: { name: string; payableAccount: s
   api<LandedChargeType>('POST', '/landed-charge-types', { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault })
 export const landedChargeTypeUpdateOnServer = (t: LandedChargeType, b: { name: string; payableAccount: string | null; vatDefault: boolean; active: boolean }) =>
   api<LandedChargeType>('PUT', `/landed-charge-types/${encodeURIComponent(t.code)}`, { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault, active: b.active, version: t.version })
+
+
+/* ---------------- BR-104 stage 3: posting drafts (Save, then Submit) ---------------- */
+/** The document types a posting screen keeps as a draft (the server's POSTING_TYPES). */
+export type PostingDocType = 'invoice' | 'delivery' | 'credit_note' | 'receipt' | 'grn' | 'bill' | 'purchase_return' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost'
+export interface SPostingDraft {
+  id: string; docType: PostingDocType; typeLabel: string; view: string | null; draftNo: string; branchId: string | null
+  party: string; amount: string | null; date: string | null; summary: string; status: 'draft' | 'submitting' | 'submitted'; version: number; lastError: string | null
+  createdBy: string | null; createdByName: string; createdAt: string; updatedAt: string; updatedByName: string
+  submittedDocId: string | null; submittedDocNo: string | null; submittedAt: string | null; ageDays: number; actions: string[]
+  path?: string; payload?: Record<string, unknown>; form?: Record<string, unknown>
+}
+/** What a draft is shown as in lists: the customer or supplier, the amount, the date and a line of what it holds. */
+export interface DraftSummary { party?: string; amount?: number | string | null; date?: string | null; text?: string }
+/** A draft opened again for Edit: its id and the version read (two edits cannot cross). */
+export interface DraftEdit { id: string; version: number; form: Record<string, unknown>
+  /** BR-105: the form reopened to amend a posted document (Owner and Finance): Save reverses it and posts the change on the same number */
+  amend?: { type: string; id: string; reason: string } }
+interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>; summary: DraftSummary; edit?: DraftEdit | null
+  /** the files picked on the form, uploaded to the draft once it is kept (they move to the document on Submit) */
+  files?: (draftId: string) => Promise<unknown> }
+let draftCapture: DraftCapture | null = null
+/** Answer of a Save that kept a draft (nothing was posted). */
+export interface DraftSaved { postingDraft: SPostingDraft }
+export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
+const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
+async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
+  const b = { docType: c.docType, path, payload: body ?? {}, form: c.form, summary: { party: c.summary.party ?? '', amount: c.summary.amount ?? null, date: c.summary.date ?? null, text: c.summary.text ?? '' } }
+  // BR-105: amending a posted document: the old posting is reversed and this one posted on its number, in one step
+  if (c.edit?.amend) { const am = c.edit.amend; return (await api<{ result: unknown }>('POST', `/posted-amend/${encodeURIComponent(am.type)}/${encodeURIComponent(am.id)}`, { ...b, reason: am.reason })).result }
+  if (c.edit) { const d = await api<SPostingDraft>('PUT', `/posting-drafts/${encodeURIComponent(c.edit.id)}`, { ...b, version: c.edit.version }); await c.files?.(d.id); return { postingDraft: d } }
+  const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown }>('POST', '/posting-drafts', b)
+  // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
+  if (r.posted) return r.result
+  // browser tests written before drafts: Save then Submit in one step, through the same two calls a person makes (the
+  // screen then attaches its files to the posted document itself, as it does when the draft is switched off)
+  if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
+  await c.files?.(r.draft!.id)
+  return { postingDraft: r.draft! }
+}
+/**
+ * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft
+ * instead of being sent (the first change it sends is the one kept). Answers the draft (isDraftSaved), or, where Process
+ * Setup switched the draft off, the posted document as before.
+ */
+export async function asDraft<T>(o: DraftCapture, fn: () => Promise<T>): Promise<T> {
+  // typed as the posting's own answer: serverAct takes a kept draft (isDraftSaved) before the screen's steps after posting
+  if (!SERVER) return fn()
+  draftCapture = o
+  try { return await fn() } finally { if (draftCapture === o) draftCapture = null }
+}
+export const postingDraftsOnServer = (q: { type?: PostingDocType; mine?: boolean } = {}) =>
+  api<{ drafts: SPostingDraft[] }>('GET', `/posting-drafts?${new URLSearchParams({ ...(q.type ? { type: q.type } : {}), ...(q.mine ? { mine: '1' } : {}) })}`)
+export const postingDraftOnServer = (id: string) => api<SPostingDraft>('GET', `/posting-drafts/${encodeURIComponent(id)}`)
+export const deletePostingDraftOnServer = (id: string) => api<{ ok: true; draftNo: string }>('DELETE', `/posting-drafts/${encodeURIComponent(id)}`)
+export interface PostingSubmitted { submitted: true; docType: PostingDocType; view: string; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
+export interface AmendCheck { available: boolean; draftId: string | null; problems: { text: string }[]; docNo: string; date: string }
+export const amendCheckOnServer = (type: string, id: string) => api<AmendCheck>('GET', `/posted-amend/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
+export const submitPostingDraftOnServer = (id: string) => api<PostingSubmitted>('POST', `/posting-drafts/${encodeURIComponent(id)}/submit`, {})
