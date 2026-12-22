@@ -23,6 +23,18 @@ export function useStartTab<T extends string>(initial: T, tabs: readonly T[], co
   const setPicked = (tab: T) => { setPickedState(tab); if (remember) try { sessionStorage.setItem(remember, tab) } catch { /* private mode */ } }
   return [picked ?? auto ?? initial, setPicked] as const
 }
+/** Where the Purchase Bills list is told which tab to open on. */
+export const BILLS_TAB_KEY = 'profix.next.bills'
+/** 22 Dec: a figure on another screen opens a list on the tab it counts (overdue payables: the Overdue tab), that one time. */
+export function openTabNext(key: string, tab: string) { nextTab = { key, tab, at: Date.now() } }
+let nextTab: { key: string; tab: string; at: number } | null = null
+/** The tab asked for by openTabNext in the last few seconds, for the list's first draw. */
+export function askedTab<T extends string>(key: string, tabs: readonly T[], now = Date.now()): T | null {
+  return nextTab && nextTab.key === key && now - nextTab.at < 5000 && (tabs as readonly string[]).includes(nextTab.tab) ? nextTab.tab as T : null
+}
+/** The list has drawn on it: the next visit opens as usual. */
+export function clearAskedTab(key: string) { if (nextTab?.key === key) nextTab = null }
+
 /** The tab a list remembered, when it is still one of its tabs. */
 export function rememberedTab<T extends string>(key: string | undefined, tabs: readonly T[]): T | null {
   if (!key || typeof sessionStorage === 'undefined') return null

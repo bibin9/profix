@@ -80,7 +80,7 @@ export function inventory(idx: Index, asOf: string, branch = 'all') {
   const low = lowStock(idx, new Set(whInScope(idx, branch, 'all').map(w => w.id)))
   const transit = transitLines(idx, asOf).filter(l => l.outstanding > 0 && (branch === 'all' || idx.whs.get(l.transfer.toWh)?.branchId === branch || idx.whs.get(l.transfer.fromWh)?.branchId === branch))
   return { value: round2(value), low: low.length, lowSkus: new Set(low.map(l => l.sku)).size, transitUnits: transit.reduce((s, l) => s + l.outstanding, 0),
-    transitByUnit: byUnit(idx, transit.map(l => ({ sku: l.sku, qty: l.outstanding }))), transitValue: round2(transit.reduce((s, l) => s + l.outstanding * avgCostAsOf(idx, l.sku, asOf), 0)) }
+    transitByUnit: byUnit(idx, transit.map(l => ({ sku: l.sku, qty: l.outstanding }))), transitValue: round2(transit.reduce((s, l) => s + l.value, 0)) }
 }
 export function pipeline(idx: Index, from: string, to: string) {
   const open = idx.data.deals.filter(d => !['Won', 'Lost'].includes(d.stage))
