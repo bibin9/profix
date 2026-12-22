@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageCircle, Send, RefreshCw, UserCheck, UserX, FlaskConical, History } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { waCustomerOnServer, waOptInOnServer, waOptOutOnServer, waTestMessageOnServer, waCheckMessageOnServer, type SWaCustomer, type SWaMessage } from '../lib/waServer'
@@ -24,13 +24,20 @@ export function WaMsgBadge({ m, testid }: { m: Pick<SWaMessage, 'status' | 'test
 /** Record an opt-in (a mobile number, how they agreed, a note) or an opt-out (how they asked, a note). With no customer
  *  given, the popup asks which customer first. */
 export function WaOptPopup({ mode, customerId, customerName, customers, suggested, onClose, onDone }: { mode: 'in' | 'out'; customerId?: string; customerName?: string
-  customers?: { id: string; name: string }[]; suggested?: string; onClose: () => void; onDone: () => void }) {
+  customers?: { id: string; name: string; phone?: string }[]; suggested?: string; onClose: () => void; onDone: () => void }) {
   const { busy, err, run } = useWaCall()
   const [cid, setCid] = useState(customerId ?? '')
   const [number, setNumber] = useState(suggested ?? '')
   const [how, setHow] = useState('')
   const [note, setNote] = useState('')
   const name = customerName ?? customers?.find(c => c.id === cid)?.name ?? ''
+  // the customer's own phone is offered when it is a mobile and nothing else has been typed
+  const lastOffer = useRef(suggested ?? '')
+  const pickCustomer = (id: string) => {
+    setCid(id)
+    const ph = customers?.find(c => c.id === id)?.phone ?? ''
+    if (mode === 'in' && (!number.trim() || number === lastOffer.current)) { const offer = ph && !mobileProblem(ph) ? showNumber(ph) : ''; lastOffer.current = offer; setNumber(offer) }
+  }
   const bad = mode === 'in' && number.trim() ? mobileProblem(number) : ''
   const ready = !!cid && !!how && (mode === 'out' || (!!number.trim() && !bad))
   const save = () => void run<unknown>(() => mode === 'in' ? waOptInOnServer(cid, { number, how, note }) : waOptOutOnServer(cid, { how, note }),
@@ -42,7 +49,7 @@ export function WaOptPopup({ mode, customerId, customerName, customers, suggeste
       ? 'Meta allows business messages only to customers who have agreed to them. Record who agreed, on which mobile number, and how.'
       : 'From now on nothing is sent to this customer on WhatsApp, until they agree again.')}</p>
     <div className="form-grid">
-      {!customerId && <Field label="Customer" required><select value={cid} onChange={e => setCid(e.target.value)} data-testid="wa-opt-customer">
+      {!customerId && <Field label="Customer" required><select value={cid} onChange={e => pickCustomer(e.target.value)} data-testid="wa-opt-customer">
         <option value="">{t('Choose…')}</option>{(customers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
       {customerId && name && <Field label="Customer"><input value={name} readOnly tabIndex={-1} /></Field>}
       {mode === 'in' && <Field label="Mobile number for WhatsApp" required hint={bad ? <span className="bad-text" data-testid="wa-opt-number-bad">{t(bad)}</span> : undefined}>

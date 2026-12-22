@@ -315,6 +315,17 @@ test("Owner: the log, a test message from the log, the daily limit's reason, and
   await expect(page.getByTestId('wa-log-why')).toContainText('No customer has opted in yet.')
   await page.getByTestId('wa-contacts').scrollIntoViewIfNeeded()
   await shot(page, 'wa-25-stop-opted-out')
+  // the page's own opt-in popup asks which customer, and offers that customer's mobile
+  await page.getByTestId('wa-optin-open').click()
+  const op = page.getByTestId('wa-opt-in-popup')
+  await op.getByTestId('wa-opt-customer').selectOption({ label: names.b })
+  await expect(op.getByTestId('wa-opt-number')).toHaveValue('+971 55 730 1142')
+  await op.getByTestId('wa-opt-customer').selectOption({ label: names.c })
+  await expect(op.getByTestId('wa-opt-number')).toHaveValue('')
+  await op.getByTestId('wa-opt-customer').selectOption({ label: names.b })
+  await shot(page, 'wa-25b-page-opt-in-popup')
+  await op.getByRole('button', { name: 'Cancel' }).click()
+  await expect(op).toHaveCount(0)
   // the customer's panel says the customer did it themselves
   await openCustomer(page, names.a)
   const line = page.locator('.drawer').last().getByTestId('wa-customer')

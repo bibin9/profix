@@ -15,6 +15,7 @@ import { DataTable } from '../components/DataTable'
 import { Badge, Btn, EmptyState, Field, KV, Modal, PageHeader, Section } from '../components/ui'
 import { t, tf } from '../lib/i18n'
 import { cx } from '../lib/util'
+import { phoneShown } from '../lib/phone'
 
 /* WhatsApp PR 1 of 5 (22 Dec, approved by the owner), Settings › WhatsApp on the server: the connection, the templates
    with the Owner's approval, who is opted in or out, and the WhatsApp log. Only the test connection exists so far: it
@@ -201,7 +202,7 @@ function Customers({ d, onDone }: { d: SWhatsApp; onDone: () => void }) {
   const { idx, openDrawer } = useApp()
   const [pop, setPop] = useState<'' | 'in' | 'out' | 'reply'>('')
   const state = new Map(d.contacts.map(k => [k.customerId, k.state]))
-  const all = idx.data.customers.filter(c => !c.inactive && !c.internal).map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name))
+  const all = idx.data.customers.filter(c => !c.inactive && !c.internal).map(c => ({ id: c.id, name: c.name, phone: phoneShown(c.phone, c.phoneCode) })).sort((a, b) => a.name.localeCompare(b.name))
   const inCount = d.contacts.filter(k => k.state === 'in').length
   return <Section title="Customers on WhatsApp" actions={<>
     {d.can.optIn && <Btn icon={<UserCheck size={15} />} onClick={() => setPop('in')} data-testid="wa-optin-open">Record an opt-in</Btn>}
