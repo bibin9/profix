@@ -174,7 +174,9 @@ export interface Transfer {
 }
 
 /** BR-109: what was asked for and why less was approved; what arrived short or damaged and how it was settled. */
-export interface TransferLineExtra { lineNo?: number; requested?: number | null; approveReason?: string | null; short?: number; shortReason?: string | null; returned?: number; writtenOff?: number }
+export interface TransferLineExtra { lineNo?: number; requested?: number | null; approveReason?: string | null; short?: number; shortReason?: string | null; returned?: number; writtenOff?: number
+  /** Server mode: what this line still has in transit as the ledger carries it: sent less received, returned and written off. */
+  transitValue?: number }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
 /** BR-42 (server mode): a purchase line's discount: the percentage typed, the line's own discount, its share of the order
@@ -362,7 +364,8 @@ export interface StockEntry {
 export interface LandedCost {
   id: string; no: string; date: string; poId: string; receiptNo: string; supplierId: string; billId: string; supplierRef: string
   charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'
-  alloc: { movementId: string; sku: string; qty: number; perUnit: number; unitCost?: number }[]; by: string
+  alloc: { movementId: string; sku: string; qty: number; perUnit: number; unitCost?: number
+    /** the part of the charges this line took; the lines add up to the charges exactly */ amount?: number }[]; by: string
   /** on the server: the goods receipt's id */
   receiptId?: string
   /** 21 Dec: owed on this account (its charge type's), with no supplier bill */

@@ -23,6 +23,7 @@ import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
 import { transitLeft } from '../lib/moneyfigures'
+import { quoteWinRate } from '../lib/winRate'
 import { costRestricted } from '../lib/costAccess'
 import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
@@ -306,7 +307,7 @@ function Transfers() {
     qty: t.lines.reduce((s, l) => s + l.qty, 0), lineCount: t.lines.length, received: t.receipts.length ? t.receipts[t.receipts.length - 1].date : '', outstanding: t.dispatch ? t.lines.reduce((s, l) => s + transferLeft(l), 0) : 0, dispatched: t.dispatch?.date ?? '',
     // per unit, never bundles plus rolls plus pieces in one number (review 11 Dec, problem 18), and the value at cost
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: transferLeft(l) }))) : [],
-    transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + transferLeft(l) * avgCostAsOf(idx, l.sku, today()), 0))),
+    transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + round2(transferLeft(l) * avgCostAsOf(idx, l.sku, today())), 0))),
   }))
   return <ListPage title="Transfers" sub="Request, approve, dispatch and receive stock between warehouses and branches." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
@@ -487,9 +488,9 @@ function Quotations() {
     _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
     enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
   const rows = allRows.filter(r => tab === 'All' || r.status === tab)
-  const decided = all.filter(q => q.status !== 'Sent' && q.status !== 'Ready to send')
-  const winRate = decided.length ? decided.filter(q => q.status === 'Accepted').length / decided.length : 0
-  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${tf('Win rate {pct}% of decided quotes.', { pct: Math.round(winRate * 100) })}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+  // 22 Dec: accepted ÷ (accepted + declined); a draft was counted as decided, so 12 of 15 showed as 75% (see lib/winRate)
+  const win = quoteWinRate(all)
+  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${win.decided ? tf('Win rate {pct}%: {won} accepted of {n} decided (accepted or declined). Open and expired quotes are not counted.', { pct: win.pct, won: win.accepted, n: win.decided }) : t('Win rate shows once a quote is accepted or declined.')}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     bulk={{ noun: ['quotation', 'quotations'], all: new Set(idx.data.quotations.map(x => x.id)), del: 'quotation', delModule: 'sales' }}
     mine={r => !!r.owner && sameUser(r.owner, user)}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS], count: qCount }}

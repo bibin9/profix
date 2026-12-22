@@ -8,7 +8,7 @@ import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { useSteadyChart } from '../lib/chartData'
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
 import { reducedMotion } from '../lib/motion'
 import { useMedia } from '../Shell'
@@ -37,6 +37,7 @@ import { cellValue } from '../components/DataTable'
 import { t as tr, tf, isRtl, t as tAria, tCount } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
 import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
+import { AGE_BAR, AgeBarLabel } from './charts/AgeBar'
 import { WrapSelect } from '../components/MasterSelect'
 
 const NO_BARS: { name: string; value: number }[] = []
@@ -181,6 +182,7 @@ export function ReportView({ id }: { id: string }) {
   const groups = stockGroupOptions(idx.data.items, f.category)
   const whOptions = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
   const chart = out.chart
+  const ageing = chart?.segmentKey === 'bucket' || chart?.segmentKey === 'band' // receivables by age, stock value by age
   const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)
   // round 6: the bars keep their data until a figure changes and always end drawn (useSteadyChart)
   // round 12: a group that dwarfs the rest (opening stock on the stock ledger) can be left out of the bars, so the other
@@ -307,15 +309,16 @@ export function ReportView({ id }: { id: string }) {
                 {outShown ? <>{rw(outItem.name)}: {fmtV(outItem.value)}. </> : <>{tf('{name} ({value}) is left out of the bars so the other movements can be read.', { name: rw(outItem.name), value: fmtV(outItem.value) })} </>}
                 <button className="link small" data-testid="rv-outlier-toggle" aria-pressed={outShown} onClick={() => setShowOut(!outShown)}>{tr(outShown ? 'Hide it from the bars' : 'Show it')}</button></p>}
               <ResponsiveContainer width="100%" height={150}>
-                <BarChart data={plot} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
+                <BarChart data={plot} margin={{ top: ageing ? 20 : 4, right: 12, bottom: 6, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
                   <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#4a5568" format={rw} />} interval={0} height={8 + LINE_H * mostLines(plot.map(x => rw(String(x.name))), Math.max(56, 760 / Math.max(1, plot.length)))} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), tr(chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity')]} cursor={{ fill: '#f0f4f8' }} />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim}
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim} {...(ageing ? AGE_BAR : {})}
                     onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${rw(name)}` } }) }}>
                     {plot.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? `url(#rvg-${id})` : `${barColor}55`} />)}
+                    {ageing && <LabelList dataKey="value" content={<AgeBarLabel short={phone && plot.length > 2} />} />}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>

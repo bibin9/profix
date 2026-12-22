@@ -4,7 +4,7 @@ import { lcEntries } from './lc'
 import { fxTag } from './currency'
 import type { Account, Bill, Data, Invoice, Payment } from './types'
 import { PostingError, VAT_RATE, docFx, inheritFx, assertVatOpen, deliveriesOf, nextNo, type Index } from './engine'
-import { addDays, daysBetween, round2, today, uid } from './util'
+import { addDays, daysBetween, fmtAED, round2, today, uid } from './util'
 import { ADV_ACC, termsOnCreate } from './terms'
 import { RETAINER_ACC } from './books'
 import { isDirectExpense } from './coa'
@@ -596,6 +596,10 @@ export function setStatement(d: Data, account: string, date: string, balance: nu
 }
 
 /* ---------------- AP aging used by dashboards ---------------- */
+/** 22 Dec (UAT: the tile said AED 0 due while 63,555.00 was overdue): the dashboards' payables tile counts what is overdue
+ *  with what falls due in 14 days, and names both to the fils. */
+export const PAY_DUE_LABEL = 'Payables overdue or due in 14 days'
+export const payDueText = (overdue: number, soon: number, tr: (s: string) => string) => `${fmtAED(overdue)} ${tr('overdue')} · ${fmtAED(soon)} ${tr('due in 14 days')}`
 export function payablesFromBills(idx: Index, asOf: string) {
   let total = 0, dueSoon = 0, overdue = 0
   for (const b of idx.data.bills) {

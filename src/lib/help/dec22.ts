@@ -234,7 +234,7 @@ export const SERVER_MASTER_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Check the balance', clicks: [{ do: 'Balance (AED) is the book balance. Reconcile it with the bank under Finance › Bank & Cash.' }] },
   ] },
-  'inventory:item-lists': M('Brands, divisions, item departments and item types. Reports such as Brand Wise sales group by them.', 'an item', [{ do: 'Click New brand (or New division, New item department, New item type), type the name and click Add.', see: 'Brand must be filled on every item, so set up your brands before the items.' }]),
+  'inventory:item-lists': M('Brands, divisions, item departments and item types. Reports such as Brand Wise sales group by them.', 'an item', [{ do: 'Click New brand (or New division, New item department, New item type), type the name and click Add.', see: 'Brand is optional on an item; items with none show as "No brand" in the reports.' }]),
   'crm:customer-types': M('How customers are classed, such as Trade, Project, Retail or Export. Reports can group by it.', 'a customer', [{ do: 'Click New customer type, type the name and click Add.' }]),
   'crm:titles': M('Mr, Mrs, Ms, Dr, Eng and the rest, picked for a person who is a customer or supplier and for a contact person.', 'a customer or supplier', [{ do: 'Click New title, type it and click Add.' }]),
   'crm:places': M('Countries, and the cities under each, picked on customers and suppliers.', 'a customer or supplier', [{ do: 'Click New country and give its name and two-letter code, or New city and the country it belongs to.' }]),

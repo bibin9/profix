@@ -459,7 +459,7 @@ export function ReportBuilder() {
                     <XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} />
                     <Line dataKey="value" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 3 }} {...anim} /></LineChart>
                 ) : (
-                  <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
+                  <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 6, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
                     <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#666" />} interval={0} height={8 + LINE_H * mostLines(chartData.map(x => String(x.name)), Math.max(56, 760 / Math.max(1, chartData.length)))} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
                     <Bar dataKey="value" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} onClick={(d: { name?: string }) => drill(String(d.name))} /></BarChart>
                 )}

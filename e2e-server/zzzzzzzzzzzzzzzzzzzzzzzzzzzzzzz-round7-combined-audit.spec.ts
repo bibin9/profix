@@ -4,7 +4,7 @@ import { addItem } from './add-item'
 
 /* Round seven combined regression (15 Dec): where the eight changes meet on one screen.
    - Customer and supplier one page (A) with the documents dropbox (B), opened from "+ New" on a full-width order (H).
-   - Item one page with Brand required (C), "+ New item" from a purchase order (H), the item goes on the line.
+   - Item one page, Brand optional since 22 Dec (C), "+ New item" from a purchase order (H), the item goes on the line.
    - Sales order: back-order badges (D) and the tax code column (E) together, new and saved, full width (H).
    - Purchase order: tax codes (E), the new statuses and change after receipt (G), Edit and Print at the top (H);
      a received line keeps its tax code as well as its price and unit.
@@ -101,7 +101,7 @@ test('Owner: on a full-width sales order "+ New customer" is offered (20 Dec); "
   await shot(page, 'r7-03-owner-so-line-and-tax-code-kept')
 })
 
-test('Owner: "+ New item" on a full-width purchase order: one-page form, Brand required, the item goes on the line with its tax code', async ({ page }) => {
+test('Owner: "+ New item" on a full-width purchase order: one-page form, Brand optional, the item goes on the line with its tax code', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
@@ -114,9 +114,8 @@ test('Owner: "+ New item" on a full-width purchase order: one-page form, Brand r
   await expect(drawer(page).getByTestId('form-jump')).toBeVisible()
   await drawer(page).getByTestId('item-sku').fill(`R7Q-${n}`)
   await drawer(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Round seven quick ${n}`)
-  await drawer(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Brand')
-  await shot(page, 'r7-05-owner-new-item-from-po-brand-required')
+  await expect(drawer(page).locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
+  await shot(page, 'r7-05-owner-new-item-from-po-brand-optional')
   await pickFirst(drawer(page).getByTestId('item-brand'))
   await drawer(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText(`Item R7Q-${n} created`)

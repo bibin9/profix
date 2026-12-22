@@ -136,7 +136,7 @@ export function LandedCostsPage() {
       </div>
       {lcvDrafts.bar}
       {lcvDrafts.on ? lcvDrafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'lcv', id: r._id })} empty={<EmptyState title="No landed costs yet">Add freight and duty to an import receipt.</EmptyState>}
-        cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods from' }, { key: 'by', label: 'Charged by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }]} /></div>}
+        cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods supplier' }, { key: 'by', label: 'Charges billed by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }]} /></div>}
     </div>
   )
 }

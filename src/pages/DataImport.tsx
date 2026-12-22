@@ -52,7 +52,7 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
   const [rows, setRows] = useState<string[][] | null>(null)
   const [fileName, setFileName] = useState('')
   const [paste, setPaste] = useState('')
-  // BRD v1.3 BR-84: on the server a new item row needs its brand, as on the item form
+  // BRD v1.3 BR-84: on the server a blank Category stays blank, as on the item form (Brand is optional too, 22 Dec)
   const [o, setO] = useState<ImportOptions>(() => ({ ...defaultOptions(data), ...(server ? { catalogue: true } : {}) }))
   const [show, setShow] = useState<'all' | 'error' | 'ok'>('all')
   const [done, setDone] = useState<ImportResult | null>(null)
