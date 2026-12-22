@@ -484,8 +484,8 @@ export async function mayDeletePosted(tx: Tx, p: Principal, t: DocType, id: stri
   // Process Setup (22 Dec): who may delete or amend it after posting, per step and branch
   const [flow, step] = POSTED_STEP[t]!
   const who = (await proc.currentDef(tx, p, flow, r.b))?.rules.posted?.[step] ?? 'owner_finance'
-  if (who === 'off') throw forbidden(`Process Setup does not allow a posted ${SPECS[t].label.toLowerCase()} to be deleted or amended. Reverse it with its return or a journal instead.`)
-  if (who === 'owner' && p.roleId !== 'owner') throw forbidden(`Process Setup lets only the Owner delete or amend a posted ${SPECS[t].label.toLowerCase()}.`)
+  if (who === 'off') throw forbidden(`Workflow Studio does not allow a posted ${SPECS[t].label.toLowerCase()} to be deleted or amended. Reverse it with its return or a journal instead.`)
+  if (who === 'owner' && p.roleId !== 'owner') throw forbidden(`Workflow Studio lets only the Owner delete or amend a posted ${SPECS[t].label.toLowerCase()}.`)
 }
 /** the Process Setup step of each posted document */
 const POSTED_STEP: Partial<Record<DocType, [Flow, string]>> = {

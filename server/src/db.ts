@@ -26,13 +26,36 @@ export function createPool(url = process.env.DATABASE_URL): Db {
   return pool
 }
 
+/*
+ * Checks that must see a transaction's finished work (Workflow Studio 1B: the approval gates of posted documents): they run
+ * after the caller's work and before it is committed, and one that throws undoes the whole transaction.
+ */
+export interface Closing { checks: (() => Promise<void>)[] }
+const closing = new WeakMap<Tx, Closing>()
+/** The transaction (or savepoint) open on this connection: a fresh one each time, so nothing is left over for the next. */
+export function closingOf(tx: Tx): Closing {
+  const c = closing.get(tx)
+  if (!c) throw new Error('No transaction is open')
+  return c
+}
+/** Run the work, then the checks it asked for (kept apart from those of a transaction around it). */
+async function withChecks<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const outer = closing.get(tx), mine: Closing = { checks: [] }
+  closing.set(tx, mine)
+  try {
+    const out = await fn(tx)
+    for (const check of mine.checks) await check()
+    return out
+  } finally { if (outer) closing.set(tx, outer); else closing.delete(tx) }
+}
+
 async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const tx = await db.connect()
   try {
     // BEGIN and the transaction's settings in one round trip (a simple query may hold several statements), since each
     // trip to the database costs its network latency (UAT 8 Dec: about 150 ms each)
     await tx.query(`BEGIN; ${setup(tx)}`)
-    const out = await fn(tx)
+    const out = await withChecks(tx, fn)
     await tx.query('COMMIT')
     return out
   } catch (e) {
@@ -60,7 +83,7 @@ export const ambient = new AsyncLocalStorage<Ambient>()
 async function nested<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const sp = `sp_${randomUUID().replace(/-/g, '')}`
   await tx.query(`SAVEPOINT ${sp}`)
-  try { const out = await fn(tx); await tx.query(`RELEASE SAVEPOINT ${sp}`); return out } catch (e) { await tx.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {}); throw e }
+  try { const out = await withChecks(tx, fn); await tx.query(`RELEASE SAVEPOINT ${sp}`); return out } catch (e) { await tx.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {}); throw e }
 }
 
 export function withCompany<T>(db: Db, companyId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {

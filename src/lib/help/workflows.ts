@@ -26,7 +26,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Prepare and send the quotation', screen: 'sales:quotations', clicks: [
         { do: 'On the enquiry click Prepare quotation. (Or click New quotation: "From an enquiry" to pick one, "Direct quote" if there was none.)', see: 'The quotation form opens with the customer and the lines filled in.' },
         { do: 'Check the prices, discount, validity and terms, then click Save.', see: 'The quotation is a Draft.' },
-        { do: 'Click Submit.', see: 'It is Ready to send. If Process Setup asks for approval, the button says Send for approval and the approver decides first.' },
+        { do: 'Click Submit.', see: 'It is Ready to send. If Workflow Studio asks for approval, the button says Send for approval and the approver decides first.' },
         { do: 'Click Email or WhatsApp to send it with its PDF, or print it, hand it over and click Mark as sent.', see: 'The status becomes Sent, with the date and how it was sent.' },
       ] },
       { title: 'Customer accepts: create the sales order', screen: 'sales:quotations', clicks: [
@@ -163,7 +163,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click Save, then Submit.', see: 'The request is Open and ready for the suppliers\' prices.' },
         { do: 'When their prices come back, type each price and lead time and click Save beside it. The lowest is highlighted, with each supplier\'s scorecard grade.' },
         { do: 'Choose the supplier and click Award and raise PO.', see: 'A purchase order is created for that supplier and linked here.' },
-        { do: 'Open that purchase order, check it and click Submit.', see: 'It shows Pending receipt, or waits for approval if Process Setup asks for it. Print it or email it to the supplier.' },
+        { do: 'Open that purchase order, check it and click Submit.', see: 'It shows Pending receipt, or waits for approval if Workflow Studio asks for it. Print it or email it to the supplier.' },
       ] },
       { title: 'Or order directly', screen: 'procurement:orders', clicks: [
         { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },

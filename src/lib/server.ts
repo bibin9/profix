@@ -769,17 +769,18 @@ export const postAmortizationOnServer = (month: string) => api<{ month: string; 
 /* ---------------- recurring invoices, bills and journals ---------------- */
 export interface SRecurring { id: string; no: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end: string | null; nextRun: string; status: RecurringProfile['status']; branchId: string; memo: string
   customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null
-  journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; createdBy: string | null; created: { forDate: string; date: string; docId: string; docNo: string; total: string }[] }
+  journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; createdBy: string | null; created: { forDate: string; date: string; docId: string; docNo: string; total: string }[]; waiting?: { forDate: string; draftId: string; draftNo: string }[] }
 export const mapRecurring = (r: SRecurring): RecurringProfile => ({ id: r.id, no: r.no, name: r.name, kind: r.kind, frequency: r.frequency, start: r.start, ...(r.end ? { end: r.end } : {}), nextRun: r.nextRun, status: r.status, branchId: r.branchId,
   memo: r.memo, by: r.createdBy ?? '', ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.lines ? { lines: r.lines.map(l => ({ sku: l.sku, description: l.description, qty: n(l.qty), price: n(l.price) })) } : {}),
   ...(r.supplierId ? { supplierId: r.supplierId, account: r.account ?? '', net: n(r.net), supplierRef: r.supplierRef } : {}), ...(r.journal ? { journal: r.journal.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}),
+  ...(r.waiting?.length ? { waiting: r.waiting.map(w => ({ date: w.forDate, draftId: w.draftId, draftNo: w.draftNo })) } : {}),
   created: r.created.map(c => ({ date: c.forDate, docId: c.docId, docNo: c.docNo, total: n(c.total) })) })
 export const recurringOnServer = (id: string | undefined, b: RecurInput & { branchId: string }) => api<SRecurring>(id ? 'PUT' : 'POST', id ? `/recurring/${id}` : '/recurring', {
   name: b.name.trim(), kind: b.kind, frequency: b.frequency, start: b.start, end: b.end || null, branchId: b.branchId, memo: (b.memo ?? '').trim(),
   ...(b.kind === 'invoice' ? { customerId: b.customerId, lines: (b.lines ?? []).filter(l => l.description.trim() || l.price || l.sku).map(l => ({ ...(l.sku ? { sku: l.sku } : {}), description: l.description.trim(), qty: dec(l.qty), price: dec(l.price, 2) })) } : {}),
   ...(b.kind === 'bill' ? { supplierId: b.supplierId, account: b.account, net: dec(b.net ?? 0, 2), supplierRef: (b.supplierRef ?? '').trim() } : {}),
   ...(b.kind === 'journal' ? { journal: (b.journal ?? []).filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}) })
-type RecurMade = { made: { profile: string; forDate: string; date: string; docId: string; docNo: string; total: string }[] }
+type RecurMade = { made: { profile: string; forDate: string; date: string; docId: string; docNo: string; total: string; /** kept as a draft that waits for approval */ waiting?: string }[] }
 export const runRecurringOnServer = (id?: string, mode: 'due' | 'now' = 'due') => api<RecurMade>('POST', id ? `/recurring/${id}/run` : '/recurring/run-due', id ? { mode } : {})
 export const recurringStatusOnServer = (id: string, status: RecurringProfile['status']) => api<SRecurring>('POST', `/recurring/${id}/status`, { status })
 export const skipRecurringOnServer = (id: string) => api<SRecurring>('POST', `/recurring/${id}/skip`, {})
@@ -1342,8 +1343,13 @@ export async function salesOrderOnServer(p: { customerId: string; wh: string; da
   }
   let inv: { id: string; docNo: string } | undefined
   // 9 Dec: the goods go out on the delivery note first, then the invoice bills them (one step on the server)
-  if (p.invoice && c.status === 'confirmed') inv = await api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, { date: p.date, deliver: true, salesmanId: p.salesmanId || null })
-  return { so: { ...so, status: c.status }, inv, held: undefined as string | undefined, waiting: undefined as string | undefined }
+  let invWaiting: string | undefined
+  if (p.invoice && c.status === 'confirmed') {
+    const body = { date: p.date, deliver: true, salesmanId: p.salesmanId || null }
+    const g = await orSendDraft('invoice', `/sales-orders/${so.id}/invoice`, body, { date: p.date, text: so.docNo }, () => api<{ id: string; docNo: string }>('POST', `/sales-orders/${so.id}/invoice`, body))
+    inv = g.done; if (g.waiting !== undefined) invWaiting = `Its invoice is kept as draft ${g.draft.draftNo}. ${g.waiting}`
+  }
+  return { so: { ...so, status: c.status }, inv, held: undefined as string | undefined, waiting: undefined as string | undefined, invWaiting }
 }
 export const receiptOnServer = (p: { customerId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations?: { invoiceId: string; amount: number }[] }) =>
   api<{ id: string; docNo: string }>('POST', '/customer-receipts', { customerId: p.customerId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: (p.allocations ?? []).map(a => ({ invoiceId: a.invoiceId, amount: dec(a.amount, 2) })) })
@@ -2163,6 +2169,8 @@ export interface SPostingDraft {
   /** the orders, invoices and receipts it is made from; delivers: an invoice that also sends its goods */
   sourceIds?: string[]; delivers?: boolean
   path?: string; payload?: Record<string, unknown>; form?: Record<string, unknown>
+  /** where it stands with its approval, when Process Setup holds it before posting (Workflow Studio 1B) */
+  approval?: ApprovalView
 }
 /** What a draft is shown as in lists: the customer or supplier, the amount, the date and a line of what it holds. */
 export interface DraftSummary { party?: string; amount?: number | string | null; date?: string | null; text?: string }
@@ -2181,7 +2189,7 @@ interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>;
   over?: boolean }
 let draftCapture: DraftCapture | null = null
 /** Answer of a Save that kept a draft (nothing was posted). */
-export interface DraftSaved { postingDraft: SPostingDraft; closeForm?: boolean; over?: boolean }
+export interface DraftSaved { postingDraft: SPostingDraft; closeForm?: boolean; over?: boolean; /** it needs approval and was sent for it at once */ waiting?: string }
 export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
 const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
 async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
@@ -2189,14 +2197,14 @@ async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promis
   // BR-105: amending a posted document: the old posting is reversed and this one posted on its number, in one step
   if (c.edit?.amend) { const am = c.edit.amend; return (await api<{ result: unknown }>('POST', `/posted-amend/${encodeURIComponent(am.type)}/${encodeURIComponent(am.id)}`, { ...b, reason: am.reason })).result }
   if (c.edit) { const d = await api<SPostingDraft>('PUT', `/posting-drafts/${encodeURIComponent(c.edit.id)}`, { ...b, version: c.edit.version }); await c.files?.(d.id); return { postingDraft: d } }
-  const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown }>('POST', '/posting-drafts', b)
+  const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown; waiting?: string }>('POST', '/posting-drafts', b)
   // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
   if (r.posted) return r.result
   // browser tests written before drafts: Save then Submit in one step, through the same two calls a person makes (the
   // screen then attaches its files to the posted document itself, as it does when the draft is switched off)
-  if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
+  if (!r.waiting && autoSubmitForTests()) { const s = await submitPostingDraftOnServer(r.draft!.id); if (s.waiting === undefined) return s.result; r.waiting = s.waiting; r.draft = s.draft ?? r.draft }
   await c.files?.(r.draft!.id)
-  return { postingDraft: r.draft!, ...(c.closeForm ? { closeForm: true } : {}), ...(c.over ? { over: true } : {}) }
+  return { postingDraft: r.draft!, ...(r.waiting ? { waiting: r.waiting } : {}), ...(c.closeForm ? { closeForm: true } : {}), ...(c.over ? { over: true } : {}) }
 }
 /**
  * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft
@@ -2213,7 +2221,15 @@ export const postingDraftsOnServer = (q: { type?: PostingDocType; mine?: boolean
   api<{ drafts: SPostingDraft[] }>('GET', `/posting-drafts?${new URLSearchParams({ ...(q.type ? { type: q.type } : {}), ...(q.mine ? { mine: '1' } : {}) })}`)
 export const postingDraftOnServer = (id: string) => api<SPostingDraft>('GET', `/posting-drafts/${encodeURIComponent(id)}`)
 export const deletePostingDraftOnServer = (id: string) => api<{ ok: true; draftNo: string }>('DELETE', `/posting-drafts/${encodeURIComponent(id)}`)
-export interface PostingSubmitted { submitted: true; docType: PostingDocType; view: string; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
+/** A posting that a rule of Process Setup may hold, for a step that posts more than one thing: held, it is kept as a draft and sent for approval. */
+export async function orSendDraft<T>(docType: PostingDocType, path: string, payload: Record<string, unknown>, summary: DraftSummary, post: () => Promise<T>): Promise<{ done: T; waiting?: undefined } | { done?: undefined; waiting: string; draft: SPostingDraft }> {
+  try { return { done: await post() } } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== 'approval_required') throw e
+    const r = await api<{ draft: SPostingDraft; waiting?: string }>('POST', '/posting-drafts', { docType, path, payload, form: {}, summary: { party: summary.party ?? '', amount: summary.amount ?? null, date: summary.date ?? null, text: summary.text ?? '' } })
+    return { waiting: r.waiting ?? (await submitPostingDraftOnServer(r.draft.id)).waiting ?? e.message, draft: r.draft }
+  }
+}
+export interface PostingSubmitted { submitted: boolean; /** sent for approval instead of posted (Workflow Studio 1B) */ waiting?: string; draft?: SPostingDraft; docType: PostingDocType; view: string | null; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
 export interface AmendCheck { available: boolean; draftId: string | null; problems: { text: string }[]; docNo: string; date: string }
 export const amendCheckOnServer = (type: string, id: string) => api<AmendCheck>('GET', `/posted-amend/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
 export const submitPostingDraftOnServer = (id: string) => api<PostingSubmitted>('POST', `/posting-drafts/${encodeURIComponent(id)}/submit`, {})

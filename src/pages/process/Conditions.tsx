@@ -1,0 +1,109 @@
+import { FolderPlus, Plus, Trash2 } from 'lucide-react'
+import { useApp } from '../../lib/store'
+import { Btn } from '../../components/ui'
+import { MasterSelect } from '../../components/MasterSelect'
+import type { CondField, Setup, Test, TestOp, When } from '../../lib/process'
+
+/* Process Setup: grouped conditions of an approval rule (22 Dec). "All of" or "any of" a few tests, with groups inside,
+   chosen from lists. There is nothing to type but numbers. */
+
+const OP: Record<TestOp, string> = { gt: 'is above', gte: 'is at least', lt: 'is below', lte: 'is up to', between: 'is from … to', empty: 'is not known', yes: 'yes', no: 'no', in: 'is one of', notIn: 'is none of' }
+const OPS: Record<CondField['type'], TestOp[]> = { number: ['gt', 'gte', 'lt', 'lte', 'between', 'empty'], yesno: ['yes', 'no'], choice: ['in', 'notIn', 'empty'] }
+const DEEPEST = 3
+const isGroup = (x: Test | When): x is When => 'join' in x
+
+/** The choices of a field that is picked from a list. */
+function choices(f: CondField, s: Setup): { id: string; name: string }[] {
+  const plain = (l: string[]) => l.map(x => ({ id: x, name: x }))
+  switch (f.of) {
+    case 'branch': return s.branches
+    case 'warehouse': return s.warehouses
+    case 'partyGroup': return s.partyGroups
+    case 'role': return s.roles
+    case 'category': return plain(s.categories)
+    case 'currency': return plain(s.currencies)
+    case 'department': return plain(s.departments)
+    default: return []
+  }
+}
+
+/** Grouped conditions in plain words. */
+export function whenWords(w: When, s: Setup, party: (id: string) => string): string {
+  return w.items.map(x => {
+    if (isGroup(x)) return `(${whenWords(x, s, party)})`
+    const f = s.catalog.fields.find(q => q.id === x.field)
+    if (!f) return x.field
+    const label = f.label.charAt(0).toLowerCase() + f.label.slice(1), n = (v?: number) => (v ?? 0).toLocaleString('en-US')
+    if (f.type === 'yesno') return x.op === 'yes' ? label : `not: ${label}`
+    if (x.op === 'empty') return `${label} is not known`
+    if (f.type === 'choice') return `${label} ${OP[x.op]} ${(x.values ?? []).map(v => f.of === 'party' ? party(v) : choices(f, s).find(c => c.id === v)?.name ?? v).join(', ')}`
+    return x.op === 'between' ? `${label} from ${n(x.value)} to ${n(x.to)}` : `${label} ${OP[x.op]} ${n(x.value)}`
+  }).join(w.join === 'all' ? ' and ' : ' or ')
+}
+
+/** What still has to be filled in, in words; empty when the conditions are complete. */
+export function whenProblem(w: When | undefined): string {
+  if (!w) return ''
+  if (!w.items.length) return 'A group of conditions is empty: add a condition or remove the group.'
+  for (const x of w.items) {
+    if (isGroup(x)) { const p = whenProblem(x); if (p) return p; continue }
+    if (['gt', 'gte', 'lt', 'lte', 'between'].includes(x.op) && x.value === undefined) return 'Enter the number of each condition.'
+    if (x.op === 'between' && (x.to === undefined || x.to < x.value!)) return 'A condition’s range ends before it starts.'
+    if ((x.op === 'in' || x.op === 'notIn') && !x.values?.length) return 'Choose at least one value for each condition.'
+  }
+  return ''
+}
+
+const firstTest = (fields: CondField[]): Test => ({ field: fields[0]!.id, op: OPS[fields[0]!.type][0]! })
+export const newGroup = (fields: CondField[]): When => ({ join: 'any', items: [firstTest(fields)] })
+
+export function WhenEditor({ w, onChange, onRemove, fields, setup, docType, path = '0', depth = 1 }: { w: When; onChange: (w: When) => void; onRemove: () => void; fields: CondField[]; setup: Setup; docType: string; path?: string; depth?: number }) {
+  const put = (i: number, x: Test | When) => onChange({ ...w, items: w.items.map((o, j) => j === i ? x : o) })
+  const drop = (i: number) => onChange({ ...w, items: w.items.filter((_, j) => j !== i) })
+  return (
+    <div className="ps-when" data-testid={`ps-when-${path}`}>
+      <div className="ps-when-head">
+        <select value={w.join} onChange={e => onChange({ ...w, join: e.target.value as When['join'] })} aria-label="How these conditions are joined" data-testid={`ps-when-join-${path}`}><option value="any">Any of these is enough</option><option value="all">All of these must hold</option></select>
+        <button type="button" className="link small" onClick={onRemove} data-testid={`ps-when-del-${path}`}>Remove group</button>
+      </div>
+      {w.items.map((x, i) => isGroup(x)
+        ? <WhenEditor key={i} w={x} onChange={g => put(i, g)} onRemove={() => drop(i)} fields={fields} setup={setup} docType={docType} path={`${path}-${i}`} depth={depth + 1} />
+        : <TestRow key={i} t={x} onChange={t => put(i, t)} onRemove={() => drop(i)} fields={fields} setup={setup} docType={docType} id={`${path}-${i}`} />)}
+      <div className="inline-form">
+        <Btn size="sm" icon={<Plus size={14} />} disabled={w.items.length >= 20} onClick={() => onChange({ ...w, items: [...w.items, firstTest(fields)] })} data-testid={`ps-when-add-${path}`}>Add condition</Btn>
+        {depth < DEEPEST && <Btn size="sm" icon={<FolderPlus size={14} />} disabled={w.items.length >= 20} onClick={() => onChange({ ...w, items: [...w.items, { join: w.join === 'any' ? 'all' : 'any', items: [firstTest(fields)] }] })} data-testid={`ps-when-group-${path}`}>Add group</Btn>}
+      </div>
+    </div>
+  )
+}
+
+function TestRow({ t, onChange, onRemove, fields, setup, docType, id }: { t: Test; onChange: (t: Test) => void; onRemove: () => void; fields: CondField[]; setup: Setup; docType: string; id: string }) {
+  const f = fields.find(x => x.id === t.field) ?? fields[0]!
+  const amount = (k: 'value' | 'to', label: string) => <input type="number" step="any" value={t[k] ?? ''} aria-label={label} onChange={e => onChange({ ...t, [k]: e.target.value === '' ? undefined : Number(e.target.value) })} data-testid={`ps-when-${k}-${id}`} />
+  const vals = t.values ?? []
+  const pick = (v: string) => onChange({ ...t, values: vals.includes(v) ? vals.filter(x => x !== v) : [...vals, v] })
+  return (
+    <div className="ps-when-row" data-testid={`ps-when-row-${id}`}>
+      <select value={t.field} aria-label="Condition" onChange={e => { const n = fields.find(x => x.id === e.target.value)!; onChange({ field: n.id, op: OPS[n.type][0]! }) }} data-testid={`ps-when-field-${id}`}>{fields.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+      <select value={t.op} aria-label="Comparison" onChange={e => { const op = e.target.value as TestOp; onChange({ field: t.field, op, ...(f.type === 'number' && op !== 'empty' ? { value: t.value } : {}), ...(f.type === 'choice' && op !== 'empty' ? { values: vals } : {}) }) }} data-testid={`ps-when-op-${id}`}>{OPS[f.type].map(o => <option key={o} value={o}>{OP[o]}</option>)}</select>
+      {f.type === 'number' && t.op !== 'empty' && <span className="ps-when-num">{amount('value', 'Number')}{t.op === 'between' && <> to {amount('to', 'Up to')}</>} <span className="small muted">{f.unit}</span></span>}
+      <button type="button" className="btn btn-ghost" aria-label="Remove condition" onClick={onRemove} data-testid={`ps-when-rm-${id}`}><Trash2 size={15} /></button>
+      {f.type === 'choice' && t.op !== 'empty' && (f.of === 'party' ? <PartyPick vals={vals} onPick={pick} docType={docType} setup={setup} id={id} />
+        : <div className="ps-checks ps-when-vals">{choices(f, setup).map(c => <label key={c.id} className="ps-check"><input type="checkbox" checked={vals.includes(c.id)} onChange={() => pick(c.id)} data-testid={`ps-when-val-${id}-${c.id}`} /> {c.name}</label>)}
+          {!choices(f, setup).length && <span className="small muted">{f.of === 'department' ? 'No department is set yet: open Approvers to give your users a department.' : 'There is nothing to choose from yet.'}</span>}</div>)}
+    </div>
+  )
+}
+
+/** Customers (sales) or suppliers (purchases), added one by one from the usual searchable list with "+ New". */
+function PartyPick({ vals, onPick, docType, setup, id }: { vals: string[]; onPick: (v: string) => void; docType: string; setup: Setup; id: string }) {
+  const { idx } = useApp()
+  const buy = docType === 'purchase_order' || docType === 'purchase_return'
+  const list = buy ? idx.data.suppliers : idx.data.customers
+  const name = (v: string) => list.find(p => p.id === v)?.name ?? setup.parties.find(p => p.id === v)?.name ?? v
+  return <div className="ps-when-vals">
+    {vals.map(v => <span key={v} className="chip-lite">{name(v)} <button type="button" className="link small" aria-label={`Remove ${name(v)}`} onClick={() => onPick(v)}>×</button></span>)}
+    <MasterSelect kind={buy ? 'supplier' : 'customer'} noOpen value="" onChange={v => { if (v && !vals.includes(v)) onPick(v) }} testid={`ps-when-party-${id}`}>
+      <option value="">{buy ? 'Add a supplier…' : 'Add a customer…'}</option>{list.filter(p => !vals.includes(p.id)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect>
+  </div>
+}

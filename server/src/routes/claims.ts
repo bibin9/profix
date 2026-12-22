@@ -34,6 +34,9 @@ async function read(tx: Tx, companyId: string, id?: string) {
   return c.map(x => ({ ...x, lines: l.filter(y => y.claimId === x.id).map(y => ({ account: y.account, description: y.description, amount: y.amount, vat: y.vat })) }))
 }
 
+/** What this user may decide on a claim now, as the approve and reject steps below check it (My Tasks). */
+export const claimActions = (p: Principal, c: { status: string; branchId: string }) => c.status === 'Submitted' && can(p, 'finance', 'post') && canBranch(p, c.branchId) ? ['approve', 'reject'] : []
+
 /** HR sees the claims it raises, Finance the claims it decides and pays; each only for its own branches. */
 function mayView(p: Principal) {
   if (!can(p, 'hr', 'view') && !can(p, 'finance', 'view')) throw forbidden()

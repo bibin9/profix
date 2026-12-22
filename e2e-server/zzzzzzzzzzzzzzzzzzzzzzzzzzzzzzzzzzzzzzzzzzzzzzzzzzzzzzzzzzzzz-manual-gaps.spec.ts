@@ -210,7 +210,8 @@ test('4 stock request: the Sharjah storekeeper saves a Draft, edits it, submits 
   await go(page, '/inventory/transfers')
   await page.getByTestId('request-transfer').click()
   await page.getByTestId('trq-from').selectOption('WH-DXB-MAIN')
-  await page.getByTestId('trq-reason').fill('Customer order')
+  // typed within milliseconds of the popup opening, the text is sometimes dropped while the stock figures load: type until it stays
+  await expect(async () => { await page.getByTestId('trq-reason').fill('Customer order'); await page.waitForTimeout(150); await expect(page.getByTestId('trq-reason')).toHaveValue('Customer order', { timeout: 500 }) }).toPass()
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('6')
   await page.getByTestId('trq-save').click()
