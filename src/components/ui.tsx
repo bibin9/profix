@@ -1,3 +1,4 @@
+import { RefreshRound } from './ListTools'
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
@@ -265,7 +266,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     return () => { ro.disconnect(); mo.disconnect(); mq.removeEventListener?.('change', check) }
   }, [hasFoot])
   // round 6: on a full-screen form, messages sit just above its footer, so a long "Basic · 4 missing" never covers Save or Cancel
-  useFootHeight(footRef, !!top && !!full && !quick && hasFoot)
+  useFootHeight(footRef, !!top && (!!full || !!txn) && !quick && hasFoot)
   const more = (footOver || footOpen) && <button type="button" className="btn drawer-foot-more" aria-expanded={footOpen} onClick={() => setFootOpen(o => !o)} data-testid="drawer-foot-more">{t(footOpen ? 'Fewer' : 'More')}</button>
   const footCls = cx('drawer-foot', footOpen && 'foot-open', footOver && !footOpen && 'foot-fold')
   // the field last in use here: when a "+ New …" popup on top closes, the cursor goes back to it, not to the top (8 Dec)
@@ -302,6 +303,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
           {top && !quick && !missing && <NewWindowLink />}
+          {top && !missing && <RefreshRound testid="panel-refresh" />}
           <button className="icon-btn" onClick={shut} aria-label={t('Close')} data-testid="drawer-close"><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}

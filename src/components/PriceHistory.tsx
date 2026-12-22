@@ -1,3 +1,4 @@
+import { onDataRefresh } from '../lib/dataRefresh'
 import { useEffect, useRef, useState } from 'react'
 import { History } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -36,6 +37,7 @@ export interface PriceHistory {
 interface Ask { side: PriceSide; sku: string; party?: string; scope: 'party' | 'all'; from?: string; to?: string; limit?: number; billedOnce?: boolean }
 
 const cache = new Map<string, { at: number; p: Promise<PriceHistory> }>()
+onDataRefresh(() => cache.clear())
 const keyOf = (a: Ask) => JSON.stringify([a.side, a.sku, a.party ?? '', a.scope, a.from ?? '', a.to ?? '', a.limit ?? 50, !!a.billedOnce])
 
 /** The demo (no server): the same answer worked out from the documents in the browser. */
@@ -66,7 +68,7 @@ function localHistory(d: Data, a: Ask, may: PriceHistory['may']): PriceHistory {
 
 /** One price history question, asked when the icon is hovered or the panel opens; the same question is not asked twice a minute. */
 function usePriceHistory(a: Ask | null) {
-  const { server, idx, can } = useApp()
+  const { server, idx, refreshTick, can } = useApp()
   const [res, setRes] = useState<{ key: string; data?: PriceHistory; err?: string } | null>(null)
   const key = a ? keyOf(a) : ''
   useEffect(() => {
@@ -84,7 +86,7 @@ function usePriceHistory(a: Ask | null) {
     hit.p.then(data => { if (live) setRes({ key, data }) }, (e: Error) => { if (live) setRes({ key, err: e.message || 'Price history could not be read.' }) })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the question is its key
-  }, [key])
+  }, [key, refreshTick])
   return res && res.key === key ? res : null
 }
 
