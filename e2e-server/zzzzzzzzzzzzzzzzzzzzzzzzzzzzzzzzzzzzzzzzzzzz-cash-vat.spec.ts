@@ -36,6 +36,8 @@ const newBill = async (page: Page) => {
   if (await tab.count()) await tab.click()
   await page.getByTestId('bill-supplier').selectOption(supplierId)
 }
+// the browser tests' switch that submits every saved draft at once is turned off where this spec tests the draft itself
+const keepDrafts = (page: Page) => page.evaluate(() => localStorage.removeItem('profix.e2e.submitDrafts'))
 const screen = async (page: Page) => { await page.goto('/#/finance/cash-vat'); await settle(page); await expect(page.getByTestId('cash-vat')).toBeVisible() }
 
 test.describe.configure({ mode: 'serial' })
@@ -65,6 +67,7 @@ test('the Owner opens the screen and its Settings popup, and moves the date the 
 test('Finance: Cash on a bill over AED 100,000 warns about the VAT; Bank transfer takes the warning away; the draft keeps Cash and Submit records it', async ({ page }) => {
   await signIn(page, 'arjun')
   await newBill(page)
+  await keepDrafts(page)
   await page.getByTestId('bill-ref').fill(`CASH-${run}`)
   await page.getByTestId('bill-net').fill('150000')
   await expect(page.getByTestId('bill-pay-intent')).toHaveValue('')
@@ -106,6 +109,7 @@ test('Finance: Cash on a bill over AED 100,000 warns about the VAT; Bank transfe
 test('Finance pays it from Petty Cash: Paid by starts at Cash, the warning shows; Bank transfer is kept on the payment', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.goto('/#/finance/supplier-payments'); await settle(page)
+  await keepDrafts(page)
   await page.getByRole('button', { name: 'Pay supplier' }).first().click()
   await expect(drawer(page)).toBeVisible()
   await page.getByTestId('pay-supplier').selectOption(supplierId)
