@@ -59,6 +59,8 @@ export function api<T = unknown>(method: string, path: string, body?: unknown): 
   // a list of a screen the role may not open is not asked for: the server would refuse it, and the screens get it empty
   if (method === 'GET' && pathRefused(limitPerms, method, path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
   if (method === 'GET') return send<T>(method, path, body)
+  // BR-104 stage 3: a posting screen's Save, wrapped in asDraft, keeps the posting as a draft instead of sending it
+  if (draftCapture && method === 'POST') { const c = draftCapture; draftCapture = null; return keepAsDraft(c, path, body) as Promise<T> }
   const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
   const running = inFlight.get(sig)
   if (running) return running as Promise<T>
@@ -145,7 +147,7 @@ export async function detectServer(): Promise<boolean> {
 export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
-  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt'
+  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt' | 'posting_draft'
 export interface SHistory { at: string; action: string; entity: string; userName: string | null; roleName: string | null; before: unknown; after: unknown; fromDoc?: { kind: HistoryKind; id: string; docNo: string }; stamp?: true; dateOnly?: true }
 export const historyOnServer = (kind: HistoryKind, id: string) => api<SHistory[]>('GET', `/history/${kind}/${encodeURIComponent(id)}`)
 export const serverMe = () => api<Me>('GET', '/auth/me')
@@ -891,7 +893,8 @@ export async function creditNoteOnServer(invoiceId: string, lines: { sku: string
 
 /* ---------------- quotations ---------------- */
 export interface SQuote { sentOn?: string | null; sentVia?: string | null; sentTo?: string | null; version?: number; approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
-  lines?: { sku: string; qty: string; unitPrice: string; discount: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
+  lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; discount: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
+  declines?: { lineNo: number; sku: string; qty: string; value: string; reason: string; at?: string }[] }
 // BRD 20 Dec (BR-104, BR-107): a draft is submitted (ready to send), and is Sent only once it went to the customer
 const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Draft', ready: 'Ready to send', sent: 'Sent', accepted: 'Accepted', lost: 'Declined' }
 /** A document's currency as the screens keep it: nothing for AED. */
@@ -900,8 +903,9 @@ const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?:
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
   return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
-    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
-    ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}) }
+    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...netLine(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
+    ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}),
+    ...(q.declines?.length ? { declines: q.declines.map(x => ({ lineNo: x.lineNo, sku: x.sku, qty: n(x.qty), value: n(x.value), reason: x.reason, ...(x.at ? { on: String(x.at).slice(0, 10) } : {}) })) } : {}) }
 }
 /** BRD 20 Dec (BR-104): a draft quotation submitted, ready to send. */
 export const submitQuoteOnServer = (id: string) => api<SQuote>('POST', `/quotations/${id}/submit`, {})
@@ -913,7 +917,7 @@ const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != nu
 export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean }) =>
   // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
   // BRD 20 Dec (BR-104): draft saves it as a draft; left out, it is submitted (ready to send)
-  api<SQuote>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}) })
+  api<SQuote & { autoSubmit?: AutoSubmit }>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}) })
 /** BRD 20 Dec (BR-105): change a quotation that is not accepted or declined; customer and branch stay, validity keeps its length. */
 export const updateQuoteOnServer = (id: string, q: { customerId: string; branchId: string; wh?: string; date: string; validDays: number; version: number; lines: QLineIn[]; fx?: { currency: string; rate: number } }) =>
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
@@ -922,7 +926,7 @@ export const updateQuoteOnServer = (id: string, q: { customerId: string; branchI
 const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
   ({ customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const enquiryOnServer = (e: Parameters<typeof enquiryBody>[0] & { draft?: boolean }) =>
-  api<{ id: string; docNo: string }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
+  api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
 /** BRD 20 Dec (BR-104, BR-105): change a draft or open enquiry; submit a draft (it is Open, ready to quote). */
 export const updateEnquiryOnServer = (id: string, e: Parameters<typeof enquiryBody>[0]) => api<{ id: string; docNo: string }>('PUT', `/enquiries/${id}`, enquiryBody(e))
 export const submitEnquiryOnServer = (id: string) => api<{ id: string; docNo: string }>('POST', `/enquiries/${id}/submit`, {})
@@ -947,10 +951,13 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
 /** Accepted: a sales order with the quoted lines, from the quoted warehouse, then confirmed like any new order (stock
  *  reserved). Only an order over the customer's credit limit stays on credit hold (UAT review F04): a customer with no
  *  limit is never held. */
-export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false) {
+/** 21 Dec (client): a quoted line the customer declined on accepting: its line number, the quantity declined and why. */
+export type QuoteDeclineIn = { lineNo: number; qty: number; reason: string }
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false, declines: QuoteDeclineIn[] = []) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
-  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string }>('POST', `/quotations/${id}/convert`, { ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
+  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', `/quotations/${id}/convert`, { ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc) : {}),
+    ...(declines.length ? { declines: declines.map(x => ({ lineNo: x.lineNo, qty: dec(x.qty, 4), reason: x.reason.trim() })) } : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
   if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
   // 20 Dec (client): the order is saved as a draft; Confirm on the order submits it
@@ -962,6 +969,8 @@ export async function convertQuoteOnServer(id: string, wh?: string, edited?: { l
   }
   return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
 }
+/** 21 Dec (client): declined quotation lines in a period, each with its reason, and the totals by reason. */
+export const quoteDeclinesOnServer = (from?: string, to?: string) => api<{ rows: { quotationId: string; docNo: string; customerName: string; lineNo: number; sku: string; itemName: string | null; qty: string; value: string; reason: string; date: string }[]; byReason: { reason: string; lines: number; value: string }[] }>('GET', `/quotations/declined${from || to ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}` : ''}`)
 export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/quotations/${id}/lost`, { reason })
 
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
@@ -986,16 +995,23 @@ export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Re
 
 /* ---------------- stock transfers ---------------- */
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
-  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string }[] }
-const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received' }
+  kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
+  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
+    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string }[] }
+const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received',
+  requested: 'Requested', approved: 'Approved', part_approved: 'Part approved', rejected: 'Rejected' }
+/** BR-109: stages before anything leaves the sender (a refused transfer had left, and came back). */
+const NOT_SENT = new Set(['draft', 'requested', 'approved', 'part_approved'])
 function mapTransfer(t: STransfer): Transfer {
-  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received) }))
+  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received),
+    ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
   // what the dispatch and receipts posted, to the fils (the panel's value card shows these, not today's average cost)
   const posted = (t.lines ?? []).some(l => l.sentValue != null)
     ? { value: { sent: round2((t.lines ?? []).reduce((s, l) => s + n(l.sentValue ?? 0), 0)), received: round2((t.lines ?? []).reduce((s, l) => s + n(l.receivedValue ?? 0), 0)) } } : {}
   return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...posted, ...procOf(t), ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}),
-    ...(t.status !== 'draft' ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
+    ...(t.kind ? { kind: t.kind === 'request' ? 'request' as const : 'transfer' as const, neededBy: t.neededBy ?? null, reason: t.reason ?? '', rejectReason: t.rejectReason ?? null, decidedBy: t.decidedByName ?? null, vehicle: t.vehicle ?? null, driver: t.driver ?? null } : {}),
+    ...(!NOT_SENT.has(t.status) && !(t.status === 'rejected' && !t.dispatchedAt) ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
     receipts: lines.some(l => l.received > 0) ? [{ id: `${t.id}-r`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.filter(l => l.received > 0).map(l => ({ sku: l.sku, qty: l.received })) } as Transfer['receipts'][number]] : [] }
 }
 /** A transfer between warehouses: saved as a draft, and dispatched straight away when asked. */
@@ -1006,13 +1022,27 @@ export async function transferOnServer(t: { fromWh: string; toWh: string; note: 
   if (dispatch && r.status === 'draft') { const g = await orApproval('transfer', r.id, () => api('POST', `/transfers/${r.id}/dispatch`, {})); if (g.waiting !== undefined) return { ...r, waiting: g.waiting as string | undefined } }
   return { ...r, waiting: undefined as string | undefined }
 }
-export const dispatchTransferOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/dispatch`, {})
+export const dispatchTransferOnServer = (id: string, carrier?: { vehicle?: string; driver?: string }) => api<STransfer>('POST', `/transfers/${id}/dispatch`, carrier ? { ...(carrier.vehicle ? { vehicle: carrier.vehicle } : {}), ...(carrier.driver ? { driver: carrier.driver } : {}) } : {})
 /** Receive at the destination: the quantities given per item (a partial receipt leaves the rest in transit). */
-export async function receiveTransferOnServer(id: string, lines: { sku: string; qty: number }[]) {
+export async function receiveTransferOnServer(id: string, lines: { sku: string; qty: number }[], shorts?: { sku: string; qty: number; reason: string }[]) {
   const cur = await api<STransfer>('GET', `/transfers/${id}`)
-  const want = (cur.lines ?? []).map(l => ({ lineNo: l.lineNo, qty: dec(lines.find(x => x.sku === l.sku)?.qty ?? 0) })).filter(l => Number(l.qty) > 0)
+  // BR-109: a short or damaged quantity, with its reason, goes on the same line and stays in transit
+  const want = (cur.lines ?? []).map(l => { const s = shorts?.find(x => x.sku === l.sku && x.qty > 0); return { lineNo: l.lineNo, qty: dec(lines.find(x => x.sku === l.sku)?.qty ?? 0), ...(s ? { short: dec(s.qty), shortReason: s.reason } : {}) } })
+    .filter(l => Number(l.qty) > 0 || 'short' in l)
   return api<STransfer>('POST', `/transfers/${id}/receive`, { lines: want })
 }
+/* BR-109: transfer requests between branches */
+export interface TransferSource { id: string; code: string; name: string; branchId: string; branchName: string }
+export const transferSourcesOnServer = () => api<TransferSource[]>('GET', '/transfers/sources')
+export const sourceStockOnServer = (wh: string) => api<{ sku: string; available: string; onHand: string }[]>('GET', `/stock?wh=${encodeURIComponent(wh)}`)
+export const requestTransferOnServer = (r: { fromWh: string; toWh: string; neededBy?: string; reason: string; note: string; lines: { sku: string; qty: number }[] }) =>
+  api<STransfer>('POST', '/transfers/request', { fromWh: r.fromWh, toWh: r.toWh, reason: r.reason, notes: r.note, ...(r.neededBy ? { neededBy: r.neededBy } : {}), lines: r.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })) })
+export const submitTransferRequestOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/submit-request`, {})
+export const approveTransferOnServer = (id: string, lines: { lineNo: number; qty: number; reason?: string }[]) =>
+  api<STransfer>('POST', `/transfers/${id}/approve`, { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.reason ? { reason: l.reason } : {}) })) })
+export const rejectTransferOnServer = (id: string, reason: string) => api<STransfer>('POST', `/transfers/${id}/reject`, { reason })
+export const refuseTransferOnServer = (id: string, reason: string) => api<STransfer>('POST', `/transfers/${id}/refuse`, { reason })
+export const settleTransferOnServer = (id: string, how: 'return' | 'write-off', reason: string) => api<STransfer>('POST', `/transfers/${id}/${how}`, { reason })
 export const cancelTransferOnServer = (id: string) => api('POST', `/transfers/${id}/cancel`, {})
 
 /* ---------------- flows moved to the server ---------------- */
@@ -1266,13 +1296,20 @@ export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedB
 /** The delivery note for an invoice raised with goods to follow: the stock leaves the warehouse now. */
 export const deliverInvoiceOnServer = (id: string, date: string) => api<{ delivery: { docNo: string } }>('POST', `/sales-invoices/${id}/deliver`, { date })
 /** A sales order, confirmed (stock reserved), and optionally invoiced straight away. */
+/** 21 Dec: Process Setup can switch a document's draft off; the server then submits it on Save and says how that went. */
+export interface AutoSubmit { ok: boolean; message?: string; approval?: boolean }
+/** The message after Save: the draft as before, or submitted (or sent for approval) at once, or why that was refused. */
+export const draftSaved = (r: object, label: string, asDraft: string, submitted: string) => {
+  const a = (r as { autoSubmit?: AutoSubmit }).autoSubmit
+  return !a ? asDraft : a.ok ? (a.approval ? `${label} saved and sent for approval.` : submitted) : `${label} was not submitted: ${a.message ?? ''}`
+}
 export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean }) {
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
   // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
   const ref = (p.customerRef ?? '').trim()
-  const so = await withFields(x => api<{ id: string; docNo: string }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...x }))
-  // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later
-  if (p.draft) return { so: { ...so, status: 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined }
+  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
+  // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later (21 Dec: unless Process Setup switches the draft off)
+  if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit }
   let c: { status: string }
   try {
     const g = await orApproval('sales_order', so.id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}))
@@ -1634,7 +1671,7 @@ export interface SBuyCheck { sku: string
   elsewhere: { wh: string; whName: string; branchName: string; available: string; spare: string }[] }
 export const buyCheckOnServer = (wh: string, skus: string[]) => api<SBuyCheck[]>('GET', `/purchase-orders/buy-check?wh=${encodeURIComponent(wh)}&skus=${encodeURIComponent(skus.join(','))}`)
 export const materialRequestsOnServer = () => api<{ rows: SMaterialRequest[]; canCreate: boolean }>('GET', '/material-requests')
-export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest>('POST', '/material-requests', b)
+export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest & { autoSubmit?: AutoSubmit }>('POST', '/material-requests', b)
 /** 20 Dec (client): a saved request is a draft; it is changed while a draft, and Submit sends it for approval. */
 export const updateMrOnServer = (id: string, b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; version: number }) => api<SMaterialRequest>('PUT', `/material-requests/${id}`, b)
 export const submitMrOnServer = (id: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/submit`, {})
@@ -1642,7 +1679,7 @@ export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', not
 export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
 export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
 export const rfqsOnServer = (soId?: string) => api<{ rows: SRfq[]; canCreate: boolean }>('GET', soId ? `/rfqs?soId=${encodeURIComponent(soId)}` : '/rfqs')
-export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq>('POST', '/rfqs', b)
+export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq & { autoSubmit?: AutoSubmit }>('POST', '/rfqs', b)
 /** 20 Dec (client): a saved request for quotation is a draft; it is changed while a draft, and Submit sends it to the suppliers. */
 export const updateRfqOnServer = (id: string, b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; version: number }) => api<SRfq>('PUT', `/rfqs/${id}`, b)
 export const submitRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/submit`, {})
@@ -2063,3 +2100,62 @@ export const landedChargeTypeNewOnServer = (b: { name: string; payableAccount: s
   api<LandedChargeType>('POST', '/landed-charge-types', { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault })
 export const landedChargeTypeUpdateOnServer = (t: LandedChargeType, b: { name: string; payableAccount: string | null; vatDefault: boolean; active: boolean }) =>
   api<LandedChargeType>('PUT', `/landed-charge-types/${encodeURIComponent(t.code)}`, { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault, active: b.active, version: t.version })
+
+
+/* ---------------- BR-104 stage 3: posting drafts (Save, then Submit) ---------------- */
+/** The document types a posting screen keeps as a draft (the server's POSTING_TYPES). */
+export type PostingDocType = 'invoice' | 'delivery' | 'credit_note' | 'receipt' | 'grn' | 'bill' | 'purchase_return' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost'
+export interface SPostingDraft {
+  id: string; docType: PostingDocType; typeLabel: string; view: string | null; draftNo: string; branchId: string | null
+  party: string; amount: string | null; date: string | null; summary: string; status: 'draft' | 'submitting' | 'submitted'; version: number; lastError: string | null
+  createdBy: string | null; createdByName: string; createdAt: string; updatedAt: string; updatedByName: string
+  submittedDocId: string | null; submittedDocNo: string | null; submittedAt: string | null; ageDays: number; actions: string[]
+  path?: string; payload?: Record<string, unknown>; form?: Record<string, unknown>
+}
+/** What a draft is shown as in lists: the customer or supplier, the amount, the date and a line of what it holds. */
+export interface DraftSummary { party?: string; amount?: number | string | null; date?: string | null; text?: string }
+/** A draft opened again for Edit: its id and the version read (two edits cannot cross). */
+export interface DraftEdit { id: string; version: number; form: Record<string, unknown>
+  /** BR-105: the form reopened to amend a posted document (Owner and Finance): Save reverses it and posts the change on the same number */
+  amend?: { type: string; id: string; reason: string } }
+interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>; summary: DraftSummary; edit?: DraftEdit | null
+  /** the files picked on the form, uploaded to the draft once it is kept (they move to the document on Submit) */
+  files?: (draftId: string) => Promise<unknown> }
+let draftCapture: DraftCapture | null = null
+/** Answer of a Save that kept a draft (nothing was posted). */
+export interface DraftSaved { postingDraft: SPostingDraft }
+export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
+const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
+async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
+  const b = { docType: c.docType, path, payload: body ?? {}, form: c.form, summary: { party: c.summary.party ?? '', amount: c.summary.amount ?? null, date: c.summary.date ?? null, text: c.summary.text ?? '' } }
+  // BR-105: amending a posted document: the old posting is reversed and this one posted on its number, in one step
+  if (c.edit?.amend) { const am = c.edit.amend; return (await api<{ result: unknown }>('POST', `/posted-amend/${encodeURIComponent(am.type)}/${encodeURIComponent(am.id)}`, { ...b, reason: am.reason })).result }
+  if (c.edit) { const d = await api<SPostingDraft>('PUT', `/posting-drafts/${encodeURIComponent(c.edit.id)}`, { ...b, version: c.edit.version }); await c.files?.(d.id); return { postingDraft: d } }
+  const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown }>('POST', '/posting-drafts', b)
+  // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
+  if (r.posted) return r.result
+  // browser tests written before drafts: Save then Submit in one step, through the same two calls a person makes (the
+  // screen then attaches its files to the posted document itself, as it does when the draft is switched off)
+  if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
+  await c.files?.(r.draft!.id)
+  return { postingDraft: r.draft! }
+}
+/**
+ * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft
+ * instead of being sent (the first change it sends is the one kept). Answers the draft (isDraftSaved), or, where Process
+ * Setup switched the draft off, the posted document as before.
+ */
+export async function asDraft<T>(o: DraftCapture, fn: () => Promise<T>): Promise<T> {
+  // typed as the posting's own answer: serverAct takes a kept draft (isDraftSaved) before the screen's steps after posting
+  if (!SERVER) return fn()
+  draftCapture = o
+  try { return await fn() } finally { if (draftCapture === o) draftCapture = null }
+}
+export const postingDraftsOnServer = (q: { type?: PostingDocType; mine?: boolean } = {}) =>
+  api<{ drafts: SPostingDraft[] }>('GET', `/posting-drafts?${new URLSearchParams({ ...(q.type ? { type: q.type } : {}), ...(q.mine ? { mine: '1' } : {}) })}`)
+export const postingDraftOnServer = (id: string) => api<SPostingDraft>('GET', `/posting-drafts/${encodeURIComponent(id)}`)
+export const deletePostingDraftOnServer = (id: string) => api<{ ok: true; draftNo: string }>('DELETE', `/posting-drafts/${encodeURIComponent(id)}`)
+export interface PostingSubmitted { submitted: true; docType: PostingDocType; view: string; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
+export interface AmendCheck { available: boolean; draftId: string | null; problems: { text: string }[]; docNo: string; date: string }
+export const amendCheckOnServer = (type: string, id: string) => api<AmendCheck>('GET', `/posted-amend/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
+export const submitPostingDraftOnServer = (id: string) => api<PostingSubmitted>('POST', `/posting-drafts/${encodeURIComponent(id)}/submit`, {})

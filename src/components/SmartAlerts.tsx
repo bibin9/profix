@@ -3,7 +3,7 @@
    points here for the kinds it does not list itself. */
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, RefreshCw, BellRing } from 'lucide-react'
+import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, RefreshCw, BellRing, FileClock } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
 import { Section, Badge } from './ui'
 import { smartAlertsOnServer, takeAlertFocus, type SmartAlert, type SmartAlerts as Data, type AlertArea, type AlertOpen } from '../lib/assistServer'
@@ -13,6 +13,7 @@ const AREAS: { id: AlertArea; label: string; icon: React.ReactNode }[] = [
   { id: 'money_in', label: 'Money in', icon: <Wallet size={15} /> }, { id: 'money_out', label: 'Money out', icon: <ReceiptText size={15} /> },
   { id: 'stock', label: 'Stock', icon: <Boxes size={15} /> }, { id: 'margin', label: 'Margin', icon: <Percent size={15} /> },
   { id: 'expenses', label: 'Expenses', icon: <AlertTriangle size={15} /> }, { id: 'cash', label: 'Cash', icon: <Banknote size={15} /> },
+  { id: 'drafts', label: 'Drafts', icon: <FileClock size={15} /> },
 ]
 const SEV: Record<SmartAlert['severity'], { tone: 'red' | 'amber' | 'blue'; label: string }> = { high: { tone: 'red', label: 'Act now' }, medium: { tone: 'amber', label: 'Soon' }, info: { tone: 'blue', label: 'For information' } }
 const aed = (v?: string) => v == null ? '' : 'AED ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -38,7 +39,7 @@ export function SmartAlerts() {
   const areas = useMemo(() => AREAS.filter(a => data?.alerts.some(x => x.area === a.id)), [data])
   const list = (data?.alerts ?? []).filter(a => area === 'all' || a.area === area)
   const open = (o: AlertOpen) => o.kind === 'item' ? openDrawer({ kind: 'item', sku: o.sku }) : o.kind === 'party' ? openDrawer({ kind: 'party', type: o.type, id: o.id })
-    : o.kind === 'account' ? openDrawer({ kind: 'account', code: o.code }) : o.kind === 'bill' ? openDrawer({ kind: 'bill', id: o.id }) : openDrawer({ kind: 'invoice', id: o.id })
+    : o.kind === 'account' ? openDrawer({ kind: 'account', code: o.code }) : o.kind === 'draft' ? openDrawer({ kind: 'posting-draft', id: o.id }) : o.kind === 'bill' ? openDrawer({ kind: 'bill', id: o.id }) : openDrawer({ kind: 'invoice', id: o.id })
   const canOpen = (r?: { module: string; page: string }) => !!r && shown(r.module as Route['module']) && allPagesOf(r.module as Route['module']).some(p => p.id === r.page)
   const admin = can('settings', 'create')
   if (data && !data.rules.length) return null

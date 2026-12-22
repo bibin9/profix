@@ -208,3 +208,6 @@ export function deliveryNoteCount(d: { salesOrders: { serverDeliveries?: { event
  */
 export const DELETE_NOTE_NAMES = 2
 export const deleteNoteListed = (blockers: number) => blockers > DELETE_NOTE_NAMES
+
+/** BR-109: what of a transfer line is still on the move: sent, less received, less returned to the sender, less written off. */
+export const transferLeft = (l: { qty: number; received: number; returned?: number; writtenOff?: number }) => l.qty - l.received - (l.returned ?? 0) - (l.writtenOff ?? 0)

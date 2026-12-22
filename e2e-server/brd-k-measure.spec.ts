@@ -203,7 +203,7 @@ async function quoteToOrder(page: Page, route: 'menu' | 'in place') {
     const pickQ = page.getByTestId('so-copy-quote-pick')
     const label = (await pickQ.locator('option').allTextContents()).find(o => o.startsWith(qt))!
     await m.pick(pickQ, { label })
-  } else await m.click(page.getByTestId('quote-accept'))
+  } else { await m.click(page.getByTestId('quote-accept')); await m.click(page.getByTestId('qa-continue')) } // 21 Dec: which lines were accepted (all, by default)
   await m.click(page.getByTestId('so-save'))
   await m.click(page.getByTestId('so-submit')) // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Sales order SO-\S+ confirmed/)

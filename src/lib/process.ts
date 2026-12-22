@@ -2,7 +2,7 @@ import { api, ApiError } from './server'
 
 /* Process Setup on the screens (server build): the shapes the server answers with, and the calls. */
 
-export type Flow = 'sales' | 'purchase' | 'transfer'
+export type Flow = 'sales' | 'purchase' | 'transfer' | 'books'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
 export type ProcDocType = 'quotation' | 'sales_order' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
@@ -10,11 +10,11 @@ export interface Level { name: string; need: 'any' | 'all'; roles: string[]; use
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
-export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]> }
+export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'> }
 export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
 export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
 
-export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean }
+export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean; posted?: boolean }
 export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null }
 export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version
   versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
@@ -48,7 +48,7 @@ export interface Note { id: string; event: string; docType: string | null; docId
 export function applyOverride(base: Def, o?: Override | null): Def {
   if (!o) return base
   return { steps: { ...base.steps, ...(o.steps ?? {}) }, skips: o.skips ?? base.skips,
-    rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) } },
+    rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) }, draft: { ...(base.rules.draft ?? {}), ...(o.rules?.draft ?? {}) }, posted: { ...(base.rules.posted ?? {}), ...(o.rules?.posted ?? {}) } },
     approvals: o.approvals ?? base.approvals, notifications: o.notifications ?? base.notifications }
 }
 

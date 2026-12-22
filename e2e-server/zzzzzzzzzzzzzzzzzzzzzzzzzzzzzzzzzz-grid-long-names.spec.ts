@@ -1,12 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* UAT feedback, 16 Dec evening: in grid rows too, a long name in a dropdown was cut off. Now every dropdown in a line
    table shows a long choice in full on more lines inside its own cell; the row grows taller, the other cells of the row
    stay lined up and the columns keep their place. Checked on the journal, payment, receipt, sales invoice and purchase
    bill as Finance and the Owner, at a laptop and a wide screen. */
 // saved bills land on their list here, as for a user (no older-test setting)
-test.use({ storageState: { cookies: [], origins: [] } })
+// written before Save then Submit (BR-104 stage 3): Save and Submit in one step, as before; no other saved settings
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
@@ -136,6 +138,7 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
   await signIn(page, 'layla')
   await press(page, 'F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('line-add-item').selectOption('LED-12')
   for (const [id, typed] of [['qty-LED-12', '4'], ['amt-LED-12', '7.25']] as const) {
     const box = page.getByTestId(id)
@@ -151,13 +154,14 @@ test('number boxes in lines: a click selects the number, typing replaces it (bil
   await expect(page.getByTestId('bill-items-vat')).toContainText('1.45')
   await expect(page.getByTestId('bill-items-grand')).toContainText('30.45')
   await shot(page, 'number-box-click-replaces-bill')
-  // it saves for that total and lands on the purchase bills list
+  // it saves for that total and the saved bill stays open (UAT 21 Dec; it landed on the bills list from 17 Dec)
   await page.getByTestId('bill-ref').fill(`NB-${Date.now() % 100000}`)
   await page.getByTestId('bill-wh').selectOption({ index: 0 })
   await page.getByTestId('bill-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)
-  await expect(page).toHaveURL(/#\/finance\/bills/)
-  await shot(page, 'bill-saved-lands-on-bills-list')
+  await expect(page.locator('.drawer')).toHaveCount(1)
+  await expect(page.locator('.drawer h2')).toContainText((await page.locator('.toast').last().innerText()).match(/[A-Z]+-\d{4}-\d{5}/)![0])
+  await shot(page, 'bill-saved-stays-on-bill')
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
   await press(page, 'F7')

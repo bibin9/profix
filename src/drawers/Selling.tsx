@@ -7,39 +7,44 @@ import { useState } from 'react'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { Printer, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { creditNoteOnServer, productWording, isReturnRequest } from '../lib/server'
+import { creditNoteOnServer, productWording, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
 import { createSalesReturn, returnableOnInvoice } from '../lib/selling'
-import { printDocument } from '../lib/printDoc'
+import { printDocument, printedHtml } from '../lib/printDoc'
+import { EmailButton } from '../components/EmailDoc'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
 import { EInvoicePanel } from '../pages/EInvoicing'
 import { RecordDetails } from '../components/RecordDetails'
 
-export function SRNNew({ invoiceId }: { invoiceId: string }) {
+export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftEdit }) {
   const { idx, act, openDrawer, user, server, serverAct } = useApp()
-  const inv = idx.data.invoices.find(i => i.id === invoiceId)
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ invoiceId: string; qty: Record<string, string>; reason: string; warranty: boolean }>
+  const inv = idx.data.invoices.find(i => i.id === (df.invoiceId ?? invoiceId))
   const can = inv ? returnableOnInvoice(idx.data, inv.id) : []
-  const [qty, setQty] = useState<Record<string, string>>({})
-  const [reason, setReason] = useState('')
-  const [warranty, setWarranty] = useState(false)
+  const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
+  const [reason, setReason] = useState(df.reason ?? '')
+  const [warranty, setWarranty] = useState(df.warranty ?? false)
   // BRD v1.3, BR-79: the customer's return note or photos, attached while the return is entered
   const att = usePendingFiles('sell')
   if (!inv) return <Drawer title="Invoice not found"><p>This invoice no longer exists.</p></Drawer>
   const net = can.reduce((s, l) => s + (Number(qty[l.sku]) || 0) * l.price, 0)
   const save = () => {
     if (server) {
-      void serverAct(() => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim(), warranty), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
+      // PROfix save concept (BR-104 stage 3): Save keeps the return as a draft; Submit takes the goods back and issues the credit note
+      void serverAct(() => asDraft({ docType: 'credit_note', form: { invoiceId: inv.id, qty, reason, warranty }, summary: { party: idx.customers.get(inv.customerId)?.name ?? '', amount: Math.round(net * (1 + VAT_RATE) * 100) / 100, date: new Date().toISOString().slice(0, 10), text: [inv.no, reason.trim(), can.filter(l => Number(qty[l.sku]) > 0).map(l => `${qty[l.sku]} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+        () => creditNoteOnServer(inv.id, can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason.trim(), warranty)), r => Number(r.creditNote.refundDue ?? 0) > 0 ? `Goods received back. Credit note ${r.creditNote.docNo} issued. ${fmtAED(Number(r.creditNote.refundDue))} more than the invoice still owed is held as the customer's credit: Apply advance on their next invoice uses it.` : `Goods received back. Credit note ${r.creditNote.docNo} issued and set off against the invoice.`)
         .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.creditNote.id); openDrawer({ kind: 'srn', id: r.creditNote.id }, true) } })
       return
     }
     let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
   return (
     <Drawer wide title={`Return goods on ${inv.no}`} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
-      footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">Receive return and issue credit note</Btn></Actions>}>
+      footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">{server ? 'Save' : 'Receive return and issue credit note'}</Btn></Actions>}>
       <Section title="What came back">
         <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Return now')}</th></tr></thead>
           <tbody>{can.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
@@ -61,7 +66,11 @@ export function SRNView({ id }: { id: string }) {
   const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: inv ? `Reason: ${r.reason}. This credit note reduces the amount due on ${inv.no}.` : `Reason: ${r.reason}. This credit is held on the customer's account against future invoices or for refund.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
   return (
     <Drawer wide del={{ type: 'credit_note', id: r.id }} title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /> · received into {idx.whs.get(r.wh)?.name} on {fmtDate(r.date)}</>}
-      top={<Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>}
+      top={<><Btn icon={<Printer size={16} />} onClick={print} data-testid="srn-print">Print credit note</Btn>
+        {/* BR-108 (20 Dec): Email with the credit note's PDF */}
+        <EmailButton perm={['sales', 'view']} testid="srn-email" vars={() => { const c = idx.customers.get(r.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: r.creditNoteNo, date: fmtDate(r.date), amount: fmtAED(r.total), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'credit_note', id: r.id } : undefined}
+          draft={() => { const c = idx.customers.get(r.customerId); return { to: c?.email ?? '', subject: `Credit note ${r.creditNoteNo}`, attachment: `${r.creditNoteNo}.pdf`,
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our credit note ${r.creditNoteNo} dated ${fmtDate(r.date)} for ${fmtAED(r.total)}${inv ? `, against invoice ${inv.no}` : ''}.\n\nKind regards,\n${idx.data.company.name}` } }} /></>}
       footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>Open invoice {inv.no}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <ReturnedTogether side="customer" id={r.id} />

@@ -1,5 +1,5 @@
 import { tCount, tStatus } from '../lib/i18n'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
 import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
 import { ActivityDone, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
@@ -9,7 +9,7 @@ import { DEAL_STAGES, STAGE_PROBABILITY } from '../lib/types'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
-import { contactOnServer, contactStepOnServer, campaignOnServer, campaignStepOnServer, cancelActivityOnServer } from '../lib/server'
+import { contactOnServer, contactStepOnServer, campaignOnServer, campaignStepOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
 import { CAMPAIGN_CHANNELS, addContact, audience, campaignResults, campaignStatus, campaigns, contacts, createCampaign, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type CampaignChannel, type Contact } from '../lib/crm'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
@@ -247,6 +247,26 @@ export function ActivitiesPage() {
 }
 
 /* =================== CRM reports =================== */
+/** 21 Dec (client): quotation lines the customer declined on accepting, by reason, with the lines behind them. */
+function DeclinedQuoteLines() {
+  const { server, openDrawer, can } = useApp()
+  const [data, setData] = useState<Awaited<ReturnType<typeof quoteDeclinesOnServer>> | null>(null)
+  const sees = server && (can('sales', 'view') || can('finance', 'view'))
+  useEffect(() => { if (!sees) return; let live = true; quoteDeclinesOnServer().then(r => { if (live) setData(r) }, () => { if (live) setData(null) }); return () => { live = false } }, [sees])
+  if (!sees || !data) return null
+  return <div className="ms-two">
+    <Section title="Declined quotation lines by reason">
+      <div data-testid="crm-rep-qdecl"><DataTable compact rows={data.byReason.map(x => ({ _id: x.reason, reason: x.reason, lines: x.lines, value: Number(x.value) }))} empty="No quotation lines declined."
+        cols={[{ key: 'reason', label: 'Reason' }, { key: 'lines', label: 'Lines', type: 'num', total: true }, { key: 'value', label: 'Value declined', type: 'aed', total: true }]} /></div>
+    </Section>
+    <Section title="Declined quotation lines">
+      <div data-testid="crm-rep-qdecl-lines"><DataTable compact rows={data.rows.map(x => ({ _id: `${x.quotationId}-${x.lineNo}`, qid: x.quotationId, docNo: x.docNo, customer: x.customerName, item: `${x.sku}${x.itemName ? ` · ${x.itemName}` : ''}`, qty: Number(x.qty), value: Number(x.value), reason: x.reason, date: x.date }))}
+        onRowClick={r => openDrawer({ kind: 'quote', id: String(r.qid) })} empty="No quotation lines declined."
+        cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'docNo', label: 'Quotation' }, { key: 'customer', label: 'Customer' }, { key: 'item', label: 'Item' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'reason', label: 'Reason' }]} /></div>
+    </Section>
+  </div>
+}
+
 export function CrmReportsPage() {
   const { idx, navigate } = useApp()
   const d = idx.data
@@ -279,6 +299,7 @@ export function CrmReportsPage() {
           <div data-testid="crm-rep-lost"><DataTable compact rows={s.lostReasons.map(x => ({ _id: x.reason, ...x }))} empty="No lost deals." cols={[{ key: 'reason', label: 'Reason' }, { key: 'deals', label: 'Deals', type: 'num', total: true }, { key: 'value', label: 'Value lost', type: 'aed', total: true }]} /></div>
         </Section>
       </div>
+      <DeclinedQuoteLines />
       <Section title="By salesperson">
         <div data-testid="crm-rep-owner"><DataTable compact rows={s.byOwner.map(x => ({ _id: x.owner, ...x }))} cols={[{ key: 'owner', label: 'Owner' }, { key: 'leads', label: 'Open leads', type: 'num', total: true }, { key: 'openDeals', label: 'Open deals', type: 'num', total: true }, { key: 'pipeline', label: 'Pipeline', type: 'aed', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true }, { key: 'winRate', label: 'Win rate', type: 'pct' }, { key: 'openActs', label: 'Open activities', type: 'num', total: true }, { key: 'overdue', label: 'Overdue', type: 'num', total: true }, { key: 'done30', label: 'Done, 30 days', type: 'num', total: true }]} /></div>
       </Section>

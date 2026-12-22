@@ -45,9 +45,9 @@ export async function stockStatusRoutes(app: FastifyInstance) {
          ORDER BY x.date, x.no`, [p.companyId, branches, sku, OPEN_SO])).rows
       const transit = (await tx.query<{ sku: string; wh: string; id: string; no: string; date: string; party: string; qty: string }>(
         `SELECT x.sku, x.wh, x.id, x.no, x.date, x.party, x.qty FROM (
-           SELECT l.company_id, l.sku, t.to_wh AS wh, t.id, t.doc_no AS no, to_char(coalesce(t.dispatched_at::date, t.doc_date),'YYYY-MM-DD') AS date, f.name AS party, sum(l.dispatched_qty - l.received_qty) AS qty
+           SELECT l.company_id, l.sku, t.to_wh AS wh, t.id, t.doc_no AS no, to_char(coalesce(t.dispatched_at::date, t.doc_date),'YYYY-MM-DD') AS date, f.name AS party, sum(l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty) AS qty
              FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh
-            WHERE l.company_id=$1 AND t.status IN ('dispatched','partly_received') AND l.dispatched_qty > l.received_qty
+            WHERE l.company_id=$1 AND t.status IN ('dispatched','partly_received') AND l.dispatched_qty > l.received_qty + l.returned_qty + l.written_off_qty
             GROUP BY l.company_id, l.sku, t.to_wh, t.id, t.doc_no, t.dispatched_at, t.doc_date, f.name) x ${scope}
          ORDER BY x.date, x.no`, [p.companyId, branches, sku])).rows
       const onOrder = (await tx.query<{ sku: string; wh: string; id: string; no: string; date: string; party: string; qty: string; expected: string | null }>(

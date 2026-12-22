@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
+import { TransferRequestsWaiting } from '../drawers/TransferRequest'
 import { Check, Undo2, X, UserCheck, Plus } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { Btn, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
@@ -32,6 +33,7 @@ export function ServerApprovals() {
     .then(r => { if (r) { setAsk(null); setReason('') } })
   return (
     <div data-testid="proc-approvals">
+      {tab === 'mine' && <TransferRequestsWaiting />}
       <div className="toolbar slim"><div className="seg" role="tablist">{TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setRows(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{label}</button>)}</div></div>
       <div className="card table-card">
         {!rows ? <p className="small muted" style={{ padding: 14 }}>Loading…</p> : !rows.length ? <EmptyState title={tab === 'mine' ? 'Nothing is waiting for you' : 'Nothing here'}>{tab === 'mine' ? 'Documents that need your approval appear here, and in the bell at the top.' : 'Approval requests appear here once a document is sent for approval.'}</EmptyState> : (

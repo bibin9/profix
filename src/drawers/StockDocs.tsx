@@ -1,17 +1,17 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
-import { stockEntryOnServer, landedCostOnServer } from '../lib/server'
+import { stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from '../lib/server'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
 import { createStockEntry, createLandedCost, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
 import { balance, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
-import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
 import { ServerPostings } from './AnyStage'
 
@@ -41,24 +41,28 @@ export function STEView({ id }: { id: string }) {
   )
 }
 
-export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage' }) {
+export function STENew({ purpose, draft }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string }>
   const damage = purpose === 'Damage'
   const issue = purpose === 'Material Issue' || damage
-  const [wh, setWh] = useState(idx.data.warehouses[0]?.id ?? '')
-  const [lines, setLines] = useState<EditLine[]>([])
-  const [reason, setReason] = useState('')
-  const [type, setType] = useState('')
+  const [wh, setWh] = useState(df.wh ?? idx.data.warehouses[0]?.id ?? '')
+  const [lines, setLines] = useState<EditLine[]>(df.lines ?? [])
+  const [reason, setReason] = useState(df.reason ?? '')
+  const [type, setType] = useState(df.type ?? '')
   // BRD v1.3, BR-79: photos of the damage or a signed issue note, attached while the entry is made
   const att = usePendingFiles('stock')
   const accounts = idx.data.accounts.filter(a => issue ? a.type === 'Expense' && !['5000', ...(server ? [] : [STOCK_ACC.adjust]), '6900'].includes(a.code) : (a.type === 'Income' || a.type === 'Equity') && a.code !== '4000')
   // server mode: the server's chart has Stock Adjustments (5100) and Other Income (4100) as the usual accounts
-  const [account, setAccount] = useState<string>(server ? (issue ? '5100' : '4100') : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received)
+  const [account, setAccount] = useState<string>(df.account ?? (server ? (issue ? '5100' : '4100') : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received))
   const neg = controlsOf(idx.data).negativeStock === 'allow'
   const value = round2(lines.reduce((s, l) => s + l.qty * (idx.avgTimeline.get(l.sku)?.at(-1)?.avg ?? idx.items.get(l.sku)?.cost ?? 0), 0))
   const save = () => {
     if (server) {
-      void serverAct(() => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) }),
+      // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit moves the stock
+      void serverAct(() => asDraft({ docType: 'stock_entry', form: { purpose, wh, lines, reason, type, account }, summary: { party: idx.whs.get(wh)?.name ?? '', amount: value || null, date: today(), text: [purpose, reason.trim(), lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+        () => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) })),
         r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
         .then(async r => { if (r) { await att.uploadTo('adjustment', r.id); openDrawer({ kind: 'ste', id: r.id }, true) } })
       return
@@ -68,7 +72,7 @@ export function STENew({ purpose }: { purpose: 'Material Issue' | 'Material Rece
   }
   return (
     <Drawer wide title={damage ? 'Damage entry' : issue ? 'Material issue' : 'Material receipt'} subtitle={damage ? 'Write off goods that are broken, expired, water-damaged or missing. The cost comes off stock and is charged to the profit and loss.' : issue ? 'Take goods out of stock for use: a site job, showroom display, repairs or samples given away' : 'Bring goods into stock without a purchase order: free samples, goods found, returns from a site'}
-      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="ste-save">{damage ? `Write off${value ? ' ' + fmtAED(value) : ''}` : issue ? 'Issue goods' : 'Receive goods'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="ste-save">{server ? 'Save' : damage ? `Write off${value ? ' ' + fmtAED(value) : ''}` : issue ? 'Issue goods' : 'Receive goods'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Warehouse"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="ste-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         {damage && <Field label="What happened"><select value={type} onChange={e => setType(e.target.value)} data-testid="ste-damage-type"><option value="">Choose…</option>{DAMAGE_TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>}
@@ -106,27 +110,31 @@ export function LCVView({ id }: { id: string }) {
   )
 }
 
-export function LCVNew({ receiptNo }: { receiptNo?: string }) {
+export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: DraftEdit }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }>
   const open = landedReceipts(idx.data)
-  const [rno, setRno] = useState(receiptNo ?? open[0]?.r.no ?? '')
+  const [rno, setRno] = useState(df.rno ?? receiptNo ?? open[0]?.r.no ?? '')
   const sel = open.find(x => x.r.no === rno)
-  const [sup, setSup] = useState(idx.data.suppliers.find(s => s.id === 's5')?.id ?? idx.data.suppliers[0]?.id ?? '')
-  const [ref, setRef] = useState('')
-  const [method, setMethod] = useState<'value' | 'qty'>('value')
-  const [charges, setCharges] = useState([{ label: 'Freight', amount: 0, vat: true }, { label: 'Customs duty', amount: 0, vat: false }, { label: 'Clearing and handling', amount: 0, vat: true }])
+  const [sup, setSup] = useState(df.sup ?? '')
+  const [ref, setRef] = useState(df.ref ?? '')
+  const [method, setMethod] = useState<'value' | 'qty'>(df.method ?? 'value')
+  const [charges, setCharges] = useState(df.charges ?? [{ label: 'Freight', amount: 0, vat: true }, { label: 'Customs duty', amount: 0, vat: false }, { label: 'Clearing and handling', amount: 0, vat: true }])
   const total = round2(charges.reduce((s, c) => s + (c.amount || 0), 0))
   const save = () => {
     // on the server: the voucher, the forwarder's bill and the cost spread are posted there in one step
-    if (server) { if (!sel?.r.id) return; void serverAct(() => landedCostOnServer({ receiptId: sel.r.id!, supplierId: sup, supplierInvoiceNo: ref, allocateBy: method, charges }),
+    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit adds the cost to the goods and raises the charges bill
+    if (server) { if (!sel?.r.id) return; void serverAct(() => asDraft({ docType: 'landed_cost', form: { rno, sup, ref, method, charges }, summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: total, date: today(), text: [rno, ref.trim(), charges.filter(c => c.amount).map(c => c.label).join(', ')].filter(Boolean).join(' · ') }, edit: draft },
+      () => landedCostOnServer({ receiptId: sel.r.id!, supplierId: sup, supplierInvoiceNo: ref, allocateBy: method, charges })),
       r => `Landed cost ${r.docNo} added. The goods now carry the freight and duty in their cost, and the charges are bill ${r.chargeBillNo}.`).then(r => { if (r) openDrawer({ kind: 'lcv', id: r.id }, true) }); return }
     let id = ''; if (act(d => { id = createLandedCost(d, { poId: sel?.po.id ?? '', receiptNo: rno, supplierId: sup, supplierRef: ref, charges, method }, user.id).id }, 'Landed cost added. The goods now carry the freight and duty in their cost, and the charges are a supplier bill.')) openDrawer({ kind: 'lcv', id }, true) }
   return (
     <Drawer wide title="Add landed cost" subtitle="Freight, customs duty and clearing on a shipment become part of what the goods cost"
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel} onClick={save} data-testid="lcv-save">Add {fmtAED(total)} to the goods</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel || !sup} onClick={save} data-testid="lcv-save">{server ? tf('Save landed cost of {amt}', { amt: fmtAED(total) }) : <>Add {fmtAED(total)} to the goods</>}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.po.no} · {idx.suppliers.get(x.po.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
-        <Field label="Charged by"><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier">{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Charged by" required><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Their invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
         <Field label="Spread the charges by"><select value={method} onChange={e => setMethod(e.target.value as 'value' | 'qty')} data-testid="lcv-method"><option value="value">Value of each item</option><option value="qty">Quantity of each item</option></select></Field>
       </div>

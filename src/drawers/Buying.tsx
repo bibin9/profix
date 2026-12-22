@@ -4,7 +4,7 @@ import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
-import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest } from '../lib/server'
+import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest, draftSaved, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
@@ -105,7 +105,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const supList = idx.data.suppliers.filter(s => !s.internal)
   const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
-  const [sups, setSups] = useState<string[]>(supList.slice(0, 3).map(s => s.id))
+  const [sups, setSups] = useState<string[]>([])
   const [due, setDue] = useState(addDays(today(), 3))
   const [lines, setLines] = useState<EditLine[]>(preset?.lines.map(l => ({ sku: l.sku, qty: l.qty })) ?? [])
   const fromWhere = preset?.from === 'so' ? `the order ${preset.soNo ?? ''}`.trim() : preset?.from === 'low-stock' ? 'the Low Stock list' : ''
@@ -114,7 +114,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
     if (server) {
       // saved on the server; the side panel closes and the user is back on the order or list they came from
       void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, draft: true, ...(preset?.soId ? { soId: preset.soId } : {}) }),
-        r => `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`).then(r => { if (r) closeDrawer() })
+        r => draftSaved(r, r.docNo, `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`)).then(r => { if (r) closeDrawer() })
       return
     }
     let id = ''
@@ -217,24 +217,28 @@ export function RFQView({ id }: { id: string }) {
 }
 
 /* =================== PURCHASE RETURN / DEBIT NOTE =================== */
-export function PRNNew({ poId }: { poId: string }) {
+export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
   const { idx, act, openDrawer, user, server, serverAct, busy } = useApp()
-  const po = idx.data.pos.find(p => p.id === poId)
-  const [qty, setQty] = useState<Record<string, number>>({})
-  const [warranty, setWarranty] = useState(false)
-  const [reason, setReason] = useState('')
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ poId: string; qty: Record<string, number>; warranty: boolean; reason: string }>
+  const po = idx.data.pos.find(p => p.id === (df.poId ?? poId))
+  const [qty, setQty] = useState<Record<string, number>>(df.qty ?? {})
+  const [warranty, setWarranty] = useState(df.warranty ?? false)
+  const [reason, setReason] = useState(df.reason ?? '')
   // BRD v1.3, BR-79: the supplier's return authorisation or photos, attached while returning
   const att = usePendingFiles('buy')
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
   const rows = returnable(idx.data, po.id)
   const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
-  const saveOnServer = () => void serverAct(() => purchaseReturnOnServer({ poId: po.id, reason, warranty, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) }),
+  // PROfix save concept (BR-104 stage 3): Save keeps the return as a draft; Submit sends the goods back and raises the debit note
+  const saveOnServer = () => void serverAct(() => asDraft({ docType: 'purchase_return', form: { poId: po.id, qty, warranty, reason }, summary: { party: idx.suppliers.get(po.supplierId)?.name ?? '', amount: net, date: today(), text: [po.no, reason.trim(), rows.filter(r => (qty[r.sku] ?? 0) > 0).map(r => `${qty[r.sku]} × ${r.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    () => purchaseReturnOnServer({ poId: po.id, reason, warranty, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) })),
     r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}.${Number(r.unbilled) > 0 ? ` ${fmtAED(Number(r.unbilled))} comes off the bill still to come.` : ''}${Number(r.applied) > 0 ? ` ${fmtAED(Number(r.applied))} is set off against ${r.billNo}.` : ''}${Number(r.refundDue) > 0 ? ` ${fmtAED(Number(r.refundDue))} is due back from the supplier.` : ''}`)
     .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
   return (
     <Drawer wide title={`Return goods on ${po.no}`} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">Return and raise debit note</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">{server ? 'Save' : 'Return and raise debit note'}</Btn></Actions>}>
       <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>

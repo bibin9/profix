@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Printer, RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { useDraftTab } from '../drawers/PostingDraft'
 import { api } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Drawer, EmptyState, KV, PageHeader, Section, StatusBadge } from '../components/ui'
 import { Btn, Actions } from '../drawers/common'
 import { ProfileLink, ItemLink } from '../components/ProfileLink'
-import { printDocument } from '../lib/printDoc'
+import { printDocument, printedHtml } from '../lib/printDoc'
+import { EmailButton } from '../components/EmailDoc'
 import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
 import { ServerPostings } from '../drawers/AnyStage'
@@ -30,6 +32,9 @@ const nos = (r: Ref[] | null) => (r ?? []).map(x => x.docNo).join(', ')
 /** The Delivery Notes list (server). Branch picker and the person's branches apply, as on every sales list. */
 export function DeliveryNotesPage() {
   const { openDrawer, can, idx, prefs } = useApp()
+  // BR-104 stage 3: delivery notes saved as drafts, under a Draft tab (in this list's own tab style)
+  const dDrafts = useDraftTab(['delivery'])
+  const dDraftTab = dDrafts.tab && <button type="button" role="tab" aria-selected={dDrafts.on} className={dDrafts.on ? 'tab active' : 'tab'} onClick={dDrafts.show} data-testid="dn-tab-draft">{t('Draft')} <span className="muted">{dDrafts.count}</span></button>
   const [tab, setTab] = useState<(typeof DN_TABS)[number]>('All')
   const [rows, setRows] = useState<DNRow[] | null>(null)
   const [err, setErr] = useState('')
@@ -50,14 +55,14 @@ export function DeliveryNotesPage() {
       <PageHeader title="Delivery Notes" subtitle={<span className="muted">{t('Every delivery to a customer: from an order, from an invoice, or without an order. Part deliveries of one order each have their own note.')}</span>}
         actions={<><button type="button" className="btn btn-ghost" onClick={() => setTick(n => n + 1)} data-testid="dn-refresh" title={t('Refresh')}><RefreshCw size={16} /><span className="hide-sm">{t('Refresh')}</span></button>
           {can('sales', 'post') && <Btn perm={['sales', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-list-new">{t('Deliver without an order')}</Btn>}</>} />
-      <div className="tabs" role="tablist" data-testid="dn-tabs">{DN_TABS.map(x => <button key={x} type="button" role="tab" aria-selected={tab === x} className={tab === x ? 'tab active' : 'tab'} onClick={() => setTab(x)} data-testid={`dn-tab-${x.replace(/ /g, '-').toLowerCase()}`}>{t(x)} <span className="muted">{counts[x] ?? 0}</span></button>)}</div>
+      <div className="tabs" role="tablist" data-testid="dn-tabs">{DN_TABS.map(x => <button key={x} type="button" role="tab" aria-selected={tab === x && !dDrafts.on} className={tab === x && !dDrafts.on ? 'tab active' : 'tab'} onClick={() => { dDrafts.off(); setTab(x) }} data-testid={`dn-tab-${x.replace(/ /g, '-').toLowerCase()}`}>{t(x)} <span className="muted">{counts[x] ?? 0}</span></button>)}{dDraftTab}</div>
       {err && <div className="notice notice-red" role="alert">{err}</div>}
-      <div className="card table-card"><DataTable tools rows={shown} onRowClick={r => openDrawer({ kind: 'dn', id: String(r._id) })} caption="Delivery Notes"
+      {dDrafts.on ? dDrafts.table : <div className="card table-card"><DataTable tools rows={shown} onRowClick={r => openDrawer({ kind: 'dn', id: String(r._id) })} caption="Delivery Notes"
         empty={<EmptyState title={rows === null ? t('Loading…') : t('No delivery notes')}>{rows === null ? null : t('Deliveries made from an order, an invoice or without an order show here.')}</EmptyState>}
         cols={[{ key: 'no', label: 'Delivery note', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'orders', label: 'Sales order' },
           { key: 'wh', label: 'From' }, { key: 'qty', label: 'Qty', type: 'qty', card: 'amount' }, { key: 'lines', label: 'Lines', type: 'num', defaultHidden: true }, { key: 'invoices', label: 'Invoice' },
           { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={String(r.status)} /> }]} />
-        <p className="muted small" data-testid="dn-count">{tCount(shown.length, 'delivery note', 'delivery notes')}</p></div>
+        <p className="muted small" data-testid="dn-count">{tCount(shown.length, 'delivery note', 'delivery notes')}</p></div>}
     </div>
   )
 }
@@ -78,8 +83,12 @@ export function DNView({ id }: { id: string }) {
     meta: [...(d.orders?.length ? [['Sales order', nos(d.orders)] as [string, string]] : []), ...(d.invoices?.length ? [['Tax invoice', nos(d.invoices)] as [string, string]] : []), ['From', d.whName]] })
   const link = (r: Ref[] | null, kind: 'so' | 'invoice', testid: string) => r?.length ? <span data-testid={testid}>{r.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={() => openDrawer({ kind, id: x.id })}>{x.docNo}</button></span>)}</span> : <span className="muted">{t(kind === 'invoice' ? 'Not invoiced yet' : 'Not on an order')}</span>
   return (
-    <Drawer wide title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /> · {t('from')} {d.whName} · {fmtDate(d.date)}</>}
-      footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn></Actions>}>
+    <Drawer wide del={{ type: 'delivery_note', id: d.id }} title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /> · {t('from')} {d.whName} · {fmtDate(d.date)}</>}
+      footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn>
+        {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
+        <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
+          draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} /></Actions>}>
       <KV items={[['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],
         ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} />
       <Section title="Lines">

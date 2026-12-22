@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* The top bar's Quick Create button was removed on the user's request (9 Dec); its choices are under Transactions › Start new. */
 const startNew = async (page: Page, name: string) => {
@@ -85,6 +86,8 @@ test('F03 and F04: a quote from Dubai Main becomes an order from Dubai Main, con
   const q = (await apiGet<{ id: string; docNo: string }[]>(page, '/quotations')).find(x => x.docNo === qno)!
   expect((await apiGet<{ wh: string }>(page, `/quotations/${q.id}`)).wh).toBe('WH-DXB-MAIN')
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await expect(page.locator('.toast').last()).toContainText(new RegExp(`${qno} accepted. Sales order SO-\\S+ saved as a draft`))
@@ -115,6 +118,8 @@ test('F04: an order truly over the limit is held, and the Owner sees the release
   await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(page.locator('.toast').last()).toContainText(/Quotation QT-\S+ submitted/)
   await page.getByTestId('quote-accept').click()
+  // 21 Dec: accepting first asks which lines the customer took; every line starts accepted
+  await page.getByTestId('qa-continue').click()
   // the order opens as a copy of the quotation to change before it is confirmed (9 Dec)
   await page.getByTestId('so-save').click()
   await page.getByTestId('so-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
@@ -285,6 +290,7 @@ test('F11: an empty bill names the fields to fill, never a schema message', asyn
   await signIn(page, 'layla')
   await page.keyboard.press('F9')
   await page.locator('.drawer').last().getByRole('tab', { name: 'Expense (no PO)' }).click()
+  await pickFirst(page, 'bill-supplier')
   await page.getByTestId('bill-save').click()
   const t = page.locator('.toast').last()
   await expect(t).toContainText(/Fill in the required fields: .*Supplier invoice no\..*Amount before VAT/)
@@ -403,8 +409,10 @@ test('UX review 11 Dec, problem 6: buttons show only as the valid next step', as
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   // the posted invoice: no greyed Delete, the way to reverse it instead
   const dr = page.locator('.drawer').last()
-  await expect(dr.getByTestId('rec-delete-blocked')).toBeVisible()
+  // BR-105: for the Owner and Finance the note also names the delivery made with it (Delete with a reason once it is gone)
+  await expect(dr.getByTestId('rec-delete-blocked').or(dr.getByTestId('posted-delete-blocked'))).toBeVisible()
   await expect(dr.getByTestId('rec-delete')).toHaveCount(0)
+  await expect(dr.getByTestId('posted-delete')).toHaveCount(0)
   await expect(dr.getByTestId('inv-reverse')).toHaveText('Reverse with credit note')
   await shot(page, 'ux6-posted-invoice-reverse')
   await dr.getByTestId('inv-reverse').click()

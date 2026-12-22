@@ -38,6 +38,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'movement': 'The kind of stock movement, such as receipt, delivery or transfer.',
   'net-rate': 'The rate per unit after the line discount and before VAT, in the document\'s currency.',
   'number': 'The document number. It is given when you save, in the series set under Settings, so numbers never repeat or skip.',
+  'narration': 'A note on the journal line, shown in the ledger beside the amount.',
   'name': 'The name as it appears in lists, pickers and on documents.',
   'name-of-the-list': 'The name of your own list, such as Warranty or Sales region. It appears as a field on the forms you choose.',
   'narrative-contains': 'Words the bank statement line must contain for the rule to match. Separate with commas; all must appear.',
@@ -47,6 +48,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'needed-at': 'The warehouse the materials are needed at.',
   'needed-by': 'The date the materials are needed by. Purchase and transfer dates are planned from it.',
   'net': 'The amount after discount, before VAT.',
+  'saved-by': 'The person who saved this draft. They, and the Owner, can change or delete it until it is submitted.',
   'net-pay': 'What the employee receives: earnings less deductions.',
   'new': 'The new value. Fill it only if it changed.',
   'new-expiry': 'The new expiry date after renewal.',
@@ -384,4 +386,11 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   // report builder, round 4 (20 Dec): the matrix and folders
   'new-folder-name': 'The name of the folder made with this report.',
   'worked-out-as': 'How each cell of the matrix is worked out from its records: sum, average, lowest or highest.',
+  'quoted': 'The quantity on the quotation, as it was sent to the customer.',
+  // BR-109: stock transfer requests between branches
+  'short-or-damaged': 'What arrived short or damaged on this line, and why. It stays in transit until the sender takes it back or Owner or Finance writes it off.',
+  'short-or-damaged-now': 'Enter what is missing or damaged in this delivery and why. It is not added to your stock; it stays in transit until it is settled.',
+  'why-is-it-refused': 'Why your branch will not take this transfer. The goods go back to the sender, who sees this reason.',
+  'why-it-is-needed': 'Why your branch needs this stock, for example a customer order. The sending branch sees it when they approve.',
+  'why-less': 'Why you approve less than was asked on this line. The requesting branch sees it.',
 }

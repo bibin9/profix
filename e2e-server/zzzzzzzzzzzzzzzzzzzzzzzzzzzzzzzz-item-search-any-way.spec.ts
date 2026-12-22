@@ -195,7 +195,7 @@ test('HR: no item search (cannot pick items for documents)', async ({ page }) =>
 })
 
 test('Phone 390: "deli blue pen .7" in the Add item list on an invoice', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
   const page = await ctx.newPage()
   await signIn(page, 'aisha')
   await page.goto('/#/sales/invoices')

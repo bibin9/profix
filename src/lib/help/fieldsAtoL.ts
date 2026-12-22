@@ -26,6 +26,9 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'already-done': 'Tick if the call, meeting or task has already happened, so it is logged as done and not shown as a reminder.',
   'already-returned': 'How much of this line has already been returned on earlier returns. You cannot return more than was delivered or received.',
   'advance-amount': 'The money paid to the supplier now, ahead of the goods, against this purchase order. It cannot take the advances above the order total with VAT, and is set against the bill for this order.',
+  'age': 'How many days ago the draft was saved. A draft older than 30 days is flagged in red and in Smart alerts.',
+  'customer-or-supplier': 'Who the document is for: the customer on a sale or receipt, the supplier on a purchase or payment.',
+  'draft': 'Saved but not submitted. Nothing is posted to stock or the books until it is submitted.',
   'amount': 'The money amount of this line or document. Check whether the screen says before or after VAT, and in which currency.',
   'amount-to-pay': 'How much of this bill to pay now. Leave it blank to pay the ticked bill in full, or the bills due first when none is ticked. It cannot be more than the bill still owes.',
   'amount-to-receive': 'How much of this invoice to receive now. Leave it blank to receive the ticked invoice in full, or the oldest invoices first when none is ticked. It cannot be more than the invoice still owes.',
@@ -367,4 +370,13 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'columns': 'In a matrix, the field whose values run across the top, one column each.',
   'folder': 'The folder in Saved reports that the report is kept in. Pick New folder to make one as you save.',
   'folder-name': 'The name the folder shows under Saved reports.',
+  'accepted': 'The quantity of this quoted line the customer accepted. It goes on the sales order.',
+  'declined': 'The quantity of this quoted line the customer declined. It is left out of the sales order and kept on the quotation with the reason.',
+  'cc': 'Other addresses that get a copy of the email, for example the customer\'s manager. Separate several with a comma.',
+  'declined-qty': 'How much of this quoted line the customer declined. The rest went on the sales order.',
+  // BR-109: stock transfer requests between branches
+  'approve': 'How much of the asked quantity you will send. Enter less to approve part of the line; you must say why.',
+  'ask-from': 'The warehouse of the other branch you ask for stock. Its available quantity shows beside each line.',
+  'asked': 'The quantity the requesting branch asked for. The approved quantity can be lower, with a reason.',
+  'driver': 'Who drives the goods to the other branch. It is printed on the dispatch note.',
 }

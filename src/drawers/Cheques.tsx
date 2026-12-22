@@ -8,7 +8,7 @@ import { receivePDC, issuePDC, depositPDC, clearPDC, bouncePDC, cancelPDC, bounc
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
-import { issuePdcOnServer, pdcStepOnServer, receivePdcOnServer } from '../lib/server'
+import { issuePdcOnServer, pdcStepOnServer, receivePdcOnServer, asDraft, type DraftEdit } from '../lib/server'
 import { RecordDetails } from '../components/RecordDetails'
 import { WrapSelect } from '../components/MasterSelect'
 
@@ -64,24 +64,29 @@ export function PDCView({ id }: { id: string }) {
   )
 }
 
-export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyId?: string }) {
+export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out'; partyId?: string; draft?: DraftEdit }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ party: string; picked: string[] | null; amount: string; chequeNo: string; bankName: string; chequeDate: string }>
   const inbound = direction === 'in'
   const parties = inbound ? idx.data.customers.filter(c => idx.data.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0)) : idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0 && !b.hold))
-  const [party, setParty] = useState(partyId ?? parties[0]?.id ?? '')
+  const [party, setParty] = useState(df.party ?? partyId ?? '')
   const open = inbound ? idx.data.invoices.filter(i => i.customerId === party && invoiceBalance(i) > 0).map(i => ({ id: i.id, no: i.no, due: i.dueDate, bal: invoiceBalance(i) }))
     : idx.data.bills.filter(b => b.supplierId === party && billBalance(b) > 0 && !b.hold).map(b => ({ id: b.id, no: `${b.no} · ${b.supplierRef}`, due: b.dueDate, bal: billBalance(b) }))
-  const [picked, setPicked] = useState<string[] | null>(null)
+  const [picked, setPicked] = useState<string[] | null>(df.picked ?? null)
   const sel = picked ?? open.map(o => o.id)
   const total = Math.round(open.filter(o => sel.includes(o.id)).reduce((s, o) => s + o.bal, 0) * 100) / 100
-  const [amount, setAmount] = useState('')
-  const [chequeNo, setChequeNo] = useState('')
-  const [bankName, setBankName] = useState('')
-  const [chequeDate, setChequeDate] = useState(addDays(today(), 30))
+  const [amount, setAmount] = useState(df.amount ?? '')
+  const [chequeNo, setChequeNo] = useState(df.chequeNo ?? '')
+  const [bankName, setBankName] = useState(df.bankName ?? '')
+  const [chequeDate, setChequeDate] = useState(df.chequeDate ?? addDays(today(), 30))
   const save = () => {
     if (server) {
       const p = { chequeNo, chequeDate, amount: Number(amount || total) }
-      void serverAct(() => inbound ? receivePdcOnServer({ ...p, customerId: party, bankName, invoiceIds: sel }) : issuePdcOnServer({ ...p, supplierId: party, billIds: sel }),
+      const who = (inbound ? idx.data.customers : idx.data.suppliers).find(x => x.id === party)?.name ?? ''
+      // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the cheque
+      void serverAct(() => asDraft({ docType: 'pdc', form: { direction, party, picked: sel, amount, chequeNo, bankName, chequeDate }, summary: { party: who, amount: p.amount, date: chequeDate, text: [inbound ? 'Cheque received' : 'Cheque issued', chequeNo.trim(), bankName.trim()].filter(Boolean).join(' · ') }, edit: draft },
+        () => inbound ? receivePdcOnServer({ ...p, customerId: party, bankName, invoiceIds: sel }) : issuePdcOnServer({ ...p, supplierId: party, billIds: sel })),
         r => inbound ? `Cheque ${r.docNo} recorded as in hand. The invoices are settled; the bank sees it when it clears.` : `Cheque ${r.docNo} issued. The bills are settled; the bank pays it when presented.`)
         .then(r => { if (r) openDrawer({ kind: 'pdc', id: r.id }, true) })
       return
@@ -95,9 +100,9 @@ export function PDCNew({ direction, partyId }: { direction: 'in' | 'out'; partyI
   }
   return (
     <Drawer title={inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque'} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
+        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
         {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder="Emirates NBD, ADCB, FAB…" data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>

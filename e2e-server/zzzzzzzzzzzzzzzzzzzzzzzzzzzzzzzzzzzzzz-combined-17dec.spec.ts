@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* Combined regression, 17 Dec: three changes that meet on the same screens.
    1. Receive payment and Pay supplier: a tick box and an amount box on each open invoice or bill (PR 75, on UAT).
@@ -8,7 +9,7 @@ import { addItem } from './add-item'
    3. A line over its limit shows a dash, the totals wait, the box widens while typed (fix/qty-too-large).
    Where they meet: a "+ New bank account" popup opened in the middle of picking invoices or bills, a "+ New" popup
    opened while a line is over its limit, and documents of other branches, as every role that reaches them. */
-test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
@@ -234,6 +235,7 @@ test('Finance, purchase bill (Items): a line over its limit, then a "+ New" popu
   await page.keyboard.press('F9')
   await expect(drawer(page)).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-AUH-MUS')
   await page.getByTestId('bill-ref').fill(`CR-${Date.now() % 100000}`)
   await addLine(page, 'LED-12')

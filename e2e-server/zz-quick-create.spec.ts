@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -281,6 +282,7 @@ test('owner: + New branch on the purchase bill and the journal is a popup and th
   await signIn(page, 'layla')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
   await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
+  await pickFirst(page, 'bill-supplier')
   await page.getByTestId('bill-branch').selectOption(NEW)
   await popupOver(page, 'New branch', 'New purchase bill', ['Branch code', 'Branch name', 'City / emirate'])
   await popup(page).getByTestId('br-code').fill(`Q${n.slice(-4)}`)
@@ -297,6 +299,7 @@ test('owner: + New branch on the purchase bill and the journal is a popup and th
   await signIn(page, 'arjun')
   await page.goto('/#/finance/bills'); await page.getByTestId('bill-new').click()
   await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
+  await pickFirst(page, 'bill-supplier')
   await expect(page.getByTestId('bill-branch').locator(`option[value="${NEW}"]`)).toHaveCount(0)
 })
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
+import { pickFirst } from './first-party'
 
 /* 17 Dec, the user's screen recording of a new purchase bill (Items, no PO): a quantity of about a trillion was caught
    ("Too large. One line can hold at most 9,999,999.") but
@@ -11,7 +12,7 @@ import { addItem } from './add-item'
    column moves; Save stays held with the cursor on the box. Once the line is fixed, everything is back as before.
    Roles: Finance (purchase bill, bill from a PO), Sales (quotation, sales order), Owner (purchase order, invoice),
    Warehouse (transfer). Also a phone, a tablet and Arabic. */
-test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
@@ -97,6 +98,7 @@ test('Finance, purchase bill (Items, no PO), as in the recording: dash, totals w
   await page.keyboard.press('F9')
   await expect(drawer(page)).toBeVisible()
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await page.getByTestId('bill-wh').selectOption('WH-DXB-MAIN')
   await page.getByTestId('bill-ref').fill(`R17-${Date.now() % 100000}`)
   await addLine(page, 'LED-12'); await addLine(page, 'SWT-1G')
@@ -175,6 +177,7 @@ test('a tablet grows the box to the end; a phone does not grow it, and still sho
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await addLine(page, 'LED-12')
   const qty = drawer(page).getByTestId('qty-LED-12')
   await retype(page, qty, BIG)
@@ -195,6 +198,7 @@ test('Arabic: the totals note is in Arabic', async ({ page }) => {
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
   await page.getByTestId('bill-mode-items').click()
+  await pickFirst(page, 'bill-items-supplier')
   await addLine(page, 'LED-12')
   // the page language as the language switch sets it (i18n.ts setLang); the note follows it
   await page.evaluate(() => { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl' })

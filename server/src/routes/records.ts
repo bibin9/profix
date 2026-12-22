@@ -4,6 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
+import { POSTED_DELETE, mayDeletePostedRole } from './chaindelete.js'
 
 /*
  * Delete on every master and transaction screen (9 Dec). A record can be deleted only while nothing downstream uses it.
@@ -30,6 +31,8 @@ export function ledgerBlocker(type: string, x: { id: string; doc_no: string; sou
     ...(x.source_type === 'manual' && type !== 'journal' ? { id: x.source_id, kind: 'journal' } : {}) }
 }
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null; blockers: Blocker[]
+  /** BR-105: a posted document the Owner or Finance may delete with a reason (POST /posted-delete) */
+  withReason?: boolean
   /** a reason with counts in it: its English template and the values, so the screen can show it in its own language (reason is it filled in) */
   reasonKey?: string; reasonVars?: Record<string, string | number> }
 /** A reason with values in it, e.g. how many units of a transfer are still on the move. */
@@ -207,6 +210,9 @@ const DOCS: Record<string, DocSpec> = {
       const st = statusOf(row), f = (row._facts ?? {}) as Record<string, number>
       const left = Number(f.left ?? 0), sent = Number(f.sent ?? 0), got = Number(f.got ?? 0)
       if (st === 'draft') return null
+      // BR-109: a request not yet dispatched moved nothing, so it can go; one refused on arrival went back to the sender
+      if (['requested', 'approved', 'part_approved', 'rejected'].includes(st) && sent === 0) return null
+      if (st === 'rejected') return 'It was refused at the other store and the goods went back to the sender. It stays as the record of that.'
       if (st === 'received' || (sent > 0 && left <= 0.00001 && st !== 'cancelled')) return 'The goods were received at the other store. Send them back with a new transfer instead.'
       if (st === 'partly_received') return sent > 0
         // round 3: one unit left reads "1 unit is still on the move", not "1 units are"
@@ -217,7 +223,7 @@ const DOCS: Record<string, DocSpec> = {
       return 'It has been dispatched: the stock is on the move. Receive it, or send it back with a new transfer.'
     },
     facts: async (tx, companyId, id) => {
-      const r = (await tx.query<{ sent: string; got: string; left: string }>(`SELECT COALESCE(sum(dispatched_qty),0) AS sent, COALESCE(sum(received_qty),0) AS got, COALESCE(sum(dispatched_qty - received_qty),0) AS left
+      const r = (await tx.query<{ sent: string; got: string; left: string }>(`SELECT COALESCE(sum(dispatched_qty),0) AS sent, COALESCE(sum(received_qty),0) AS got, COALESCE(sum(dispatched_qty - received_qty - returned_qty - written_off_qty),0) AS left
         FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [companyId, id])).rows[0]
       return { sent: Number(r?.sent ?? 0), got: Number(r?.got ?? 0), left: Number(r?.left ?? 0) }
     },
@@ -428,8 +434,10 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       if (!(await columnsOf(tx, r.table)).has(r.col)) continue
       blockers.push(...(await blockersIn(tx, p.companyId, r.table, r.col, id)).map(x => ({ ...x, label: r.label, ...(r.kind ? { kind: r.kind } : {}) })))
     }
-    return { ...base, name: `${ps.label} ${row.doc_no ?? ''}`.trim(), allowed: can(p, ps.module, 'create') || can(p, ps.module, 'post'), deletable: false,
-      reason: `Posted to the books, so it is kept. ${ps.undo}`, blockers: uniq(blockers) }
+    return { ...base, name: `${ps.label} ${row.doc_no ?? ''}`.trim(), allowed: can(p, ps.module, 'create') || can(p, ps.module, 'post') || (POSTED_DELETE.has(type) && mayDeletePostedRole(p)), deletable: false,
+      reason: `Posted to the books, so it is kept. ${ps.undo}`, blockers: uniq(blockers),
+      // BR-105: the Owner and Finance may delete it with a reason (its posting is reversed); the screen asks the server first
+      ...(POSTED_DELETE.has(type) && mayDeletePostedRole(p) ? { withReason: true } : {}) }
   }
   throw notFound('Record type')
 }

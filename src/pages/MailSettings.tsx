@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Mail, Send, KeyRound } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { PageHeader, Section, Btn, Badge, EmptyState, Field } from '../components/ui'
+import { MailTemplatesSection } from './MailTemplates'
 import { mailSettingsOnServer, saveMailSettingsOnServer, testMailOnServer, type MailSettings } from '../lib/mailServer'
 
 type Form = { enabled: boolean; host: string; port: string; secure: boolean; username: string; password: string; fromName: string; fromEmail: string; replyTo: string; bcc: string }
@@ -52,7 +53,7 @@ export function MailSettingsPage() {
   const dis = !admin || busy
   return (
     <div>
-      <PageHeader title="Email Sending" subtitle={<span className="muted">The company's own mail account. Once it is set up, Email on a quotation, invoice or statement sends it from PROfix, from your company's address, with the PDF attached.</span>}
+      <PageHeader title="Email Sending" subtitle={<span className="muted">The company's own mail account. Once it is set up, Email on a quotation, sales order, delivery note, invoice, credit note, statement or purchase order sends it from PROfix, from your company's address, with the PDF attached.</span>}
         actions={<span data-testid="mail-state">{s.ready ? <Badge tone="green">On · sending from {s.fromEmail}</Badge> : <Badge tone="amber">Off · Email opens each user's own email program</Badge>}</span>} />
       {!admin && <div className="banner info" data-testid="mail-readonly">Only an administrator can change these settings.</div>}
       <Section title={<span><Mail size={16} aria-hidden /> Mail account</span>}>
@@ -90,6 +91,7 @@ export function MailSettingsPage() {
           {dirty && <span className="small muted">Save the changes first.</span>}
         </div>
       </Section>}
+      <MailTemplatesSection admin={admin} />
     </div>
   )
 }
