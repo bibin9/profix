@@ -328,7 +328,7 @@ const procurement: ReportDef = {
       for (const l of po.lines) {
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
         const outstanding = l.qty - l.received
-        const overdue = outstanding > 0 && po.expected < f.to ? daysBetween(po.expected, f.to) : 0
+        const overdue = outstanding > 0 && !po.draft && po.expected < f.to ? daysBetween(po.expected, f.to) : 0
         rows.push({ _id: po.id + l.sku, _uom: it!.uom, _po: po.id, po: po.no, date: po.date, expected: po.expected, supplier: idx.suppliers.get(po.supplierId)?.name, warehouse: idx.whs.get(po.wh)!.name, status: overdue ? 'Overdue' : poStatusOf(idx.data, po),
           sku: l.sku, name: it!.name, ordered: l.qty, received: l.received, outstanding, cost: l.cost, value: round2(l.qty * l.cost), outValue: round2(outstanding * l.cost), overdue })
       }

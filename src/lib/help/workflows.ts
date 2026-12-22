@@ -163,11 +163,12 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click Save, then Submit.', see: 'The request is Open and ready for the suppliers\' prices.' },
         { do: 'When their prices come back, type each price and lead time and click Save beside it. The lowest is highlighted, with each supplier\'s scorecard grade.' },
         { do: 'Choose the supplier and click Award and raise PO.', see: 'A purchase order is created for that supplier and linked here.' },
-        { do: 'Open that purchase order, check it and click Confirm and issue order.', see: 'It shows Pending receipt. Print it or email it to the supplier.' },
+        { do: 'Open that purchase order, check it and click Submit.', see: 'It shows Pending receipt, or waits for approval if Process Setup asks for it. Print it or email it to the supplier.' },
       ] },
       { title: 'Or order directly', screen: 'procurement:orders', clicks: [
         { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },
-        { do: 'Add items, quantities and prices, set the expected date and click Issue purchase order.', see: 'The PO shows as Pending receipt. Large orders may wait for approval first.' },
+        { do: 'Add items, quantities and prices, set the expected date and click Save.', see: 'It is kept as a Draft. Nothing is ordered yet, and Edit order is there if something is wrong.' },
+        { do: 'Click Submit.', see: 'The PO shows as Pending receipt. Large orders may wait for approval first.' },
       ] },
       { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
         { do: 'When the truck arrives, open the purchase order.' },
@@ -216,10 +217,10 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Prepare the transfer', screen: 'inventory:transfers', clicks: [
         { do: 'Click New transfer. Choose From and To warehouses.' },
         { do: 'Scan or type each item and set the quantity.', see: 'You see how many are available at the source.' },
-        { do: 'Click Save draft (or Save and dispatch if the van is leaving now).' },
+        { do: 'Click Save.', see: 'It is kept as a Draft. Edit is there if something is wrong.' },
       ] },
       { title: 'Dispatch', screen: 'inventory:transfers', clicks: [
-        { do: 'Open the transfer and click Dispatch now.', see: 'The source warehouse goes down and the quantity shows In transit.' },
+        { do: 'When the van leaves, open the transfer and click Submit.', see: 'The source warehouse goes down and the quantity shows In transit.' },
       ] },
       { title: 'Receive at the other end', screen: 'inventory:transfers', clicks: [
         { do: 'The receiving warehouse opens the transfer, checks the quantities and clicks Receive quantities.', see: 'Their stock goes up. If some is missing, receive what arrived; the rest stays in transit.' },
@@ -242,7 +243,8 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Count', screen: 'inventory:count', clicks: [
         { do: 'Choose the warehouse at the top. Click Print count sheet and count each shelf.' },
         { do: 'Type the counted quantity for each item. Leave an item empty if you did not count it.' },
-        { do: 'Click Post count.', see: 'Differences post as gains or losses and the stock now matches the shelves.' },
+        { do: 'Click Save.', see: 'The count is kept as a draft, with the difference on each item. Edit it if something was missed.' },
+        { do: 'Click Submit.', see: 'Differences post as gains or losses and the stock now matches the shelves.' },
       ] },
     ],
     mistakes: ['Counting while goods are being received or delivered. Count when the warehouse is quiet.'] },
@@ -530,7 +532,8 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'Ask for leave and get it approved. Unpaid leave is deducted in payroll automatically.',
     steps: [
       { title: 'Ask', screen: 'hr:leave', clicks: [
-        { do: 'Click New leave request, choose the employee, type of leave and the dates. Click Request leave.' },
+        { do: 'Click New leave request, choose the employee, type of leave and the dates. Click Save.', see: 'It is kept as a draft under the Draft tab.' },
+        { do: 'Click Submit.', see: 'It shows under Requested and waits for a decision.' },
       ] },
       { title: 'Decide', screen: 'hr:leave', clicks: [
         { do: 'The manager clicks Approve or Reject on the request.', see: 'Approved days come off the annual leave balance (30 days a year).' },
@@ -540,7 +543,8 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'Staff claim back money they spent for work, such as taxis or parking.',
     steps: [
       { title: 'Claim', screen: 'hr:claims', clicks: [
-        { do: 'Click New claim, add each expense with its amount and click Submit claim.' },
+        { do: 'Click New claim, add each expense with its amount and click Save.', see: 'It is kept as a draft under the Draft tab.' },
+        { do: 'Click Submit.', see: 'It goes to Finance to approve.' },
       ] },
       { title: 'Approve and reimburse', screen: 'hr:claims', clicks: [
         { do: 'Finance clicks Approve (or Reject), then reimburses it.', see: 'The claim shows Paid.' },
@@ -568,10 +572,10 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Estimate (contracting)', screen: 'projects:estimates', clicks: [
         { do: 'Click New estimate. Add BOQ lines with materials, labour hours, equipment or a subcontractor\'s rate.', see: 'Overheads, contingency and markup are added to give the price.' },
         { do: 'Use Drawing take-off to count lights and sockets from a DXF plan.' },
-        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won, type the customer\'s PO number and the dates, and click Record the award.', see: 'A material request is raised for stock items that are short.' },
+        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won, type the customer\'s PO number and the dates, and click Create project.', see: 'The project is created with the selling price as its contract value, the estimate\'s cost as its budget and one task for each section of the BOQ. A material request is raised for stock items that are short.' },
       ] },
       { title: 'Run the project', screen: 'projects:list', clicks: [
-        { do: 'Click New project. Type the name, customer, start and end, choose Fixed price or Time and materials, and type the contract value and, as cost budget, the labour cost from the estimate. Click Create project.' },
+        { do: 'Open the project made from the estimate. For a job without an estimate, click New project, type the name, customer, start and end, choose Fixed price or Time and materials, type the contract value and the cost budget, and click Create project.' },
         { do: 'Open the project to see budget used, cost so far and margin.' },
         { do: 'Add tasks under Projects › Tasks and move them as work moves.' },
       ] },

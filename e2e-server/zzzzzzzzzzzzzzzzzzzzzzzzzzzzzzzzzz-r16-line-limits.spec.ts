@@ -105,8 +105,7 @@ test('Warehouse, stock transfer: a quantity over the limit is held on screen', a
   await expect(drawer(page).getByTestId('line-limit-error')).toHaveText('Too large. One line can hold at most 9,999,999.')
   await shot(page, 'r16-after-transfer-qty-too-large')
   const before = (await list<{ id: string }>(page, '/transfers')).length
-  // Save and dispatch is off until there is stock; Save draft is the button that would save
-  await drawer(page).getByRole('button', { name: 'Save draft' }).click()
+  await drawer(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(qty).toBeFocused()
   await page.waitForTimeout(600)
   expect((await list<{ id: string }>(page, '/transfers')).length).toBe(before)

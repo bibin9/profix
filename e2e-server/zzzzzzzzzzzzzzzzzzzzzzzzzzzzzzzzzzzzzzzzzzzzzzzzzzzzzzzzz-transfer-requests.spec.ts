@@ -50,7 +50,7 @@ test('setup (owner): a storekeeper for Abu Dhabi only, and stock at Sharjah to a
   await call(page, '/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku: SKU, qty: 300, unitCost: 4 }] })
 })
 
-test('Abu Dhabi asks Sharjah for 100 from the Transfers list: Save makes a draft, Send request submits it', async ({ page }) => {
+test('Abu Dhabi asks Sharjah for 100 from the Transfers list: Save makes a draft, Submit sends it', async ({ page }) => {
   await signIn(page, AUH_EMAIL)
   await page.goto('/#/inventory/transfers'); await ready(page)
   await page.getByTestId('request-transfer').click()

@@ -209,6 +209,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'digital-location-number-issuer': 'Who issued the customer\'s Digital Location Number.',
   'direction': 'Whether the call or message came in from the customer or went out from you.',
   'disc-pct': 'Discount on this line, as a percentage of the rate. The net is worked out for you.',
+  'difference': 'What was counted less what the system holds. A plus is a gain, a minus is a loss.',
   'discount': 'The discount given, taken off before VAT.',
   'price-for-group': 'Everyone in this group gets the price for the dates you set. A customer\'s own fixed price or their own price list comes first.',
   'discount-pct': 'The line discount for everyone in this customer group. It fills in on each new sales line, except where the customer has a discount of their own, and can still be changed on the line.',
