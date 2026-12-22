@@ -2123,6 +2123,7 @@ let draftCapture: DraftCapture | null = null
 /** Answer of a Save that kept a draft (nothing was posted). */
 export interface DraftSaved { postingDraft: SPostingDraft }
 export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
+const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
 async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
   const b = { docType: c.docType, path, payload: body ?? {}, form: c.form, summary: { party: c.summary.party ?? '', amount: c.summary.amount ?? null, date: c.summary.date ?? null, text: c.summary.text ?? '' } }
   if (c.edit) { const d = await api<SPostingDraft>('PUT', `/posting-drafts/${encodeURIComponent(c.edit.id)}`, { ...b, version: c.edit.version }); await c.files?.(d.id); return { postingDraft: d } }
@@ -2130,6 +2131,8 @@ async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promis
   // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
   if (r.posted) return r.result
   await c.files?.(r.draft!.id)
+  // browser tests written before drafts: Save then Submit in one step, through the same two calls a person makes
+  if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
   return { postingDraft: r.draft! }
 }
 /**
