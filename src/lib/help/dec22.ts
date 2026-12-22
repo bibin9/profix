@@ -1,0 +1,264 @@
+import type { Workflow } from './workflows'
+import type { ScreenHelp } from './screens'
+import type { Term } from './basics'
+
+/* 22 Dec (client: "update the user manual and process flow, detailed, complete set"): the processes, screens and words that
+   had no help yet. Added only; the older pages keep their place. Kept in one file so the next update can find it. */
+type Add = Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
+
+export const DEC22_WORKFLOWS: Workflow[] = [
+  { id: 'draft-submit', area: 'Setup', title: 'Save, Submit, Approve: how every document moves', who: 'Everyone',
+    intro: 'Every transaction works the same way. Save keeps a draft and changes nothing. Submit sends it on: straight to posted, or to an approver when Process Setup asks for one. Only then do stock and money change.',
+    steps: [
+      { title: 'Save a draft', screen: 'sales:orders', clicks: [
+        { do: 'Fill in the document and click Save.', see: 'It is a Draft. Orders, quotations and requests keep their own number; deliveries, invoices, receipts, bills, payments, returns, cheques, journals and stock entries get a draft number (DRF) until they are posted.' },
+        { do: 'Click Edit to change it or Delete draft to drop it.', see: 'Nothing has to be reversed, because nothing was posted.' },
+      ] },
+      { title: 'Find your drafts', screen: 'reports:home', clicks: [
+        { do: 'Home lists your own drafts under My drafts. Every list also has a Draft tab with a count.', see: 'Drafts older than 30 days are marked in red.' },
+        { do: 'On an order or an invoice, a blue note names the draft made from it, with Open draft.', see: 'The button that made it is hidden, so the same delivery cannot be saved twice.' },
+      ] },
+      { title: 'Submit', screen: 'sales:orders', clicks: [
+        { do: 'Open the draft and click Submit.', see: 'Stock, credit limit, closed periods and permissions are checked now. If something is wrong the reason is shown and it stays a draft.' },
+        { do: 'If the button says Send for approval, click it, with a note if you like.', see: 'The document shows Awaiting approval and nobody can use it yet.' },
+      ] },
+      { title: 'Approve', screen: 'reports:approvals', clicks: [
+        { do: 'The approver opens it from the bell or Reports › Approvals › Waiting for me and clicks Approve, Send back or Reject. A reason is needed to send back or reject.', see: 'The maker is told at once.' },
+      ] },
+    ],
+    mistakes: ['Thinking Save finished the job: goods have not left and nobody owes anything until Submit.', 'Leaving old drafts: the DRF number is not a document number, so do not give it to a customer or supplier.'] },
+  { id: 'approval-setup', area: 'Setup', title: 'Decide what needs approval, and by whom', who: 'Owner',
+    intro: 'Quotations, sales orders, purchase orders, stock transfers and returns can each wait for approval. You set the rules once in Process Setup and publish them.',
+    steps: [
+      { title: 'Open the step', screen: 'settings:process', clicks: [
+        { do: 'Open Settings › Process Setup and click Sales, Purchase, Stock transfer or Accounts and stock entries.' },
+        { do: 'Click Set up on the step, for example Sales order.', see: 'A side panel shows approval rules, allowed skips and mandatory fields.' },
+      ] },
+      { title: 'Add the rule', screen: 'settings:process', clicks: [
+        { do: 'Click Add rule. Name it and say when it applies: amount from and to, discount above, margin below, over the credit limit, item categories, branches.', see: 'Every condition you fill in must be true for the rule to apply. Leave all empty to catch every document.' },
+        { do: 'Under Who approves, tick a role or named people. Add a second level if two people must agree one after the other. Click Add rule.' },
+        { do: 'Click Done, then Publish, and write a short note.', see: 'The new version is live. Documents already in progress keep the setup they started with.' },
+      ] },
+      { title: 'Test it', screen: 'settings:process', clicks: [
+        { do: 'Click Test a document, enter an amount and a branch.', see: 'It says which rule catches it and who would approve.' },
+      ] },
+      { title: 'When someone is away', screen: 'reports:approvals', clicks: [
+        { do: 'The approver clicks Add delegate under Out of office and picks who decides for them and until when.' },
+      ] },
+    ],
+    mistakes: ['Saving a draft of the setup and forgetting to Publish: nothing changes for users until you publish.', 'Making the maker the only approver: nobody approves their own document.'] },
+  { id: 'transfer-request', area: 'Stock', title: 'Ask another branch for stock: request, approve, dispatch, receive', who: 'The branch that needs it, then the branch that has it', industries: ['trading', 'retail', 'manufacturing', 'contracting'],
+    intro: 'A branch that is short asks another branch. The other branch decides how much it can spare, sends it with a vehicle and driver, and the first branch counts it in. Each button shows only to the branch whose turn it is.',
+    steps: [
+      { title: 'Ask for the stock', screen: 'inventory:transfers', clicks: [
+        { do: 'Click Request stock. Choose the warehouse to ask, your own warehouse, when it is needed and why.', see: 'Each line shows how many the other warehouse has available.' },
+        { do: 'Click Save, then Send request.', see: 'It shows Requested. You can still click Withdraw request.' },
+      ] },
+      { title: 'Approve all or part', screen: 'inventory:transfers', clicks: [
+        { do: 'The other branch sees it on Home and in Reports › Approvals. They open it and click Approve.', see: 'A popup shows what was asked and what is available.' },
+        { do: 'Lower a quantity if you cannot send it all, and say why. Click Approve. Or click Reject with a reason.', see: 'It shows Approved or Part approved.' },
+      ] },
+      { title: 'Dispatch', screen: 'inventory:transfers', clicks: [
+        { do: 'Click Dispatch, enter the vehicle and the driver, and save.', see: 'Stock leaves the sending warehouse and is In transit.' },
+        { do: 'Click Print dispatch note for the driver.' },
+      ] },
+      { title: 'Receive and report what is short', screen: 'inventory:transfers', clicks: [
+        { do: 'The receiving branch counts the goods. For anything missing or damaged, type the quantity and the reason on its line, then click Receive quantities.', see: 'Good units go into stock. The short ones stay in transit.' },
+      ] },
+      { title: 'Settle the short goods', screen: 'inventory:transfers', clicks: [
+        { do: 'The sending branch clicks Take back short goods with a reason, or Finance writes them off.', see: 'Nothing is left in transit and the transfer is closed.' },
+      ] },
+    ],
+    mistakes: ['Receiving the full quantity when some is broken: report it on the line, or your stock will be wrong.', 'Using New transfer to ask for stock: that sends stock. Use Request stock to ask for it.'] },
+  { id: 'amend-delete', area: 'Money', title: 'Correct a posted document: amend, delete or reverse', who: 'Owner and Finance',
+    intro: 'A mistake was found after posting. Amend keeps the number and date and replaces the posting. Delete removes it. A return or credit note reverses it and leaves both on record. Process Setup says who may amend or delete each kind of document.',
+    steps: [
+      { title: 'Amend', screen: 'sales:invoices', clicks: [
+        { do: 'Open the posted document and click Amend. Type the reason and click Open to amend.', see: 'The form opens with everything as it was. The date and number stay.' },
+        { do: 'Change what is wrong and click Save.', see: 'The old posting is reversed and the new one posted together. If the new one is refused, the old one stays as it was.' },
+      ] },
+      { title: 'Delete', screen: 'sales:invoices', clicks: [
+        { do: 'Click Delete at the foot of the document. If other documents were made from it, the reason it cannot be deleted is written there.' },
+        { do: 'The Owner can click Delete with linked documents, tick what goes, read What changes, type a reason and their password.', see: 'Stock and the books go back as if it was never posted. The number is not used again.' },
+      ] },
+      { title: 'Check what was deleted', screen: 'settings:deleted', clicks: [
+        { do: 'Open Settings › Deleted Documents.', see: 'Who deleted it, when, why, and every document that went with it.' },
+      ] },
+    ],
+    mistakes: ['Deleting an invoice the customer already has. Issue a sales return and credit note instead, so both sides keep a record.', 'Amending in a closed period: reopen the period first, or correct it in the current month.'] },
+  { id: 'landed-cost', area: 'Buying', title: 'Add freight, duty and clearing to the cost of goods', who: 'Warehouse or Buyer, then Finance', industries: ['trading', 'retail', 'manufacturing', 'contracting'],
+    intro: 'Imported goods cost more than the supplier\'s price. Add the charges when you receive the goods, or later when the invoices arrive, and each item carries its share.',
+    steps: [
+      { title: 'Set up the charge types once', screen: 'procurement:landed-costs', clicks: [
+        { do: 'Open Masters › Accounts › Landed Cost Charge Types. Freight, customs duty, insurance and others are there. Say whether each is billed by its supplier or owed on an account such as Customs duty payable, and if it has VAT.' },
+      ] },
+      { title: 'Add charges while receiving', screen: 'procurement:orders', clicks: [
+        { do: 'On the purchase order click Receive goods, then Add landed cost. Choose the charge, its supplier and invoice number, and type the amount.', see: 'A table shows each item\'s share and its new cost per unit.' },
+        { do: 'Choose how to spread the charges, for example by value, click Save, then Submit on the draft.', see: 'Stock comes in at the full cost and each charge becomes a bill to its own supplier.' },
+      ] },
+      { title: 'Or add them later', screen: 'procurement:landed-costs', clicks: [
+        { do: 'Click Add landed cost, choose the goods receipt, type the charges, click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up.' },
+      ] },
+    ],
+    mistakes: ['Recording the freight bill as an expense: margins then look better than they are.'] },
+  { id: 'stock-out', area: 'Stock', title: 'Write off damage, or take goods for own use', who: 'Warehouse', industries: ['trading', 'retail', 'manufacturing', 'contracting'],
+    intro: 'Goods can leave stock without a sale: broken, expired, or used in the showroom or on a job. Record it the same day so the shelf and the system agree.',
+    steps: [
+      { title: 'Damaged or missing goods', screen: 'inventory:damage', clicks: [
+        { do: 'Click New damage entry. Choose the warehouse and what happened, add the items and describe the damage.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'The goods leave stock and their cost goes to the loss account.' },
+      ] },
+      { title: 'Goods for own use, or found', screen: 'inventory:entries', clicks: [
+        { do: 'Click Material issue for goods taken for use, or Material receipt for free samples and goods found. Choose the account, say what it is for and add the items.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'Stock changes and the value goes to the account you chose.' },
+      ] },
+    ] },
+  { id: 'new-user', area: 'Setup', title: 'Add a user and decide what they can see', who: 'Owner or user administrator',
+    intro: 'Each person signs in as themselves. The role decides what they may do, and the branches decide where.',
+    steps: [
+      { title: 'Add the person', screen: 'settings:users', clicks: [
+        { do: 'Click Add user. Type the name and an email address, a username, or both.' },
+        { do: 'Choose the role and tick the branches. Type a temporary password and save.', see: 'They are asked to choose their own password the first time they sign in.' },
+      ] },
+      { title: 'Adjust the role', screen: 'settings:users', clicks: [
+        { do: 'Under Role permissions choose the role. Tick view, create, post or approve for a whole area, or open the area to give single screens.' },
+        { do: 'To make a new role, click Add role.' },
+      ] },
+    ],
+    mistakes: ['Sharing one sign-in between people: the audit log then cannot say who did what.'] },
+  { id: 'customer-price', area: 'Selling', title: 'Agree a special price with a customer', who: 'Sales manager or Owner', industries: ['trading', 'retail', 'manufacturing', 'contracting'],
+    intro: 'A customer or a group of customers gets its own price for an item, for certain dates. It fills in by itself on their quotations, orders and invoices.',
+    steps: [
+      { title: 'Set the price', screen: 'sales:price-lists', clicks: [
+        { do: 'Click New customer price. Choose one customer or a customer group, the item and the unit, and type the price.' },
+        { do: 'Set Valid from, and Valid to if the offer ends. Click Save.', see: 'It is listed as Active, or as coming if it starts later.' },
+        { do: 'Many prices at once: click Import from Excel.' },
+      ] },
+      { title: 'Use it', screen: 'sales:quotations', clicks: [
+        { do: 'Add the item on a document for that customer.', see: 'The agreed price fills in. After the last day, lines start from the price list again.' },
+      ] },
+      { title: 'End or change it', screen: 'sales:price-lists', clicks: [
+        { do: 'On the row click Edit for a new price, or End to stop it today.', see: 'History keeps every change and who made it.' },
+      ] },
+    ],
+    mistakes: ['Expecting a group price to win over the customer\'s own price: the customer\'s own price is used first.'] },
+]
+
+export const DEC22_SCREENS: Record<string, Add> = {
+  'settings:process': { steps: [
+    { title: 'Turn the draft step on or off', clicks: [
+      { do: 'On a step such as Sales order or Delivery note, use Save as draft, then Submit.', see: 'On (the default): Save keeps a draft and Submit moves it on. Off: Save also submits, through the same approval rules.' },
+      { do: 'Accounts and stock entries holds the same switch for journals, post-dated cheques, stock entries and landed cost.' },
+    ] },
+    { title: 'Say who may amend or delete after posting', clicks: [
+      { do: 'On a delivery note, invoice, goods receipt, bill or payment, choose Owner and Finance, Owner only, or nobody.', see: 'Amend and Delete show on the posted document only to them.' },
+    ] },
+  ], flows: ['approval-setup', 'draft-submit'], terms: ['Draft', 'Approval'] },
+  'reports:approvals': { steps: [
+    { title: 'Approve without opening each document', clicks: [
+      { do: 'On Waiting for me, read Why it needs approval on the row, then click Approve, Send back or Reject there.' },
+      { do: 'Sent by me shows what you sent and who it is waiting for.' },
+    ] },
+    { title: 'Let someone decide while you are away', clicks: [{ do: 'Under Out of office click Add delegate and choose the person and the dates.' }] },
+  ], flows: ['draft-submit', 'approval-setup'] },
+  'inventory:transfers': { steps: [
+    { title: 'Ask another branch for stock', clicks: [
+      { do: 'Click Request stock, choose the warehouse to ask and your own, add the items and say why. Click Save, then Send request.', see: 'The other branch sees it on Home and in Approvals.' },
+      { do: 'Awaiting my approval lists the requests other branches sent to you.' },
+    ] },
+    { title: 'Report short or damaged goods', clicks: [
+      { do: 'When receiving, type the short quantity and the reason on the line.', see: 'It stays in transit until the sender takes it back or Finance writes it off.' },
+    ] },
+  ], flows: ['transfer-request'] },
+  'procurement:landed-costs': { steps: [
+    { title: 'Save, then Submit', clicks: [{ do: 'Click Save to keep a draft and Submit to post it. The charges can also be added on the goods receipt itself.' }] },
+  ], flows: ['landed-cost'] },
+  'inventory:damage': { steps: [{ title: 'Correct a mistake before it is posted', clicks: [{ do: 'Until you click Submit the write-off is a draft: open it from the Draft tab to edit or delete it.' }] }], flows: ['stock-out'] },
+  'inventory:entries': { steps: [{ title: 'Find entries not posted yet', clicks: [{ do: 'Open the Draft tab.', see: 'Entries that were saved but not submitted. Stock changes only on Submit.' }] }], flows: ['stock-out'] },
+  'settings:users': { steps: [
+    { title: 'Let someone sign in with a username', clicks: [{ do: 'On Add user type a Username, an email or both. A storekeeper without an email can sign in with the username.' }] },
+    { title: 'Give single screens', clicks: [{ do: 'Under Role permissions open an area and tick only the screens the role needs.', see: 'The role sees those screens and nothing else in that area.' }] },
+    { title: 'Forgotten password', clicks: [{ do: 'Click Reset a password, choose the person and set a temporary one.' }] },
+  ], flows: ['new-user'] },
+  'sales:price-lists': { steps: [
+    { title: 'Give a customer or a group a price with dates', clicks: [
+      { do: 'Click New customer price, choose the customer or the group, the item, the unit and the price, then Valid from and Valid to. Click Save.', see: 'Their sales lines use it between those dates.' },
+      { do: 'Click Import from Excel to load many at once.' },
+    ] },
+  ], flows: ['customer-price'] },
+  'settings:email': { steps: [
+    { title: 'Write your own message for each document', clicks: [
+      { do: 'Under Message templates choose the kind of document, such as Quotation or Invoice.' },
+      { do: 'Change the subject and the message. Click a field under Add a field to have it filled in from the document.', see: 'The preview shows it with sample values.' },
+      { do: 'Click Save template. Back to standard brings the first wording back.' },
+    ] },
+  ] },
+  'sales:returns': { steps: [
+    { title: 'When returns are approved first', clicks: [
+      { do: 'If Process Setup asks for it, Save keeps a return request (SRR) and sends it for approval.', see: 'No stock moves and no credit note is made yet.' },
+      { do: 'Once approved, open the request and click Post return and credit note.', see: 'The goods are back in stock and the credit note is issued.' },
+    ] },
+  ] },
+  'sales:invoices': { steps: [
+    { title: 'Correct an invoice after posting', clicks: [
+      { do: 'Owner and Finance: open it, click Amend, type the reason and click Open to amend. Change it and Save.', see: 'The number and date stay; the old posting is replaced.' },
+    ] },
+  ], flows: ['amend-delete'] },
+  'reports:builder': { steps: [
+    { title: 'Build it step by step', clicks: [
+      { do: 'The builder opens on five steps. In Step 1 pick the columns: click one under Available columns and add it to Display columns. Double-click moves it across too.' },
+      { do: 'In the next steps add filters, choose a column to group by, choose what to total, and pick a chart. Skip any step you do not need.' },
+      { do: 'Click Run report.', see: 'The steps fold and the report shows below them.' },
+      { do: 'To drag fields into boxes instead, choose Drag and drop under Builder layout.', see: 'Your choice is remembered.' },
+    ] },
+  ] },
+  'settings:deleted': { steps: [], flows: ['amend-delete'] },
+}
+
+const M = (purpose: string, where: string, clicks: ScreenHelp['steps'][number]['clicks'], o: Partial<ScreenHelp> = {}): ScreenHelp => ({
+  purpose, steps: [
+    { title: 'Add one', clicks },
+    { title: 'Change or stop using one', clicks: [
+      { do: 'Rename changes it everywhere it is used. Switch off takes it out of the dropdowns and keeps old records as they are.' },
+      { do: 'Delete is only for one that nothing uses.', see: 'Used by says how many records have it.' },
+    ] },
+    { title: 'Add one while filling in a form', clicks: [{ do: `On ${where}, choose + New in the dropdown.`, see: 'A popup opens, nothing you typed is lost, and the new one is chosen for you.' }] },
+  ], ...o })
+
+/** Masters that exist only with the server (masters.ts SERVER_MASTERS). */
+export const SERVER_MASTER_HELP: Record<string, ScreenHelp> = {
+  'finance:cost-centre-master': M('Head office, each branch, projects or departments. Set one on items, customers, suppliers, bank accounts and journal lines to see income and expense by cost centre.', 'a journal, an item or a customer', [{ do: 'Click New cost centre, type the name and a short code, and click Add.' }]),
+  'finance:bank-accounts': { purpose: 'Your bank accounts with IBAN, SWIFT, account number and currency. Receipts, payments and cheques pick from these.', steps: [
+    { title: 'Add a bank account', clicks: [
+      { do: 'Click New bank account. Type the bank, account number, IBAN, SWIFT and currency, and save.', see: 'A ledger account is made for it in the chart of accounts, or it uses one you already have. An opening balance can be posted at the same time.' },
+    ] },
+    { title: 'Check the balance', clicks: [{ do: 'Balance (AED) is the book balance. Reconcile it with the bank under Finance › Bank & Cash.' }] },
+  ] },
+  'inventory:item-lists': M('Brands, divisions, item departments and item types. Reports such as Brand Wise sales group by them.', 'an item', [{ do: 'Click New brand (or New division, New item department, New item type), type the name and click Add.', see: 'Brand must be filled on every item, so set up your brands before the items.' }]),
+  'crm:customer-types': M('How customers are classed, such as Trade, Project, Retail or Export. Reports can group by it.', 'a customer', [{ do: 'Click New customer type, type the name and click Add.' }]),
+  'crm:titles': M('Mr, Mrs, Ms, Dr, Eng and the rest, picked for a person who is a customer or supplier and for a contact person.', 'a customer or supplier', [{ do: 'Click New title, type it and click Add.' }]),
+  'crm:places': M('Countries, and the cities under each, picked on customers and suppliers.', 'a customer or supplier', [{ do: 'Click New country and give its name and two-letter code, or New city and the country it belongs to.' }]),
+  'procurement:landed-charge-types': { purpose: 'The charges added to the cost of goods received: freight, customs duty, insurance, clearing. Each is billed by its supplier, or owed on an account of its own, and may carry VAT.', steps: [
+    { title: 'Add or change a charge type', clicks: [
+      { do: 'Click New charge type, or click a row to change it.' },
+      { do: 'Choose Owed on: the supplier\'s bill, or an account such as Customs duty payable. Say if it usually has VAT and save.', see: 'It is offered on the goods receipt and on Landed Costs.' },
+    ] },
+  ], flows: ['landed-cost'] },
+  'settings:lists': { purpose: 'Lists you make yourself, such as Warranty, Season or Sales region, shown as a dropdown on items, customers or suppliers.', steps: [
+    { title: 'Make a list', clicks: [
+      { do: 'Click New list, name it and tick where it shows: Items, Customers or Suppliers. Click Make the list.' },
+      { do: 'Open the list and add its values.', see: 'The dropdown is on the form at once, with + New to add values there.' },
+    ] },
+  ] },
+}
+
+export const DEC22_TERMS: Term[] = [
+  { term: 'Submit', meaning: 'The button that moves a draft on: to an approver if Process Setup asks for one, otherwise straight to posted.' },
+  { term: 'Draft number (DRF)', meaning: 'The temporary number of a saved draft. The document gets its own number, such as INV or GRN, when it is posted.' },
+  { term: 'Amend', meaning: 'Correct a posted document with a reason. It keeps its number and date; the old posting is replaced by the new one.' },
+  { term: 'Process Setup', meaning: 'The screen where the Owner decides which steps are used, what needs approval and by whom.' },
+  { term: 'Delegate', meaning: 'The person who decides approvals for someone who is away.' },
+  { term: 'Part approved', meaning: 'A stock request where the other branch agreed to send less than was asked, with the reason.' },
+  { term: 'Landed cost', meaning: 'The full cost of goods once freight, duty and clearing are added to the supplier\'s price.' },
+  { term: 'Return request (SRR)', meaning: 'A customer or supplier return that waits for approval before stock moves and the credit or debit note is made.' },
+]
