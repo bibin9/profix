@@ -47,6 +47,37 @@ Everything here is **proposed** unless marked Exists. "P1" to "P4" are the phase
 | F29 | Calls to outside systems, only to addresses on an administrator's list | P3 |
 | F30 | Analytics: time per step, bottlenecks, returns, overdue, with a link to each document | P3 |
 | F31 | AI drafts a workflow from a sentence. It can never publish or approve | P4 |
+| F32 | Each company chooses its document orders from the tested list below; a branch may differ from its company | P2, step 2A |
+| F33 | Only the next document that the chosen order allows is offered, and the server refuses any other | P2, step 2A |
+| F34 | A document keeps the order it started with when the setting changes | P2, step 2A |
+
+## Document orders
+
+Asked for on 22 December 2026: the order of documents must be changeable, and different companies will have different policies. The orders are a fixed list, not free dragging, because the order decides when stock moves and what is posted. **Exists** was read in the code and not run again for this section.
+
+| Order | Today | Stock and accounts |
+|---|---|---|
+| **Sales** | | |
+| Order, delivery note, invoice (standard) | Exists. The invoice covers only what was delivered | Stock and cost move on delivery; income on invoice |
+| Order, then delivery note and invoice together | Exists as a button; making it the rule is new | Both in one step; short stock refuses both |
+| Order, invoice, delivery note | **New.** Refused today for stock items | Income on invoice; stock stays reserved, and stock and cost move on delivery |
+| Invoice without an order, goods with it or later | Exists | Income on invoice; stock and cost on delivery |
+| Delivery note without an order, invoice later | Exists. An order is recorded behind it | As the standard order |
+| Payment before delivery | **New.** Receipts in advance exist, but nothing holds the delivery | Money sits in Advances from Customers until the invoice |
+| **Purchase** | | |
+| Order, goods receipt, bill (standard) | Exists. The bill covers only what was received | Stock and Goods Received Not Invoiced on receipt; supplier owed on bill |
+| Order, bill, goods receipt | Exists for overseas suppliers only; local suppliers are **new** | Bill to Goods in Transit; receipt moves it to stock |
+| Goods receipt without an order, bill later | Exists | As the standard order |
+| Bill without an order | Exists. The bill brings the goods in | Stock and supplier in one entry |
+
+Rules:
+
+- The setting lives in Process Setup's existing company, branch and department versions; no second settings screen. Department is not offered for document orders.
+- One order is the standard, and others can also be allowed. A company that chooses nothing works exactly as today.
+- An order can be closed to everyone, for example "no invoice without an order". Making the sales order mandatory already does this.
+- Quantities never pass what was ordered, delivered or invoiced, whichever comes first in the chosen order.
+- Returns, credit notes, partial quantities, services and non-stock items must work in every order offered.
+- To confirm with the accountant before building: income on an invoice raised before delivery is posted at once, as direct invoices do today. Holding it back until delivery would be a further option.
 
 ## Checks before publishing
 

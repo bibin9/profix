@@ -83,6 +83,19 @@ Each is run from first step to last, as every role involved, with a screenshot o
 | V7 | Keyboard only, and a screen reader | Can build and publish a two-level flow |
 | V8 | 375 px phone: approve, send back | Works without sideways scrolling |
 
+## Document orders (Phase 2, step 2A)
+
+| ID | Test | Expected |
+|---|---|---|
+| O1 | Company with nothing chosen | Same buttons, refusals and postings as today |
+| O2 | Two companies with different orders | Each sees only its own next step |
+| O3 | Branch set differently from its company | The branch's documents follow the branch |
+| O4 | Setting changed while orders are open | They finish in the order they started |
+| O5 | Every order offered: full, partial, service, non-stock, return and credit note | Stock equals the ledger's inventory account; Goods in Transit and Goods Received Not Invoiced clear to zero |
+| O6 | Invoice before delivery, then too little stock | Invoice stays, goods stay owed, no cost posted |
+| O7 | A step out of turn sent straight to the server | Refused with the step to do first |
+| O8 | Payment before delivery, part paid | Delivery refused, with the amount still to pay |
+
 ## Safety
 
 | ID | Test | Expected |

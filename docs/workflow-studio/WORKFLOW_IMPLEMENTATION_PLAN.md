@@ -14,7 +14,9 @@ Work happens on feature branches from `production/foundation`. **Nothing is merg
 
 ## Phase 2: the visual studio
 
-Canvas; templates; parallel branches; reminders, working hours and holidays; whole-flow simulation; live path; compare, schedule, export and import; bulk approval; three-way match and budget conditions. Size: large.
+**Step 2A. Document orders by company and branch** comes first, because the canvas has to show them. It adds the setting, invoice before delivery from an order, bill before goods receipt for local suppliers, and payment before delivery. The full list is in document 4. Size: large, since each order must be tested through stock, ledger, returns and partial quantities.
+
+Then: Canvas; templates; parallel branches; reminders, working hours and holidays; whole-flow simulation; live path; compare, schedule, export and import; bulk approval; three-way match and budget conditions. Size: large.
 
 ## Phase 3: whole processes
 
@@ -51,6 +53,7 @@ No dates are given because none can be backed up yet. What sets the pace is test
 | 3 | After approval, does a person press Post, or does it post by itself? | A person, as with orders today |
 | 4 | May the Owner approve their own documents? | Keep as today, with a switch per workflow |
 | 5 | Keep the small "React Flow" credit on the canvas? | Yes; removing it needs a paid plan |
+| 6 | Which document orders should companies be able to choose? | All those listed in document 4, with today's order as the standard |
 
 Only decision 1 is needed now.
 
