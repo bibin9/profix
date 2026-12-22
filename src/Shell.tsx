@@ -1,3 +1,4 @@
+import { RefreshRound } from './components/ListTools'
 import { TallyKeys } from './components/TallyKeys'
 import { itemCatPath } from './lib/catalogue'
 import { FieldHelp } from './components/FieldHelp'
@@ -1206,7 +1207,7 @@ export function Breadcrumbs() {
       <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
       <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t('Page not found')}</b></span>
-      <span className="crumbs-help"><HelpButton /></span>
+      <span className="crumbs-help"><RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
   if (mx) return (
@@ -1218,7 +1219,7 @@ export function Breadcrumbs() {
           Masters › Accounts › Customers even on a screen another module keeps (review 11 Dec, naming) */}
       {MASTER_GROUPS.some(g => g.id === mx.group) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters', page: mx.group })} data-testid="crumb-master-group">{t(MASTER_GROUPS.find(g => g.id === mx.group)!.label)}</button></>}
       <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(mx.label)}</b></span>
-      <span className="crumbs-help"><HelpButton /></span>
+      <span className="crumbs-help"><RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
   // the trail is built from the real route (UX review 11 Dec, problem 5): Home is not a page under Reports, so on Home
@@ -1227,7 +1228,7 @@ export function Breadcrumbs() {
     <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
       <PageBack />
       <span aria-current="page" className="crumbs-home"><Home size={14} aria-hidden /> <b>{t('Home')}</b></span>
-      <span className="crumbs-help"><HelpButton /></span>
+      <span className="crumbs-help"><RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
   const reportsHome = route.module === 'reports' && SERVER && pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined
@@ -1250,7 +1251,7 @@ export function Breadcrumbs() {
         : <button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button>}</>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       {/* round 14: a role that cannot open the module sees "No access", so the report's Export and WhatsApp step aside (15 Dec role review) */}
-      <span className="crumbs-help">{isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module)) && <ReportShare />}<HelpButton /></span>
+      <span className="crumbs-help">{isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module)) && <ReportShare />}<RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
 }

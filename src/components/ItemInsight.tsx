@@ -1,3 +1,4 @@
+import { onDataRefresh } from '../lib/dataRefresh'
 import { useEffect, useState } from 'react'
 import { Lightbulb, Award } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -27,8 +28,10 @@ export interface Insight {
 }
 
 const cache = new Map<string, { at: number; p: Promise<Insight> }>()
+onDataRefresh(() => cache.clear())
 function useInsight(sku: string, mode: InsightMode, party?: string) {
   const key = JSON.stringify([sku, mode, party ?? ''])
+  const { refreshTick } = useApp()
   const [res, setRes] = useState<{ key: string; data?: Insight; err?: string } | null>(null)
   useEffect(() => {
     let live = true
@@ -41,7 +44,7 @@ function useInsight(sku: string, mode: InsightMode, party?: string) {
     }
     hit.p.then(data => { if (live) setRes({ key, data }) }, (e: Error) => { if (live) setRes({ key, err: e.message }) })
     return () => { live = false }
-  }, [key, sku, mode, party])
+  }, [key, sku, mode, party, refreshTick])
   return res && res.key === key ? res : null
 }
 

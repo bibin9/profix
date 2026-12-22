@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -53,6 +54,7 @@ export function LandedChargeTypesPage() {
   const [form, setForm] = useState<{ cur?: LandedChargeType } | null>(null)
   const load = useCallback(() => { void landedChargeTypesOnServer().then(setData).catch(() => setData({ canEdit: false, rows: [] })) }, [])
   useEffect(load, [load])
+  useOnRefresh(load)
   return (
     <div>
       <PageHeader title="Landed Cost Charge Types" subtitle={<span className="muted">{tx('Freight, customs duty, insurance and the other charges added to the cost of goods received. Each is billed to its supplier, or owed on an account of its own such as Customs duty payable, and may carry VAT by default.')}</span>}

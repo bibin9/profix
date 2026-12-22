@@ -2,7 +2,8 @@ import { markFromLink, takePanelFromAddress } from './panelLink'
 import { clearTrail, replaceScreen } from './backTrail'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
-import { setLang } from './i18n'
+import { setLang, t } from './i18n'
+import { REFRESH_EVENT, onOtherTabSaved } from './dataRefresh'
 import { companyHidesModule, companyHidesPage } from './industry'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Data, Filters, ModuleId, NavSection, Prefs, SavedView } from './types'
@@ -22,7 +23,7 @@ import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from '.
 import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
-import { SERVER, ApiError, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
+import { SERVER, ApiError, booksOf, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -193,6 +194,11 @@ interface Ctx {
   /** Server mode: open another company of the group with the same sign-in. */
   switchCompany: (companyId: string) => Promise<boolean>
   reload: () => Promise<unknown>
+  /** The round Refresh button (22 Dec): reads the records again and keeps the screen, its filters and everything typed.
+   *  False when they could not be read (it says so). quiet: no message, for a change made in another tab. */
+  refresh: (o?: { quiet?: boolean }) => Promise<boolean>
+  /** Goes up on each refresh, for screens that read their own lists. */
+  refreshTick: number; refreshing: boolean
 }
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
@@ -494,7 +500,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
   // ---- server mode ----
   /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
+  const readSeq = useRef(0), readShown = useRef(0)
   const reload = useCallback(async (fresh = false) => {
+    const seq = ++readSeq.current
     const me = await serverMe()
     // a session whose starting password is not changed yet opens nothing: back to sign-in, which asks for the new one
     if (me.mustChangePassword) throw new Error('Change your starting password first.')
@@ -509,7 +517,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ;(window as unknown as { __profixLoad?: unknown }).__profixLoad = { totalMs: Math.round(performance.now() - t0), requests: loadStats.timings.length, slowest: slow }
       if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
-    dataRef.current = d; setData(d)
+    // an older read that finishes after a newer one never puts its records back
+    if (seq > readShown.current) { readShown.current = seq; dataRef.current = d; setData(d) }
     // a new person in this browser: their own display and saved views. Nothing kept on the server yet: the same person
     // keeps what this browser has (and it is sent up); someone else starts from the standard look, and the previous
     // person's views are put aside in this browser for them, not shown to the next person
@@ -561,6 +570,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
   }, [reload, toast, heldFor])
+  const [refreshTick, setRefreshTick] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshRun = useRef<Promise<boolean> | null>(null)
+  const refresh = useCallback((o?: { quiet?: boolean }): Promise<boolean> => {
+    if (!SERVER) return Promise.resolve(true)
+    if (refreshRun.current) return refreshRun.current
+    setRefreshing(true)
+    const run = (async () => {
+      try {
+        await reload()
+        // answers kept outside the screens are dropped, the open drafts and the screens' own lists are read again
+        window.dispatchEvent(new Event(REFRESH_EVENT)); window.dispatchEvent(new Event('profix-drafts'))
+        setRefreshTick(n => n + 1)
+        return true
+      } catch (e) {
+        if (o?.quiet) return false
+        if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
+        else toast('err', t('The latest records could not be loaded. What you typed is kept. Check the connection and try once more.'))
+        return false
+      } finally { refreshRun.current = null; setRefreshing(false) }
+    })()
+    refreshRun.current = run
+    return run
+  }, [reload, toast])
+  // a record added in another tab of this browser shows here by itself: at once when this tab is in view, else when the
+  // person comes back to it. It waits while a save is on its way here, and reads once however many changes were made.
+  const waiting = useRef(false)
+  const busyNow = useRef(busy)
+  useEffect(() => { busyNow.current = busy }, [busy])
+  useEffect(() => {
+    if (!SERVER || !signedIn) return
+    let timer = 0
+    const go = () => {
+      window.clearTimeout(timer)
+      if (!waiting.current || document.visibilityState !== 'visible') return
+      timer = window.setTimeout(() => {
+        if (!waiting.current || document.visibilityState !== 'visible') return
+        if (busyNow.current || refreshRun.current) { go(); return }
+        waiting.current = false
+        void refresh({ quiet: true })
+      }, 700)
+    }
+    const off = onOtherTabSaved(b => { if (b && b === booksOf()) { waiting.current = true; go() } })
+    document.addEventListener('visibilitychange', go)
+    return () => { off(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', go) }
+  }, [signedIn, refresh])
   const switchCompany = useCallback(async (companyId: string) => {
     setBusy(true)
     try {
@@ -611,7 +666,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, screenOpen,
     signedIn, signIn, signOut, tour, setTour,
-    server: SERVER, serverReady, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, switchCompany,
+    server: SERVER, serverReady, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, refresh, refreshTick, refreshing, switchCompany,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

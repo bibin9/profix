@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
 import { AiBadge, takeFocus } from '../components/AiBadge'
 import { Sparkles, TrendingUp, ShieldAlert, SearchCheck, HardHat, Send } from 'lucide-react'
@@ -33,6 +34,7 @@ export function AssistPage() {
   const [srv, setSrv] = useState<{ q: string; a: AskAnswer } | null>(null)
   const [asking, setAsking] = useState(false)
   useEffect(() => { if (SERVER) aiStatusOnServer().then(setAi, () => setAi(null)) }, [])
+  useOnRefresh(() => { if (SERVER) aiStatusOnServer().then(setAi, () => setAi(null)) })
   const goAi = async (question: string) => {
     setQ(question); setA(null); setAsking(true)
     try { const r = await aiAskOnServer(question); setSrv({ q: question, a: r }); setAi(s => s ? { ...s, used: r.usage.used, cap: r.usage.cap } : s) }
