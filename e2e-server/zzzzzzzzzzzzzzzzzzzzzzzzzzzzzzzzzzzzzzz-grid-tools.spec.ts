@@ -82,8 +82,8 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
           }
         }
         // Refresh loads the list again from the server and the list is still there
-        await page.getByTestId('list-refresh').click()
-        await expect(page.getByTestId('list-refresh')).toBeEnabled({ timeout: 20_000 })
+        await page.getByTestId('screen-refresh').click()
+        await expect(page.getByTestId('screen-refresh')).toBeEnabled({ timeout: 20_000 })
         await expect(page.getByTestId('list-count')).toBeVisible()
         if (phone) {
           // Sort by, for the cards
