@@ -41,6 +41,7 @@ import { salesRoutes } from './routes/sales.js'
 import { listRoutes } from './routes/lists.js'
 import { landedChargeRoutes } from './routes/landedcharges.js'
 import { customerPriceRoutes } from './routes/customerprices.js'
+import { customerGroupRoutes } from './routes/customergroups.js'
 import { chainDeleteRoutes } from './routes/chaindelete.js'
 import { postingDraftRoutes } from './routes/postingDrafts.js'
 import { bankRoutes } from './routes/banks.js'
@@ -255,6 +256,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(listRoutes, { prefix: '/api' })
   await app.register(landedChargeRoutes, { prefix: '/api' })
   await app.register(customerPriceRoutes, { prefix: '/api' })
+  await app.register(customerGroupRoutes, { prefix: '/api' })
   await app.register(chainDeleteRoutes, { prefix: '/api' })
   await app.register(postingDraftRoutes, { prefix: '/api' })
   await app.register(bankRoutes, { prefix: '/api' })
