@@ -5,13 +5,13 @@ import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCar
 import { useApp } from '../lib/store'
 import {
   employeesOnServer, employeeOnServer, createEmployeeOnServer, updateEmployeeOnServer, advanceOnServer, settlementQuoteOnServer, settleOnServer,
-  attendanceOnServer, setAttendanceOnServer, leavesOnServer, createLeaveOnServer, decideLeaveOnServer,
+  attendanceOnServer, setAttendanceOnServer, leavesOnServer, decideLeaveOnServer,
   payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer,
   type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
 } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, FormCtl, EmptyState } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState } from '../components/ui'
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
@@ -19,6 +19,8 @@ import { EmployeePopup } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { markCreated } from '../lib/masterSave'
 import { RecordDetails } from '../components/RecordDetails'
+import { LeaveForm } from '../drawers/LeaveForm'
+import { useDraftTab } from '../drawers/PostingDraft'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
    salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
@@ -295,41 +297,28 @@ export function ServerAttendancePage() {
 
 /* ---------------- leave ---------------- */
 export function ServerLeavePage() {
-  const { idx, busy, serverAct, can, prefs, branchesAllowed } = useApp()
+  const { idx, busy, serverAct } = useApp()
   const [d, setD] = useState<{ rows: SLeave[]; canCreate: boolean } | null>(null)
-  const [emps, setEmps] = useState<SEmployeeRow[]>([])
-  // + New employee on the request, over it: what was typed stays and the new employee is picked (full test, 9 Dec)
-  const [newEmp, setNewEmp] = useState(false)
-  const newEmpOk = can('hr', 'create')
   const [tab, setTab] = useState('Requested')
   const [open, setOpen] = useState<string | null>(null)
-  const [form, setForm] = useState<{ empId: string; type: string; from: string; to: string; note: string } | null>(null)
+  const [asking, setAsking] = useState(false)
+  // 22 Dec: requests saved as drafts wait under a Draft tab until they are submitted
+  const drafts = useDraftTab(['leave'])
   const [note, setNote] = useState('')
   const reload = () => leavesOnServer().then(setD, () => setD({ rows: [], canCreate: false }))
-  useEffect(() => { void reload(); employeesOnServer().then(r => setEmps(r.rows), () => setEmps([])) }, [idx.data])
+  useEffect(() => { void reload() }, [idx.data])
   const rows = d?.rows ?? []
   const shown = rows.filter(l => tab === 'All' || l.status === tab)
   const l = rows.find(x => x.id === open)
   const after = (r: SLeave | undefined) => { if (r) { setNote(''); void reload() } }
-  const emp = emps.find(e => e.id === form?.empId)
-  const lvBlank = () => ({ empId: emps[0]?.id ?? '', type: 'Annual', from: today(), to: today(), note: '' })
   return (
     <div>
       <PageHeader title="Leave" subtitle={<span className="muted">Annual leave comes out of the balance when approved; unpaid leave is deducted in payroll; sick leave needs the certificate noted. Nobody approves their own leave.</span>}
-        actions={d?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(lvBlank()); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
-      {form && <Section title="New leave request" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
-        <div className="form-grid">
-          <Field label="Employee"><select value={form.empId} onChange={e => { if (e.target.value === '__new_employee') setNewEmp(true); else setForm({ ...form, empId: e.target.value }) }} data-testid="lv-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.empNo} · {e.name}</option>)}{newEmpOk && <option value="__new_employee">+ New employee…</option>}</select></Field>
-          <Field label="Type" hint={emp && form.type === 'Annual' ? `${n(emp.leaveBalance)} days of annual leave left` : undefined}><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} data-testid="lv-type">{['Annual', 'Sick', 'Unpaid'].map(t => <option key={t}>{t}</option>)}</select></Field>
-          <Field label="First day"><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value, to: form.to < e.target.value ? e.target.value : form.to })} data-testid="lv-from" /></Field>
-          <Field label="Last day"><input type="date" value={form.to} min={form.from} onChange={e => setForm({ ...form, to: e.target.value })} data-testid="lv-to" /></Field>
-          <Field label={form.type === 'Sick' ? 'Medical certificate' : 'Note'} wide required={form.type === 'Sick'}><input value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} data-testid="lv-note" /></Field>
-        </div>
-        {newEmp && <EmployeePopup testid="lv-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
-          onSaved={id => { setNewEmp(false); void employeesOnServer().then(r => { setEmps(r.rows); setForm(f => f && { ...f, empId: id }) }, () => setForm(f => f && { ...f, empId: id })) }} />}
-        <div className="inline-form"><Btn variant="primary" disabled={busy || !form.empId || (form.type === 'Sick' && !form.note.trim())} onClick={() => void serverAct(() => createLeaveOnServer(form), r => `${r.docNo}: ${n(r.days)} working days of ${r.type.toLowerCase()} leave requested for ${r.name}.`).then(r => { if (r) { setForm(null); setTab('Requested'); setOpen(r.id); void reload() } })} data-testid="lv-save">Request leave</Btn><FormCtl dirty={JSON.stringify(form) !== JSON.stringify(lvBlank())} onReset={() => setForm(lvBlank())} onCancel={() => setForm(null)} /></div>
+        actions={d?.canCreate && !asking ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setAsking(true); setOpen(null) }} data-testid="lv-new">New leave request</Btn> : undefined} />
+      {asking && <Section title="New leave request" actions={<Btn onClick={() => setAsking(false)}>Cancel</Btn>}>
+        <LeaveForm onCancel={() => setAsking(false)} onSaved={r => { setAsking(false); if (r) { setTab('Requested'); setOpen(r.id); void reload() } }} />
       </Section>}
-      {l && !form && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
+      {l && !asking && <Section title={<>{l.docNo} · {l.name} <StatusBadge status={l.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
         <div data-testid="lv-panel">
           <p className="small">{l.type} leave, {fmtRange(l.from, l.to)}: <b>{n(l.days)} working days</b>{l.type === 'Annual' ? ` · ${n(l.balance)} days left in the balance` : ''}{l.note ? ` · ${l.note}` : ''}</p>
           <p className="small muted">Requested by {l.requestedByName ?? ''} on {fmtDate(l.requested)}{l.decidedByName ? ` · ${l.status.toLowerCase()} by ${l.decidedByName}${l.decideNote ? `: ${l.decideNote}` : ''}` : ''}</p>
@@ -342,11 +331,11 @@ export function ServerLeavePage() {
           </div>}
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lv-tab-${o}`}>{o}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}</div></div>
-      <div className="card table-card" data-testid="lv-list"><DataTable tools rows={shown.map(x => ({ _id: x.id, no: x.docNo, name: x.name, type: x.type, from: x.from, to: x.to, days: n(x.days), status: x.status, by: x.requestedByName ?? '' }))}
-        onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No leave requests here."
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }} data-testid={`lv-tab-${o}`}>{tr(o)}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}{drafts.tab}</div></div>
+      {drafts.on ? drafts.table : <div className="card table-card" data-testid="lv-list"><DataTable tools rows={shown.map(x => ({ _id: x.id, no: x.docNo, name: x.name, type: x.type, from: x.from, to: x.to, days: n(x.days), status: x.status, by: x.requestedByName ?? '' }))}
+        onRowClick={r => { setOpen(String(r._id)); setAsking(false) }} empty="No leave requests here."
         cols={[{ key: 'no', label: 'Request' }, { key: 'name', label: 'Employee' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Working days', type: 'num' },
-          { key: 'by', label: 'Requested by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+          { key: 'by', label: 'Requested by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
     </div>
   )
 }

@@ -129,7 +129,7 @@ test('a sales invoice draft: no invoice and no stock out until Submit; Submit ru
 
 test('Process Setup: with the journal draft switched off, Save posts at once, as before', async () => {
   const setupR = await ok(req('GET', '/api/process/setup', OWN))
-  assert.ok((setupR.catalog.flows as R[]).some(f => f.id === 'books' && f.label === 'Accounts and stock entries'))
+  assert.ok((setupR.catalog.flows as R[]).some(f => f.id === 'books' && f.label === 'Accounts, stock and staff entries'))
   await ok(req('PUT', '/api/process/templates/pt-books/draft', OWN, { definition: { rules: { draft: { journal: false } } } }))
   await ok(req('POST', '/api/process/templates/pt-books/publish', OWN, { note: 'journals post at once' }))
   try {
@@ -182,4 +182,84 @@ test('a browser asking for gzip still gets the posted invoice back on Submit (it
   const body = JSON.parse(r.headers['content-encoding'] === 'gzip' ? (await import('node:zlib')).gunzipSync(r.rawPayload).toString() : r.payload) as R
   assert.ok(body.docNo?.startsWith('INV-'), JSON.stringify(body).slice(0, 300))
   assert.equal(body.result.docNo, body.docNo)
+})
+
+/* 22 Dec (gaps found while writing the manual): stock counts, expense claims and leave requests save a draft first too. */
+const pd = (cookie: string, docType: string, path: string, payload: object, summary: object = {}) => req('POST', '/api/posting-drafts', cookie, { docType, path, payload, form: {}, summary })
+const claims = () => count('SELECT count(*) AS n FROM expense_claim')
+const leaves = () => count('SELECT count(*) AS n FROM leave_request')
+const claimOf = (empId: string, amount = '40.00') => ({ empId, lines: [{ account: '6200', description: 'Taxi to customs', amount, withVat: true }] })
+
+test('stock count: Save moves nothing; Submit posts the differences against the stock of that moment; the storekeeper counts own branch only', async () => {
+  const sku = 'LED-12', wh = 'WH-SHJ'
+  const start = await stockOf(sku, wh)
+  const d = (await ok(pd(WH, 'stock_count', '/stock-counts', { wh, counts: [{ sku, qty: String(start + 5) }] }, { party: 'Sharjah' }))).draft
+  assert.equal(d.branchId, 'BR-SHJ'); assert.deepEqual(d.actions, ['edit', 'submit', 'delete'])
+  assert.equal(await stockOf(sku, wh), start, 'a saved count moves nothing')
+  // stock moves in the meantime: the difference is worked out when it is submitted, never the one seen at Save
+  await ok(req('POST', '/api/adjustments', OWN, { wh, reason: 'found', lines: [{ sku, qty: 2, unitCost: 4 }] }))
+  const s = await ok(req('POST', `/api/posting-drafts/${d.id}/submit`, WH, {}))
+  assert.equal(s.view, 'ste'); assert.match(s.docNo, /^ADJ-/)
+  assert.equal(await stockOf(sku, wh), start + 5)
+  // everything matches: submitted, with nothing to post
+  const same = (await ok(pd(WH, 'stock_count', '/stock-counts', { wh, counts: [{ sku, qty: String(start + 5) }] }))).draft
+  const n = await ok(req('POST', `/api/posting-drafts/${same.id}/submit`, WH, {}))
+  assert.equal(n.docId, null); assert.equal(n.result.differences, 0)
+  // another branch's store, and roles that do not post stock
+  assert.equal((await pd(WH, 'stock_count', '/stock-counts', { wh: 'WH-DXB-MAIN', counts: [{ sku, qty: '1' }] })).statusCode, 403)
+  assert.equal((await pd(SAL, 'stock_count', '/stock-counts', { wh: 'WH-DXB-MAIN', counts: [{ sku, qty: '1' }] })).statusCode, 403)
+  assert.equal((await pd(HR, 'stock_count', '/stock-counts', { wh, counts: [{ sku, qty: '1' }] })).statusCode, 403)
+})
+
+test('expense claim: HR saves a draft and changes it; Submit sends it to Finance, who do not see it before', async () => {
+  const emp = (await owner.query<{ id: string; branch_id: string }>(`SELECT id, branch_id FROM employee WHERE status='Active' ORDER BY id LIMIT 1`)).rows[0]!
+  const before = await claims()
+  const d = (await ok(pd(HR, 'expense_claim', '/expense-claims', claimOf(emp.id), { party: 'Employee', amount: 42 }))).draft
+  assert.equal(await claims(), before); assert.equal(d.branchId, emp.branch_id)
+  const e = await ok(req('PUT', `/api/posting-drafts/${d.id}`, HR, { docType: 'expense_claim', path: '/expense-claims', payload: claimOf(emp.id, '60.00'), form: {}, summary: { party: 'Employee', amount: 63 }, version: d.version }))
+  assert.equal(e.amount, '63.00')
+  // HR reads the draft's history; the warehouse and sales see nothing of it
+  assert.equal((await req('GET', `/api/history/posting_draft/${d.id}`, HR)).statusCode, 200)
+  for (const c of [WH, SAL]) assert.equal((await req('GET', `/api/posting-drafts/${d.id}`, c)).statusCode, 403)
+  // Finance may read it (they read claims) and may neither raise nor submit one
+  assert.deepEqual((await ok(req('GET', `/api/posting-drafts/${d.id}`, FIN))).actions, [])
+  assert.equal((await pd(FIN, 'expense_claim', '/expense-claims', claimOf(emp.id))).statusCode, 403)
+  const s = await ok(req('POST', `/api/posting-drafts/${d.id}/submit`, HR, {}))
+  assert.equal(s.view, 'claim'); assert.ok(s.docId && s.docNo)
+  assert.equal(await claims(), before + 1)
+  const c = (await owner.query<{ status: string; total: string }>('SELECT status, total FROM expense_claim WHERE id=$1', [s.docId])).rows[0]!
+  assert.equal(c.status, 'Submitted'); assert.equal(Number(c.total), 63)
+})
+
+test('leave request: Save asks for nothing; Submit asks for it; a refused Submit leaves the draft with the reason', async () => {
+  const emp = (await owner.query<{ id: string }>(`SELECT id FROM employee WHERE status='Active' ORDER BY id DESC LIMIT 1`)).rows[0]!
+  const before = await leaves()
+  const lv = { empId: emp.id, type: 'Annual', from: '2027-03-01', to: '2027-03-03', note: '' }
+  const d = (await ok(pd(HR, 'leave', '/leaves', lv, { party: 'Employee', date: lv.from }))).draft
+  const twin = (await ok(pd(HR, 'leave', '/leaves', lv, { party: 'Employee', date: lv.from }))).draft
+  assert.equal(await leaves(), before)
+  const s = await ok(req('POST', `/api/posting-drafts/${d.id}/submit`, HR, {}))
+  assert.equal(s.view, 'leave'); assert.match(s.docNo, /^LV-/); assert.equal(await leaves(), before + 1)
+  const no = await req('POST', `/api/posting-drafts/${twin.id}/submit`, HR, {})
+  assert.equal(no.statusCode, 409); assert.match(no.body, /already has leave .* It stays a draft/)
+  assert.match((await ok(req('GET', `/api/posting-drafts/${twin.id}`, HR))).lastError, /already has leave/)
+  assert.equal((await req('DELETE', `/api/posting-drafts/${twin.id}`, HR)).statusCode, 200)
+  for (const c of [FIN, SAL, WH]) assert.equal((await pd(c, 'leave', '/leaves', lv)).statusCode, 403)
+})
+
+test('Process Setup: with the drafts of counts, claims and leave switched off, Save submits them at once', async () => {
+  await ok(req('PUT', '/api/process/templates/pt-books/draft', OWN, { definition: { rules: { draft: { stock_count: false, expense_claim: false, leave: false } } } }))
+  await ok(req('POST', '/api/process/templates/pt-books/publish', OWN, { note: 'no drafts for these' }))
+  try {
+    const emp = (await owner.query<{ id: string }>(`SELECT id FROM employee WHERE status='Active' ORDER BY id LIMIT 1`)).rows[0]!
+    const c = await ok(pd(HR, 'expense_claim', '/expense-claims', claimOf(emp.id)))
+    assert.equal(c.posted, true); assert.equal(c.result.status, 'Submitted')
+    const l = await ok(pd(HR, 'leave', '/leaves', { empId: emp.id, type: 'Unpaid', from: '2027-04-05', to: '2027-04-06', note: '' }))
+    assert.equal(l.posted, true); assert.equal(l.result.status, 'Requested')
+    const k = await ok(pd(WH, 'stock_count', '/stock-counts', { wh: 'WH-SHJ', counts: [{ sku: 'LED-12', qty: String(await stockOf('LED-12', 'WH-SHJ') + 1) }] }))
+    assert.equal(k.posted, true); assert.match(k.result.docNo, /^ADJ-/)
+  } finally {
+    await ok(req('PUT', '/api/process/templates/pt-books/draft', OWN, { definition: {} }))
+    await ok(req('POST', '/api/process/templates/pt-books/publish', OWN, { note: 'back to the default' }))
+  }
 })

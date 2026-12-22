@@ -29,7 +29,7 @@ import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
 import type { Account, Payment } from '../lib/types'
-import { useStartTab } from '../lib/startTab'
+import { askedTab, BILLS_TAB_KEY, clearAskedTab, useStartTab } from '../lib/startTab'
 
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
@@ -408,7 +408,11 @@ export function Bills() {
   const ap = payablesFromBills(idx, t)
   const inTab = (tb: string, b: (typeof idx.data.bills)[number]) => tb === 'All' || (tb === 'Open' ? billBalance(b) > 0 : tb === 'Overdue' ? billBalance(b) > 0 && b.dueDate < t : billBalance(b) <= 0)
   // opens on Open, or on the first tab with bills when nothing is open (UAT review 11 Dec)
-  const [tab, setTab] = useStartTab('Open', BILL_TABS, tb => idx.data.bills.filter(b => inTab(tb, b)).length)
+  // 22 Dec: from a dashboard's overdue payables figure it opens on Overdue, the bills that figure counts
+  const [asked, setAsked] = useState(() => askedTab(BILLS_TAB_KEY, BILL_TABS))
+  useEffect(() => clearAskedTab(BILLS_TAB_KEY), [])
+  const [startAt, setPicked] = useStartTab('Open', BILL_TABS, tb => idx.data.bills.filter(b => inTab(tb, b)).length)
+  const tab = asked ?? startAt, setTab = (tb: string) => { setAsked(null); setPicked(tb) }
   const rows: Row[] = idx.data.bills.filter(b => inTab(tab, b))
     .map(b => ({ _id: b.id, no: b.no, supplierRef: b.supplierRef, date: b.date, dueDate: b.dueDate, supplier: idx.suppliers.get(b.supplierId)?.name, source: billSourceLabel(b, b.poId ? billPoIds(b).map(id => idx.data.pos.find(p => p.id === id)?.no).filter(Boolean).join(', ') || undefined : undefined), total: b.total, balance: billBalance(b),
       status: billStatus(b, t) })).reverse()

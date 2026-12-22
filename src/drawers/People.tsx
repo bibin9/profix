@@ -1,3 +1,5 @@
+import { LeavePanel } from './LeaveForm'
+import type { DraftEdit } from '../lib/server'
 import { t as tx, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -42,7 +44,11 @@ export function EmployeeView({ id }: { id: string }) {
   )
 }
 
-export function LeaveNew({ empId }: { empId?: string }) {
+export function LeaveNew({ empId, draft }: { empId?: string; draft?: DraftEdit }) {
+  const { server } = useApp()
+  return server ? <LeavePanel empId={empId} draft={draft} /> : <DemoLeaveNew empId={empId} />
+}
+function DemoLeaveNew({ empId }: { empId?: string }) {
   const { idx, act, closeDrawer } = useApp()
   const [emp, setEmp] = useState(empId ?? idx.data.employees[0]?.id ?? '')
   const [type, setType] = useState<LeaveType>('Annual')

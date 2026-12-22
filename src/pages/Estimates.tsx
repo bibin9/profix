@@ -13,9 +13,10 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx } from '../lib/util'
-import { estimateOnServer, saveEstimateOnServer, estimateStepOnServer } from '../lib/server'
+import { estimateOnServer, saveEstimateOnServer, estimateStepOnServer, type SEstimate } from '../lib/server'
 import { PostingError } from '../lib/engine'
 import type { Data } from '../lib/types'
+import { tf } from '../lib/i18n'
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
@@ -86,9 +87,9 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
     return (await serverAct(() => saveEstimateOnServer(tmp.estimates![0]!), ok)) !== undefined
   }
   /** A step of the workflow: the local function in the demo, the server's step otherwise. */
-  const stepTo = async (local: (dd: Data) => unknown, step: Parameters<typeof estimateStepOnServer>[1], body: object, ok: string) => server
+  const stepTo = async (local: (dd: Data) => unknown, step: Parameters<typeof estimateStepOnServer>[1], body: object, ok: string | ((r: SEstimate) => string)) => server
     ? (await serverAct(() => estimateStepOnServer(e.id, step, body), ok)) ?? null
-    : (act(dd => { local(dd) }, ok) ? true : null)
+    : (act(dd => { local(dd) }, typeof ok === 'string' ? ok : undefined) ? true : null)
   const t = useMemo(() => estimateTotals(e), [e, idx])
   const mto = takeOff(d, e)
   // on the server the draft is edited only by roles that may save it (the demo keeps its own checks)
@@ -120,15 +121,15 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
         {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal printed and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Print and send proposal</Btn>}
         {e.status === 'Sent' && <><Btn perm={['projects', 'create']} variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn perm={['projects', 'create']} onClick={() => setLost('')} icon={<XCircle size={15} />} data-testid="est-lost">Lost</Btn></>}
         {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => { let id = ''; void stepTo(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'revise', { note: 'Customer comments' }, 'Revision created.').then(r => { if (r) onSelect(r === true ? id : r.id) }) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
-        {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })}>Open project</Btn>}
+        {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })} data-testid="est-open-project">Open project</Btn>}
       </span>}>
-      <p className="small muted" data-testid="est-info">{d.customers.find(c => c.id === e.customerId)?.name} · {e.site} · {TRADES.find(x => x.id === e.trade)?.label}{e.lostReason ? ` · lost: ${e.lostReason}` : ''}{e.customerPo ? ` · won on ${e.customerPo}` : ''}{e.mrNo ? ` · material request ${e.mrNo}` : ''}</p>
+      <p className="small muted" data-testid="est-info">{d.customers.find(c => c.id === e.customerId)?.name} · {e.site} · {TRADES.find(x => x.id === e.trade)?.label}{e.lostReason ? ` · lost: ${e.lostReason}` : ''}{e.customerPo ? ` · won on ${e.customerPo}` : ''}{e.projectNo ? ` · project ${e.projectNo}` : ''}{e.mrNo ? ` · material request ${e.mrNo}` : ''}</p>
       {win && <div className="inline-form est-win" data-testid="est-win-form">
         <input value={win.po} onChange={x => setWin({ ...win, po: x.target.value })} placeholder="Customer PO / LOA no." aria-label="Customer PO" data-testid="estw-po" />
         <label className="small">Start <input type="date" value={win.start} onChange={x => setWin({ ...win, start: x.target.value })} /></label>
         <label className="small">Finish <input type="date" value={win.end} onChange={x => setWin({ ...win, end: x.target.value })} /></label>
         <Btn variant="primary" disabled={busy} onClick={() => void stepTo(dd => winEstimate(dd, e.id, { start: win.start, end: win.end, customerPo: win.po }, user.id), 'win', { customerPo: win.po, start: win.start, end: win.end },
-          server ? 'Won: the award is recorded, with a material request for what is short.' : 'Won: project created with the estimate as its budget.').then(r => { if (r) setWin(null) })} data-testid="estw-save">{server ? 'Record the award' : 'Create project'}</Btn>
+          server ? e2 => e2.mrNo ? tf('Won: project {no} created with the estimate as its budget, and material request {mr} for what is short.', { no: e2.projectNo ?? '', mr: e2.mrNo }) : tf('Won: project {no} created with the estimate as its budget.', { no: e2.projectNo ?? '' }) : 'Won: project created with the estimate as its budget.').then(r => { if (r) setWin(null) })} data-testid="estw-save">Create project</Btn>
       </div>}
       {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder="Why was it lost? e.g. price, programme" aria-label="Reason" /><Btn variant="danger" onClick={() => void stepTo(dd => loseEstimate(dd, e.id, lost, user.id), 'lose', { reason: lost }, 'Marked as lost.').then(r => { if (r) setLost(null) })} data-testid="est-lost-save">Mark lost</Btn></div>}
       {e.status === 'Submitted' && t.marginPct < min && <p className="warn-text small" data-testid="est-margin-warn">Margin {t.marginPct}% is under the {min}% minimum: only the owner can approve.</p>}

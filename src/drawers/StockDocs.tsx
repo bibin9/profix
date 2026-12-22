@@ -9,10 +9,10 @@ import { stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from 
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
-import { createStockEntry, createLandedCost, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
+import { createStockEntry, createLandedCost, landedAmounts, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
 import { balance, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
-import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, fmtRate, round2, today } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
 import { ServerPostings } from './AnyStage'
 
@@ -94,16 +94,22 @@ export function LCVView({ id }: { id: string }) {
   if (!l) return <Drawer title="Landed cost not found"><p>This landed cost no longer exists.</p></Drawer>
   const po = idx.data.pos.find(p => p.id === l.poId)
   const total = round2(l.charges.reduce((s, c) => s + c.amount, 0))
+  // 22 Dec: who the goods came from and who billed the charges are often two suppliers; each is named for what it is, and the
+  // charges bill is shown with what is owed on it, as Payables has it
+  const bill = idx.data.bills.find(b => b.id === l.billId), added = landedAmounts(l)
+  const owedOn = l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : ''
   return (
-    <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
+    <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow>{l.payableAccount
-        ? <AsideRow label="Owed on"><span data-testid="lcv-owed-on">{l.payableAccount} · {idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}</span></AsideRow>
-        : <AsideRow label="Billed by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</AsideRow>}</AsideBlock>}>
-      <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], [l.payableAccount ? 'Reference' : 'Forwarder invoice', l.supplierRef || '—']]} />
-      <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button>{idx.data.bills.some(b => b.id === l.billId) && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
+        ? <AsideRow label="Owed on"><span data-testid="lcv-owed-on">{owedOn}</span></AsideRow>
+        : <AsideRow label="Charges billed by"><span data-testid="lcv-billed-by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</span></AsideRow>}</AsideBlock>}>
+      <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Goods supplier', idx.suppliers.get(po?.supplierId ?? '')?.name ?? '—'], l.payableAccount ? ['Charges owed on', owedOn] : ['Charges billed by', idx.suppliers.get(l.supplierId)?.name ?? '—'], [l.payableAccount ? 'Reference' : 'Charges invoice number', l.supplierRef || '—']]} />
+      {bill && <p className="muted small" data-testid="lcv-bill-line">{tf('The charges are bill {no}: {total} incl. VAT, owed to {supplier} and due {due}. The goods are billed separately by {goods}.', { no: bill.no, total: fmtAED(bill.total), supplier: idx.suppliers.get(bill.supplierId)?.name ?? '', due: fmtDate(bill.dueDate), goods: idx.suppliers.get(po?.supplierId ?? '')?.name ?? '' })}</p>}
+      <p><button className="link" onClick={() => po && openDrawer({ kind: 'po', id: po.id })}>Open {po?.no}</button>{bill && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
       <Section title="Charges"><table className="dt"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
-      <Section title="Added to the cost of each item"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
-        <tbody>{l.alloc.map(a => { const m = idx.data.movements.find(x => x.id === a.movementId); return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtAED(a.unitCost ?? m?.unitCost ?? 0)}</td><td className="num">+{fmtAED(a.perUnit)}</td><td className="num"><b>{fmtAED((a.unitCost ?? m?.unitCost ?? 0) + a.perUnit)}</b></td></tr> })}</tbody></table></Section>
+      <Section title="Added to the cost of each item"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Charges added')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
+        <tbody>{l.alloc.map((a, i) => { const m = idx.data.movements.find(x => x.id === a.movementId), was = a.unitCost ?? m?.unitCost ?? 0; return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtRate(was)}</td><td className="num" data-testid={`lcv-added-${a.sku}`}>{fmtAED(added[i]!)}</td><td className="num">+{fmtRate(a.perUnit)}</td><td className="num"><b>{fmtRate(was + a.perUnit)}</b></td></tr> })}</tbody>
+        <tfoot><tr><td><b>{tx('Total')}</b></td><td /><td /><td className="num"><b data-testid="lcv-added-total">{fmtAED(round2(added.reduce((s, x) => s + x, 0)))}</b></td><td /><td /></tr></tfoot></table></Section>
       {/* 17 Dec: a landed cost posts (the charges onto stock), so it shows its ledger entries like every posted document */}
       <RecordDetails ledger={!server || can('finance', 'view')}>{(!server || can('finance', 'view')) && <Section title="Finance posting">{server ? <ServerPostings sourceId={l.id} /> : <Postings sourceId={l.id} />}</Section>}
         <History docId={l.id} /></RecordDetails>
@@ -135,8 +141,9 @@ export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: Draft
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel || !sup} onClick={save} data-testid="lcv-save">{server ? tf('Save landed cost of {amt}', { amt: fmtAED(total) }) : <>Add {fmtAED(total)} to the goods</>}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.po.no} · {idx.suppliers.get(x.po.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
-        <Field label="Charged by" required><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
-        <Field label="Their invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
+        <Field label="Charges billed by" required><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        {sel && <Field label="Goods supplier"><input readOnly value={idx.suppliers.get(sel.po.supplierId)?.name ?? ''} data-testid="lcv-goods-supplier" /></Field>}
+        <Field label="Charges invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
         <Field label="Spread the charges by"><select value={method} onChange={e => setMethod(e.target.value as 'value' | 'qty')} data-testid="lcv-method"><option value="value">Value of each item</option><option value="qty">Quantity of each item</option></select></Field>
       </div>
       <Section title="Charges"><table className="dt line-table"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th></tr></thead><tbody>

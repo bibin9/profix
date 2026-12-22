@@ -1,6 +1,6 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { X } from 'lucide-react'
+import { RefreshCw, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { actionLabel, auditDetail, auditTarget, entityLabel, type AuditEntry, type AuditPage } from '../lib/auditLog'
 import { api } from '../lib/server'
@@ -28,6 +28,8 @@ export function ServerAuditLog() {
   const [page, setPage] = useState(0)
   const [data, setData] = useState<AuditPage | null>(null)
   const [err, setErr] = useState('')
+  // 22 Dec: until the first page arrives the screen says it is loading; it said "0 entries" and "No activity yet"
+  const [busy, setBusy] = useState(true)
   const [tick, setTick] = useState(0)
   useOnRefresh(() => setTick(n => n + 1))
   // the search box waits until typing pauses, so each key does not ask the server
@@ -41,7 +43,8 @@ export function ServerAuditLog() {
   useEffect(() => {
     let live = true
     const lim = size || 500
-    query(lim, size ? page * size : 0).then(r => { if (live) { setData(r); setErr('') } }, (e: Error) => { if (live) setErr(e.message) })
+    setBusy(true)
+    query(lim, size ? page * size : 0).then(r => { if (live) { setData(r); setErr(''); setBusy(false) } }, (e: Error) => { if (live) { setErr(e.message); setBusy(false) } })
     return () => { live = false }
   }, [query, size, page, tick])
   const set = (k: keyof typeof f, v: string) => { setF(x => ({ ...x, [k]: v })); setPage(0) }
@@ -75,15 +78,15 @@ export function ServerAuditLog() {
         <label className="tf"><span>{t('Action')}</span><select value={f.action} onChange={e => set('action', e.target.value)} data-testid="audit-action"><option value="">{t('All')}</option>{(data?.actions ?? []).map(x => <option key={x} value={x}>{t(actionLabel(x))}</option>)}</select></label>
         <label className="tf"><span>{t('Search')}</span><input type="search" value={q} maxLength={100} placeholder={t('Document number or name')} onChange={e => setQ(e.target.value)} data-testid="audit-search" /></label>
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={clear} data-testid="audit-clear"><X size={14} />{t('Clear filters')}</button>}
-        <span className="chips-count" data-testid="audit-count">{tCount(total, 'entry', 'entries')}</span>
+        <span className="chips-count" data-testid="audit-count">{busy ? t('Loading…') : data ? tCount(total, 'entry', 'entries') : ''}</span>
       </div>
       {err && <div className="notice notice-red" role="alert" data-testid="audit-error">{err}</div>}
-      <div className="card table-card"><DataTable rows={rows} onRowClick={openRow} totalsOf={rows} caption="Audit Log"
+      {!data && busy ? <div className="card pad audit-loading" role="status" aria-busy="true" data-testid="audit-loading"><RefreshCw size={16} aria-hidden /> {t('Loading the audit log…')}</div> : data && <div className="card table-card" aria-busy={busy || undefined}><DataTable rows={rows} onRowClick={openRow} totalsOf={rows} caption="Audit Log"
         empty={<EmptyState title={filtered ? t('No entries match these filters') : t('No activity yet')}>{filtered ? t('Clear a filter or widen the dates.') : t('Sign-ins and every change to documents, masters and settings appear here.')}</EmptyState>}
         cols={[{ key: 'at', label: 'When', card: 'amount', noSort: true }, { key: 'user', label: 'User', card: 'party', noSort: true }, { key: 'role', label: 'Role', noSort: true }, { key: 'entity', label: 'Record type', noSort: true }, { key: 'ref', label: 'Reference', card: 'title', noSort: true, render: r => auditTarget(r._e as unknown as AuditEntry) ? <span className="link" data-testid="audit-open">{String(r.ref)}</span> : String(r.ref) },
           { key: 'action', label: 'Action', card: 'status', noSort: true }, { key: 'detail', label: 'Detail', wrap: true, noSort: true }]} />
         {total > PAGE && <Pager total={total} size={size} page={page} setSize={n => { setSize(n); setPage(0) }} setPage={setPage} label="Audit Log" />}
-      </div>
+      </div>}
     </div>
   )
 }

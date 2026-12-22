@@ -22,9 +22,29 @@ export function transitLeft(t: Pick<Transfer, 'id' | 'dispatch' | 'value' | 'lin
   // BR-109: what went back to the sender or was written off is no longer on the move
   const lines = t.lines as (Transfer['lines'][number])[]
   if (lines.reduce((s, l) => s + Math.max(0, l.qty - l.received - (l.returned ?? 0) - (l.writtenOff ?? 0)), 0) <= 0) return 0
+  // 22 Dec: the server's own value of each line, so this total is always the sum of the lines the Stock in Transit report shows
+  if (lines.every(l => l.transitValue !== undefined)) return round2(lines.reduce((s, l) => s + (transitQty(l) > 0 ? l.transitValue! : 0), 0))
   const v = transferValue(t, movements)
   const settled = lines.some(l => (l.returned ?? 0) > 0 || (l.writtenOff ?? 0) > 0)
   return v && v.sent > 0 && !settled ? round2(v.sent - v.received) : atToday()
+}
+
+type TLine = Transfer['lines'][number]
+/** Units of a transfer line still on the move: not received, returned to the sender or written off. */
+const transitQty = (l: TLine) => Math.max(0, l.qty - l.received - (l.returned ?? 0) - (l.writtenOff ?? 0))
+
+/**
+ * What one line of a dispatched transfer has in transit (22 Dec UAT: the report said 111.68 and the Transfers list 111.45,
+ * because the report valued the units at today's average cost). Same rule as transitLeft, line by line, so the lines of a
+ * transfer add up to it to the fils: the cost the goods left the sender with, less what has come out of transit by `asOf`.
+ */
+export function transitLineLeft(t: Pick<Transfer, 'id' | 'dispatch' | 'value' | 'lines'>, l: TLine, outstanding: number, movements: Pick<Movement, 'docId' | 'kind' | 'qty' | 'unitCost' | 'sku' | 'date'>[], asOf: string, avgToday: number): number {
+  if (!t.dispatch || outstanding <= 0) return 0
+  if (l.transitValue !== undefined) return l.transitValue
+  const sum = (kind: Movement['kind']) => round2(movements.filter(m => m.docId === t.id && m.sku === l.sku && m.kind === kind && m.date <= asOf).reduce((s, m) => s + round2(Math.abs(m.qty) * (m.unitCost ?? 0)), 0))
+  const sent = sum('TRANSFER_OUT')
+  const settled = (l.returned ?? 0) > 0 || (l.writtenOff ?? 0) > 0
+  return sent > 0 && !settled ? round2(sent - sum('TRANSFER_IN')) : round2(outstanding * avgToday)
 }
 
 /** The one name every screen gives the shared gross profit (Home, Executive MIS, Profitability & Margins). */

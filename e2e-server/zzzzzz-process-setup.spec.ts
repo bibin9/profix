@@ -559,7 +559,7 @@ test('purchase orders and stock transfers: held for approval by the company\'s r
   await expect(page.getByTestId('proc-box')).toHaveAttribute('data-status', 'approved')
   await shot(page, 'ps-41-owner-purchase-order-approved-confirm-back')
   await page.getByTestId('po-confirm').click()
-  await expect(toast(page)).toContainText(`Purchase order ${po.docNo} confirmed and issued`)
+  await expect(toast(page)).toContainText(`Purchase order ${po.docNo} submitted and issued`)
   await expect(page.getByTestId('proc-box')).toHaveCount(0)
   await expect(page.getByTestId('po-confirm')).toHaveCount(0)
   await closeAll(page)

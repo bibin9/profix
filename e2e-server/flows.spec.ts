@@ -155,7 +155,7 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   await dr.getByRole('combobox').nth(1).selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await dr.locator('input[type=number]').first().fill('10')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   // Dubai Main holds LED-12, so the order asks first (open-PO and stock-elsewhere warning); the buyer goes ahead
   await page.getByTestId('buy-confirm-issue').click()
   await expect(page.locator('.toast').last()).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
@@ -311,8 +311,9 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await page.getByTestId('transfer-to').selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('10')
-  await page.getByRole('button', { name: 'Save and dispatch' }).click()
-  await expect(page.locator('.toast').last()).toContainText(/Transfer TRF-\S+ created and dispatched/)
+  await page.getByTestId('transfer-save-draft').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('transfer-dispatch').click()
+  await expect(page.locator('.toast').last()).toContainText(/TRF-\S+ dispatched/)
   const view = page.locator('.drawer').last()
   await expect(view).toContainText(/In transit/i)
   // dispatched: the dispatch step is gone
@@ -1909,10 +1910,10 @@ test('item master on the server: required fields marked and named when blank; ba
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
-  // SKU / Part Number, item name, brand (a new stock item) and stock unit carry the required mark; barcode and category do
-  // not (BRD v1.3 BR-84, 15 Dec: Brand required, Category optional)
-  for (const l of ['SKU / Part Number', 'Item name', 'Brand', 'Stock unit']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
-  await expect(dr.locator('.field', { hasText: 'Category' }).first()).not.toHaveClass(/field-required/)
+  // SKU / Part Number, item name, and stock unit carry the required mark; barcode, brand and category do
+  // not (Brand optional since the owner's choice of 22 Dec)
+  for (const l of ['SKU / Part Number', 'Item name', 'Stock unit']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
+  for (const l of ['Brand', 'Category']) await expect(dr.locator('.field', { hasText: l }).first()).not.toHaveClass(/field-required/)
   await expect(dr.locator('.field', { hasText: 'Barcode (optional)' })).not.toHaveClass(/field-required/)
   // BR-85: the barcode follows the name and description, before Brand and Category
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
@@ -1921,7 +1922,7 @@ test('item master on the server: required fields marked and named when blank; ba
   await dr.getByTestId('item-cat').selectOption('')
   await shot(page, 'srv-97-item-required-fields')
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU / Part Number, Item name, Brand.')
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU / Part Number, Item name.')
   // filled in, without a barcode: saved
   const sku = `REQ-${Date.now() % 100000}`
   await dr.getByPlaceholder('e.g. LED-24').fill(sku)
