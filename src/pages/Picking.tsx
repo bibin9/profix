@@ -1,3 +1,4 @@
+import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useState } from 'react'
 import { ClipboardList, PackageCheck, PackageSearch, Truck, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -105,6 +106,8 @@ function ServerPickLists() {
   const [picked, setPicked] = useState<Record<string, string>>({})
   useEffect(() => { if (wh) pickListsOnServer(wh).then(setData, () => setData({ lists: [], ready: [] })) }, [wh, idx.data])
   const lists = data?.lists ?? [], ready = data?.ready ?? []
+  // Workflow Studio 1B: its delivery kept as a draft that waits for approval takes the place of the buttons
+  const waits = useDraftsFrom(open ?? '')
   const sel = lists.find(p => p.id === open)
   const whName = (id: string) => d.warehouses.find(w => w.id === id)?.name ?? id
   const n = (x: string | null) => Number(x ?? 0)
@@ -159,10 +162,11 @@ function ServerPickLists() {
             <td className="num">{sel.actions.includes('confirm') ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
             <td className="small">{l.orders.join(', ')}</td></tr>)}</tbody>
         </table></div>
+        <DraftsFrom rows={waits} />
         <div className="inline-form">
           {sel.actions.includes('confirm') && <Btn variant="primary" disabled={busy} onClick={() => confirm(sel)} data-testid="pick-confirm">Confirm picked</Btn>}
-          {sel.actions.includes('deliver') && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">Deliver and invoice</Btn>}
-          {sel.actions.includes('cancel') && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
+          {sel.actions.includes('deliver') && !waits.length && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">Deliver and invoice</Btn>}
+          {sel.actions.includes('cancel') && !waits.length && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
           {sel.status === 'Delivered' && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}
         </div>
       </Section>}

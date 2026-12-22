@@ -12,7 +12,7 @@ import { SERVER } from '../lib/server'
 import { companyWhen } from '../lib/when'
 import { t as tr, tCount, tf } from '../lib/i18n'
 
-/** One inbox for everything waiting on a manager, plus the user's own requests. */
+/** My Tasks (Approvals until 22 Dec): one inbox for everything waiting on a manager, plus the user's own requests. */
 export function ApprovalsPage() {
   const { idx, user, openDrawer, server } = useApp()
   const r = rulesOf(idx.data)
@@ -24,7 +24,7 @@ export function ApprovalsPage() {
   const open = (row: Row) => { const a = idx.data.approvals.find(x => x.id === row._id)!; openDrawer(approvalTarget(a)) }
   return (
     <div>
-      <PageHeader title="Approvals" subtitle={<span className="muted">{server ? 'Documents your company\'s Process Setup holds for approval wait here for whoever must decide. Approve, send back or reject from this screen; the maker is told at once.' : tf("Discounts above a salesperson's limit, prices under {pct}% margin and purchase orders above {amount} wait here for the {roles}. Nobody approves their own request.", { pct: r.minMarginPct, amount: fmtAED(r.poAbove), roles: r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(` ${tr('or')} `) })}</span>} />
+      <PageHeader title="My Tasks" subtitle={<span className="muted">{server ? tr('Every approval in one list. Decide what waits for you, follow what you sent, and correct what came back, all from this screen.') : tf("Discounts above a salesperson's limit, prices under {pct}% margin and purchase orders above {amount} wait here for the {roles}. Nobody approves their own request.", { pct: r.minMarginPct, amount: fmtAED(r.poAbove), roles: r.approverRoles.map(x => idx.data.roles.find(y => y.id === x)?.name).join(` ${tr('or')} `) })}</span>} />
       {server && <ServerApprovals />}
       {server && all.length === 0 ? null : <>
       <div className="toolbar slim"><div className="seg" role="tablist">{[...(approver ? ['Waiting for me'] : []), 'My requests', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`apr-tab-${o.split(' ')[0].toLowerCase()}`}>{o}{o === 'Waiting for me' ? ` (${all.filter(a => canDecide(idx.data, a, user)).length})` : ''}</button>)}</div></div>

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 
 /* 22 Dec (client: "Draft first everywhere", "it can be configurable"): the buttons on an order, an invoice and a goods
@@ -8,6 +8,8 @@ const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) }
 const ready = async (page: Page) => expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
+/** Types a value and sees that the field took it: a popup that is still opening moves the cursor into its first field. */
+const put = (field: Locator, v: string) => expect(async () => { await field.fill(v); await expect(field).toHaveValue(v, { timeout: 500 }) }).toPass({ timeout: 15_000 })
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
   await page.goto('/')
@@ -89,7 +91,7 @@ test('sales order, step by step (Owner): part delivery, its invoice, the payment
   const c = await customer(page), so = await order(page, c.id, [{ sku: 'LED-12', qty: 5, unitPrice: '40' }]), q0 = await onHand(page, 'LED-12', WH)
   await openRow(page, '/#/sales/orders', so.docNo)
   await page.getByTestId('so-send-dn').click()
-  await page.getByTestId('review-qty-LED-12').fill('2')
+  await put(page.getByTestId('review-qty-LED-12'), '2')
   await expect(page.getByTestId('review-post')).toHaveText('Save')
   await shot(page, 'df-delivery-0-review')
   await page.getByTestId('review-post').click()
@@ -102,7 +104,7 @@ test('sales order, step by step (Owner): part delivery, its invoice, the payment
   await page.getByTestId('review-back').click()
   await expect(page.getByTestId('pdraft-lines')).toContainText('2')
   await page.getByTestId('pdraft-edit').click()
-  await page.getByTestId('review-qty-LED-12').fill('3')
+  await put(page.getByTestId('review-qty-LED-12'), '3')
   await page.getByTestId('review-post').click()
   await expect(page.getByTestId('pdraft-lines')).toContainText('3')
   await submit(page, 'df-delivery')
@@ -152,7 +154,7 @@ test('deliver and invoice together; invoice with changes and an extra item; good
   await backTo(page, so.docNo, d, ['so-deliver', 'so-send-dn', 'so-invoice'], 'df-together')
   await page.getByTestId('pdraft-edit').click()
   await expect(page.getByTestId('review-qty-LED-12')).toHaveValue('4')
-  await page.getByTestId('review-qty-LED-12').fill('3')
+  await put(page.getByTestId('review-qty-LED-12'), '3')
   await page.getByTestId('review-post').click()
   await expect(page.getByTestId('pdraft-amount')).toContainText('126.00')
   await submit(page, 'df-together')
@@ -180,7 +182,7 @@ test('deliver and invoice together; invoice with changes and an extra item; good
   const n = await kept(page, 'df-goods-follow')
   await backTo(page, v.docNo, n, ['inv-deliver'], 'df-goods-follow')
   await page.getByTestId('pdraft-edit').click()
-  await page.getByTestId('review-qty-LED-12').fill('1')
+  await put(page.getByTestId('review-qty-LED-12'), '1')
   await page.getByTestId('review-post').click()
   await submit(page, 'df-goods-follow')
   expect(await onHand(page, 'LED-12', WH)).toBe(q1 - 1)
@@ -196,7 +198,7 @@ test('a discounted order: the draft shows the amount after discount, the same as
   // delivered and invoiced together
   await openRow(page, '/#/sales/orders', so.docNo)
   await page.getByTestId('so-deliver').click()
-  await page.getByTestId('review-qty-LED-12').fill('2')
+  await put(page.getByTestId('review-qty-LED-12'), '2')
   await page.getByTestId('review-post').click()
   await kept(page, 'df-discount')
   const a = await drafted()
@@ -218,7 +220,7 @@ test('purchase order received in part with freight, and the bill on a goods rece
   const s = await supplier(page), f = await supplier(page), po = await buy(page, s.id, [{ sku: 'SWT-1G', qty: 6, unitPrice: '7' }]), q0 = await onHand(page, 'SWT-1G', WH)
   await openRow(page, '/#/procurement/orders', po.docNo)
   await page.getByTestId('po-receive').click()
-  await page.getByTestId('review-qty-SWT-1G').fill('4')
+  await put(page.getByTestId('review-qty-SWT-1G'), '4')
   await page.getByTestId('review-dn').fill('SUP-DN-4')
   await page.getByTestId('landed-add').click()
   await page.getByTestId('landed-amt-0').fill('12')
@@ -233,7 +235,7 @@ test('purchase order received in part with freight, and the bill on a goods rece
   await expect(page.getByTestId('review-qty-SWT-1G')).toHaveValue('4')
   await expect(page.getByTestId('review-dn')).toHaveValue('SUP-DN-4')
   await expect(page.getByTestId('landed-amt-0')).toHaveValue('12')
-  await page.getByTestId('review-qty-SWT-1G').fill('5')
+  await put(page.getByTestId('review-qty-SWT-1G'), '5')
   await page.getByTestId('review-post').click()
   await submit(page, 'df-receipt')
   expect(await onHand(page, 'SWT-1G', WH)).toBe(q0 + 5)

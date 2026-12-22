@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 
 /** UAT 11 Dec: a sales order's footer shows at most three steps; the others sit under More, still on the page */
@@ -18,6 +18,8 @@ async function stepInView(page: Page, id: string) {
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+/** Types a value and sees that the field took it: a popup that is still opening moves the cursor into its first field. */
+const put = (field: Locator, v: string) => expect(async () => { await field.fill(v); await expect(field).toHaveValue(v, { timeout: 500 }) }).toPass({ timeout: 15_000 })
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
   await page.goto('/')
@@ -76,7 +78,7 @@ test('standard flow: the Owner sees Process Setup with every step as it works to
   // it is in the Settings menu, under Rules & forms
   await page.getByTestId('topnav-setup').click()
   await page.getByTestId('snav-rules').click()
-  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Process Setup', exact: true })).toBeVisible()
+  await expect(page.locator('.tn-menu').getByRole('button', { name: 'Workflow Studio', exact: true })).toBeVisible()
   await shot(page, 'ps-03b-owner-settings-menu')
   await page.keyboard.press('Escape')
 
@@ -396,7 +398,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await addItem(page, 'TUB-T8')
   await page.getByTestId('qty-TUB-T8').fill('20')
   await page.getByTestId('so-save').click()
-  await expect(toast(page)).toContainText('Quotation is mandatory in Process Setup')
+  await expect(toast(page)).toContainText('Quotation is mandatory in Workflow Studio')
   await expect(toast(page)).toContainText('Service-only orders')
   // nothing typed is lost: the order is still open with its line
   await expect(page.getByTestId('qty-TUB-T8')).toHaveValue('20')
@@ -431,10 +433,10 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await signIn(page, 'layla')
   await list(page, '/#/sales/orders')
   await page.getByRole('row', { name: new RegExp(so!.docNo) }).first().click()
-  await page.getByTestId('so-part-TUB-T8').fill('5')
+  await put(page.getByTestId('so-part-TUB-T8'), '5')
   await page.getByTestId('so-dn-part').click()
   await page.getByTestId('review-post').click()
-  await expect(toast(page)).toContainText('Part delivery is switched off in Process Setup')
+  await expect(toast(page)).toContainText('Part delivery is switched off in Workflow Studio')
   await shot(page, 'ps-32-owner-part-delivery-refused')
   await page.getByTestId('review-back').click() // the review stays open on a refusal; close it to change the order's quantities
   await page.getByTestId('so-part-TUB-T8').fill('')
@@ -444,7 +446,7 @@ test('steps and rules: quotation made mandatory with a skip for services, part d
   await closeAll(page)
   // enquiries are switched off
   const enq = await page.request.post('/api/enquiries', { data: { customerId: CUST, subject: 'Lights for the lobby', wh: 'WH-DXB-MAIN' } })
-  expect(enq.status()).toBe(409); expect((await enq.json()).message).toContain('Enquiry is switched off in Process Setup')
+  expect(enq.status()).toBe(409); expect((await enq.json()).message).toContain('Enquiry is switched off in Workflow Studio')
 })
 
 test('a branch with its own setup: Abu Dhabi sends every order for approval while Dubai follows the company; the Versions panel keeps every version and restores one', async ({ page }) => {
