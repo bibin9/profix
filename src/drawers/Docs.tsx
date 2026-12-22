@@ -646,7 +646,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const overdue = canReceive && po.expected < today()
   // BR-40: other open orders of this supplier for the same store and currency, which can come in on one receipt with this one
   const combinable = server && canReceive && !po.cancelled ? idx.data.pos.filter(x => x.id !== po.id && !x.cancelled && x.supplierId === po.supplierId && x.wh === po.wh && (x.status === 'Open' || x.status === 'Partially Received')
-    && (x.fx?.currency ?? '') === (po.fx?.currency ?? '') && x.lines.some(l => l.qty > l.received)) : []
+    && (x.fx?.currency ?? '') === (po.fx?.currency ?? '') && x.lines.some(l => receivableNow(x, l) > 0)) : []
   // goods received and not all sent back yet: only then can more go back
   const canReturn = returnable(idx.data, po.id).some(r => r.left > 0)
   // on the server each goods receipt is shown as posted, with its own number and date (UAT retest R02)

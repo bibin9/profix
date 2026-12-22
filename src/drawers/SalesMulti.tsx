@@ -74,10 +74,12 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft }: { mode: 
       r => r.delivery ? tf('Tax invoice {inv} raised for orders {nos}; the goods went out on {dn}.', { inv: r.docNo, nos: nos(), dn: r.delivery.docNo }) : tf('Tax invoice {inv} raised for orders {nos}.', { inv: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'invoice', id: r.id }, !fromForm) } })
   const deliver = mode === 'deliver'
+  // Workflow Studio 2A: orders whose invoice comes before the delivery note
+  const ahead = !deliver && (rows ?? []).some(r => Number(r.ahead ?? 0) > 0)
   const t = (x: string) => tr(x)
   return (
     <Drawer xwide dirty={picked.length > 0} title={draftTitle(draft, deliver ? 'delivery note' : 'sales invoice', deliver ? 'Deliver several orders together' : 'Invoice several orders together')}
-      subtitle={deliver ? 'One delivery note for goods of several open orders of one customer: tick the orders, change any quantity, and save.' : 'One tax invoice for what was delivered on several orders of one customer: tick the orders, change any quantity, and save.'}
+      subtitle={deliver ? 'One delivery note for goods of several open orders of one customer: tick the orders, change any quantity, and save.' : ahead ? t('One tax invoice for several orders of one customer: tick the orders, change any quantity, and save.') : 'One tax invoice for what was delivered on several orders of one customer: tick the orders, change any quantity, and save.'}
       footer={<Actions>{deliver
         ? <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>
         : <Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>}</Actions>}>
@@ -106,13 +108,13 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft }: { mode: 
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`so-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`so-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td>
-            <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(deliver ? r.delivered : r.invoiced))}</td><td className="num">{fmtQty(Number(r.left))}{withGoods && Number(r.undelivered ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-undelivered-${r.docNo}-${r.lineNo}`}>+ {fmtQty(Number(r.undelivered))} {t('not yet sent')}</div>}</td>
+            <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(deliver ? r.delivered : r.invoiced))}</td><td className="num">{fmtQty(Number(r.left))}{Number(r.ahead ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-ahead-${r.docNo}-${r.lineNo}`}>{tf('{n} not yet sent', { n: fmtQty(Number(r.ahead)) })}</div>}{withGoods && Number(r.undelivered ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-undelivered-${r.docNo}-${r.lineNo}`}>+ {fmtQty(Number(r.undelivered))} {t('not yet sent')}</div>}</td>
             <td className="num"><input type="number" className="amt" min={0} max={cap(r)} disabled={!lineOn(r)} value={qty[k(r)] ?? String(cap(r))} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${deliver ? t('Deliver now') : t('Invoice now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`so-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num">{fmtAED(Number(r.unitPrice))}</td></tr>)}</tbody></table>
         <div className="totals"><b data-testid="so-multi-value">{deliver ? t('Value at order prices') : t('Invoice total with VAT')} {fmtAED(value)}</b></div>
         {over && <p className="field-error" data-testid="so-multi-over">{over.sku} on {over.docNo}: only {fmtQty(cap(over))} {deliver ? 'is still to deliver' : 'is ready to invoice'}.</p>}
         {!over && picked.length > 0 && sendingOrders.length < 2 && <p className="muted small" data-testid="so-multi-need-two">{deliver ? 'Tick at least two orders with something to deliver. One order is delivered from its own screen.' : 'Tick at least two orders with something to invoice. One order is invoiced from its own screen.'}</p>}
-        <p className="muted small">{deliver ? 'Enter less for a part delivery. The rest stays open on its order. Each order keeps its own delivered quantities and status.' : withGoods ? 'Goods not yet sent go out on one delivery note with this invoice. Each order keeps its own delivered and invoiced quantities and status.' : 'Only what went out on delivery notes, and services, can be invoiced. Each order keeps its own invoiced quantities and status.'}</p>
+        <p className="muted small">{deliver ? 'Enter less for a part delivery. The rest stays open on its order. Each order keeps its own delivered quantities and status.' : withGoods ? 'Goods not yet sent go out on one delivery note with this invoice. Each order keeps its own delivered and invoiced quantities and status.' : ahead ? t('Goods not yet sent stay in the store: they go out on a delivery note made from the invoice. Each order keeps its own invoiced quantities and status.') : 'Only what went out on delivery notes, and services, can be invoiced. Each order keeps its own invoiced quantities and status.'}</p>
       </Section>}
     </Drawer>
   )

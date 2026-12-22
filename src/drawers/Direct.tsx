@@ -5,6 +5,7 @@ import { draftTitle, keptDate } from '../lib/draftTitle'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { useApp } from '../lib/store'
+import { anyBranch, receivableNow, receivesAlone } from '../lib/docOrder'
 import { ForeignPanel } from './Fx'
 import { fmtFx } from '../lib/currency'
 import { Drawer, Field, Section } from '../components/ui'
@@ -97,11 +98,13 @@ export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: str
 
 /** Pick the document a receipt or return is made against, then open it. */
 export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
-  const { idx, openDrawer, server, can } = useApp()
+  const { idx, openDrawer, server, can, branchesAllowed } = useApp()
   const d = idx.data
   const [q, setQ] = useState('')
+  // Workflow Studio 2A: goods with no order come in only where the receipt may come before the bill
+  const alone = kind !== 'grn' || anyBranch(d, branchesAllowed, receivesAlone)
   const s = q.trim().toLowerCase()
-  const rows = kind === 'grn' ? d.pos.filter(p => p.status === 'Open' || p.status === 'Partially Received').map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: p.lines.filter(l => l.qty > l.received).map(l => `${l.qty - l.received} × ${l.sku}`).join(', ') }))
+  const rows = kind === 'grn' ? d.pos.filter(p => (p.status === 'Open' || p.status === 'Partially Received') && p.lines.some(l => receivableNow(p, l) > 0)).map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: p.lines.filter(l => receivableNow(p, l) > 0).map(l => `${receivableNow(p, l)} × ${l.sku}`).join(', ') }))
     : kind === 'prn' ? d.pos.filter(p => returnable(d, p.id).some(r => r.left > 0)).map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: returnable(d, p.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
     // newest first, whichever order the books were loaded in (the server lists newest first, the demo oldest first)
     : [...d.invoices].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no)).filter(i => returnableOnInvoice(d, i.id).some(r => r.left > 0)).map(i => ({ id: i.id, no: i.no, date: i.date, who: idx.customers.get(i.customerId)?.name ?? '', what: returnableOnInvoice(d, i.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
@@ -115,15 +118,15 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
     <Drawer wide title={title} subtitle={hint}>
       {/* start at any stage (9 Dec): the source document is optional */}
       {/* 10 Dec: the way in without a source is a button of its own, first, not a link inside a note */}
-      {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <div className="info-note" data-testid="pick-without">
-        <p style={{ margin: '0 0 8px' }}>{kind === 'grn' ? 'Goods came with no purchase order? Receive them straight away: choose the supplier and the items.' : kind === 'prn' ? 'Goods going back that were not bought on a purchase order? Choose the supplier and the items.' : 'Goods coming back that are not on an invoice here? Choose the customer and the items.'}</p>
-        <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
-          {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</Btn>
+      {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && (alone || (kind === 'grn' && rows.length > 1)) && <div className="info-note" data-testid="pick-without">
+        {alone && <p style={{ margin: '0 0 8px' }}>{kind === 'grn' ? 'Goods came with no purchase order? Receive them straight away: choose the supplier and the items.' : kind === 'prn' ? 'Goods going back that were not bought on a purchase order? Choose the supplier and the items.' : 'Goods coming back that are not on an invoice here? Choose the customer and the items.'}</p>}
+        {alone && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
+          {kind === 'grn' ? 'Receive without a purchase order' : kind === 'prn' ? 'Return without a purchase order' : 'Return without an invoice'}</Btn>}
         {/* BR-40: one delivery that brings goods of several open orders of one supplier */}
         {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>Receive several orders together</Btn>}
         {/* Phase 3: goods back from several invoices of a customer, or on several orders of a supplier, in one step */}
         {kind !== 'grn' && rows.length > 1 && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'return-multi', side: kind === 'srn' ? 'customer' : 'supplier' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>{kind === 'srn' ? 'Return from several invoices' : 'Return on several orders'}</Btn>}</div>}
-      {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? 'Or choose the invoice the goods were sold on (optional):' : kind === 'grn' ? 'Or choose the purchase order the goods came in on (optional):' : 'Or choose the purchase order whose goods go back (optional):'}</p>}
+      {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && alone && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? 'Or choose the invoice the goods were sold on (optional):' : kind === 'grn' ? 'Or choose the purchase order the goods came in on (optional):' : 'Or choose the purchase order whose goods go back (optional):'}</p>}
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by number, party or item" aria-label="Filter" data-testid="pick-filter" autoFocus /><span className="chips-count">{matched.length} to choose from{matched.length > shown.length ? ` · the newest ${shown.length} shown: type to find another` : ''}</span></div>
       {shown.length ? <table data-qcols="4" className="dt" data-testid="pick-list"><thead><tr><th>{kind === 'srn' ? 'Invoice' : 'Purchase order'}</th><th>{tx('Date')}</th><th>{kind === 'srn' ? 'Customer' : 'Supplier'}</th><th>{kind === 'grn' ? 'Still to receive' : 'Can be returned'}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>

@@ -8,6 +8,7 @@ import type { ModuleId, PermAction } from '../lib/types'
 import { Btn } from './common'
 import { tf } from '../lib/i18n'
 import { PendingStarts } from './CombinePending'
+import { anyBranch, deliversAlone, receivesAlone } from '../lib/docOrder'
 
 interface Start { label: string; spec: DrawerSpec; perm: [ModuleId, PermAction]; icon: React.ReactNode; testid: string; serverOnly?: boolean }
 
@@ -32,9 +33,11 @@ function partyStarts(type: 'customers' | 'suppliers', id: string, server: boolea
 
 /** "Start a document for …": one row of buttons, those the role may use. Nothing shows when it may use none. */
 export function PartyStart({ type, id, name, inactive }: { type: 'customers' | 'suppliers'; id: string; name: string; inactive?: boolean }) {
-  const { server, can, openDrawer } = useApp()
+  const { idx, server, can, openDrawer, branchesAllowed } = useApp()
   if (inactive) return null
   const starts = partyStarts(type, id, server).filter(s => can(s.perm[0], s.perm[1]))
+    // Workflow Studio 2A: a delivery note or a goods receipt of its own only where it may come first
+    .filter(s => (s.spec.kind !== 'dn-new' || anyBranch(idx.data, branchesAllowed, deliversAlone)) && (s.spec.kind !== 'grn-new' || anyBranch(idx.data, branchesAllowed, receivesAlone)))
   if (!starts.length) return null
   return <div className="party-start" data-testid="party-start">
     <div className="small muted" style={{ marginBottom: 6 }}>{tf(type === 'suppliers' ? 'Start a document for {name}: it opens with the supplier filled in.' : 'Start a document for {name}: it opens with the customer filled in.', { name })}</div>

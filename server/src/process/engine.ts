@@ -266,6 +266,18 @@ export async function chosenOrders(tx: Tx, companyId: string, docType: 'sales_or
   }
   return out
 }
+/** The orders of documents in force now at each branch, for the screens' buttons; null while every branch follows the default. */
+export async function branchOrders(tx: Tx, companyId: string): Promise<{ sale: Record<string, SaleOrder[]>; buy: Record<string, BuyOrder[]> } | null> {
+  const ctx = await loadCtx(tx, companyId)
+  if (ctx.plain) return null
+  const sale: Record<string, SaleOrder[]> = {}, buy: Record<string, BuyOrder[]> = {}
+  for (const { id } of (await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1', [companyId])).rows) {
+    const s = effective(ctx, 'sales', id, null).def.rules.saleOrder ?? SALE_DEFAULT, b = effective(ctx, 'purchase', id, null).def.rules.buyOrder ?? BUY_DEFAULT
+    if (s.join() !== SALE_DEFAULT.join()) sale[id] = s
+    if (b.join() !== BUY_DEFAULT.join()) buy[id] = b
+  }
+  return Object.keys(sale).length || Object.keys(buy).length ? { sale, buy } : null
+}
 /** Refuse a document out of turn, naming the one to do first. */
 export const outOfTurn = (message: string) => new HttpError(409, `${message} (order of documents, Workflow Studio)`, 'document_order')
 

@@ -44,7 +44,7 @@ function DemoPickLists() {
 
   return (
     <div>
-      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers and invoices every order on it.</span>}
+      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
         actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />
@@ -129,12 +129,12 @@ function ServerPickLists() {
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
   const create = () => void serverAct(() => createPickListOnServer(wh, ticked), r => `Pick list ${r.docNo} created for ${ticked.length} order${ticked.length === 1 ? '' : 's'}.`).then(r => { if (r) { setTicked([]); setOpen(r.id); setPicked({}) } })
   const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
-  const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => `${x.invoiceNo} with ${x.deliveryNo}`).join(', ')}.`)
+  const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => x.invoiceNo ? `${x.invoiceNo} with ${x.deliveryNo}` : x.deliveryNo).join(', ')}.`)
   const cancel = (p: SPickList) => void serverAct(() => cancelPickListOnServer(p.id), 'Pick list cancelled. The orders are ready to pick again.')
   const invoices = (p: SPickList) => [...new Map(p.lines.filter(l => l.invoiceId).map(l => [l.invoiceId!, l.invoiceNo ?? ''])).entries()]
   return (
     <div>
-      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers and invoices every order on it.</span>}
+      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
         actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]); setOpen(null) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />

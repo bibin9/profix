@@ -692,6 +692,8 @@ export interface CompanyProfile {
   baseCurrencyLocked?: boolean
   /** Server mode: batch and expiry tracking switched on for the company. */
   batchTracking?: boolean
+  /** Workflow Studio 2A: the branches that chose their own order of documents */
+  docOrders?: import('./docOrder').BranchOrders
   /** Days a cash sale may stay unpaid before it shows as late on Cash Sales Collection (default 1). */
   cashCollectDays?: number
   /** Country pack: tax, payroll and compliance rules (default UAE). */

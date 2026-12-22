@@ -1,4 +1,4 @@
-import type { PurchaseOrder, SalesOrder } from './types'
+import type { Data, PurchaseOrder, SalesOrder } from './types'
 
 /**
  * Workflow Studio 2A: the order the documents of a sale or a purchase come in, chosen for the company or a branch in
@@ -24,6 +24,16 @@ export const receivableNow = (po: Pick<PurchaseOrder, 'buyOrder'>, l: { qty: num
   const left = Math.max(0, l.qty - l.received)
   return billsOnlyFirst(po) ? Math.min(left, l.transitQty ?? 0) : left
 }
+
+/** The orders in force now at each branch that chose its own (the server sends them with the company). */
+export interface BranchOrders { sale: Record<string, SaleOrderId[]>; buy: Record<string, BuyOrderId[]> }
+/** May goods leave this branch on a delivery note alone, before any invoice? */
+export const deliversAlone = (d: Pick<Data, 'company'>, branchId: string | undefined) => (d.company.docOrders?.sale[branchId ?? ''] ?? SALE_USUAL).includes('delivery_first')
+/** May goods come into this branch before the supplier's bill? */
+export const receivesAlone = (d: Pick<Data, 'company'>, branchId: string | undefined) => (d.company.docOrders?.buy[branchId ?? ''] ?? BUY_USUAL).includes('receipt_first')
+/** The same for any of the branches a user has: is the button worth showing at all? */
+export const anyBranch = (d: Pick<Data, 'company' | 'branches'>, mine: 'all' | readonly string[], may: (d: Pick<Data, 'company'>, branchId: string) => boolean) =>
+  !d.branches.length || d.branches.some(b => (mine === 'all' || mine.includes(b.id)) && may(d, b.id))
 
 /**
  * Process Setup: the standard order and the others allowed, as one list with the standard first. Payment before delivery

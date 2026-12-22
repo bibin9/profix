@@ -1146,17 +1146,25 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const sid = base?.supplier_id ?? q.supplierId
       if (!sid) throw badRequest('Choose the supplier.')
       const rows = (await tx.query<{ poId: string; docNo: string; date: string; expected: string | null; status: string; wh: string; whName: string; branchId: string; currency: string | null
-        lineNo: number; sku: string; name: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean }>(
+        lineNo: number; sku: string; name: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean; transit: string }>(
         `SELECT o.id AS "poId", o.doc_no AS "docNo", to_char(o.doc_date,'YYYY-MM-DD') AS date, to_char(o.expected_date,'YYYY-MM-DD') AS expected, o.status, o.wh, w.name AS "whName",
                 o.branch_id AS "branchId", o.currency, l.line_no AS "lineNo", l.sku, i.name, l.qty, l.received_qty AS received, l.qty - l.received_qty AS "toReceive",
-                l.uom, l.uom_factor AS "uomFactor", l.net_unit AS "netUnit", COALESCE(i.batch_tracked, false) AS "batchTracked", COALESCE(i.has_expiry, false) AS "hasExpiry"
+                l.uom, l.uom_factor AS "uomFactor", l.net_unit AS "netUnit", COALESCE(i.batch_tracked, false) AS "batchTracked", COALESCE(i.has_expiry, false) AS "hasExpiry", l.transit_qty AS transit
            FROM purchase_order o JOIN purchase_order_line l ON l.company_id=o.company_id AND l.po_id=o.id
            JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
           WHERE o.company_id=$1 AND o.supplier_id=$2 AND o.status IN ('open','partly_received') AND l.qty > l.received_qty
             AND ($3::text IS NULL OR o.wh=$3) AND ($4::text IS NULL OR o.branch_id=$4) AND ($5::boolean IS FALSE OR o.currency IS NOT DISTINCT FROM $6)
           ORDER BY o.doc_date, o.doc_no, l.line_no`,
         [p.companyId, sid, base?.wh ?? q.wh ?? null, base?.branch_id ?? null, !!base, base?.currency ?? null])).rows
-      return rows.filter(r => canBranch(p, r.branchId))
+      const mine = rows.filter(r => canBranch(p, r.branchId))
+      // Workflow Studio 2A: where the bill comes first, only what is billed and still to come can be received
+      const chosen = await proc.chosenOrders(tx, p.companyId, 'purchase_order', [...new Set(mine.map(r => r.poId))])
+      return mine.flatMap(({ transit, ...r }) => {
+        const o = chosen.get(r.poId)
+        if (!o?.includes('bill_first') || o.includes('receipt_first')) return [r]
+        const now = Decimal.min(r.toReceive, Decimal.max(0, transit))
+        return now.gt(0) ? [{ ...r, toReceive: now.toFixed(4) }] : []
+      })
     })
   })
 
