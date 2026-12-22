@@ -143,6 +143,9 @@ test.describe('phone', () => {
     await signIn(page, 'arjun')
     await page.goto('/#/sales/invoices')
     const first = page.locator('.dt tbody tr').first()
+    // wait for the list to load before asking whether it is empty: read too early, an empty list was clicked and the test timed out
+    await expect(first).toBeVisible()
+    await page.waitForLoadState('networkidle')
     test.skip((await first.locator('.empty-cell').count()) > 0, 'no invoice in this data')
     await first.click()
     // client feedback 16 Dec: a saved document's next steps sit in a row at the top; Delete stays at the bottom

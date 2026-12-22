@@ -23,7 +23,8 @@ const openNew = async (page: Page, hash: string, button: (p: Page) => Locator, i
   await page.reload()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
   const b = button(page).first()
-  if (!await b.isVisible({ timeout: 15000 }).catch(() => false)) return false
+  // isVisible does not wait, so a list still loading read as "no button" (the request for quotation was missed now and then)
+  if (!await b.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) return false
   await b.click()
   // a goods receipt starts by picking the order it is for, or none
   if (await page.getByTestId('pick-without-btn').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('pick-without-btn').click()
