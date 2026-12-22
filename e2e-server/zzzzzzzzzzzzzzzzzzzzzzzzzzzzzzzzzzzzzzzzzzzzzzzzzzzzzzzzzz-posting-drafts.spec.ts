@@ -52,6 +52,11 @@ test('Finance: a journal Save keeps a draft that posts nothing; it shows on the 
   await expect(page.getByTestId('pdraft-edit')).toBeVisible()
   await expect(page.getByTestId('pdraft-delete')).toBeVisible()
   await shot(page, 'pd-01-finance-journal-draft')
+  // the same last section as every document: System information, with who saved the draft
+  await v.getByTestId('record-details-toggle').click()
+  await expect(v.getByTestId('record-details')).toContainText('System information')
+  await expect(v.getByTestId('record-details')).toContainText(/Saved as draft/)
+  await shot(page, 'pd-01b-draft-system-information')
   // nothing posted
   expect(await memoCount()).toBe(0)
   const mine = (await get(page, '/posting-drafts?mine=1')).drafts as Row[]

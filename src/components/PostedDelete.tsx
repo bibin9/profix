@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { api, amendCheckOnServer, postingDraftOnServer, type AmendCheck } from '../lib/server'
-import { draftFormSpec } from '../drawers/PostingDraft'
 import { t, tf } from '../lib/i18n'
 import { fmtQty } from '../lib/util'
 import { Btn, Field, Modal } from './ui'
@@ -88,6 +87,8 @@ export function PostedAmend({ type, id }: { type: string; id: string }) {
   if (!may || !c?.available || !c.draftId) return null
   const go = async () => {
     const d = await postingDraftOnServer(c.draftId!)
+    // loaded on use: the panels' shared header (ui.tsx) must not pull every form in with it
+    const { draftFormSpec } = await import('../drawers/PostingDraft')
     const spec = draftFormSpec(d)
     if (!spec) return
     setAsk(false)

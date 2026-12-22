@@ -10,6 +10,8 @@ import { t as tx, tf } from '../lib/i18n'
 import { Drawer, Field, Modal, AsideBlock, AsideRow, Badge, Section } from '../components/ui'
 import { Btn, Actions } from './common'
 import { Attachments } from '../components/Attachments'
+import { RecordDetails } from '../components/RecordDetails'
+import { History } from '../components/Approvals'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
 
@@ -162,6 +164,8 @@ export function PostingDraftView({ id }: { id: string }) {
         </div>
         {d.payload && <DraftLines payload={d.payload} />}
         <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />
+        {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
+        <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>
       </div>
       {ask && <Modal title={tf('Delete draft {no}?', { no: d.draftNo })} onClose={() => setAsk(false)} testid="pdraft-delete-ask"
         actions={<><Btn onClick={() => setAsk(false)}>Keep it</Btn><Btn variant="danger" onClick={del} disabled={busy} data-testid="pdraft-delete-yes">Delete draft</Btn></>}>
