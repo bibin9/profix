@@ -232,6 +232,8 @@ export async function processRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const t = await loadTemplate(tx, p.companyId, id, true)
       const def = parseDef(t.flow, b.definition)
+      // Workflow Studio 2A: a sale or purchase belongs to a branch, whoever enters it, so the order of its documents does too
+      if (t.scope_kind === 'department' && (def.rules?.saleOrder || def.rules?.buyOrder)) throw badRequest('The order of documents is set for the company or a branch, not for a department.')
       await checkRefs(tx, p.companyId, t.flow, def)
       const draft = (await tx.query<{ id: string }>(`SELECT id FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (draft) await tx.query('UPDATE process_version SET definition=$3, created_by=$4, created_at=now() WHERE company_id=$1 AND id=$2', [p.companyId, draft.id, JSON.stringify(def), p.userId])

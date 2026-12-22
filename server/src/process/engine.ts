@@ -4,7 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
-import { CATALOG, GATES, DOC_TYPES, defaultDef, applyOverride, canonical, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
+import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, DOC_TYPES, defaultDef, applyOverride, canonical, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
 
 /* Process Setup engine: the one service that decides what a company's setup allows on a document.
 
@@ -243,6 +243,31 @@ export async function ruleOf<K extends keyof Def['rules']>(tx: Tx, p: Principal,
   const def = 'docType' in at ? await docDef(tx, p.companyId, at.docType, at.id) : await currentDef(tx, p, flow, at.branchId)
   return (def ?? defaultDef(flow)).rules[rule]
 }
+
+/** The orders of documents a sales order follows: those of the setup it started with (`so`), or in force now at a branch. */
+export async function saleOrder(tx: Tx, p: Pick<Principal, 'companyId' | 'userId'>, at: { so: string } | { branchId: string | null }): Promise<SaleOrder[]> {
+  const def = 'so' in at ? await docDef(tx, p.companyId, 'sales_order', at.so) : await currentDef(tx, p, 'sales', at.branchId)
+  return def?.rules.saleOrder ?? SALE_DEFAULT // a setup kept before the choice existed has none
+}
+/** The same for a purchase order. */
+export async function buyOrder(tx: Tx, p: Pick<Principal, 'companyId' | 'userId'>, at: { po: string } | { branchId: string | null }): Promise<BuyOrder[]> {
+  const def = 'po' in at ? await docDef(tx, p.companyId, 'purchase_order', at.po) : await currentDef(tx, p, 'purchase', at.branchId)
+  return def?.rules.buyOrder ?? BUY_DEFAULT
+}
+/** The orders of documents of many sales or purchase orders at once, by id; those on the default are left out. */
+export async function chosenOrders(tx: Tx, companyId: string, docType: 'sales_order' | 'purchase_order', ids: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  if (!ids.length || (await loadCtx(tx, companyId)).plain) return out
+  const { table, flow } = GATES[docType]
+  for (const r of (await tx.query<{ id: string; s: string }>(`SELECT id, process_snapshot_id AS s FROM ${table} WHERE company_id=$1 AND id = ANY($2) AND process_snapshot_id IS NOT NULL`, [companyId, ids])).rows) {
+    const { rules } = await snapshotDef(tx, companyId, flow, r.s)
+    const v: string[] | undefined = docType === 'sales_order' ? rules.saleOrder : rules.buyOrder
+    if (v && v.join() !== (docType === 'sales_order' ? SALE_DEFAULT : BUY_DEFAULT).join()) out.set(r.id, v)
+  }
+  return out
+}
+/** Refuse a document out of turn, naming the one to do first. */
+export const outOfTurn = (message: string) => new HttpError(409, `${message} (order of documents, Workflow Studio)`, 'document_order')
 
 /** Refuse a part delivery, receipt or invoice where the setup wants the whole of what is left in one go. */
 export function requireWhole(allowed: boolean, what: string, lines: { sku: string; left: string | number; qty: string | number | null }[]) {

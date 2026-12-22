@@ -12,6 +12,7 @@ import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '..
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue, recordCostAdjust } from '../stock.js'
 import { me } from '../app.js'
 import { afterDraftSave } from '../draftSwitch.js'
+import type { BuyOrder } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { partyTerms } from './pricing.js'
 import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
@@ -148,7 +149,7 @@ interface POLine { lineNo: number; sku: string; name: string; description: strin
   transitQty: string; transitValue: string
   /** 2.3: what the goods received and not yet billed were costed at on their receipts, above (or below) the order's net cost */
   recvCostAdj: string }
-interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; createdBy?: string | null; docDiscount?: string; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
+interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; createdBy?: string | null; docDiscount?: string; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual one */ buyOrder?: BuyOrder[]; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 
 async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
@@ -173,7 +174,8 @@ async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | nu
     if (!d) grns.push(d = { id: x.id, docNo: x.docNo, date: x.date, wh: x.wh, deliveryNote: x.deliveryNote, lines: [] })
     d.lines.push({ sku: x.sku, qty: x.qty })
   }
-  return { ...r.rows[0], lines: l.rows, grns }
+  const buyOrder = (await proc.chosenOrders(tx, companyId, 'purchase_order', [id])).get(id)
+  return { ...r.rows[0], ...(buyOrder ? { buyOrder } : {}), lines: l.rows, grns }
 }
 
 /** readPO for many orders at once: three queries in all instead of three per order (the order list with ?full=1).
@@ -204,7 +206,8 @@ async function readPOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
     if (!d) list.push(d = { id: x.id, docNo: x.docNo, date: x.date, wh: x.wh, deliveryNote: x.deliveryNote, lines: [] })
     d.lines.push({ sku: x.sku, qty: x.qty })
   }
-  for (const row of r.rows) out.set(row.id, { ...row, lines: lines.get(row.id) ?? [], grns: grns.get(row.id) ?? [] })
+  const chosen = await proc.chosenOrders(tx, companyId, 'purchase_order', ids)
+  for (const row of r.rows) out.set(row.id, { ...row, ...(chosen.has(row.id) ? { buyOrder: chosen.get(row.id) } : {}), lines: lines.get(row.id) ?? [], grns: grns.get(row.id) ?? [] })
   return out
 }
 
@@ -249,17 +252,29 @@ async function poOut<T extends PODoc>(tx: Tx, p: Principal, o: T) {
   return def?.steps.purchase_return === 'disabled' ? { ...d, actions: d.actions.filter(a => a !== 'return') } : d
 }
 
+/** Workflow Studio 2A: are this order's goods billed before they come in, and only then? */
+const billFirst = (o: PODoc) => !!o.buyOrder?.includes('bill_first')
+const billOnlyFirst = (o: PODoc) => billFirst(o) && !o.buyOrder!.includes('receipt_first')
+/** What may come in on an order line now: all that is due, or only what is already billed where the bill comes first. */
+const receivable = (o: PODoc, l: POLine) => billOnlyFirst(o) ? Decimal.min(l.toReceive, Decimal.max(0, l.transitQty ?? 0)) : D(l.toReceive)
+/** Units of an order line that can be billed before they arrive: an import (15 Dec 3.1), or where the company bills first. */
+const billableAhead = (o: PODoc, l: POLine, overseas: boolean) => overseas || (billFirst(o) && (o.status === 'open' || o.status === 'partly_received'))
+  ? Decimal.max(0, D(l.qty).minus(l.received).minus(l.transitQty ?? 0)) : D(0)
+const billComesFirst = (o: PODoc) => proc.outOfTurn(`The supplier bill of ${o.docNo} comes before its goods. Enter the bill first, then receive what it billed.`)
+
 /** The next valid steps on an order for this user, so screens show only buttons that will work. */
 function poActions(p: Principal, o: PODoc) {
   const a: string[] = []
   const create = can(p, 'procurement', 'create'), post = can(p, 'procurement', 'post'), inBranch = canBranch(p, o.branchId)
   const received = o.lines.some(l => D(l.received).gt(0))
-  const toReceive = o.lines.some(l => D(l.toReceive).gt(0)), toBill = o.lines.some(l => D(l.toBill).gt(0))
+  const toReceive = o.lines.some(l => receivable(o, l).gt(0)), toBill = o.lines.some(l => D(l.toBill).gt(0))
   if (o.status === 'draft' && create && inBranch) a.push('edit', 'confirm', 'cancel')
   if ((o.status === 'open' || o.status === 'partly_received') && toReceive && post && inBranch) a.push('receive')
-  if (o.status === 'open' && !received && create && inBranch) a.push('cancel')
-  if (o.status === 'partly_received' && create && inBranch) a.push('close')
-  if (toBill && can(p, 'finance', 'create')) a.push('bill')
+  // goods billed and still to come keep the order open: their value waits in Goods in Transit until they arrive
+  const awaited = o.lines.some(l => D(l.transitQty ?? 0).gt(0))
+  if (o.status === 'open' && !received && !awaited && create && inBranch) a.push('cancel')
+  if (o.status === 'partly_received' && !awaited && create && inBranch) a.push('close')
+  if ((toBill || (billFirst(o) && o.lines.some(l => billableAhead(o, l, false).gt(0)))) && can(p, 'finance', 'create')) a.push('bill')
   // goods received and not yet sent back can be returned to the supplier
   if (o.lines.some(l => D(l.received).gt(l.returned ?? 0)) && post && inBranch) a.push('return')
   return a
@@ -874,6 +889,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const o = await readPO(tx, p.companyId, id)
         if (!o || !canBranch(p, o.branchId)) throw notFound('Purchase order')
         if (action === 'cancel' && o.lines.some(l => D(l.received).gt(0))) throw conflict('Goods have been received on this order. Close it instead of cancelling.')
+        if (action !== 'confirm' && o.lines.some(l => D(l.transitQty ?? 0).gt(0))) throw conflict(`Goods on ${o.docNo} are already billed and still to come. Receive them first, or delete the bill together with the order.`)
         // Process Setup: an order held for approval is confirmed only once approved (checked here, on the server)
         if (action === 'confirm' && o.status === 'draft') await proc.assertGate(tx, p, 'purchase_order', id)
         if (action === 'cancel') await proc.cancelPending(tx, p, 'purchase_order', id, 'the order was cancelled', req.ip)
@@ -903,11 +919,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const st = (await tx.query(`SELECT status FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
       if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? 'Confirm the order before receiving goods.' : `A ${st.replace('_', ' ')} order cannot receive goods.`)
       const o = (await readPO(tx, p.companyId, id))!
-      const want: { lineNo: number; qty: Decimal; unitCost?: Decimal; batches?: z.infer<typeof BatchInZ>[] }[] = b.lines ?? o.lines.filter(l => D(l.toReceive).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toReceive) }))
-      if (!want.length) throw conflict('Everything on this order has been received.')
+      const want: { lineNo: number; qty: Decimal; unitCost?: Decimal; batches?: z.infer<typeof BatchInZ>[] }[] = b.lines ?? o.lines.filter(l => receivable(o, l).gt(0)).map(l => ({ lineNo: l.lineNo, qty: receivable(o, l) }))
+      if (!want.length) throw o.lines.some(l => D(l.toReceive).gt(0)) ? billComesFirst(o) : conflict('Everything on this order has been received.')
       // Process Setup: where part receipts are switched off, everything still due on the order is received in one go
       proc.requireWhole(await proc.ruleOf(tx, p, 'purchase', 'partialReceipt', { docType: 'purchase_order', id }), 'receipt',
-        o.lines.map(l => ({ sku: l.sku, left: l.toReceive, qty: want.find(x => x.lineNo === l.lineNo)?.qty.toFixed(4) ?? null })))
+        o.lines.map(l => ({ sku: l.sku, left: receivable(o, l).toFixed(4), qty: want.find(x => x.lineNo === l.lineNo)?.qty.toFixed(4) ?? null })))
       const seen = new Set<number>()
       const rows = want.map(w => {
         if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
@@ -915,6 +931,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const l = o.lines.find(x => x.lineNo === w.lineNo)
         if (!l) throw badRequest(`Line ${w.lineNo} is not on this order.`)
         if (w.qty.gt(l.toReceive)) throw conflict(`${l.sku}: only ${D(l.toReceive).toFixed()} is still due on this order; you entered ${w.qty.toFixed()}.`)
+        if (w.qty.gt(receivable(o, l))) throw receivable(o, l).isZero() ? billComesFirst(o) : proc.outOfTurn(`${l.sku}: only ${receivable(o, l).toFixed()} is billed and still to come; you entered ${w.qty.toFixed()}. Enter the bill for the rest first.`)
         checkReceiptCost(p, l, w.unitCost)
         return { ...l, take: w.qty, given: w.unitCost, batches: w.batches }
       }).sort(bySku)
@@ -1008,7 +1025,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       // Process Setup: where a purchase order is mandatory, goods are received against an order
       if (!o) await proc.requirePrior(tx, p, 'purchase', 'purchase_order', branchId, 'raise the purchase order first and receive against it', () => ({ amount: b.lines.reduce((t, l) => t + l.qty.mul(l.unitCost ?? 0).toNumber(), 0) }))
       else for (const x of orders.values()) proc.requireWhole(await proc.ruleOf(tx, p, 'purchase', 'partialReceipt', { docType: 'purchase_order', id: x.id }), 'receipt',
-        x.lines.map(l => ({ sku: l.sku, left: l.toReceive, qty: b.lines.find(y => y.lineNo === l.lineNo && (y.poId ?? o.id) === x.id)?.qty.toFixed(4) ?? null })))
+        x.lines.map(l => ({ sku: l.sku, left: receivable(x, l).toFixed(4), qty: b.lines.find(y => y.lineNo === l.lineNo && (y.poId ?? o.id) === x.id)?.qty.toFixed(4) ?? null })))
+      // Workflow Studio 2A: where the bill always comes first, goods without an order come in on the bill itself
+      if (!(await proc.buyOrder(tx, p, o ? { po: o.id } : { branchId })).includes('receipt_first') && (!o || b.lines.some(l => !l.lineNo))) throw proc.outOfTurn('The supplier bill comes before the goods. Enter the bill with these items: it brings them into the store.')
       const seen = new Set<string>()
       type Row = { po?: PODoc; poLine?: POLine; given?: Decimal; sku: string; qty: Decimal; cost: Decimal; stock: boolean; taxCode: string | null; description: string; batches?: z.infer<typeof BatchInZ>[]; unit: { uom: string | null; factor: Decimal; mix?: boolean } }
       const rows: Row[] = []
@@ -1022,6 +1041,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           const pl = x.lines.find(y => y.lineNo === l.lineNo)
           if (!pl) throw badRequest(`Line ${l.lineNo} is not on ${x.docNo}.`)
           if (l.qty.gt(pl.toReceive)) throw conflict(`${pl.sku}: only ${D(pl.toReceive).toFixed()} is still due on ${x.docNo}; you entered ${l.qty.toFixed()}.`)
+          if (l.qty.gt(receivable(x, pl))) throw receivable(x, pl).isZero() ? billComesFirst(x) : proc.outOfTurn(`${pl.sku}: only ${receivable(x, pl).toFixed()} on ${x.docNo} is billed and still to come; you entered ${l.qty.toFixed()}. Enter the bill for the rest first.`)
           const it = await stockItem(tx, p.companyId, pl.sku)
           checkQty(l.qty, it.decimals, pl.sku)
           // the unit counted in: the one given, else the order's own (BR-38)
@@ -1274,7 +1294,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (!pl) throw badRequest(`Line ${l.poLineNo} is not on order ${x.docNo}.`)
           // client answer 15 Dec (3.1): an import (overseas supplier) may be billed before its goods arrive; the part billed
           // ahead goes to Goods in Transit until the goods receipt brings it in
-          const ahead = s.vat_treatment === 'overseas' ? Decimal.max(0, D(pl.qty).minus(pl.received).minus(pl.transitQty ?? 0)) : D(0)
+          // (Workflow Studio 2A: and any order of a company that bills before the goods)
+          const ahead = billableAhead(x, pl, s.vat_treatment === 'overseas')
           if (l.qty.gt(D(pl.toBill).plus(ahead))) throw conflict(ahead.gt(0)
             ? `${pl.sku}: only ${D(pl.toBill).plus(ahead).toFixed()} is still to bill on this order; the bill says ${l.qty.toFixed()}.`
             : `${pl.sku}: only ${D(pl.toBill).toFixed()} has been received and not yet billed; the bill says ${l.qty.toFixed()}.`)
