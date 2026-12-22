@@ -239,6 +239,7 @@ test('Owner: integrity: a category with items offers neither delete nor switch o
   await page.getByTestId('cat-add-save').click()
   await expect(page.getByTestId('cat-delete')).toBeVisible()
   await page.getByTestId('cat-delete').click()
+  await page.getByTestId('cat-delete-yes').click()
   await expect(toast(page)).toContainText(`Temp ${n} deleted`)
   await expect(catRow(page, `Temp ${n}`)).toHaveCount(0)
   await shot(page, 'cat-16-unused-deleted')
