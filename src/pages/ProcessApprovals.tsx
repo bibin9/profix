@@ -100,7 +100,7 @@ export function ServerApprovals() {
         {!rows ? <p className="small muted" style={{ padding: 14 }}>{tx('Loading…')}</p>
           : !rows.length ? <EmptyState title={EMPTY[tab][0]}>{tx(EMPTY[tab][1])}</EmptyState>
           : !shown.length && filtered ? <EmptyState title="Nothing matches these filters" action={<Btn onClick={clear} data-testid="pa-clear">Clear filters</Btn>}>{tx('Change the search or the filters to see more.')}</EmptyState> : (
-          <table className="dt dt-stack" data-testid="pa-table"><thead><tr><th>{tx('Document')}</th><th>{tx('For')}</th><th className="num">{tx('Value')}</th><th>{tx('Why it needs approval')}</th><th>{tx('Sent by')}</th><th>{tx('Status')}</th><th /></tr></thead>
+          <table className="dt dt-stack" data-testid="pa-table"><thead><tr><th>{tx('Document')}</th><th>{tx('For')}</th><th className="num">{tx('Value')}</th><th>{tx('Why it needs approval')}</th><th>{tx('Sent by')}</th><th>{tx('Status')}</th><th className="sticky-r" /></tr></thead>
             <tbody>{shown.map(r => <Fragment key={`${r.source}-${r.id}`}>
               <tr data-testid={`pa-row-${r.docNo}`}>
                 <td><button className="link" onClick={() => show(r)} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{tx(r.doc)} · {tx(r.branchName)}</div></td>
@@ -109,7 +109,7 @@ export function ServerApprovals() {
                 <td data-stack-label={tx('Sent by')}><div>{r.requestedBy || '–'}<div className="small muted">{when(r.requestedAt)}</div></div></td>
                 <td data-stack-label={tx('Status')}><div><Badge tone={TONE[r.status] ?? 'blue'}>{tx(WORD[r.status] ?? r.status)}</Badge>{r.overdue && <> <Badge tone="red">{tx('Overdue')}</Badge></>}{r.status === 'pending' && r.waitingFor && <div className="small muted">{tf('for {who}', { who: tx(r.waitingFor) })}{r.escalated ? ` · ${tx('escalated')}` : ''}</div>}{r.actingFor && <div className="small muted">{tf('you decide for {who}', { who: r.actingFor })}</div>}
                   {r.status !== 'pending' && r.steps.length > 0 && <div className="small muted">{r.steps.at(-1)!.by}{r.steps.at(-1)!.reason ? `: ${r.steps.at(-1)!.reason}` : ''}</div>}</div></td>
-                <td className="num"><div className="pa-acts">
+                <td className="num sticky-r"><div className="pa-acts">
                   {r.actions.includes('approve') && reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Eye size={14} />} disabled={busy} onClick={() => show(r)} data-testid={`pa-review-${r.docNo}`}>Review</Btn>}
                   {r.actions.includes('approve') && !reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Check size={14} />} disabled={busy} onClick={() => decide(r, 'approve')} data-testid={`pa-approve-${r.docNo}`}>Approve</Btn>}
                   {r.actions.includes('send_back') && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => askWhy(r, 'send-back')} data-testid={`pa-back-${r.docNo}`}>Send back</Btn>}
