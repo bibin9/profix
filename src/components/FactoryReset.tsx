@@ -49,7 +49,7 @@ export function FactoryReset() {
     <Section title="Factory reset" className="span-2 danger-zone">
       <div data-testid="factory-reset">
         <p className="small">For testing: clears <b>every transaction</b> of {p.company} and the masters that go with them
-          (customers, suppliers, items, employees, price lists, projects and so on), so you can start again from empty. Only this company is cleared.</p>
+          (customers, suppliers, items, item categories, employees, price lists, projects and so on), so you can start again from empty. Only this company is cleared.</p>
         <p className="small">Kept: {(p.keeps ?? []).join(', ')}. A full backup is taken first and can be downloaded below.</p>
         {p.total ? <table className="dt compact-table" data-testid="factory-reset-areas"><thead><tr><th>Will be cleared</th><th className="num">Records</th></tr></thead>
           <tbody>{(p.areas ?? []).map(a => <tr key={a.area}><td>{a.area}</td><td className="num">{a.rows.toLocaleString()}</td></tr>)}</tbody></table>

@@ -58,6 +58,14 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   await ok(api.post(`/api/purchase-orders/${po.id}/confirm`, { data: {} }))
   await ok(api.post(`/api/purchase-orders/${po.id}/receive`, { data: { lines: [{ lineNo: 1, qty: 4 }] } }))
 
+  // 22 Dec: a category with a subcategory, cleared with the items
+  const cat = await ok(api.post('/api/item-categories', { data: { name: 'Reset Lighting', parentId: null } }))
+  await ok(api.post('/api/item-categories', { data: { name: 'Reset Panels', parentId: cat.id } }))
+  await page.goto('/#/inventory/categories')
+  await page.reload()
+  await expect(page.locator('main')).toContainText('Reset Lighting', { timeout: 20_000 })
+  await shot(page, 'fr-30-categories-before-reset')
+
   // the screens open in the test company
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
@@ -67,6 +75,7 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   await expect(box).toBeVisible()
   await expect(page.getByTestId('factory-reset-areas')).toContainText('Customers and suppliers')
   await expect(page.getByTestId('factory-reset-areas')).toContainText('Sales')
+  await expect(page.getByTestId('factory-reset-areas').getByRole('row', { name: 'Item categories 2' })).toBeVisible()
   await box.scrollIntoViewIfNeeded()
   await shot(page, 'fr-10-owner-sees-factory-reset')
 
@@ -130,6 +139,18 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   await page.goto('/#/sales/customers')
   await page.waitForLoadState('networkidle')
   await shot(page, 'fr-15-customers-empty-after-reset')
+
+  // the categories are gone, on the screen and after a reload, and do not come back
+  await page.goto('/#/inventory/categories')
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('main')).toBeVisible()
+  await expect(page.locator('main')).not.toContainText('Reset Lighting')
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('main')).toContainText('Item Categories')
+  await expect(page.locator('main')).not.toContainText('Reset Lighting')
+  expect((await (await api.get('/api/item-categories')).json()).nodes).toEqual([])
+  await shot(page, 'fr-31-categories-empty-after-reset')
 
   // the company works again from empty
   const c2 = await ok(api.post('/api/customers', { data: { name: 'After Reset Customer', city: 'Dubai' } }))
