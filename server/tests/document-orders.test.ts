@@ -177,7 +177,7 @@ test('invoice then delivery note: income with the invoice, stock and cost with t
   assert.ok(n(j['4000']) < 0, 'income is booked'); assert.equal(j['5000'], undefined, 'no cost yet'); assert.equal(j['1300'], undefined)
   assert.equal((await stock('LED-12')).onHand, s0.onHand, 'nothing has left the store'); assert.equal((await stock('LED-12')).reserved, s0.reserved + 10)
   let x = await soGet(o.id)
-  assert.equal(x.status, 'partly_invoiced'); assert.equal(n(x.lines[0].toInvoiceAhead), 6)
+  assert.equal(x.status, 'partly_invoiced'); assert.equal(n(x.lines[0].toInvoiceAhead), 6); assert.equal(n(x.lines[0].onInvoice), 4)
   // the warehouse delivers from the invoice, in two goes
   const seen = await inv(i1.id)
   assert.equal(seen.payFirst, false); assert.ok(seen.actions.includes('deliver'))
@@ -255,7 +255,7 @@ test('returns: a credit note before the goods go out takes them off what is owed
   // 3 are not wanted after all: nothing left the store, so nothing comes back
   await refused(send(`/api/sales-invoices/${i.id}/credit-note`, { reason: 'Never sent', lines: [{ lineNo: 1, qty: 3, returnQty: 3 }] }, FIN), 409, /./)
   await ok(send(`/api/sales-invoices/${i.id}/credit-note`, { reason: 'Customer needs fewer', lines: [{ lineNo: 1, qty: 3 }] }, FIN))
-  assert.equal(n((await inv(i.id)).lines[0].toDeliver), 7)
+  assert.equal(n((await inv(i.id)).lines[0].toDeliver), 7); assert.equal(n((await soGet(o.id)).lines[0].onInvoice), 7)
   assert.equal((await stock('LED-12')).onHand, s0.onHand)
   await ok(send(`/api/sales-invoices/${i.id}/deliver`, {}, DWH))
   assert.equal((await stock('LED-12')).onHand, s0.onHand - 7)

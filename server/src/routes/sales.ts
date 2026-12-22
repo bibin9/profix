@@ -203,6 +203,8 @@ export const SO_LINE_LEFT = (l: string) => `(${l}.qty - ${DN_QTY(l)} - (${l}.inv
 interface SLine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string
   /** Workflow Studio 2A: goods still in the store that may be invoiced now, where the company invoices before it delivers. */
   toInvoiceAhead?: string
+  /** Workflow Studio 2A: goods invoiced ahead and still to go out, on a delivery note from their invoice. */
+  onInvoice?: string
   /** Delivered so far (every way), still to deliver from the order, and sent from the order but not yet invoiced. */
   delivered: string; toDeliver: string; dnQty?: string; dnInvoiced?: string
   /** Back orders: still waiting for stock, and how it is being sourced (purchase order or transfer) and when it is expected. */
@@ -245,9 +247,22 @@ function flowLine<T extends SLine>(l: T): T {
   return { ...plainLine(l), toDeliver: toDeliver.toFixed(4), toInvoice: toInvoice.toFixed(4) }
 }
 
-/** An order that does not follow the usual order of documents says so, with what may be invoiced ahead of its delivery. */
-const inOrder = (saleOrder: SaleOrder[] | undefined, lines: SLine[]): { saleOrder?: SaleOrder[]; lines: SLine[] } => !saleOrder ? { lines }
-  : { saleOrder, lines: invoicesAhead(saleOrder) ? lines.map(l => l.kind === 'stock' ? { ...l, toInvoiceAhead: l.toDeliver } : l) : lines }
+/** Goods of these orders already invoiced and still owed to the customer, by order and order line. */
+async function owedOnInvoices(tx: Tx, companyId: string, soIds: string[]): Promise<Map<string, Map<number, Decimal>>> {
+  const out = new Map<string, Map<number, Decimal>>()
+  if (soIds.length) for (const r of (await tx.query<{ so: string; line: number; owed: string }>(
+    `SELECT COALESCE(l.so_id, v.so_id) AS so, l.so_line_no AS line, sum(GREATEST(l.qty - l.delivered_qty - (l.credited_qty -
+              COALESCE((SELECT sum(cl.returned_qty) FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
+                         WHERE cl.company_id=l.company_id AND cn.invoice_id=l.invoice_id AND cl.invoice_line_no=l.line_no), 0)), 0)) AS owed
+       FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id
+      WHERE l.company_id=$1 AND l.stock AND l.so_line_no IS NOT NULL AND (l.so_id = ANY($2) OR v.so_id = ANY($2)) GROUP BY 1, 2`, [companyId, soIds])).rows)
+    if (D(r.owed).gt(0)) { const m = out.get(r.so) ?? new Map<number, Decimal>(); m.set(r.line, D(r.owed)); out.set(r.so, m) }
+  return out
+}
+/** An order that does not follow the usual order of documents says so, with what may be invoiced ahead of its delivery and
+ *  what is invoiced and still to go out. */
+const inOrder = (saleOrder: SaleOrder[] | undefined, lines: SLine[], owed?: Map<number, Decimal>): { saleOrder?: SaleOrder[]; lines: SLine[] } => !saleOrder ? { lines }
+  : { saleOrder, lines: invoicesAhead(saleOrder) ? lines.map(l => l.kind === 'stock' ? { ...l, toInvoiceAhead: l.toDeliver, ...(owed?.has(l.lineNo) ? { onInvoice: owed.get(l.lineNo)!.toFixed(4) } : {}) } : l) : lines }
 const follows = (o: Pick<SODoc, 'saleOrder'>): SaleOrder[] => o.saleOrder ?? SALE_DEFAULT
 /** All that may be invoiced on an order line now: what went out, and goods still in the store where the invoice comes first. */
 const canInvoiceQty = (l: SLine) => D(l.toInvoice).plus(l.toInvoiceAhead ?? 0)
@@ -300,7 +315,7 @@ async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | nu
     d.lines.push({ sku: x.sku, qty: x.qty })
   }
   const chosen = (await proc.chosenOrders(tx, companyId, 'sales_order', [id])).get(id) as SaleOrder[] | undefined
-  return { ...r.rows[0], ...inOrder(chosen, await readLines(tx, companyId, 'so', id)), deliveries }
+  return { ...r.rows[0], ...inOrder(chosen, await readLines(tx, companyId, 'so', id), chosen && invoicesAhead(chosen) ? (await owedOnInvoices(tx, companyId, [id])).get(id) : undefined), deliveries }
 }
 
 /** readSO for many orders at once: three queries in all instead of three per order (the order list with ?full=1).
@@ -328,7 +343,8 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
     d.lines.push({ sku: x.sku, qty: x.qty })
   }
   const chosen = await proc.chosenOrders(tx, companyId, 'sales_order', ids)
-  for (const row of r.rows) out.set(row.id, { ...row, ...inOrder(chosen.get(row.id) as SaleOrder[] | undefined, lines.get(row.id) ?? []), deliveries: dels.get(row.id) ?? [] })
+  const owed = await owedOnInvoices(tx, companyId, ids.filter(x => invoicesAhead((chosen.get(x) ?? []) as SaleOrder[])))
+  for (const row of r.rows) out.set(row.id, { ...row, ...inOrder(chosen.get(row.id) as SaleOrder[] | undefined, lines.get(row.id) ?? [], owed.get(row.id)), deliveries: dels.get(row.id) ?? [] })
   return out
 }
 
@@ -351,19 +367,10 @@ function soActions(p: Principal, o: SODoc) {
   return a
 }
 
-/** Goods of an order already invoiced and still owed to the customer, by order line. */
-async function owedOnInvoices(tx: Tx, companyId: string, soId: string): Promise<Map<number, Decimal>> {
-  const ids = (await tx.query<{ id: string }>(`SELECT v.id FROM sales_invoice v WHERE v.company_id=$1 AND (v.so_id=$2 OR EXISTS (SELECT 1 FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id AND l.so_id=$2))`, [companyId, soId])).rows
-  const out = new Map<number, Decimal>()
-  for (const { id } of ids) for (const l of (await readInvoice(tx, companyId, id))!.lines)
-    if (l.soLineNo && l.soId === soId && D(l.toDeliver).gt(0)) out.set(l.soLineNo, (out.get(l.soLineNo) ?? D(0)).plus(l.toDeliver))
-  return out
-}
-
 /** Release what is still reserved on an order's lines (cancel, close). */
 async function releaseReservations(tx: Tx, companyId: string, o: SODoc) {
   // Workflow Studio 2A: an order closed after it was invoiced ahead still owes those goods, so they stay held for it
-  const owed = o.lines.some(l => D(l.invoiced).gt(0)) ? await owedOnInvoices(tx, companyId, o.id) : new Map<number, Decimal>()
+  const owed = o.lines.some(l => D(l.invoiced).gt(0)) ? (await owedOnInvoices(tx, companyId, [o.id])).get(o.id) ?? new Map<number, Decimal>() : new Map<number, Decimal>()
   if (owed.size) {
     for (const l of [...o.lines].sort(bySku)) {
       const keep = Decimal.min(l.reserved, owed.get(l.lineNo) ?? 0), free = D(l.reserved).minus(keep)
@@ -1646,7 +1653,7 @@ export async function salesRoutes(app: FastifyInstance) {
           if (!D(left).gt(0) && !undelivered.gt(0)) continue
           out.push({ soId: o.id, docNo: o.docNo, date: o.date, customerId: o.customerId, customerName: o.customerName, branchId: o.branchId, wh: o.wh, whName: o.whName, currency: o.currency ?? null, fxRate: o.fxRate ?? null,
             customerRef: o.customerRef, status: o.status, lineNo: l.lineNo, sku: l.sku, name: l.name, kind: l.kind, qty: l.qty, delivered: l.delivered, invoiced: l.invoiced, left: D(left).toFixed(4), unitPrice: l.unitPrice,
-            net: l.net, vat: l.vat, undelivered: undelivered.toFixed(4), deliveryNotes: q.for === 'invoice' ? dnOpen.get(`${o.id}:${l.lineNo}`) ?? [] : [] })
+            net: l.net, vat: l.vat, undelivered: undelivered.toFixed(4), ...(!withGoods && q.for === 'invoice' && D(l.toInvoiceAhead ?? 0).gt(0) ? { ahead: l.toInvoiceAhead } : {}), deliveryNotes: q.for === 'invoice' ? dnOpen.get(`${o.id}:${l.lineNo}`) ?? [] : [] })
         }
       }
       return out
@@ -1818,7 +1825,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const branches = p.branches === 'all' ? null : p.branches
     return (await cq(db, p.companyId,
       `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", v.total, v.paid, v.credited,
-              v.total - v.paid - v.credited AS outstanding, v.customer_ref AS "customerRef", v.opening,
+              v.total - v.paid - v.credited AS outstanding, v.pay_first AS "payFirst", v.customer_ref AS "customerRef", v.opening,
               CASE WHEN v.paid + v.credited = 0 THEN 'unpaid' WHEN v.paid + v.credited < v.total THEN 'partly_paid' ELSE 'paid' END AS status,
               COALESCE((SELECT bool_and(l.delivered_qty + l.credited_qty >= l.qty OR NOT l.stock) FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), true) AS delivered
          FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
