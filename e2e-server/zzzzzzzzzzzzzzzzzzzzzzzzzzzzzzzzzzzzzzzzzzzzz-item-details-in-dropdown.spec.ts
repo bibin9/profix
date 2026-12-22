@@ -123,7 +123,7 @@ test('Owner, purchase order: the pane shows cost to a buyer; the order is issued
   await picker(page).getByTestId(`ip-qty-${VB}`).fill('10')
   await picker(page).getByTestId('ip-add-selected').click()
   await expect(dr.getByTestId(`qty-${VB}`)).toHaveValue('10')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   const confirm = page.getByTestId('buy-confirm-issue')
   if (await confirm.isVisible().catch(() => false)) await confirm.click()
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5}/)

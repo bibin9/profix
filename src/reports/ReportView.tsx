@@ -7,9 +7,10 @@ import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { useSteadyChart } from '../lib/chartData'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
+import { reducedMotion } from '../lib/motion'
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
@@ -36,6 +37,7 @@ import { cellValue } from '../components/DataTable'
 import { t as tr, tf, isRtl, t as tAria, tCount } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
 import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
+import { AGE_BAR, AgeBarLabel } from './charts/AgeBar'
 import { WrapSelect } from '../components/MasterSelect'
 
 const NO_BARS: { name: string; value: number }[] = []
@@ -97,6 +99,17 @@ export function ReportView({ id }: { id: string }) {
   const [filtersOpen, setFiltersOpen] = useState(false)
   // 20 Dec: on a wider screen the filters fold away too, so the table gets the room (the chips above still name them)
   const [filtersHidden, setFiltersHidden] = useState(false)
+  // 20 Dec (the ServiceDesk side arrow): the arrow at the end of the filter bar slides it away to the side, and the
+  // small tab left in its place slides it back. It is the same switch as Hide filters, so the two always agree.
+  const [sliding, setSliding] = useState<'in' | 'out' | null>(null)
+  const slideTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(slideTimer.current), [])
+  const slideFilters = (hide: boolean) => {
+    window.clearTimeout(slideTimer.current)
+    if (reducedMotion()) { setSliding(null); setFiltersHidden(hide); return }
+    if (hide) { setSliding('out'); slideTimer.current = window.setTimeout(() => { setFiltersHidden(true); setSliding(null) }, 200) }
+    else { setFiltersHidden(false); setSliding('in'); slideTimer.current = window.setTimeout(() => setSliding(null), 240) }
+  }
   // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
   const [chartsOpen, setChartsOpen] = useState(false)
   // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
@@ -169,6 +182,7 @@ export function ReportView({ id }: { id: string }) {
   const groups = stockGroupOptions(idx.data.items, f.category)
   const whOptions = idx.data.warehouses.filter(w => prefs.branch === 'all' || w.branchId === prefs.branch)
   const chart = out.chart
+  const ageing = chart?.segmentKey === 'bucket' || chart?.segmentKey === 'band' // receivables by age, stock value by age
   const fmtV = (v: number) => chart?.valueType === 'aed' ? fmtAEDShort(v) : fmtQty(v)
   // round 6: the bars keep their data until a figure changes and always end drawn (useSteadyChart)
   // round 12: a group that dwarfs the rest (opening stock on the stock ledger) can be left out of the bars, so the other
@@ -239,7 +253,9 @@ export function ReportView({ id }: { id: string }) {
       {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {tr(filtersOpen ? 'Hide filters' : 'Filters')}{chips.length ? ` (${chips.length})` : ''}</button>}
       {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
       {!phone && <button type="button" className="btn btn-ghost btn-sm rv-filters-hide" aria-expanded={!filtersHidden} onClick={() => setFiltersHidden(h => !h)} data-testid="report-filters-hide"><SlidersHorizontal size={15} aria-hidden /> {tr(filtersHidden ? 'Show filters' : 'Hide filters')}{filtersHidden && chips.length ? ` (${chips.length})` : ''}</button>}
-      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off')} role="search" aria-label={tAria('Report filters')}>
+      {!phone && filtersHidden && <button type="button" className="rv-slide-tab" aria-expanded={false} aria-label={tAria('Slide the filters back')} title={tr('Slide the filters back')} onClick={() => slideFilters(false)} data-testid="report-filters-slide-open">
+        <ChevronRight size={15} aria-hidden className="rv-slide-ic" /><SlidersHorizontal size={14} aria-hidden />{chips.length > 0 && <span className="rv-slide-n">{chips.length}</span>}</button>}
+      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off', sliding === 'out' && 'rv-slide-out', sliding === 'in' && 'rv-slide-in')} role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
@@ -269,6 +285,7 @@ export function ReportView({ id }: { id: string }) {
           {colsOpen && <ColumnPicker cols={out.cols} visible={visibleKeys} onChange={v => set(s => ({ ...s, columns: v }))} onClose={() => setColsOpen(false)} onReset={() => set(s => ({ ...s, columns: null }))} />}
         </div>
         <DensityToggle />
+        {!phone && <button type="button" className="rv-slide-handle" aria-expanded={!filtersHidden} aria-label={tAria('Slide the filters away')} title={tr('Slide the filters away')} onClick={() => slideFilters(true)} data-testid="report-filters-slide"><ChevronLeft size={16} aria-hidden className="rv-slide-ic" /></button>}
       </div>
 
       <div className="chips" aria-label={tAria('Applied filters')}>
@@ -292,15 +309,16 @@ export function ReportView({ id }: { id: string }) {
                 {outShown ? <>{rw(outItem.name)}: {fmtV(outItem.value)}. </> : <>{tf('{name} ({value}) is left out of the bars so the other movements can be read.', { name: rw(outItem.name), value: fmtV(outItem.value) })} </>}
                 <button className="link small" data-testid="rv-outlier-toggle" aria-pressed={outShown} onClick={() => setShowOut(!outShown)}>{tr(outShown ? 'Hide it from the bars' : 'Show it')}</button></p>}
               <ResponsiveContainer width="100%" height={150}>
-                <BarChart data={plot} margin={{ top: 4, right: 12, bottom: 0, left: 4 }}>
+                <BarChart data={plot} margin={{ top: ageing ? 20 : 4, right: 12, bottom: 6, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
                   <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#4a5568" format={rw} />} interval={0} height={8 + LINE_H * mostLines(plot.map(x => rw(String(x.name))), Math.max(56, 760 / Math.max(1, plot.length)))} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), tr(chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity')]} cursor={{ fill: '#f0f4f8' }} />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim}
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim} {...(ageing ? AGE_BAR : {})}
                     onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${rw(name)}` } }) }}>
                     {plot.map(d => <Cell key={d.name} fill={!f.segment || f.segment.value === d.name ? `url(#rvg-${id})` : `${barColor}55`} />)}
+                    {ageing && <LabelList dataKey="value" content={<AgeBarLabel short={phone && plot.length > 2} />} />}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -336,6 +354,12 @@ function ColumnPicker({ cols, visible, onChange, onClose, onReset }: { cols: Col
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
     setTimeout(() => document.addEventListener('mousedown', h)); return () => document.removeEventListener('mousedown', h)
   }, [onClose])
+  // 20 Dec: when the filter bar wraps and Columns starts a line, the list would open past the screen edge; line it up the other way then
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return
+    const r = el.getBoundingClientRect(), rtl = getComputedStyle(el).direction === 'rtl'
+    if (rtl ? r.right > window.innerWidth - 4 : r.left < 4) { el.style.insetInlineEnd = 'auto'; el.style.insetInlineStart = '0' }
+  }, [])
   return (
     <div className="popover" ref={ref} role="dialog" aria-label={tAria('Choose columns')}>
       <div className="popover-title">Columns</div>

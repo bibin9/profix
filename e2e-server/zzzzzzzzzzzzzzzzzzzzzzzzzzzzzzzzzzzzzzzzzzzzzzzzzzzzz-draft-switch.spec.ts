@@ -52,8 +52,8 @@ test('Owner: the switch shows on every document that saves as a draft; quotation
   await shot(page, 'ds-01-owner-quotation-draft-off')
   await publish(page, 'Quotations go out without a draft')
   await page.getByTestId('ps-flow-purchase').click()
-  for (const s of ['material_request', 'rfq']) await expect(page.getByTestId(`ps-draft-${s}`)).toHaveAttribute('data-on', 'true')
-  await expect(page.getByTestId('ps-draft-purchase_order')).toHaveCount(0)
+  // purchase orders have it too since 22 Dec
+  for (const s of ['material_request', 'rfq', 'purchase_order']) await expect(page.getByTestId(`ps-draft-${s}`)).toHaveAttribute('data-on', 'true')
 })
 
 test('Sales: one Save submits the quotation (Ready, no Submit button); the sales order still saves as a Draft', async ({ page }) => {

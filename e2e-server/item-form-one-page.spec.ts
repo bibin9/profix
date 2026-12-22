@@ -3,8 +3,8 @@ import { test, expect, type Page } from '@playwright/test'
 /* BRD v1.3 BR-84 to BR-88 (client's list, 15 Dec), replacing the item form in tabs (13 Dec): the item form is one page of
    headed segments in this order: Item information (Part Number, Item Name with the description under it, Barcode, Brand,
    Category, Picture), Unit & Pack (stock unit, packs, UQC), Opening stock, then Tracking and More. A short jump bar stays at
-   the top; its buttons keep the old tab test ids. Brand is required on a new stock item (a service or non-stock item is
-   exempt) and Category is optional for every item. As Owner, Warehouse (Sharjah), Finance and Sales. Screenshots go to
+   the top; its buttons keep the old tab test ids. Brand (owner's choice, 22 Dec; it was required on a new stock item) and
+   Category are optional for every item. As Owner, Warehouse (Sharjah), Finance and Sales. Screenshots go to
    SHOTS_DIR. */
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results/item-one-page'
 const n = String(Date.now()).slice(-5)
@@ -68,27 +68,31 @@ test('BR-85/86/87: a new stock item is one page: segments and first-segment fiel
   await shot(page, 'c02-new-item-whole-page', true)
 })
 
-test('BR-84: save without Brand is refused with the field marked; save without Category works', async ({ page }) => {
+test('Brand and Category are optional: a stock item saves without them, and a brand can be added later', async ({ page }) => {
   await signIn(page, 'layla')
   await newItem(page)
-  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
-  await expect(dr(page).locator('.field', { hasText: 'Category' }).first()).not.toHaveClass(/field-required/)
+  for (const l of ['Brand', 'Category']) await expect(dr(page).locator('.field', { hasText: l }).first()).not.toHaveClass(/field-required/)
+  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toContainText('Optional. From the Brands list')
   await basics(page, `PG-A-${n}`, { brand: false })
-  await dr(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Brand.')
-  await expect(dr(page).locator('.field.field-invalid', { hasText: 'Brand' })).toBeVisible()
-  await expect(jump(page, 'basic')).toHaveAttribute('data-invalid', 'true')
-  await page.addStyleTag({ content: '.toast{display:none!important}' })
-  await shot(page, 'c03-save-without-brand-refused')
-  await page.addStyleTag({ content: '.toast{display:flex!important}' })
-  await pickBrand(page)
+  await expect(dr(page).getByTestId('item-brand')).toHaveValue('')
   await expect(dr(page).getByTestId('item-cat')).toHaveValue('')
+  await shot(page, 'c03-new-item-no-brand-filled')
   await dr(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText(`Item PG-A-${n} created`)
-  const it = await (await page.request.get(`/api/items/PG-A-${n}`)).json() as { brand: string; catId: string | null }
-  expect(it.brand).not.toBe('')
+  type It = { brand: string; catId: string | null }
+  const it = await (await page.request.get(`/api/items/PG-A-${n}`)).json() as It
+  expect(it.brand).toBe('')
   expect(it.catId ?? null).toBeNull()
-  await shot(page, 'c04-saved-without-category')
+  await shot(page, 'c04-saved-without-brand-or-category')
+  // a brand is picked on it later
+  await page.goto('/#/inventory/items')
+  await page.getByRole('textbox', { name: 'Filter Items' }).fill(`PG-A-${n}`)
+  await page.getByRole('button', { name: `Open PG-A-${n}`, exact: true }).first().click()
+  await dr(page).getByRole('button', { name: 'Edit item' }).first().click()
+  await pickBrand(page)
+  await dr(page).getByTestId('item-save').click()
+  await expect(toast(page)).toContainText('Item updated')
+  expect((await (await page.request.get(`/api/items/PG-A-${n}`)).json() as It).brand).not.toBe('')
 })
 
 test('BR-86/88: Unit & Pack shows the UQC of the stock unit and each pack; a change is saved on the Unit master', async ({ page }) => {
@@ -154,9 +158,9 @@ test('BR-84: a service and a non-stock item save with no brand; they show no Ope
   }
 })
 
-test('BR-84: an item saved before the rule, with no brand, still saves; the form says how to find such items', async ({ page }) => {
+test('an item with no brand opens and saves; the form says how to find such items', async ({ page }) => {
   await signIn(page, 'layla')
-  // an item with no brand, as one saved before 15 Dec would be
+  // an item with no brand
   const sku = `PG-OLD-${n}`
   expect((await page.request.post('/api/items', { data: { sku, name: `Old item ${n}`, uom: 'PCS', kind: 'nonstock' } })).status()).toBe(200)
   const it = await (await page.request.get(`/api/items/${sku}`)).json()
@@ -174,21 +178,30 @@ test('BR-84: an item saved before the rule, with no brand, still saves; the form
   await expect(toast(page)).toContainText('Item updated')
 })
 
-test('BR-84: a product family needs its brand; Category optional', async ({ page }) => {
+test('a product family saves with no brand and no category, and so do its variants', async ({ page }) => {
   await signIn(page, 'layla')
   await newItem(page)
   await dr(page).getByTestId('item-mode-variants').check()
   await expect(dr(page).getByTestId('form-jump')).toHaveCount(0)
-  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
-  await expect(dr(page).locator('.field', { hasText: 'Category' }).first()).not.toHaveClass(/field-required/)
+  for (const l of ['Brand', 'Category']) await expect(dr(page).locator('.field', { hasText: l }).first()).not.toHaveClass(/field-required/)
   await dr(page).getByTestId('item-sku').fill(`PG-F-${n}`)
   await field(page, 'Item name').fill(`Family ${n}`)
+  await field(page, 'Standard cost').fill('10')
+  await field(page, 'List price').fill('15')
+  if (!await dr(page).getByTestId('axis-own-name-0').isVisible()) await dr(page).getByTestId('axis-add').click()
+  await dr(page).getByTestId('axis-own-name-0').fill('Shade')
+  await dr(page).getByTestId('axis-own-values-0').fill('Red, Blue')
+  await dr(page).getByTestId('axis-own-values-0').blur()
+  await expect(dr(page).getByTestId('variant-preview').locator('tbody tr')).toHaveCount(2)
+  await shot(page, 'c10-family-brand-optional')
   await dr(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Brand.')
-  await shot(page, 'c10-family-brand-required')
+  await expect(toast(page)).toContainText(`Family PG-F-${n} created with 2 variants`)
+  const fam = await (await page.request.get(`/api/item-templates/PG-F-${n}`)).json() as { variants: { sku: string }[] }
+  expect(fam.variants).toHaveLength(2)
+  for (const v of fam.variants) expect((await (await page.request.get(`/api/items/${v.sku}`)).json() as { brand: string }).brand).toBe('')
 })
 
-test('BR-85: quick + New item from a purchase order: same order, Brand required, picture, and the item goes on the line', async ({ page }) => {
+test('BR-85: quick + New item from a purchase order: same order, Brand optional, picture, and the item goes on the line', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order/ }).first().click()
@@ -203,12 +216,8 @@ test('BR-85: quick + New item from a purchase order: same order, Brand required,
   await expect(dr(page).getByTestId('item-picture')).toBeVisible()
   await dr(page).getByTestId('item-sku').fill(`PG-Q-${n}`)
   await dr(page).locator('.field', { hasText: 'Item name' }).locator('input').first().fill(`Quick ${n}`)
-  await dr(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Brand.')
-  await page.addStyleTag({ content: '.toast{display:none!important}' })
-  await shot(page, 'c11-quick-popup-brand-required')
-  await page.addStyleTag({ content: '.toast{display:flex!important}' })
-  await pickBrand(page)
+  await expect(dr(page).locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
+  await shot(page, 'c11-quick-popup-brand-optional')
   // More details opens the one-page form and keeps what was typed
   await dr(page).getByTestId('quick-more').click()
   await expect(dr(page).getByTestId('form-jump')).toBeVisible()
@@ -220,30 +229,27 @@ test('BR-85: quick + New item from a purchase order: same order, Brand required,
   await shot(page, 'c13-po-keeps-new-item')
 })
 
-test('BR-84: item import refuses a new row with no brand and brings in the rest', async ({ page }) => {
+test('item import brings in a new row with no brand as well as one with a brand', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/settings/import')
   await page.getByTestId('imp-kind-items').click()
   await page.locator('details.imp-paste summary').click()
   await page.getByTestId('imp-paste').fill(`SKU\tItem name\tBrand\nIMP-NB-${n}\tImported no brand\t\nIMP-B-${n}\tImported with brand\tPhilips`)
   await page.getByTestId('imp-paste-read').click()
-  await expect(page.getByTestId('imp-rows')).toContainText('Enter the brand')
-  await expect(page.getByTestId('imp-counts')).toContainText('1 with errors')
-  await shot(page, 'c16-import-row-without-brand-refused', true)
+  await expect(page.getByTestId('imp-rows')).toContainText(`IMP-NB-${n}`)
+  await expect(page.getByTestId('imp-counts')).toContainText('0 with errors')
+  await shot(page, 'c16-import-row-without-brand-ready', true)
   await page.getByTestId('imp-run').click()
-  await expect(toast(page)).toContainText('1 added')
+  await expect(toast(page)).toContainText('2 added')
   expect((await page.request.get(`/api/items/IMP-B-${n}`)).status()).toBe(200)
-  expect((await page.request.get(`/api/items/IMP-NB-${n}`)).status()).toBe(404)
+  expect((await (await page.request.get(`/api/items/IMP-NB-${n}`)).json() as { brand: string }).brand).toBe('')
 })
 
-test('roles: Warehouse (Sharjah) gets the one-page form and the brand rule; Sales cannot create items', async ({ page }) => {
+test('roles: Warehouse (Sharjah) gets the one-page form and saves with no brand; Sales cannot create items', async ({ page }) => {
   await signIn(page, 'yousuf')
   await newItem(page)
   await expect(dr(page).getByTestId('form-jump')).toBeVisible()
   await basics(page, `PG-W-${n}`, { brand: false })
-  await dr(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Brand.')
-  await pickBrand(page)
   await dr(page).getByTestId('item-save').click()
   await expect(toast(page)).toContainText(`Item PG-W-${n} created`)
   await shot(page, 'c14-warehouse-sharjah-created')

@@ -287,7 +287,6 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'the-rate-on-the-opening-date': 'The exchange rate on your opening date.',
   'their-charge-per-unit': 'What the subcontractor charges for each unit made.',
   'their-invoice-no': 'The number on the supplier\'s invoice.',
-  'their-invoice-number': 'The number on the supplier\'s invoice.',
   'this-time': 'The quantity on this document.',
   'till-name': 'The name of the till or counter.',
   'time': 'The time of the call or meeting.',

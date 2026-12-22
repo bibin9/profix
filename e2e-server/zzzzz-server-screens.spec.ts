@@ -589,7 +589,7 @@ test.describe('estimates on the server', () => {
     await page.getByTestId('estw-po').fill('LOA-5521')
     await shot(page, 'srv-est-03-award')
     await page.getByTestId('estw-save').click()
-    await okToast(page, 'Won: the award is recorded')
+    await okToast(page, 'created with the estimate as its budget')
     await expect(page.getByTestId('est-win')).toHaveCount(0)
     await expect(page.getByTestId('est-revise')).toHaveCount(0)
     await expect(page.getByTestId('est-info')).toContainText('won on LOA-5521')

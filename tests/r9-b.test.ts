@@ -62,7 +62,8 @@ test('2: a form footer (Actions) makes every step in it wait while a save runs, 
   // the three forms put their steps in that footer
   const so = fn('SONew'), tr = fn('TransferNew'), po = fn('PONew')
   assert.match(so, /footer=\{<Actions>[\s\S]*data-testid="so-save-invoice"/)
-  assert.match(tr, /footer=\{<Actions><Btn[^\n]*transfer-save-dispatch[^\n]*transfer-save-draft/)
+  // 22 Dec: on the server one Save (a draft first); the browser demo keeps its two
+  assert.match(tr, /footer=\{server \? <Actions><Btn[^\n]*transfer-save-draft[^\n]*<\/Actions>\s*: <Actions><Btn[^\n]*transfer-save-dispatch[^\n]*transfer-save-draft/)
   // the purchase order's stock check before the save already counts as the save
   assert.match(po, /const \[checking, setChecking\] = useState\(false\)/)
   assert.match(po, /setChecking\(true\)\s*try \{ const c = await latest\(\);[^\n]*\} finally \{ setChecking\(false\) \}/)
