@@ -257,7 +257,8 @@ function poExtra(p: SPO) {
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
   const ls = p.lines ?? [], out: { id: string; no: string; date: string; lines: { sku: string; qty: number }[]; wh: string; billed?: boolean }[] = []
-  const billed = ls.filter(l => n(l.billed) > 0).map(l => ({ sku: l.sku, qty: n(l.billed) })), toBill = ls.filter(l => n(l.toBill) > 0).map(l => ({ sku: l.sku, qty: n(l.toBill) }))
+  // goods billed before they came (Goods in Transit) are not received yet
+  const billed = ls.map(l => ({ sku: l.sku, qty: Math.round((n(l.billed) - n(l.transitQty ?? 0)) * 1e4) / 1e4 })).filter(l => l.qty > 0), toBill = ls.filter(l => n(l.toBill) > 0).map(l => ({ sku: l.sku, qty: n(l.toBill) }))
   if (billed.length) out.push({ id: `${p.id}-billed`, no: `${p.docNo} received`, date: p.date, lines: billed, wh: p.wh, billed: true })
   if (toBill.length) out.push({ id: `${p.id}-tobill`, no: `${p.docNo} received`, date: p.date, lines: toBill, wh: p.wh })
   return out

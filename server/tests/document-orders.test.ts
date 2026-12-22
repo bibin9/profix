@@ -79,6 +79,7 @@ after(async () => teardown?.())
 
 test('O1 nothing chosen: an order carries no order of documents and works as it always did', async () => {
   const o = await so([{ sku: 'LED-12', qty: 10 }, { sku: 'SRV-FIT', qty: 1 }])
+  assert.equal(((await get('/api/company')).json() as Row).docOrders, undefined)
   assert.equal(o.saleOrder, undefined); assert.ok(o.lines.every((l: Row) => !('toInvoiceAhead' in l)))
   assert.ok(o.actions.includes('deliver')); assert.ok(o.actions.includes('invoice'), 'the service can be invoiced'); assert.ok(!o.actions.includes('deliver_invoice'))
   // goods still in the store cannot be invoiced, with today's words
@@ -346,6 +347,7 @@ test('O3 a branch with its own order: Sharjah invoices first while the company d
   await publish('sales', { rules: { saleOrder: ['invoice_first'] } }, t.id)
   const d = await so([{ sku: 'LED-12', qty: 2 }]), s = await so([{ sku: 'LED-12', qty: 2 }], {}, OWN, 'WH-SHJ')
   assert.equal(d.saleOrder, undefined); assert.deepEqual(s.saleOrder, ['invoice_first'])
+  assert.deepEqual(((await get('/api/company')).json() as Row).docOrders.sale, { 'BR-SHJ': ['invoice_first'] })
   await ok(send(`/api/sales-orders/${d.id}/invoice`, { deliver: true }))
   await early(send(`/api/sales-orders/${s.id}/deliver`, {}, WH), /invoiced before/)
   const i = doc(await ok(send(`/api/sales-orders/${s.id}/invoice`, {}, FIN)))
@@ -373,9 +375,14 @@ test('bill then goods receipt: Goods in Transit fills with the bill and clears w
   await early(send('/api/goods-receipts', { poId: p.id, lines: [{ lineNo: 1, qty: 1 }] }), /comes before its goods/)
   await early(send('/api/goods-receipts', { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1, unitCost: '20' }] }), /bill comes before the goods/)
   await refused(bill(p.id, [{ poLineNo: 1, qty: 11 }]), 409, /still to bill/)
+  // the list several orders are received from offers only what is billed and still to come; the buttons know the order in force
+  const open = async () => ((await get(`/api/goods-receipts/open-lines?supplierId=s2`)).json() as Row[]).filter(l => l.poId === p.id)
+  assert.equal((await open()).length, 0)
+  assert.deepEqual(((await get('/api/company')).json() as Row).docOrders.buy['BR-DXB'], ['bill_first'])
   const b1 = await ok(bill(p.id, [{ poLineNo: 1, qty: 6 }]))
   const j = await journal(b1.id)
   assert.equal(j['1350'], 120); assert.equal(j['2150'], undefined); assert.equal((await stock('LED-12')).onHand, s0.onHand)
+  assert.deepEqual((await open()).map(l => n(l.toReceive)), [6]); assert.ok(!('transit' in (await open())[0]!))
   let x = await poGet(p.id)
   assert.ok(x.actions.includes('receive')); assert.ok(!x.actions.includes('cancel'), 'goods paid for are on their way')
   await refused(send(`/api/purchase-orders/${p.id}/cancel`, {}), 409, /already billed and still to come/)

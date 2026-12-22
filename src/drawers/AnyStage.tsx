@@ -121,7 +121,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
         <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-dn" /></Field>
       </div>
-      {!alone && <div className="notice notice-amber" data-testid="grn-not-first">{tf('At {wh} the supplier bill comes before the goods. Enter the bill with these items; it brings them into the store.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
+      {!alone && <div className="info-note" data-testid="grn-not-first">{tf('At {wh} the supplier bill comes before the goods. Enter the bill with these items; it brings them into the store.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
         <button className="link" onClick={() => openDrawer({ kind: 'bill-new', ...(sup ? { supplierId: sup } : {}) }, true)} data-testid="grn-to-bill">{tx('New supplier bill')}</button></div>}
       {sup && <PendingForParty kind="receive" partyId={sup} />}
       <Section title="Items received">
@@ -447,7 +447,7 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
         <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="dn-vehicle" /></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="dn-ref" /></Field>
       </div>
-      {!alone && <div className="notice notice-amber" data-testid="dn-not-first">{tf('At {wh} the goods go out with or after their invoice, not before it. Raise a sales invoice instead.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
+      {!alone && <div className="info-note" data-testid="dn-not-first">{tf('At {wh} the goods go out with or after their invoice, not before it. Raise a sales invoice instead.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
         <button className="link" onClick={() => openDrawer({ kind: 'invoice-new', ...(cust ? { customerId: cust } : {}) }, true)} data-testid="dn-to-invoice">{tx('New sales invoice')}</button></div>}
       {cust && alone && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">

@@ -124,6 +124,8 @@ export interface PurchaseFacts {
   billsHidden?: boolean
   /** Workflow Studio 2A (server): the supplier's bill comes before the goods */
   billFirst?: boolean
+  /** ... and how much is billed, for a user who may not see the bills */
+  billedUnits?: number
 }
 
 export function purchaseChain(f: PurchaseFacts): ChainStep[] {
@@ -146,8 +148,10 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
       : (f.receipts.length || f.noOrder) && f.next !== 'receive' ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
   const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.ownReceipt || f.billFirst ? f.toBill : f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
-  const billNow: ChainStep = f.billFirst && live && bill.state === 'todo' ? { ...bill, sub: 'Next step', state: 'current' } : bill
-  const goods: ChainStep = f.billFirst && live && !f.receipts.length && receipt.state === 'current' ? (f.bills.length ? receipt : { ...receipt, sub: 'After the bill', state: 'todo' }) : receipt
+  // the warehouse does not see bills, but is told when one has come: the goods may then be received
+  const heard = !!f.billFirst && !!f.billsHidden && (f.billedUnits ?? 0) > 0.0001
+  const billNow: ChainStep = heard && live ? { key: 'bill', label: 'Bill', sub: f.toBill ? 'Partly billed' : 'Billed', state: f.toBill ? 'current' : 'done' } : f.billFirst && live && bill.state === 'todo' ? { ...bill, sub: 'Next step', state: 'current' } : bill
+  const goods: ChainStep = f.billFirst && live && !f.receipts.length && receipt.state === 'current' ? (f.bills.length || heard ? receipt : { ...receipt, sub: 'After the bill', state: 'todo' }) : receipt
   const steps: ChainStep[] = [order, ...(f.billFirst ? [billNow, goods] : [receipt, bill]), { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
   return f.next ? oneNextStep(steps, f.next === 'receive' ? 'receipt' : 'bill') : steps
 }

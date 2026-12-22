@@ -148,7 +148,7 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const src = bill?.source
   const noOrder = po ? undefined : grn || src === 'receipt' ? 'receipt' as const : src === 'goods' || src === 'mixed' ? 'goods' as const : 'expense' as const
   const chain = purchaseChain({
-    billFirst,
+    billFirst, billedUnits: po?.lines.reduce((s, l) => s + (l.billed ?? 0), 0),
     order: po ? { no: pos.length > 1 ? pos.map(p => p.no).join(', ') : po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
     noOrder, receipts: here === 'bill' && bill?.receiptNo ? [bill.receiptNo] : recs.map(r => r.no), toReceive, bills: here === 'bill' && bill ? [bill.no] : bills.map(b => b.no), toBill,
     balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
