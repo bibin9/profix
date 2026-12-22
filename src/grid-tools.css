@@ -65,7 +65,7 @@ html.ts-larger:not(.presentation) { --fs: 18px; --fz: 1.2; }
   html[data-font="device"] { --font: system-ui, -apple-system, 'Segoe UI'; }
   html[data-font], html[data-font][lang] body, html[data-font][lang] button, html[data-font][lang] input, html[data-font][lang] select, html[data-font][lang] textarea { font-family: var(--font), 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif; }
 }
-.font-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 8px 8px; }
+.font-pick { min-width: 250px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 8px 8px; }
 .font-pick > span { grid-column: 1 / -1; }
 .popover.menu .font-pick button.font-opt { display: block !important; min-height: 34px; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 13px; text-align: center; }
 .popover.menu .font-pick button.font-opt.on { border-color: var(--teal); background: var(--teal-soft); font-weight: 600; }
@@ -77,9 +77,9 @@ html[lang] .font-pick button.font-opt-roboto { font-family: 'Roboto', 'IBM Plex 
 html[lang] .font-pick button.font-opt-opensans { font-family: 'Open Sans', 'IBM Plex Sans Arabic', sans-serif; }
 html[lang] .font-pick button.font-opt-device { font-family: system-ui, -apple-system, 'Segoe UI', 'IBM Plex Sans Arabic', sans-serif; }
 html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
-.ts-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 8px; }
-.ts-pick > span { flex: 1 0 100%; }
-.popover.menu .ts-pick button.ts-opt { display: inline-grid !important; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; font-weight: 700; line-height: 1; }
+.ts-pick { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; gap: 6px; padding: 4px 8px 8px; }
+.ts-pick > span { grid-column: 1 / -1; }
+.popover.menu .ts-pick button.ts-opt { display: inline-grid !important; place-items: center; width: 100%; height: 34px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; font-weight: 700; line-height: 1; }
 .popover.menu .ts-pick button.ts-opt-0 { font-size: 10.5px; }
 .popover.menu .ts-pick button.ts-opt-1 { font-size: 12px; }
 .popover.menu .ts-pick button.ts-opt-2 { font-size: 14px; }
