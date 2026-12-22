@@ -10,7 +10,7 @@ import { fmtDate, fmtQty } from '../lib/util'
  * New purchase order: before an item is bought, show the open orders that already bring it (raised by anyone) and the
  * stock other warehouses or branches hold, with a transfer as the alternative. The data comes from useBuyChecks.
  */
-const STATUS: Record<string, string> = { 'Awaiting approval': 'awaiting approval', Open: 'pending receipt', 'Partially Received': 'partly received' }
+const STATUS: Record<string, string> = { 'Awaiting approval': 'not issued yet', Open: 'pending receipt', 'Partially Received': 'partly received' }
 
 /** The warnings of one line of the order. BRD v1.2, BR-49: a compact flag each ("On order", "In other stores") on the line's
  *  own row; the full detail (every open order with its links, the stock elsewhere and Transfer instead) opens over the line

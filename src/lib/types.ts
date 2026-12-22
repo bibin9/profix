@@ -182,6 +182,8 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
 export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
+  /** Server mode: saved and not submitted yet (22 Dec); one sent for approval is Awaiting approval, not a draft. */
+  draft?: true
   status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number
     /** Server mode, client answer 15 Dec (3.1): an import line billed before it arrived: units and value in Goods in Transit */
     transitQty?: number; transitValue?: number } & LineUnit & POLineDiscount & LineTax)[]

@@ -325,10 +325,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Send stock', clicks: [
       { do: 'Click New transfer. Choose From and To.' },
       { do: 'Scan or type each item, press Enter and type the quantity.', see: 'You see how many are available at the source.' },
-      { do: 'Click Save draft, then Dispatch now when it leaves.', see: 'Status becomes In Transit.' },
+      { do: 'Click Save, then Submit when it leaves.', see: 'Status becomes In Transit.' },
     ] },
     { title: 'Receive stock', clicks: [{ do: 'Open a transfer that is In Transit, check what arrived, type any shortfall and click Receive quantities.', see: 'Status becomes Received, or Partially Received if something is missing.' }] },
-  ], mistakes: ['Receiving before the goods are physically there.', 'Dispatching from the wrong warehouse: check From before you click Dispatch now.'], flows: ['transfer'], terms: ['Stock transfer', 'In transit'] },
+  ], mistakes: ['Receiving before the goods are physically there.', 'Dispatching from the wrong warehouse: check From before you click Submit.'], flows: ['transfer'], terms: ['Stock transfer', 'In transit'] },
   'inventory:pick-lists': { purpose: 'Collect the goods for several customer orders in one walk round the warehouse. The list merges the same item from different orders, puts the lines in shelf order and suggests which batch to take. Delivering it delivers and invoices every order.', steps: [
     { title: 'Make a pick list', clicks: [
       { do: 'Choose the warehouse at the top right.', see: 'Orders ready to pick lists every confirmed order there with goods still to deliver.' },
@@ -371,7 +371,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose the warehouse at the top.' },
       { do: 'Click Print count sheet and count each shelf. Tick Blind count to hide the system quantities from the counter.' },
       { do: 'Type the counted quantity next to each item. Fill with system quantities copies the system figures if you only want to change a few.' },
-      { do: 'Click Post count.', see: 'Differences post as gains or losses. The button shows how many items you have counted.' },
+      { do: 'Click Save. The button shows how many items you have counted.', see: 'The count is kept as a draft under the Draft tab.' },
+      { do: 'Check the differences and click Submit.', see: 'Differences post as gains or losses.' },
     ] },
   ], flows: ['count'], terms: ['Stock count'] },
   'inventory:batches': { purpose: 'Lots of batch-tracked items with their expiry dates. Deliveries always take the lot that expires first and never an expired lot while a good one is left.', steps: [
@@ -405,7 +406,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Order from a supplier', clicks: [
       { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
-      { do: 'Click Issue purchase order.', see: 'The order shows as Pending receipt, or waits for approval if Process Setup asks for it.' },
+      { do: 'Click Save.', see: 'The order is kept under the Draft tab. Nothing is ordered yet.' },
+      { do: 'Click Submit.', see: 'The order shows as Pending receipt, or waits for approval if Process Setup asks for it.' },
     ] },
     { title: 'When goods arrive', clicks: [
       { do: 'Open the order and click Receive goods. In the popup lower Receive now if only part came, and add freight or duty under Landed costs.' },
@@ -1093,7 +1095,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Correct a number', clicks: [{ do: 'Double-click a number, type the right value and press Enter.' }] },
   ], flows: ['payroll'] },
   'hr:leave': { purpose: 'Leave requests, approvals and annual leave balances (30 days a year). Unpaid leave is deducted in payroll.', steps: [
-    { title: 'Ask', clicks: [{ do: 'Click New leave request, choose the person, type of leave and dates, and click Submit request.' }] },
+    { title: 'Ask', clicks: [{ do: 'Click New leave request, choose the person, type of leave and dates, and click Save. Then click Submit on the draft.', see: 'It shows under Requested.' }] },
     { title: 'Decide', clicks: [{ do: 'Under Requested, click Approve or Reject.' }] },
   ], flows: ['leave'] },
   'hr:payroll': { purpose: 'Monthly salaries: HR prepares the run, Finance approves and pays through WPS.', steps: [
@@ -1104,7 +1106,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], flows: ['payroll'], terms: ['WPS', 'SIF'] },
   'hr:claims': { purpose: 'Staff claim back money they spent for work. Finance approves and reimburses.', steps: [
-    { title: 'Claim', clicks: [{ do: 'Click New claim, add each expense and click Submit claim.' }] },
+    { title: 'Claim', clicks: [{ do: 'Click New claim, add each expense and click Save. Then click Submit on the draft.', see: 'It goes to Finance to approve.' }] },
     { title: 'Approve', clicks: [{ do: 'Finance opens it and clicks Approve or Reject.' }] },
   ], flows: ['claims'] },
   'hr:shifts': { purpose: 'Who works which shift each day.', steps: [
@@ -1261,7 +1263,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Approval'] },
   'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
     { title: 'Choose the flow and who it applies to', clicks: [
-      { do: 'Click Sales, Purchase, Stock transfer or Accounts and stock entries. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
+      { do: 'Click Sales, Purchase, Stock transfer or Accounts, stock and staff entries. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
     ] },
     { title: 'Set the steps', clicks: [
       { do: 'On a step click Optional, Mandatory or Off. Steps marked Built in always run.' },

@@ -69,7 +69,7 @@ export function Notifications() {
       for (const tr of idx.data.transfers) if (tr.dispatch && tr.status !== 'Received' && (whs.has(tr.toWh) || whs.has(tr.fromWh)) && daysBetween(tr.dispatch.date, t) >= 2)
         out.push({ id: `trf-${tr.id}-${tr.receipts.length}`, icon: <Truck size={16} />, tone: 'blue', title: `${tr.no} still in transit`, detail: `Dispatched ${daysBetween(tr.dispatch.date, t)} days ago to ${idx.whs.get(tr.toWh)?.name}`, go: () => openDrawer({ kind: 'transfer', id: tr.id }) })
     }
-    if (can('procurement', 'view')) for (const po of idx.data.pos) if (po.status !== 'Received' && po.expected < t && whs.has(po.wh))
+    if (can('procurement', 'view')) for (const po of idx.data.pos) if (!po.draft && po.status !== 'Received' && po.expected < t && whs.has(po.wh))
       out.push({ id: `po-${po.id}`, icon: <Clock size={16} />, tone: 'amber', title: `${po.no} is ${daysBetween(po.expected, t)} days late`, detail: idx.suppliers.get(po.supplierId)?.name ?? '', go: () => openDrawer({ kind: 'po', id: po.id }) })
     if (can('finance', 'view')) for (const i of idx.data.invoices) if ((prefs.branch === 'all' || i.branchId === prefs.branch) && invoiceBalance(i) > 0 && daysBetween(i.dueDate, t) > 60)
       out.push({ id: `inv-${i.id}`, icon: <Wallet size={16} />, tone: 'amber', title: `${i.no} over 60 days past due`, detail: `${idx.customers.get(i.customerId)?.name} · ${fmtAED(invoiceBalance(i))}`, go: () => openDrawer({ kind: 'invoice', id: i.id }) })

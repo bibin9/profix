@@ -155,7 +155,7 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   await dr.getByRole('combobox').nth(1).selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await dr.locator('input[type=number]').first().fill('10')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   // Dubai Main holds LED-12, so the order asks first (open-PO and stock-elsewhere warning); the buyer goes ahead
   await page.getByTestId('buy-confirm-issue').click()
   await expect(page.locator('.toast').last()).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
@@ -311,8 +311,9 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await page.getByTestId('transfer-to').selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('10')
-  await page.getByRole('button', { name: 'Save and dispatch' }).click()
-  await expect(page.locator('.toast').last()).toContainText(/Transfer TRF-\S+ created and dispatched/)
+  await page.getByTestId('transfer-save-draft').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('transfer-dispatch').click()
+  await expect(page.locator('.toast').last()).toContainText(/TRF-\S+ dispatched/)
   const view = page.locator('.drawer').last()
   await expect(view).toContainText(/In transit/i)
   // dispatched: the dispatch step is gone

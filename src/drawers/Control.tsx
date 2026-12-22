@@ -11,7 +11,8 @@ import { addAsset, disposeAsset, accumulated, bookValue, monthlyDep, depreciatio
 import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
 import { EmployeePopup } from '../components/EmployeeSelect'
-import { claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
+import { draftTitle } from '../lib/draftTitle'
+import { asDraft, type DraftEdit, claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
 import { RecordDetails } from '../components/RecordDetails'
 import { ServerPostings } from './AnyStage'
 
@@ -121,13 +122,14 @@ export function ClaimView({ id }: { id: string }) {
 }
 
 const NEW_EMP = '__new_employee'
-export function ClaimNew() {
+export function ClaimNew({ draft }: { draft?: DraftEdit } = {}) {
   const { idx, act, user, busy, openDrawer, server, serverAct, can, prefs, branchesAllowed, refreshTick } = useApp()
+  const df = (draft?.form ?? {}) as { empId?: string; lines?: { account: string; description: string; amount: string; withVat: boolean }[] }
   // server books: the employees HR may claim for come from the server (the demo keeps them in the data)
   const [srvEmps, setSrvEmps] = useState<{ id: string; name: string }[] | null>(null)
   const emps = server ? srvEmps ?? [] : idx.data.employees.filter(e => e.status !== 'Left')
   const exp = idx.data.accounts.filter(a => a.type === 'Expense' && (server ? !a.system : !['5000', '5100', '6900', '6950', '6960'].includes(a.code)))
-  const [empId, setEmp] = useState(emps[0]?.id ?? '')
+  const [empId, setEmp] = useState(df.empId ?? emps[0]?.id ?? '')
   const [newEmp, setNewEmp] = useState(false)
   const newEmpOk = server && can('hr', 'create')
   useEffect(() => {
@@ -136,16 +138,18 @@ export function ClaimNew() {
     void claimEmployeesOnServer().then(r => { if (!live) return; setSrvEmps(r); setEmp(e => e || r[0]?.id || '') }, () => { if (live) setSrvEmps([]) })
     return () => { live = false }
   }, [server, refreshTick])
-  const [lines, setLines] = useState([{ account: '6200', description: '', amount: '', withVat: false }])
+  const [lines, setLines] = useState(df.lines ?? [{ account: '6200', description: '', amount: '', withVat: false }])
   const set = (i: number, k: string, v: string | boolean) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const total = round2(lines.reduce((s, l) => s + (Number(l.amount) || 0) * (l.withVat ? 1.05 : 1), 0))
   const save = () => {
-    if (server) { void serverAct(() => claimOnServer({ empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) }), 'Claim submitted for approval.').then(r => { if (r) openDrawer({ kind: 'claim', id: r.id }, true) }); return }
+    // PROfix save concept (22 Dec): Save keeps the claim as a draft; Submit sends it to Finance
+    if (server) { void serverAct(() => asDraft({ docType: 'expense_claim', edit: draft, form: { empId, lines }, summary: { party: emps.find(e => e.id === empId)?.name ?? '', amount: total, date: today(), text: lines.map(l => l.description.trim()).filter(Boolean).join('; ') } },
+      () => claimOnServer({ empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) })), 'Claim submitted for approval.').then(r => { if (r) openDrawer({ kind: 'claim', id: r.id }, true) }); return }
     let id = ''; if (act(d => { id = submitClaim(d, { empId, lines: lines.map(l => ({ ...l, amount: Number(l.amount) || 0 })) }, user.id).id }, 'Claim submitted for approval.')) openDrawer({ kind: 'claim', id }, true)
   }
   return (
-    <Drawer wide title="New expense claim" subtitle="One line per receipt. Tick VAT when the receipt is a tax invoice, so the 5% can be recovered."
-      footer={<Actions><span>{tx('Total')} {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">Submit claim</Btn></Actions>}>
+    <Drawer wide title={draftTitle(draft, 'expense claim', 'New expense claim')} subtitle="One line per receipt. Tick VAT when the receipt is a tax invoice, so the 5% can be recovered."
+      footer={<Actions><span>{tx('Total')} {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">{server ? 'Save' : 'Submit claim'}</Btn></Actions>}>
       <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? (newEmpOk ? 'No current employees in your branches yet: choose + New employee.' : 'No current employees in your branches yet: add them under HR › Employees.') : undefined}><select value={empId} onChange={e => { if (e.target.value === NEW_EMP) setNewEmp(true); else setEmp(e.target.value) }} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}{newEmpOk && <option value={NEW_EMP}>+ New employee…</option>}</select></Field>
       {/* a new employee is added right here, over the claim: the lines typed so far stay, and the new employee is picked (UI gap audit, 9 Dec) */}
       {newEmp && <EmployeePopup testid="claim-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}

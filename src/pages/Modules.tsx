@@ -319,18 +319,19 @@ function Transfers() {
 
 /* ---------------- Procurement ---------------- */
 function PurchaseOrders() {
-  const { idx, openDrawer, user } = useApp()
+  const { idx, openDrawer, user, server } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   // BR-95: the status words follow receipt and billing (Pending Receipt, Partially Received, Pending Billing, Closed (Billed))
   const shown = new Map(idx.data.pos.map(p => [p.id, poStatusOf(idx.data, p)]))
   const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || (!p.cancelled && shown.get(p.id) === tab))).map(p => ({
     _id: p.id, _by: p.createdBy ?? '', no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: shown.get(p.id)!,
-    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
-    overdue: !p.cancelled && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
+    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled || p.draft ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
+    overdue: !p.cancelled && !p.draft && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
   }))
   // a short summary above the list (UX review 11 Dec, D8): what is still to come, what is late, what was ordered this month
-  const live = idx.data.pos.filter(p => scope.has(p.wh) && !p.cancelled)
+  // a draft is not ordered yet, so none of the three counts it (22 Dec)
+  const live = idx.data.pos.filter(p => scope.has(p.wh) && !p.cancelled && !p.draft)
   const openValue = live.reduce((s, p) => s + p.lines.reduce((x, l) => x + (l.qty - l.received) * l.cost, 0), 0)
   const late = live.filter(p => p.status !== 'Received' && p.expected < today()).length
   const month = today().slice(0, 7), spend = live.filter(p => p.date.startsWith(month)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0)
@@ -344,7 +345,7 @@ function PurchaseOrders() {
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
     mine={r => !!r._by && sameUser(String(r._by), user)}
-    tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
+    tabs={{ value: tab, set: setTab, options: ['All', ...(server ? ['Draft'] : []), ...(idx.data.pos.some(p => !p.cancelled && !p.draft && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
       { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },

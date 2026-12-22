@@ -411,7 +411,7 @@ button.pipe.on { border-color: var(--accent, #0f766e); box-shadow: inset 0 0 0 1
 @media (max-width: 1360px) {
   :root { --sb-w: 226px; }
   .dt td, .dt th { padding-inline-start: 10px; padding-inline-end: 10px; }
-  .tf select { max-width: 150px; }
+  .tf select, .tf .ms-pick > .ms-sel { max-width: 150px; }
   .tf input[type=date] { width: 136px; }
   .page-actions .btn { padding: 7px 10px; }
   .hide-sm { display: none; }
@@ -3897,6 +3897,10 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .ms-pick > .ms-sel > select { width: 100%; min-width: 0; grid-area: 1 / 1; }
 .ms-pick > .ms-sel > .ms-sel-text { grid-area: 1 / 1; align-self: stretch; display: flex; align-items: center; pointer-events: none; white-space: normal; overflow-wrap: anywhere; color: var(--text); z-index: 1; min-width: 0; }
 .ms-pick > .ms-sel.ms-long > select { height: auto; align-self: stretch; }
+/* in a filter bar: the name over the box is not in capitals like the label, and wraps inside the box, which .tf caps.
+   The select itself keeps its width: the picker measures it, so changing it only while the name is long would loop. */
+.tf .ms-sel-text { text-transform: none; letter-spacing: 0; }
+.tf .ms-pick > .ms-sel { max-width: 180px; }
 .ms-pick > .ms-sel.ms-long > select option, .ms-pick > .ms-sel.ms-long > select optgroup { color: var(--text); }
 .lines > .scan-row > .ms-pick .ms-sel > select { width: 100%; }
 

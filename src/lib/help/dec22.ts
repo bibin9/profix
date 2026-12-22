@@ -31,7 +31,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     intro: 'Quotations, sales orders, purchase orders, stock transfers and returns can each wait for approval. You set the rules once in Process Setup and publish them.',
     steps: [
       { title: 'Open the step', screen: 'settings:process', clicks: [
-        { do: 'Open Settings › Process Setup and click Sales, Purchase, Stock transfer or Accounts and stock entries.' },
+        { do: 'Open Settings › Process Setup and click Sales, Purchase, Stock transfer or Accounts, stock and staff entries.' },
         { do: 'Click Set up on the step, for example Sales order.', see: 'A side panel shows approval rules, allowed skips and mandatory fields.' },
       ] },
       { title: 'Add the rule', screen: 'settings:process', clicks: [
@@ -52,7 +52,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Ask for the stock', screen: 'inventory:transfers', clicks: [
         { do: 'Click Request stock. Choose the warehouse to ask, your own warehouse, when it is needed and why.', see: 'Each line shows how many the other warehouse has available.' },
-        { do: 'Click Save, then Send request.', see: 'It shows Requested. You can still click Withdraw request.' },
+        { do: 'Click Save, then Submit.', see: 'It shows Requested. You can still click Withdraw request.' },
       ] },
       { title: 'Approve all or part', screen: 'inventory:transfers', clicks: [
         { do: 'The other branch sees it on Home and in Reports › Approvals. They open it and click Approve.', see: 'A popup shows what was asked and what is available.' },
@@ -148,7 +148,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   'settings:process': { steps: [
     { title: 'Turn the draft step on or off', clicks: [
       { do: 'On a step such as Sales order or Delivery note, use Save as draft, then Submit.', see: 'On (the default): Save keeps a draft and Submit moves it on. Off: Save also submits, through the same approval rules.' },
-      { do: 'Accounts and stock entries holds the same switch for journals, post-dated cheques, stock entries and landed cost.' },
+      { do: 'Accounts, stock and staff entries holds the same switch for journals, post-dated cheques, stock entries, landed cost, stock counts, expense claims and leave requests.' },
     ] },
     { title: 'Say who may amend or delete after posting', clicks: [
       { do: 'On a delivery note, invoice, goods receipt, bill or payment, choose Owner and Finance, Owner only, or nobody.', see: 'Amend and Delete show on the posted document only to them.' },
@@ -163,7 +163,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   ], flows: ['draft-submit', 'approval-setup'] },
   'inventory:transfers': { steps: [
     { title: 'Ask another branch for stock', clicks: [
-      { do: 'Click Request stock, choose the warehouse to ask and your own, add the items and say why. Click Save, then Send request.', see: 'The other branch sees it on Home and in Approvals.' },
+      { do: 'Click Request stock, choose the warehouse to ask and your own, add the items and say why. Click Save, then Submit.', see: 'The other branch sees it on Home and in Approvals.' },
       { do: 'Awaiting my approval lists the requests other branches sent to you.' },
     ] },
     { title: 'Report short or damaged goods', clicks: [

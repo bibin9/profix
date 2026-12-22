@@ -15,7 +15,7 @@ import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } fr
 import { Attachments, usePendingFiles, DeliveryNoteDocs } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, poForPrintOnServer, type SInvDetail } from '../lib/server'
-import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, asDraft, type DraftEdit, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
+import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, submitPOOnServer, submitTransferOnServer, updateTransferOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, asDraft, type DraftEdit, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -25,7 +25,7 @@ import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate, type FxPick } from './Fx'
 import { fmtFx } from '../lib/currency'
-import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Check, Banknote, Package, Clock, Award } from 'lucide-react'
+import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Banknote, Package, Clock, Award } from 'lucide-react'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
@@ -288,27 +288,30 @@ export function ItemDrawer({ sku }: { sku: string }) {
 }
 
 /* =================== TRANSFER =================== */
-export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }) {
+export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** Server mode: change this transfer while it is a draft (22 Dec) */ edit?: string }) {
   const { idx, prefs, act, openDrawer, server, serverAct } = useApp()
   const st = useStock()
-  const [fromWh, setFromWh] = useState(preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
+  const old = edit ? idx.data.transfers.find(x => x.id === edit) : undefined
+  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
   // round 3: with only one other warehouse in the company (or in the branch in the top bar) To starts on it; never on From
-  const [toWh, setToWh] = useState(() => preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
-  const [toChosen, setToChosen] = useState(!!preset?.toWh)
+  const [toWh, setToWh] = useState(() => old?.toWh ?? preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
+  const [toChosen, setToChosen] = useState(!!old || !!preset?.toWh)
   const setTo = (v: string) => { setToWh(v); setToChosen(true) }
   const setFrom = (v: string) => { setFromWh(v); if (!toChosen || toWh === v) setToWh(defaultTransferTo(idx.data.warehouses, v, prefs.branch)) }
-  const [note, setNote] = useState(preset?.reason ?? '')
-  const [lines, setLines] = useState<EditLine[]>(preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  const [note, setNote] = useState(old?.note ?? preset?.reason ?? '')
+  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.qty })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
   // BRD v1.3, BR-79: the transfer's papers, attached while it is entered
   const att = usePendingFiles('stock')
   // round 3: dispatch takes the stock out of From at once and never below zero, so it waits until every line fits; a draft can still be saved
   const short = transferShortLines(lines, fromWh, { isStock: sku => transferable(idx.items.get(sku)), avail: sku => st.avail(sku, fromWh) })
   // round 10 (UAT retest): a transfer with no lines has nothing to send, so Save and dispatch waits for a line
   const noLines = !lines.some(l => l.sku && Number(l.qty) > 0)
-  const shortWhy = short.length ? tf('Not enough stock in {wh}: {lines}. Lower the quantity or choose another source warehouse to dispatch; you can still save a draft.', { wh: idx.whs.get(fromWh)?.name ?? fromWh, lines: short.map(l => tf('{sku} needs {qty}, {avail} available', { sku: l.sku, qty: fmtQty(l.qty), avail: fmtQty(l.avail) })).join('; ') }) : ''
+  const shortWhy = short.length ? tf(server ? 'Not enough stock in {wh}: {lines}. You can save the draft now; submit it once the stock is there.' : 'Not enough stock in {wh}: {lines}. Lower the quantity or choose another source warehouse to dispatch; you can still save a draft.', { wh: idx.whs.get(fromWh)?.name ?? fromWh, lines: short.map(l => tf('{sku} needs {qty}, {avail} available', { sku: l.sku, qty: fmtQty(l.qty), avail: fmtQty(l.avail) })).join('; ') }) : ''
   const save = (dispatch: boolean) => {
     if (server) {
-      void serverAct(() => transferOnServer({ fromWh, toWh, note, lines }, dispatch), r => r.waiting ? `Transfer ${r.docNo} saved as draft. ${r.waiting}` : dispatch ? `Transfer ${r.docNo} created and dispatched. Stock is now in transit.` : `Transfer ${r.docNo} saved as draft.`)
+      // PROfix save concept (22 Dec): one Save, always a draft; Submit on it dispatches. Process Setup can switch the draft off.
+      void serverAct(() => old ? updateTransferOnServer(old.id, { fromWh, toWh, note, lines }) : transferOnServer({ fromWh, toWh, note, lines }),
+        r => old ? `Transfer ${r.docNo} changed. It is still a draft: submit it to dispatch the stock.` : draftSaved(r, `Transfer ${r.docNo}`, `Transfer ${r.docNo} saved as draft. Submit it to dispatch the stock.`, `Transfer ${r.docNo} saved and dispatched. Stock is now in transit.`))
         .then(async r => { if (r) { await att.uploadTo('transfer', r.id); openDrawer({ kind: 'transfer', id: r.id }, true) } })
       return
     }
@@ -319,8 +322,9 @@ export function TransferNew({ preset }: { preset?: { sku?: string; toWh?: string
   }
   const it = preset?.sku ? idx.items.get(preset.sku) : undefined
   return (
-    <Drawer wide title="New stock transfer" subtitle={<ScopeLine />}
-      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0 || noLines} title={shortWhy || (noLines ? tx('Add at least one item with a quantity to dispatch.') : undefined)} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
+    <Drawer wide title={old ? tf('Edit transfer {no}', { no: old.no }) : 'New stock transfer'} subtitle={<ScopeLine />}
+      footer={server ? <Actions><Btn perm={['inventory', 'create']} variant="primary" disabled={noLines} title={noLines ? tx('Add at least one item with a quantity.') : undefined} onClick={() => save(false)} data-testid="transfer-save-draft">Save</Btn></Actions>
+        : <Actions><Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={short.length > 0 || noLines} title={shortWhy || (noLines ? tx('Add at least one item with a quantity to dispatch.') : undefined)} onClick={() => save(true)} data-testid="transfer-save-dispatch">Save and dispatch</Btn><Btn perm={['inventory', 'create']} onClick={() => save(false)} data-testid="transfer-save-draft">Save draft</Btn></Actions>}>
       {preset?.reason && it && preset.toWh && (
         <div className="callout" data-testid="transfer-context">
           <b>{it.sku} {it.name}</b> · {idx.whs.get(preset.toWh)?.name} has {st.avail(it.sku, preset.toWh)} available against a reorder level of {it.reorderLevel}. {preset.reason}.
@@ -369,7 +373,7 @@ function TransferRoute({ from, to, stage, qty }: { from: string; to: string; sta
 const linkOpen = (x: ChainDoc): LinkedDoc => ({ id: x.id, no: x.no, open: x.kind === 'delivery' ? undefined : { kind: x.kind, id: x.id } as DrawerSpec })
 
 export function TransferView({ id }: { id: string }) {
-  const { idx, act, navigate, setReportState, setPrefs, busy, server, serverAct, closeDrawer, can } = useApp()
+  const { idx, act, navigate, setReportState, setPrefs, busy, server, serverAct, openDrawer, closeDrawer, can } = useApp()
   const st = useStock()
   const t = idx.data.transfers.find(x => x.id === id)
   const nav = useDocNav('Transfer', idx.data.transfers, id, 'transfer')
@@ -397,7 +401,8 @@ export function TransferView({ id }: { id: string }) {
     navigate({ module: 'reports', page: 'ledger' })
   }
   return (
-    <Drawer wide linesWide nav={nav} del={{ type: 'transfer', id: t.id }} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden className="rtl-flip" /> {to.name} · {tf('created {date}', { date: fmtDate(t.date) })}{t.note ? ` · ${t.note}` : ''}</>}
+    <Drawer wide linesWide nav={nav} del={{ type: 'transfer', id: t.id }}
+      top={server && t.status === 'Draft' && may('edit') ? <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="transfer-edit" onClick={() => openDrawer(t.kind === 'request' ? { kind: 'transfer-request-new', edit: t.id } : { kind: 'transfer-new', edit: t.id })}>Edit</Btn> : undefined} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden className="rtl-flip" /> {to.name} · {tf('created {date}', { date: fmtDate(t.date) })}{t.note ? ` · ${t.note}` : ''}</>}
       head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><TransferChain t={t} testid="transfer-steps" /></>}
       aside={<>
         <AsideBlock title="Route">
@@ -427,8 +432,8 @@ export function TransferView({ id }: { id: string }) {
       </>}
       footer={<Actions>
         {t.status === 'Draft' && may('dispatch') && <Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="transfer-dispatch" onClick={() => server
-          ? void serverAct(() => dispatchTransferOnServer(t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)
-          : act(d => dispatchTransfer(d, t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)}>Dispatch now</Btn>}
+          ? void serverAct(() => submitTransferOnServer(t.id), r => r.waiting ? `${t.no}: ${r.waiting}` : `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)
+          : act(d => dispatchTransfer(d, t.id), `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)}>{server ? 'Submit' : 'Dispatch now'}</Btn>}
         {server && t.status === 'Draft' && may('cancel') && <Btn variant="ghost" disabled={busy} data-testid="transfer-cancel" onClick={() => void serverAct(() => cancelTransferOnServer(t.id), `${t.no} cancelled. No stock moved.`).then(r => { if (r) closeDrawer() })}>Cancel draft</Btn>}
         {canReceive && <Btn perm={['inventory', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || shortsBad} title={shortsBad ? tx('Say why each short or damaged quantity is short.') : undefined} data-testid="transfer-receive" onClick={() => {
           const lines = t.lines.map(l => ({ sku: l.sku, qty: recQty(l.sku, transferLeft(l)) }))
@@ -462,7 +467,7 @@ export function TransferView({ id }: { id: string }) {
               </tr>)
           })}</tbody>
         </table></div>
-        {t.status === 'Draft' && <p className="muted small">{tf('Dispatch reduces stock at {wh} and creates stock in transit. Nothing has been posted yet.', { wh: from.name })}</p>}
+        {t.status === 'Draft' && <p className="muted small" data-testid="transfer-draft-note">{tf(!server ? 'Dispatch reduces stock at {wh} and creates stock in transit. Nothing has been posted yet.' : t.kind === 'request' ? 'Submit asks {wh} to approve and send the stock. Nothing moves until then.' : 'Submit reduces stock at {wh} and creates stock in transit. Nothing has been posted yet.', { wh: from.name })}</p>}
         {canReceive && <p className="muted small">{tx('Enter a lower quantity for a partial receipt. The remainder stays in transit.')}</p>}
         {canReceive && server && <p className="muted small">{tx('Short or damaged: enter the quantity and why. It stays in transit until the sender takes it back or Owner or Finance writes it off.')}</p>}
         {t.status === 'Requested' && <p className="muted small" data-testid="trq-waiting">{tf('Waiting for {wh} to approve. Nothing moves until it is approved and dispatched.', { wh: from.name })}</p>}
@@ -557,12 +562,12 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     setConfirming(false)
     if (server && amendPo) {
       void serverAct(() => amendPOOnServer(amendPo.id, { supplierId, wh, expected, lines: sendLines(), docDiscount: orderDisc, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }),
-        r => r.status === 'partly_received' || r.status === 'received' ? `Purchase order ${r.docNo} changed. ${r.status === 'partly_received' ? 'It is waiting for the rest of the goods.' : 'Everything on it has been received.'}` : r.approvalNeeded ? `Purchase order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : r.status === 'open' ? `Purchase order ${r.docNo} changed and issued again.` : `Purchase order ${r.docNo} changed. It is still a draft: confirm it to issue it.`)
+        r => r.status === 'partly_received' || r.status === 'received' ? `Purchase order ${r.docNo} changed. ${r.status === 'partly_received' ? 'It is waiting for the rest of the goods.' : 'Everything on it has been received.'}` : r.approvalNeeded ? `Purchase order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : r.status === 'open' ? `Purchase order ${r.docNo} changed and issued again.` : `Purchase order ${r.docNo} changed. It is still a draft: submit it to issue it.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
     if (server) {
-      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: sendLines(), docDiscount: orderDisc, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.waiting ? `Purchase order ${r.docNo} saved as draft. ${r.waiting}` : r.status === 'open' ? `Purchase order ${r.docNo} issued.` : `Purchase order ${r.docNo} saved and waiting for approval.`)
+      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: sendLines(), docDiscount: orderDisc, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.waiting ? `Purchase order ${r.docNo} saved as draft. ${r.waiting}` : r.status === 'open' && !r.autoSubmit ? `Purchase order ${r.docNo} issued.` : draftSaved(r, `Purchase order ${r.docNo}`, `Purchase order ${r.docNo} saved as draft. Submit it to issue it to the supplier.`, `Purchase order ${r.docNo} saved and issued.`))
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
@@ -571,7 +576,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : 'Issue purchase order'}</Btn></Actions>}>
+    <Drawer wide dirty={linesEntered(startLines, lines)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : server ? 'Save' : 'Issue purchase order'}</Btn></Actions>}>
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
@@ -594,7 +599,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-vat">{showTax && lines.some(l => lineTax(l) !== 'SR') ? tx('VAT') : VAT_LABEL} {fmtAED(poVat)}</span><b data-testid="po-total">{tx('Total')} {fmtAED(net + poVat)}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net + poVat)} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
       {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
-        actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">{amendPo ? tx('Save the changes anyway') : 'Issue purchase order anyway'}</Btn></>}>
+        actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">{amendPo ? tx('Save the changes anyway') : server ? 'Save anyway' : 'Issue purchase order anyway'}</Btn></>}>
         <BuyConfirmBody checks={checks} skus={lines.map(l => l.sku)} change={!!amendPo} />
       </Modal>}
     </Drawer>
@@ -689,7 +694,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
           <AsideRow label="Still to receive">{fmtAED(po.lines.reduce((a, l) => a + (l.qty - l.received) * l.cost, 0))}</AsideRow>
         </AsideBlock>
       </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · {tf('deliver to {wh}', { wh: idx.whs.get(po.wh)?.name ?? '' })} · {tf('ordered {date}', { date: fmtDate(po.date) })} · {tf('expected {date}', { date: fmtDate(po.expected) })}</>}
-      footer={canReceive || canReturn || isDraft || combinable.length > 0 || billNow || payAdvanceNow ? <Actions>{payAdvanceNow && <Btn perm={['finance', 'post']} icon={<Banknote size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'order-advance', side: 'po', id: po.id, keep: true })} data-testid="po-pay-advance">Pay advance</Btn>}{billNow && <Btn perm={['finance', 'create']} variant={next === 'bill' ? 'primary' : undefined} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn>}{combinable.length > 0 && can('procurement', 'post') && <Btn icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive-multi" onClick={() => openDrawer({ kind: 'grn-multi', poId: po.id })}>{tf('Receive with {n} other order(s)', { n: combinable.length })}</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Check size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => confirmPOOnServer(po.id), r => `Purchase order ${r.docNo} confirmed and issued. Receive the goods when they arrive.`)}>Confirm and issue order</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { setReviewing(true); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
+      footer={canReceive || canReturn || isDraft || combinable.length > 0 || billNow || payAdvanceNow ? <Actions>{payAdvanceNow && <Btn perm={['finance', 'post']} icon={<Banknote size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'order-advance', side: 'po', id: po.id, keep: true })} data-testid="po-pay-advance">Pay advance</Btn>}{billNow && <Btn perm={['finance', 'create']} variant={next === 'bill' ? 'primary' : undefined} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn>}{combinable.length > 0 && can('procurement', 'post') && <Btn icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive-multi" onClick={() => openDrawer({ kind: 'grn-multi', poId: po.id })}>{tf('Receive with {n} other order(s)', { n: combinable.length })}</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => submitPOOnServer(po.id), r => r.waiting ? `${po.no}: ${r.waiting}` : `Purchase order ${po.no} submitted and issued. Receive the goods when they arrive.`)}>Submit</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { setReviewing(true); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
       {!draft && <DraftsFrom rows={waiting} />}

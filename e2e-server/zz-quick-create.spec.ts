@@ -117,7 +117,7 @@ test('purchase order: new supplier and new item open the whole form as a popup s
   const it = await apiGet<{ barcode: string; cost?: string; standardCost?: string }>(page, `/items/QP-${n}`)
   expect(it.barcode).toBe(`77${n}`)
   await page.getByTestId(`qty-QP-${n}`).fill('5')
-  await page.locator('.drawer').last().getByRole('button', { name: 'Issue purchase order' }).click()
+  await page.locator('.drawer').last().getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
   await shot(page, 'qc-06-po-issued-with-new-item')
 })
