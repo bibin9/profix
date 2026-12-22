@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { api, amendCheckOnServer, postingDraftOnServer, type AmendCheck } from '../lib/server'
@@ -21,7 +21,8 @@ interface Check { allowed: boolean; problems: { text: string; no?: string }[]
 
 const money = (v: string) => `AED ${Number(v).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-export function PostedDelete({ type, id }: { type: string; id: string }) {
+export function PostedDelete({ type, id, fallback }: { type: string; id: string
+  /** what to do instead while it cannot be deleted (e.g. Reverse with credit note) */ fallback?: ReactNode }) {
   const { serverAct, closeDrawer, busy, idx } = useApp()
   const [c, setC] = useState<Check | null>(null)
   const [ask, setAsk] = useState(false)
@@ -34,6 +35,7 @@ export function PostedDelete({ type, id }: { type: string; id: string }) {
   }, [type, id, books])
   if (!c) return null
   if (c.problems.length) return <span className="del-blocked" data-testid="posted-delete-blocked">
+    {fallback}
     <span className="small muted" data-testid="posted-delete-why">{c.problems.map(p => p.text).join(' ')}</span>
   </span>
   const go = async () => {

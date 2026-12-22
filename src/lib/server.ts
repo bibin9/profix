@@ -2134,9 +2134,10 @@ async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promis
   const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown }>('POST', '/posting-drafts', b)
   // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
   if (r.posted) return r.result
-  await c.files?.(r.draft!.id)
-  // browser tests written before drafts: Save then Submit in one step, through the same two calls a person makes
+  // browser tests written before drafts: Save then Submit in one step, through the same two calls a person makes (the
+  // screen then attaches its files to the posted document itself, as it does when the draft is switched off)
   if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
+  await c.files?.(r.draft!.id)
   return { postingDraft: r.draft! }
 }
 /**

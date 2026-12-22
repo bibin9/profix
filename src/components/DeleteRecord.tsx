@@ -74,7 +74,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
   }
   if (!server || !c || !c.allowed) return null
   // BR-105: a posted document, for the Owner and Finance: Delete with a reason while nothing was made from it
-  if (!c.deletable && c.withReason) return <PostedDelete type={type} id={id} />
+  if (!c.deletable && c.withReason) return <PostedDelete type={type} id={id} fallback={instead ? <span className="small" data-testid="rec-delete-instead">{instead}</span> : null} />
   if (!c.deletable) {
     if (deleteNoteListed(c.blockers.length)) {
       const n = c.blockers.length

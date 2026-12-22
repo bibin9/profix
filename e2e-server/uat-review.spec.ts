@@ -409,8 +409,10 @@ test('UX review 11 Dec, problem 6: buttons show only as the valid next step', as
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   // the posted invoice: no greyed Delete, the way to reverse it instead
   const dr = page.locator('.drawer').last()
-  await expect(dr.getByTestId('rec-delete-blocked')).toBeVisible()
+  // BR-105: for the Owner and Finance the note also names the delivery made with it (Delete with a reason once it is gone)
+  await expect(dr.getByTestId('rec-delete-blocked').or(dr.getByTestId('posted-delete-blocked'))).toBeVisible()
   await expect(dr.getByTestId('rec-delete')).toHaveCount(0)
+  await expect(dr.getByTestId('posted-delete')).toHaveCount(0)
   await expect(dr.getByTestId('inv-reverse')).toHaveText('Reverse with credit note')
   await shot(page, 'ux6-posted-invoice-reverse')
   await dr.getByTestId('inv-reverse').click()

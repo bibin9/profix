@@ -65,10 +65,12 @@ const COLS = `id, doc_type, draft_no, branch_id, path, payload, form, party_name
   status, version, last_error, created_by, created_at, updated_by, updated_at, submitted_by, submitted_at, submitted_doc_id, submitted_doc_no`
 
 const SummaryZ = z.object({
-  party: z.string().max(200).default(''),
-  amount: z.union([z.number(), z.string()]).nullable().optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  text: z.string().max(400).default(''),
+  // a summary only labels the draft in lists: whatever the screen sends is kept as text, cut to length, never refused
+  // (browser regression 22 Dec: a 54-line invoice's summary was refused with "Enter the text")
+  party: z.preprocess(v => v == null ? '' : String(v).slice(0, 200), z.string()),
+  amount: z.union([z.number(), z.string()]).nullable().optional().catch(null),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().catch(null),
+  text: z.preprocess(v => v == null ? '' : String(v).slice(0, 400), z.string()),
 }).default({ party: '', text: '' })
 const SaveZ = z.object({
   docType: z.enum(TYPES),

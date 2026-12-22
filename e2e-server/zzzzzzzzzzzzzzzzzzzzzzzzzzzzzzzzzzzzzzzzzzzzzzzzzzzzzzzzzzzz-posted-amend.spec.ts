@@ -27,7 +27,10 @@ const openInvoice = async (page: Page, no: string) => {
   await page.goto('/#/sales/invoices'); await page.reload(); await ready(page)
   const b = page.getByTestId('branch-select')
   // every branch the user works in (a document lands in the branch its store belongs to)
-  if (await b.isVisible().catch(() => false)) await b.selectOption('all').catch(() => b.selectOption({ label: 'Dubai' }).catch(() => undefined))
+  if (await b.isVisible().catch(() => false)) {
+    const values = await b.locator('option').evaluateAll(o => o.map(x => (x as HTMLOptionElement).value))
+    await b.selectOption(values.includes('all') ? 'all' : { label: 'Dubai' })
+  }
   const f = page.getByPlaceholder(/Filter this list|Search|Filter/).first()
   if (await f.isVisible().catch(() => false)) await f.fill(no)
   await page.getByRole('row', { name: new RegExp(no) }).first().locator('td').first().click()
@@ -43,6 +46,7 @@ test('the Owner saves an invoice and submits it', async ({ page }) => {
   await page.goto('/#/sales/invoices'); await ready(page)
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })
+  await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN') // Dubai, where Sales (Aisha) works
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('2')
   await page.getByTestId('inv-save').click()
