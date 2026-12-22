@@ -1,12 +1,13 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Printer, RefreshCw } from 'lucide-react'
+import { Plus, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { api } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Drawer, EmptyState, KV, PageHeader, Section, StatusBadge } from '../components/ui'
 import { Btn, Actions } from '../drawers/common'
+import { RefreshButton } from '../components/ListTools'
 import { ProfileLink, ItemLink } from '../components/ProfileLink'
 import { printDocument, printedHtml } from '../lib/printDoc'
 import { EmailButton } from '../components/EmailDoc'
@@ -55,7 +56,7 @@ export function DeliveryNotesPage() {
   return (
     <div>
       <PageHeader title="Delivery Notes" subtitle={<span className="muted">{t('Every delivery to a customer: from an order, from an invoice, or without an order. Part deliveries of one order each have their own note.')}</span>}
-        actions={<><button type="button" className="btn btn-ghost" onClick={() => setTick(n => n + 1)} data-testid="dn-refresh" title={t('Refresh')}><RefreshCw size={16} /><span className="hide-sm">{t('Refresh')}</span></button>
+        actions={<><RefreshButton testid="dn-refresh" />
           {can('sales', 'post') && <Btn perm={['sales', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-list-new">{t('Deliver without an order')}</Btn>}</>} />
       <div className="tabs" role="tablist" data-testid="dn-tabs">{DN_TABS.map(x => <button key={x} type="button" role="tab" aria-selected={tab === x && !dDrafts.on} className={tab === x && !dDrafts.on ? 'tab active' : 'tab'} onClick={() => { dDrafts.off(); setTab(x) }} data-testid={`dn-tab-${x.replace(/ /g, '-').toLowerCase()}`}>{t(x)} <span className="muted">{counts[x] ?? 0}</span></button>)}{dDraftTab}</div>
       {err && <div className="notice notice-red" role="alert">{err}</div>}

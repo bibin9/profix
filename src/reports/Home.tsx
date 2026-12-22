@@ -11,11 +11,12 @@ const CustomizePanel = lazy(() => import('./home/CustomizePanel').then(m => ({ d
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertTriangle, ArrowLeftRight, Banknote, BarChart3, Boxes, CalendarClock, CalendarDays, CheckSquare, ClipboardList, Database, FileText, HandCoins,
-  ChevronDown, IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, RefreshCw, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
+  ChevronDown, IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
 import { isScreenBased } from '../lib/screens'
 import { ScopeBadge } from '../components/ui'
+import { RefreshRound } from '../components/ListTools'
 import { Delta, Spark, type Tone } from '../components/Kpi'
 import { CountUp, parseShown } from '../lib/motion'
 import { marginMeaningful } from './mis/fmt'
@@ -144,7 +145,7 @@ function useSalesCard(on: boolean, scope: Scope, range: ReturnType<typeof period
 
 export function HomePage({ search }: { search?: ReactNode }) {
   const app = useApp()
-  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, refresh: readAgain, toast } = app
+  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, toast } = app
   const goReport = useGoReport()
   const viewOnly = isScreenBased(role.perms)
   const opens = (m: ModuleId, p: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === p) && !editionHidesPage(data.company, m, p)
@@ -189,8 +190,6 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const sel = selState.key === ctxKey ? selState.sel : null
   const setSel = useCallback((s: Selection | null) => setSelState({ sel: s, key: ctxKey }), [ctxKey])
   const loadedAt = loadedTime(idx)
-  const [refreshing, setRefreshing] = useState(false)
-  const refresh = () => { setRefreshing(true); readAgain({ quiet: true }).then(ok => { if (!ok) toast('err', tr('The figures could not be refreshed. Showing the last ones loaded.')) }).finally(() => setRefreshing(false)) }
 
   const k = useMemo(() => {
     const f: Filters = { ...defaultFilters(), branch: prefs.branch, warehouse: 'all', asOf: t }
@@ -372,7 +371,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
               </select></label>
             <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>
             <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)} <Ago at={loadedAt} />
-              <button type="button" className="hd-ghost" onClick={refresh} disabled={refreshing} aria-label={tr('Refresh the figures')} data-testid="home-refresh"><RefreshCw size={14} className={refreshing ? 'spin' : undefined} aria-hidden /></button></span>
+              <RefreshRound testid="home-refresh" /></span>
           </div>
         </div>
         <div className="hd-actions">

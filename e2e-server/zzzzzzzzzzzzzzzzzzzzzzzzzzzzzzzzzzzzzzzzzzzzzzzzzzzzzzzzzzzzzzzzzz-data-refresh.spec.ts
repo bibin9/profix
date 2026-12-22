@@ -10,7 +10,8 @@ import { seedGridDocs } from './grid-seed'
    4. a bill matched to a purchase order keeps the quantity and price typed on its lines;
    5. no connection, or a session that ended: it says so and what was typed is kept;
    6. the document still asks before it is closed, and a failed or repeated press does no harm;
-   7. every role, Arabic and phone: the button is there, works, and the page never reloads. */
+   7. every role, Arabic and phone: the button is there, works, and the page never reloads;
+   8. each screen shows one Refresh, also in full screen and on a phone's Home. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/refresh-${name}.png` }) }
@@ -212,4 +213,31 @@ for (const [who, hash] of roles) for (const [lang, w] of [['en', 1440], ['ar', 1
   const a = await typed(page)
   await press(page); expect(await typed(page)).toEqual(a); await sameLoad(page)
   await shot(page, `13-${who}-${lang}-${w}-form`)
+})
+
+for (const [who, w] of [['layla', 1440], ['layla', 390], ['aisha', 1440], ['arjun', 1440], ['yousuf', 390], ['mariam', 1440]] as const) test(`8. ${who}, ${w} px: every screen shows one Refresh`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: w < 500 ? 844 : 900 })
+  await signIn(page, who)
+  const count = () => page.locator('button.refresh-round:visible, button:visible:has(svg.lucide-refresh-cw):not(.refresh-round)').evaluateAll(bs => bs.map(b => (b as HTMLElement).dataset.testid || b.textContent?.trim() || '?'))
+  await expect(page.getByTestId('home-page')).toBeVisible()
+  expect(await count(), 'Home, first opened').toHaveLength(1)
+  const seen: string[] = []
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shot(page, `19-home-first-opened-${who}-${w}`)
+  for (const h of ['reports/assist', 'sales/invoices', 'sales/delivery-notes', 'finance/bills', 'finance/receipts', 'procurement/orders', 'inventory/items', 'masters/customers', 'settings/audit', 'hr/employees', 'reports/home']) {
+    await page.evaluate(x => { location.hash = `#/${x}` }, h)
+    await page.waitForTimeout(700)
+    seen.push(h); expect(await count(), h).toHaveLength(1)
+    if (h === 'sales/delivery-notes' || h === 'settings/audit' || h === 'sales/invoices' || h === 'reports/home') await shot(page, `20-one-${who}-${w}-${h.replace('/', '-')}`)
+    // full screen folds the row beside Help away: the list keeps its Refresh on its own toolbar
+    const full = page.getByTestId('full-view')
+    if (h !== 'reports/home' && w > 500 && await full.first().isVisible()) {
+      await full.first().click(); await page.waitForTimeout(300)
+      expect(await count(), `${h}, full screen`).toHaveLength(1)
+      await page.locator('button.refresh-round:visible').click(); await expect(page.locator('button.refresh-round:visible')).toHaveClass(/done/, { timeout: 15_000 })
+      if (h === 'sales/invoices') await shot(page, `21-full-screen-${who}`)
+      await page.getByTestId('full-view-exit').click()
+    }
+  }
+  await sameLoad(page)
 })

@@ -1,21 +1,19 @@
 /* Small tools for a list's toolbar (20 Dec, from the ServiceDesk screens the user shared): Refresh, which loads the list
-   again from the server, and Sort by, for phones, where rows show as cards with no column headings to click. */
+   again from the server without reloading the page, and Sort by, for phones, where rows show as cards with no column headings to click. */
 import { useEffect, useState } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Check, RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
 import { cx } from '../lib/util'
+import { useFullView } from './FullView'
 import type { Col, Sort } from './DataTable'
 
 const isNum = (c: Col) => c.type === 'qty' || c.type === 'aed' || c.type === 'rate' || c.type === 'pct' || c.type === 'num' || c.type === 'date'
 
-/** Loads the books again from the server, so what others saved since shows here. The offline demo has nothing to load. */
+/** Refresh on a list's own toolbar. Each screen shows one Refresh, the round button beside Help; full screen folds that
+ *  row away, so the same button moves here while it is on. */
 export function RefreshButton({ testid = 'list-refresh' }: { testid?: string }) {
-  const { server, refresh, refreshing: busy } = useApp()
-  if (!server) return null
-  return <button type="button" className="btn btn-ghost btn-sm list-refresh" onClick={() => void refresh()} disabled={busy} aria-busy={busy || undefined}
-    title={t('Load the latest records from the server')} aria-label={t('Refresh the list')} data-testid={testid}>
-    <RefreshCw size={15} aria-hidden className={cx(busy && 'spin')} /></button>
+  return useFullView() ? <RefreshRound testid={testid} /> : null
 }
 
 /** The round Refresh button on every screen, beside Help, and on every document, form and popup, beside Close (22 Dec
