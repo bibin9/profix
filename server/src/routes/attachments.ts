@@ -40,6 +40,8 @@ const TYPES = {
   purchase_return: ['purchase_return', 'procurement', ['procurement', 'finance'], true],
   // 16 Dec 8.2: the customer's return note or photos, kept on a return request until it is posted
   return_request: ['return_request', 'finance', ['finance', 'procurement'], true],
+  // BR-104 stage 3 (22 Dec): files attached to a posting draft; on Submit they move to the posted document
+  posting_draft: ['posting_draft', 'sales', ['sales', 'finance', 'procurement', 'inventory'], true],
 } as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean | 'wh']>
 type DocType = keyof typeof TYPES
 const DocTypeZ = z.enum(Object.keys(TYPES) as [DocType, ...DocType[]])

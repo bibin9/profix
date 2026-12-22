@@ -1,4 +1,6 @@
 import pg from 'pg'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -47,7 +49,23 @@ export function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
 }
 
 /** One transaction scoped to a company: row-level security shows and accepts only its rows. */
+/*
+ * BR-105 (20 Dec), amending a posted document: the old posting is reversed and the new one posted in ONE transaction, all
+ * or nothing. The amend opens the transaction and runs the document's own posting route inside it: while this store is
+ * set (only in that call), a company transaction asked for by the route joins the open one as a savepoint, and the
+ * document number of the amended document is given back once (numbering.ts). Nothing else ever sets it.
+ */
+export interface Ambient { companyId: string; tx: Tx; forced?: { series: string; no: string; used: boolean } }
+export const ambient = new AsyncLocalStorage<Ambient>()
+async function nested<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const sp = `sp_${randomUUID().replace(/-/g, '')}`
+  await tx.query(`SAVEPOINT ${sp}`)
+  try { const out = await fn(tx); await tx.query(`RELEASE SAVEPOINT ${sp}`); return out } catch (e) { await tx.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {}); throw e }
+}
+
 export function withCompany<T>(db: Db, companyId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const a = ambient.getStore()
+  if (a && a.companyId === companyId) return nested(a.tx, fn)
   return run(db, tx => `SELECT set_config('app.company_id', ${tx.escapeLiteral(companyId)}, true), set_config('TimeZone', 'Asia/Dubai', true)`, fn)
 }
 

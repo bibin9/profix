@@ -7,7 +7,8 @@ import { pickFirst } from './first-party'
    stay lined up and the columns keep their place. Checked on the journal, payment, receipt, sales invoice and purchase
    bill as Finance and the Owner, at a laptop and a wide screen. */
 // saved bills land on their list here, as for a user (no older-test setting)
-test.use({ storageState: { cookies: [], origins: [] } })
+// written before Save then Submit (BR-104 stage 3): Save and Submit in one step, as before; no other saved settings
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }

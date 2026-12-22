@@ -33,6 +33,8 @@ export async function afterDraftSave<T extends { id: string; actions?: string[] 
   const headers: Record<string, string> = {}
   for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string' && !['content-length', 'content-type', 'transfer-encoding', 'connection', 'idempotency-key'].includes(k)) headers[k] = v
   headers['content-type'] = 'application/json'
+  // read here, so it must come back plain: a browser's gzip would leave a large answer unreadable (found 22 Dec on Submit)
+  headers['accept-encoding'] = 'identity'
   const approval = !!o.gate && !!o.saved.actions?.includes('submit_approval')
   const r = await app.inject({ method: 'POST', url: approval ? '/api/approvals' : o.submit, headers,
     payload: JSON.stringify(approval ? { docType: o.gate, docId: o.saved.id, note: '' } : {}) })
