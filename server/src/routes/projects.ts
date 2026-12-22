@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
@@ -242,7 +243,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string }
     const b = z.object({ date: z.string().regex(dateRe).optional(), percent: z.union([z.string(), z.number()]).optional() }).parse(req.body)
     const date = b.date ?? today()
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'invoice', path: `/projects/${id}/bill`, payload: req.body, text: 'Project billing' }, () => withCompany(db, p.companyId, async tx => {
       const pr = await lockProject(tx, p, id)
       requireBranch(p, pr.branchId)
       if (pr.status !== 'Open') throw conflict(`${pr.no} is ${pr.status.toLowerCase()}.`)
@@ -283,7 +284,7 @@ export async function projectRoutes(app: FastifyInstance) {
         [p.companyId, id, inv.id, hours, percent, priced.subtotal.toFixed(2), p.userId])
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, project: pr.no, total: inv.total.toFixed(2) }, req.ip)
       return { invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total.toFixed(2), hours, percent, journal: inv.journal }
-    })
+    }))
   })
 }
 

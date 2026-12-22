@@ -28,6 +28,8 @@ export interface RecurringProfile {
   start: string; end?: string; nextRun: string; status: RecurStatus; branchId: string
   /** Invoice: the customer and the lines billed each time. */
   customerId?: string; lines?: RecurLine[]
+  /** Server: dates made as a draft that waits for approval before it is posted. */
+  waiting?: { date: string; draftId: string; draftNo: string }[]
   /** Bill: the supplier, the expense account and the amount before VAT. The supplier reference gets the period added. */
   supplierId?: string; account?: string; net?: number; supplierRef?: string
   /** Journal: balanced lines posted each time. */
@@ -49,18 +51,19 @@ export function nextDate(iso: string, f: Frequency) {
  *  date marked: made (its document exists), skipped (passed over with Skip), due (today or earlier, not made yet) or
  *  upcoming. A profile without an end date shows its next `open` dates after the ones already made. `cap` keeps a weekly
  *  profile over many years readable; `more` says how many dates are left beyond it. */
-export type SchedState = 'made' | 'skipped' | 'due' | 'upcoming' | 'stopped'
-export function schedule(p: Pick<RecurringProfile, 'start' | 'nextRun' | 'frequency' | 'end' | 'status' | 'created'>, on: string, o: { open?: number; cap?: number } = {}) {
+export type SchedState = 'made' | 'waiting' | 'skipped' | 'due' | 'upcoming' | 'stopped'
+export function schedule(p: Pick<RecurringProfile, 'start' | 'nextRun' | 'frequency' | 'end' | 'status' | 'created' | 'waiting'>, on: string, o: { open?: number; cap?: number } = {}) {
   const open = o.open ?? 12, cap = o.cap ?? 120
   const made = new Map(p.created.map(c => [c.date, c]))
+  const waits = new Map((p.waiting ?? []).map(w => [w.date, w]))
   const rows: { date: string; state: SchedState; docNo?: string; docId?: string }[] = []
   let more = 0, ahead = 0
   for (let x = p.start, n = 0; (!p.end || x <= p.end) && n < 2000; x = nextDate(x, p.frequency), n++) {
-    const m = made.get(x)
-    const state: SchedState = m ? 'made' : x < p.nextRun ? 'skipped' : p.status === 'Ended' ? 'stopped' : x <= on ? 'due' : 'upcoming'
-    if (!m && x >= p.nextRun && !p.end && ++ahead > open) break
+    const m = made.get(x), w = waits.get(x)
+    const state: SchedState = m ? 'made' : w ? 'waiting' : x < p.nextRun ? 'skipped' : p.status === 'Ended' ? 'stopped' : x <= on ? 'due' : 'upcoming'
+    if (!m && !w && x >= p.nextRun && !p.end && ++ahead > open) break
     if (rows.length >= cap) { more++; continue }
-    rows.push({ date: x, state, ...(m ? { docNo: m.docNo, docId: m.docId } : {}) })
+    rows.push({ date: x, state, ...(m ? { docNo: m.docNo, docId: m.docId } : w ? { docNo: w.draftNo } : {}) })
   }
   return { rows, more, endless: !p.end }
 }

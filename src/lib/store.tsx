@@ -29,7 +29,7 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
   { id: 'reports', label: 'Reports', optional: false, pages: [
     // Home: the server build's landing page after sign-in (KPI board and big buttons, 8 Dec request); not in the offline demo
     { id: 'home', label: 'Home' },
-    { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'Approvals' }, { id: 'library', label: 'All Reports' }, { id: 'report-hub', label: 'Report Library' }, { id: 'mis', label: 'Executive MIS' }, { id: 'profitability', label: 'Profitability & Margins' }, { id: 'my-dashboards', label: 'My dashboards' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
+    { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'My Tasks' }, { id: 'library', label: 'All Reports' }, { id: 'report-hub', label: 'Report Library' }, { id: 'mis', label: 'Executive MIS' }, { id: 'profitability', label: 'Profitability & Margins' }, { id: 'my-dashboards', label: 'My dashboards' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
     { id: 'ledger', label: 'Stock Movement Ledger' }, { id: 'in-transit', label: 'Stock in Transit' }, { id: 'low-stock', label: 'Low Stock' }, { id: 'stock-status', label: 'Item Stock Status' },
     { id: 'procurement-status', label: 'Purchase Status' }, { id: 'receivables-aging', label: 'Receivables Ageing' },
     { id: 'stock-aging', label: 'Stock Ageing' }, { id: 'sales-margin', label: 'Sales & Gross Margin' }, { id: 'sales-reports', label: 'Sales Reports' }, { id: 'sales-performance', label: 'Sales Performance' }, { id: 'category-brand', label: 'Category & Brand Reports' }, ...REPORT_GROUPS.map(g => ({ id: g.id, label: reportGroupLabel(g.id) }))] },
@@ -56,7 +56,7 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
   { id: 'transactions', label: 'Transactions', optional: false, pages: [{ id: 'home', label: 'All Transactions' }, ...TX_GROUPS.map(g => ({ id: g.id, label: g.label }))] },
   { id: 'masters', label: 'Masters', optional: false, pages: [{ id: 'home', label: 'All Masters' }, ...MASTER_GROUPS.map(g => ({ id: g.id, label: g.label })), ...MASTERS.map(m => ({ id: m.id, label: m.label }))] },
   { id: 'branches', label: 'Branches', optional: true, pages: [{ id: 'locations', label: 'Branches & Warehouses' }] },
-  { id: 'settings', label: 'Settings', optional: false, pages: [{ id: 'company', label: 'Company Profile' }, { id: 'organization', label: 'Organization & Plan' }, { id: 'users', label: 'Users & Roles' }, { id: 'controls', label: 'Sales & Stock Controls' }, { id: 'import', label: 'Data Import' }, { id: 'navigation', label: 'Navigation' }, { id: 'custom-fields', label: 'Custom Fields' }, { id: 'workflows', label: 'Workflows' }, { id: 'process', label: 'Process Setup' }, { id: 'api', label: 'API & Webhooks' }, { id: 'web-shop', label: 'Web Shop (WooCommerce)' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'Email Sending' }, { id: 'assist', label: 'Smart Alerts & AI Ask' }, { id: 'country', label: 'Country & Compliance' }, { id: 'audit', label: 'Audit Log' }, { id: 'deleted', label: 'Deleted Documents' }, { id: 'demo', label: 'Sample Data' }, { id: 'danger', label: 'Danger zone' }] },
+  { id: 'settings', label: 'Settings', optional: false, pages: [{ id: 'company', label: 'Company Profile' }, { id: 'organization', label: 'Organization & Plan' }, { id: 'users', label: 'Users & Roles' }, { id: 'controls', label: 'Sales & Stock Controls' }, { id: 'import', label: 'Data Import' }, { id: 'navigation', label: 'Navigation' }, { id: 'custom-fields', label: 'Custom Fields' }, { id: 'workflows', label: 'Workflows' }, { id: 'process', label: 'Workflow Studio' }, { id: 'api', label: 'API & Webhooks' }, { id: 'web-shop', label: 'Web Shop (WooCommerce)' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'Email Sending' }, { id: 'assist', label: 'Smart Alerts & AI Ask' }, { id: 'country', label: 'Country & Compliance' }, { id: 'audit', label: 'Audit Log' }, { id: 'deleted', label: 'Deleted Documents' }, { id: 'demo', label: 'Sample Data' }, { id: 'danger', label: 'Danger zone' }] },
 ]
 /** A failure that is not the server's own answer, in words an employee understands (usability audit 9 Dec):
  *  a dropped connection reads "Failed to fetch" in the browser, which says nothing to the user. */
@@ -644,7 +644,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (isDraftSaved(r)) {
         const d = r.postingDraft
         window.dispatchEvent(new Event('profix-drafts'))
-        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. ${d.docType === 'expense_claim' || d.docType === 'leave' ? 'It is not sent until you submit it.' : 'Nothing is posted until you submit it.'}`)
+        toast('ok', `${d.typeLabel} saved as draft ${d.draftNo}. ${r.waiting ? `${r.waiting}. Nothing is posted yet.` : d.docType === 'expense_claim' || d.docType === 'leave' ? 'It is not sent until you submit it.' : 'Nothing is posted until you submit it.'}`)
         if (r.closeForm) setDrawers([])
         openDrawer({ kind: 'posting-draft', id: d.id }, !r.closeForm && !r.over)
         return undefined
@@ -657,6 +657,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return r
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
+      // Workflow Studio 1B: a rule held what this screen posts, and the server kept it as a draft that waits for approval:
+      // the popup that asked for it closes, and the draft opens over the screen it came from
+      else if (e instanceof ApiError && e.code?.startsWith('held_for_approval:')) {
+        window.dispatchEvent(new Event('profix-held')); window.dispatchEvent(new Event('profix-drafts'))
+        toast('ok', e.message)
+        // an advance is taken on a form of its own over its order: that form is done too
+        setDrawers(s => s[s.length - 1]?.kind === 'order-advance' ? s.slice(0, -1) : s)
+        openDrawer({ kind: 'posting-draft', id: e.code.slice('held_for_approval:'.length) })
+      }
       else toast('err', e instanceof ApiError ? e.message : plainError(e))
       return undefined
     } finally { setTimeout(() => setBusy(false), 300) }
