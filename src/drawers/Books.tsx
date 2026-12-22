@@ -106,7 +106,7 @@ export function BillView({ id }: { id: string }) {
 }
 
 export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId?: string; draft?: DraftEdit }) {
-  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen } = useApp()
+  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   const att = usePendingFiles('bill')
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
   const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty' }>
@@ -165,15 +165,17 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
   // BRD v1.3, stream E (BR-99): each order line's tax code on the bill, taken from the order and changeable before saving
   const [bt, setBt] = useState<Record<number, string>>({})
   const [bextra, setBextra] = useState<EditLine[]>([])
+  // the order whose lines are shown: read again on Refresh, the quantities, prices and codes typed on them stay
+  const linesOf = useRef('')
   useEffect(() => {
-    if (!server || mode !== 'po' || !po) return
+    if (!server || mode !== 'po' || !po) { linesOf.current = ''; return }
     let on = true
     api<{ lines: { lineNo: number; sku: string; unitPrice: string; toBill: string; qty: string; netUnit?: string; lineDiscount?: string; docDiscount?: string; taxCode?: string }[] }>('GET', `/purchase-orders/${po}`)
       .then(r => { if (on) { const ahead = aheadOf(idx.data, idx.data.pos.find(p => p.id === po)); setPoLines(r.lines.filter(l => Number(l.toBill) > 0 || (ahead.get(l.sku) ?? 0) > 0).map(l => ({ lineNo: l.lineNo, sku: l.sku, toBill: round2(Math.max(0, Number(l.toBill)) + (ahead.get(l.sku) ?? 0)), ...(ahead.get(l.sku) ? { ahead: ahead.get(l.sku) } : {}), price: Number(l.unitPrice), ...(l.taxCode ? { tax: l.taxCode } : {}),
-        ...(Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0) > 0 ? { netUnit: Number(l.netUnit), lineDisc: Number(l.lineDiscount ?? 0), ordered: Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0), orderGross: round2(Number(l.qty) * Number(l.unitPrice)) } : {}) }))); setBq({}); setBp({}); setBt({}); setBextra([]); setBillDisc(''); if (restoreLines.current) { restoreLines.current = false; setBq(df.bq ?? {}); setBp(df.bp ?? {}); setBt(df.bt ?? {}); setBextra(df.bextra ?? []); setBillDisc(df.billDisc ?? '') } } })
+        ...(Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0) > 0 ? { netUnit: Number(l.netUnit), lineDisc: Number(l.lineDiscount ?? 0), ordered: Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0), orderGross: round2(Number(l.qty) * Number(l.unitPrice)) } : {}) }))); if (linesOf.current !== po) { linesOf.current = po; setBq({}); setBp({}); setBt({}); setBextra([]); setBillDisc(''); if (restoreLines.current) { restoreLines.current = false; setBq(df.bq ?? {}); setBp(df.bp ?? {}); setBt(df.bt ?? {}); setBextra(df.bextra ?? []); setBillDisc(df.billDisc ?? '') }  }} })
       .catch(() => { if (on) setPoLines(null) })
     return () => { on = false }
-  }, [server, mode, po])
+  }, [server, mode, po, refreshTick])
   const billQ = (l: { lineNo: number; toBill: number }) => bq[l.lineNo] !== undefined ? Number(bq[l.lineNo]) || 0 : l.toBill
   const billP = (l: { lineNo: number; price: number }) => bp[l.lineNo] !== undefined ? Number(bp[l.lineNo]) || 0 : l.price
   const poDoc = idx.data.pos.find(p => p.id === po)

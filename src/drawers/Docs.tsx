@@ -777,9 +777,9 @@ function FlowStrip({ steps, hint }: { steps: FlowStep[]; hint?: string }) {
 /** BR-108 (20 Dec): Email on a purchase order, with the same PDF as Print; on the server the order's print details are
  *  read first, so the PDF matches what Print gives. */
 function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
-  const { idx, server, user } = useApp()
+  const { idx, server, user, refreshTick } = useApp()
   const [x, setX] = useState<import('../lib/server').SPOPrint | null | undefined>(server ? undefined : null)
-  useEffect(() => { if (!server) return; let live = true; poForPrintOnServer(po.id).then(r => { if (live) setX(r) }, () => { if (live) setX(null) }); return () => { live = false } }, [po.id, server])
+  useEffect(() => { if (!server) return; let live = true; poForPrintOnServer(po.id).then(r => { if (live) setX(r) }, () => { if (live) setX(null) }); return () => { live = false } }, [po.id, server, refreshTick])
   if (x === undefined) return null
   return <EmailButton perm={['procurement', 'view']} testid="po-email" vars={() => { const s = idx.suppliers.get(po.supplierId); return { party: s?.name ?? '', contact: s?.contact ?? '', docNo: po.no, date: fmtDate(po.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => x ? printPurchaseOrder(idx.data, po, x) : printPurchaseOrder(idx.data, po))} doc={server ? { type: 'purchase_order', id: po.id } : undefined}
     draft={() => { const s = idx.suppliers.get(po.supplierId); return { to: s?.email ?? '', subject: `Purchase order ${po.no}`, attachment: `${po.no}.pdf`,

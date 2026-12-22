@@ -144,7 +144,7 @@ function useSalesCard(on: boolean, scope: Scope, range: ReturnType<typeof period
 
 export function HomePage({ search }: { search?: ReactNode }) {
   const app = useApp()
-  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, reload, toast } = app
+  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, refresh: readAgain, toast } = app
   const goReport = useGoReport()
   const viewOnly = isScreenBased(role.perms)
   const opens = (m: ModuleId, p: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === p) && !editionHidesPage(data.company, m, p)
@@ -190,7 +190,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const setSel = useCallback((s: Selection | null) => setSelState({ sel: s, key: ctxKey }), [ctxKey])
   const loadedAt = loadedTime(idx)
   const [refreshing, setRefreshing] = useState(false)
-  const refresh = () => { setRefreshing(true); reload().catch(() => toast('err', tr('The figures could not be refreshed. Showing the last ones loaded.'))).finally(() => setRefreshing(false)) }
+  const refresh = () => { setRefreshing(true); readAgain({ quiet: true }).then(ok => { if (!ok) toast('err', tr('The figures could not be refreshed. Showing the last ones loaded.')) }).finally(() => setRefreshing(false)) }
 
   const k = useMemo(() => {
     const f: Filters = { ...defaultFilters(), branch: prefs.branch, warehouse: 'all', asOf: t }

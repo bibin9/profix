@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Printer, RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -39,6 +40,7 @@ export function DeliveryNotesPage() {
   const [rows, setRows] = useState<DNRow[] | null>(null)
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(0)
+  useOnRefresh(() => setTick(n => n + 1))
   // the branch and warehouse picked at the top, as on every sales list
   const scope = useMemo(() => new Set(whInScope(idx, prefs.branch, prefs.warehouse).map(w => w.id)), [idx, prefs.branch, prefs.warehouse])
   useEffect(() => {
@@ -69,14 +71,14 @@ export function DeliveryNotesPage() {
 
 /** A delivery note's own panel: lines against their order, the order, invoice and package it belongs to, and Print. */
 export function DNView({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, refreshTick } = useApp()
   const [d, setD] = useState<DNDetail | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
     let live = true
     api<DNDetail>('GET', `/delivery-notes/${encodeURIComponent(id)}`).then(r => { if (live) setD(r) }, (e: Error) => { if (live) setErr(e.message) })
     return () => { live = false }
-  }, [id])
+  }, [id, refreshTick])
   if (err) return <Drawer title={t('Delivery note not found')}><p>{err}</p></Drawer>
   if (!d) return <Drawer title={t('Delivery note')}><p className="muted">{t('Loading…')}</p></Drawer>
   const print = () => printDocument(idx.data, { kind: 'delivery-note', no: d.docNo, date: d.date, customerId: d.customerId, lines: d.lines.map(l => ({ sku: l.sku, qty: Number(l.qty) })),

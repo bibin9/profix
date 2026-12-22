@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, X } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -27,6 +28,7 @@ export function ServerAuditLog() {
   const [data, setData] = useState<AuditPage | null>(null)
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(0)
+  useOnRefresh(() => setTick(n => n + 1))
   // the search box waits until typing pauses, so each key does not ask the server
   useEffect(() => { const h = setTimeout(() => { setF(x => (x.q === q.trim() ? x : { ...x, q: q.trim() })); setPage(0) }, 300); return () => clearTimeout(h) }, [q])
   const query = useCallback((limit: number, offset: number) => {

@@ -1,6 +1,7 @@
 /* Smart alerts (15 Dec, phase 1 of the Zia-style assistant): rule-based checks the server works out from the books for
    the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfix Assist; the Alerts bell
    points here for the kinds it does not list itself. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, RefreshCw, BellRing, FileClock } from 'lucide-react'
@@ -24,6 +25,7 @@ export function SmartAlerts() {
   const [err, setErr] = useState('')
   const [area, setArea] = useState<AlertArea | 'all'>('all')
   const [tick, setTick] = useState(0)
+  useOnRefresh(() => setTick(x => x + 1))
   useEffect(() => {
     let live = true
     smartAlertsOnServer(prefs.branch).then(d => { if (live) setData(d) }, e => { if (live) setErr((e as Error).message) })

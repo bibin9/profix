@@ -134,7 +134,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
  * with the reason. Each order keeps its own received quantities and status.
  */
 export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; poId?: string; fromForm?: boolean } = {}) {
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const start = poId ? idx.data.pos.find(p => p.id === poId) : undefined
   const [sup, setSup] = useState(start?.supplierId ?? supplierId ?? '')
   const [got, setGot] = useState<{ sup: string; rows: SOpenPOLine[] } | null>(null)
@@ -149,7 +149,7 @@ export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; 
     let on = true
     openPOLinesOnServer({ supplierId: sup }).then(r => { if (on) setGot({ sup, rows: r }) }, () => { if (on) setGot({ sup, rows: [] }) })
     return () => { on = false }
-  }, [sup])
+  }, [sup, refreshTick])
   const pickSupplier = (v: string) => { setSup(v); setPicked([]); setQty({}); setLots({}); setOffLines(new Set()) }
   const orders = [...new Map((rows ?? []).map(r => [r.poId, r])).values()]
   const first = orders.find(o => o.poId === picked[0])

@@ -249,10 +249,10 @@ export function ActivitiesPage() {
 /* =================== CRM reports =================== */
 /** 21 Dec (client): quotation lines the customer declined on accepting, by reason, with the lines behind them. */
 function DeclinedQuoteLines() {
-  const { server, openDrawer, can } = useApp()
+  const { server, openDrawer, can, refreshTick } = useApp()
   const [data, setData] = useState<Awaited<ReturnType<typeof quoteDeclinesOnServer>> | null>(null)
   const sees = server && (can('sales', 'view') || can('finance', 'view'))
-  useEffect(() => { if (!sees) return; let live = true; quoteDeclinesOnServer().then(r => { if (live) setData(r) }, () => { if (live) setData(null) }); return () => { live = false } }, [sees])
+  useEffect(() => { if (!sees) return; let live = true; quoteDeclinesOnServer().then(r => { if (live) setData(r) }, () => { if (live) setData(null) }); return () => { live = false } }, [sees, refreshTick])
   if (!sees || !data) return null
   return <div className="ms-two">
     <Section title="Declined quotation lines by reason">

@@ -3,6 +3,7 @@
  * cost keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Send, Pencil, Trash2, FileClock } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -129,6 +130,7 @@ export function PostingDraftView({ id }: { id: string }) {
   const load = () => postingDraftOnServer(id).then(setD).catch(e => toast('err', (e as Error).message))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id])
+  useOnRefresh(() => void load())
   if (!d) return <Drawer title={tx('Draft')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
   const may = (a: string) => d.actions.includes(a)
   const submit = () => void serverAct(() => submitPostingDraftOnServer(d.id), r => tf('{type} {no} posted from draft {draft}.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo }))

@@ -17,7 +17,7 @@ const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoic
 /** fromForm (14 Dec, combine pending documents): opened from a new invoice or delivery note form after its customer was
  *  chosen; once posted, the form closes too and the new document opens. */
 export function SalesMulti({ mode, customerId, soId, fromForm }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean }) {
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy, can } = useApp()
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick } = useApp()
   const start = soId ? idx.data.salesOrders.find(s => s.id === soId) : undefined
   const [cust, setCust] = useState(start?.customerId ?? customerId ?? '')
   // 14 Dec: an invoice can also take goods not yet delivered: they go out on a delivery note with it, in one step
@@ -35,7 +35,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm }: { mode: 'delive
     let on = true
     openSOLinesOnServer({ customerId: cust, for: mode, withUndelivered: withGoods }).then(r => { if (on) setGot({ cust, wg: withGoods, rows: r }) }, () => { if (on) setGot({ cust, wg: withGoods, rows: [] }) })
     return () => { on = false }
-  }, [cust, mode, withGoods])
+  }, [cust, mode, withGoods, refreshTick])
   const pickCustomer = (v: string) => { setCust(v); setPicked([]); setQty({}); setOffLines(new Set()) }
   const orders = [...new Map((rows ?? []).map(r => [r.soId, r])).values()]
   const first = orders.find(o => o.soId === picked[0])

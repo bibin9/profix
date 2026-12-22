@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { companyWhen } from '../lib/when'
 import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, ListChecks, Scale, X, FilePen } from 'lucide-react'
@@ -63,6 +64,8 @@ export function ProcessSetupPage() {
   // first read: the answer arrives later, so nothing is set while the effect itself runs
   useEffect(() => { processSetupOnServer().then(s => { setSetup(s); setErr('') }, e => setErr(e instanceof ApiError ? e.message : 'The process setup could not be loaded.')) }, [])
 
+  // changes not saved yet stay as they are; otherwise the setup is read again
+  useOnRefresh(() => { if (same(work, saved)) void load() })
   const tpls = useMemo(() => (setup?.templates ?? []).filter(t => t.flow === flow), [setup, flow])
   const tpl: Template | undefined = tpls.find(t => t.id === tplId) ?? tpls.find(t => t.scopeKind === 'company')
   // the settings being edited start from the draft when there is one, else from what is live
