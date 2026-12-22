@@ -28,7 +28,7 @@ import { costRestricted } from '../lib/costAccess'
 import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { useMedia } from '../Shell'
-import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, deliveriesOf, soShippedShare } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { billBalance } from '../lib/accounting'
 import { quoteStatus } from '../drawers/Quotes'
@@ -521,7 +521,7 @@ function SalesOrders() {
   // goods delivered on a delivery note alone read Confirmed here while its panel said Partly delivered
   const shownStatus = (s: typeof idx.data.salesOrders[number]) => soPanelStatus(s.status, server ? s.serverFlow : undefined).status
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || shownStatus(s) === tab)).map(s => ({
-    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: deliveriesOf(s).map(x => x.event.date).pop() ?? '', value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
+    _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: lastDeliveryDate(s), value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
     shipped: soShippedShare(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
