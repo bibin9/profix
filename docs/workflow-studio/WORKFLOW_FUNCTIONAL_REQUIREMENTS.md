@@ -18,7 +18,7 @@ Everything here is **proposed** unless marked Exists. "P1" to "P4" are the phase
 |---|---|---|
 | F1 | A company with nothing published behaves exactly as today | P1 |
 | F2 | Existing Process Setup rules, drafts, history and pending approvals carry over with no re-entry | P1 |
-| F3 | One definition behind the simple and canvas views | P1 model, P2 canvas |
+| F3 | One definition behind the simple and canvas views | P2 (step 1A extends the existing rule list; the node graph comes with the canvas) |
 | F4 | Conditions in groups: all of, any of, nested up to 3 deep. Operators: is, is not, is one of, at least, below, between, is empty | P1 |
 | F5 | Rules run top to bottom; first match wins; an "otherwise" result is always stated | P1 |
 | F6 | A missing value never matches a comparison. It can be tested only with "is empty". The test panel shows it as "not known" | P1 |

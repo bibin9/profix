@@ -90,3 +90,12 @@ This is the best place to add approvals for finance and stock. Two cautions:
 - **Extend:** `model.ts`, `engine.ts`, `approval_request`, the inbox, the test panel, Process Setup.
 - **Replace, with approval:** the older Workflows screen.
 - **Build:** the canvas, templates, position-based approvers, job runner, automatic actions, analytics.
+
+## Found while building step 1A (22 December 2026)
+
+| Finding | State |
+| --- | --- |
+| Later migrations had left Process Setup out of the list a factory reset keeps, so a reset would have wiped it | Fixed in migration 170, covered by `factory-reset.test.ts` |
+| A user without an email address (username sign-in) on a rule with email notifications would have made sending for approval fail | Fixed in `engine.ts`, covered by `workflow-approvers.test.ts` |
+| Pressing the Approvals tab already open left the list on "Loading…" | Fixed in `ProcessApprovals.tsx` |
+| G6 needs a company time zone setting, which PROfix does not have anywhere | Open, affects the whole app |

@@ -6,7 +6,7 @@ Work happens on feature branches from `production/foundation`. **Nothing is merg
 
 | Step | You get | Size |
 |---|---|---|
-| **1A. Stronger engine** | OR and grouped conditions; customer, supplier, warehouse and terms facts; managers, department heads and groups as approvers; at least N; withdraw and reassign; defects G1, G2, G6 and G9 closed; approval emails sent | Large: about 3 migrations, engine, 1 screen |
+| **1A. Stronger engine** | OR and grouped conditions; customer, supplier, warehouse and terms facts; managers, department heads and groups as approvers; at least N; withdraw and reassign; defects G1, G2 and G9 closed (G6 is left: PROfix has no company time zone setting, so the whole app uses Asia/Dubai); approval emails sent | Large: about 3 migrations, engine, 1 screen |
 | **1B. Finance and stock** | Approval before posting on the twelve draft-and-submit documents | Large: 12 posting routes |
 | **1C. One studio, one inbox** | Process Setup becomes Workflow Studio (simple view); My Tasks shows every approval; status line on documents | Medium: 3 screens |
 

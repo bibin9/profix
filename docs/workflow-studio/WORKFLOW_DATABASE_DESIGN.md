@@ -24,7 +24,7 @@ erDiagram
 | `process_version` | `activate_at timestamptz` for scheduled publishing (P2) | Drop column |
 | `approval_request` | `doc_type` check widened; `run_id`, `node_key`, `content_hash`, `due_at`, all nullable. The status list gains `withdrawn` | As above |
 | `posting_draft` | `approval_request_id`, nullable | Drop column |
-| `app_user` | `manager_user_id`, nullable. It sits on the user because approvers must sign in, and no link between employees and users was found | Drop column |
+| `app_user` | `manager_user_id`, nullable. It sits on the user because approvers must sign in. Employees can be linked to users (`employee.user_id`, migration 041), but not every approver has an employee record | Drop column |
 | `branch` | `manager_user_id`, nullable | Drop column |
 | `notification_outbox` | Stays; `workflow_job` sends its rows | None |
 
