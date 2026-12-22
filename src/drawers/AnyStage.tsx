@@ -1,4 +1,5 @@
 import { compound } from '../lib/units'
+import { draftTitle, keptDate } from '../lib/draftTitle'
 import { buyTaxDefault, rateOf, saleTaxDefault, taxChoices, useTaxCodes } from '../lib/taxCodes'
 import { t as tx, tAccount, tMemo } from '../lib/i18n'
 import { PendingForParty } from './CombinePending'
@@ -109,7 +110,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
     r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}). Bill them from the receipt when the supplier's invoice comes.`)
     .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); openDrawer({ kind: 'grn', id: r.id }, true) } })
   return (
-    <Drawer wide title="New goods receipt without a purchase order" subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
+    <Drawer wide title={draftTitle(draft, 'goods receipt', 'New goods receipt without a purchase order')} subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
       footer={<Actions><Btn perm={draft?.amend ? undefined : ['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
@@ -133,16 +134,17 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
  * they are from the same supplier, for the same branch and store, in the same currency; the others are shown greyed
  * with the reason. Each order keeps its own received quantities and status.
  */
-export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; poId?: string; fromForm?: boolean } = {}) {
+export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: string; poId?: string; fromForm?: boolean; draft?: DraftEdit } = {}) {
+  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; lots?: Record<string, { batch: string; expiry?: string }>; dn?: string }
   const { idx, serverAct, openDrawer, closeAllDrawers, busy } = useApp()
   const start = poId ? idx.data.pos.find(p => p.id === poId) : undefined
-  const [sup, setSup] = useState(start?.supplierId ?? supplierId ?? '')
+  const [sup, setSup] = useState(df.sup ?? start?.supplierId ?? supplierId ?? '')
   const [got, setGot] = useState<{ sup: string; rows: SOpenPOLine[] } | null>(null)
   const rows = !sup ? [] : got?.sup === sup ? got.rows : null
-  const [picked, setPicked] = useState<string[]>(poId ? [poId] : [])
-  const [qty, setQty] = useState<Record<string, string>>({})
-  const [lots, setLots] = useState<Record<string, { batch: string; expiry?: string }>>({})
-  const [dn, setDn] = useState('')
+  const [picked, setPicked] = useState<string[]>(df.picked ?? (poId ? [poId] : []))
+  const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
+  const [lots, setLots] = useState<Record<string, { batch: string; expiry?: string }>>(df.lots ?? {})
+  const [dn, setDn] = useState(df.dn ?? '')
   const att = usePendingFiles('buy')
   useEffect(() => {
     if (!sup) return
@@ -164,7 +166,7 @@ export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; 
   const pickAll = () => { if (ordersState === 'all') { setPicked([]); setOffLines(new Set()) } else setPicked(p => [...p, ...fits.map(o => o.poId).filter(id => !p.includes(id))]) }
   // BR-63: specific lines of a ticked order. Every line of a ticked order starts ticked; a line unticked is left off the
   // receipt (it stays open on its order), which is the same as receiving 0 of it but says so plainly.
-  const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set())
+  const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set(df.offLines ?? []))
   const k = (r: SOpenPOLine) => `${r.poId}:${r.lineNo}`
   const q = (r: SOpenPOLine) => qty[k(r)] !== undefined ? Number(qty[k(r)]) || 0 : Number(r.toReceive)
   const chosen = (rows ?? []).filter(r => picked.includes(r.poId))
@@ -175,13 +177,15 @@ export function GRNMulti({ supplierId, poId, fromForm }: { supplierId?: string; 
   const over = sending.find(r => q(r) > Number(r.toReceive) + 1e-9 || q(r) < 0)
   const missingBatch = sending.find(r => r.batchTracked && q(r) > 0 && !lots[k(r)]?.batch?.trim())
   const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch
-  const save = () => void serverAct(() => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) }),
+  // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
+  const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { multi: true, sup, picked, offLines: [...offLines], qty, lots, dn },
+    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: value, date: today(), text: [dn.trim(), [...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id), closeForm: fromForm }, () => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) })),
     r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.`)
     .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); if (fromForm) closeAllDrawers(); openDrawer({ kind: 'grn', id: r.id }, !fromForm) } })
   const unit = (r: SOpenPOLine) => r.uom && Number(r.uomFactor) !== 1 ? ` (${+(Number(r.toReceive) / Number(r.uomFactor)).toFixed(4)} ${r.uom})` : ''
   return (
-    <Drawer xwide dirty={picked.length > 0} title="Receive several orders together" subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and post one goods receipt."
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-multi-save">Receive goods</Btn></Actions>}>
+    <Drawer xwide dirty={picked.length > 0} title={draftTitle(draft, 'goods receipt', 'Receive several orders together')} subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and save one goods receipt."
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="grn-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-multi-dn" /></Field>
@@ -316,7 +320,7 @@ export function DirectReturnNew({ kind, partyId, draft }: { kind: 'prn' | 'srn';
       .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.id); openDrawer({ kind: 'srn', id: r.id }, true) } })
   }
   return (
-    <Drawer wide title={prn ? 'New purchase return without a purchase order' : 'New sales return without an invoice'}
+    <Drawer wide title={draftTitle(draft, prn ? 'purchase return' : 'sales return', prn ? 'New purchase return without a purchase order' : 'New sales return without an invoice')}
       subtitle={prn ? 'Goods go back to the supplier at the price they credit. The debit note is held with them to set against their bills.' : 'Goods come back into the store at their current cost. The credit note is held as the customer\'s credit.'}
       footer={<Actions><Btn perm={prn ? ['procurement', 'post'] : ['finance', 'create']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid={`${kind}-direct-save`}>Save</Btn></Actions>}>
       <div className="form-grid">
@@ -410,12 +414,12 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
       : `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
     .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer({ kind: 'so', id: r.soId }, true) } })
   return (
-    <Drawer wide title={quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order'} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
+    <Drawer wide title={draftTitle(draft, 'delivery note', quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order')} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
       footer={<Actions><Btn perm={draft?.amend ? undefined : ['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="dn-date" /></Field>
+        <Field label="Date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="dn-date" /></Field>
         <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="dn-vehicle" /></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="dn-ref" /></Field>
       </div>

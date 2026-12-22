@@ -2117,13 +2117,17 @@ export interface DraftSummary { party?: string; amount?: number | string | null;
 /** A draft opened again for Edit: its id and the version read (two edits cannot cross). */
 export interface DraftEdit { id: string; version: number; form: Record<string, unknown>
   /** BR-105: the form reopened to amend a posted document (Owner and Finance): Save reverses it and posts the change on the same number */
-  amend?: { type: string; id: string; reason: string } }
+  amend?: { type: string; id: string; no?: string; reason: string }
+  /** what the draft will post (amend: what was posted), as the server keeps it */
+  payload?: Record<string, unknown> }
 interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>; summary: DraftSummary; edit?: DraftEdit | null
   /** the files picked on the form, uploaded to the draft once it is kept (they move to the document on Submit) */
-  files?: (draftId: string) => Promise<unknown> }
+  files?: (draftId: string) => Promise<unknown>
+  /** the form was opened from another form of the same document: that one closes too once the draft is kept */
+  closeForm?: boolean }
 let draftCapture: DraftCapture | null = null
 /** Answer of a Save that kept a draft (nothing was posted). */
-export interface DraftSaved { postingDraft: SPostingDraft }
+export interface DraftSaved { postingDraft: SPostingDraft; closeForm?: boolean }
 export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
 const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
 async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
@@ -2138,7 +2142,7 @@ async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promis
   // screen then attaches its files to the posted document itself, as it does when the draft is switched off)
   if (autoSubmitForTests()) return (await submitPostingDraftOnServer(r.draft!.id)).result
   await c.files?.(r.draft!.id)
-  return { postingDraft: r.draft! }
+  return { postingDraft: r.draft!, ...(c.closeForm ? { closeForm: true } : {}) }
 }
 /**
  * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft

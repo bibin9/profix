@@ -1,4 +1,5 @@
 import { t as tx, tCount, tf, tStatus } from '../lib/i18n'
+import { draftTitle, keptDate } from '../lib/draftTitle'
 import { PendingForParty } from './CombinePending'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { linesEntered } from '../lib/unsavedDrafts'
@@ -976,7 +977,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide dirty={linesEntered(startLines, lines)} title={direct ? 'New sales invoice' : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={linesEntered(startLines, lines)} title={direct ? draftTitle(postingDraft, 'sales invoice', 'New sales invoice') : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
@@ -1033,7 +1034,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             <div className="paper-title">{direct ? 'Tax invoice' : 'Sales order'}</div>
             <dl>
               <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
-              {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
+              {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} {...keptDate(postingDraft)} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">Choose warehouse…</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
               <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} testid="so" /></dd>
               {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label="Customer LPO number" title="The customer's own purchase order number. It prints on the order and goes on its invoices." data-testid="so-lpo" /></dd></>}

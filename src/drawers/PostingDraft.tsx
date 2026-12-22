@@ -3,9 +3,11 @@
  * cost keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Send, Pencil, Trash2, FileClock } from 'lucide-react'
-import { useApp, type DrawerSpec } from '../lib/store'
+import { useApp, WithBooks, type DrawerSpec } from '../lib/store'
+import { asReversed } from '../lib/asReversed'
+import type { Data } from '../lib/types'
 import { t as tx, tf } from '../lib/i18n'
 import { Drawer, Field, Modal, AsideBlock, AsideRow, Badge, Section } from '../components/ui'
 import { Btn, Actions } from './common'
@@ -41,12 +43,12 @@ export function draftFormSpec(d: Pick<SPostingDraft, 'docType' | 'id'> & { form?
     case 'journal': return { kind: 'journal-new', ...of }
     case 'supplier_payment': return { kind: 'supplier-pay', ...of }
     case 'receipt': return { kind: 'receipt-new', ...of }
-    case 'bill': return { kind: 'bill-new', ...of }
-    case 'invoice': return { kind: 'invoice-new', ...of }
-    case 'delivery': return { kind: 'dn-new', ...of }
-    case 'grn': return { kind: 'grn-new', ...of }
-    case 'credit_note': return typeof f.invoiceId === 'string' ? { kind: 'srn-new', invoiceId: f.invoiceId, ...of } : { kind: 'ret-direct', for: 'srn', ...of }
-    case 'purchase_return': return typeof f.poId === 'string' ? { kind: 'prn-new', poId: f.poId, ...of } : { kind: 'ret-direct', for: 'prn', ...of }
+    case 'bill': return f.multi ? { kind: 'bill-multi', ...of } : { kind: 'bill-new', ...of }
+    case 'invoice': return f.multi ? { kind: 'so-multi', mode: 'invoice', ...of } : { kind: 'invoice-new', ...of }
+    case 'delivery': return f.multi ? { kind: 'so-multi', mode: 'deliver', ...of } : { kind: 'dn-new', ...of }
+    case 'grn': return f.multi ? { kind: 'grn-multi', ...of } : { kind: 'grn-new', ...of }
+    case 'credit_note': return f.multi ? { kind: 'return-multi', side: 'customer', ...of } : typeof f.invoiceId === 'string' ? { kind: 'srn-new', invoiceId: f.invoiceId, ...of } : { kind: 'ret-direct', for: 'srn', ...of }
+    case 'purchase_return': return f.multi ? { kind: 'return-multi', side: 'supplier', ...of } : typeof f.poId === 'string' ? { kind: 'prn-new', poId: f.poId, ...of } : { kind: 'ret-direct', for: 'prn', ...of }
     case 'stock_entry': return { kind: 'ste-new', purpose: (f.purpose as 'Material Issue' | 'Material Receipt' | 'Damage') ?? 'Material Issue', ...of }
     case 'pdc': return { kind: 'pdc-new', direction: f.direction === 'out' ? 'out' : 'in', ...of }
     case 'landed_cost': return { kind: 'lcv-new', ...of }
@@ -58,6 +60,8 @@ export function draftFormSpec(d: Pick<SPostingDraft, 'docType' | 'id'> & { form?
 export function postedSpec(s: Pick<PostingSubmitted, 'view' | 'docId' | 'result'>): DrawerSpec | null {
   const id = s.docId
   if (!id) return null
+  // Process Setup asks for approval of returns first: Submit made a return request, not the return
+  if (s.result?.returnRequest) return { kind: 'retreq', id }
   switch (s.view) {
     case 'invoice': return { kind: 'invoice', id }
     case 'delivery': return { kind: 'dn', id }
@@ -85,20 +89,33 @@ export function DraftLoader({ id, children, amend }: { id: string; children: (d:
     postingDraftOnServer(id).then(r => {
       if (!live) return
       // BR-105: the draft a posted document was submitted from, reopened to amend it (the server checks who may)
-      if (amend) { setD({ id: r.id, version: r.version, form: r.form ?? {}, amend }); return }
+      if (amend) { setD({ id: r.id, version: r.version, form: r.form ?? {}, payload: r.payload, amend }); return }
       if (!r.actions.includes('edit')) { toast('err', r.status === 'submitted' ? tf('This draft was already submitted as {no}.', { no: r.submittedDocNo ?? '' }) : tx('Only the person who made this draft, or the Owner, can change it.')); closeDrawer(); return }
       setD({ id: r.id, version: r.version, form: r.form ?? {} })
     }).catch(e => { if (live) { toast('err', (e as Error).message); closeDrawer() } })
     return () => { live = false }
   }, [id, closeDrawer, toast, amend])
+  // the amended document is reversed when it is saved: its form shows what is then free to pick again
+  const reversed = useCallback((books: Data) => d?.amend ? asReversed(books, d.amend, d.payload ?? {}) : books, [d])
   if (!d) return <Drawer title={tx('Opening the draft…')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
-  return <>{children(d)}</>
+  return d.amend ? <WithBooks change={reversed}>{children(d)}</WithBooks> : <>{children(d)}</>
 }
 
 /** What a draft holds, as its lines: items with quantity and price, or accounts with debit and credit. */
-function DraftLines({ payload }: { payload: Record<string, unknown> }) {
+function DraftLines({ payload, path = '' }: { payload: Record<string, unknown>; path?: string }) {
   const { idx } = useApp()
-  const lines = (Array.isArray(payload.lines) ? payload.lines : Array.isArray(payload.charges) ? payload.charges : []) as Record<string, unknown>[]
+  const rowsOf = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
+  // a document made from orders or invoices names their lines by number: found here, so each row says which item it is
+  const from = /^\/(purchase-orders|sales-orders|sales-invoices)\/([^/]+)\//.exec(path)
+  const sourceOf = (l: Record<string, unknown>): { no: string; line?: { sku: string } } | null => {
+    const at = Number(l.poLineNo ?? l.lineNo) - 1
+    const id = String(l.poId ?? l.soId ?? l.invoiceId ?? payload.poId ?? payload.soId ?? payload.invoiceId ?? from?.[2] ?? '')
+    const x = idx.data.pos.find(p => p.id === id) ?? idx.data.salesOrders.find(o => o.id === id) ?? idx.data.invoices.find(i => i.id === id)
+    return x ? { no: x.no, line: x.lines?.[at] } : null
+  }
+  // several orders (or invoices) on one document: every order's lines, in one table
+  const nested = [...rowsOf(payload.orders), ...rowsOf(payload.invoices)].flatMap(o => rowsOf(o.lines).map(l => ({ ...l, poId: o.poId, soId: o.soId, invoiceId: o.invoiceId }) as Record<string, unknown>))
+  const lines = Array.isArray(payload.lines) ? rowsOf(payload.lines) : Array.isArray(payload.charges) ? rowsOf(payload.charges) : nested
   const allocs = (Array.isArray(payload.allocations) ? payload.allocations : []) as Record<string, unknown>[]
   if (!lines.length && !allocs.length) return null
   const n = (v: unknown) => Number(v ?? 0)
@@ -113,8 +130,9 @@ function DraftLines({ payload }: { payload: Record<string, unknown> }) {
   if (lines.length) {
     const price = (l: Record<string, unknown>) => l.unitPrice ?? l.unitCost ?? l.price
     return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Quantity')}</th><th className="num">{tx('Price')}</th></tr></thead>
-      <tbody>{lines.map((l, i) => { const sku = String(l.sku ?? ''); const it = sku ? idx.items.get(sku) : undefined
-        return <tr key={i}><td>{sku ? `${sku} · ${it?.name ?? ''}` : l.lineNo != null ? tf('Line {n} of the order', { n: String(l.lineNo) }) : ''}</td><td className="num">{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}</td><td className="num">{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
+      <tbody>{lines.map((l, i) => { const src = l.sku ? null : sourceOf(l); const sku = String(l.sku ?? src?.line?.sku ?? ''); const it = sku ? idx.items.get(sku) : undefined
+        const no = l.poLineNo ?? l.lineNo, account = l.account ? idx.data.accounts.find(a => a.code === l.account)?.name : undefined
+        return <tr key={i}><td>{sku ? <>{`${sku} · ${it?.name ?? ''}`}{src && <span className="muted small"> {src.no}</span>}</> : l.account ? `${String(l.account)} · ${account ?? ''}` : no != null ? tf('Line {n} of the order', { n: String(no) }) : String(l.description ?? '')}</td><td className="num">{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}</td><td className="num">{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
   }
   return <Section title={tx('Against')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Document')}</th><th className="num">{tx('Amount')}</th></tr></thead>
     <tbody>{allocs.map((a, i) => { const id = String(a.invoiceId ?? a.billId ?? ''); const no = idx.data.invoices.find(x => x.id === id)?.no ?? idx.data.bills.find(x => x.id === id)?.no ?? id
@@ -162,7 +180,7 @@ export function PostingDraftView({ id }: { id: string }) {
           {d.amount != null && <Field label="Amount"><b data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b></Field>}
           {d.summary && <Field label="Details" wide>{d.summary}</Field>}
         </div>
-        {d.payload && <DraftLines payload={d.payload} />}
+        {d.payload && <DraftLines payload={d.payload} path={d.path} />}
         <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
         <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>

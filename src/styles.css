@@ -2506,6 +2506,8 @@ tr:hover .profile-link-ico, .profile-link-ico:focus-visible { opacity: 1; backgr
   body:has(.drawer-wrap) .toasts { top: auto; bottom: 20px; left: 20px; transform: none; align-items: flex-start; }
   /* round 6: over a full-screen form the footer spans the width, so messages sit just above it, never over Save or Cancel */
   body:has(.drawer-full .drawer-foot) .toasts { bottom: calc(var(--drawer-foot-h, 64px) + 12px); }
+  /* 22 Dec: the same over every document at the full window width (a saved draft's Submit and Delete are in its footer) */
+  body:has(.drawer-txn .drawer-foot) .toasts { bottom: calc(var(--drawer-foot-h, 64px) + 12px); }
 }
 
 /* usability audit UX-011: Help links big enough to tap, and the Open link outside the fold's header */

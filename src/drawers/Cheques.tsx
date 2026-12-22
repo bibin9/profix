@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { draftTitle } from '../lib/draftTitle'
 import { AlertTriangle } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
@@ -99,7 +100,7 @@ export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out';
     if (ok && id) openDrawer({ kind: 'pdc', id }, true)
   }
   return (
-    <Drawer title={inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque'} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
+    <Drawer title={draftTitle(draft, 'post-dated cheque', inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque')} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
