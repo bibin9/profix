@@ -804,7 +804,7 @@ export interface SLanded { id: string; docNo: string; date: string; receiptId: s
   alloc: { poLineNo: number; sku: string; qty: string; unitCost: string; amount: string; toStock: string; toCogs: string }[] }
 export const mapLanded = (l: SLanded): LandedCost => ({ id: l.id, no: l.docNo, date: l.date, poId: l.poId, receiptNo: l.receiptNo, receiptId: l.receiptId, supplierId: l.supplierId ?? '', billId: l.chargeBillId ?? '', supplierRef: l.supplierInvoiceNo, ...(l.payableAccount ? { payableAccount: l.payableAccount } : {}),
   charges: l.charges.map(c => ({ label: c.label, amount: n(c.amount), vat: c.vat })), method: l.allocateBy, by: l.createdBy ?? '',
-  alloc: l.alloc.map(a => ({ movementId: `${l.id}-${a.poLineNo}`, sku: a.sku, qty: n(a.qty), perUnit: n(a.qty) ? Math.round(n(a.amount) / n(a.qty) * 10000) / 10000 : 0, unitCost: n(a.unitCost) })) })
+  alloc: l.alloc.map(a => ({ movementId: `${l.id}-${a.poLineNo}`, sku: a.sku, qty: n(a.qty), amount: n(a.amount), perUnit: n(a.qty) ? Math.round(n(a.amount) / n(a.qty) * 10000) / 10000 : 0, unitCost: n(a.unitCost) })) })
 export const landedCostOnServer = (b: { receiptId: string; supplierId: string; supplierInvoiceNo: string; allocateBy: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }) =>
   api<SLanded>('POST', '/landed-costs', b)
 
@@ -1000,14 +1000,15 @@ export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Re
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
   lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
-    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string }[] }
+    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string }[] }
 const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received',
   requested: 'Requested', approved: 'Approved', part_approved: 'Part approved', rejected: 'Rejected' }
 /** BR-109: stages before anything leaves the sender (a refused transfer had left, and came back). */
 const NOT_SENT = new Set(['draft', 'requested', 'approved', 'part_approved'])
 function mapTransfer(t: STransfer): Transfer {
   const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received),
-    ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}) }))
+    ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}),
+    ...(l.sentValue != null && l.returnedValue != null ? { transitValue: round2(n(l.sentValue) - n(l.receivedValue ?? 0) - n(l.returnedValue) - n(l.writtenOffValue ?? 0)) } : {}) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
   // what the dispatch and receipts posted, to the fils (the panel's value card shows these, not today's average cost)
   const posted = (t.lines ?? []).some(l => l.sentValue != null)

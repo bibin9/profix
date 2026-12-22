@@ -27,7 +27,17 @@
     <meta name="twitter:description" content="Business ERP for UAE companies: stock across branches and warehouses, sales, purchasing, finance and VAT, HR and payroll, in one place." />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- 22 Dec: shown only if the app has not started after 8 seconds (an update going live, a slow or lost connection), so the
+         page is never left blank; the app replaces it when it starts. boot.js tries again by itself. -->
+    <style>
+      .boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font: 16px/1.5 system-ui, sans-serif; color: #111b32; background: #f5f7fa; opacity: 0; animation: boot-in .2s 8s forwards; }
+      .boot-now { animation-delay: 0s; }
+      .boot p { margin: 0; max-width: 420px; }
+      .boot a { padding: 10px 20px; border-radius: 8px; background: #111b32; color: #fff; text-decoration: none; }
+      @keyframes boot-in { to { opacity: 1; } }
+    </style>
+    <div id="root"><div class="boot" id="boot" role="status"><p><b>PROfix is taking longer than usual to open.</b><br />It may be updating. Reload to try again. Nothing you saved is lost.</p><p lang="ar" dir="rtl">يستغرق فتح PROfix وقتًا أطول من المعتاد. أعد التحميل للمحاولة مرة أخرى. لن تفقد شيئًا مما حفظته.</p><a href="./" id="boot-reload">Reload · إعادة التحميل</a></div></div>
+    <script src="./boot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

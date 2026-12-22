@@ -186,16 +186,15 @@ function LedgerSummaryTable({ rows, open }: { rows: LedgerSummary[]; open: Build
 const inTransit: ReportDef = {
   id: 'in-transit', title: 'Stock in Transit', short: 'In Transit',
   description: 'Dispatched transfers not yet fully received, plus transfers completed in the last 14 days, and imports billed by the supplier but not yet received.',
-  method: 'Outstanding = dispatched − received as of the selected date. Value at moving average cost. A branch filter matches the origin or destination.',
+  method: 'Outstanding = dispatched − received as of the selected date. Value at the cost the goods left the sender with, as on the Transfers list and in the ledger. A branch filter matches the origin or destination.',
   filters: ['asOf', 'branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const rows: Row[] = transitLines(idx, f.asOf).filter(l => (whs.has(l.transfer.fromWh) || whs.has(l.transfer.toWh)) && itemOk(idx.items.get(l.sku), f) &&
       (l.outstanding > 0 || (l.lastReceipt && daysBetween(l.lastReceipt, f.asOf) <= 14))).map(l => {
       const it = idx.items.get(l.sku)!
-      const avg = avgCostAsOf(idx, l.sku, f.asOf)
       return { _id: l.transfer.id + l.sku, _uom: it.uom, _tid: l.transfer.id, transfer: l.transfer.no, status: l.outstanding > 0 ? (l.received > 0 ? 'Partially Received' : 'In Transit') : 'Received', from: idx.whs.get(l.transfer.fromWh)?.name ?? l.transfer.fromName ?? l.transfer.fromWh, to: idx.whs.get(l.transfer.toWh)?.name ?? l.transfer.toName ?? l.transfer.toWh,
-        dispatched_on: l.dispatchDate, days: daysBetween(l.dispatchDate, f.asOf), sku: l.sku, name: it.name, dispatched: l.dispatched, received: l.received, outstanding: l.outstanding, value: round2(l.outstanding * avg), uom: it.uom }
+        dispatched_on: l.dispatchDate, days: daysBetween(l.dispatchDate, f.asOf), sku: l.sku, name: it.name, dispatched: l.dispatched, received: l.received, outstanding: l.outstanding, value: l.value, uom: it.uom }
     })
     // Client answer 15 Dec (3.1): imports billed by the overseas supplier and not yet received are Goods in Transit too.
     // Live figures from the order (transit = billed ahead, not yet received); value at what the bill charged for them.
