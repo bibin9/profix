@@ -1,3 +1,4 @@
+import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Paperclip, Upload, FileText, Trash2, Download, ExternalLink } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -65,6 +66,7 @@ export function Attachments({ docType, docId, canAdd, title, testid }: { docType
     api<Att[]>('GET', `/attachments?docType=${docType}&docId=${encodeURIComponent(docId)}`).then(setList).catch(() => setList([]))
   }, [docType, docId])
   useEffect(() => { if (server) load() }, [server, load])
+  useOnRefresh(() => { if (server) load() })
   const upload = async (files: FileList | null) => {
     const ok = acceptable(files, toast)
     if (!ok.length) { if (input.current) input.current.value = ''; return }

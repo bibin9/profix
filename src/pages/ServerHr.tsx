@@ -123,7 +123,9 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
   const [step, setStep] = useState<'advance' | 'settle' | null>(null)
   const [adv, setAdv] = useState({ amount: '', bankAccount: banks[0]?.code ?? '', note: '' })
   const load = () => employeeOnServer(id).then(setE, () => setE(null))
-  useEffect(() => { void load(); setStep(null) }, [id, idx.data])
+  useEffect(() => { void load() }, [id, idx.data])
+  // another person opened: their steps start closed. Records read again (Refresh, another tab) leave an open step as typed
+  useEffect(() => { setStep(null) }, [id])
   void users
   if (!e) return null
   const done = () => { setStep(null); void load(); onChanged() }

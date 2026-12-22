@@ -515,7 +515,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'If the customer is over the credit controls, it is saved as a sales order on credit hold instead; deliver it once Finance releases it.' },
     ] },
     { title: 'Collect payment', clicks: [
-      { do: 'Click Receive payment to record money against one or several invoices of a customer, or open an invoice and click Record payment.' },
+      { do: 'Click Receive payment to record money against one or several invoices of a customer, or open an invoice, click Receive payment, then Save and Submit.' },
       { do: 'Choose the Overdue tab to see who to chase.' },
     ] },
     { title: 'Other actions', clicks: [{ do: 'Print tax invoice for the customer, or Return goods to issue a credit note.' }] },

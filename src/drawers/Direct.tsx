@@ -1,6 +1,7 @@
 import { t as tx } from '../lib/i18n'
 /* "+ New" for screens whose documents are made from another document: a customer receipt over several invoices,
    and pickers that open the purchase order to receive against, the invoice to return goods on, or the order to return to a supplier. */
+import { draftTitle, keptDate } from '../lib/draftTitle'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { useApp } from '../lib/store'
@@ -64,13 +65,13 @@ export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: str
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer wide title={draft ? tx('Edit customer receipt draft') : 'New customer receipt'} subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
+    <Drawer wide title={draftTitle(draft, 'customer receipt', 'New customer receipt')} subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
       footer={<Actions><Btn perm={draft?.amend ? undefined : ['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0) || (excess > 0 && !asAdvance) || !!plan.error} onClick={save} data-testid="rcpt-save">{server ? 'Save receipt' : 'Record receipt'}{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer" required={server}><WrapSelect value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setTyped({}); setAmt(null); setAsAdvance(false) }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           {noDue.length > 0 && <optgroup label="Nothing due: kept as an advance">{noDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</WrapSelect></Field>
         <Field label="Received into"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="rcpt-bank">{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} /></Field>
         <Field label="Amount (AED)" hint={cust ? `Owes ${fmtAED(owing)}` : undefined}><input type="number" min={0} step={0.01} value={shown} placeholder={String(auto)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="rcpt-amount" /></Field>
         <Field label="Reference" hint="Transfer reference or cheque number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="rcpt-ref" /></Field>
       </div>

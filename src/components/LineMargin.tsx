@@ -1,3 +1,4 @@
+import { onDataRefresh } from '../lib/dataRefresh'
 import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/server'
@@ -18,6 +19,7 @@ import type { Item } from '../lib/types'
  */
 
 const cache = new Map<string, { at: number; p: Promise<Record<string, number | null>> }>()
+onDataRefresh(() => cache.clear())
 
 /** Who sees margin: the same rule as the server. */
 export function useSeesMargin() {
@@ -27,7 +29,7 @@ export function useSeesMargin() {
 
 /** The cost per stock unit of each item (null: no cost), or undefined while it is read or for a role that sees no margin. */
 export function useLineCosts(skus: string[]): Record<string, number | null> | undefined {
-  const { server, idx } = useApp()
+  const { server, idx, refreshTick } = useApp()
   const may = useSeesMargin()
   const want = [...new Set(skus.filter(Boolean))].sort()
   const key = may ? want.join(',') : ''
@@ -50,7 +52,7 @@ export function useLineCosts(skus: string[]): Record<string, number | null> | un
     hit.p.then(costs => { if (live) setRes({ key, costs }) }, () => { /* no margin shown when the cost cannot be read */ })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the question is its key
-  }, [key])
+  }, [key, refreshTick])
   return res && res.key === key ? res.costs : undefined
 }
 
