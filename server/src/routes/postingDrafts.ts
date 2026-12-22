@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { withCompany, type Tx } from '../db.js'
+import { withCompany, ambient, type Tx } from '../db.js'
+import { randomUUID } from 'node:crypto'
+import { postedTyped, mayDeletePosted, postedPlan, removeDocs, SPECS } from './chaindelete.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, isFullAdmin, requireScreenForPath, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
@@ -21,6 +23,13 @@ import type { Flow } from '../process/model.js'
  *   PUT    /api/posting-drafts/:id             Edit a draft (maker or Owner), with the version read (two edits cannot cross)
  *   DELETE /api/posting-drafts/:id             Delete a draft (maker or Owner); nothing was posted, so nothing is reversed
  *   POST   /api/posting-drafts/:id/submit      Submit: posts it once (a second press, or a second user, gets "already submitted")
+ *
+ * BR-105, amend a posted document (Owner and Finance), for one that was posted through Save then Submit:
+ *   GET    /api/posted-amend/:type/:id         whether it can be amended now (and why not), and the draft that holds its form
+ *   POST   /api/posted-amend/:type/:id         { reason, path, payload, form, summary }: in ONE transaction the old posting is
+ *                                              reversed (as Delete does) and the changed document posted through its own
+ *                                              route, on the same number and date. All or nothing: a refused posting
+ *                                              leaves the old document exactly as it was.
  */
 
 interface TypeInfo { label: string; flow: Flow; step: string; modules: ModuleId[]; paths: RegExp[]; view: string; attach?: string }
@@ -310,4 +319,69 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       return { submitted: true, docType: claimed.doc_type, view: t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
     })
   })
+  // ---- BR-105: amend a posted document ----
+  const AMEND_DRAFT: Record<string, string> = { sales_invoice: 'invoice', delivery_note: 'delivery', customer_receipt: 'receipt', goods_receipt: 'grn', purchase_bill: 'bill', supplier_payment: 'supplier_payment' }
+  /** the draft it was posted from, and the deliveries made with an invoice in the same posting (they are posted again with it) */
+  const amendBase = async (tx: Tx, p: Principal, type: string, id: string) => {
+    const t = postedTyped(type)
+    await mayDeletePosted(tx, p, t, id)
+    const d = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND submitted_doc_id=$2 AND status='submitted' AND doc_type=$3 ORDER BY submitted_at DESC LIMIT 1`,
+      [p.companyId, id, AMEND_DRAFT[t]])).rows[0] ?? null
+    const withIt = t === 'sales_invoice' && d && (d.payload as { deliver?: boolean }).deliver
+      ? (await tx.query<{ id: string }>(`SELECT delivery_id AS id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2 UNION SELECT id FROM delivery_note WHERE company_id=$1 AND invoice_id=$2`, [p.companyId, id])).rows.map(r => r.id) : []
+    const row = (await tx.query<{ doc_no: string; date: string }>(`SELECT doc_no, to_char(doc_date,'YYYY-MM-DD') AS date FROM ${SPECS[t].table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+    if (!row) throw notFound(SPECS[t].label)
+    return { t, d, withIt, no: row.doc_no, date: row.date }
+  }
+  app.get('/posted-amend/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = req.params as { type: string; id: string }
+    return withCompany(app.db, p.companyId, async tx => {
+      const b = await amendBase(tx, p, type, id)
+      const x = await postedPlan(tx, p, b.t, id, b.withIt)
+      const problems = [...(b.d ? [] : [{ text: 'It was not entered through Save and Submit, so its form cannot be opened again. Delete it and enter it again instead.' }]), ...x.problems]
+      return { available: !problems.length, draftId: b.d?.id ?? null, problems, docNo: b.no, date: b.date }
+    })
+  })
+  app.post('/posted-amend/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = req.params as { type: string; id: string }
+    const body = SaveZ.extend({ reason: z.string().trim().min(3, 'Say why it is amended.').max(500) }).parse(req.body)
+    return withCompany(app.db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
+      const b = await amendBase(tx, p, type, id)
+      if (!b.d) throw conflict('It was not entered through Save and Submit, so it cannot be amended here. Delete it and enter it again instead.')
+      const dt = typeOf(b.d.doc_type)
+      if (body.docType !== b.d.doc_type) throw badRequest('The amended document must be the same kind of document.')
+      checkPath(dt, body.path)
+      const x = await postedPlan(tx, p, b.t, id, b.withIt)
+      if (x.problems.length) throw conflict(`It cannot be amended: ${x.problems.map(q => q.text).join(' ')}`)
+      const old = { docNo: b.no, date: b.date, amount: b.d.amount, party: b.d.party_name }
+      // the old posting reversed; it gives up its number to the amended one and is hidden (kept under Deleted documents)
+      await removeDocs(tx, p, b.t, id, x, `Amended: ${body.reason}`, req.ip, 'posted_amend', async del => {
+        // the one change a posted row allows (migration 154): its number moves aside, for this row, in this transaction only
+        await tx.query(`SELECT set_config('app.amend_release', $1, true)`, [id])
+        await tx.query(`UPDATE ${SPECS[b.t].table} SET doc_no = doc_no || '~' || $3 WHERE company_id=$1 AND id=$2`, [p.companyId, id, del])
+        await tx.query(`SELECT set_config('app.amend_release', '', true)`)
+      })
+      // the changed document, through its own posting route, inside this transaction, on the same number and date
+      const payload = { ...(body.payload as Record<string, unknown>), date: b.date }
+      const forced = { series: b.no.split('-')[0]!, no: b.no, used: false }
+      const res = await ambient.run({ companyId: p.companyId, tx, forced }, () => post(req, body.path, payload, `amend-${randomUUID()}`))
+      if (!res.ok) {
+        const e = res.body as { message?: string } | null
+        throw Object.assign(badRequest(`${e?.message ?? `It could not be posted (${res.status}).`} Nothing was changed.`), { status: res.status >= 400 && res.status < 500 ? res.status : 400 })
+      }
+      // an invoice delivered with it is posted again with its delivery; a user who may not deliver would leave it undelivered
+      if (b.withIt.length && !(res.body as { delivery?: unknown } | null)?.delivery) throw forbidden('It was delivered with the invoice, and your role cannot deliver goods. Ask someone who can deliver to amend it. Nothing was changed.')
+      const nd = docOf(res.body)
+      if (nd.no !== b.no) throw conflict(`The amended document did not keep its number ${b.no}. Nothing was changed.`)
+      await tx.query(`UPDATE posting_draft SET path=$3, payload=$4, form=$5, party_name=$6, amount=$7, summary=$8, submitted_doc_id=$9, version=version+1, updated_by=$10, updated_at=now()
+        WHERE company_id=$1 AND id=$2`, [p.companyId, b.d.id, body.path, JSON.stringify(payload), JSON.stringify(body.form ?? {}), body.summary.party ?? '', amountOf(body.summary.amount), JSON.stringify(body.summary), nd.id, p.userId])
+      // History: the amended document carries the old values, the new ones and the reason
+      await audit(tx, p, 'amend', b.t, nd.id!, old, { docNo: nd.no, amount: amountOf(body.summary.amount), party: body.summary.party ?? '', reason: body.reason, replaces: id }, req.ip)
+      return { amended: true, docNo: nd.no, docId: nd.id, view: dt.view, result: res.body }
+    })
+  })
+
 }

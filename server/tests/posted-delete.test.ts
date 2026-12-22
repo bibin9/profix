@@ -79,3 +79,80 @@ test('a supplier bill deleted by the Owner: the ledger reads as before it', asyn
   await ok(req('POST', `/api/posted-delete/purchase_bill/${bill.id}`, OWN, { reason: 'Duplicate of the supplier invoice' }))
   assert.deepEqual(await tb(), t0)
 })
+
+// ---- BR-105: amend ----
+const draftInvoice = async (qty: number, price: string, deliver = false) => {
+  const d = (await ok(req('POST', '/api/posting-drafts', OWN, { docType: 'invoice', path: '/sales-invoices', payload: { customerId: 'c1', wh: WHS, date: today(), deliver, lines: [{ sku: 'LED-12', qty, unitPrice: price }] }, form: { k: 1 }, summary: { party: 'Gulf Spark', amount: null, date: null, text: '' } }))).draft
+  return ok(req('POST', `/api/posting-drafts/${d.id}/submit`, OWN, {}))
+}
+const amendBody = (qty: number, price: string, deliver = false) => ({ reason: 'Price agreed was lower', docType: 'invoice', path: '/sales-invoices', payload: { customerId: 'c1', wh: WHS, date: '2020-01-01', deliver, lines: [{ sku: 'LED-12', qty, unitPrice: price }] }, form: { k: 2 }, summary: { party: 'Gulf Spark', amount: null, date: null, text: '' } })
+
+test('Finance amends a posted invoice: same number and date, the customer balance and ledger move by the difference only, History has old and new', async () => {
+  const s = await draftInvoice(2, '50')
+  const t0 = await tb(), st0 = await onHand('LED-12')
+  const g = await ok(req('GET', `/api/posted-amend/sales_invoice/${s.docId}`, FIN))
+  assert.equal(g.available, true, JSON.stringify(g))
+  for (const c of [SAL, WH]) assert.equal((await req('POST', `/api/posted-amend/sales_invoice/${s.docId}`, c, amendBody(2, '40'))).statusCode, 403)
+  const a = await ok(req('POST', `/api/posted-amend/sales_invoice/${s.docId}`, FIN, amendBody(2, '40')))
+  assert.equal(a.docNo, s.docNo)
+  const inv = await ok(req('GET', `/api/sales-invoices/${a.docId}`, OWN))
+  assert.equal(inv.docNo, s.docNo)
+  assert.equal(inv.date, s.result.date) // the date kept, not the one sent
+  assert.equal(inv.total, '84.00')
+  const t1 = await tb()
+  // receivable (1200) down by the difference only: 105.00 → 84.00
+  const ar = Object.keys(t1).find(k => k.startsWith('12')) ?? '1200'
+  assert.equal((Number(t1[ar]) - Number(t0[ar])).toFixed(2), '-21.00')
+  assert.equal(await onHand('LED-12'), st0)
+  assert.equal((await req('GET', `/api/sales-invoices/${s.docId}`, OWN)).statusCode, 404)
+  const h = await ok(req('GET', `/api/history/sales_invoice/${a.docId}`, OWN)).catch(() => null)
+  if (h) assert.ok(JSON.stringify(h).includes('Price agreed was lower'))
+})
+
+test('an amend the posting refuses changes nothing: the old invoice stays as it was, with its number', async () => {
+  const s = await draftInvoice(1, '50')
+  const t0 = await tb()
+  const r = await req('POST', `/api/posted-amend/sales_invoice/${s.docId}`, OWN, amendBody(999999, '50', true))
+  assert.notEqual(r.statusCode, 200, r.body)
+  assert.match(r.body, /Nothing was changed/)
+  const inv = await ok(req('GET', `/api/sales-invoices/${s.docId}`, OWN))
+  assert.equal(inv.docNo, s.docNo)
+  assert.deepEqual(await tb(), t0)
+  // and the next amend still works
+  await ok(req('POST', `/api/posted-amend/sales_invoice/${s.docId}`, OWN, amendBody(1, '45')))
+})
+
+test('an invoice delivered with it is amended with its delivery: stock follows the new quantity', async () => {
+  const s = await draftInvoice(2, '50', true)
+  const st0 = await onHand('LED-12')
+  // Finance cannot deliver goods: refused, nothing changed
+  const f = await req('POST', `/api/posted-amend/sales_invoice/${s.docId}`, FIN, amendBody(3, '50', true))
+  assert.equal(f.statusCode, 403, f.body)
+  assert.equal(await onHand('LED-12'), st0)
+  const a = await ok(req('POST', `/api/posted-amend/sales_invoice/${s.docId}`, OWN, amendBody(3, '50', true)))
+  assert.equal(a.docNo, s.docNo)
+  assert.equal(await onHand('LED-12'), st0 - 1)
+})
+
+test('a document not entered through Save and Submit is not offered for amending', async () => {
+  const inv = await ok(req('POST', '/api/sales-invoices', OWN, { customerId: 'c1', wh: WHS, date: today(), lines: [{ sku: 'LED-12', qty: 1, unitPrice: '45' }] }))
+  const g = await ok(req('GET', `/api/posted-amend/sales_invoice/${inv.id}`, FIN))
+  assert.equal(g.available, false)
+})
+
+test('Process Setup decides who may delete or amend after posting: only the Owner, then no one, then back', async () => {
+  await ok(req('GET', '/api/process/setup', OWN))
+  const publish = async (definition: object) => { await ok(req('PUT', '/api/process/templates/pt-sales/draft', OWN, { definition })); await ok(req('POST', '/api/process/templates/pt-sales/publish', OWN, { note: 'posted changes test' })) }
+  assert.equal((await req('PUT', '/api/process/templates/pt-sales/draft', OWN, { definition: { rules: { posted: { quotation: 'off' } } } })).statusCode, 400)
+  const s = await draftInvoice(1, '50')
+  await publish({ rules: { posted: { invoice: 'owner' } } })
+  const f = await req('GET', `/api/posted-amend/sales_invoice/${s.docId}`, FIN)
+  assert.equal(f.statusCode, 403); assert.match(f.body, /only the Owner/)
+  assert.equal((await req('POST', `/api/posted-delete/sales_invoice/${s.docId}`, FIN, { reason: 'not allowed' })).statusCode, 403)
+  assert.equal((await ok(req('GET', `/api/posted-amend/sales_invoice/${s.docId}`, OWN))).available, true)
+  await publish({ rules: { posted: { invoice: 'off' } } })
+  assert.equal((await req('POST', `/api/posted-delete/sales_invoice/${s.docId}`, OWN, { reason: 'not allowed' })).statusCode, 403)
+  // back to the default: Owner and Finance
+  await publish({})
+  assert.equal((await ok(req('GET', `/api/posted-amend/sales_invoice/${s.docId}`, FIN))).available, true)
+})

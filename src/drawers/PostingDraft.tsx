@@ -75,18 +75,20 @@ export function postedSpec(s: Pick<PostingSubmitted, 'view' | 'docId' | 'result'
 const STATUS_WORDS: Record<SPostingDraft['status'], string> = { draft: 'Draft', submitting: 'Submitting', submitted: 'Submitted' }
 
 /** Loads a draft for Edit, then draws its form with it. */
-export function DraftLoader({ id, children }: { id: string; children: (d: DraftEdit) => ReactNode }) {
+export function DraftLoader({ id, children, amend }: { id: string; children: (d: DraftEdit) => ReactNode; amend?: DraftEdit['amend'] }) {
   const { closeDrawer, toast } = useApp()
   const [d, setD] = useState<DraftEdit | null>(null)
   useEffect(() => {
     let live = true
     postingDraftOnServer(id).then(r => {
       if (!live) return
+      // BR-105: the draft a posted document was submitted from, reopened to amend it (the server checks who may)
+      if (amend) { setD({ id: r.id, version: r.version, form: r.form ?? {}, amend }); return }
       if (!r.actions.includes('edit')) { toast('err', r.status === 'submitted' ? tf('This draft was already submitted as {no}.', { no: r.submittedDocNo ?? '' }) : tx('Only the person who made this draft, or the Owner, can change it.')); closeDrawer(); return }
       setD({ id: r.id, version: r.version, form: r.form ?? {} })
     }).catch(e => { if (live) { toast('err', (e as Error).message); closeDrawer() } })
     return () => { live = false }
-  }, [id, closeDrawer, toast])
+  }, [id, closeDrawer, toast, amend])
   if (!d) return <Drawer title={tx('Opening the draft…')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
   return <>{children(d)}</>
 }

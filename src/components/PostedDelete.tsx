@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Trash2 } from 'lucide-react'
-import { useApp } from '../lib/store'
-import { api } from '../lib/server'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useApp, type DrawerSpec } from '../lib/store'
+import { api, amendCheckOnServer, postingDraftOnServer, type AmendCheck } from '../lib/server'
+import { draftFormSpec } from '../drawers/PostingDraft'
 import { t, tf } from '../lib/i18n'
 import { fmtQty } from '../lib/util'
 import { Btn, Field, Modal } from './ui'
@@ -56,6 +57,48 @@ export function PostedDelete({ type, id }: { type: string; id: string }) {
           {Number(im.vat.in) !== 0 && <li>{tf('Input VAT {amt} less', { amt: money(im.vat.in) })}</li>}
         </ul>}
         <Field label={t('Reason')} required wide><textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={t('e.g. Raised for the wrong customer')} data-testid="posted-delete-reason" /></Field>
+      </div>
+    </Modal>}
+  </>
+}
+
+/*
+ * BR-105 (20 Dec): Amend at the top of a posted document, for the Owner and Finance (Process Setup can narrow it to the
+ * Owner or switch it off, per step). Offered only when the server says it can be amended now: it was entered through
+ * Save and Submit (so its form can be opened again), nothing was made from it, and its period and VAT return are open.
+ * The reason is asked first; then the same form opens, filled, in this panel. Its Save reverses the old posting and posts
+ * the changed one on the same number and date, in one step. History keeps the old and new values and the reason.
+ */
+export const AMENDABLE = new Set(['sales_invoice', 'delivery_note', 'customer_receipt', 'goods_receipt', 'purchase_bill', 'supplier_payment'])
+export function PostedAmend({ type, id }: { type: string; id: string }) {
+  const { server, can, role, openDrawer, idx } = useApp()
+  const [c, setC] = useState<AmendCheck | null>(null)
+  const [ask, setAsk] = useState(false)
+  const [reason, setReason] = useState('')
+  const may = server && (role.id === 'owner' || can('finance', 'post'))
+  const books = idx.data
+  useEffect(() => {
+    if (!may) return
+    let live = true
+    amendCheckOnServer(type, id).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
+    return () => { live = false }
+  }, [may, type, id, books])
+  if (!may || !c?.available || !c.draftId) return null
+  const go = async () => {
+    const d = await postingDraftOnServer(c.draftId!)
+    const spec = draftFormSpec(d)
+    if (!spec) return
+    setAsk(false)
+    openDrawer({ ...spec, amendPosted: { type, id, reason: reason.trim() } } as DrawerSpec)
+  }
+  return <>
+    <Btn icon={<Pencil size={15} />} onClick={() => setAsk(true)} data-testid="posted-amend">{t('Amend')}</Btn>
+    {ask && <Modal title={tf('Amend {no}?', { no: c.docNo })} onClose={() => setAsk(false)} actions={<>
+      <Btn variant="primary" disabled={reason.trim().length < 3} onClick={() => void go()} data-testid="posted-amend-go">{t('Open to amend')}</Btn>
+      <Btn onClick={() => setAsk(false)} data-testid="posted-amend-cancel">{t('Cancel')}</Btn></>}>
+      <div data-testid="posted-amend-dialog">
+        <p>{tf('The form opens with what was posted. When you save it, the old entries are reversed and the changed document is posted as {no}, dated {date}, in one step. History keeps both.', { no: c.docNo, date: c.date })}</p>
+        <Field label={t('Reason')} required wide><textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={t('e.g. The price agreed was lower')} data-testid="posted-amend-reason" /></Field>
       </div>
     </Modal>}
   </>

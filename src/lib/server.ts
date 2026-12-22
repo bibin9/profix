@@ -2115,7 +2115,9 @@ export interface SPostingDraft {
 /** What a draft is shown as in lists: the customer or supplier, the amount, the date and a line of what it holds. */
 export interface DraftSummary { party?: string; amount?: number | string | null; date?: string | null; text?: string }
 /** A draft opened again for Edit: its id and the version read (two edits cannot cross). */
-export interface DraftEdit { id: string; version: number; form: Record<string, unknown> }
+export interface DraftEdit { id: string; version: number; form: Record<string, unknown>
+  /** BR-105: the form reopened to amend a posted document (Owner and Finance): Save reverses it and posts the change on the same number */
+  amend?: { type: string; id: string; reason: string } }
 interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>; summary: DraftSummary; edit?: DraftEdit | null
   /** the files picked on the form, uploaded to the draft once it is kept (they move to the document on Submit) */
   files?: (draftId: string) => Promise<unknown> }
@@ -2126,6 +2128,8 @@ export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r ===
 const autoSubmitForTests = () => { try { return localStorage.getItem('profix.e2e.submitDrafts') === '1' } catch { return false } }
 async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
   const b = { docType: c.docType, path, payload: body ?? {}, form: c.form, summary: { party: c.summary.party ?? '', amount: c.summary.amount ?? null, date: c.summary.date ?? null, text: c.summary.text ?? '' } }
+  // BR-105: amending a posted document: the old posting is reversed and this one posted on its number, in one step
+  if (c.edit?.amend) { const am = c.edit.amend; return (await api<{ result: unknown }>('POST', `/posted-amend/${encodeURIComponent(am.type)}/${encodeURIComponent(am.id)}`, { ...b, reason: am.reason })).result }
   if (c.edit) { const d = await api<SPostingDraft>('PUT', `/posting-drafts/${encodeURIComponent(c.edit.id)}`, { ...b, version: c.edit.version }); await c.files?.(d.id); return { postingDraft: d } }
   const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown }>('POST', '/posting-drafts', b)
   // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
@@ -2151,4 +2155,6 @@ export const postingDraftsOnServer = (q: { type?: PostingDocType; mine?: boolean
 export const postingDraftOnServer = (id: string) => api<SPostingDraft>('GET', `/posting-drafts/${encodeURIComponent(id)}`)
 export const deletePostingDraftOnServer = (id: string) => api<{ ok: true; draftNo: string }>('DELETE', `/posting-drafts/${encodeURIComponent(id)}`)
 export interface PostingSubmitted { submitted: true; docType: PostingDocType; view: string; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
+export interface AmendCheck { available: boolean; draftId: string | null; problems: { text: string }[]; docNo: string; date: string }
+export const amendCheckOnServer = (type: string, id: string) => api<AmendCheck>('GET', `/posted-amend/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
 export const submitPostingDraftOnServer = (id: string) => api<PostingSubmitted>('POST', `/posting-drafts/${encodeURIComponent(id)}/submit`, {})

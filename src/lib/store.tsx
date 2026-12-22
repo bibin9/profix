@@ -121,7 +121,9 @@ export interface Route { module: ModuleId; page?: string }
 export interface RfqPreset { wh: string; lines: { sku: string; qty: number }[]; soId?: string; soNo?: string; from: 'so' | 'low-stock' }
 export type DrawerSpec = { keep?: boolean; typed?: string
   /** BR-104 stage 3: a posting form opened again to edit this saved draft (by its id) */
-  draftOf?: string } & (
+  draftOf?: string
+  /** BR-105: with draftOf, the form reopened to amend the posted document it was submitted as */
+  amendPosted?: { type: string; id: string; reason: string } } & (
   | { kind: 'posting-draft'; id: string }
   | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string } }
