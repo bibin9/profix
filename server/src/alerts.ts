@@ -9,7 +9,7 @@
  */
 import { z } from 'zod'
 import type { Tx } from './db.js'
-import { can, type Principal } from './access.js'
+import { can, isFullAdmin, type Principal } from './access.js'
 import { D, Decimal } from './money.js'
 
 const f2 = (d: Decimal) => d.toFixed(2)
@@ -27,6 +27,8 @@ export const AlertSettings = z.object({
   lowMargin: z.object({ on: z.boolean().default(true), pct: z.number().min(0).max(95).default(10), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, pct: 10, days: 30 }),
   cashFlow: z.object({ on: z.boolean().default(true), days: z.number().int().min(7).max(90).default(30) }).default({ on: true, days: 30 }),
   customerPrices: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(90).default(7) }).default({ on: true, days: 7 }),
+  // BR-104 stage 3: posting documents saved as drafts and not submitted after this many days
+  oldDrafts: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),
 }).strict()
 export type AlertSettings = z.infer<typeof AlertSettings>
 export const defaultAlertSettings = (): AlertSettings => AlertSettings.parse({})
@@ -38,10 +40,10 @@ export async function alertSettings(tx: Tx, companyId: string): Promise<AlertSet
   return ok.success ? ok.data : defaultAlertSettings()
 }
 
-export type Area = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash'
+export type Area = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash' | 'drafts'
 export type Severity = 'high' | 'medium' | 'info'
 export type Open = { kind: 'invoice'; id: string } | { kind: 'bill'; id: string } | { kind: 'item'; sku: string }
-  | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'account'; code: string }
+  | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'account'; code: string } | { kind: 'draft'; id: string }
 export interface AlertRow { key: string; label: string; sub: string; amount?: string; days?: number; open?: Open }
 export interface Alert {
   id: keyof AlertSettings; area: Area; severity: Severity; title: string; detail: string; count: number; amount?: string
@@ -51,6 +53,7 @@ export const RULE_LABEL: Record<keyof AlertSettings, string> = {
   overdueInvoices: 'Overdue customer invoices', latePayers: 'Late payers', billsDue: 'Supplier bills due',
   shortStock: 'Short stock', slowStock: 'Slow-moving stock', unusualExpenses: 'Unusual expenses',
   lowMargin: 'Margin below the minimum', cashFlow: 'Cash flow trend', customerPrices: 'Customer prices ending',
+  oldDrafts: 'Drafts not submitted',
 }
 const ROWS = 8
 const money = (d: Decimal) => 'AED ' + Number(d.toFixed(2)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -66,6 +69,8 @@ export const ruleVisible = (p: Principal, id: keyof AlertSettings): boolean => {
     case 'customerPrices': return fin || can(p, 'sales', 'create')
     // what is lying unsold and what it is worth: stock viewers see the items, cost viewers also the value
     case 'slowStock': return inv
+    // BR-104 stage 3: every user has their own drafts; the Owner sees everyone's
+    case 'oldDrafts': return fin || sales || inv || can(p, 'procurement', 'view')
   }
 }
 
@@ -275,6 +280,27 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
         rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: `${r.customerName} · ${r.sku} ${r.itemName}`, sub: `${r.currency} ${D(r.price).toFixed(2)} a ${r.uom}, ${r.days === 0 ? 'last day today' : `ends ${r.validTo}, in ${r.days} day${r.days === 1 ? '' : 's'}`}`,
           days: r.days, open: { kind: 'party', type: 'customers', id: r.customerId } })),
         more: Math.max(0, rows.length - ROWS), report: { module: 'sales', page: 'price-lists' } })
+    }
+  }
+
+  // ---- BR-104 stage 3: drafts of posting documents left unsubmitted: the maker's own (the Owner sees every one) ----
+  if (want('oldDrafts')) {
+    const all = isFullAdmin(p)
+    const rows = (await tx.query<{ id: string; draftNo: string; type: string; party: string; amount: string | null; days: number; maker: string | null }>(
+      `SELECT d.id, d.draft_no AS "draftNo", d.doc_type AS type, d.party_name AS party, d.amount::text AS amount, ($2::date - d.created_at::date) AS days, u.name AS maker
+         FROM posting_draft d LEFT JOIN app_user u ON u.company_id=d.company_id AND u.id=d.created_by
+        WHERE d.company_id=$1 AND d.status='draft' AND d.created_at::date <= $2::date - $3::int AND ($4::boolean OR d.created_by=$5)
+          AND ($6::text[] IS NULL OR d.branch_id IS NULL OR d.branch_id = ANY($6))
+        ORDER BY d.created_at`, [p.companyId, on, s.oldDrafts.days, all, p.userId, br])).rows
+    if (rows.length) {
+      const total = rows.reduce((t, x) => t.plus(x.amount ?? 0), D(0))
+      out.push({ id: 'oldDrafts', area: 'drafts', severity: rows.some(r => r.days > s.oldDrafts.days * 2) ? 'high' : 'medium',
+        title: `${rows.length} draft${rows.length === 1 ? '' : 's'} not submitted for over ${s.oldDrafts.days} days`,
+        detail: 'Nothing in these is posted to stock or the books. Submit each one, or delete it if it is no longer needed.',
+        count: rows.length, amount: f2(total),
+        rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: `${r.draftNo} · ${r.type.replace(/_/g, ' ')}${r.party ? ` · ${r.party}` : ''}`,
+          sub: `${r.days} days old${all && r.maker ? `, saved by ${r.maker}` : ''}`, ...(r.amount != null ? { amount: D(r.amount).toFixed(2) } : {}), days: r.days, open: { kind: 'draft' as const, id: r.id } })),
+        more: Math.max(0, rows.length - ROWS) })
     }
   }
 

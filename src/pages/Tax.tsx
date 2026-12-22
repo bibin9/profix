@@ -3,6 +3,7 @@ import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, opening
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { useDraftTab } from '../drawers/PostingDraft'
 import { ServerStatementsPage } from './ServerClosing'
 import { journalFor, vatSummary, vatPeriods, ACC } from '../lib/accounting'
 import { pdcMaturity, statementOfAccount, statementEmail, fileVatReturn, payVatReturn, vatReturnFor, ftaAuditFile, corporateTax, fiscalYear, bookCorporateTax, ctDefaults, CT_THRESHOLD, SBR_REVENUE, postOpeningBalances, openingCheck, parseOpeningRows, bouncedCount, type OpeningInput } from '../lib/tax'
@@ -21,6 +22,8 @@ import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today
 /* ---------------- post-dated cheques ---------------- */
 export function ChequesPage() {
   const { idx, openDrawer } = useApp()
+  // BR-104 stage 3: cheques saved as drafts, under a Draft tab
+  const cDrafts = useDraftTab(['pdc'])
   const t = today()
   const [tab, setTab] = useState<'Received' | 'Issued'>('Received')
   const [status, setStatus] = useState('Live')
@@ -43,11 +46,11 @@ export function ChequesPage() {
       </div>
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['Received', 'Issued'] as const).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => { setTab(o); setStatus('Live') }} data-testid={`pdc-tab-${o}`}>{o} ({(idx.data.pdcs ?? []).filter(c => c.direction === (o === 'Received' ? 'in' : 'out')).length})</button>)}</div>
-        <div className="seg" role="tablist">{statuses.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{o === 'Live' ? 'Not yet cleared' : o}</button>)}</div>
+        <div className="seg" role="tablist">{statuses.map(o => <button key={o} role="tab" aria-selected={status === o && !cDrafts.on} className={status === o && !cDrafts.on ? 'on' : ''} onClick={() => { cDrafts.off(); setStatus(o) }}>{o === 'Live' ? 'Not yet cleared' : o}</button>)}{cDrafts.tab}</div>
       </div>
-      <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'pdc', id: r._id })} empty={<EmptyState title="No cheques here">Record a cheque with the button above.</EmptyState>}
+      {cDrafts.on ? cDrafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'pdc', id: r._id })} empty={<EmptyState title="No cheques here">Record a cheque with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'PDC' }, { key: 'party', label: tab === 'Received' ? 'Customer' : 'Supplier' }, { key: 'chequeNo', label: 'Cheque no.' }, { key: 'bank', label: 'Bank' }, { key: 'received', label: tab === 'Received' ? 'Received' : 'Issued', type: 'date' },
-          { key: 'chequeDate', label: 'Cheque date', type: 'date' }, { key: 'days', label: 'Days to go', render: r => r.days === null ? '' : Number(r.days) <= 0 ? <b className="ok-text">Due</b> : `${r.days} days` }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+          { key: 'chequeDate', label: 'Cheque date', type: 'date' }, { key: 'days', label: 'Days to go', render: r => r.days === null ? '' : Number(r.days) <= 0 ? <b className="ok-text">Due</b> : `${r.days} days` }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
       <DemoScope>Received cheques move from receivables to "Post-Dated Cheques Received" until they clear; issued cheques sit in "Post-Dated Cheques Issued" until the bank pays them. A cheque in hand still counts against the customer's credit limit.</DemoScope>
     </div>
   )
