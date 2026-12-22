@@ -393,4 +393,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'why-is-it-refused': 'Why your branch will not take this transfer. The goods go back to the sender, who sees this reason.',
   'why-it-is-needed': 'Why your branch needs this stock, for example a customer order. The sending branch sees it when they approve.',
   'why-less': 'Why you approve less than was asked on this line. The requesting branch sees it.',
+  // WhatsApp PR 1 (22 Dec), the server version
+  'mobile-number-for-whatsapp': 'The mobile number the customer agreed to get WhatsApp messages on, with the country code. A landline has no WhatsApp.',
+  'provider': 'Who carries your WhatsApp messages. Only the test connection is available so far; it never leaves PROfix.',
+  'template-name': 'The template name as Meta knows it: small letters, digits and underscores only, for example invoice_issued.',
+  'their-reply': 'What the customer replies on WhatsApp. A reply of STOP records their opt-out at once.',
+  'whatsapp-number': 'The business WhatsApp number customers see your messages come from, with the country code.',
 }

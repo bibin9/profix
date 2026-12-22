@@ -382,4 +382,11 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'ask-from': 'The warehouse of the other branch you ask for stock. Its available quantity shows beside each line.',
   'asked': 'The quantity the requesting branch asked for. The approved quantity can be lower, with a reason.',
   'driver': 'Who drives the goods to the other branch. It is printed on the dispatch note.',
+  // WhatsApp PR 1 (22 Dec), the server version
+  'access-token': 'The access token Meta or your WhatsApp provider gave you. It is kept sealed on the server, and only its last four characters are shown again.',
+  'daily-sending-limit': 'The most WhatsApp messages the company sends in one day (Dubai time). Once it is reached, sending starts again the next day.',
+  'filled-with': 'What fills this placeholder when a message is sent, taken from the document, such as the contact name or the amount.',
+  'from-customer': 'The opted-in customer the reply comes from. Only the test connection lets you simulate a reply.',
+  'how-they-agreed': 'How the customer agreed to get WhatsApp messages from you, for example in person or by a signed form.',
+  'how-they-asked-to-stop': 'How the customer asked you to stop sending them WhatsApp messages.',
 }
