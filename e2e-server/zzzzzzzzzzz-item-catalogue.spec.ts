@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 /* Item catalogue (BRD v1.2, BR-12 to BR-21), each scenario from the first step to the last, as each role:
    the category tree built from today's stock categories and groups, nested categories and their attributes made from the
-   Item Categories screen, the item form with Brand at the top and required, one SKU / Part Number, the tree in place of
+   Item Categories screen, the item form with Brand at the top (optional since 22 Dec), one SKU / Part Number, the tree in place of
    stock category and group, cost centre, item type and finish off the form, attribute checks, a service without a brand,
    a product family made from the variants left ticked on the preview (with edited codes and prices, and a clash shown
    before saving), each variant its own stock item, integrity checks on the tree, quick create from a purchase order line,
@@ -80,14 +80,14 @@ test('Owner: the tree from today\'s categories; nested categories and their attr
   await shot(page, 'cat-02-nested-with-attributes')
 })
 
-test('Owner: new simple item: one SKU / Part Number first, Description under the name, Barcode, Brand (required), Category (optional), the tree, hidden fields gone, attributes checked', async ({ page }) => {
+test('Owner: new simple item: one SKU / Part Number first, Description under the name, Barcode, Brand and Category (both optional), the tree, hidden fields gone, attributes checked', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
-  // BRD v1.3 BR-84/85 (15 Dec): Part Number, name with the description under it, Barcode, Brand (required on a new stock
-  // item), Category (optional), Picture
+  // BRD v1.3 BR-84/85 (15 Dec): Part Number, name with the description under it, Barcode, Brand (optional since
+  // 22 Dec), Category (optional), Picture
   expect(labels[0]).toContain('SKU / Part Number')
   expect(labels[1]).toContain('Item name')
   expect(labels[2]).toContain('Description')
@@ -95,7 +95,7 @@ test('Owner: new simple item: one SKU / Part Number first, Description under the
   expect(labels[4]).toContain('Brand')
   expect(labels[5]).toContain('Category')
   await expect(dr.getByTestId('item-desc')).toBeVisible()
-  await expect(dr.locator('.field', { hasText: 'Brand' }).first()).toHaveClass(/field-required/)
+  await expect(dr.locator('.field', { hasText: 'Brand' }).first()).not.toHaveClass(/field-required/)
   for (const gone of ['Stock group', 'Stock category', 'Cost centre', 'Part number']) expect(labels.join('|')).not.toContain(gone)
   // the optional fields are in the More segment of the one-page item form (BR-85 to BR-87)
   await dr.getByTestId('item-form-tab-more').click()
@@ -110,8 +110,8 @@ test('Owner: new simple item: one SKU / Part Number first, Description under the
   await shot(page, 'cat-03-new-item-form')
   // nothing filled in: each required field is marked
   await dr.getByTestId('item-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name, Brand')
-  await expect(dr.locator('.field-invalid')).toHaveCount(3)
+  await expect(toast(page)).toContainText('Fill in the required fields: SKU / Part Number, Item name.')
+  await expect(dr.locator('.field-invalid')).toHaveCount(2)
   await shot(page, 'cat-04-required-fields-marked')
   // a new brand from the dropdown's popup: picked straight away, the form keeps what was typed
   await dr.getByTestId('item-sku').fill(`FC${n}-BK`)

@@ -1,4 +1,5 @@
 import type { EditionId, IndustryId } from '../industry'
+import { DEC22_WORKFLOWS } from './dec22'
 
 /** The user manual, part 2: end-to-end workflows, each a chain of screens with the clicks on each one. */
 export interface Click { do: string; see?: string }
@@ -19,31 +20,39 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click New enquiry.', see: 'A side panel opens.' },
         { do: 'Choose the customer, how they asked (phone, email, WhatsApp) and type what they need, for example "LED panels for a new office".' },
         { do: 'Scan or type each item code in the box and press Enter, then set the quantity.', see: 'Each item appears as a line with the customer\'s price filled in.' },
-        { do: 'Click Save enquiry.', see: 'The enquiry gets a number such as ENQ-0160 and shows as Open.' },
+        { do: 'Click Save.', see: 'The enquiry is a Draft with a number such as ENQ-2026-00160. You can still edit or delete it.' },
+        { do: 'Click Submit.', see: 'The enquiry is Open and Prepare quotation appears.' },
       ] },
       { title: 'Prepare and send the quotation', screen: 'sales:quotations', clicks: [
-        { do: 'Click New quotation. Leave "From an enquiry" selected and pick the enquiry. (Or choose Direct quote if there was no enquiry.)' },
-        { do: 'Click Prepare quotation.', see: 'A Draft quotation opens with the same lines.' },
-        { do: 'Check the prices. Double-click a price to change it.' },
-        { do: 'Click Send to customer.', see: 'The status becomes Sent. If you gave a big discount, the button says Send for approval instead, and a manager must approve it first (Business and Enterprise).' },
+        { do: 'On the enquiry click Prepare quotation. (Or click New quotation: "From an enquiry" to pick one, "Direct quote" if there was none.)', see: 'The quotation form opens with the customer and the lines filled in.' },
+        { do: 'Check the prices, discount, validity and terms, then click Save.', see: 'The quotation is a Draft.' },
+        { do: 'Click Submit.', see: 'It is Ready to send. If Process Setup asks for approval, the button says Send for approval and the approver decides first.' },
+        { do: 'Click Email or WhatsApp to send it with its PDF, or print it, hand it over and click Mark as sent.', see: 'The status becomes Sent, with the date and how it was sent.' },
       ] },
       { title: 'Customer accepts: create the sales order', screen: 'sales:quotations', clicks: [
-        { do: 'Open the quotation and click Accept and create sales order (on the server: Make sales order; in the popup every line is accepted, so decline any line or part of a quantity the customer did not take, with the reason; then check the order form and save it; the quotation is then marked accepted).', see: 'A sales order (SO) opens with the same lines. Stock is now reserved for this customer.' },
+        { do: 'Open the quotation and click Make sales order.', see: 'A popup lists the quoted lines, all accepted.' },
+        { do: 'If the customer did not take everything, type the declined quantity and the reason on that line. Click Continue.', see: 'The sales order form opens with what was accepted.' },
+        { do: 'Type the customer\'s LPO number, check the lines and click Save.', see: 'The order is a Draft and the quotation is marked accepted. No stock is reserved yet.' },
+        { do: 'Click Submit.', see: 'The order is Confirmed and the stock is reserved. If a rule asks for approval, the button says Send for approval.' },
         { do: 'If the order shows On credit hold, the customer is over their credit limit. Finance must release it before delivery.' },
       ] },
       { title: 'Deliver the goods', screen: 'sales:orders', clicks: [
-        { do: 'Open the sales order and click Confirm delivery.', see: 'Stock goes down, a delivery note is created and the tax invoice (with 5% VAT) is raised automatically.' },
-        { do: 'To send only part, type the quantities in the "Deliver now" column and click Deliver these quantities. Deliver the rest later the same way.' },
-        { do: 'Click Print next to the delivery to print the delivery note for the driver.' },
+        { do: 'The storekeeper opens the sales order and clicks Create delivery note.', see: 'A review popup shows what is still to go.' },
+        { do: 'To send only part, lower Deliver now. Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
+        { do: 'Click Submit on the draft.', see: 'The delivery note gets its DN number and stock goes down. The order shows Partly delivered or Delivered.' },
+        { do: 'Click Print for the driver\'s copy.' },
+        { do: 'If your role may do both, Deliver and invoice together makes the delivery note and the tax invoice from one draft.' },
       ] },
       { title: 'Send the invoice and collect payment', screen: 'sales:invoices', clicks: [
-        { do: 'Open the invoice from the order (Open invoice) or from Sales › Invoices.' },
-        { do: 'Click Print tax invoice to print or save it as PDF for the customer.' },
+        { do: 'Finance opens the sales order and clicks Invoice delivered goods (or Invoice with changes to alter a price, a description or a quantity).', see: 'A draft tax invoice opens for what was delivered and not yet invoiced.' },
+        { do: 'Check it and click Submit.', see: 'The tax invoice gets its INV number and the customer owes the amount, with 5% VAT.' },
+        { do: 'Click Print tax invoice, Email or WhatsApp to give it to the customer.' },
+        { do: 'When they pay, open the invoice and click Receive payment.' },
         { do: 'When the money arrives, type the amount (or leave it empty for the full balance), click Save, then Submit on the draft.', see: 'The invoice shows Paid, and the customer\'s balance goes down.' },
         { do: 'If they pay by a future-dated cheque, use Finance › Post-Dated Cheques instead.' },
       ] },
     ],
-    mistakes: ['Creating a new sales order instead of accepting the quotation. Always accept the quotation, so the chain stays linked.', 'Typing a payment on the wrong invoice. Check the invoice number on the customer\'s remittance.', 'Delivering more than is available. The line shows "short for delivery" in red when stock is not enough.'] },
+    mistakes: ['Typing a new sales order instead of clicking Make sales order on the quotation. Start from the quotation, so the chain stays linked.', 'Typing a payment on the wrong invoice. Check the invoice number on the customer\'s remittance.', 'Delivering more than is available. The line shows "short for delivery" in red when stock is not enough.'] },
   { id: 'lead-to-order', area: 'Selling', title: 'Lead to order: work a new lead into a customer and a sale (CRM)', who: 'Sales', industries: B2B,
     intro: 'A new prospect comes in. You record them as a lead, follow up with calls and meetings, qualify them, convert them into a customer with a deal, quote, and win the order.',
     steps: [
@@ -75,11 +84,13 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Raise the invoice', screen: 'sales:invoices', clicks: [
         { do: 'Click New invoice. Choose the customer, date and warehouse.' },
         { do: 'Add the items with quantity and price. Check the credit warning, available stock and last price shown.' },
-        { do: 'Click Post sales invoice.', see: 'The invoice opens: stock issued, VAT posted. Click Print tax invoice.' },
+        { do: 'Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
+        { do: 'Click Submit.', see: 'The invoice is posted: stock is issued and VAT recorded. Click Print tax invoice.' },
       ] },
       { title: 'Receive payment', screen: 'finance:receipts', clicks: [
         { do: 'Click New receipt, choose the customer and the bank account.' },
-        { do: 'Tick the invoices paid (or none for oldest first), type the amount and reference, and click Record receipt.', see: 'The invoices show Paid or Partly paid.' },
+        { do: 'Tick the invoices paid (or none for oldest first), type the amount and reference, and click Save receipt.', see: 'A draft receipt opens.' },
+        { do: 'Click Submit.', see: 'The invoices show Paid or Partly paid.' },
       ] },
     ] },
   { id: 'campaign', area: 'Selling', title: 'Run a campaign and see what it brought in', who: 'Sales or Marketing', minEdition: 'business',
@@ -100,17 +111,18 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ] },
   { id: 'quick-sale', area: 'Selling', title: 'Quick sale: order, deliver, get paid', who: 'Sales or the counter', industries: STOCK,
-    intro: 'For customers who just want to buy: no enquiry or quotation needed. Six clicks from order to payment.',
+    intro: 'For customers who just want to buy: no enquiry or quotation needed. Three short documents: the order, the delivery with its invoice, and the receipt.',
     steps: [
       { title: 'Create the sales order', screen: 'sales:orders', clicks: [
-        { do: 'Click Quick Create (top right) › Sales Order, or New sales order on this screen.' },
+        { do: 'Click Quick actions (top right, or Alt+Q) › Sales Order, or New sales order on this screen.' },
         { do: 'Choose the customer and the warehouse it ships from.' },
         { do: 'Scan or type each item, press Enter and set the quantity.', see: 'Under each line you see how many are available.' },
-        { do: 'Click Confirm sales order.', see: 'The order opens with status Confirmed.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'The order shows Confirmed.' },
       ] },
       { title: 'Deliver and invoice in one click', screen: 'sales:orders', clicks: [
-        { do: 'Click Confirm delivery.', see: 'Stock goes down and the invoice is raised.' },
-        { do: 'Click Open invoice, type the amount received, click Save, then Submit on the draft.', see: 'The invoice shows Paid.' },
+        { do: 'Click Deliver and invoice together, check the quantities and click Save.', see: 'One draft holds the delivery and the invoice.' },
+        { do: 'Click Submit.', see: 'Stock goes down and the invoice is raised.' },
+        { do: 'On the invoice click Receive payment, type the amount received, click Save, then Submit on the draft.', see: 'The invoice shows Paid.' },
       ] },
     ] },
   { id: 'pos', area: 'Selling', title: 'Shop counter: open the till, sell, close the drawer', who: 'Cashier', industries: ['retail'],
@@ -137,7 +149,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Start from the invoice', screen: 'sales:invoices', clicks: [
         { do: 'Open the invoice the goods were sold on and click Return goods.' },
         { do: 'Type how many of each item came back and choose a reason.' },
-        { do: 'Click Receive return and issue credit note.', see: 'Stock goes up, a credit note is created and the invoice balance goes down. If the invoice was already paid, a "Credit due" balance shows.' },
+        { do: 'Click Save, then Submit on the draft. If your company approves returns first, Save keeps a return request instead, and it is posted once approved.', see: 'Stock goes up, a credit note is created and the invoice balance goes down. If the invoice was already paid, a "Credit due" balance shows.' },
       ] },
       { title: 'Refund if they already paid', screen: 'sales:invoices', clicks: [
         { do: 'On the same invoice, type the refund amount and click Record refund.', see: 'The money is paid out of the bank account.' },
@@ -148,9 +160,10 @@ export const WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Ask suppliers for prices (Business and Enterprise)', screen: 'procurement:rfqs', clicks: [
         { do: 'Click New request for quotation, add the items and quantities and tick three suppliers.' },
-        { do: 'Click Send to suppliers.' },
-        { do: 'When their prices come back, type them in. The cheapest is highlighted, with each supplier\'s scorecard grade.' },
-        { do: 'Click Award and raise PO on the best offer.', see: 'A purchase order is created for that supplier.' },
+        { do: 'Click Save, then Submit.', see: 'The request is Open and ready for the suppliers\' prices.' },
+        { do: 'When their prices come back, type each price and lead time and click Save beside it. The lowest is highlighted, with each supplier\'s scorecard grade.' },
+        { do: 'Choose the supplier and click Award and raise PO.', see: 'A purchase order is created for that supplier and linked here.' },
+        { do: 'Open that purchase order, check it and click Confirm and issue order.', see: 'It shows Pending receipt. Print it or email it to the supplier.' },
       ] },
       { title: 'Or order directly', screen: 'procurement:orders', clicks: [
         { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },
@@ -158,16 +171,20 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
         { do: 'When the truck arrives, open the purchase order.' },
-        { do: 'Count what arrived. To receive everything, click Receive goods. To receive part, type the quantities first.', see: 'A goods receipt (GRN) is created and stock goes up. The PO shows Partially received until everything has arrived, then Pending billing until the supplier\'s bill is recorded, then Closed (billed).' },
+        { do: 'Count what arrived and click Receive goods.', see: 'A review popup opens with what is still to come.' },
+        { do: 'Lower Receive now if only part came, type the supplier\'s delivery note number, and click Add landed cost for freight, duty or clearing. Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
+        { do: 'Click Submit.', see: 'The goods receipt (GRN) gets its number and stock goes up. The PO shows Partially received until everything has arrived, then Pending billing until the supplier\'s bill is recorded, then Closed (billed).' },
       ] },
       { title: 'Record the supplier\'s bill', screen: 'finance:bills', clicks: [
         { do: 'On the purchase order, click Record supplier bill (or New bill here).' },
-        { do: 'Type the supplier\'s invoice number, date and total from their paper.', see: 'If the total does not match what you received, the bill is held so someone can check it.' },
-        { do: 'Click Save bill.' },
+        { do: 'Type the supplier\'s invoice number, date and total from their paper.', see: 'A price that differs from the order is posted as a price difference.' },
+        { do: 'Lower Bill now to what has arrived. A quantity not received yet can be billed too: it stays in Goods in Transit until it comes.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'The bill gets its number and the supplier is owed the amount.' },
       ] },
       { title: 'Pay the supplier', screen: 'finance:supplier-payments', clicks: [
         { do: 'Click Pay supplier, choose the supplier and the bank account.' },
-        { do: 'Type the amount and click Record payment.', see: 'The payment settles their oldest bills first.' },
+        { do: 'Tick the bills to pay, or type the amount for the oldest first. Click Save payment.', see: 'A draft payment opens.' },
+        { do: 'Click Submit.', see: 'The bills show Paid or Partly paid. Print the payment voucher.' },
       ] },
     ],
     mistakes: ['Receiving goods that did not arrive. Only receive what you counted.', 'Recording the bill before the goods arrive: the system compares the bill with what was received.'] },
@@ -177,7 +194,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Start from the purchase order', screen: 'procurement:orders', clicks: [
         { do: 'Open the purchase order the goods came on and click Return goods.' },
         { do: 'Type the quantities going back and the reason.' },
-        { do: 'Click Return and raise debit note.', see: 'The return appears under Purchase › Purchase Returns with its debit note.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'Stock goes down and the return appears under Purchase › Purchase Returns with its debit note.' },
       ] },
     ] },
   { id: 'material-request', area: 'Buying', title: 'A site or branch asks for materials', who: 'Site staff, then a manager', industries: ['manufacturing', 'contracting'],
@@ -185,11 +202,12 @@ export const WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Raise the request', screen: 'procurement:requests', clicks: [
         { do: 'Click New material request, choose where the items are needed and by when.' },
-        { do: 'Add the items and quantities and click Send for approval.' },
+        { do: 'Add the items and quantities, say what they are for and click Save.', see: 'The request is a Draft.' },
+        { do: 'Click Submit.', see: 'It shows Awaiting approval.' },
       ] },
       { title: 'Approve and fill it', screen: 'procurement:requests', clicks: [
         { do: 'The approver opens it and clicks Approve.' },
-        { do: 'The request shows which warehouses have spare stock. Transfer from there, or request supplier quotes for the rest.', see: 'The request shows Fulfilled when everything is covered.' },
+        { do: 'The request shows which warehouses have spare stock. Click Transfer what\'s spare, or tick suppliers and click Request quotes for the rest.', see: 'The request shows Fulfilled when everything is covered.' },
       ] },
     ] },
   { id: 'transfer', area: 'Stock', title: 'Move stock between warehouses', who: 'Warehouse', industries: STOCK,
@@ -241,21 +259,21 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'On Sales Orders click New delivery note and choose the customer (or click Deliver several orders).', see: 'The note says how many orders have goods still to deliver.' },
         { do: 'Click Deliver pending orders together. Tick the orders going on this truck and type the vehicle number if you want it printed.' },
         { do: 'In Deliver now, lower any quantity that is not going today. The rest stays open on its order.' },
-        { do: 'Click Deliver goods, then Print the delivery note for the driver.', see: 'One delivery note; each order shows Partly delivered or Delivered.' },
+        { do: 'Click Save, then Submit on the draft. Print the delivery note for the driver.', see: 'One delivery note; each order shows Partly delivered or Delivered.' },
       ] },
       { title: 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', screen: 'sales:invoices', clicks: [
         { do: 'Click New invoice and choose the customer (Finance: Sales Orders › Invoice several orders).', see: 'The note says how many orders are waiting to be invoiced.' },
         { do: 'Click Invoice pending orders together.', see: 'Each order shows its delivery note numbers and what is ready to invoice.' },
-        { do: 'Tick the orders, check Invoice now (lower it to invoice part) and click Raise invoice.', see: 'One tax invoice with VAT for all ticked orders.' },
+        { do: 'Tick the orders, check Invoice now (lower it to invoice part), click Save, then Submit on the draft.', see: 'One tax invoice with VAT for all ticked orders.' },
       ] },
       { title: 'Bill and deliver in one step: goods not yet sent (Sales, Owner; not Finance)', screen: 'sales:invoices', clicks: [
         { do: 'In the same panel tick Also deliver goods not yet sent.', see: 'Orders with goods still in the warehouse are listed; the lines show "+2 not yet sent".' },
-        { do: 'Tick the orders and click Raise invoice.', see: 'The invoice and its delivery note are made together. Record the delivery receipt on the invoice once the customer signs.' },
+        { do: 'Tick the orders, click Save, then Submit on the draft.', see: 'The invoice and its delivery note are made together. Record the delivery receipt on the invoice once the customer signs.' },
       ] },
       { title: 'One receipt for several invoices (Finance, Owner)', screen: 'finance:receipts', clicks: [
         { do: 'Click New receipt and choose the customer.', see: 'Their open invoices are listed and the amount fills in with what they owe.' },
         { do: 'Tick the invoices the money is for (none ticked: oldest first), choose Received into and type the transfer or cheque number.' },
-        { do: 'Click Record receipt.', see: 'The receipt lists each invoice under Allocated to.' },
+        { do: 'Click Save receipt, then Submit on the draft.', see: 'The receipt lists each invoice under Allocated to.' },
       ] },
     ],
     mistakes: ['Expecting the note with only one pending order: it shows only when two or more are pending.', 'Ticking an order of another branch first: untick everything and start again; the first tick decides the branch, store and currency.', 'Looking for an undelivered order in the invoice panel as Finance: Finance invoices only what was delivered.'] },
@@ -266,20 +284,20 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click New goods receipt, then Receive several orders together (or Receive without a purchase order and choose the supplier).', see: 'The note says how many open orders are waiting for goods.' },
         { do: 'Click Receive pending orders together and tick the orders on the truck.' },
         { do: 'Count the goods and type what really arrived. What did not come stays open on its order.' },
-        { do: 'Click Receive goods.', see: 'One goods receipt lists every order it covers and the order line of each item.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'One goods receipt lists every order it covers and the order line of each item.' },
       ] },
       { title: 'Several orders or goods receipts on one bill (Finance, Owner)', screen: 'finance:bills', clicks: [
         { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill, or start a new bill and choose its order.', see: 'The note says how many orders have goods received and not billed.' },
         { do: 'Click Bill received orders together and tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
         { do: 'Lower Bill now if they billed part; change Unit price if they charged a different price. Type the Supplier invoice no.', see: 'The net after order discounts should match the supplier\'s invoice before VAT.' },
-        { do: 'Click Save bill.', see: 'One bill; each order shows it in its progress bar and linked documents.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'One bill; each order shows it in its progress bar and linked documents.' },
       ] },
       { title: 'One payment for several bills (Finance, Owner)', screen: 'finance:supplier-payments', clicks: [
         { do: 'Click Pay supplier and choose the supplier.', see: 'Their open bills are listed, oldest due first, and the amount fills in with the total open.' },
-        { do: 'Choose Pay from, type the cheque or transfer number and click Record payment.', see: 'The oldest bills are settled first; the payment lists them under Allocated to.' },
+        { do: 'Choose Pay from, type the cheque or transfer number and click Save payment, then Submit on the draft.', see: 'The oldest bills are settled first; the payment lists them under Allocated to.' },
       ] },
     ],
-    mistakes: ['Saving the bill without the supplier\'s invoice number: Save bill stays grey until it is typed.', 'Typing the price after discount: type the supplier\'s unit price; the order discount is applied for you.'] },
+    mistakes: ['Saving the bill without the supplier\'s invoice number: Save stays grey until it is typed.', 'Typing the price after discount: type the supplier\'s unit price; the order discount is applied for you.'] },
   { id: 'pick-pack', area: 'Stock', title: 'Pick and deliver several orders in one go', who: 'Warehouse', industries: ['trading', 'retail', 'manufacturing'], minEdition: 'business',
     intro: 'Instead of walking the warehouse once per order, put the day\'s orders on one pick list, collect everything in shelf order, then deliver them together.',
     steps: [
@@ -357,7 +375,7 @@ export const WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Receive the cheque', screen: 'finance:cheques', clicks: [
         { do: 'Click Receive cheque. Choose the customer, type the cheque number, bank, date and amount, and pick the invoices it pays.' },
-        { do: 'Click Record cheque.', see: 'The cheque shows In hand and the invoices are settled.' },
+        { do: 'Click Save, then Submit on the draft.', see: 'The cheque shows In hand and the invoices are settled.' },
       ] },
       { title: 'On the cheque date', screen: 'finance:cheques', clicks: [
         { do: 'Open the cheque and click Deposit.' },
@@ -512,7 +530,7 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'Ask for leave and get it approved. Unpaid leave is deducted in payroll automatically.',
     steps: [
       { title: 'Ask', screen: 'hr:leave', clicks: [
-        { do: 'Click New leave request, choose the employee, type of leave and the dates. Click Submit request.' },
+        { do: 'Click New leave request, choose the employee, type of leave and the dates. Click Request leave.' },
       ] },
       { title: 'Decide', screen: 'hr:leave', clicks: [
         { do: 'The manager clicks Approve or Reject on the request.', see: 'Approved days come off the annual leave balance (30 days a year).' },
@@ -550,9 +568,10 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Estimate (contracting)', screen: 'projects:estimates', clicks: [
         { do: 'Click New estimate. Add BOQ lines with materials, labour hours, equipment or a subcontractor\'s rate.', see: 'Overheads, contingency and markup are added to give the price.' },
         { do: 'Use Drawing take-off to count lights and sockets from a DXF plan.' },
-        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won.', see: 'The estimate becomes the project budget.' },
+        { do: 'Click Submit. A manager clicks Approve; click Print and send proposal for the customer. When you win the job, click Won, type the customer\'s PO number and the dates, and click Record the award.', see: 'A material request is raised for stock items that are short.' },
       ] },
       { title: 'Run the project', screen: 'projects:list', clicks: [
+        { do: 'Click New project. Type the name, customer, start and end, choose Fixed price or Time and materials, and type the contract value and, as cost budget, the labour cost from the estimate. Click Create project.' },
         { do: 'Open the project to see budget used, cost so far and margin.' },
         { do: 'Add tasks under Projects › Tasks and move them as work moves.' },
       ] },
@@ -670,3 +689,7 @@ addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'On the purchase
 addClick('combine-buying', 'Several orders or goods receipts on one bill (Finance, Owner)', { do: 'Quicker from the receipt: open the goods receipt that took several orders and click Record supplier bill.', see: 'Bill several orders together opens with all its orders ticked. The bill list then shows one row naming every order.' })
 addClick('combine-selling', 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', { do: 'Open the invoice afterwards.', see: 'Its order step and Linked documents name every order, and each delivery note once.' })
 addClick('transfer', 'Receive at the other end', { do: 'In the Transfers list each transfer is one row: Lines says how many items it moves, Received when it arrived. Click a row to see the items.' })
+
+/* 22 Dec: how every document moves, approvals, stock requests between branches, corrections, landed cost, write-offs, users
+   and customer prices. Added only. */
+WORKFLOWS.push(...DEC22_WORKFLOWS)

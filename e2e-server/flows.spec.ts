@@ -1909,10 +1909,10 @@ test('item master on the server: required fields marked and named when blank; ba
   await page.goto('/#/inventory/items')
   await page.getByRole('button', { name: 'New item' }).click()
   const dr = page.locator('.drawer').last()
-  // SKU / Part Number, item name, brand (a new stock item) and stock unit carry the required mark; barcode and category do
-  // not (BRD v1.3 BR-84, 15 Dec: Brand required, Category optional)
-  for (const l of ['SKU / Part Number', 'Item name', 'Brand', 'Stock unit']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
-  await expect(dr.locator('.field', { hasText: 'Category' }).first()).not.toHaveClass(/field-required/)
+  // SKU / Part Number, item name, and stock unit carry the required mark; barcode, brand and category do
+  // not (Brand optional since the owner's choice of 22 Dec)
+  for (const l of ['SKU / Part Number', 'Item name', 'Stock unit']) await expect(dr.locator('.field-required', { hasText: l }).first()).toBeVisible()
+  for (const l of ['Brand', 'Category']) await expect(dr.locator('.field', { hasText: l }).first()).not.toHaveClass(/field-required/)
   await expect(dr.locator('.field', { hasText: 'Barcode (optional)' })).not.toHaveClass(/field-required/)
   // BR-85: the barcode follows the name and description, before Brand and Category
   const labels = await dr.locator('.form-grid').first().locator('.field-label').allInnerTexts()
@@ -1921,7 +1921,7 @@ test('item master on the server: required fields marked and named when blank; ba
   await dr.getByTestId('item-cat').selectOption('')
   await shot(page, 'srv-97-item-required-fields')
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU / Part Number, Item name, Brand.')
+  await expect(page.locator('.toast').last()).toContainText('Fill in the required fields: SKU / Part Number, Item name.')
   // filled in, without a barcode: saved
   const sku = `REQ-${Date.now() % 100000}`
   await dr.getByPlaceholder('e.g. LED-24').fill(sku)
