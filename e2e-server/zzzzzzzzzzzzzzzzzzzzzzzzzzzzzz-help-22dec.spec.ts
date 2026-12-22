@@ -27,16 +27,22 @@ for (const [who, role, sees, not] of ROLES) test(`the added processes in the man
   if (sees.length) await page.getByTestId(`manual-flow-${sees.at(-1)}`).scrollIntoViewIfNeeded()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/h22-manual-${role}.png` })
 })
-const MASTERS = ['finance/cost-centre-master', 'finance/bank-accounts', 'inventory/item-lists', 'crm/customer-types', 'crm/titles', 'crm/places', 'procurement/landed-charge-types', 'settings/lists']
+const MASTERS: Record<string, string> = {
+  'finance/cost-centre-master': 'Cost Centres', 'finance/bank-accounts': 'Bank Accounts', 'inventory/item-lists': 'Brands, Divisions & Item Types', 'crm/customer-types': 'Customer Types',
+  'crm/titles': 'Titles', 'crm/places': 'Countries & Cities', 'procurement/landed-charge-types': 'Landed Cost Charge Types', 'settings/lists': 'Your Own Lists',
+}
 test('the masters that had no Help button have one, with steps', async ({ page }) => {
   await signIn(page, 'layla')
-  for (const r of MASTERS) {
+  for (const [r, name] of Object.entries(MASTERS)) {
     await open(page, r)
     await page.getByTestId('help-btn').click()
     await expect(page.getByTestId('help-panel').getByText(/^(Add one|Add a bank account|Add or change a charge type|Make a list)$/)).toBeVisible()
+    await expect(page.getByTestId('help-panel')).toContainText(name)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/h22-${r.replace('/', '-')}.png` })
     await page.getByTestId('help-close').click()
   }
+  await open(page, 'reports/help')
+  for (const [r, name] of Object.entries(MASTERS)) await expect(page.getByTestId(`manual-screen-${r.replace('/', ':')}`)).toContainText(name)
 })
 test('screen help says Save keeps a draft and Submit posts', async ({ page }) => {
   await signIn(page, 'layla')
