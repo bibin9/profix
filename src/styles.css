@@ -177,6 +177,8 @@ html.presentation .tf input, html.presentation .tf select { font-size: 16px; min
 
 /* ---------- tables ---------- */
 .table-card { overflow: hidden; }
+/* a table wider than its card scrolls sideways instead of losing its last columns (UAT 22 Dec: My Tasks buttons, Stock Count) */
+.table-card:has(> table.dt) { overflow-x: auto; overflow-y: hidden; }
 .table-wrap { overflow: auto; max-height: calc(100vh - 230px); }
 .report .table-wrap { max-height: calc(100vh - 160px); }
 .dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
@@ -3002,6 +3004,9 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .pa-bar > .pa-find, .pa-bar > select { font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); min-width: 0; max-width: 100%; }
 .pa-bar > .pa-find { flex: 1 1 200px; max-width: 320px; }
 .pa-stack.table-card { margin-bottom: 14px; }
+/* the buttons of a list wider than the window stay in view (UAT 22 Dec: they were cut off below about 1,100 px) */
+@media (min-width: 761px) { .pa-stack .dt tbody td.sticky-r { background: var(--card); } }
+@media (max-width: 760px) { .pa-stack .dt .sticky-r { position: static; box-shadow: none; } }
 .ps-panel:has(.pa-stack) { width: min(720px, 100vw); }
 /* the reason popup opens over the review panel, not behind it */
 .ps-panel-wrap ~ .modal-wrap { z-index: 61; }
