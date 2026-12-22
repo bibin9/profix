@@ -307,7 +307,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an item', clicks: [
       { do: 'Click New item.' },
-      { do: 'Fill in the SKU (a short code like LED-12), the name, brand, unit, category, cost and list price. Add the barcode if it has one.' },
+      { do: 'Fill in the SKU (a short code like LED-12), the name, unit, category, cost and list price. Add the brand and barcode if it has them.' },
       { do: 'Set the reorder level: below this quantity the item shows as low stock.' },
       { do: 'Tick batch or serial tracking only if you must trace lots or individual units.' },
       { do: 'Click Save.' },
