@@ -96,14 +96,12 @@ export function displayCase(s: string | undefined | null): string {
  */
 export const isStockItem = (it?: { kind?: string } | null) => !!it && !it.kind
 /** The fields the item form asks for before it saves on the server. */
-export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string; catalogue?: boolean; brand?: string; /** a saved item keeps working without a brand (listed for clean-up as "No brand") */ brandOptional?: boolean }): [string, string][] {
-  // BRD v1.3 BR-84 (changes BR-15, BR-17): on the catalogue (server) form Brand is required on a new stock item (a service or
-  // non-stock item is exempt) and Category is optional for every item. One SKU / Part Number.
-  if (f.catalogue) return [['SKU / Part Number', f.sku], ['Item name', f.name], ...(brandNeeded(f) ? [['Brand', f.brand ?? ''] as [string, string]] : []), ['Stock unit', f.uom]]
+export function itemRequired(f: { sku: string; name: string; uom: string; category: string; kind?: string; catalogue?: boolean; }): [string, string][] {
+  // Owner's choice, 22 Dec (changes BRD v1.3 BR-84): on the catalogue (server) form Brand is optional for every item, like
+  // Category. An item saved without one shows as "No brand" in the reports. One SKU / Part Number.
+  if (f.catalogue) return [['SKU / Part Number', f.sku], ['Item name', f.name], ['Stock unit', f.uom]]
   return [['SKU', f.sku], ['Item name', f.name], ['Stock unit', f.uom], ...(f.kind ? [] : [['Stock category', f.category] as [string, string]])]
 }
-/** BR-84: a new stock item needs its brand; a service, a non-stock item and an item saved before the rule do not. */
-export const brandNeeded = (f: { kind?: string; brandOptional?: boolean }) => !f.kind && !f.brandOptional
 /** Round 3 (UAT retest): the items a stock transfer's item picker and scanner offer: stock items only, since a service or
  *  non-stock item is never in a warehouse to move (the same test that hides Transfer on its panel). */
 export const transferable = (it?: { kind?: string } | null) => isStockItem(it)
