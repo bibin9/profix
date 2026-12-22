@@ -263,14 +263,14 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
 
   // ---- BR-103: fixed customer prices that end soon; after the last day lines fall back to the price list ----
   if (want('customerPrices')) {
-    const rows = (await tx.query<{ id: string; customerId: string; customerName: string; sku: string; itemName: string; uom: string; price: string; currency: string; validTo: string; days: number }>(
-      `SELECT cp.id, cp.customer_id AS "customerId", c.name AS "customerName", cp.sku, i.name AS "itemName", cp.uom, cp.price AS price, cp.currency,
+    const rows = (await tx.query<{ id: string; customerId: string | null; customerName: string; sku: string; itemName: string; uom: string; price: string; currency: string; validTo: string; days: number }>(
+      `SELECT cp.id, cp.customer_id AS "customerId", COALESCE(c.name, g.name) AS "customerName", cp.sku, i.name AS "itemName", cp.uom, cp.price AS price, cp.currency,
               to_char(cp.valid_to,'YYYY-MM-DD') AS "validTo", (cp.valid_to - $2::date) AS days
-         FROM customer_price cp JOIN party c ON c.company_id=cp.company_id AND c.id=cp.customer_id JOIN item i ON i.company_id=cp.company_id AND i.sku=cp.sku
+         FROM customer_price cp LEFT JOIN party c ON c.company_id=cp.company_id AND c.id=cp.customer_id LEFT JOIN customer_group g ON g.company_id=cp.company_id AND g.id=cp.customer_group_id JOIN item i ON i.company_id=cp.company_id AND i.sku=cp.sku
         WHERE cp.company_id=$1 AND cp.valid_to IS NOT NULL AND cp.valid_to >= $2::date AND cp.valid_to <= $2::date + $3::int AND cp.valid_from <= $2::date
           -- a following price for the same customer, item and unit takes over: nothing ends for the seller
-          AND NOT EXISTS (SELECT 1 FROM customer_price n WHERE n.company_id=cp.company_id AND n.customer_id=cp.customer_id AND n.sku=cp.sku AND n.uom=cp.uom AND n.valid_from = cp.valid_to + 1)
-        ORDER BY cp.valid_to, c.name, cp.sku`, [p.companyId, on, s.customerPrices.days])).rows
+          AND NOT EXISTS (SELECT 1 FROM customer_price n WHERE n.company_id=cp.company_id AND n.customer_id IS NOT DISTINCT FROM cp.customer_id AND n.customer_group_id IS NOT DISTINCT FROM cp.customer_group_id AND n.sku=cp.sku AND n.uom=cp.uom AND n.valid_from = cp.valid_to + 1)
+        ORDER BY cp.valid_to, COALESCE(c.name, g.name), cp.sku`, [p.companyId, on, s.customerPrices.days])).rows
     if (rows.length) {
       const soonest = Math.min(...rows.map(r => r.days))
       out.push({ id: 'customerPrices', area: 'margin', severity: soonest <= 2 ? 'high' : 'medium',
@@ -278,7 +278,7 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
         detail: `After the last day, quotations and invoices for ${rows.length === 1 ? 'this customer' : 'these customers'} start from the price list again. Agree a new price with the customer, or let it end.`,
         count: rows.length,
         rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: `${r.customerName} · ${r.sku} ${r.itemName}`, sub: `${r.currency} ${D(r.price).toFixed(2)} a ${r.uom}, ${r.days === 0 ? 'last day today' : `ends ${r.validTo}, in ${r.days} day${r.days === 1 ? '' : 's'}`}`,
-          days: r.days, open: { kind: 'party', type: 'customers', id: r.customerId } })),
+          days: r.days, ...(r.customerId ? { open: { kind: 'party', type: 'customers', id: r.customerId } } : {}) })),
         more: Math.max(0, rows.length - ROWS), report: { module: 'sales', page: 'price-lists' } })
     }
   }

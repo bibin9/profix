@@ -186,6 +186,33 @@ test('deliver and invoice together; invoice with changes and an extra item; good
   expect(await onHand(page, 'LED-12', WH)).toBe(q1 - 1)
 })
 
+test('a discounted order: the draft shows the amount after discount, the same as the invoice it becomes', async ({ page }) => {
+  await signIn(page, 'layla')
+  const c = await customer(page)
+  const total = async (no: string) => Number(((await get(page, `/sales-invoices?customerId=${c.id}`)) as unknown as Row[]).find(i => i.docNo === no)!.total)
+  const drafted = async () => Number((await page.getByTestId('pdraft-amount').innerText()).replace(/[^\d.]/g, ''))
+  const so = await post(page, '/sales-orders', { customerId: c.id, wh: WH, date: today(), docDiscount: '10', lines: [{ sku: 'LED-12', qty: 6, unitPrice: '33.33', discountPct: '10' }, { sku: 'SWT-1G', qty: 2, unitPrice: '15' }] })
+  await post(page, `/sales-orders/${so.id}/confirm`)
+  // delivered and invoiced together
+  await openRow(page, '/#/sales/orders', so.docNo)
+  await page.getByTestId('so-deliver').click()
+  await page.getByTestId('review-qty-LED-12').fill('2')
+  await page.getByTestId('review-post').click()
+  await kept(page, 'df-discount')
+  const a = await drafted()
+  expect(await total(await submit(page, 'df-discount'))).toBeCloseTo(a, 2)
+  // what was delivered, invoiced with changes and an item of its own discount
+  await post(page, `/sales-orders/${so.id}/deliver`, { date: today(), lines: [{ lineNo: 1, qty: '3' }] })
+  await openRow(page, '/#/sales/orders', so.docNo)
+  if (!(await page.getByTestId('so-invoice-edit').isVisible().catch(() => false))) await page.getByRole('button', { name: /^More/ }).last().click()
+  await page.getByTestId('so-invoice-edit').click()
+  await page.getByTestId('so-inv-desc-LED-12').fill('Panel, discounted')
+  await page.getByTestId('so-inv-edit-post').click()
+  await kept(page, 'df-discount-changes')
+  const b = await drafted()
+  expect(await total(await submit(page, 'df-discount-changes'))).toBeCloseTo(b, 2)
+})
+
 test('purchase order received in part with freight, and the bill on a goods receipt (Owner)', async ({ page }) => {
   await signIn(page, 'layla')
   const s = await supplier(page), f = await supplier(page), po = await buy(page, s.id, [{ sku: 'SWT-1G', qty: 6, unitPrice: '7' }]), q0 = await onHand(page, 'SWT-1G', WH)

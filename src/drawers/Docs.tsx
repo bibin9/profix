@@ -33,7 +33,7 @@ import { transferValue } from '../lib/moneyfigures'
 import { costRestricted, RESTRICTED } from '../lib/costAccess'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
 import { defaultTransferTo, transferLeft, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, poStatusOf, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
-import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor } from '../lib/engine'
+import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor, customerDiscount } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument, printedHtml } from '../lib/printDoc'
 import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, Modal, Ltr, type DocNav } from '../components/ui'
@@ -1061,7 +1061,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc defaultDisc={d.customers.find(c => c.id === customerId)?.defaultDiscount} lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
+        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(d, customerId)} lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
           taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat), defaultFor: saleTax } : undefined} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
         <div className="paper-foot">
           <div className="paper-notes small muted">
@@ -1162,9 +1162,11 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const byLineNo = (lines: { sku: string; qty: number }[]) => lines.map(x => ({ lineNo: so.lines.find(l => l.sku === x.sku)?.lineNo ?? fl(x.sku)?.lineNo ?? 0, qty: x.qty })).filter(x => x.lineNo > 0 && x.qty > 0)
   // the delivery note alone, from the order: stock leaves the warehouse; the invoice follows for what went out
   // 22 Dec (PROfix save concept): it is kept as a draft, with its lines named; Submit sends the goods out
-  const named = (lines: { lineNo: number; qty: number }[]) => lines.map(x => { const l = so.lines.find(y => y.lineNo === x.lineNo) ?? so.lines.find(y => y.sku === fl(flow?.lines.find(z => z.lineNo === x.lineNo)?.sku ?? '')?.sku); return { ...x, sku: l?.sku ?? '', price: l?.price ?? 0, rate: rateOf(taxCodes, l?.tax) ?? VAT_RATE } })
+  const named = (lines: { lineNo: number; qty: number }[]) => lines.map(x => { const l = so.lines.find(y => y.lineNo === x.lineNo) ?? so.lines.find(y => y.sku === fl(flow?.lines.find(z => z.lineNo === x.lineNo)?.sku ?? '')?.sku); // after the order's discount, as the invoice is posted
+    const net = l?.lineNet != null && l.qty ? round2(l.lineNet * x.qty / l.qty) : round2(x.qty * (l?.price ?? 0))
+    return { ...x, sku: l?.sku ?? '', price: x.qty ? round2(net / x.qty) : 0, net, rate: rateOf(taxCodes, l?.tax) ?? VAT_RATE } })
   const sumOf = (lines: ReturnType<typeof named>, vat: boolean) => ({ party: idx.customers.get(so.customerId)?.name ?? '', date: today(), text: [so.no, lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].join(' · '),
-    amount: round2(lines.reduce((s, l) => { const n = round2(l.qty * l.price); return s + n + (vat ? round2(n * l.rate) : 0) }, 0)) })
+    amount: round2(lines.reduce((s, l) => { return s + l.net + (vat ? round2(l.net * l.rate) : 0) }, 0)) })
   const keepSo = { from: 'so', fromId: so.id }
   const sendOrderDnNow = (lines?: { sku: string; qty: number }[], review?: ReviewResult) => serverAct(() => { const going = (lines ? byLineNo(lines) : (flow?.lines ?? []).map(l => ({ lineNo: l.lineNo, qty: l.toDeliver }))).filter(x => x.qty > 0 && flow?.lines.find(l => l.lineNo === x.lineNo)?.kind === 'stock')
     return asDraft({ docType: 'delivery', form: { ...keepSo, mode: 'dn', review }, summary: sumOf(named(going), false), edit: draft, over: !draft }, () => deliverSOOnServer(so.id, today(), going)) },
@@ -1191,7 +1193,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
     if (over) { const l = flow?.lines.find(x => x.lineNo === over.lineNo); toast('err', tf('{sku}: only {n} is delivered and not yet invoiced.', { sku: l?.sku ?? '', n: fmtQty(l?.toInvoice ?? 0) })); return Promise.resolve(false) }
     const shown = named(byLine ?? (flow?.lines ?? []).map(l => ({ lineNo: l.lineNo, qty: l.toInvoice + (l.kind === 'stock' ? l.toDeliver : 0) })).filter(l => l.qty > 0))
     const inv: InvEditForm | undefined = withDelivery ? undefined : { qty: Object.fromEntries((flow?.lines ?? []).filter(l => l.toInvoice > 0).map(l => [l.lineNo, String(byLine?.find(x => x.lineNo === l.lineNo)?.qty ?? 0)])) }
-    return serverAct(() => asDraft({ docType: 'invoice', form: { ...keepSo, mode: withDelivery ? 'both' : 'inv', review, inv, ...(byLine ? {} : { shown }) }, summary: sumOf(shown, true), edit: draft, over: !draft },
+    return serverAct(() => asDraft({ docType: 'invoice', form: { ...keepSo, mode: withDelivery ? 'both' : 'inv', review, inv, shown }, summary: sumOf(shown, true), edit: draft, over: !draft },
       () => invoiceSOOnServer(so.id, today(), byLine, withDelivery)), r => withDelivery
       ? (r.delivery ? `Delivered and invoiced: ${r.docNo} with delivery note ${r.delivery.docNo}. Stock issued from ${idx.whs.get(so.wh)?.name}.` : `Tax invoice ${r.docNo} raised.`)
       : invoicedToast(r))
