@@ -175,7 +175,7 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { priceListId?: string | null; defaultDiscount?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
+interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
@@ -232,7 +232,7 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
   ...(p.costCentre ? { costCentre: p.costCentre } : {}), ...(p.attrs && Object.keys(p.attrs).length ? { fields: p.attrs } : {}), ...(p.salesmanId ? { salesmanId: p.salesmanId } : {}),
   ...(p.priceListId ? { priceListId: p.priceListId } : {}), ...(p.paymentTermsId ? { paymentTermsId: p.paymentTermsId } : {}),
-  ...(n(p.defaultDiscount ?? 0) > 0 ? { defaultDiscount: n(p.defaultDiscount) } : {}),
+  ...(n(p.defaultDiscount ?? 0) > 0 ? { defaultDiscount: n(p.defaultDiscount) } : {}), ...(p.customerGroupId ? { customerGroupId: p.customerGroupId } : {}),
   ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k]).map(k => [k, p[k]])),
   // BRD BR-02/03/10: a company is the default, so only an individual says so
   ...Object.fromEntries(PARTY_PROFILE_KEYS.filter(k => p[k] && !(k === 'partyType' && p[k] === 'company')).map(k => [k, p[k]])) })
@@ -420,6 +420,7 @@ export async function loadServerData(me: Me): Promise<Data> {
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
     customerPrices: only(sal || fin, () => api<SCustomerPrice[]>('GET', '/customer-prices?status=current'), []),
+    customerGroups: only(sal || fin, () => api<SCustomerGroup[]>('GET', '/customer-groups'), []),
     priceLists: only(sal || fin, () => api<SPriceList[]>('GET', '/price-lists'), []), salesHistory: only(sal || fin, () => api<{ id: string; date: string; voucherNo: string; customerId: string; sku: string; qty: string; rate: string; discount: string; amount: string }[]>('GET', '/sales-history'), []), terms: only(fin || sal || proc, () => api<STerms[]>('GET', '/payment-terms'), []),
     pdcs: only(fin, () => api<SPdc[]>('GET', '/pdcs'), []), vatReturns: only(fin, () => api<SFiledVat[]>('GET', '/vat-returns'), []), bankRecs: only(fin, () => api<SBankRec[]>('GET', '/bank-recs'), []),
     recurring: only(fin, () => api<SRecurring[]>('GET', '/recurring'), []),
@@ -627,6 +628,8 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.salesHistory = (await early.salesHistory).map(r => ({ id: r.id, date: r.date, voucherNo: r.voucherNo, customerId: r.customerId, sku: r.sku, qty: n(r.qty), rate: n(r.rate), discount: n(r.discount), amount: n(r.amount) }))
   // BR-103: customer prices that apply now or start later; sales lines take them on the document's date
   d.customerPrices = (await early.customerPrices).map(customerPriceOf)
+  // 22 Dec: customer groups: a discount % and a price list for everyone in the group without their own
+  d.customerGroups = (await early.customerGroups).map(g => ({ id: g.id, name: g.name, ...(g.note ? { note: g.note } : {}), discount: n(g.discount), ...(g.priceListId ? { priceListId: g.priceListId } : {}), version: g.version }))
   d.paymentTerms = tms.filter(t => t.active).map(t => ({ id: t.id, name: t.name, lines: t.lines.map(l => ({ label: l.label, pct: n(l.pct), days: l.days })) }))
   // post-dated cheques, filed VAT returns and bank reconciliations (functionality list, item 2)
   const [pdcs, vrs, recs] = await Promise.all([early.pdcs, early.vatReturns, early.bankRecs])
@@ -1078,6 +1081,8 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     ...('priceListId' in p ? { priceListId: p.priceListId || null } : {}),
     // the customer's default discount % (21 Dec); blank = none
     ...('defaultDiscount' in p ? { defaultDiscount: dec(Math.max(0, Math.min(99, p.defaultDiscount ?? 0)), 2) } : {}),
+    // the customer's group for pricing (22 Dec); blank = none
+    ...('customerGroupId' in p ? { customerGroupId: p.customerGroupId || null } : {}),
     ...Object.fromEntries((['address', 'address2', 'state', 'poBox', 'postalCode', 'country'] as const).filter(k => p[k] !== undefined && (k !== 'country' || !!p[k])).map(k => [k, p[k] ?? ''])),
     // bank details (UAT 8 Dec): sent when the form has them, so a cleared field is saved as blank
     ...Object.fromEntries((['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'] as const).filter(k => p[k] !== undefined).map(k => [k, (p[k] ?? '').trim()])),
@@ -1231,10 +1236,10 @@ export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ s
 export const invoiceSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[], deliver = false) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string }; total?: string; lines?: { soLineNo?: number | null; stock: boolean; qty: string; toDeliver?: string }[] }>('POST', `/sales-orders/${id}/invoice`, { date, ...(lines?.length ? { lines } : {}), ...(deliver ? { deliver: true } : {}) })
 /** The order's invoice with changes (9 Dec): order lines at another quantity, rate or description, lines left out, and items the order did not have. The order is unchanged. */
-export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineNo: number; qty: number; price?: number; description?: string }[], extra: { sku: string; qty: number; price: number }[]) =>
+export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineNo: number; qty: number; price?: number; description?: string }[], extra: { sku: string; qty: number; price: number; disc?: number }[]) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/invoice`, { date,
     lines: lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}), ...(l.description ? { description: l.description } : {}) })),
-    ...(extra.length ? { extra: extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })), deliver: false } : {}) })
+    ...(extra.length ? { extra: extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}) })), deliver: false } : {}) })
 /** The delivery note from a confirmed order, before its invoice (9 Dec): all that is left, or the given order lines, in part. */
 export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
   api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
@@ -1546,11 +1551,17 @@ export const priceListOnServer = (name: string, fromList?: string, pct = 0) => a
 export const listPriceOnServer = (listId: string, sku: string, price: number) => api<{ price: string }>('PUT', `/price-lists/${encodeURIComponent(listId)}/prices`, { sku, price: dec(price, 2) })
 /** The list a customer buys on; none = standard selling. */
 export const customerPriceListOnServer = (customerId: string, listId?: string) => api('PUT', `/customers/${encodeURIComponent(customerId)}/price-list`, { priceListId: listId || null })
+/* ---------- 22 Dec: customer groups for pricing ---------- */
+interface SCustomerGroup { id: string; name: string; note: string; discount: string; priceListId: string | null; version: number }
+export interface CustomerGroupIn { name: string; note: string; discount: string; priceListId: string | null; customerIds: string[] }
+/** A new customer group, or (cur given) a change to one, with every customer in it. */
+export const customerGroupSaveOnServer = (b: CustomerGroupIn, cur?: { id: string; version: number }) =>
+  api<{ id: string; name: string; customers: number }>(cur ? 'PUT' : 'POST', cur ? `/customer-groups/${encodeURIComponent(cur.id)}` : '/customer-groups', cur ? { ...b, version: cur.version } : b)
 /* ---------- BR-103: fixed customer prices ---------- */
-export interface SCustomerPrice { id: string; customerId: string; customerName: string; customerCode: string; sku: string; itemName: string; uom: string; price: string; currency: string
+export interface SCustomerPrice { id: string; /** '' on a group's price */ customerId: string; customerGroupId: string | null; customerName: string; customerCode: string; sku: string; itemName: string; uom: string; price: string; currency: string
   validFrom: string; validTo: string | null; note: string; setByName: string | null; updatedByName?: string | null; updatedAt?: string; version: number; status?: 'active' | 'upcoming' | 'ended' }
-export const customerPriceOf = (r: SCustomerPrice): CustomerPrice => ({ id: r.id, customerId: r.customerId, sku: r.sku, uom: r.uom, price: n(r.price), currency: r.currency, validFrom: r.validFrom, validTo: r.validTo, ...(r.note ? { note: r.note } : {}) })
-export type CustomerPriceIn = { customerId: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string | null; note?: string }
+export const customerPriceOf = (r: SCustomerPrice): CustomerPrice => ({ id: r.id, ...(r.customerGroupId ? { customerGroupId: r.customerGroupId } : { customerId: r.customerId }), sku: r.sku, uom: r.uom, price: n(r.price), currency: r.currency, validFrom: r.validFrom, validTo: r.validTo, ...(r.note ? { note: r.note } : {}) })
+export type CustomerPriceIn = { customerId?: string; customerGroupId?: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string | null; note?: string }
 export const customerPricesOnServer = (q: { customerId?: string; sku?: string; status?: 'current' | 'active' | 'upcoming' | 'ended' | 'all' } = {}) =>
   api<(SCustomerPrice & { status: 'active' | 'upcoming' | 'ended' })[]>('GET', `/customer-prices?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`)
 export const customerPriceNewOnServer = (b: CustomerPriceIn) => api<SCustomerPrice>('POST', '/customer-prices', b)
@@ -1559,7 +1570,7 @@ export const customerPriceEndOnServer = (id: string, version: number, lastDay?: 
 export const customerPriceDeleteOnServer = (id: string) => api<{ ok: true }>('DELETE', `/customer-prices/${encodeURIComponent(id)}`)
 export interface SCustomerPriceEvent { action: 'set' | 'changed' | 'ended' | 'removed' | 'imported'; oldPrice: string | null; newPrice: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; at: string; userName: string | null }
 export const customerPriceHistoryOnServer = (id: string) => api<SCustomerPriceEvent[]>('GET', `/customer-prices/${encodeURIComponent(id)}/history`)
-export type CustomerPriceSheetRow = { customer: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string; note?: string }
+export type CustomerPriceSheetRow = { customer?: string; customerGroup?: string; sku: string; uom?: string; price: string; currency?: string; validFrom: string; validTo?: string; note?: string }
 export const customerPriceImportOnServer = (rows: CustomerPriceSheetRow[], check = false) => api<{ ok: boolean; saved: number; checked: number; errors: { row: number; message: string }[] }>('POST', '/customer-prices/import', { rows, check })
 /** Save payment terms (new, or an edit with the version just read). */
 export async function termsOnServer(t: { id?: string; name: string; lines: { label: string; pct: number; days: number }[] }) {

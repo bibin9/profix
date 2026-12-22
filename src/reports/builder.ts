@@ -7,7 +7,7 @@ import { insideOf } from '../lib/oneHome'
 import type { Agg, BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
 export type { BuilderSpec, Cond, Op } from '../lib/types'
 import type { DrawerSpec } from '../lib/store'
-import { avgCostAsOf, customerExposure, invoiceBalance, invoiceLines, key, stockAsOf, type Index } from '../lib/engine'
+import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, stockAsOf, type Index } from '../lib/engine'
 import { billBalance, billPoIds, journalFor } from '../lib/accounting'
 import { daysBetween, round2, today } from '../lib/util'
 import { SALES_REPORTS } from './salesReports'
@@ -252,7 +252,7 @@ export const SOURCES: Source[] = [
       const inv = idx.data.invoices.filter(i => i.customerId === c.id)
       return { _id: c.id, _open: { kind: 'party', type: 'customers', id: c.id }, code: c.code, name: c.name, city: c.city, businessType: c.category ?? '', customerType: c.customerType ?? '', trn: c.trn, stage: c.stage ?? 'Customer', creditDays: c.creditDays,
         invoiced: round2(inv.reduce((s, i) => s + i.total, 0)), outstanding: round2(inv.reduce((s, i) => s + invoiceBalance(i), 0)), overdue: round2(inv.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)),
-        invoices: inv.length, lastInvoice: inv.map(i => i.date).sort().pop() ?? '', creditLimit: c.creditLimit ?? 0, available: c.creditLimit ? round2(c.creditLimit - customerExposure(idx.data, c.id)) : 0, priceList: idx.data.priceLists?.find(p => p.id === c.priceListId)?.name ?? 'Standard selling' }
+        invoices: inv.length, lastInvoice: inv.map(i => i.date).sort().pop() ?? '', creditLimit: c.creditLimit ?? 0, available: c.creditLimit ? round2(c.creditLimit - customerExposure(idx.data, c.id)) : 0, priceList: customerPriceList(idx.data, c.id)?.list.name ?? 'Standard selling' }
     }),
   },
   {

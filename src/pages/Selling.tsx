@@ -11,6 +11,9 @@ import { customerPriceListOnServer, listPriceOnServer, priceListOnServer } from 
 import { ReturnRequestList } from '../drawers/ReturnRequest'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { CustomerPrices } from './CustomerPrices'
+import { CustomerGroups } from './CustomerGroups'
+import { customerPriceList } from '../lib/engine'
+import { t, tf } from '../lib/i18n'
 
 export function SalesReturns() {
   const { idx, openDrawer, prefs, server } = useApp()
@@ -56,12 +59,14 @@ export function PriceLists() {
           ]} /></div>
         <p className="small muted">The percentage is the gross margin at that price. Under 12% shows in red, because quotations below the minimum margin need approval.</p>
       </Section>
+      {/* 22 Dec: customers priced together: a price list and a discount for everyone in the group */}
+      {server && <Section title="Customer groups"><CustomerGroups /></Section>}
       <Section title="Who buys on which list">
-        <div data-testid="pl-customers"><DataTable tools caption="Who buys on which list" rows={idx.data.customers.map(c => ({ _id: c.id, id: c.id, customerName: c.name, list: lists.find(l => l.id === c.priceListId)?.name ?? 'Standard selling', priceListId: c.priceListId ?? '', creditLimit: c.creditLimit || null }))}
+        <div data-testid="pl-customers"><DataTable tools caption="Who buys on which list" rows={idx.data.customers.map(c => ({ _id: c.id, id: c.id, customerName: c.name, list: customerPriceList(idx.data, c.id)?.list.name ?? 'Standard selling', fromGroup: customerPriceList(idx.data, c.id)?.group ? customerPriceList(idx.data, c.id)!.list.name : '', priceListId: c.priceListId ?? '', creditLimit: c.creditLimit || null }))}
           cols={[
             { key: 'customerName', label: 'Customer', noProfile: true, render: r => <button className="link" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: String(r.id) })}>{r.customerName}</button> },
             { key: 'list', label: 'Price list', render: r => edit ? <select aria-label={`Price list for ${r.customerName}`} value={String(r.priceListId)} onChange={e => { const v = e.target.value, id = String(r.id), msg = `${r.customerName} now buys on ${lists.find(l => l.id === v)?.name ?? 'Standard selling'}.`; if (server) void serverAct(() => customerPriceListOnServer(id, v || undefined), msg); else act(d => assignPriceList(d, id, v || undefined), msg) }} data-testid={`pl-assign-${r.id}`}>
-              <option value="">Standard selling</option>{lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : String(r.list) },
+              <option value="">{r.fromGroup ? tf('{list} (from the group)', { list: String(r.fromGroup) }) : t('Standard selling')}</option>{lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : String(r.list) },
             { key: 'creditLimit', label: 'Credit limit', type: 'aed', render: r => r.creditLimit ? fmtAED(Number(r.creditLimit)) : <span className="muted">No limit</span> },
           ]} /></div>
       </Section>

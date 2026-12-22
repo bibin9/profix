@@ -24,7 +24,7 @@ import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
-import { VAT_RATE, customerPriceOn } from '../lib/engine'
+import { VAT_RATE, customerDiscount, priceFor } from '../lib/engine'
 import { unbilledReceipts } from '../lib/accounting'
 import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
@@ -357,11 +357,17 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
   if (!so || !flow) return null
   const qOf = (r: typeof rows[number]) => gone[r.lineNo] ? 0 : qty[r.lineNo] !== undefined ? Number(qty[r.lineNo]) || 0 : r.toInvoice
   const pOf = (r: typeof rows[number]) => price[r.lineNo] !== undefined ? Number(price[r.lineNo]) || 0 : r.line?.price ?? 0
-  const net = round2(rows.reduce((s, r) => s + qOf(r) * pOf(r), 0) + extra.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  // as the server works it out: at the order's rate a line keeps its share of the order's net, discount included; a rate typed here is the price itself
+  const changed = (r: typeof rows[number]) => price[r.lineNo] !== undefined && pOf(r) !== (r.line?.price ?? 0)
+  const orderNet = (r: typeof rows[number], q: number) => r.line?.lineNet != null && r.line.qty ? round2(r.line.lineNet * q / r.line.qty) : round2(q * (r.line?.price ?? 0))
+  const offOf = (r: typeof rows[number]) => { const g = (r.line?.price ?? 0) * (r.line?.qty ?? 0); return g > 0 && !changed(r) ? Math.round((1 - orderNet(r, r.line!.qty) / g) * 1000) / 10 : 0 }
+  // each line in whole fils, and its VAT too, as the invoice is posted
+  const nets = [...rows.map(r => changed(r) ? round2(qOf(r) * pOf(r)) : orderNet(r, qOf(r))), ...extra.map(l => round2(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)))]
+  const net = round2(nets.reduce((s, x) => s + x, 0)), vat = round2(nets.reduce((s, x) => s + round2(x * VAT_RATE), 0))
   const over = rows.find(r => qOf(r) > r.toInvoice)
   const ready = !over && net > 0
   const post = () => void serverAct(() => invoiceSOEditedOnServer(so.id, today(), rows.map(r => ({ lineNo: r.lineNo, qty: qOf(r), ...(price[r.lineNo] !== undefined ? { price: pOf(r) } : {}), ...(desc[r.lineNo] ? { description: desc[r.lineNo] } : {}) })),
-    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0 }))),
+    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}) }))),
     r => `Tax invoice ${r.docNo} raised from ${so.no} with your changes${r.delivery ? `; items not on the order went out on ${r.delivery.docNo}` : ''}. The order is unchanged.`)
     .then(r => { if (r) { onDone(); openDrawer({ kind: 'invoice', id: r.id }) } })
   return (
@@ -370,12 +376,12 @@ export function SOInvoiceEdit({ soId, onDone }: { soId: string; onDone: () => vo
       <table data-qcols="2 3" className="dt" data-testid="so-inv-edit"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Delivered, not invoiced')}</th><th className="num">{tx('Invoice now')}</th><th className="num">{tx('Rate')}</th><th>{tx('Description')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.lineNo} className={gone[r.lineNo] ? 'muted' : undefined}><td><b>{r.sku}</b> <span className="muted">{idx.items.get(r.sku)?.name}</span><div><button className="link small" onClick={() => setGone(x => ({ ...x, [r.lineNo]: !x[r.lineNo] }))} data-testid={`so-inv-remove-${r.sku}`}>{gone[r.lineNo] ? 'Put back' : 'Leave out'}</button></div></td><td className="num">{fmtQty(r.toInvoice)}</td>
           <td className="num"><input type="number" className="amt" min={0} max={r.toInvoice} disabled={gone[r.lineNo]} value={gone[r.lineNo] ? 0 : qty[r.lineNo] ?? r.toInvoice} onChange={e => setQty(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Invoice quantity for ${r.sku}`} data-testid={`so-inv-qty-${r.sku}`} /></td>
-          <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? r.line?.price ?? 0} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} /></td>
+          <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? r.line?.price ?? 0} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} />{offOf(r) > 0 && !gone[r.lineNo] && <div className="muted small" data-testid={`so-inv-off-${r.sku}`}>{tf('less {n}% as on the order', { n: offOf(r) })}</div>}</td>
           <td><input style={{ width: '100%', minWidth: 120 }} value={desc[r.lineNo] ?? ''} placeholder={idx.items.get(r.sku)?.name} disabled={gone[r.lineNo]} onChange={e => setDesc(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Description for ${r.sku}`} data-testid={`so-inv-desc-${r.sku}`} /></td></tr>)}</tbody></table>
       {over && <p className="error small">{over.sku}: only {fmtQty(over.toInvoice)} is delivered and not yet invoiced.</p>}
       <h4 className="small">Items not on the order</h4>
-      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" defaultAmount={(it, u) => customerPriceOn(idx.data, so.customerId, it.sku, undefined, u)?.perBase ?? it.price} priceOf={{ customerId: so.customerId }} />
-      <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
+      <div className="totals" data-testid="so-inv-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Create invoice</Btn></Actions>
     </Section>
   )
@@ -422,7 +428,7 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
       {cust && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
         {quote && <p className="info-note" data-testid="dn-from-quote">{tf('From quotation {no}: change any quantity, deliver part of it, or remove lines. Services on the quotation are not delivered; invoice them from the order.', { no: quote.no })}</p>}
-        <LineEditor side="sell" withDisc defaultDisc={idx.data.customers.find(c => c.id === cust)?.defaultDiscount} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => customerPriceOn(idx.data, cust, it.sku, date, u)?.perBase ?? it.price} priceOf={{ customerId: cust, date }} />
+        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       {att.picker}
