@@ -7,6 +7,7 @@ import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Princ
 import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
+import { partyGroup } from './customergroups.js'
 import { baseCurrency } from '../fx.js'
 import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
 import { requireBranch, canBranch, seesStockCost } from '../access.js'
@@ -198,6 +199,8 @@ const PartyIn = z.object({
   priceListId: z.string().trim().max(60).nullish(),
   // customers' default discount % (21 Dec, stationery checklist 2.6): left out = unchanged; filled on each new sales line
   defaultDiscount: dec('Default discount', 2).refine(v => Number(v) >= 0 && Number(v) < 100, 'The default discount is a percentage from 0 to 99.99.').optional(),
+  // customers' group for pricing (22 Dec): left out = unchanged, null or '' = none
+  customerGroupId: z.string().trim().max(60).nullish(),
   // bank details (UAT 8 Dec): left out = unchanged
   // bank details: null (as read back by someone who may not see them, BRD BR-33) means not given, so what is stored stays
   bankName: z.string().trim().max(120).nullish().transform(v => v ?? undefined), bankAccountName: z.string().trim().max(200).nullish().transform(v => v ?? undefined), bankAccountNo: z.string().trim().max(40).nullish().transform(v => v ?? undefined),
@@ -344,7 +347,7 @@ function vatFromStatus<T extends { vatStatus?: string; vatTreatment: 'standard' 
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
-  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", payment_terms_id AS "paymentTermsId",
+  vat_treatment AS "vatTreatment", currency, stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", customer_group_id AS "customerGroupId", payment_terms_id AS "paymentTermsId",
   bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
   party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
   tin, peppol_id AS "peppolId", party_zone AS "partyZone", free_zone_no AS "freeZoneNo", dln_issuer AS "dlnIssuer", dln, din_issuer AS "dinIssuer", din,
@@ -810,6 +813,7 @@ export async function masterRoutes(app: FastifyInstance) {
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
         if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
+        if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId)
         await partyBank(tx, p.companyId, id, b)
         await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
@@ -845,6 +849,7 @@ export async function masterRoutes(app: FastifyInstance) {
         if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
         if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
         if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
+        if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
         await partyBank(tx, p.companyId, id, b)
         await partyProfile(tx, p.companyId, id, b, kind)
         await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
