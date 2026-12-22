@@ -1,7 +1,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
@@ -245,6 +245,14 @@ export function SidePanel({ title, onClose, children, testid }: { title: React.R
   </div>
 }
 
+/** Move up and Move down, for the order of approval rules and levels. Only the moves that are possible are shown. */
+function MoveBtns({ at, count, what, testid, onMove }: { at: number; count: number; what: string; testid: string; onMove: (by: -1 | 1) => void }) {
+  return <>
+    {at > 0 && <button type="button" className="btn btn-ghost" aria-label={`Move ${what} up`} title={tx('Move up')} onClick={() => onMove(-1)} data-testid={`${testid}-up`}><ArrowUp size={15} aria-hidden /></button>}
+    {at < count - 1 && <button type="button" className="btn btn-ghost" aria-label={`Move ${what} down`} title={tx('Move down')} onClick={() => onMove(1)} data-testid={`${testid}-down`}><ArrowDown size={15} aria-hidden /></button>}
+  </>
+}
+
 function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, reload, onClose, set, unset, setFields }: { reload: () => Promise<unknown>; step: StepInfo; shown: Def; work: Override; parent: Def; isCompany: boolean; ro: boolean; setup: Setup; names: Names; above: string
   onClose: () => void; set: (p: Override) => void; unset: (k: keyof Override) => void; setFields: (f: string[]) => void }) {
   const [edit, setEdit] = useState<{ rule: ApprovalRule; isNew: boolean } | null>(null)
@@ -256,15 +264,18 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
   const mode = shown.steps[step.id]
   const fields = shown.rules.mandatoryFields[step.id] ?? []
   const saveRule = (r: ApprovalRule, isNew: boolean) => { set({ approvals: isNew ? [...shown.approvals, r] : shown.approvals.map(x => x.id === r.id ? r : x) }); setEdit(null) }
+  // the first rule that fits is used, so the order matters: a rule changes places with its neighbour of the same step
+  const moveRule = (i: number, by: -1 | 1) => { const a = rules[i]!, b = rules[i + by]!; set({ approvals: shown.approvals.map(x => x.id === a.id ? b : x.id === b.id ? a : x) }) }
   const inherited = (own: boolean, key: 'approvals' | 'skips', what: string) => !isCompany && <p className="small muted" data-testid={`ps-inherit-${key}`}>{own ? <>This scope has its own {what}. <button className="link small" disabled={ro} onClick={() => unset(key)}>Use the company's instead</button></> : <>These come from the company setup. Changing them here gives this scope its own {what} for the whole flow.</>}</p>
   return (
     <SidePanel title={step.label} onClose={onClose} testid="ps-step-panel">
       {step.gate && <Section title={<><ShieldCheck size={15} aria-hidden /> Approval before: {step.gate.label.toLowerCase()}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setEdit({ isNew: true, rule: { id: newId(), name: '', gate: gate!, active: true, conditions: {}, separate: true, levels: [{ name: '', need: 'any', roles: [], users: [] }] } })} data-testid="ps-rule-new">Add rule</Btn>}>
         {inherited(ownRules, 'approvals', 'approval rules')}
-        {!rules.length ? <p className="small muted" data-testid="ps-rules-empty">No approval: the user takes this step directly.</p> : <ul className="ps-list" data-testid="ps-rule-list">{rules.map(r => <li key={r.id} className={r.active ? '' : 'off'} data-testid={`ps-rule-${r.name}`}>
+        {!rules.length ? <p className="small muted" data-testid="ps-rules-empty">No approval: the user takes this step directly.</p> : <ul className="ps-list" data-testid="ps-rule-list">{rules.map((r, i) => <li key={r.id} className={r.active ? '' : 'off'} data-testid={`ps-rule-${r.name}`}>
           <div><b>{r.name}</b> {!r.active && <Badge tone="neutral">Off</Badge>}<div className="small">When: {ruleWords(r, names)}</div>
             <ol className="small ps-levels">{r.levels.map((l, i) => <li key={i}>{levelWords(l, names)}</li>)}</ol></div>
-          {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={`Edit ${r.name}`} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
+          {!ro && <span className="ps-row-acts"><MoveBtns at={i} count={rules.length} what={r.name} testid={`ps-rule-${r.name}`} onMove={by => moveRule(i, by)} />
+            <button className="btn btn-ghost" aria-label={`Edit ${r.name}`} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
             <button className="btn btn-ghost" aria-label={`Remove ${r.name}`} onClick={() => set({ approvals: shown.approvals.filter(x => x.id !== r.id) })} data-testid={`ps-rule-del-${r.name}`}><Trash2 size={15} /></button></span>}
         </li>)}</ul>}
         {rules.length > 1 && <p className="small muted">The first rule that fits a document is the one used, from the top.</p>}
@@ -346,7 +357,8 @@ function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, taken }
         <h4>Who approves?</h4>
         <p className="small muted">Levels run one after the other. Inside a level, choose whether one approver is enough, a number of them, or all.</p>
         {r.levels.map((l, i) => <div key={i} className="ps-level" data-testid={`ps-level-${i + 1}`}>
-          <div className="ps-level-head"><b>Level {i + 1}</b>{r.levels.length > 1 && <button className="link small" onClick={() => setR({ ...r, levels: r.levels.filter((_, j) => j !== i) })} data-testid={`ps-level-del-${i + 1}`}>Remove level</button>}</div>
+          <div className="ps-level-head"><b>Level {i + 1}</b>{r.levels.length > 1 && <span className="ps-row-acts"><MoveBtns at={i} count={r.levels.length} what={`Level ${i + 1}`} testid={`ps-level-${i + 1}`} onMove={by => setR(x => ({ ...x, levels: x.levels.map((l, j) => j === i ? x.levels[i + by]! : j === i + by ? x.levels[i]! : l) }))} />
+            <button className="link small" onClick={() => setR({ ...r, levels: r.levels.filter((_, j) => j !== i) })} data-testid={`ps-level-del-${i + 1}`}>Remove level</button></span>}</div>
           <div className="form-grid">
             <Field label="Shown as" hint="Optional, e.g. Finance Manager"><input value={l.name} onChange={e => setLevel(i, { name: e.target.value })} maxLength={60} data-testid={`ps-level-name-${i + 1}`} /></Field>
             <Field label="Needed"><select value={l.need} onChange={e => setLevel(i, { need: e.target.value as Level['need'] })} data-testid={`ps-level-need-${i + 1}`}><option value="any">Any one of them</option><option value="min">At least a number of them</option><option value="all">All of them</option></select></Field>
