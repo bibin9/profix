@@ -16,6 +16,8 @@ REVOKE UPDATE, DELETE ON stock_move, journal, journal_line, stock_adjustment, st
 REVOKE UPDATE, DELETE ON journal_tax_line FROM profix_app;
 REVOKE DELETE ON transfer FROM profix_app;
 REVOKE UPDATE, DELETE ON goods_receipt, goods_receipt_line, purchase_bill_line, supplier_payment, supplier_payment_allocation FROM profix_app;
+-- BR-105: an amend moves the old document's number aside (migration 154); its trigger refuses every other change
+GRANT UPDATE (doc_no) ON goods_receipt, supplier_payment TO profix_app;
 REVOKE DELETE ON purchase_order, purchase_bill FROM profix_app;
 REVOKE UPDATE, DELETE ON landed_cost_alloc FROM profix_app;
 REVOKE DELETE ON party_address FROM profix_app;

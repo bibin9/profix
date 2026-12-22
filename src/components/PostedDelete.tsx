@@ -92,7 +92,7 @@ export function PostedAmend({ type, id }: { type: string; id: string }) {
     const spec = draftFormSpec(d)
     if (!spec) return
     setAsk(false)
-    openDrawer({ ...spec, amendPosted: { type, id, reason: reason.trim() } } as DrawerSpec)
+    openDrawer({ ...spec, amendPosted: { type, id, no: c.docNo, reason: reason.trim() } } as DrawerSpec)
   }
   return <>
     <Btn icon={<Pencil size={15} />} onClick={() => setAsk(true)} data-testid="posted-amend">{t('Amend')}</Btn>

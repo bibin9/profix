@@ -1,5 +1,6 @@
 // D14 (answered yes, customer-wise): several open sales orders of one customer on one delivery note, or billed on one
 // tax invoice, the way several purchase orders of one supplier go on one goods receipt (GRNMulti). Server mode only.
+import { draftTitle } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
 import { Truck, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -9,27 +10,29 @@ import { t as tr, tf } from '../lib/i18n'
 import { SelCheck } from '../components/Selection'
 import { pageState, toggle as toggleSel } from '../lib/selection'
 import { MasterSelect } from '../components/MasterSelect'
-import { openSOLinesOnServer, deliverManyOnServer, invoiceManyOnServer, type SOpenSOLine } from '../lib/server'
+import { openSOLinesOnServer, deliverManyOnServer, invoiceManyOnServer, asDraft, type DraftEdit, type SOpenSOLine } from '../lib/server'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 
 const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoiced: 'Partly delivered' }
 
 /** fromForm (14 Dec, combine pending documents): opened from a new invoice or delivery note form after its customer was
  *  chosen; once posted, the form closes too and the new document opens. */
-export function SalesMulti({ mode, customerId, soId, fromForm }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean }) {
+interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean }
+export function SalesMulti({ mode, customerId, soId, fromForm, draft }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean; draft?: DraftEdit }) {
+  const df = (draft?.form ?? {}) as MultiForm
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick } = useApp()
   const start = soId ? idx.data.salesOrders.find(s => s.id === soId) : undefined
-  const [cust, setCust] = useState(start?.customerId ?? customerId ?? '')
+  const [cust, setCust] = useState(df.cust ?? start?.customerId ?? customerId ?? '')
   // 14 Dec: an invoice can also take goods not yet delivered: they go out on a delivery note with it, in one step
   const mayDeliver = mode === 'invoice' && can('sales', 'post')
-  const [withGoods, setWithGoods] = useState(false)
+  const [withGoods, setWithGoods] = useState(df.withGoods ?? false)
   const [got, setGot] = useState<{ cust: string; wg: boolean; rows: SOpenSOLine[] } | null>(null)
   const rows = !cust ? [] : got?.cust === cust && got.wg === withGoods ? got.rows : null
-  const [picked, setPicked] = useState<string[]>(soId ? [soId] : [])
-  const [qty, setQty] = useState<Record<string, string>>({})
-  const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set())
-  const [date, setDate] = useState(today())
-  const [vehicle, setVehicle] = useState('')
+  const [picked, setPicked] = useState<string[]>(df.picked ?? (soId ? [soId] : []))
+  const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
+  const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set(df.offLines ?? []))
+  const [date, setDate] = useState(df.date ?? today())
+  const [vehicle, setVehicle] = useState(df.vehicle ?? '')
   useEffect(() => {
     if (!cust) return
     let on = true
@@ -61,20 +64,23 @@ export function SalesMulti({ mode, customerId, soId, fromForm }: { mode: 'delive
   const ready = sendingOrders.length >= 2 && !over
   const body = () => sendingOrders.map(id => ({ soId: id, lines: sending.filter(r => r.soId === id).map(r => ({ lineNo: r.lineNo, qty: q(r) })) }))
   const nos = () => sendingOrders.map(id => orders.find(o => o.soId === id)?.docNo).join(', ')
+  // PROfix save concept (BR-104 stage 3): Save keeps the document as a draft; Submit posts it
+  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods },
+    summary: { party: idx.data.customers.find(c => c.id === cust)?.name ?? '', amount: value, date, text: nos() }, edit: draft, closeForm: fromForm }, fn)
   const save = () => mode === 'deliver'
-    ? void serverAct(() => deliverManyOnServer({ date, vehicle, orders: body() }), r => tf('Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.', { dn: r.docNo, nos: nos() }))
+    ? void serverAct(() => keep(() => deliverManyOnServer({ date, vehicle, orders: body() })), r => tf('Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.', { dn: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'so', id: sendingOrders[0]! }, !fromForm) } })
-    : void serverAct(() => invoiceManyOnServer({ date, orders: body(), ...(withGoods ? { deliver: true, vehicle } : {}) }),
+    : void serverAct(() => keep(() => invoiceManyOnServer({ date, orders: body(), ...(withGoods ? { deliver: true, vehicle } : {}) })),
       r => r.delivery ? tf('Tax invoice {inv} raised for orders {nos}; the goods went out on {dn}.', { inv: r.docNo, nos: nos(), dn: r.delivery.docNo }) : tf('Tax invoice {inv} raised for orders {nos}.', { inv: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'invoice', id: r.id }, !fromForm) } })
   const deliver = mode === 'deliver'
   const t = (x: string) => tr(x)
   return (
-    <Drawer xwide dirty={picked.length > 0} title={deliver ? 'Deliver several orders together' : 'Invoice several orders together'}
-      subtitle={deliver ? 'One delivery note for goods of several open orders of one customer: tick the orders, change any quantity, and post.' : 'One tax invoice for what was delivered on several orders of one customer: tick the orders, change any quantity, and post.'}
+    <Drawer xwide dirty={picked.length > 0} title={draftTitle(draft, deliver ? 'delivery note' : 'sales invoice', deliver ? 'Deliver several orders together' : 'Invoice several orders together')}
+      subtitle={deliver ? 'One delivery note for goods of several open orders of one customer: tick the orders, change any quantity, and save.' : 'One tax invoice for what was delivered on several orders of one customer: tick the orders, change any quantity, and save.'}
       footer={<Actions>{deliver
-        ? <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Deliver goods</Btn>
-        : <Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Raise invoice</Btn>}</Actions>}>
+        ? <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>
+        : <Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>}</Actions>}>
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="so-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="so-multi-date" /></Field>
