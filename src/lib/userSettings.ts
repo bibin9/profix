@@ -82,9 +82,9 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 /** Re-renders when this person's settings arrive or change. */
 export function useUserSettings(): Record<string, unknown> | null { return useSyncExternalStore(subscribe, () => (ready ? cache : null), () => null) }
 
-/** The display choices kept per person: menu style, folded menu, Presentation mode, dark mode, look, table spacing and
- *  text size. Language stays with the browser (it is chosen on the sign-in screen, before anyone is known). */
-export const DISPLAY_KEYS = ['navLayout', 'sidebarCollapsed', 'presentation', 'dark', 'look', 'density', 'textSize'] as const
+/** The display choices kept per person: menu style, folded menu, Presentation mode, dark mode, look, table spacing,
+ *  text size and font. Language stays with the browser (it is chosen on the sign-in screen, before anyone is known). */
+export const DISPLAY_KEYS = ['navLayout', 'sidebarCollapsed', 'presentation', 'dark', 'look', 'density', 'textSize', 'font'] as const
 export type DisplayPrefs = Partial<Record<(typeof DISPLAY_KEYS)[number], unknown>>
 export function pickDisplay(p: Record<string, unknown>): DisplayPrefs {
   const out: DisplayPrefs = {}

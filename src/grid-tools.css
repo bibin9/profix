@@ -49,15 +49,42 @@ html.full-view .content { padding-bottom: 72px; }
 @media print { .rv-filters-hide { display: none !important; } .toolbar.rv-filters-off { display: none !important; } }
 
 /* text size: body text and tables grow; Presentation mode keeps its own size */
-html.ts-large:not(.presentation) { --fs: 16.5px; }
-html.ts-larger:not(.presentation) { --fs: 18px; }
+html.ts-smaller:not(.presentation) { --fs: 13px; --fz: .867; }
+html.ts-small:not(.presentation) { --fs: 14px; --fz: .933; }
+html.ts-large:not(.presentation) { --fs: 16.5px; --fz: 1.1; }
+html.ts-larger:not(.presentation) { --fs: 18px; --fz: 1.2; }
+/* paper is the same for everyone: a print never takes the user's own text size or font */
+@media print { html[class*="ts-"]:not(.presentation) { --fs: 15px; --fz: 1; } }
+/* the user's own font (lib/fonts.ts). Arabic letters are not in these fonts, so they keep the Arabic font behind them */
+@media screen {
+  html[data-font="jakarta"] { --font: 'Plus Jakarta Sans'; }
+  html[data-font="plex"] { --font: 'IBM Plex Sans'; }
+  html[data-font="inter"] { --font: 'Inter'; }
+  html[data-font="roboto"] { --font: 'Roboto'; }
+  html[data-font="opensans"] { --font: 'Open Sans'; }
+  html[data-font="device"] { --font: system-ui, -apple-system, 'Segoe UI'; }
+  html[data-font], html[data-font][lang] body, html[data-font][lang] button, html[data-font][lang] input, html[data-font][lang] select, html[data-font][lang] textarea { font-family: var(--font), 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif; }
+}
+.font-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px 8px 8px; }
+.font-pick > span { grid-column: 1 / -1; }
+.popover.menu .font-pick button.font-opt { display: block !important; min-height: 34px; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 13px; text-align: center; }
+.popover.menu .font-pick button.font-opt.on { border-color: var(--teal); background: var(--teal-soft); font-weight: 600; }
+html[lang] .font-pick button.font-opt-calibri { font-family: Calibri, 'Carlito', 'IBM Plex Sans Arabic', sans-serif; }
+html[lang] .font-pick button.font-opt-jakarta { font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', sans-serif; }
+html[lang] .font-pick button.font-opt-plex { font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', sans-serif; }
+html[lang] .font-pick button.font-opt-inter { font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif; }
+html[lang] .font-pick button.font-opt-roboto { font-family: 'Roboto', 'IBM Plex Sans Arabic', sans-serif; }
+html[lang] .font-pick button.font-opt-opensans { font-family: 'Open Sans', 'IBM Plex Sans Arabic', sans-serif; }
+html[lang] .font-pick button.font-opt-device { font-family: system-ui, -apple-system, 'Segoe UI', 'IBM Plex Sans Arabic', sans-serif; }
 html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
-.ts-pick { display: flex; align-items: center; gap: 6px; padding: 4px 8px 8px; }
-.ts-pick > span { flex: 1; }
+.ts-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 8px; }
+.ts-pick > span { flex: 1 0 100%; }
 .popover.menu .ts-pick button.ts-opt { display: inline-grid !important; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; font-weight: 700; line-height: 1; }
-.popover.menu .ts-pick button.ts-opt-0 { font-size: 13px; }
-.popover.menu .ts-pick button.ts-opt-1 { font-size: 16px; }
-.popover.menu .ts-pick button.ts-opt-2 { font-size: 19px; }
+.popover.menu .ts-pick button.ts-opt-0 { font-size: 10.5px; }
+.popover.menu .ts-pick button.ts-opt-1 { font-size: 12px; }
+.popover.menu .ts-pick button.ts-opt-2 { font-size: 14px; }
+.popover.menu .ts-pick button.ts-opt-3 { font-size: 16.5px; }
+.popover.menu .ts-pick button.ts-opt-4 { font-size: 19px; }
 .popover.menu .ts-pick button.ts-opt.on { border-color: var(--teal); background: var(--teal-soft); }
 
 /* round 2: Columns lists each column with Move up and Move down beside it */

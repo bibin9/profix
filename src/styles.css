@@ -6,7 +6,7 @@
   --red: #991b1b; --red-soft: #fee2e2; --amber: #92400e; --amber-soft: #fef3c7; --blue: #1d4ed8; --blue-soft: #e8efff; --green: #166534; --green-soft: #dcfce7;
   --radius: 12px; --shadow: 0 1px 2px rgba(16, 24, 40, .03), 0 2px 8px rgba(16, 24, 40, .04); --field-line: #64748b;
   --fs: 15px; --sb-w: 240px; --top-h: 64px;
-  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
+  font-family: Calibri, 'Carlito', 'Plus Jakarta Sans', 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
   font-size: var(--fs); line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1;
 }
 html.presentation { --fs: 16.5px; --sb-w: 72px; --top-h: 66px; }
@@ -798,7 +798,7 @@ html[dir="rtl"] .login-user:hover .login-go { transform: scaleX(-1) translateX(3
 .lang-btn { gap: 4px; font-weight: 700; min-width: 0; }
 .lang-btn span { font-size: 13px; line-height: 1; }
 html[lang="ar"] { --ar-font: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Geeza Pro', 'Arial', sans-serif; }
-html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select { font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', var(--ar-font); }
+html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select { font-family: Calibri, 'Carlito', 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', var(--ar-font); }
 html[dir="rtl"] .lucide-chevron-right, html[dir="rtl"] .lucide-chevron-left, html[dir="rtl"] .lucide-arrow-right, html[dir="rtl"] .lucide-arrow-left,
 html[dir="rtl"] .lucide-chevrons-left, html[dir="rtl"] .lucide-chevrons-right { transform: scaleX(-1); }
 .recharts-wrapper { direction: ltr; }

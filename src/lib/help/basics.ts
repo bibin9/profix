@@ -23,7 +23,7 @@ export const GETTING_STARTED: GuideSection[] = [
       'Refresh (the round arrows beside Help on a screen, and beside Close on a form): shows what was just added in another tab or by someone else. The page does not reload and what you typed stays.',
       'Process finder (the path icon): type what you want to do and get the steps for it.',
       'Bell icon: notifications, such as approvals waiting for you or documents about to expire.',
-      'Your name (top right): change the menu layout, switch light or dark mode, change your password, take the product tour or Sign out.',
+      'Your name (top right): change the menu layout, switch light or dark mode, make the text smaller or larger, pick a font (Calibri is the standard one), change your password, take the product tour or Sign out.',
       'The ? button next to the page title: help for the screen you are on, with step-by-step instructions.',
       'The small ? after a field\'s name: what the field is for and what to type. Point at it, tap it on a phone, or press F1 while the cursor is in the field. Column headings with a dotted underline explain themselves the same way.',
     ] },

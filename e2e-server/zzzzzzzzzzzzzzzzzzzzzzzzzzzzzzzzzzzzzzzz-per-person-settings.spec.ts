@@ -63,8 +63,10 @@ for (const who of ROLES) for (const lang of ['en', 'ar'] as const) {
     await signIn(A.page, who, lang)
     await A.page.getByTestId('user-menu').click()
     await A.page.getByTestId('text-size-larger').click()
+    await A.page.getByTestId('font-inter').click()
     await A.page.getByTestId('dark-toggle').click()
     await expect(A.page.locator('html')).toHaveClass(/dark/)
+    await expect(A.page.locator('html')).toHaveAttribute('data-font', 'inter')
     await expect.poll(() => fs(A.page)).toBe('18px')
     const list = await firstList(A.page)
     let order: string[] = []
@@ -102,6 +104,7 @@ for (const who of ROLES) for (const lang of ['en', 'ar'] as const) {
       await signIn(B.page, who, lang)
       await expect(B.page.locator('html')).toHaveClass(/dark/)
       await expect.poll(() => fs(B.page)).toBe('18px')
+      await expect(B.page.locator('html')).toHaveAttribute('data-font', 'inter')
       if (list) {
         await B.page.goto('/' + list)
         await B.page.getByTestId('list-count').waitFor()
@@ -122,6 +125,7 @@ for (const who of ROLES) for (const lang of ['en', 'ar'] as const) {
     await signIn(A.page, other, lang)
     await expect(A.page.locator('html')).not.toHaveClass(/(^|\s)dark(\s|$)/)
     await expect.poll(() => fs(A.page)).toBe('15px')
+    await expect(A.page.locator('html')).not.toHaveAttribute('data-font')
     await shot(A.page, `r2-desktop-${who}-${lang}-next-person`)
     // and back: the first person's look comes back with their login
     await signOut(A.page)
