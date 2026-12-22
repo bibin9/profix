@@ -59,6 +59,8 @@ export function api<T = unknown>(method: string, path: string, body?: unknown): 
   // a list of a screen the role may not open is not asked for: the server would refuse it, and the screens get it empty
   if (method === 'GET' && pathRefused(limitPerms, method, path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
   if (method === 'GET') return send<T>(method, path, body)
+  // BR-104 stage 3: a posting screen's Save, wrapped in asDraft, keeps the posting as a draft instead of sending it
+  if (draftCapture && method === 'POST') { const c = draftCapture; draftCapture = null; return keepAsDraft(c, path, body) as Promise<T> }
   const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
   const running = inFlight.get(sig)
   if (running) return running as Promise<T>
@@ -2098,3 +2100,52 @@ export const landedChargeTypeNewOnServer = (b: { name: string; payableAccount: s
   api<LandedChargeType>('POST', '/landed-charge-types', { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault })
 export const landedChargeTypeUpdateOnServer = (t: LandedChargeType, b: { name: string; payableAccount: string | null; vatDefault: boolean; active: boolean }) =>
   api<LandedChargeType>('PUT', `/landed-charge-types/${encodeURIComponent(t.code)}`, { name: b.name.trim(), payableAccount: b.payableAccount || null, vatDefault: b.vatDefault, active: b.active, version: t.version })
+
+
+/* ---------------- BR-104 stage 3: posting drafts (Save, then Submit) ---------------- */
+/** The document types a posting screen keeps as a draft (the server's POSTING_TYPES). */
+export type PostingDocType = 'invoice' | 'delivery' | 'credit_note' | 'receipt' | 'grn' | 'bill' | 'purchase_return' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost'
+export interface SPostingDraft {
+  id: string; docType: PostingDocType; typeLabel: string; view: string | null; draftNo: string; branchId: string | null
+  party: string; amount: string | null; date: string | null; summary: string; status: 'draft' | 'submitting' | 'submitted'; version: number; lastError: string | null
+  createdBy: string | null; createdByName: string; createdAt: string; updatedAt: string; updatedByName: string
+  submittedDocId: string | null; submittedDocNo: string | null; submittedAt: string | null; ageDays: number; actions: string[]
+  path?: string; payload?: Record<string, unknown>; form?: Record<string, unknown>
+}
+/** What a draft is shown as in lists: the customer or supplier, the amount, the date and a line of what it holds. */
+export interface DraftSummary { party?: string; amount?: number | string | null; date?: string | null; text?: string }
+/** A draft opened again for Edit: its id and the version read (two edits cannot cross). */
+export interface DraftEdit { id: string; version: number; form: Record<string, unknown> }
+interface DraftCapture { docType: PostingDocType; form: Record<string, unknown>; summary: DraftSummary; edit?: DraftEdit | null
+  /** the files picked on the form, uploaded to the draft once it is kept (they move to the document on Submit) */
+  files?: (draftId: string) => Promise<unknown> }
+let draftCapture: DraftCapture | null = null
+/** Answer of a Save that kept a draft (nothing was posted). */
+export interface DraftSaved { postingDraft: SPostingDraft }
+export const isDraftSaved = (r: unknown): r is DraftSaved => !!r && typeof r === 'object' && 'postingDraft' in r
+async function keepAsDraft(c: DraftCapture, path: string, body: unknown): Promise<unknown> {
+  const b = { docType: c.docType, path, payload: body ?? {}, form: c.form, summary: { party: c.summary.party ?? '', amount: c.summary.amount ?? null, date: c.summary.date ?? null, text: c.summary.text ?? '' } }
+  if (c.edit) { const d = await api<SPostingDraft>('PUT', `/posting-drafts/${encodeURIComponent(c.edit.id)}`, { ...b, version: c.edit.version }); await c.files?.(d.id); return { postingDraft: d } }
+  const r = await api<{ draft?: SPostingDraft; posted?: boolean; result?: unknown }>('POST', '/posting-drafts', b)
+  // Process Setup switched the draft off for this step: the server posted it at once; the screen goes on as before
+  if (r.posted) return r.result
+  await c.files?.(r.draft!.id)
+  return { postingDraft: r.draft! }
+}
+/**
+ * PROfix save concept on a posting screen: the screen's own posting call runs inside, and its request is kept as a draft
+ * instead of being sent (the first change it sends is the one kept). Answers the draft (isDraftSaved), or, where Process
+ * Setup switched the draft off, the posted document as before.
+ */
+export async function asDraft<T>(o: DraftCapture, fn: () => Promise<T>): Promise<T> {
+  // typed as the posting's own answer: serverAct takes a kept draft (isDraftSaved) before the screen's steps after posting
+  if (!SERVER) return fn()
+  draftCapture = o
+  try { return await fn() } finally { if (draftCapture === o) draftCapture = null }
+}
+export const postingDraftsOnServer = (q: { type?: PostingDocType; mine?: boolean } = {}) =>
+  api<{ drafts: SPostingDraft[] }>('GET', `/posting-drafts?${new URLSearchParams({ ...(q.type ? { type: q.type } : {}), ...(q.mine ? { mine: '1' } : {}) })}`)
+export const postingDraftOnServer = (id: string) => api<SPostingDraft>('GET', `/posting-drafts/${encodeURIComponent(id)}`)
+export const deletePostingDraftOnServer = (id: string) => api<{ ok: true; draftNo: string }>('DELETE', `/posting-drafts/${encodeURIComponent(id)}`)
+export interface PostingSubmitted { submitted: true; docType: PostingDocType; view: string; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
+export const submitPostingDraftOnServer = (id: string) => api<PostingSubmitted>('POST', `/posting-drafts/${encodeURIComponent(id)}/submit`, {})

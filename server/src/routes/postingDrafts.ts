@@ -23,25 +23,25 @@ import type { Flow } from '../process/model.js'
  *   POST   /api/posting-drafts/:id/submit      Submit: posts it once (a second press, or a second user, gets "already submitted")
  */
 
-interface TypeInfo { label: string; flow: Flow; step: string; modules: ModuleId[]; paths: RegExp[]; view: string }
+interface TypeInfo { label: string; flow: Flow; step: string; modules: ModuleId[]; paths: RegExp[]; view: string; attach?: string }
 const ID = '[A-Za-z0-9_.-]+'
 export const POSTING_TYPES: Record<string, TypeInfo> = {
-  invoice: { label: 'Sales invoice', flow: 'sales', step: 'invoice', modules: ['sales'], view: 'invoice',
+  invoice: { attach: 'sales_invoice', label: 'Sales invoice', flow: 'sales', step: 'invoice', modules: ['sales'], view: 'invoice',
     paths: [/^\/sales-invoices$/, new RegExp(`^/sales-orders/${ID}/invoice$`), /^\/sales-orders\/invoice-many$/] },
-  delivery: { label: 'Delivery note', flow: 'sales', step: 'delivery_note', modules: ['sales', 'inventory'], view: 'delivery',
+  delivery: { attach: 'delivery_note', label: 'Delivery note', flow: 'sales', step: 'delivery_note', modules: ['sales', 'inventory'], view: 'delivery',
     paths: [/^\/delivery-notes$/, new RegExp(`^/sales-orders/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/] },
-  credit_note: { label: 'Sales return', flow: 'sales', step: 'sales_return', modules: ['finance', 'sales'], view: 'srn',
+  credit_note: { attach: 'credit_note', label: 'Sales return', flow: 'sales', step: 'sales_return', modules: ['finance', 'sales'], view: 'srn',
     paths: [/^\/credit-notes$/, new RegExp(`^/sales-invoices/${ID}/credit-note$`), /^\/credit-notes\/many$/] },
-  receipt: { label: 'Customer receipt', flow: 'sales', step: 'payment', modules: ['finance'], view: 'receipt', paths: [/^\/customer-receipts$/] },
-  grn: { label: 'Goods receipt', flow: 'purchase', step: 'goods_receipt', modules: ['procurement', 'inventory'], view: 'grn',
+  receipt: { attach: 'customer_receipt', label: 'Customer receipt', flow: 'sales', step: 'payment', modules: ['finance'], view: 'receipt', paths: [/^\/customer-receipts$/] },
+  grn: { attach: 'goods_receipt', label: 'Goods receipt', flow: 'purchase', step: 'goods_receipt', modules: ['procurement', 'inventory'], view: 'grn',
     paths: [/^\/goods-receipts$/, new RegExp(`^/purchase-orders/${ID}/receive$`)] },
-  bill: { label: 'Supplier bill', flow: 'purchase', step: 'bill', modules: ['finance'], view: 'bill', paths: [/^\/purchase-bills$/] },
-  purchase_return: { label: 'Purchase return', flow: 'purchase', step: 'purchase_return', modules: ['procurement'], view: 'prn',
+  bill: { attach: 'purchase_bill', label: 'Supplier bill', flow: 'purchase', step: 'bill', modules: ['finance'], view: 'bill', paths: [/^\/purchase-bills$/] },
+  purchase_return: { attach: 'purchase_return', label: 'Purchase return', flow: 'purchase', step: 'purchase_return', modules: ['procurement'], view: 'prn',
     paths: [/^\/purchase-returns$/, /^\/purchase-returns\/many$/] },
-  supplier_payment: { label: 'Supplier payment', flow: 'purchase', step: 'payment', modules: ['finance'], view: 'payment', paths: [/^\/supplier-payments$/] },
-  journal: { label: 'Journal entry', flow: 'books', step: 'journal', modules: ['finance'], view: 'journal', paths: [/^\/journals$/] },
+  supplier_payment: { attach: 'supplier_payment', label: 'Supplier payment', flow: 'purchase', step: 'payment', modules: ['finance'], view: 'payment', paths: [/^\/supplier-payments$/] },
+  journal: { attach: 'journal', label: 'Journal entry', flow: 'books', step: 'journal', modules: ['finance'], view: 'journal', paths: [/^\/journals$/] },
   pdc: { label: 'Post-dated cheque', flow: 'books', step: 'pdc', modules: ['finance'], view: 'pdc', paths: [/^\/pdcs\/(receive|issue)$/] },
-  stock_entry: { label: 'Stock entry', flow: 'books', step: 'stock_entry', modules: ['inventory'], view: 'ste', paths: [/^\/adjustments$/] },
+  stock_entry: { attach: 'adjustment', label: 'Stock entry', flow: 'books', step: 'stock_entry', modules: ['inventory'], view: 'ste', paths: [/^\/adjustments$/] },
   landed_cost: { label: 'Landed cost', flow: 'books', step: 'landed_cost', modules: ['procurement'], view: 'landed', paths: [/^\/landed-costs$/] },
 }
 const TYPES = Object.keys(POSTING_TYPES) as [string, ...string[]]
@@ -299,6 +299,10 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const d = docOf(res.body)
       await tx.query(`UPDATE posting_draft SET status='submitted', submitted_by=$3, submitted_at=now(), submitted_doc_id=$4, submitted_doc_no=$5, last_error=NULL, updated_at=now()
         WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, d.id, d.no])
+      // the files attached to the draft go with it (a manual journal's files are kept by its source id, as on its screen)
+      const t2 = POSTING_TYPES[claimed.doc_type]
+      const target = claimed.doc_type === 'journal' ? ((res.body as { sourceId?: string } | null)?.sourceId ?? d.id) : d.id
+      if (t2?.attach && target) await tx.query(`UPDATE attachment SET doc_type=$3, doc_id=$4 WHERE company_id=$1 AND doc_type='posting_draft' AND doc_id=$2 AND removed_at IS NULL`, [p.companyId, id, t2.attach, target])
       await audit(tx, p, 'draft.submit', 'posting_draft', id, { draftNo: claimed.draft_no }, { docType: claimed.doc_type, docId: d.id, docNo: d.no })
       return { submitted: true, docType: claimed.doc_type, view: t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
     })

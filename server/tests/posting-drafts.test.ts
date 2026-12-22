@@ -148,3 +148,27 @@ test('Process Setup: with the journal draft switched off, Save posts at once, as
   const d = await ok(jSave(FIN, '34.00'))
   assert.equal(d.draft.status, 'draft')
 })
+
+test('a file attached to a draft moves to the posted document on Submit', async () => {
+  const d = (await ok(jSave(FIN, '44.00'))).draft
+  const pdf = Buffer.from('%PDF-1.4 test file').toString('base64')
+  await ok(req('POST', '/api/attachments', FIN, { docType: 'posting_draft', docId: d.id, fileName: 'rent.pdf', content: pdf }))
+  assert.equal((await ok(req('GET', `/api/attachments?docType=posting_draft&docId=${d.id}`, FIN))).length, 1)
+  const s = await ok(req('POST', `/api/posting-drafts/${d.id}/submit`, FIN, {}))
+  const src = s.result.sourceId as string
+  assert.equal((await ok(req('GET', `/api/attachments?docType=journal&docId=${src}`, FIN))).length, 1)
+})
+
+test('a draft left for over 30 days shows in Smart alerts: to its maker, and to the Owner; not to others', async () => {
+  const d = (await ok(jSave(FIN, '55.00'))).draft
+  await owner.query(`UPDATE posting_draft SET created_at = now() - interval '40 days' WHERE id=$1`, [d.id])
+  const mine = await ok(req('GET', '/api/smart-alerts?rule=oldDrafts', FIN))
+  const a = mine.alerts.find((x: R) => x.id === 'oldDrafts')
+  assert.ok(a, JSON.stringify(mine))
+  assert.ok(a.rows.some((r: R) => r.open?.kind === 'draft' && r.open.id === d.id))
+  assert.ok((await ok(req('GET', '/api/smart-alerts?rule=oldDrafts', OWN))).alerts.find((x: R) => x.id === 'oldDrafts')?.rows.some((r: R) => r.open?.id === d.id))
+  const sal = (await ok(req('GET', '/api/smart-alerts?rule=oldDrafts', SAL))).alerts.find((x: R) => x.id === 'oldDrafts')
+  assert.ok(!sal || !sal.rows.some((r: R) => r.open?.id === d.id))
+  // the list shows its age
+  assert.ok((await ok(req('GET', '/api/posting-drafts', FIN))).drafts.find((x: R) => x.id === d.id).ageDays >= 40)
+})

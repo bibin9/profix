@@ -15,31 +15,33 @@ import { invoiceBalance } from '../lib/engine'
 import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
 import { fmtAED, fmtDate, round2, today } from '../lib/util'
-import { receiptOnServer } from '../lib/server'
+import { receiptOnServer, asDraft, type DraftEdit } from '../lib/server'
 import { usePendingFiles } from '../components/Attachments'
 import { planPicks } from '../lib/payPick'
 
 /** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
-export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; invoiceIds?: string[] }) {
+export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: string; invoiceIds?: string[]; draft?: DraftEdit }) {
   const { idx, act, openDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
-  const [cust, setCust] = useState(customerId ?? '')
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
+  const df = (draft?.form ?? {}) as Partial<{ cust: string; branchId: string; bank: string; date: string; ref: string; ticked: string[]; amt: string | null; asAdvance: boolean; typed: Record<string, string> }>
+  const [cust, setCust] = useState(df.cust ?? customerId ?? '')
   // nothing to allocate (server): the branch the advance is held in, the one in view or the user's first
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const [branchId, setBranchId] = useState(prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? '')
-  const [bank, setBank] = useState<string>(ACC.bank)
-  const [date, setDate] = useState(today())
-  const [ref, setRef] = useState('')
+  const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
+  const [bank, setBank] = useState<string>(df.bank ?? ACC.bank)
+  const [date, setDate] = useState(df.date ?? today())
+  const [ref, setRef] = useState(df.ref ?? '')
   // BRD v1.3, BR-79: the bank slip or cheque copy, attached while the receipt is entered
   const att = usePendingFiles('books')
   const open = d.invoices.filter(i => i.customerId === cust && !i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
-  const [ticked, setTicked] = useState<string[]>(() => open.filter(i => invoiceIds?.includes(i.id)).map(i => i.id))
+  const [ticked, setTicked] = useState<string[]>(() => df.ticked ?? open.filter(i => invoiceIds?.includes(i.id)).map(i => i.id))
   // UAT 11 Dec: the amount follows what is due (the ticked invoices, or all open ones) until the user types one
-  const [amt, setAmt] = useState<string | null>(null)
-  const [asAdvance, setAsAdvance] = useState(false)
+  const [amt, setAmt] = useState<string | null>(df.amt ?? null)
+  const [asAdvance, setAsAdvance] = useState(df.asAdvance ?? false)
   const owing = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
   // 17 Dec: an amount can be typed against each invoice; the ticked ones without one are received in full
-  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [typed, setTyped] = useState<Record<string, string>>(df.typed ?? {})
   const docs = open.map(i => ({ id: i.id, no: i.no, balance: invoiceBalance(i) }))
   const auto = planPicks(docs, ticked, typed, null).needed
   const shown = amt ?? (auto > 0 ? auto.toFixed(2) : '')
@@ -56,12 +58,14 @@ export function ReceiptNew({ customerId, invoiceIds }: { customerId?: string; in
     // allocate to the ticked invoices (or all open ones), oldest first, as far as the amount goes
     // the ticked invoices (or all open ones) oldest first as far as the amount goes, or the amounts typed per invoice
     const allocations = plan.rows.map(r => ({ invoiceId: r.id, amount: r.amount }))
-    void serverAct(() => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) }), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
+    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the receipt
+    void serverAct(() => asDraft({ docType: 'receipt', form: { cust, branchId, bank, date, ref, ticked, amt: shown, asAdvance, typed }, summary: { party: d.customers.find(c => c.id === cust)?.name ?? '', amount, date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+      () => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) })), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer wide title="New customer receipt" subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0) || (excess > 0 && !asAdvance) || !!plan.error} onClick={save} data-testid="rcpt-save">Record receipt{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
+    <Drawer wide title={draft ? tx('Edit customer receipt draft') : 'New customer receipt'} subtitle="Money received from a customer, allocated to the invoices you tick, or to the oldest first."
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !cust || (!open.length && foreign.length > 0) || !(amount > 0) || (excess > 0 && !asAdvance) || !!plan.error} onClick={save} data-testid="rcpt-save">{server ? 'Save receipt' : 'Record receipt'}{amount ? ` · ${fmtAED(amount)}` : ''}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer" required={server}><WrapSelect value={cust} onChange={e => { setCust(e.target.value); setTicked([]); setTyped({}); setAmt(null); setAsAdvance(false) }} data-testid="rcpt-customer"><option value="">Choose a customer with invoices due…</option>{withDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           {noDue.length > 0 && <optgroup label="Nothing due: kept as an advance">{noDue.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}</WrapSelect></Field>

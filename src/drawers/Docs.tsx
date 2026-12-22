@@ -14,7 +14,7 @@ import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } fr
 import { Attachments, usePendingFiles, DeliveryNoteDocs } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, poForPrintOnServer, type SInvDetail } from '../lib/server'
-import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
+import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, confirmPOOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, asDraft, type DraftEdit, dispatchTransferOnServer, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
 import { paperFacts, weightKg } from '../lib/paper'
 import { QtyInput } from '../components/QtyInput'
@@ -786,8 +786,10 @@ function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
       body: `Dear ${s?.contact || s?.name || 'supplier'},\n\nPlease find attached our purchase order ${po.no} dated ${fmtDate(po.date)}. Kindly confirm the delivery date.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
-export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [] }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[] } = {}) {
+export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], postingDraft }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
+  /** BR-104 stage 3: a direct sales invoice opened again from its saved draft */ postingDraft?: DraftEdit } = {}) {
   const att = usePendingFiles()
+  const pdf = (postingDraft?.form ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; riskReason: string; fxp: FxPick }>
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
@@ -804,14 +806,14 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   // changing a confirmed order (10 Dec, server): it opens with its own lines to change, add to or remove
   const amendSo = amend ? d.salesOrders.find(x => x.id === amend) : undefined
   const preCust = quote?.customerId ?? amendSo?.customerId ?? preCust0
-  const [customerId, setCust] = useState(preCust ?? '')
+  const [customerId, setCust] = useState(pdf.customerId ?? preCust ?? '')
   // round 8: a changed order starts with its own salesman
-  const [salesmanId, setSalesman] = useState(amendSo?.salesmanId ?? (preCust ? salesmanForCustomer(d, preCust) ?? '' : ''))
-  const [invDate, setInvDate] = useState(today())
+  const [salesmanId, setSalesman] = useState(pdf.salesmanId ?? amendSo?.salesmanId ?? (preCust ? salesmanForCustomer(d, preCust) ?? '' : ''))
+  const [invDate, setInvDate] = useState(pdf.invDate ?? today())
   // client feedback 16 Dec (5b): the customer's own purchase order (LPO) number, optional
   const [lpo, setLpo] = useState(amendSo?.customerRef ?? '')
   // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
-  const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit')
+  const [saleType, setSaleType] = useState<'credit' | 'cash'>(pdf.saleType ?? 'credit')
   // round 8: posting with a line at a price of 0 asks to confirm in a popup (free items are allowed, never blocked); the
   // popup says which press it answers: Post sales invoice, or Confirm and create invoice on an order
   const [zeroAsk, setZeroAsk] = useState<'' | 'post' | 'invoice'>('')
@@ -822,7 +824,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const homeBr = prefs.branch !== 'all' ? prefs.branch : prefs.defaultBranch && prefs.defaultBranch !== 'all' ? prefs.defaultBranch : ''
   const pool = d.warehouses.filter(w => (!homeBr || w.branchId === homeBr) && !w.subcontractor)
   const isMain = (w: { id: string; name: string }) => /MAIN/i.test(w.id) || /\bmain\b/i.test(w.name)
-  const [wh, setWhState] = useState(amendSo ? amendSo.wh : quote?.wh && d.warehouses.some(w => w.id === quote.wh) ? quote.wh : prefs.warehouse !== 'all' ? prefs.warehouse
+  const [wh, setWhState] = useState(pdf.wh ? pdf.wh : amendSo ? amendSo.wh : quote?.wh && d.warehouses.some(w => w.id === quote.wh) ? quote.wh : prefs.warehouse !== 'all' ? prefs.warehouse
     : (pool.find(w => w.id === lastWh) ?? pool.find(isMain) ?? pool[0] ?? d.warehouses.find(w => prefs.branch === 'all' || w.branchId === prefs.branch))?.id ?? '')
   // where Ship from came from, said under it: '' (picked by hand, or the form's own default) or 'customer'
   const [whFrom, setWhFrom] = useState<'' | 'customer'>('')
@@ -830,14 +832,14 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
   const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.tax ? { tax: l.tax } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.tax ? { tax: l.tax } : {}) })) : [])
-  const [lines, setLines] = useState<EditLine[]>(() => startLines)
-  const [discount, setDiscount] = useState('')
-  const [riskReason, setRiskReason] = useState('')
+  const [lines, setLines] = useState<EditLine[]>(() => pdf.lines ?? startLines)
+  const [discount, setDiscount] = useState(pdf.discount ?? '')
+  const [riskReason, setRiskReason] = useState(pdf.riskReason ?? '')
   // 15 Dec (compared with Business Central): margin per line and for the order, for roles that see finance only
   const seesMargin = useSeesMargin()
   const costs = useLineCosts(seesMargin ? lines.map(l => l.sku) : [])
   const outlook = useStockOutlook(wh, lines.filter(l => !idx.items.get(l.sku)?.kind).map(l => l.sku))
-  const [fxp, setFxp] = useState<FxPick>(() => fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => pdf.fxp ?? fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // with All branches and no store picked by hand, the customer's usual store replaces the company default (problem 11)
   const followCustomer = !amendSo && !quote && prefs.warehouse === 'all' && prefs.branch === 'all'
@@ -861,6 +863,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const factor = afterLine ? (afterLine - docDisc) / afterLine : 1
   // VAT as it will be saved: on the server each line's VAT is rounded on its own, so the preview adds them up the same way
   const vatAmt = preview ? preview.vat : net * VAT_RATE
+  /** the invoice total as a draft shows it in lists (BR-104 stage 3) */
+  const invTotalForDraft = () => Math.round((net + vatAmt) * 100) / 100
   const cust = d.customers.find(c => c.id === customerId)
   const late = customerId && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
   const exposure = customerId ? customerExposure(d, customerId) : 0
@@ -932,7 +936,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, false, declines),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (direct) return void serverAct(() => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType }), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
+    // PROfix save concept (BR-104 stage 3): Save keeps the invoice as a draft; Submit posts it (and issues the stock)
+    if (direct) return void serverAct(() => asDraft({ docType: 'invoice', form: { customerId, salesmanId, invDate, saleType, wh, lines, discount, riskReason, fxp }, summary: { party: d.customers.find(c => c.id === customerId)?.name ?? '', amount: invTotalForDraft(), date: invDate, text: lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') }, edit: postingDraft, files: id => att.uploadTo('posting_draft', id) },
+      () => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, riskReason: reason, salesmanId: salesmanId || undefined, fx: lineFx, saleType })), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
     if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, salesmanId: salesmanId || undefined, fx: lineFx, customerRef: lpo, draft: true }),
       r => draftSaved(r, `Sales order ${r.so.docNo}`, `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`, `Sales order ${r.so.docNo} saved and confirmed.`)).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
@@ -976,7 +982,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
         {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
         {!missing.length && !shortWhy && zeroWarn && <span className="small warn-text save-missing foot-reason" role="status" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
-        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? 'Post sales invoice' : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
+        <Btn perm={['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (server ? 'Save' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
         {!server && !direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt))}</b></> : null}</span>
       </Actions>}>

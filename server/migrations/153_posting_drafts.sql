@@ -40,3 +40,10 @@ CREATE POLICY company_scope ON posting_draft USING (company_id = app_company_id(
 
 ALTER TABLE process_template DROP CONSTRAINT IF EXISTS process_template_flow_check;
 ALTER TABLE process_template ADD CONSTRAINT process_template_flow_check CHECK (flow IN ('sales','purchase','transfer','books'));
+
+-- files kept on a posting draft until it is submitted (they then move to the posted document). The return request's
+-- files (16 Dec 8.2) were refused by this check too: it is added here as well.
+ALTER TABLE attachment DROP CONSTRAINT IF EXISTS attachment_doc_type_check;
+ALTER TABLE attachment ADD CONSTRAINT attachment_doc_type_check CHECK (doc_type IN ('quotation','sales_order','sales_invoice','credit_note','customer_receipt',
+  'purchase_order','purchase_bill','goods_receipt','supplier_payment','transfer','adjustment','journal','contra','item','customer','supplier',
+  'enquiry','delivery_note','purchase_return','return_request','posting_draft'));
