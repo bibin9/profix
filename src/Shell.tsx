@@ -11,6 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft, CalendarDays, RotateCcw } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
+import { DEFAULT_FONT, FONTS, loadAllFonts } from './lib/fonts'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, defaultPrefs, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
 import { cx, fmtDate, newLabel } from './lib/util'
@@ -824,6 +825,8 @@ function UserMenu() {
   const [open, setOpen] = useState(false)
   const close = useMemo(() => () => setOpen(false), [])
   const ref = useDismiss(open, close, JSON.stringify(route))
+  // each font's name is written in that font, so the list needs their files once it opens
+  useEffect(() => { if (open) loadAllFonts() }, [open])
   return (
     <div className="popover-anchor" ref={ref}>
       <InstallSteps />
@@ -854,12 +857,17 @@ function UserMenu() {
           </div>
           <div className="ts-pick" role="group" aria-label={t('Text size')} data-testid="text-size">
             <span className="small muted">{t('Text size')}</span>
-            {([['normal', 'A', 'Normal text'], ['large', 'A', 'Large text'], ['larger', 'A', 'Larger text']] as const).map(([id, a, name], i) => <button key={id} type="button" role="menuitemradio" aria-checked={(prefs.textSize ?? 'normal') === id} aria-label={t(name)} title={t(name)}
+            {([['smaller', 'A', 'Smaller text'], ['small', 'A', 'Small text'], ['normal', 'A', 'Normal text'], ['large', 'A', 'Large text'], ['larger', 'A', 'Larger text']] as const).map(([id, a, name], i) => <button key={id} type="button" role="menuitemradio" aria-checked={(prefs.textSize ?? 'normal') === id} aria-label={t(name)} title={t(name)}
               className={cx('ts-opt', `ts-opt-${i}`, (prefs.textSize ?? 'normal') === id && 'on')} onClick={() => setPrefs(p => ({ ...p, textSize: id === 'normal' ? undefined : id }))} data-testid={`text-size-${id}`}>{a}</button>)}
           </div>
+          <div className="font-pick" role="group" aria-label={t('Font')} data-testid="font-pick">
+            <span className="small muted">{t('Font')}</span>
+            {FONTS.map(f => <button key={f.id} type="button" role="menuitemradio" aria-checked={(prefs.font ?? DEFAULT_FONT) === f.id} className={cx('font-opt', `font-opt-${f.id}`, (prefs.font ?? DEFAULT_FONT) === f.id && 'on')}
+              onClick={() => setPrefs(p => ({ ...p, font: f.id === DEFAULT_FONT ? undefined : f.id }))} data-testid={`font-${f.id}`}>{t(f.name)}</button>)}
+          </div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
-          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => { const d = defaultPrefs(); return { ...p, navLayout: d.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, textSize: undefined } }); toast('info', t('Display set back to the standard look.')) }}
-            title={t('Menu, colours, text size and table spacing go back to the standard look. Your data and reports are not changed.')} data-testid="display-reset"><RotateCcw size={15} /> {t('Reset display')}</button>
+          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => { const d = defaultPrefs(); return { ...p, navLayout: d.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, font: undefined, textSize: undefined } }); toast('info', t('Display set back to the standard look.')) }}
+            title={t('Menu, colours, font, text size and table spacing go back to the standard look. Your data and reports are not changed.')} data-testid="display-reset"><RotateCcw size={15} /> {t('Reset display')}</button>
           <InstallAppItem onDone={close} />
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>
