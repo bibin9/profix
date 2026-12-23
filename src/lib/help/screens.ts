@@ -1279,6 +1279,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set working hours and holidays', clicks: [
       { do: 'Click Working hours at the top and tick Count only working hours. Set the days and hours, tick a branch that works other hours, and add the holidays.', see: 'Reminders and late approvals are then counted only while the branch of the document is at work. This also counts for approvals that are waiting now.' },
     ] },
+    { title: 'See where work waits', clicks: [
+      { do: 'Click Where work waits at the top. Choose the flow, the branch and the period.', see: 'How long documents usually wait at each step, how many wait now, and your team’s longest wait. Click a line to see the documents.' },
+      { do: 'Read What you could change, and click its button to open the setting.', see: 'The rule or step it is about. Nothing changes until you change it and publish.' },
+      { do: 'After you publish a new version, choose it under Period.', see: 'Whether each step is faster or slower than before that version.' },
+    ] },
     { title: 'Set the business rules and notifications', clicks: [
       { do: 'On the right choose what happens over the credit limit, whether part delivery, part invoicing or part receipt is allowed, and whether document numbers run per company or per branch.' },
       { do: 'Under Notifications choose who is told at each event, in the app or by email.' },

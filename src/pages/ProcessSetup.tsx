@@ -1,7 +1,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Hourglass, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
@@ -18,6 +18,7 @@ import { ReadyPop } from './process/Ready'
 import { ImportPop, PublishPop, ScheduleNote } from './process/Publish'
 import type { Tested } from './process/Canvas'
 import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../lib/flowChart'
+import { WaitTimes } from './process/WaitTimes'
 import { StudioDocs } from './process/StudioDocs'
 import { t as tx, tf } from '../lib/i18n'
 import { downloadText, fmtAED } from '../lib/util'
@@ -50,7 +51,7 @@ export function ProcessSetupPage() {
   const setWork = (next: Override | ((w: Override) => Override), key = '') => setPast(p => { const n = typeof next === 'function' ? next(p.now) : next; return same(n, p.now) ? p : did(p, n, key) })
   const [saved, setSaved] = useState<Override>({})
   const [busy, setBusy] = useState(false)
-  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions'; /** open with what is on the screen compared with the live version */ compare?: true } | { kind: 'test' } | { kind: 'approvers' } | { kind: 'calendar' } | null>(null)
+  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions'; /** open with what is on the screen compared with the live version */ compare?: true } | { kind: 'test' } | { kind: 'approvers' } | { kind: 'calendar' } | { kind: 'waits' } | null>(null)
   const [pop, setPop] = useState<'publish' | 'time' | 'scope' | 'import' | null>(null)
   const [view, setView] = useState<'simple' | 'canvas'>('simple')
   const [chartStep, setChartStep] = useState('')
@@ -171,6 +172,7 @@ export function ProcessSetupPage() {
       <PageHeader title="Workflow Studio" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
         actions={<>
           <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
+          <Btn icon={<Hourglass size={15} />} onClick={() => setPanel({ kind: 'waits' })} data-testid="ps-waits">{tx('Where work waits')}</Btn>
           <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
           <Btn icon={<CalendarClock size={15} />} onClick={() => setPanel({ kind: 'calendar' })} data-testid="ps-calendar">{tx('Working hours')}</Btn>
           <Btn icon={<History size={15} />} onClick={() => setPanel({ kind: 'versions' })} data-testid="ps-versions">Versions ({tpl.versions.filter(v => v.status !== 'draft').length})</Btn>
@@ -280,6 +282,8 @@ export function ProcessSetupPage() {
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
       {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'calendar' && <SidePanel title={tx('Working hours and holidays')} onClose={() => setPanel(null)} testid="ps-calendar-panel"><CalendarBody key={setup.calendar.version} setup={setup} onSaved={() => load()} /></SidePanel>}
+      {panel?.kind === 'waits' && <SidePanel title={tx('Where work waits')} onClose={() => setPanel(null)} testid="ps-waits-panel"><WaitTimes setup={setup} first={flow} locked={dirty ? flow : null}
+        onSetting={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } setView('simple'); if (step === 'order') { setPanel(null); setTimeout(() => document.querySelector('[data-testid=ps-order-sale]')?.scrollIntoView({ block: 'center' }), 60) } else setPanel({ kind: 'step', step }) }} /></SidePanel>}
       {panel?.kind === 'versions' && <VersionsPanel key={`${tpl.id}:${panel.compare ? 'c' : ''}`} compareNow={!!panel.compare} mayFile={setup.canEdit} onImport={() => setPop('import')} onFile={v => void run(() => versionFileOnServer(tpl.id, v)).then(f => { if (f) downloadText(`workflow-${flow}-v${f.versionNo}.json`, JSON.stringify(f, null, 2), 'application/json') })} parent={parent} screen={dirty ? work : null} events={setup.catalog.events} tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v, seen.rev), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPast(startPast(saved)); setPanel(null); void load() } })} />}
       {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={async () => !!(await saveDraft(true))} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}

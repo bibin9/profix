@@ -180,3 +180,12 @@ export interface PathStep { id: string; label: string; state: 'done' | 'part' | 
   left: { what: 'deliver' | 'invoice' | 'receive' | 'bill'; qty: string } | null; who: string[]; more: number; approvals: PathApproval[]; expects: { rule: string; who: string[] } | null; moves: string | null }
 export interface DocPath { docNo: string; flow: Flow; order: string | null; setup: { scope: string; versionNo: number }[]; stopped: boolean; finished: boolean; steps: PathStep[] }
 export const progressOnServer = (type: PathDocType, id: string) => api<DocPath>('GET', `/process/progress/${type}/${encodeURIComponent(id)}`)
+
+/* ---------------- where work waits: real times per step and per approval ---------------- */
+export interface WaitFigure { count: number; usual: number | null; longest: number | null }
+export interface WaitDoc { type: string; id: string; no: string; party: string; hours: number }
+export interface WaitStep extends WaitFigure { id: string; what: string; whose: 'team' | 'customer' | 'supplier' | 'terms'; step: string; day: number; before: WaitFigure; now: { count: number; oldest: number | null; docs: WaitDoc[]; hidden: number }; slow: WaitDoc[] }
+export interface WaitApproval extends WaitFigure { ruleId: string; name: string; step: string; doc: string; day: number; before: WaitFigure; approved: number; sentBack: number; rejected: number; now: { count: number; oldest: number | null }; people: { name: string; count: number; usual: number }[] }
+export interface WaitTip { kind: 'reminder' | 'limit' | 'returned' | 'together' | 'old'; step: string; name: string; count: number; of: number; hours: number; day: number }
+export interface WaitTimes { flow: Flow; from: string; to: string; working: boolean; slowest: string | null; steps: WaitStep[]; approvals: WaitApproval[]; tips: WaitTip[]; versions: { id: string; versionNo: number; branch: string | null; publishedAt: string }[] }
+export const waitTimesOnServer = (q: { flow: Flow; branchId: string; days: number; since: string }) => api<WaitTimes>('GET', `/process/times?${new URLSearchParams({ flow: q.flow, days: String(q.days), ...(q.branchId ? { branchId: q.branchId } : {}), ...(q.since ? { since: q.since } : {}) })}`)

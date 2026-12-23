@@ -12,6 +12,7 @@ import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, dubai, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
 import { SAVED_DOCS, walk } from '../process/walk.js'
 import { PROGRESS_TYPES, progress } from '../process/progress.js'
+import { times } from '../process/times.js'
 import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
 
@@ -500,6 +501,15 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     const p = me(req)
     const { type, id } = z.object({ type: z.enum(PROGRESS_TYPES), id: z.string().min(1).max(80) }).parse(req.params)
     return withCompany(db, p.companyId, tx => progress(tx, p, type, id))
+  })
+
+  /** Where work waits: how long documents wait at each step and approval, for those who may open Workflow Studio. It only reads. */
+  app.get('/process/times', async req => {
+    const p = me(req)
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
+    const q = z.object({ flow: z.enum(FLOWS), branchId: z.string().min(1).max(80).optional(), days: z.coerce.number().int().refine(d => [30, 90, 365].includes(d), 'Choose 30, 90 or 365 days.').default(90), since: z.string().min(1).max(80).optional() }).parse(req.query)
+    if (q.branchId && !canBranch(p, q.branchId)) throw forbidden('You do not work in this branch.')
+    return withCompany(db, p.companyId, tx => times(tx, p, q))
   })
 
   /* My Tasks: every approval in one list, those of the setup above and those the modules carry themselves (process/tasks.ts). */
