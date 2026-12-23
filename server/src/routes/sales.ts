@@ -77,8 +77,9 @@ function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p
 
 /** A customer to sell to. `settle`: an inactive customer may still pay what they owe. */
 export async function customer(tx: Tx, companyId: string, id: string, settle = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string }>(
-    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
+  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string; /** has deposits with something left on them */ held: boolean }>(
+    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base,
+            EXISTS (SELECT 1 FROM party_advance a WHERE a.company_id=$1 AND a.kind='customer' AND a.party_id=party.id AND a.amount > COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=$1 AND u.advance_id=a.id), 0)) AS held FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
   if (!c.active && !settle) throw badRequest(`${c.name} is inactive.`)
@@ -483,7 +484,8 @@ async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc 
     return { ...x, toDeliver: Decimal.max(toDeliver, 0).toFixed(4), toCredit: D(x.qty).minus(x.credited).toFixed(4), toReceive: toReceive.toFixed(4) }
   })
   // client list 23 Dec (SI-05): the payments, deposits and credits set against it, each with its own document
-  const settled = (await tx.query<{ kind: string; id: string; docNo: string; date: string; amount: string; useId: string | null; auto: boolean | null }>(
+  // (an invoice nothing was set against yet, as one just posted, needs no look)
+  const settled = !D(r.rows[0].paid).gt(0) && !D(r.rows[0].credited).gt(0) ? [] : (await tx.query<{ kind: string; id: string; docNo: string; date: string; amount: string; useId: string | null; auto: boolean | null }>(
     `SELECT * FROM (
        SELECT 'receipt' AS kind, x.id, x.doc_no AS "docNo", to_char(x.doc_date,'YYYY-MM-DD') AS date, a.amount, NULL::text AS "useId", NULL::boolean AS auto
          FROM customer_receipt_allocation a JOIN customer_receipt x ON x.company_id=a.company_id AND x.id=a.receipt_id
@@ -886,7 +888,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
   }
   if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
   // client list 23 Dec (DA-02): the customer's deposits go against it, by the rule of the branch
-  const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip })
+  const deposits = !c.held ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip })
   const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
   await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
   await audit(tx, p, 'invoice', 'sales_order', id, { status: st }, { invoice: inv.docNo, total: inv.total.toFixed(2) }, ip)
@@ -1044,7 +1046,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
     const out = Decimal.min(l.qty, sent.get(`${l.soId}:${l.soLineNo}`)!)
     if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out, b.deliveryId)
   }
-  const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip })
+  const deposits = !c.held ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip })
   const nos = all.map(x => x.o.docNo).join(', ')
   for (const { o, status } of all) {
     const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, o.id])).rows[0].left
@@ -1830,7 +1832,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat, unit: l.unit })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
-      const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip })
+      const deposits = !c.held ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
       await proc.event(tx, p, 'sales', 'invoice.posted', { docId: inv.id, docNo: inv.docNo, branchId: w.branchId, title: `Invoice ${inv.docNo} posted`, body: `${p.name} invoiced ${c.name}: AED ${inv.total.toFixed(2)}.` })
       let delivery: { id: string; docNo: string } | undefined

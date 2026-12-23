@@ -249,7 +249,8 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
     await refreshFifoAverage(tx, d.companyId, f.sku)
   } else if (f.newStock) {
     const q0 = D(cost.qty), a0 = D(cost.avg_cost), q1 = q0.plus(f.qty)
-    const avg = q0.lte(0) ? r4(f.unitCost) : r4(q0.mul(a0).plus(f.qty.mul(f.unitCost)).div(q1))
+    // while more is delivered than received, what is still owed stays at the last cost (as settleShortfall leaves it)
+    const avg = q0.lt(0) && q1.lt(0) ? a0 : q0.lte(0) ? r4(f.unitCost) : r4(q0.mul(a0).plus(f.qty.mul(f.unitCost)).div(q1))
     await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4, book_value = book_value + $5 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, q1.toFixed(4), avg.toFixed(4), value.toFixed(2)])
   }
   if (owed.gt(0)) await settleShortfall(tx, d, f, { owed, book: D(cost.book_value).plus(value), qty: D(cost.qty).plus(f.qty), lastCost: D(cost.avg_cost) })
@@ -312,7 +313,7 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const available = f.fromReserved ? D(bal.reserved) : D(bal.on_hand).minus(bal.reserved)
   // stock held for an order may have gone out with a delivery that needed none: it is short all the same
-  const short = available.lt(f.qty) || (f.fromReserved && D(bal.on_hand).lt(f.qty))
+  const short = available.lt(f.qty) || (!!f.fromReserved && D(bal.on_hand).lt(f.qty))
   if (short && f.mayMinus && (bi.tracked || bi.serial))
     throw conflict(`Not enough stock of ${f.sku} in ${f.whName ?? f.wh}: ${Decimal.max(available, 0).toString()} available, ${f.qty.toString()} needed. An item with ${bi.tracked ? 'batches' : 'serial numbers'} cannot go out before it is received.`)
   if (short && !f.mayMinus)
@@ -364,10 +365,10 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   }
   if (bi.serial) await serialsOut(tx, d, f)
   if (f.leavesCompany)
-    await tx.query('UPDATE item_cost SET qty = qty - $3, book_value = book_value - $4, may_minus = may_minus OR $5 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2), short])
+    await tx.query('UPDATE item_cost SET qty = qty - $3, book_value = book_value - $4, may_minus = $5 OR (may_minus AND qty < 0) WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2), short])
   if (fifoTotal) await refreshFifoAverage(tx, d.companyId, f.sku)
   const onHand = D(bal.on_hand).minus(f.qty)
-  await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now(), may_minus = may_minus OR $6 WHERE company_id=$1 AND sku=$2 AND wh=$3',
+  await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now(), may_minus = $6 OR (may_minus AND on_hand < 0) WHERE company_id=$1 AND sku=$2 AND wh=$3',
     [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0', short])
   if (!picked.length) {
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
