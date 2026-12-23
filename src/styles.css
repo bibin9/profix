@@ -4287,5 +4287,10 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .blocked-card .logo-tagged { align-items: center; }
 .sb-mobile .brand-tag, .blocked-card .brand-tag { color: var(--muted); }
 .logo-text:has(> .brand-tag) > .wordmark { align-self: flex-start; }
+
+/* Workflow Studio, Phase 4: describe it in your own words */
+.sg-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; } .sg-examples .chip-lite { white-space: normal; text-align: start; }
+.sg-was { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.sg-box:focus { outline: none; }
 /* Report step 5 (21 Dec): one plain line at the top of each menu group */
 .tn-menu .tn-line { margin: 0; padding: 8px 14px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line-2); }
