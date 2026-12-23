@@ -24,6 +24,7 @@ import { changeMaster, newMaster } from '../process/masters.js'
 import { approvedMaster } from '../process/hold.js'
 import type { MasterKind } from '../process/model.js'
 import { partyLink, type PartyLink } from './pricing.js'
+import { checkFields } from '../masterFields.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -468,6 +469,7 @@ export async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<
 
 /* ---- saving a record: called by its form, and again when an approved change is put to use (process/masters.ts) ---- */
 type PartyKind = 'customer' | 'supplier'
+const ITEM_TEXT = { name: 'name', hsCode: 'hsCode' } as const
 async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
   // No item code given: the next free one from the company's series (ITM-00001), skipping codes entered by hand.
   let code = body.sku
@@ -477,6 +479,7 @@ async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
   }
   const it = { ...body, sku: code }
   checkItem(it)
+  checkFields(it, null, ITEM_TEXT)
   // Brand is optional for every item (owner's choice, 22 Dec; changes BRD v1.3 BR-84)
   await itemLists(tx, p.companyId, it)
   await oldCodeFree(tx, p.companyId, it.oldCode)
@@ -506,6 +509,7 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   checkItem(it)
   const before = await readItem(tx, p.companyId, s)
   if (!before) throw notFound('Item')
+  checkFields(it, before, ITEM_TEXT)
   await itemLists(tx, p.companyId, it, before)
   await oldCodeFree(tx, p.companyId, it.oldCode, s)
   await batchRules(tx, p.companyId, it, before)
@@ -540,6 +544,7 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   return { ...(await readItem(tx, p.companyId, s)), ...(opening ? { openingStock: opening } : {}) }
 }
 /** Checks that need no database, the same for a new and a changed party. */
+const PARTY_TEXT = { name: 'name', contact: 'person', firstName: 'person', lastName: 'person', phone: 'phone', email: 'email', iban: 'iban', swift: 'swift', bankAccountNo: 'accountNo', bankName: 'name', bankAccountName: 'name', poBox: 'poBox', postalCode: 'postalCode', idNo: 'idOrPassport' } as const
 function partyChecks(kind: PartyKind, b: { phone: string; phoneCode?: string; stage?: string | null; vatTreatment: string }) {
   // round 8: no trunk 0 after the calling code ("+971 0507770072" is kept as 507770072)
   b.phone = nationalPhone(b.phone, b.phoneCode)
@@ -549,6 +554,7 @@ function partyChecks(kind: PartyKind, b: { phone: string; phoneCode?: string; st
 async function addParty(tx: Tx, p: Principal, kind: PartyKind, raw: unknown, ip?: string) {
   const b = vatFromStatus(kind, PartyIn.parse(raw)), id = randomUUID()
   partyChecks(kind, b)
+  checkFields(b, null, PARTY_TEXT)
   await partyLists(tx, p.companyId, b)
   await trnFree(tx, p.companyId, kind, b.trn)
   const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), kind === 'customer' ? 'C' : 'S')
@@ -576,6 +582,7 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   partyChecks(kind, b)
   const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
   if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+  checkFields(b, before, PARTY_TEXT)
   await partyLists(tx, p.companyId, b, before)
   if ((b.trn ?? null) !== (before.trn ?? null)) {
     await trnFree(tx, p.companyId, kind, b.trn, id)
@@ -628,6 +635,7 @@ export async function masterRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'create')
     const b = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,10}$/), name: z.string().trim().min(1).max(40), decimals: z.number().int().min(0).max(4).default(0),
       uqc: z.string().trim().toUpperCase().max(10).default('') }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     return withCompany(db, p.companyId, async tx => {
       await tx.query('INSERT INTO uom (company_id, code, name, decimals, uqc) VALUES ($1,$2,$3,$4,$5)', [p.companyId, b.code, b.name, b.decimals, b.uqc])
       await audit(tx, p, 'create', 'uom', b.code, null, b, req.ip)
@@ -645,6 +653,7 @@ export async function masterRoutes(app: FastifyInstance) {
     if (!/^[A-Z0-9]{1,10}$/.test(code)) throw badRequest('A unit is up to 10 letters or digits.')
     return withCompany(db, p.companyId, async tx => {
       const before = (await tx.query('SELECT code, name, decimals, uqc, active FROM uom WHERE company_id=$1 AND code=$2 FOR UPDATE', [p.companyId, code])).rows[0]
+      checkFields(b, before, { name: 'name' })
       if (!before) {
         if (b.decimals === undefined) throw notFound('Unit')
         await tx.query('INSERT INTO uom (company_id, code, name, decimals, uqc) VALUES ($1,$2,$3,$4,$5)', [p.companyId, code, b.name ?? code, b.decimals, b.uqc ?? ''])
@@ -964,6 +973,7 @@ export async function masterRoutes(app: FastifyInstance) {
     country: z.string().trim().toUpperCase().length(2).default('AE'), poBox: z.string().trim().max(20).default(''), postalCode: z.string().trim().max(20).default(''),
     contact: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''), defaultDelivery: z.boolean().default(false),
   })
+  const ADDRESS_TEXT = { label: 'name', contact: 'person', phone: 'phone', poBox: 'poBox', postalCode: 'postalCode' } as const
   const ADDR_COLS = `id, label, address, address2, area, city, state, country, po_box AS "poBox", postal_code AS "postalCode", contact, phone,
     is_default_delivery AS "defaultDelivery", active, version`
   for (const kind of ['customer', 'supplier'] as const) {
@@ -991,6 +1001,7 @@ export async function masterRoutes(app: FastifyInstance) {
       const a = AddressIn.parse(req.body)
       return withCompany(db, p.companyId, async tx => {
         await owner(tx, p.companyId, id)
+        checkFields(a, null, ADDRESS_TEXT)
         await lists(tx, p.companyId, a)
         if (a.defaultDelivery) await tx.query('UPDATE party_address SET is_default_delivery=false WHERE company_id=$1 AND party_id=$2 AND is_default_delivery', [p.companyId, id])
         const aid = randomUUID()
@@ -1010,6 +1021,7 @@ export async function masterRoutes(app: FastifyInstance) {
         await owner(tx, p.companyId, id)
         const before = (await tx.query(`SELECT ${ADDR_COLS} FROM party_address WHERE company_id=$1 AND party_id=$2 AND id=$3`, [p.companyId, id, addressId])).rows[0]
         if (!before) throw notFound('Address')
+        checkFields(a, before, ADDRESS_TEXT)
         await lists(tx, p.companyId, a, before)
         if (a.defaultDelivery && a.active) await tx.query('UPDATE party_address SET is_default_delivery=false WHERE company_id=$1 AND party_id=$2 AND id<>$3 AND is_default_delivery', [p.companyId, id, addressId])
         const r = await tx.query(`UPDATE party_address SET label=$4, address=$5, address2=$6, area=$7, city=$8, state=$9, country=$10, po_box=$11, postal_code=$12, contact=$13, phone=$14,
@@ -1034,6 +1046,7 @@ export async function masterRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'create')
     // the code may be left out: it then comes from the group (and sub-group) the account goes under
     const b = AccountIn.extend({ code: z.union([AccountIn.shape.code, z.literal('')]).optional() }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
     return withCompany(db, p.companyId, async tx => {
       let code = b.code
@@ -1060,6 +1073,7 @@ export async function masterRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = (await tx.query('SELECT code, name, type, bank, system, active, version FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
       if (!before) throw notFound('Account')
+      checkFields(b, before, { name: 'name' })
       if (before.system && (b.type !== before.type || !b.active || b.bank !== before.bank))
         throw conflict('This account is used by automatic postings. You can rename it, but not change its type or deactivate it.')
       const r = await tx.query('UPDATE account SET name=$3, type=$4, bank=$5, active=$6, version=version+1 WHERE company_id=$1 AND code=$2 AND version=$7',

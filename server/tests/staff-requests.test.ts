@@ -52,7 +52,7 @@ before(async () => {
     C[u] = await login(app, `${u}@marwacoast.example`)
   }
   for (const u of (await req('GET', '/users', 'layla')).json() as R[]) ids[String(u.email).split('@')[0]!] = u.id
-  const base = { nationality: 'Indian', designation: 'Executive', joinDate: day(-400), basic: '4000', housing: '1000', transport: '500', visaExpiry: day(500), eidNo: '784-1991-1234567-1', eidExpiry: day(500), passportNo: 'P1', passportExpiry: day(900), laborCardNo: '10000000000123', payMethod: 'cash', leaveBalance: 10 }
+  const base = { nationality: 'Indian', designation: 'Executive', joinDate: day(-400), basic: '4000', housing: '1000', transport: '500', visaExpiry: day(500), eidNo: '784-1991-1234567-1', eidExpiry: day(500), passportNo: 'P1234567', passportExpiry: day(900), laborCardNo: '10000000000123', payMethod: 'cash', leaveBalance: 10 }
   // Sara signs in and works in Sales, Sharjah; Ravi does not sign in and is on the Dubai site team; Omar and Huda are staff too
   for (const [k, name, department, branchId, user] of [['sara', 'Sara Nasser', 'Sales', 'BR-SHJ', 'sara'], ['ravi', 'Ravi Menon', 'Site', 'BR-DXB', null], ['omar', 'Omar Farouk', 'Site', 'BR-DXB', 'omar'], ['huda', 'Huda Saleh', 'Office', 'BR-DXB', 'huda']] as const)
     emp[k] = (await ok(req('POST', '/employees', 'mariam', { ...base, name, department, branchId, ...(user ? { userId: ids[user] } : {}) }))).id

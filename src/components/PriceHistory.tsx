@@ -10,6 +10,7 @@ import { fmtFx } from '../lib/currency'
 import type { Data } from '../lib/types'
 import { SidePanel } from './SidePanel'
 import { panelHref } from '../lib/panelLink'
+import { mouseOver } from '../lib/mouseOver'
 
 /*
  * Price history of an item on a document line (BRD v1.2):
@@ -125,7 +126,7 @@ export function PriceHistoryButton({ sku, side, partyId, partyKind }: { sku: str
   const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setQuick(false), 150) }
   const party = partyKind ?? (side === 'sales' ? 'customer' : 'supplier')
   return <>
-    <span className="ph-wrap" onMouseEnter={show} onMouseLeave={hide}>
+    <span className="ph-wrap" {...mouseOver(show, hide)}>
       <button type="button" ref={btn} className={cx('icon-btn ph-btn tap', panel && 'ph-on')} aria-label={tf('Price history of {sku}', { sku })} aria-haspopup="dialog" aria-expanded={!!panel}
         onFocus={show} onBlur={hide} onClick={e => { setQuick(false); setPanel(e.currentTarget) }} data-testid={`price-hist-${sku}`}>
         <History size={14} aria-hidden /><span className="ph-txt">{t('History')}</span></button>

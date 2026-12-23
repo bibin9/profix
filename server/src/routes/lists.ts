@@ -8,6 +8,7 @@ import { forbidden, notFound, badRequest, conflict, can, type Principal } from '
 import { LISTS, LIST_NAMES, canAddTo, canAddToCustom, checkListValue, customDef, isCustom, type ListName, type ListDefRow } from '../lists.js'
 import type { Tx } from '../db.js'
 import { me } from '../app.js'
+import { checkFields } from '../masterFields.js'
 
 const ValueIn = z.object({
   code: z.string().trim().toUpperCase().max(20).optional(), name: z.string().trim().min(1).max(80),
@@ -77,6 +78,7 @@ export async function listRoutes(app: FastifyInstance) {
     const p = me(req)
     const name = (req.params as { list: string }).list
     const b = ValueIn.parse(req.body)
+    checkFields(b, null, { name: 'name' })
     return withCompany(db, p.companyId, async tx => {
       const def = await resolve(tx, p, name)
       if (!def.canCreate) throw forbidden(`Your role cannot add to ${def.label.toLowerCase()}.`)
@@ -114,6 +116,7 @@ export async function listRoutes(app: FastifyInstance) {
       if (!def.canCreate) throw forbidden()
       const before = (await tx.query(`SELECT ${VALUE_COLS} FROM list_value WHERE company_id=$1 AND list=$2 AND code=$3`, [p.companyId, name, code])).rows[0]
       if (!before) throw notFound('Value')
+      checkFields(b, before, { name: 'name' })
       let parent: string | null = null
       if (def.parent) {
         if (!b.parent) throw badRequest(`Choose the ${def.parent === 'country' ? 'country' : 'category'}.`)
@@ -135,6 +138,7 @@ export async function listRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'settings', 'create')) throw forbidden('Only the owner or an administrator can add a new list.')
     const b = DefIn.parse(req.body)
+    checkFields(b, null, { label: 'name' })
     const list = slug(b.label)
     if (list.length < 3) throw badRequest('Name the list with at least one letter or digit.')
     return withCompany(db, p.companyId, async tx => {
@@ -155,6 +159,7 @@ export async function listRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = await customDef(tx, p.companyId, list)
       if (!before) throw notFound('List')
+      checkFields(b, before, { label: 'name' })
       const dup = await tx.query('SELECT 1 FROM list_def WHERE company_id=$1 AND lower(label)=lower($2) AND list<>$3', [p.companyId, b.label, list])
       if (dup.rowCount) throw conflict(`There is already a list called ${b.label}.`)
       const r = await tx.query('UPDATE list_def SET label=$3, applies_to=$4, active=$5, version=version+1 WHERE company_id=$1 AND list=$2 AND version=$6',

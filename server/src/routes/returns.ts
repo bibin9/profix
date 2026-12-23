@@ -122,7 +122,7 @@ export async function returnRoutes(app: FastifyInstance) {
     const q = z.object({ kind: z.enum(['sales', 'purchase']) }).parse(req.query)
     if (!mayView(p, q.kind)) throw forbidden('Your role cannot see these returns.')
     return withCompany(db, p.companyId, async tx => {
-      const rows = (await tx.query<Row>(`${SELECT} WHERE r.company_id=$1 AND r.kind=$2 ORDER BY (r.status='draft') DESC, r.doc_date DESC, r.doc_no DESC LIMIT 500`, [p.companyId, q.kind])).rows
+      const rows = (await tx.query<Row>(`${SELECT} WHERE r.company_id=$1 AND r.kind=$2 ORDER BY (r.status='draft') DESC, r.doc_date DESC, r.doc_no DESC LIMIT 5000`, [p.companyId, q.kind])).rows
         .filter(r => canBranch(p, r.branchId))
       return proc.decorate(tx, p, DOC[q.kind], rows.map(r => ({ ...r, actions: actionsOf(p, r) })))
     })

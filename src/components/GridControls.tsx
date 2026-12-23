@@ -9,6 +9,7 @@ import { kindOf, matchCell, pickValues } from '../lib/colFilter'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { useJustCreated } from './justCreated'
 import { pinFirst } from '../lib/masterSave'
+import { rowMatcher } from '../lib/rowSearch'
 
 /**
  * The tools every list shares (8 Dec request): a search box over every column, a date range (presets or from/to),
@@ -17,7 +18,6 @@ import { pinFirst } from '../lib/masterSave'
  */
 /** A cell's value as the list shows it, for a column filter (a date as 12 Dec 2026, an amount with its commas). */
 const plain = (c: Col, v: unknown): string => v == null || v === '' ? '' : c.type === 'date' ? `${fmtDate(String(v))} ${String(v)}` : c.type === 'aed' && typeof v === 'number' ? fmtAED(v) : (c.type === 'qty' || c.type === 'num') && typeof v === 'number' ? fmtQty(v) : String(v)
-const text = (v: unknown) => (v == null ? '' : typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
 
 export function useGridControls(rows: Row[], cols: Col[], o: { title: string; search?: boolean; dateKey?: string; initialSort?: Sort } ) {
   const dateCol = o.dateKey ?? cols.find(c => c.type === 'date')?.key
@@ -40,18 +40,10 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
   const [page, setPage] = useState(0)
   const range = preset === 'Custom' ? (from || to ? { from: from || '0000-01-01', to: to || '9999-12-31' } : null) : presetRange(preset)
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase()
+    const matches = rowMatcher(cols, q)
     return rows.filter(r => {
       if (range && dateCol) { const v = String(r[dateCol] ?? '').slice(0, 10); if (!v || v < range.from || v > range.to) return false }
-      if (!s) return true
-      // the row's own text, and each column as shown (a supplier's name, a formatted number)
-      if (Object.values(r).some(v => text(v).toLowerCase().includes(s))) return true
-      if (cols.some(c => text(cellValue(c, r)).toLowerCase().includes(s))) return true
-      // several words: each one found anywhere in the row, in any order ("majaz works" finds Al Majaz Electrical Works; UAT 8 Dec)
-      const words = s.split(/\s+/).filter(Boolean)
-      if (words.length < 2) return false
-      const all = [...Object.values(r), ...cols.map(c => cellValue(c, r))].map(v => text(v).toLowerCase()).join(' \u0001 ')
-      return words.every(w => all.includes(w))
+      return matches(r)
     }).filter(r => {
       for (const [k, f] of Object.entries(cf)) {
         if (!f.trim()) continue
