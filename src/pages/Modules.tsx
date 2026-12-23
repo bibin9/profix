@@ -27,6 +27,7 @@ import { quoteWinRate } from '../lib/winRate'
 import { costRestricted } from '../lib/costAccess'
 import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
+import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
@@ -513,7 +514,7 @@ function ShareBar({ v, testid, label }: { v: number | null; testid?: string; lab
 }
 
 function SalesOrders() {
-  const { idx, openDrawer, server, can } = useApp()
+  const { idx, openDrawer, server, can, branchesAllowed } = useApp()
   const scope = useWhScope()
   const openBy = new Map<string, number>()
   for (const s of idx.data.salesOrders) if (scope.has(s.wh) && (s.status === 'Confirmed' || s.status === 'Partly delivered')) openBy.set(s.customerId, (openBy.get(s.customerId) ?? 0) + 1)
@@ -529,7 +530,7 @@ function SalesOrders() {
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
-    actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
+    actions={<>{server && anyBranch(idx.data, branchesAllowed, deliversAlone) && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
       {/* D14: shown only while a customer has two or more open orders here, the only time they can go together */}
       {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}
       {server && twoOpen && (can('sales', 'create') || can('finance', 'create')) && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'invoice' })} data-testid="so-multi-invoice">Invoice several orders</Btn>}

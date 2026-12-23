@@ -47,6 +47,25 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Saving a draft of the setup and forgetting to Publish: nothing changes for users until you publish.', 'Making the maker the only approver: nobody approves their own document.'] },
+  { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
+    intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
+    steps: [
+      { title: 'Choose the order', screen: 'settings:process', clicks: [
+        { do: 'Open Settings › Workflow Studio and click Sales or Purchase. Pick the company or a branch at the top.' },
+        { do: 'Under Business rules, choose the Order of sales documents or the Order of purchase documents.', see: 'The line below says what happens to stock and money.' },
+        { do: 'Tick any other order you also allow. Payment before delivery stands alone, so goods never leave unpaid.' },
+        { do: 'Click Publish and write a short note.', see: 'New orders follow it. Orders already started keep the order they started with.' },
+      ] },
+      { title: 'Sell with the invoice first', screen: 'sales:orders', clicks: [
+        { do: 'Submit the sales order, then raise the invoice from it.', see: 'The goods stay reserved in the store and the order says a delivery note is due.' },
+        { do: 'Open the invoice and send its delivery note. If payment comes first, receive the payment before that.', see: 'Stock leaves only now.' },
+      ] },
+      { title: 'Buy with the bill first', screen: 'procurement:orders', clicks: [
+        { do: 'Submit the purchase order, then enter the supplier bill from it.', see: 'The value waits in Goods in Transit.' },
+        { do: 'Receive the goods when they come.', see: 'You can receive only what is billed.' },
+      ] },
+    ],
+    mistakes: ['Saving the setup and forgetting to Publish: new orders still follow the old one.', 'Expecting an old order to change: it keeps the order of documents it started with.'] },
   { id: 'transfer-request', area: 'Stock', title: 'Ask another branch for stock: request, approve, dispatch, receive', who: 'The branch that needs it, then the branch that has it', industries: ['trading', 'retail', 'manufacturing', 'contracting'],
     intro: 'A branch that is short asks another branch. The other branch decides how much it can spare, sends it with a vehicle and driver, and the first branch counts it in. Each button shows only to the branch whose turn it is.',
     steps: [

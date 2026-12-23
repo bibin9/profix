@@ -1,4 +1,5 @@
 import type { Data, PurchaseOrder } from './types'
+import { billsFirst } from './docOrder'
 
 /**
  * Client answer 15 Dec (3.1, 16 Dec 2.4): Goods in Transit means goods billed but not yet received. An import order (from
@@ -8,7 +9,8 @@ import type { Data, PurchaseOrder } from './types'
 export function aheadOf(d: Data, po: PurchaseOrder | undefined): Map<string, number> {
   const out = new Map<string, number>()
   if (!po || po.cancelled || po.closedShort || po.status === 'Awaiting approval' || po.status === 'Received') return out
-  if (d.suppliers.find(s => s.id === po.supplierId)?.vatTreatment !== 'overseas') return out
+  // (Workflow Studio 2A: or any supplier, on an order of a company that takes the bill before the goods)
+  if (!billsFirst(po) && d.suppliers.find(s => s.id === po.supplierId)?.vatTreatment !== 'overseas') return out
   for (const l of po.lines) { const n = Math.max(0, l.qty - l.received - (l.transitQty ?? 0)); if (n > 0.00001) out.set(l.sku, n) }
   return out
 }
