@@ -1,7 +1,7 @@
 import { permsCan, type ModuleId, type PermAction } from '../access.js'
 import { approvers, levelWho, sidesOf, type Facts, type Names, type Req } from './engine.js'
 import { calendarFor, workedUntil } from './calendar.js'
-import { CATALOG, GATES, SALE_DEFAULT, BUY_DEFAULT, stagesOf, type ApprovalRule, type BuyOrder, type Def, type EventId, type Flow, type SaleOrder } from './model.js'
+import { CATALOG, GATES, STAFF_DOCS, SALE_DEFAULT, BUY_DEFAULT, stagesOf, type ApprovalRule, type BuyOrder, type Def, type EventId, type Flow, type SaleOrder } from './model.js'
 
 /* Workflow Studio 2E: a whole process walked through, from the first document to the last, for a sample or a saved document.
    It only reads and works out: nothing is written. The order follows the order of documents the setup chose, and each step
@@ -20,9 +20,9 @@ const RIGHTS: Record<Flow, Record<string, Right[]>> = {
 /** What a step moves in stock and in the books, in words. */
 const MOVES: Record<Flow, Record<string, string>> = {
   sales: { sales_order: 'The goods are reserved for the customer.', delivery_note: 'The goods leave stock and their cost is booked.', invoice: 'The income and the VAT are booked, and the customer owes the amount.', payment: 'The money is booked and the customer owes less.', sales_return: 'The goods come back and a credit note is booked.' },
-  purchase: { goods_receipt: 'The goods come into stock at cost.', bill: 'The purchase and the VAT are booked, and the supplier is owed the amount.', payment: 'The money is booked and the supplier is owed less.', purchase_return: 'The goods leave stock and a debit note is booked.' },
+  purchase: { material_request: 'The buyers approve it, then ask for prices or move stock from another store.', goods_receipt: 'The goods come into stock at cost.', bill: 'The purchase and the VAT are booked, and the supplier is owed the amount.', payment: 'The money is booked and the supplier is owed less.', purchase_return: 'The goods leave stock and a debit note is booked.' },
   transfer: { dispatch: 'The goods leave the first store and are in transit.', receive: 'The goods are in the second store.' },
-  books: { journal: 'The journal is booked.', pdc: 'The cheque is recorded, and cleared on its date.', stock_entry: 'Stock moves and its cost is booked.', landed_cost: 'The charges are added to the cost of the goods.', stock_count: 'The differences are booked.' },
+  books: { journal: 'The journal is booked.', pdc: 'The cheque is recorded, and cleared on its date.', stock_entry: 'Stock moves and its cost is booked.', landed_cost: 'The charges are added to the cost of the goods.', stock_count: 'The differences are booked.', expense_claim: 'Finance approves it: the expense is booked and the employee is owed the amount.', leave: 'HR approves it: the days are taken off the balance and payroll counts them.' },
 }
 const EVENT: Record<Flow, Record<string, EventId>> = {
   sales: { quotation: 'quotation.accepted', sales_order: 'sales_order.confirmed', delivery_note: 'delivery.posted', invoice: 'invoice.posted' },
@@ -48,7 +48,8 @@ function inOrder(flow: Flow, order: SaleOrder | BuyOrder | null): string[] {
 
 export function walk(q: { flow: Flow; def: Def; facts: Facts; n: Names; branchId: string; makerId?: string; order?: string; now?: Date
   /** the rule each step waits for, as the test works it out */ holds: { step: string; rule: ApprovalRule | null }[]
-  skipped: Map<string, string | null> }): Walk {
+  skipped: Map<string, string | null>
+  /** the employee a claim or a leave request is for */ about?: Req['about'] }): Walk {
   const { flow, def, n, branchId } = q, now = q.now ?? new Date(), cat = CATALOG[flow], cal = calendarFor(n.calendars, branchId)
   const orders: string[] = flow === 'sales' ? def.rules.saleOrder ?? SALE_DEFAULT : flow === 'purchase' ? def.rules.buyOrder ?? BUY_DEFAULT : []
   const order = (q.order && orders.includes(q.order) ? q.order : orders[0] ?? null) as SaleOrder | BuyOrder | null
@@ -65,7 +66,7 @@ export function walk(q: { flow: Flow; def: Def; facts: Facts; n: Names; branchId
       const rule = hold.rule, maker = q.makerId ?? ''
       // as if it were sent now and each step before it were given at once: who could decide, and when it would be late
       for (const [at, stage] of stagesOf(rule.levels).entries()) {
-        const req = { id: '', doc_type: s.gate, doc_id: '', doc_no: '', doc_version: 1, gate: rule.gate, branch_id: branchId, party_name: '', amount: '0', rule, reasons: [], status: 'pending', current_level: stage[0]!, level_started_at: now, escalated: false, note: '', requested_by: maker, requested_at: now, decided_at: null, reassigned_to: null, sides: {} } as unknown as Req
+        const req = { id: '', doc_type: s.gate, doc_id: '', doc_no: '', doc_version: 1, gate: rule.gate, branch_id: branchId, party_name: '', amount: '0', rule, reasons: [], status: 'pending', current_level: stage[0]!, level_started_at: now, escalated: false, note: '', requested_by: maker, requested_at: now, decided_at: null, reassigned_to: null, sides: {}, about: STAFF_DOCS.includes(s.gate!) ? q.about ?? null : null } as unknown as Req
         for (const side of sidesOf(req)) {
           const l = rule.levels[side.current_level - 1]!, able = [...approvers(side, n, [], [])]
           const soon = (h: number | undefined) => h && !at ? workedUntil(cal, now, h * 3600_000)?.toISOString() ?? null : null
@@ -87,4 +88,4 @@ export function walk(q: { flow: Flow; def: Def; facts: Facts; n: Names; branchId
   return { order, orders, steps, approvals: steps.filter(s => s.state !== 'aside' && q.holds.some(h => h.step === s.id && h.rule) && s.state !== 'off' && s.state !== 'not_needed').length, problems: steps.reduce((x, s) => x + s.problems.length, 0) }
 }
 /** The saved documents a test can start from, by flow. */
-export const SAVED_DOCS: Partial<Record<Flow, (keyof typeof GATES)[]>> = { sales: ['quotation', 'sales_order', 'sales_return'], purchase: ['purchase_order', 'purchase_return'], transfer: ['transfer'] }
+export const SAVED_DOCS: Partial<Record<Flow, (keyof typeof GATES)[]>> = { sales: ['quotation', 'sales_order', 'sales_return'], purchase: ['purchase_order', 'material_request', 'purchase_return'], transfer: ['transfer'] }
