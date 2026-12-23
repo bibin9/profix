@@ -154,7 +154,9 @@ export function usePendingFiles(side: 'sell' | 'buy' | 'bill' | 'party' | 'stock
     if (n) toast('ok', `${n} supporting document${n === 1 ? '' : 's'} attached.`)
     sent.current = false
   }
-  return { files: files.map(f => f.file), picker, uploadTo }
+  /** A file the form already has (a bill read from it), in place of the one before it. */
+  const put = (file: File, instead?: File | null) => setFiles(x => [...x.filter(y => y.file !== instead), { file, kind: '' }])
+  return { files: files.map(f => f.file), picker, uploadTo, put }
 }
 
 /**
