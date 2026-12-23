@@ -15,7 +15,7 @@ import type { ModuleId } from '../lib/types'
 import { PageHeader } from '../components/ui'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, monthLabel, round2, today } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
-import { invoiceBalance, key, lowStock, stockAsOf, avgCostAsOf, type Index } from '../lib/engine'
+import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, type Index } from '../lib/engine'
 import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
 import { pdcMaturity } from '../lib/tax'
 import { dunning } from '../lib/reminders'
@@ -97,7 +97,7 @@ function build(m: ModuleId, idx: Index): WS {
     case 'inventory': {
       const st = stockAsOf(idx, t)
       let value = 0; const byWh: { name: string; value: number }[] = []
-      for (const w of d.warehouses) { let v = 0; for (const it of d.items) v += (st.get(key(it.sku, w.id)) ?? 0) * avgCostAsOf(idx, it.sku, t); value += v; byWh.push({ name: w.name, value: round2(v) }) }
+      for (const w of d.warehouses) { let v = 0; for (const it of d.items) v += stockLineValue(idx, it.sku, st.get(key(it.sku, w.id)) ?? 0, t); value += v; byWh.push({ name: w.name, value: round2(v) }) }
       const low = lowStock(idx, new Set(d.warehouses.map(w => w.id)))
       const transit = d.transfers.filter(x => x.status === 'In Transit' || x.status === 'Partially Received')
       const bo = backOrderRows(d)
