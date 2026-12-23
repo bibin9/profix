@@ -1227,8 +1227,8 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='q' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'q', id, priced)
       await tx.query('UPDATE quotation SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && priced.fxTotal ? priced.fxTotal.toFixed(4) : null])
-      await audit(tx, p, 'update', 'quotation', id, { status: before.status, total: before.total, lines: (before.lines as { sku: string; qty: string; unitPrice: string; discount: string }[]).map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount })) },
-        { status, total: priced.total.toFixed(2), lines: priced.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(4), unitPrice: l.unitPrice.toFixed(4), discount: l.discount.toFixed(2) })) }, req.ip)
+      await audit(tx, p, 'update', 'quotation', id, { status: before.status, validUntil: String(before.validUntil).slice(0, 10), total: before.total, lines: (before.lines as { sku: string; qty: string; unitPrice: string; discount: string }[]).map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount })) },
+        { status, validUntil: addDays(b.date, b.validDays), total: priced.total.toFixed(2), lines: priced.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed(4), unitPrice: l.unitPrice.toFixed(4), discount: l.discount.toFixed(2) })) }, req.ip)
       const o = (await readQuote(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'quotation', { ...o, actions: quoteActions(p, o) })
     })

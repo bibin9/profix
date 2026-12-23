@@ -268,9 +268,11 @@ export interface QuoteDecline { lineNo: number; sku: string; qty: number; value:
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
   proc?: import('./process').ProcState
-  enquiryId?: string; lines: ({ sku: string; qty: number; price: number; lineNo?: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
+  enquiryId?: string; lines: ({ sku: string; qty: number; price: number; lineNo?: number; lineNet?: number; lineVat?: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode (BRD 20 Dec, BR-107): when and how it last went to the customer, and the version to change it against. */
   sent?: { on: string; via: string; to?: string }; version?: number
+  /** Server mode: its VAT, each line at its own tax code. */
+  vat?: number
   /** Server mode: the next steps this user may take. */
   actions?: string[]
   /** 21 Dec (client): lines the customer declined on accepting, in full or in part, with the reason. */

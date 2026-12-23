@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { quoteSalesman } from '../lib/salesmanShown'
@@ -19,7 +20,8 @@ import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/type
 import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Modal, Badge } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
-import { saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
+import { lineInclVat, lineVatOf, rateOf, saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
+import { daysBetween, expiryProblem, quoteApproval } from '../lib/quoteStatus'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { PartyBlock, PartyBalance } from './Docs'
 import { SalesChain } from './Chain'
@@ -28,7 +30,7 @@ import { InlineNumber } from '../components/TableBits'
 import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/approvals'
 import type { Data, LineUnit } from '../lib/types'
 const rulesMin = (d: Data) => rulesOf(d).minMarginPct / 100
-import { fmtAED, fmtDate, fmtQty, today, currencyCode } from '../lib/util'
+import { addDays, fmtAED, fmtDate, fmtQty, today, currencyCode } from '../lib/util'
 import { fail } from '../lib/engine'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { EmailButton } from '../components/EmailDoc'
@@ -37,17 +39,21 @@ import { round2 } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
 
 export const quoteStatus = (q: Quotation) => (quoteExpired(q) ? 'Expired' : q.status)
+/** Client list 23 Dec (QT-01): Pending Approval, Approved, Rejected or Expired (lib/quoteStatus.ts). */
+export const quoteApprovalOf = (q: Quotation) => quoteApproval(q, quoteExpired(q))
+/** A quotation's VAT and total: from the server line by line (its own tax codes), else at the standard rate. */
+export const quoteVat = (q: Pick<Quotation, 'lines' | 'vat'>) => q.vat ?? round2(docValue(q.lines) * VAT_RATE)
 
-function Lines({ lines }: { lines: ({ sku: string; qty: number; price: number; tax?: string } & LineUnit)[] }) {
+function Lines({ lines, vat }: { vat?: number; lines: ({ sku: string; qty: number; price: number; tax?: string; lineNet?: number; lineVat?: number } & LineUnit)[] }) {
   const { idx } = useApp()
   const net = docValue(lines)
   // client answer 15 Dec (4.2): the tax code quoted on each line (server quotations)
   const codes = useTaxCodes()
   const withTax = lines.some(l => l.tax)
   return <>
-    <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}</tr></thead>
-      <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}</tr>)}</tbody></table>
-    <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
+    <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}<th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
+      <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}<td className="num" data-testid={`line-incl-${l.sku}`}>{fmtAED(l.lineVat != null ? round2((l.lineNet ?? l.qty * l.price) + l.lineVat) : lineInclVat(l.qty * l.price, rateOf(codes, l.tax)))}</td></tr>)}</tbody></table>
+    <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{vat != null ? tx('VAT') : VAT_LABEL} {fmtAED(vat ?? net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net + (vat ?? net * VAT_RATE))}</b></div>
   </>
 }
 
@@ -135,9 +141,13 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
 /** Live net, VAT and total while a quotation is being made, as on the new purchase order form (review 11 Dec, batch 6).
  *  A line discount, where one is set, comes off the line first. */
-function QuoteTotals({ lines }: { lines: { qty: number; amount?: number; price?: number; disc?: number }[] }) {
-  const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? l.price ?? 0) * (1 - (l.disc ?? 0) / 100), 0))
-  return <div className="totals" data-testid="qn-totals"><span>Net {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Total {fmtAED(net * (1 + VAT_RATE))}</b></div>
+function QuoteTotals({ lines, rate }: { lines: { sku: string; qty: number; amount?: number; price?: number; disc?: number; tax?: string }[]
+  /** client list 23 Dec (QT-04): each line's own VAT rate, so the total is the sum of the lines' amounts with VAT */ rate?: (l: { sku: string; tax?: string }) => number | undefined }) {
+  const netOf = (l: (typeof lines)[number]) => l.qty * (l.amount ?? l.price ?? 0) * (1 - (l.disc ?? 0) / 100)
+  const net = round2(lines.reduce((s, l) => s + netOf(l), 0))
+  const vat = rate ? round2(lines.reduce((s, l) => s + lineVatOf(netOf(l), rate(l)), 0)) : net * VAT_RATE
+  const own = !!rate && lines.some(l => (rate(l) ?? VAT_RATE) !== VAT_RATE)
+  return <div className="totals" data-testid="qn-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{own ? tx('VAT') : VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
 }
 
 export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: string; customerId?: string; editId?: string } = {}) {
@@ -172,11 +182,17 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
   const custVat = (cid?: string) => idx.data.customers.find(c => c.id === cid)?.vatTreatment
   const taxColFor = (cid?: string) => server && taxCodes?.length ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat(cid)), defaultFor: (it: import('../lib/types').Item | undefined, sku: string) => saleTaxDefault((it ?? idx.items.get(sku))?.taxCode, custVat(cid)) } : undefined
   const taxOf = (l: EditLine) => l.tax ? { tax: l.tax } : {}
+  const rateFor = (cid?: string) => (l: { sku: string; tax?: string }) => rateOf(taxCodes, l.tax ?? (server ? saleTaxDefault(idx.items.get(l.sku)?.taxCode, custVat(cid)) : undefined))
+  // client list 23 Dec (QT-06): the expiry date, 30 days ahead until it is changed; kept as days from the quotation's date
+  const qDate = editing?.date ?? today()
+  const [expiry, setExpiry] = useState(() => editing?.validUntil ?? addDays(qDate, server ? 30 : 14))
+  const badExpiry = expiryProblem(qDate, expiry), validDays = daysBetween(qDate, expiry)
+  const expiryField = <Field label="Expiry date" required><input type="date" value={expiry} min={addDays(qDate, 1)} max={addDays(qDate, 365)} onChange={e => setExpiry(e.target.value)} data-testid="qn-expiry" />
+    {badExpiry ? <span className="small neg" role="status" data-testid="qn-expiry-why">{tx(badExpiry)}</span> : expiry < today() ? <span className="small warn-text" role="status" data-testid="qn-expiry-past">{tx('This date has passed: the quotation is Expired until a later date is set.')}</span> : null}</Field>
   const save = (draft = false) => {
     if (server && editing) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      const days = Math.round((Date.parse(editing.validUntil) - Date.parse(editing.date)) / 864e5) || 30
-      void serverAct(() => updateQuoteOnServer(editing.id, { customerId: editing.customerId, branchId, wh: f.wh, date: editing.date, validDays: days, version: editing.version ?? 1,
+      void serverAct(() => updateQuoteOnServer(editing.id, { customerId: editing.customerId, branchId, wh: f.wh, date: editing.date, validDays, version: editing.version ?? 1,
         lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx }),
         r => r.status === 'draft' ? `${editing.no} changed. It is still a draft.` : `${editing.no} changed. Send it to the customer again.`).then(r => { if (r) openDrawer({ kind: 'quote', id: editing.id }, true) })
       return
@@ -185,13 +201,13 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
       const e = open.find(x => x.id === enq)
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
-        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), draft }),
+        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), draft, validDays }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft from ${e.no}. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted from ${e.no}. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx, draft }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx, draft, validDays }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
@@ -199,17 +215,17 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
     const ok = act(d => {
       const e = mode === 'enquiry' ? d.enquiries.find(x => x.id === enq) ?? fail('Choose an enquiry.')
         : (() => { if (!f.customerId) fail('Choose a customer.'); const e = createEnquiry(d, { ...f, subject: 'Direct quotation', owner, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); audit(d, user.id, e.id, e.no, 'Recorded', `direct quotation via ${e.source}`); return e })()
-      const q = quoteEnquiry(d, e.id, { draft: true, by: user.id, fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); qid = q.id
+      const q = quoteEnquiry(d, e.id, { draft: true, validDays, by: user.id, fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); qid = q.id
       audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no)
     }, 'Draft quotation prepared. Check the prices, then send it.')
     if (ok) openDrawer({ kind: 'quote', id: qid }, true)
   }
   const pick = open.find(e => e.id === enq)
   return (
-    <Drawer wide cancel={!!editing} dirty={server && (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh : mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title={editing ? tf('Change quotation {no}', { no: editing.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
-      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
+    <Drawer wide cancel={!!editing} dirty={server && (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title={editing ? tf('Change quotation {no}', { no: editing.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
+      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
-        : <Btn perm={['sales', 'create']} variant="primary" onClick={() => save(server)} data-testid="qn-save" title={server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
+        : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
       {!editing && <div className="seg" role="radiogroup" aria-label="Start from">
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? `From an enquiry (${open.length} waiting for a quote)` : 'From an enquiry (none waiting for a quote)'}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
@@ -217,13 +233,14 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
       {mode === 'enquiry' ? <>
         <div className="form-grid" style={{ marginTop: 12 }}>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency} testid="qn" />
+          {expiryField}
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
-          <LineEditor key={enq} side="sell" withDisc defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
-          {elines.length > 0 && <QuoteTotals lines={elines} />}</>}
+          <LineEditor key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
+          {elines.length > 0 && <QuoteTotals lines={elines} rate={rateFor(pick.customerId)} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
-          <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
+          <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
           <QuoteTotals lines={pick.lines} />
           {fxp.currency !== currencyCode() && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
@@ -233,9 +250,10 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
           <Field label="Customer asked by"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
+          {expiryField}
         </div>
-        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
-        {lines.length > 0 && <QuoteTotals lines={lines} />}
+        <LineEditor side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
+        {lines.length > 0 && <QuoteTotals lines={lines} rate={rateFor(f.customerId)} />}
         {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
       {/* round 8: the salesman is said in words, Not tagged when there is none */}
@@ -254,7 +272,7 @@ export function QuoteView({ id }: { id: string }) {
   const [accepting, setAccepting] = useState(false)
   const q = idx.data.quotations.find(x => x.id === id)
   if (!q) return <Drawer title="Quotation not found"><p>This quotation no longer exists.</p></Drawer>
-  const st = quoteStatus(q)
+  const st = quoteStatus(q), approvalSt = quoteApprovalOf(q)
   const e = idx.data.enquiries.find(x => x.id === q.enquiryId)
   const so = idx.data.salesOrders.find(x => x.id === q.soId)
   // server mode: only the steps the server offers this user
@@ -273,23 +291,23 @@ export function QuoteView({ id }: { id: string }) {
   // only once it goes out: by Email, by WhatsApp, or marked as sent by hand
   const live = server && (st === 'Ready to send' || st === 'Sent')
   const cust = idx.customers.get(q.customerId)
-  const total = round2(net * (1 + VAT_RATE))
+  const total = round2(net + quoteVat(q))
   const pdf = () => printedHtml(() => printQuote(idx.data, q))
   const markSent = (how: 'email' | 'whatsapp' | 'hand' | 'phone' | 'other', to = '') => { if (q.status === 'Ready to send') void serverAct(() => markQuoteSentOnServer(q.id, how, to), `${q.no} marked as sent to the customer.`) }
   const viaLabel: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', hand: 'By hand', phone: 'Phone', other: 'Other' }
   return (
-    <Drawer wide del={{ type: 'quotation', id: q.id }} top={st === 'Sent' || st === 'Ready to send' ? <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn> : <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>} title={<>{q.no} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })} · {q.owner}</>}
+    <Drawer wide del={{ type: 'quotation', id: q.id }} top={st === 'Sent' || st === 'Ready to send' ? <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn> : <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>} title={<>{q.no} {approvalSt !== st && <span data-testid="quote-approval"><StatusBadge status={approvalSt} /></span>} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })} · {q.owner}</>}
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
-        <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Valid until">{fmtDate(q.validUntil)}</AsideRow>
-          <AsideRow label="Total incl. VAT">{fmtAED(net * (1 + VAT_RATE))}</AsideRow>
+        <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Expiry date">{fmtDate(q.validUntil)}</AsideRow>
+          <AsideRow label="Total incl. VAT">{fmtAED(total)}</AsideRow>
           {e && <AsideRow label="Enquiry"><button className="link" onClick={() => openDrawer({ kind: 'enquiry', id: e.id })}>{e.no}</button></AsideRow>}
           {so && <AsideRow label="Sales order"><button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button></AsideRow>}
           {q.sent && <AsideRow label="Sent"><span data-testid="quote-sent-on">{fmtDate(q.sent.on)} · {tx(viaLabel[q.sent.via] ?? q.sent.via)}{q.sent.to ? ` · ${q.sent.to}` : ''}</span></AsideRow>}
           {q.decidedOn && <AsideRow label="Decided">{fmtDate(q.decidedOn)}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
         {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `Quotation ${q.no} submitted, valid until ${fmtDate(q.validUntil)}. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
-        {server && (st === 'Draft' || live) && may('edit') && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'quote-edit', id: q.id })} data-testid="quote-edit">Edit</Btn>}
+        {server && (st === 'Draft' || live || st === 'Expired') && may('edit') && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'quote-edit', id: q.id })} data-testid="quote-edit">{st === 'Expired' ? 'Change expiry date' : 'Edit'}</Btn>}
         {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" vars={() => ({ party: cust?.name ?? '', contact: cust?.contact ?? '', docNo: q.no, date: fmtDate(q.date), amount: fmtAED(total), dueDate: fmtDate(q.validUntil), company: idx.data.company.name, user: user.name })} pdf={pdf} onSent={to => markSent('email', to)} doc={server ? { type: 'quotation', id: q.id } : undefined}
           draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${q.no}.pdf`,
             body: `Dear ${cust?.name ?? 'customer'},\n\nPlease find attached our quotation ${q.no} for ${fmtAED(total)}, valid until ${fmtDate(q.validUntil)}.\n\nKind regards,\n${user.name}` })} />}
@@ -312,25 +330,25 @@ export function QuoteView({ id }: { id: string }) {
           : act(d => { declineQuote(d, q.id); audit(d, user.id, q.id, q.no, 'Declined by customer') }, `${q.no} marked as declined.`)} data-testid="quote-decline">Customer declined</Btn>}
         {!server && st === 'Sent' && <WhatsAppButton perm={['sales', 'create']} testid="quote-wa" draft={() => draftForQuote(idx.data, q.id, round2(net * (1 + VAT_RATE)))} pdf={() => printedHtml(() => printQuote(idx.data, q))} />}
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>{tf('Open {no}', { no: so.no })}</Btn>}
-        {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf('Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
+        {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf(server && may('edit') ? 'Expired on {date}. Set a later expiry date to use it again, or make a new quotation.' : 'Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
       </Actions>}>
       {accepting && <QuoteAccept q={q} onClose={() => setAccepting(false)} onContinue={declines => { setAccepting(false); openDrawer({ kind: 'so-new', fromQuote: q.id, ...(declines.length ? { declines } : {}) }) }} />}
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
       {live && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
-      <FxLine fx={q.fx} total={round2(net * (1 + VAT_RATE))} what="quotation" />
+      <FxLine fx={q.fx} total={total} what="quotation" />
       {!server && (st === 'Draft' || st === 'Awaiting approval') ? <Section title="Quoted lines">
         <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('List')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Discount')}</th><th className="num">{tx('Margin')}</th><th className="num">{tx('Line total')}</th></tr></thead>
-          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
+          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
         {st === 'Draft' && <p className="small muted">{tf('Your discount limit is {pct}%.', { pct: (mine.limit * 100).toFixed(0) })} {mine.reasons.length ? <b>{mine.reasons.join('. ')}. {tx('Sending will ask for approval.')}</b> : tx('Within your limits: it goes straight to the customer.')}</p>}
-      </Section> : <Section title="Quoted lines"><Lines lines={q.lines} /></Section>}
+      </Section> : <Section title="Quoted lines"><Lines lines={q.lines} vat={q.vat} /></Section>}
       {/* 21 Dec (client): what the customer declined on accepting, line by line with the reason */}
       {!!q.declines?.length && <Section title="Declined by the customer"><div data-testid="quote-declines">
         <p className="small"><Badge tone="amber">{tx('Partly accepted')}</Badge> <span className="muted">{tx('These quantities were left out of the sales order.')}</span></p>
         <table data-qcols="2 3" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
-          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span></td>
+          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span><ItemFacts sku={x.sku} /></td>
             <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
@@ -377,7 +395,7 @@ export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose:
       <tbody>{rows.map(r => { const dq = Math.min(r.qty, declinedQty(r.lineNo)), acc = r.qty - dq
         return <tr key={r.lineNo} data-testid={`qa-row-${r.lineNo}`} className={dq > 0 ? 'row-muted' : undefined}>
           <td><input type="checkbox" checked={picked.has(r.lineNo)} onChange={() => togglePick(r.lineNo)} aria-label={tf('Tick {sku}', { sku: r.sku })} data-testid={`qa-pick-${r.lineNo}`} /></td>
-          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span></td>
+          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span><ItemFacts sku={r.sku} /></td>
           <td className="num"><QtyShown sku={r.sku} qty={r.qty} uom={r.uom} mix={r.mix} /></td>
           <td className="num" data-testid={`qa-acc-${r.lineNo}`}><b>{fmtQty(acc)}</b></td>
           <td className="num"><input type="number" className="amt" min={0} max={r.qty} step="any" value={dq || ''} placeholder="0" onChange={e => setLine(r.lineNo, { qty: Math.min(r.qty, Math.max(0, Number(e.target.value) || 0)) })} aria-label={tf('Declined quantity for {sku}', { sku: r.sku })} data-testid={`qa-dec-${r.lineNo}`} /></td>

@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Printer } from 'lucide-react'
@@ -97,7 +98,7 @@ export function DNView({ id }: { id: string }) {
         ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} />
       <Section title="Lines">
         <div className="dt-scroll"><table className="dt dt-stack" data-testid="dn-lines"><thead><tr><th>{t('Item')}</th><th>{t('Sales order')}</th><th className="num">{t('On this note')}</th><th className="num">{t('Ordered')}</th><th className="num">{t('Delivered so far')}</th><th className="num">{t('Left to deliver')}</th></tr></thead>
-          <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span></span></td><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
+          <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></span></td><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
             <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}>{fmtQty(Number(l.qty))}</td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
             <td className="num" data-stack-label={t('Delivered so far')}>{l.delivered == null ? '' : fmtQty(Number(l.delivered))}</td><td className="num" data-stack-label={t('Left to deliver')} data-testid={`dn-left-${i}`}>{l.remaining == null ? '' : fmtQty(Number(l.remaining))}</td></tr>)}</tbody></table></div>
       </Section>

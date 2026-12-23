@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { compound } from '../lib/units'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
@@ -272,7 +273,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
       <KV items={[[g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">
         <table data-qcols="3" className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>
-          <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
+          <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td>
             <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num"><FxAmt aed={l.cost} fx={lineFx(l.poId)} testid={`grn-fx-cost-${l.sku}`} /></td><td className="num"><FxAmt aed={l.value} fx={lineFx(l.poId)} testid={`grn-fx-value-${l.sku}`} /></td>
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
       </Section>
@@ -280,7 +281,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {/* client feedback 16 Dec (4b): the supplier's invoice number first, above the lines */}
         <div className="form-grid"><Field label="Supplier invoice number" required><input value={ref} onChange={e => setRef(e.target.value)} data-testid="grn-bill-ref" /></Field></div>
         <table data-qcols="2 3" className="dt" data-testid="grn-bill"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Still to bill')}</th><th className="num">{tx('Bill now')}</th><th className="num">{tx('Price')}</th></tr></thead>
-          <tbody>{billable.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.toBill)}</td>
+          <tbody>{billable.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{fmtQty(l.toBill)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={l.toBill} value={qty[l.lineNo!] ?? l.toBill} onChange={e => setQty(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`grn-bill-qty-${l.sku}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step={0.01} value={price[l.lineNo!] ?? l.cost} onChange={e => setPrice(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`grn-bill-price-${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>

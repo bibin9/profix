@@ -32,7 +32,7 @@ import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { billBalance } from '../lib/accounting'
-import { quoteStatus } from '../drawers/Quotes'
+import { quoteApprovalOf, quoteStatus } from '../drawers/Quotes'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage, GeneralLedger, JournalEntries, ChartOfAccounts, Bills, PaymentsList, BankCash } from './Finance'
 import { StockEntries, StockCountPage, BatchesPage, SerialsPage, LandedCostsPage } from './Stock'
 import { LandedChargeTypesPage } from './LandedChargeTypes'
@@ -486,7 +486,7 @@ function Quotations() {
   // round 3: every tab shows the same columns, judged on all the quotations, not only the tab's (Owner and Enquiry showed on
   // an empty Draft tab and not on All)
   const allRows: Row[] = all.map(q => ({
-    _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q),
+    _id: q.id, no: q.no, date: q.date, valid: q.validUntil, customer: idx.customers.get(q.customerId)?.name, owner: q.owner, value: docValue(q.lines), status: quoteStatus(q), approval: quoteApprovalOf(q),
     enquiry: idx.data.enquiries.find(e => e.id === q.enquiryId)?.no ?? '', so: idx.data.salesOrders.find(s => s.id === q.soId)?.no ?? '' }))
   const rows = allRows.filter(r => tab === 'All' || r.status === tab)
   // 22 Dec: accepted ÷ (accepted + declined); a draft was counted as decided, so 12 of 15 showed as 75% (see lib/winRate)
@@ -501,8 +501,8 @@ function Quotations() {
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'quote-new' })} data-testid="quote-new">New quotation</Btn>}
     // round 8 (phones, 390 px): the card shows the quotation, its status, the customer and the value; the rest under More, as
     // on the other sales lists (it was a long column of every field, which ran past the screen)
-    cols={[{ key: 'no', label: 'Quotation', card: 'title' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Valid until', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'owner', label: 'Owner' },
-      { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Quotation', card: 'title' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Expiry date', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'owner', label: 'Owner' },
+      { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'approval', label: 'Status', render: r => <span data-testid={`quote-approval-${r.no}`}><StatusBadge status={r.approval} /></span> }, { key: 'status', label: 'Stage', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 /** A small progress bar with its percentage, for "how far along" columns. */
 function ShareBar({ v, testid, label }: { v: number | null; testid?: string; label?: string }) {

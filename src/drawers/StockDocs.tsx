@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf } from '../lib/i18n'
 import { draftTitle } from '../lib/draftTitle'
 import { useMemo, useState } from 'react'
@@ -31,7 +32,7 @@ export function STEView({ id }: { id: string }) {
       <table data-qcols={count ? '2 3 4' : '2'} className="dt"><thead><tr><th>{tx('Item')}</th>{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0
           const lots = m ? tr.lotsByMovement.get(m.id)?.map(x => `${x.batch} × ${x.qty}`).join(', ') : ''; const units = m ? tr.unitsByMovement.get(m.id) : undefined
-          return <tr key={l.sku} className={count && l.qty ? 'row-warn' : undefined}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>
+          return <tr key={l.sku} className={count && l.qty ? 'row-warn' : undefined}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td>
             {count && <td className="num">{fmtQty(l.book ?? 0)}</td>}{count && <td className="num">{fmtQty(l.counted ?? 0)}</td>}
             <td className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td className="num">{m ? fmtAED(c) : ''}</td><td className="num">{m ? fmtAED(Math.abs(m.qty) * c) : ''}</td>
             <td className="small">{lots || (units?.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
@@ -151,7 +152,7 @@ export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: Draft
           <td><input type="checkbox" checked={c.vat} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, vat: e.target.checked } : x))} aria-label={`VAT on ${c.label}`} /></td>
           <td className="num"><input type="number" className="amt" value={c.amount || ''} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, amount: Number(e.target.value) } : x))} data-testid={`lcv-amt-${i}`} /></td></tr>)}
       </tbody></table></Section>
-      {sel && <Section title={`Goods on ${sel.r.no}`}><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead><tbody>{sel.r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(sel.po.lines.find(x => x.sku === l.sku)?.cost ?? 0)}</td></tr>)}</tbody></table></Section>}
+      {sel && <Section title={`Goods on ${sel.r.no}`}><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead><tbody>{sel.r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(sel.po.lines.find(x => x.sku === l.sku)?.cost ?? 0)}</td></tr>)}</tbody></table></Section>}
     </Drawer>
   )
 }

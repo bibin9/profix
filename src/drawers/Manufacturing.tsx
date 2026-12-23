@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { t as tx } from '../lib/i18n'
 import { ItemOptions } from '../components/LazyOptions'
 import { useState } from 'react'
@@ -25,7 +26,7 @@ export function BOMView({ id }: { id: string }) {
         <Btn perm={['manufacturing', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'wo-new', bomId: b.id })} data-testid="bom-make">Make this</Btn></Actions>}>
       <Section title="Components">
         <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Cost per unit made')}</th></tr></thead>
-          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.unit)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.unit)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title={`Operations (${opsMinutes(b)} minutes)`}>
         <table className="dt"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('Rate per hour')}</th><th className="num">{tx('Cost')}</th></tr></thead>
