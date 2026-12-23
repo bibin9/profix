@@ -1,6 +1,6 @@
 import { t as tx } from '../lib/i18n'
 import { useEffect, useState } from 'react'
-import { Check, Send, Undo2, X, ShieldCheck } from 'lucide-react'
+import { Check, Clock, Send, Undo2, X, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Btn, Modal, Field } from './ui'
 import { decideApprovalOnServer, withdrawApprovalOnServer, sendForApprovalOnServer, setFieldAsker, FIELD_LABEL, type FieldAsk, type ProcDocType, type ProcState } from '../lib/process'
@@ -25,12 +25,14 @@ export function ProcessBox({ docType, id, no, proc, next }: { docType: ProcDocTy
   const a = proc.approval
   const can = (x: string) => proc.actions.includes(x)
   const decide = (what: 'approve' | 'reject' | 'send-back') => void serverAct(() => decideApprovalOnServer(a.requestId!, what, reason),
-    r => what === 'approve' ? (r.status === 'approved' ? `${no} approved. Its maker has been told.` : `${no} approved at your level. It now waits for the next level.`) : what === 'reject' ? `${no} rejected. Its maker has been told why.` : `${no} sent back for revision.`)
+    r => what === 'approve' ? (r.status === 'approved' ? `${no} approved. Its maker has been told.` : r.waitingFor ? `${no} approved by you. It still waits for ${r.waitingFor}.` : `${no} approved at your level. It now waits for the next level.`) : what === 'reject' ? `${no} rejected. Its maker has been told why.` : `${no} sent back for revision.`)
     .then(r => { if (r) { setAsk(null); setReason('') } })
   return (
     <div className={`banner ${TONE[a.status] ?? 'info'} proc-box`} data-testid="proc-box" data-status={a.status}>
       <div><ShieldCheck size={16} aria-hidden /> <b>{HEAD[a.status]}</b> <span data-testid="proc-message">{a.message}</span></div>
       {a.status === 'pending' && a.levels && a.levels > 1 && <div className="small muted">Level {a.level} of {a.levels} · rule: {a.rule}</div>}
+      {a.status === 'pending' && a.sides && <ul className="proc-sides" aria-label="Asked at the same time" data-testid="proc-sides">{a.sides.map(s => <li key={s.level} className={s.done ? 'done' : ''} data-testid={`proc-side-${s.level}`}>
+        {s.done ? <Check size={14} aria-hidden /> : <Clock size={14} aria-hidden />} <span dir="auto">{s.who}</span> <span className="muted">{s.done ? `${tx('approved')}${s.by && !s.who.includes(s.by) ? ` (${s.by})` : ''}` : s.escalated ? tx('late') : tx('waiting')}</span></li>)}</ul>}
       {can('submit_approval') && <div className="inline-form">
         <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note for the approver (optional)" aria-label="Note for the approver" maxLength={300} style={{ minWidth: 260 }} data-testid="proc-note" />
         <Btn variant="primary" icon={<Send size={15} />} disabled={busy} data-testid="proc-submit" onClick={() => void serverAct(() => sendForApprovalOnServer(docType, id, note.trim()), `${no} sent for approval.`).then(r => { if (r) setNote('') })}>{a.status === 'required' ? 'Send for approval' : 'Send for approval again'}</Btn>

@@ -1,11 +1,11 @@
 import '@xyflow/react/dist/base.css'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Background, Controls, EdgeLabelRenderer, BaseEdge, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, getStraightPath, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CircleCheck, Copy, FlaskConical, HelpCircle, LayoutTemplate, Maximize2, Minimize2, Play, Plus, Redo2, Trash2, TriangleAlert, Undo2, UserCheck, X } from 'lucide-react'
+import { Background, Controls, EdgeLabelRenderer, BaseEdge, getSmoothStepPath, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, getStraightPath, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, CheckCheck, CircleCheck, Copy, FlaskConical, HelpCircle, LayoutTemplate, Maximize2, Minimize2, Play, Plus, Redo2, Split, Trash2, TriangleAlert, Undo2, UserCheck, X } from 'lucide-react'
 import { Badge, Btn, Field } from '../../components/ui'
 import { t as tx, tf } from '../../lib/i18n'
 import type { ApprovalRule, Level, Setup, StepInfo } from '../../lib/process'
-import { CARD_H, CARD_W, MOST_LEVELS, MOST_RULES, addLevel, addRule, changeLevel, changeRule, chartOf, copyRule, fitsDoc, freeName, hiddenBy, levelKey, moveLevel, moveRule, newLevel, noManager, nobodyIn, pathOf, removeLevel, removeRule, ruleKey, type ChartEdge, type ChartNode, type Slot } from '../../lib/flowChart'
+import { CARD_H, CARD_W, JOIN_W, MOST_LEVELS, MOST_RULES, addLevel, addRule, changeLevel, changeRule, chartOf, copyRule, fitsDoc, freeName, hiddenBy, levelKey, levelNo, moveLevel, moveRule, newLevel, noManager, nobodyIn, pathOf, placeFor, removeLevel, removeRule, ruleKey, shiftLevel, stagesOf, type ChartEdge, type ChartNode, type Slot } from '../../lib/flowChart'
 import { GroupPop } from './Approvers'
 import { LevelFields, RuleFlags, RuleWhen, levelPeople, newId, ruleProblems, ruleWords, type Names } from './Rules'
 
@@ -40,23 +40,27 @@ function Card({ data }: NodeProps<Step>) {
     case 'start': return <div className="cv-end"><span className={`cv-pill${on ? ' path' : ''}`}><Play size={13} aria-hidden /> {tf('{doc} is submitted', { doc: tx(s.docName) })}</span><Handle type="source" position={Position.Bottom} id="down" isConnectable={false} /></div>
     case 'free': return <div className="cv-end"><Handle type="target" position={Position.Top} id="top" isConnectable={false} /><span className={`cv-pill cv-ok${on ? ' path' : ''}${dim ? ' dim' : ''}`} data-testid="cv-free"><CircleCheck size={13} aria-hidden /> {tx('No approval needed')}</span></div>
     case 'go': return <div className="cv-end cv-end-go"><Handle type="target" position={Position.Left} id="left" isConnectable={false} /><span className={`cv-pill cv-ok${n.off ? ' off' : ''}${on ? ' path' : ''}${dim ? ' dim' : ''}`}><Check size={13} aria-hidden /> {tx('Approved')}</span></div>
+    case 'join': return <div className="cv-end"><Handle type="target" position={Position.Left} id="left" isConnectable={false} /><span className={`cv-pill cv-join${n.off ? ' off' : ''}${on ? ' path' : ''}${dim ? ' dim' : ''}`} title={tx('Goes on when all of them have approved')} data-testid={`cv-join-${n.rule!.name}`}><CheckCheck size={15} aria-hidden /><span className="sr-only">{tx('Goes on when all of them have approved')}</span></span><Handle type="source" position={Position.Right} id="across" isConnectable={false} /></div>
     case 'credit': return <div className={cls} data-testid="cv-credit"><div className="cv-kind"><HelpCircle size={14} aria-hidden /> {tx('Built in')}</div><b>{tx('Customer over credit limit?')}</b><span className="small muted">{tx('Then Finance approves')}</span>{ways(true)}</div>
     case 'rule': return <div className={cls} data-testid={`cv-rule-${n.rule!.name}`} data-off={n.off || undefined}>
       <div className="cv-kind"><HelpCircle size={14} aria-hidden /> {tf('Rule {n}', { n: n.ruleAt! + 1 })}{n.off && <Badge tone="neutral">{tx('Off')}</Badge>}{mark}</div>
       <b dir="auto">{n.rule!.name || tx('No name yet')}</b><span className="small muted cv-two" dir="auto">{ruleWords(n.rule!, s.names)}</span>{ways(true)}</div>
     default: {
-      const l = n.level!, who = levelPeople(l, s.names), named = on ? s.tested?.people[n.levelAt!] : undefined
+      const l = n.level!, takes = s.drag === 'level', slot = n.beside, who = levelPeople(l, s.names), named = on ? s.tested?.people[n.levelAt!] : undefined
       return <div className={cls} data-testid={`cv-level-${n.rule!.name}-${n.levelAt! + 1}`}>
-        <div className="cv-kind"><UserCheck size={14} aria-hidden /> {l.name || tf('Approval {n}', { n: n.levelAt! + 1 })}{mark}</div>
+        <div className="cv-kind"><UserCheck size={14} aria-hidden /> {l.name || tf('Approval {n}', { n: levelNo(n.rule!.levels, n.levelAt!) })}{mark}</div>
         <b className="cv-two" dir="auto">{(named ?? who).join(l.need === 'all' ? ` ${tx('and')} ` : l.need === 'min' ? ', ' : ` ${tx('or')} `) || tx('Choose who approves')}</b>
-        <span className="small muted">{[l.need === 'all' && who.length > 1 ? tx('All must approve') : l.need === 'min' ? tf('At least {n} people', { n: l.min ?? '?' }) : who.length > 1 ? tx('Any one of them') : '', l.escalateAfterHours ? tf('Late after {n} h', { n: l.escalateAfterHours }) : ''].filter(Boolean).join(' · ')}</span>{ways(false)}</div>
+        <span className="small muted">{[l.need === 'all' && who.length > 1 ? tx('All must approve') : l.need === 'min' ? tf('At least {n} people', { n: l.min ?? '?' }) : who.length > 1 ? tx('Any one of them') : '', l.escalateAfterHours ? tf('Late after {n} h', { n: l.escalateAfterHours }) : ''].filter(Boolean).join(' · ')}</span>{ways(false)}
+        {slot && s.edit && <button type="button" className={`cv-plus cv-beside nodrag nopan${takes ? ' takes' : ''}`} aria-label={tx('Add an approval at the same time')} title={tx('Add an approval at the same time')} onClick={ev => { ev.stopPropagation(); s.add(slot) }} data-testid={`cv-add-beside-${n.rule!.id}-${n.levelAt}`}
+          onDragOver={ev => { if (takes) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy' } }} onDrop={ev => { ev.preventDefault(); s.add(slot, ev.dataTransfer) }}><Plus size={13} aria-hidden /></button>}</div>
     }
   }
 }
 
 function Line({ id, sourceX, sourceY, targetX, targetY, data }: EdgeProps<Edge<{ e: ChartEdge }>>) {
   const s = useShared(), { e } = data!
-  const [path, x, y] = getStraightPath({ sourceX, sourceY, targetX, targetY })
+  // to and from approvals asked at the same time the line turns a corner; the + stays on the straight part
+  const [path, x, y] = sourceX !== targetX && sourceY !== targetY && e.way === 'across' ? getSmoothStepPath({ sourceX, sourceY, sourcePosition: Position.Right, targetX, targetY, targetPosition: Position.Left }) : getStraightPath({ sourceX, sourceY, targetX, targetY })
   const on = s.path?.has(id), slot = e.slot, takes = slot && s.drag === slot.kind
   const words = { '': '', yes: tx('Yes'), no: tx('No'), off: tx('Switched off') }[e.label]
   const what = !slot ? '' : slot.kind === 'rule' ? tf('Add a rule at place {n}', { n: slot.at + 1 }) : tf('Add an approval at place {n}', { n: slot.at + 1 })
@@ -71,6 +75,7 @@ function Line({ id, sourceX, sourceY, targetX, targetY, data }: EdgeProps<Edge<{
     </EdgeLabelRenderer>
   </>
 }
+const wide = (n: ChartNode) => n.kind === 'go' ? 130 : n.kind === 'join' ? JOIN_W : CARD_W
 const NODES = { card: Card }, LINES = { line: Line }
 
 export interface CanvasProps {
@@ -97,7 +102,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   const taken = (id: string) => [...others, ...rules.filter(r => r.id !== id).map(r => r.name)].map(x => x.toLowerCase())
   const problemsOf = (r: ApprovalRule) => ruleProblems(r, taken(r.id))
   const isLevel = (m: string) => /^Level \d/.test(m)
-  const problems = (n: ChartNode) => n.kind === 'rule' ? problemsOf(n.rule!).filter(m => !isLevel(m)) : n.kind === 'level' ? problemsOf(n.rule!).filter(m => m.startsWith(`Level ${n.levelAt! + 1}:`)).map(m => m.replace(/^Level \d+: /, '').replace(/^./, c => c.toUpperCase())) : []
+  const problems = (n: ChartNode) => n.kind === 'rule' ? problemsOf(n.rule!).filter(m => !isLevel(m)) : n.kind === 'level' ? problemsOf(n.rule!).filter(m => m.startsWith(`Level ${levelNo(n.rule!.levels, n.levelAt!)}:`)).map(m => m.replace(/^Level \d+[a-e]?: /, '').replace(/^./, c => c.toUpperCase())) : []
   const warnings = (n: ChartNode) => {
     if (n.kind === 'rule') { const h = hiddenBy(rules, n.ruleAt!); return h ? [tf('Never used: “{name}” above it already takes these documents.', { name: h.name })] : [] }
     if (n.kind !== 'level' || n.off) return []
@@ -114,7 +119,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   /** The whole chart from the top left, as large as fits; on a phone it stays readable and is moved with a finger. */
   const show = useCallback((ms: number) => {
     const b = box.current; if (!b) return
-    const w = Math.max(...chart.nodes.map(n => n.x + (n.kind === 'go' ? 130 : CARD_W))), h = Math.max(...chart.nodes.map(n => n.y)) + CARD_H
+    const w = Math.max(...chart.nodes.map(n => n.x + wide(n))), h = Math.max(...chart.nodes.map(n => n.y)) + CARD_H
     const zoom = Math.max(narrow ? 0.7 : 0.2, Math.min(1, (b.clientWidth - 68) / w, (b.clientHeight - (map ? 132 : 32)) / h))
     void flow.setViewport({ x: narrow ? 12 : Math.max(52, (b.clientWidth - w * zoom) / 2), y: 16 - 52 * zoom, zoom }, { duration: ms })
   }, [chart, map, narrow, flow])
@@ -126,12 +131,15 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   const pick = (id: string) => { setSel(id); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })) }
   const freshRule = (): ApprovalRule => ({ id: newId(), name: freeName('New rule', [...others, ...rules.map(r => r.name)]), gate: gate.gate, active: true, conditions: {}, separate: true, levels: [newLevel()] })
   const room = () => { if (rules.length < MOST_RULES) return true; toast('err', tf('A document can have {n} rules.', { n: MOST_RULES })); return false }
-  const roomIn = (rule: string) => { if ((rules.find(r => r.id === rule)?.levels.length ?? 0) < MOST_LEVELS) return true; toast('err', tf('A rule can have {n} approvals, one after the other.', { n: MOST_LEVELS })); return false }
+  const roomIn = (rule: string) => { if ((rules.find(r => r.id === rule)?.levels.length ?? 0) < MOST_LEVELS) return true; toast('err', tf('A rule can have {n} approvals.', { n: MOST_LEVELS })); return false }
+  const place = (rule: string, at: number, beside?: boolean) => placeFor(rules.find(r => r.id === rule)?.levels ?? [], at, beside)
+  /** One of several approvals asked at the same time. */
+  const sideOf = (n: ChartNode) => n.kind === 'level' && stagesOf(n.rule!.levels).some(s => s.length > 1 && s.includes(n.levelAt!))
   const add = (s: Slot, dt?: DataTransfer | null) => {
     setDrag(null)
     if (dt && dt.getData(DRAG) !== s.kind) return
     if (s.kind === 'rule') { if (!room()) return; const r = freshRule(); onRules(addRule(rules, s.at, r)); pick(ruleKey(r.id)) }
-    else if (roomIn(s.rule)) { onRules(addLevel(rules, s.rule, s.at, newLevel())); pick(levelKey(s.rule, s.at)) }
+    else if (roomIn(s.rule)) { onRules(addLevel(rules, s.rule, s.at, newLevel(), s.beside)); pick(levelKey(s.rule, place(s.rule, s.at, s.beside))) }
   }
   /** From the palette with a click or Enter: after the step that is selected, otherwise at the end. */
   const addNext = (w: What) => {
@@ -149,7 +157,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   }
   const twin = (n: ChartNode) => {
     if (n.kind === 'rule') { if (!room()) return; const r = copyRule(n.rule!, newId(), [...others, ...rules.map(x => x.name)]); onRules(addRule(rules, n.ruleAt! + 1, r)); pick(ruleKey(r.id)) }
-    else if (n.kind === 'level' && roomIn(n.rule!.id)) { onRules(addLevel(rules, n.rule!.id, n.levelAt! + 1, structuredClone(n.level!))); pick(levelKey(n.rule!.id, n.levelAt! + 1)) }
+    else if (n.kind === 'level' && roomIn(n.rule!.id)) { onRules(addLevel(rules, n.rule!.id, n.levelAt! + 1, structuredClone(n.level!), sideOf(n))); pick(levelKey(n.rule!.id, n.levelAt! + 1)) }
   }
   const copy = (n: ChartNode) => { clip.now = n.kind === 'rule' ? { kind: 'rule', rule: structuredClone(n.rule!) } : n.kind === 'level' ? { kind: 'level', level: structuredClone(n.level!) } : clip.now; if (n.kind === 'rule' || n.kind === 'level') toast('ok', tx('Copied. Paste it here or on another document.')) }
   const paste = () => {
@@ -164,25 +172,27 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
     if (!r) { toast('err', tx('Pick the rule or approval to paste after.')); return }
     if (!roomIn(r.id)) return
     const at = node!.kind === 'level' ? node!.levelAt! + 1 : node!.kind === 'rule' ? 0 : r.levels.length
-    onRules(addLevel(rules, r.id, at, structuredClone(c.level))); pick(levelKey(r.id, at))
+    onRules(addLevel(rules, r.id, at, structuredClone(c.level))); pick(levelKey(r.id, place(r.id, at)))
   }
   const shift = (n: ChartNode, by: -1 | 1) => {
     if (n.kind === 'rule') { const at = n.ruleAt! + by; if (at < 0 || at >= rules.length) return; onRules(moveRule(rules, n.rule!.id, at)); pick(n.id) }
-    else if (n.kind === 'level') { const at = n.levelAt! + by; if (at < 0 || at >= n.rule!.levels.length) return; onRules(moveLevel(rules, { rule: n.rule!.id, at: n.levelAt! }, { rule: n.rule!.id, at })!); pick(levelKey(n.rule!.id, at)) }
+    else if (n.kind === 'level') { const r = shiftLevel(rules, n.rule!.id, n.levelAt!, by); if (!r) return; onRules(r.rules); pick(levelKey(n.rule!.id, r.at)) }
   }
   /** A step let go on the chart goes to the nearest + it fits; the chart then lays itself out again. */
   const letGo = (id: string, x: number, y: number) => {
     setMoved(null); setDrag(null)
     const n = chart.nodes.find(q => q.id === id)!, cx = x + CARD_W / 2, cy = y + CARD_H / 2
-    const at = (q: ChartNode) => ({ x: q.x + (q.kind === 'go' ? 0 : CARD_W / 2), y: q.y + CARD_H / 2 })
-    const near = chart.edges.filter(e => e.slot?.kind === n.kind).map(e => { const a = at(chart.nodes.find(q => q.id === e.from)!), b = at(chart.nodes.find(q => q.id === e.to)!); return { s: e.slot!, d: Math.hypot((a.x + b.x) / 2 - cx, (a.y + b.y) / 2 - cy) } }).sort((a, b) => a.d - b.d)[0]
-    if (!near || near.d > 260) return
+    const at = (q: ChartNode) => ({ x: q.x + (q.kind === 'go' ? 0 : wide(q) / 2), y: q.y + CARD_H / 2 })
+    const near = [...chart.edges.filter(e => e.slot?.kind === n.kind).map(e => { const a = at(chart.nodes.find(q => q.id === e.from)!), b = at(chart.nodes.find(q => q.id === e.to)!); return { s: e.slot!, d: Math.hypot((a.x + b.x) / 2 - cx, (a.y + b.y) / 2 - cy) } }),
+      ...(n.kind === 'level' ? chart.nodes.filter(q => q.beside && q.id !== id).map(q => ({ s: q.beside!, d: Math.hypot(at(q).x - cx, q.y + CARD_H + 14 - cy) })) : [])].sort((a, b) => a.d - b.d)[0]
+    // hardly moved: it stays where it was
+    if (!near || near.d > 260 || (sideOf(n) && Math.hypot(n.x - x, n.y - y) < 60)) return
     if (near.s.kind === 'rule' && n.kind === 'rule') { const to = near.s.at > n.ruleAt! ? near.s.at - 1 : near.s.at; if (to !== n.ruleAt) onRules(moveRule(rules, n.rule!.id, to)); return }
     if (near.s.kind === 'level' && n.kind === 'level') {
       const same = near.s.rule === n.rule!.id, to = same && near.s.at > n.levelAt! ? near.s.at - 1 : near.s.at
-      if (same && to === n.levelAt) return
-      const next = moveLevel(rules, { rule: n.rule!.id, at: n.levelAt! }, { rule: near.s.rule, at: to })
-      if (next) { onRules(next); setSel(levelKey(near.s.rule, to)) } else toast('err', n.rule!.levels.length < 2 ? tx('A rule keeps at least one approval. Remove the rule instead.') : tf('A rule can have {n} approvals, one after the other.', { n: MOST_LEVELS }))
+      const next = moveLevel(rules, { rule: n.rule!.id, at: n.levelAt! }, { rule: near.s.rule, at: to, beside: near.s.beside })
+      if (next && JSON.stringify(next) === JSON.stringify(rules)) return
+      if (next) { onRules(next); setSel(levelKey(near.s.rule, to)) } else toast('err', n.rule!.levels.length < 2 ? tx('A rule keeps at least one approval. Remove the rule instead.') : tf('A rule can have {n} approvals.', { n: MOST_LEVELS }))
     }
   }
 
@@ -209,8 +219,8 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   })
 
-  const nodes: Step[] = chart.nodes.map(n => ({ id: n.id, type: 'card', data: { n, bad: problems(n), warn: warnings(n) }, position: moved?.id === n.id ? { x: moved.x, y: moved.y } : { x: n.x, y: n.y }, width: n.kind === 'go' ? 130 : CARD_W, height: CARD_H, selected: sel === n.id,
-    draggable: edit && (n.kind === 'rule' || n.kind === 'level'), focusable: true, ariaLabel: n.kind === 'rule' ? tf('Rule {n}', { n: n.ruleAt! + 1 }) + `: ${n.rule!.name}. ${ruleWords(n.rule!, names)}` : n.kind === 'level' ? `${n.rule!.name}, ${tf('Approval {n}', { n: n.levelAt! + 1 })}: ${levelPeople(n.level!, names).join(', ') || tx('Choose who approves')}` : n.kind === 'free' ? tx('No approval needed') : n.kind === 'go' ? tx('Approved') : n.kind === 'credit' ? tx('Customer over credit limit?') : tf('{doc} is submitted', { doc: tx(gate.doc) }) }))
+  const nodes: Step[] = chart.nodes.map(n => ({ id: n.id, type: 'card', data: { n, bad: problems(n), warn: warnings(n) }, position: moved?.id === n.id ? { x: moved.x, y: moved.y } : { x: n.x, y: n.y }, width: wide(n), height: CARD_H, selected: sel === n.id,
+    draggable: edit && (n.kind === 'rule' || n.kind === 'level'), focusable: true, ariaLabel: n.kind === 'rule' ? tf('Rule {n}', { n: n.ruleAt! + 1 }) + `: ${n.rule!.name}. ${ruleWords(n.rule!, names)}` : n.kind === 'level' ? `${n.rule!.name}, ${tf('Approval {n}', { n: levelNo(n.rule!.levels, n.levelAt!) })}${sideOf(n) ? `, ${tx('At the same time')}` : ''}: ${levelPeople(n.level!, names).join(', ') || tx('Choose who approves')}` : n.kind === 'free' ? tx('No approval needed') : n.kind === 'go' ? tx('Approved') : n.kind === 'join' ? tx('Goes on when all of them have approved') : n.kind === 'credit' ? tx('Customer over credit limit?') : tf('{doc} is submitted', { doc: tx(gate.doc) }) }))
   const edges: Edge<{ e: ChartEdge }>[] = chart.edges.map(e => ({ id: e.id, type: 'line', source: e.from, target: e.to, sourceHandle: e.way, targetHandle: e.way === 'down' ? 'top' : 'left', data: { e }, focusable: false, selectable: false }))
   const shared: Shared = { edit, names, sel, path, tested, drag, add, docName: gate.doc }
   const lift = (w: What) => ({ draggable: true, onDragStart: (e: DragEvent) => { e.dataTransfer.setData(DRAG, w); e.dataTransfer.effectAllowed = 'copy'; setDrag(w) }, onDragEnd: () => setDrag(null), onClick: () => addNext(w) })
@@ -253,13 +263,14 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
         </div>
         {(!narrow || node) && <aside className="cv-side" aria-label={tx('Settings of the step')} data-testid="cv-side">
           {!node ? <Overview rules={rules} names={names} found={found} onPick={pick} edit={edit} creditAsks={creditAsks} onReady={onReady} />
-            : <><header><h3>{node.kind === 'rule' ? tf('Rule {n}', { n: node.ruleAt! + 1 }) : node.kind === 'level' ? tf('Approval {n}', { n: node.levelAt! + 1 }) : node.kind === 'credit' ? tx('Built in') : node.kind === 'start' ? tx('Start') : tx('End')}</h3>
+            : <><header><h3>{node.kind === 'rule' ? tf('Rule {n}', { n: node.ruleAt! + 1 }) : node.kind === 'level' ? tf('Approval {n}', { n: levelNo(node.rule!.levels, node.levelAt!) }) : node.kind === 'credit' ? tx('Built in') : node.kind === 'join' ? tx('Come together') : node.kind === 'start' ? tx('Start') : tx('End')}</h3>
               <button type="button" className="btn btn-ghost" onClick={() => setSel('')} aria-label={tx('Close')} data-testid="cv-side-close"><X size={16} /></button></header>
               {edit && (node.kind === 'rule' || node.kind === 'level') && <div className="cv-acts">
                 {node.kind === 'rule' ? <>{node.ruleAt! > 0 && <button type="button" className="btn btn-ghost" onClick={() => shift(node, -1)} aria-label={tx('Move up')} title={tx('Move up')} data-testid="cv-move-back"><ArrowUp size={15} /></button>}
                   {node.ruleAt! < rules.length - 1 && <button type="button" className="btn btn-ghost" onClick={() => shift(node, 1)} aria-label={tx('Move down')} title={tx('Move down')} data-testid="cv-move-on"><ArrowDown size={15} /></button>}</>
-                  : <>{node.levelAt! > 0 && <button type="button" className="btn btn-ghost" onClick={() => shift(node, -1)} aria-label={tx('Ask earlier')} title={tx('Ask earlier')} data-testid="cv-move-back"><ArrowLeft size={15} /></button>}
-                  {node.levelAt! < node.rule!.levels.length - 1 && <button type="button" className="btn btn-ghost" onClick={() => shift(node, 1)} aria-label={tx('Ask later')} title={tx('Ask later')} data-testid="cv-move-on"><ArrowRight size={15} /></button>}</>}
+                  : <>{shiftLevel(rules, node.rule!.id, node.levelAt!, -1) && <button type="button" className="btn btn-ghost" onClick={() => shift(node, -1)} aria-label={tx('Ask earlier')} title={tx('Ask earlier')} data-testid="cv-move-back"><ArrowLeft size={15} /></button>}
+                  {shiftLevel(rules, node.rule!.id, node.levelAt!, 1) && <button type="button" className="btn btn-ghost" onClick={() => shift(node, 1)} aria-label={tx('Ask later')} title={tx('Ask later')} data-testid="cv-move-on"><ArrowRight size={15} /></button>}</>}
+                {node.beside && <button type="button" className="btn btn-ghost" onClick={() => add(node.beside!)} aria-label={tx('Add an approval at the same time')} title={tx('Add an approval at the same time')} data-testid="cv-beside"><Split size={15} /></button>}
                 <button type="button" className="btn btn-ghost" onClick={() => twin(node)} aria-label={tx('Duplicate')} title={tx('Duplicate')} data-testid="cv-twin"><Copy size={15} /></button>
                 {(node.kind === 'rule' || node.rule!.levels.length > 1) && <button type="button" className="btn btn-ghost" onClick={() => remove(node)} aria-label={tx('Remove')} title={tx('Remove')} data-testid="cv-remove"><Trash2 size={15} /></button>}
               </div>}
@@ -285,6 +296,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
 function Words({ node, names }: { node: ChartNode; names: Names }) {
   if (node.kind === 'start') return <p className="small">{tx('The rules are asked from the top. The first one that fits decides who approves.')}</p>
   if (node.kind === 'free') return <p className="small">{tx('No rule fits the document, so it goes ahead without approval.')}</p>
+  if (node.kind === 'join') return <p className="small">{tx('These approvals are asked at the same time. The document goes on when all of them have approved. If one rejects it or sends it back, it stops for all.')}</p>
   if (node.kind === 'go') return <p className="small">{tx('Everyone has approved. The person who raised the document takes the next step.')}</p>
   if (node.kind === 'credit') return <p className="small">{tx('The credit limit rule is set to “Send for approval”. An order over the limit that no rule above takes goes to Finance.')}</p>
   if (node.kind === 'rule') return <><b dir="auto">{node.rule!.name}</b><p className="small">{tx('Applies when')}: {ruleWords(node.rule!, names)}</p></>
@@ -296,9 +308,9 @@ function Overview({ rules, names, found, onPick, edit, creditAsks, onReady }: { 
   return <div data-testid="cv-overview">
     <h3>{tx('In words')}</h3>
     {!rules.length && !creditAsks && <><p className="small muted">{tx('No rules yet: these documents need no approval.')}</p>{edit && <Btn size="sm" icon={<LayoutTemplate size={14} />} onClick={onReady} data-testid="cv-ready-empty">{tx('Start from a ready-made approval')}</Btn>}</>}
-    <ol className="small cv-words">{rules.map((r, i) => r.active && <li key={r.id} value={i + 1}><button type="button" className="link small" onClick={() => onPick(ruleKey(r.id))}>{r.name || tx('No name yet')}</button>: {ruleWords(r, names)} → {r.levels.map(l => levelPeople(l, names).join(l.need === 'all' ? ` ${tx('and')} ` : ` ${tx('or')} `) || '?').join(` ${tx('then')} `)}</li>)}</ol>
+    <ol className="small cv-words">{rules.map((r, i) => r.active && <li key={r.id} value={i + 1}><button type="button" className="link small" onClick={() => onPick(ruleKey(r.id))}>{r.name || tx('No name yet')}</button>: {ruleWords(r, names)} → {stagesOf(r.levels).map(s => { const w = s.map(k => levelPeople(r.levels[k]!, names).join(r.levels[k]!.need === 'all' ? ` ${tx('and')} ` : ` ${tx('or')} `) || '?'); return w.length > 1 ? `${tx('At the same time')}: ${w.join(' + ')}` : w[0]! }).join(` ${tx('then')} `)}</li>)}</ol>
     {(rules.some(r => r.active) || creditAsks) && <p className="small muted">{tx('Otherwise: no approval is needed.')}</p>}
-    {found.length > 0 && <><h3>{tx('To look at')}</h3><ul className="small cv-found" data-testid="cv-found">{found.map((f, i) => <li key={i} className={f.bad ? 'bad' : ''}><button type="button" className="link small" onClick={() => onPick(f.n.id)}>{f.n.rule?.name}{f.n.kind === 'level' ? `, ${tf('Approval {n}', { n: f.n.levelAt! + 1 })}` : ''}</button>: {f.m}</li>)}</ul></>}
+    {found.length > 0 && <><h3>{tx('To look at')}</h3><ul className="small cv-found" data-testid="cv-found">{found.map((f, i) => <li key={i} className={f.bad ? 'bad' : ''}><button type="button" className="link small" onClick={() => onPick(f.n.id)}>{f.n.rule?.name}{f.n.kind === 'level' ? `, ${tf('Approval {n}', { n: levelNo(f.n.rule!.levels, f.n.levelAt!) })}` : ''}</button>: {f.m}</li>)}</ul></>}
     {edit && <p className="small muted">{tx('Click a step to set it. Drag a step to move it, or drop Rule or Approval on a +.')}</p>}
   </div>
 }
