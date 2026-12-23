@@ -132,7 +132,7 @@ export function ServerMonthlyAgeingPage() {
         <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
         <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
       </div>
-      <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
+      <div className="card table-card" data-testid="ma-table"><DataTable tools searchScope caption="Monthly Ageing" rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
         cols={[{ key: 'name', label: kind === 'customer' ? 'Customer' : 'Supplier', sticky: true }, { key: 'terms', label: 'Terms' }, ...cols.map(c => ({ key: c, label: label(c), type: 'aed' as const, total: true })), { key: 'older', label: 'Older', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'overdue', label: 'Of which overdue', type: 'aed', total: true }, { key: 'docs', label: 'Documents', type: 'num' }]} /></div>
     </div>
   )

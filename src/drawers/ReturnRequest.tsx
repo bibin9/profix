@@ -11,6 +11,8 @@ import { Attachments } from '../components/Attachments'
 import { History } from '../components/Approvals'
 import { RecordDetails } from '../components/RecordDetails'
 import { procOf } from '../lib/process'
+import { useFindPages } from '../components/PagedRows'
+import { nodeText } from '../lib/rowSearch'
 import { fmtAED, fmtDate } from '../lib/util'
 import { returnRequestOnServer, returnRequestsOnServer, postReturnRequestOnServer, cancelReturnRequestOnServer, type SReturnRequest } from '../lib/server'
 
@@ -99,16 +101,19 @@ export function ReturnRequestList({ kind }: { kind: 'sales' | 'purchase' }) {
   const [all, setAll] = useState(false)
   useEffect(() => { if (server) returnRequestsOnServer(kind).then(setRows, () => setRows([])) }, [server, kind, idx.data])
   const shown = rows.filter(r => prefs.branch === 'all' || r.branchId === prefs.branch)
-  if (!shown.length) return null
   const open = shown.filter(r => r.status === 'draft')
   const list = all ? shown : open
+  const pages = useFindPages(list, r => [r.docNo, r.date, fmtDate(r.date), r.partyName, r.reason, r.warranty ? 'Warranty' : '', fmtAED(Number(r.amount)), Number(r.amount).toFixed(2), nodeText(stage(r))].join(' '), `${WORD[kind]}s`, `rr-${kind}`, String(all))
+  if (!shown.length) return null
   return (
     <Section title={`${WORD[kind]}s`} actions={<button className="link small" onClick={() => setAll(!all)} data-testid={`rr-all-${kind}`}>{all ? 'Show only those not posted' : `Show all (${shown.length})`}</button>}>
       <div className="card table-card" data-testid={`rr-list-${kind}`}>
-        {!list.length ? <p className="small muted" style={{ padding: 12 }}>No request waits to be posted.</p> :
-          <table className="dt"><thead><tr><th>Request</th><th>Date</th><th>{kind === 'sales' ? 'Customer' : 'Supplier'}</th><th>Reason</th><th className="num">Total</th><th>Where it is</th></tr></thead>
-            <tbody>{list.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'retreq', id: r.id })} data-testid={`rr-row-${r.docNo}`}>
+        {!list.length ? <p className="small muted" style={{ padding: 12 }}>No request waits to be posted.</p> : <>
+          {pages.box}{pages.none}
+          {!pages.none && <table className="dt"><thead><tr><th>Request</th><th>Date</th><th>{kind === 'sales' ? 'Customer' : 'Supplier'}</th><th>Reason</th><th className="num">Total</th><th>Where it is</th></tr></thead>
+            <tbody>{pages.rows.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'retreq', id: r.id })} data-testid={`rr-row-${r.docNo}`}>
               <td><b>{r.docNo}</b>{r.warranty && <> <Badge tone="blue">Warranty</Badge></>}</td><td>{fmtDate(r.date)}</td><td>{r.partyName}</td><td>{r.reason}</td><td className="num">{fmtAED(Number(r.amount))}</td><td>{stage(r)}</td></tr>)}</tbody></table>}
+          {pages.pager}</>}
       </div>
     </Section>
   )

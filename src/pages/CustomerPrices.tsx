@@ -1,3 +1,4 @@
+import { usePages } from '../components/PagedRows'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Upload, History, Pencil, CalendarX, Trash2, FileSpreadsheet } from 'lucide-react'
@@ -198,6 +199,7 @@ function sheetToRows(cells: string[][]): CustomerPriceSheetRow[] {
 function ImportPrices({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { serverAct } = useApp()
   const [rows, setRows] = useState<CustomerPriceSheetRow[] | null>(null)
+  const preview = usePages(rows ?? [], 'Import customer prices from Excel')
   const [name, setName] = useState('')
   const [res, setRes] = useState<{ ok: boolean; errors: { row: number; message: string }[] } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -238,7 +240,8 @@ function ImportPrices({ onClose, onDone }: { onClose: () => void; onDone: () => 
           : <><p className="small error"><b>{tf('{n} of {total} rows need a fix. Nothing has been saved.', { n: res.errors.length, total: rows.length })}</b></p>
             <ul className="cp-import-errors">{res.errors.map(e => <li key={e.row} data-testid={`cp-import-err-${e.row}`}>{tf('Row {n}', { n: e.row })}: {e.message}</li>)}</ul></>}
         <div className="cp-preview"><table className="dt"><thead><tr>{HEAD.map(h => <th key={h}>{t(h)}</th>)}</tr></thead>
-          <tbody>{rows.slice(0, 50).map((r, i) => <tr key={i}>{KEYS.map(k => <td key={k}>{r[k] ?? ''}</td>)}</tr>)}</tbody></table></div>
+          <tbody>{preview.rows.map((r, i) => <tr key={i}>{KEYS.map(k => <td key={k}>{r[k] ?? ''}</td>)}</tr>)}</tbody></table></div>
+        {preview.pager}
       </div>}
     </Modal>
   )
