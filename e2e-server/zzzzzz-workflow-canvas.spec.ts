@@ -263,8 +263,13 @@ test('purchase to payment, ready-made: purchase orders and supplier payments wai
 
 test('a branch of its own: the chart shows the company’s rules until it is changed, then only Abu Dhabi follows it', async ({ page }) => {
   await signIn(page, 'layla'); await publishApi(page, LARGE)
+  // the Process Setup tests may have made this branch's setup before: then it is taken out of use and used again
+  const made = (await tpls(page)).find(t => t.flow === 'sales' && t.scopeKind === 'branch' && t.branchId === 'BR-AUH')
+  if (made?.live) await call(page, `/process/templates/${made.id}/retire`)
   await page.goto('/#/settings/process'); await page.reload()
-  await page.getByTestId('ps-scope').selectOption('+'); await page.getByTestId('ps-scope-branch').selectOption({ label: 'Abu Dhabi' }); await page.getByTestId('ps-scope-save').click(); await expect(page.getByTestId('ps-scope')).toContainText('Branch: Abu Dhabi')
+  if (made) await page.getByTestId('ps-scope').selectOption(made.id)
+  else { await page.getByTestId('ps-scope').selectOption('+'); await page.getByTestId('ps-scope-branch').selectOption({ label: 'Abu Dhabi' }); await page.getByTestId('ps-scope-save').click() }
+  await expect(page.getByTestId('ps-scope')).toContainText('Branch: Abu Dhabi')
   await page.getByTestId('ps-view-canvas').click(); await page.getByTestId('ps-doc-sales_order').click(); await expect(page.getByTestId('cv-from')).toContainText('come from the company setup'); await expect.poll(() => rulesOn(page)).toEqual(['Large orders'])
   await shot(page, '2b-19-owner-branch-inherits')
   await page.getByTestId('cv-new-rule').click(); await page.getByTestId('cv-name').fill('Every Abu Dhabi order'); await page.getByTestId('cv-level-Every Abu Dhabi order-1').click(); await page.getByTestId('ps-level-role-1-owner').check()

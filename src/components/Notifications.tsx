@@ -59,7 +59,7 @@ export function Notifications() {
     for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as ProcRecordType] ?? 'posting-draft' : undefined
-      if (kind && s.docId) openDrawer({ kind, id: s.docId }); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
+      if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
       title: a.title, detail: a.detail, go: () => { focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))

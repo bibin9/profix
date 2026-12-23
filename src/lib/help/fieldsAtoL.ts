@@ -1,5 +1,6 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'compare': 'The version to start from. The list below says what changed from this one to the other.',
   'how-many-people': 'How many different people of those named must approve before this step is passed.',
   'group-is': 'Off keeps the group for old approvals but no rule can choose it any more.',
   'by-position': 'The manager or head who approves, found for each document from the people set in Approvers. A position that is not set goes to the Owner.',

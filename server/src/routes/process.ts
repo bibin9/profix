@@ -1,13 +1,18 @@
 import type { FastifyInstance } from 'fastify'
-import { z, ZodError } from 'zod'
+import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
+import { checkRefs, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, type TplRow, type VerRow } from '../process/versions.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
+import { calendarFor, dubai, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
+import { SAVED_DOCS, walk } from '../process/walk.js'
+import { PROGRESS_TYPES, progress } from '../process/progress.js'
+import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
@@ -17,8 +22,27 @@ const canView = (p: Principal) => can(p, 'settings', 'view') || can(p, 'finance'
 const canEdit = (p: Principal) => can(p, 'settings', 'create')
 const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the Workflow Studio setup.') }
 
-interface TplRow { id: string; flow: Flow; scope_kind: 'company' | 'branch' | 'department'; branch_id: string | null; department: string | null }
-interface VerRow { id: string; template_id: string; version_no: number; status: string; definition: Override; note: string; created_by: string | null; created_at: Date; published_by: string | null; published_at: Date | null }
+/** A saved document to test with, by its number, and what the rules would look at on it. Only one this person may open. */
+async function savedDoc(tx: Tx, p: Principal, flow: Flow, docNo: string) {
+  const module = ({ sales: 'sales', purchase: 'procurement', transfer: 'inventory', books: 'finance' } as const)[flow]
+  if (can(p, module, 'view') || can(p, 'finance', 'view')) for (const type of SAVED_DOCS[flow] ?? []) {
+    const kind = type === 'sales_return' ? ` AND kind='sales'` : type === 'purchase_return' ? ` AND kind='purchase'` : ''
+    const id = (await tx.query<{ id: string }>(`SELECT id FROM ${GATES[type].table} WHERE company_id=$1 AND lower(doc_no)=lower($2)${kind} LIMIT 1`, [p.companyId, docNo])).rows[0]?.id
+    const d = id ? (await proc.docRows(tx, p.companyId, type, [id])).get(id) : undefined
+    if (!d || !canBranch(p, d.branchId)) continue
+    const facts = await proc.factsOf(tx, p.companyId, type, d, true, new Set(FIELDS.map(f => f.id)))
+    return { type, d, facts, department: d.createdBy ? (await tx.query<{ department: string }>('SELECT department FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, d.createdBy])).rows[0]?.department || null : null }
+  }
+  throw notFound(`Document ${docNo}`)
+}
+
+/** Working hours and holidays as the screen shows and saves them; the usual hours, switched off, until they are set. */
+async function calendarSetup(tx: Tx, companyId: string) {
+  const rows = (await tx.query<{ branch_id: string; active: boolean; hours: Hours; version: number }>('SELECT branch_id, active, hours, version FROM work_calendar WHERE company_id=$1 ORDER BY branch_id', [companyId])).rows
+  const own = rows.find(r => !r.branch_id)
+  const holidays = (await tx.query<{ id: string; name: string; from: string; to: string; branchId: string | null }>(`SELECT id, name, from_date::text AS "from", to_date::text AS "to", branch_id AS "branchId" FROM work_holiday WHERE company_id=$1 ORDER BY from_date, name, id`, [companyId])).rows
+  return { active: own?.active ?? false, hours: own?.hours ?? USUAL_HOURS, version: own?.version ?? 0, branches: rows.filter(r => r.branch_id).map(r => ({ branchId: r.branch_id, hours: r.hours })), holidays }
+}
 
 /** Every company has its company-level template per flow; one created after the migration gets them on first read. */
 async function ensureTemplates(tx: Tx, companyId: string) {
@@ -31,54 +55,6 @@ async function ensureTemplates(tx: Tx, companyId: string) {
   }
 }
 
-async function loadTemplate(tx: Tx, companyId: string, id: string, lock = false) {
-  const t = (await tx.query<TplRow>(`SELECT id, flow, scope_kind, branch_id, department FROM process_template WHERE company_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [companyId, id])).rows[0]
-  if (!t) throw notFound('Template')
-  return t
-}
-
-/** Check that every role, user, branch and category a definition names exists in this company. */
-async function checkRefs(tx: Tx, companyId: string, flow: Flow, o: Override) {
-  const roles = new Set((await tx.query<{ id: string }>('SELECT id FROM role WHERE company_id=$1', [companyId])).rows.map(r => r.id))
-  const users = new Set((await tx.query<{ id: string }>('SELECT id FROM app_user WHERE company_id=$1 AND active', [companyId])).rows.map(r => r.id))
-  const branches = new Set((await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1', [companyId])).rows.map(r => r.id))
-  const groups = new Set((await tx.query<{ id: string }>('SELECT id FROM approver_group WHERE company_id=$1 AND active', [companyId])).rows.map(r => r.id))
-  const bad = (m: string): never => { throw badRequest(m) }
-  const known: Partial<Record<FieldId, { table: string; what: string }>> = { warehouse: { table: 'warehouse', what: 'warehouses' }, party: { table: 'party', what: 'customers or suppliers' }, partyGroup: { table: 'customer_group', what: 'customer groups' } }
-  for (const r of o.approvals ?? []) {
-    for (const t of testsOf(r.when)) {
-      const ids = [...new Set(t.values ?? [])]
-      if (t.field === 'branch' && ids.some(x => !branches.has(x))) bad(`${r.name}: one of the branches does not exist.`)
-      if (t.field === 'makerRole' && ids.some(x => !roles.has(x))) bad(`${r.name}: one of the roles does not exist.`)
-      const k = known[t.field]
-      if (k && ids.length && (await tx.query(`SELECT 1 FROM ${k.table} WHERE company_id=$1 AND id = ANY($2)`, [companyId, ids])).rowCount !== ids.length) bad(`${r.name}: one of the ${k.what} does not exist.`)
-    }
-    r.levels.forEach((l, i) => {
-      for (const x of l.roles) if (!roles.has(x)) bad(`${r.name}, level ${i + 1}: the role ${x} does not exist.`)
-      for (const x of l.users) if (!users.has(x)) bad(`${r.name}, level ${i + 1}: one of the approvers is not an active user.`)
-      for (const x of l.groups ?? []) if (!groups.has(x)) bad(`${r.name}, level ${i + 1}: one of the approver groups does not exist or is switched off.`)
-      if (l.escalateToRole && !roles.has(l.escalateToRole)) bad(`${r.name}, level ${i + 1}: the escalation role does not exist.`)
-      if (l.escalateToUser && !users.has(l.escalateToUser)) bad(`${r.name}, level ${i + 1}: the escalation user is not an active user.`)
-    })
-    for (const b of r.conditions.branchIds ?? []) if (!branches.has(b)) bad(`${r.name}: one of the branches does not exist.`)
-  }
-  for (const s of o.skips ?? []) for (const b of s.conditions.branchIds ?? []) if (!branches.has(b)) bad('An allowed skip names a branch that does not exist.')
-  for (const n of o.notifications ?? []) {
-    for (const x of n.roles) if (!roles.has(x)) bad(`A notification names the role ${x}, which does not exist.`)
-    for (const x of n.users) if (!users.has(x)) bad('A notification names someone who is not an active user.')
-  }
-  // a mandatory quotation with quotations switched off would stop every sale
-  const eff = applyOverride(defaultDef(flow), o)
-  void eff
-}
-
-function parseDef(flow: Flow, raw: unknown): Override {
-  try { return parseOverride(flow, raw) } catch (e) {
-    if (e instanceof ZodError) throw badRequest(e.issues.map(i => i.message).join(' '))
-    throw badRequest((e as Error).message)
-  }
-}
-
 export async function processRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -88,8 +64,9 @@ export async function processRoutes(app: FastifyInstance) {
     if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
     return withCompany(db, p.companyId, async tx => {
       await ensureTemplates(tx, p.companyId)
+      await publishDue(tx, p.companyId)
       const tpls = (await tx.query<TplRow>('SELECT id, flow, scope_kind, branch_id, department FROM process_template WHERE company_id=$1 ORDER BY flow, scope_kind, branch_id, department', [p.companyId])).rows
-      const vers = (await tx.query<VerRow>('SELECT id, template_id, version_no, status, definition, note, created_by, created_at, published_by, published_at FROM process_version WHERE company_id=$1 ORDER BY version_no DESC', [p.companyId])).rows
+      const vers = (await tx.query<VerRow>('SELECT id, template_id, version_no, status, definition, note, created_by, created_at, published_by, published_at, publish_at, publish_by, publish_problem FROM process_version WHERE company_id=$1 ORDER BY version_no DESC', [p.companyId])).rows
       const users = (await tx.query<{ id: string; name: string; role_id: string; department: string; active: boolean; manager_user_id: string | null }>('SELECT id, name, role_id, department, active, manager_user_id FROM app_user WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
       const uname = (id: string | null) => users.find(u => u.id === id)?.name ?? null
       const roles = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
@@ -104,17 +81,18 @@ export async function processRoutes(app: FastifyInstance) {
       const heads = (await tx.query<{ department: string; userId: string }>('SELECT department, user_id AS "userId" FROM department_head WHERE company_id=$1 ORDER BY department', [p.companyId])).rows
       const groups = (await tx.query<{ id: string; name: string; active: boolean; members: string[] }>(
         `SELECT g.id, g.name, g.active, COALESCE((SELECT array_agg(m.user_id) FROM approver_group_member m WHERE m.company_id=g.company_id AND m.group_id=g.id), '{}') AS members FROM approver_group g WHERE g.company_id=$1 ORDER BY g.name`, [p.companyId])).rows
+      const calendar = await calendarSetup(tx, p.companyId)
       const warehouses = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM warehouse WHERE company_id=$1 AND active ORDER BY name', [p.companyId])).rows
       const partyGroups = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM customer_group WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
       const currencies = [...new Set(['AED', ...(await tx.query<{ c: string }>(`SELECT DISTINCT currency AS c FROM party WHERE company_id=$1 AND currency <> ''`, [p.companyId])).rows.map(x => x.c)])].sort()
       // customers and suppliers a rule already names, so the screen can show their names
       const named = [...new Set(vers.flatMap(v => (v.definition?.approvals ?? []).flatMap(a => testsOf(a.when).filter(t => t.field === 'party').flatMap(t => t.values ?? []))))]
       const parties = named.length ? (await tx.query<{ id: string; name: string }>('SELECT id, name FROM party WHERE company_id=$1 AND id = ANY($2)', [p.companyId, named])).rows : []
-      const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null } : null
+      const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, publishAt: v.publish_at?.toISOString() ?? null, publishFor: uname(v.publish_by), problem: v.publish_problem } : null
       return {
         canEdit: canEdit(p),
         catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS },
-        roles, branches, heads, groups, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
+        roles, branches, heads, groups, calendar, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
           const mine = vers.filter(v => v.template_id === t.id)
@@ -170,6 +148,48 @@ export async function processRoutes(app: FastifyInstance) {
       }
       if (Object.keys(after).length) await audit(tx, p, 'update', 'approver_setup', 'people', before, after, req.ip)
       return { ok: true, changed: Object.keys(after).length }
+    })
+  })
+
+  /**
+   * Working hours and holidays: saved whole, as the panel shows them. They count from now on for every approval that waits,
+   * those already waiting too; an approval that has escalated stays escalated.
+   */
+  app.put('/process/calendar', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date of every holiday.').refine(d => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d, 'That date does not exist.')
+    const read = z.object({
+      active: z.boolean(), hours: HoursZ, version: z.number().int().min(0),
+      branches: z.array(z.object({ branchId: z.string().min(1), hours: HoursZ }).strict()).max(500).default([]),
+      holidays: z.array(z.object({ id: z.string().min(1).max(80).optional(), name: z.string().trim().min(1, 'Give every holiday a name.').max(80), from: day, to: day, branchId: z.string().min(1).nullable().default(null) }).strict()).max(500).default([]),
+    }).strict().safeParse(req.body)
+    if (!read.success) throw badRequest([...new Set(read.error.issues.map(i => i.message))].join(' '))
+    const b = read.data
+    for (const h of b.holidays) {
+      if (h.to < h.from) throw badRequest(`${h.name}: the holiday ends before it starts.`)
+      if (Date.parse(h.to) - Date.parse(h.from) > 60 * 86_400_000) throw badRequest(`${h.name}: a holiday can be at most 60 days long.`)
+    }
+    if (new Set(b.branches.map(x => x.branchId)).size !== b.branches.length) throw badRequest('A branch is listed twice.')
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT 1 FROM company WHERE id=$1 FOR UPDATE', [p.companyId])
+      const old = await calendarSetup(tx, p.companyId)
+      if (old.version !== b.version) throw conflict('Someone else has changed the working hours. Close this panel and open it again.')
+      const names = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM branch WHERE company_id=$1', [p.companyId])).rows.map(x => [x.id, x.name]))
+      for (const id of [...b.branches.map(x => x.branchId), ...b.holidays.flatMap(h => h.branchId ?? [])]) if (!names.has(id)) throw notFound('Branch')
+      await tx.query('DELETE FROM work_calendar WHERE company_id=$1', [p.companyId])
+      for (const x of [{ branchId: '', hours: b.hours }, ...b.branches]) await tx.query('INSERT INTO work_calendar (company_id, branch_id, active, hours, version, updated_by) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, x.branchId, b.active, JSON.stringify(x.hours), old.version + 1, p.userId])
+      await tx.query('DELETE FROM work_holiday WHERE company_id=$1', [p.companyId])
+      const known = new Set(old.holidays.map(h => h.id)), used = new Set<string>()
+      for (const h of b.holidays) {
+        const id = h.id && known.has(h.id) && !used.has(h.id) ? h.id : randomUUID()
+        used.add(id)
+        await tx.query('INSERT INTO work_holiday (company_id, id, name, from_date, to_date, branch_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, h.name, h.from, h.to, h.branchId, p.userId])
+      }
+      const now = await calendarSetup(tx, p.companyId)
+      const words = (c: typeof now) => ({ counted: c.active, hours: c.hours, branches: Object.fromEntries(c.branches.map(x => [names.get(x.branchId) ?? x.branchId, x.hours])), holidays: c.holidays.map(h => `${h.name}: ${h.from}${h.to === h.from ? '' : ` to ${h.to}`}${h.branchId ? ` (${names.get(h.branchId)})` : ''}`) })
+      await audit(tx, p, 'update', 'approver_setup', 'calendar', words(old), words(now), req.ip)
+      return now
     })
   })
 
@@ -235,8 +255,9 @@ export async function processRoutes(app: FastifyInstance) {
       // Workflow Studio 2A: a sale or purchase belongs to a branch, whoever enters it, so the order of its documents does too
       if (t.scope_kind === 'department' && (def.rules?.saleOrder || def.rules?.buyOrder)) throw badRequest('The order of documents is set for the company or a branch, not for a department.')
       await checkRefs(tx, p.companyId, t.flow, def)
-      const draft = (await tx.query<{ id: string }>(`SELECT id FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
-      if (draft) await tx.query('UPDATE process_version SET definition=$3, created_by=$4, created_at=now() WHERE company_id=$1 AND id=$2', [p.companyId, draft.id, JSON.stringify(def), p.userId])
+      const draft = (await tx.query<{ id: string; publish_at: Date | null }>(`SELECT id, publish_at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
+      if (draft?.publish_at) throw conflict(heldBySchedule(draft.publish_at))
+      if (draft) await tx.query(`UPDATE process_version SET definition=$3, created_by=$4, created_at=now(), publish_problem='' WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id, JSON.stringify(def), p.userId])
       else {
         const next = (await tx.query<{ n: number }>('SELECT COALESCE(max(version_no),0)+1 AS n FROM process_version WHERE company_id=$1 AND template_id=$2', [p.companyId, id])).rows[0]!.n
         await tx.query(`INSERT INTO process_version (company_id, id, template_id, version_no, status, definition, created_by) VALUES ($1,$2,$3,$4,'draft',$5,$6)`, [p.companyId, randomUUID(), id, next, JSON.stringify(def), p.userId])
@@ -251,6 +272,8 @@ export async function processRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     return withCompany(db, p.companyId, async tx => {
       await loadTemplate(tx, p.companyId, id, true)
+      const held = (await tx.query<{ at: Date | null }>(`SELECT publish_at AS at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]?.at
+      if (held) throw conflict(heldBySchedule(held))
       const r = await tx.query(`DELETE FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])
       if (!r.rowCount) throw conflict('There is no draft to discard.')
       return { ok: true }
@@ -267,16 +290,81 @@ export async function processRoutes(app: FastifyInstance) {
       const t = await loadTemplate(tx, p.companyId, id, true)
       const draft = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (!draft) throw conflict('There is nothing to publish: no changes are waiting.')
-      const def = parseDef(t.flow, draft.definition)
-      await checkRefs(tx, p.companyId, t.flow, def)
-      const live = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='published'`, [p.companyId, id])).rows[0]
-      if (live) await tx.query(`UPDATE process_version SET status='retired' WHERE company_id=$1 AND id=$2`, [p.companyId, live.id])
-      await tx.query(`UPDATE process_version SET status='published', note=$3, published_by=$4, published_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id, b.note, p.userId])
-      await audit(tx, p, 'publish', 'process_version', draft.id, live ? { version: live.version_no, definition: live.definition } : null,
-        { version: draft.version_no, flow: t.flow, scope: t.scope_kind, branchId: t.branch_id, department: t.department, note: b.note, definition: def }, req.ip)
-      proc.forget(tx, p.companyId)
+      await publishDraft(tx, p.companyId, t, draft, p, b.note, req.ip)
       return { ok: true, versionNo: draft.version_no }
     })
+  })
+
+  /** Publish the draft at a set date and time instead of now. Until then the live version stays, and the draft is held as it is. */
+  app.post('/process/templates/:id/schedule', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const id = (req.params as { id: string }).id
+    const b = z.object({ note: z.string().trim().min(3, 'Say in a few words what changed (at least 3 characters).').max(300), at: z.iso.datetime({ offset: true, message: 'Give the date and the time.' }) }).parse(req.body)
+    const at = new Date(b.at)
+    if (at.getTime() < Date.now() + 60_000) throw badRequest('Choose a time that is still to come.')
+    if (at.getTime() > Date.now() + 366 * 86_400_000) throw badRequest('Choose a time within the next year.')
+    return withCompany(db, p.companyId, async tx => {
+      const t = await loadTemplate(tx, p.companyId, id, true)
+      const draft = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
+      if (!draft) throw conflict('There is nothing to publish: no changes are waiting.')
+      await checkRefs(tx, p.companyId, t.flow, parseDef(t.flow, draft.definition))
+      await tx.query(`UPDATE process_version SET publish_at=$3, publish_by=$4, note=$5, publish_problem='' WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id, at, p.userId, b.note])
+      await audit(tx, p, 'schedule', 'process_version', draft.id, draft.publish_at ? { publishAt: draft.publish_at.toISOString() } : null,
+        { version: draft.version_no, flow: t.flow, scope: t.scope_kind, branchId: t.branch_id, department: t.department, note: b.note, publishAt: at.toISOString() }, req.ip)
+      return { ok: true, versionNo: draft.version_no, publishAt: at.toISOString(), when: dubai(at) }
+    })
+  })
+
+  /** Cancel the set time: the draft stays, to change, publish now or set again. */
+  app.delete('/process/templates/:id/schedule', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      await loadTemplate(tx, p.companyId, id, true)
+      const draft = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft' AND publish_at IS NOT NULL`, [p.companyId, id])).rows[0]
+      if (!draft) throw conflict('No time is set for this setup.')
+      await tx.query(`UPDATE process_version SET publish_at=NULL, publish_by=NULL, note='' WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id])
+      await audit(tx, p, 'schedule_cancel', 'process_version', draft.id, { version: draft.version_no, publishAt: draft.publish_at!.toISOString() }, { publishAt: null }, req.ip)
+      return { ok: true }
+    })
+  })
+
+  /** What one version set, to compare it with another. The list of versions carries only who and when. */
+  app.get('/process/templates/:id/versions/:versionId', async req => {
+    const p = me(req)
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
+    const { id, versionId } = req.params as { id: string; versionId: string }
+    return withCompany(db, p.companyId, async tx => {
+      await loadTemplate(tx, p.companyId, id)
+      const v = (await tx.query<{ definition: Override }>('SELECT definition FROM process_version WHERE company_id=$1 AND template_id=$2 AND id=$3', [p.companyId, id, versionId])).rows[0]
+      if (!v) throw notFound('Version')
+      return { id: versionId, definition: v.definition }
+    })
+  })
+
+  /** One version as a file, to keep or to use in another company or branch. */
+  app.get('/process/templates/:id/versions/:versionId/file', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const { id, versionId } = req.params as { id: string; versionId: string }
+    return withCompany(db, p.companyId, async tx => {
+      const t = await loadTemplate(tx, p.companyId, id)
+      const v = (await tx.query<VerRow>('SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND id=$3', [p.companyId, id, versionId])).rows[0]
+      if (!v) throw notFound('Version')
+      await audit(tx, p, 'export', 'process_version', v.id, null, { version: v.version_no, flow: t.flow, scope: t.scope_kind }, req.ip)
+      return exportVersion(tx, p.companyId, t, v)
+    })
+  })
+
+  /** Read a workflow file for this setup. It saves nothing: the screen shows it as changes to check, save and publish. */
+  app.post('/process/templates/:id/read-file', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const id = (req.params as { id: string }).id
+    const b = z.object({ file: z.unknown(), choose: z.record(z.string().max(200), z.string().max(120)).default({}) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => readFile(tx, p.companyId, await loadTemplate(tx, p.companyId, id), b.file, b.choose))
   })
 
   /** Copy an earlier version into the draft, to look at and publish again. */
@@ -290,8 +378,9 @@ export async function processRoutes(app: FastifyInstance) {
       const v = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND id=$3`, [p.companyId, id, b.versionId])).rows[0]
       if (!v) throw notFound('Version')
       const def = parseDef(t.flow, v.definition)
-      const draft = (await tx.query<{ id: string }>(`SELECT id FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
-      if (draft) await tx.query('UPDATE process_version SET definition=$3, created_by=$4, created_at=now() WHERE company_id=$1 AND id=$2', [p.companyId, draft.id, JSON.stringify(def), p.userId])
+      const draft = (await tx.query<{ id: string; publish_at: Date | null }>(`SELECT id, publish_at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
+      if (draft?.publish_at) throw conflict(heldBySchedule(draft.publish_at))
+      if (draft) await tx.query(`UPDATE process_version SET definition=$3, created_by=$4, created_at=now(), publish_problem='' WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id, JSON.stringify(def), p.userId])
       else {
         const next = (await tx.query<{ n: number }>('SELECT COALESCE(max(version_no),0)+1 AS n FROM process_version WHERE company_id=$1 AND template_id=$2', [p.companyId, id])).rows[0]!.n
         await tx.query(`INSERT INTO process_version (company_id, id, template_id, version_no, status, definition, created_by) VALUES ($1,$2,$3,$4,'draft',$5,$6)`, [p.companyId, randomUUID(), id, next, JSON.stringify(def), p.userId])
@@ -327,9 +416,13 @@ export async function processRoutes(app: FastifyInstance) {
       overCreditLimit: z.boolean().default(false), category: z.string().max(80).default(''), serviceOnly: z.boolean().default(false), cashSale: z.boolean().default(false),
       makerId: z.string().max(80).optional(), warehouse: z.string().max(80).optional(), currency: z.string().max(10).optional(), partyId: z.string().max(80).optional(), partyGroup: z.string().max(80).optional(),
       creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
+      /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
+      /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       await ensureTemplates(tx, p.companyId)
+      const saved = b.docNo ? await savedDoc(tx, p, b.flow, b.docNo) : null
+      if (saved) { b.branchId = saved.d.branchId; b.makerId = saved.d.createdBy ?? undefined; b.department = undefined }
       proc.forget(tx, p.companyId)
       const ctx = await proc.loadCtx(tx, p.companyId)
       let tpls = ctx.tpls
@@ -339,7 +432,7 @@ export async function processRoutes(app: FastifyInstance) {
         if (d) tpls = [...tpls.filter(x => !(x.flow === t.flow && x.scope === t.scope_kind && x.branchId === t.branch_id && x.department === t.department)),
           { flow: t.flow, scope: t.scope_kind, branchId: t.branch_id, department: t.department, versionId: d.id, versionNo: d.version_no, def: d.definition }]
       }
-      const { def, sources } = proc.effective({ ...ctx, tpls }, b.flow, b.branchId, b.department || null)
+      const { def, sources } = proc.effective({ ...ctx, tpls }, b.flow, b.branchId, b.department || saved?.department || null)
       const roles = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const users = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM app_user WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const branches = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM branch WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
@@ -347,27 +440,32 @@ export async function processRoutes(app: FastifyInstance) {
       const at = b.makerId ? { branch_id: b.branchId, requested_by: b.makerId } : undefined
       const labels: Record<string, string> = {}
       for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
-      const facts = { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
+      const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
         more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
-      const bn = (id: string) => branches.get(id) ?? id
+      const holds: { step: string; rule: ApprovalRule | null }[] = []
+      const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
       const gates = CATALOG[b.flow].steps.filter(s => s.gate).map(s => {
         const g = GATES[s.gate!]
         const rules = def.approvals.filter(r => r.active && r.gate === g.gate)
         let hit = rules.map(r => ({ r, m: proc.ruleHolds(r, facts, id => roles.get(id) ?? bn(id)) })).find(x => x.m.ok)
-        const creditOnly = !hit && s.gate === 'sales_order' && def.rules.creditLimit === 'approval' && b.overCreditLimit
+        const creditOnly = !hit && s.gate === 'sales_order' && def.rules.creditLimit === 'approval' && facts.overCreditLimit
+        holds.push({ step: s.id, rule: hit?.r ?? (creditOnly ? proc.creditRule(n) : null) })
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
           reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
           levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at),
-            escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} h to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], escalation: null }] : [] }
+            reminder: l.remindAfterHours ? `after ${l.remindAfterHours} ${unit}${l.remindEveryHours ? `, then every ${l.remindEveryHours} ${unit}` : ''}` : null,
+            escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} ${unit} to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], reminder: null, escalation: null }] : [] }
       })
       const steps = CATALOG[b.flow].steps.map(s => {
         const mode = def.steps[s.id] ?? 'optional'
         const skip = mode === 'mandatory' && !s.locked ? def.skips.filter(k => k.step === s.id).find(k => proc.matches(k.conditions, facts, bn).ok) : undefined
         return { id: s.id, label: s.label, mode, locked: !!s.locked, skipped: !!skip, skipReason: skip ? (skip.name || proc.matches(skip.conditions, facts, bn).reasons.join(', ')) : null }
       })
-      return { steps, gates, rules: def.rules, sources: sources.map(s => ({ ...s, label: s.scope === 'company' ? 'Company' : s.scope.startsWith('branch:') ? `Branch ${bn(s.scope.slice(7))}` : `Department ${s.scope.slice(11)}` })) }
+      const skipped = new Map(steps.filter(s => s.skipped).map(s => [s.id, s.skipReason]))
+      const whole = walk({ flow: b.flow, def, facts, n, branchId: b.branchId, ...(b.makerId ? { makerId: b.makerId } : {}), ...(b.order ? { order: b.order } : {}), holds, skipped })
+      return { walk: whole, doc: saved ? { docNo: saved.d.docNo, doc: GATES[saved.type].doc, party: saved.d.partyName, amount: saved.type === 'transfer' && !seesStockCost(p) ? null : saved.d.amount, branch: bn(b.branchId), maker: users.get(b.makerId ?? '') ?? null } : null, steps, gates, rules: def.rules, sources: sources.map(s => ({ ...s, label: s.scope === 'company' ? 'Company' : s.scope.startsWith('branch:') ? `Branch ${bn(s.scope.slice(7))}` : `Department ${s.scope.slice(11)}` })) }
     })
   })
 
@@ -382,6 +480,13 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     const q = z.object({ scope: z.enum(['mine', 'sent', 'all']).default('mine') }).parse(req.query)
     return withCompany(db, p.companyId, tx => proc.inbox(tx, p, q.scope))
+  })
+
+  /** The live path: where one document stands in its process, for whoever may open that document. It only reads. */
+  app.get('/process/progress/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = z.object({ type: z.enum(PROGRESS_TYPES), id: z.string().min(1).max(80) }).parse(req.params)
+    return withCompany(db, p.companyId, tx => progress(tx, p, type, id))
   })
 
   /* My Tasks: every approval in one list, those of the setup above and those the modules carry themselves (process/tasks.ts). */
