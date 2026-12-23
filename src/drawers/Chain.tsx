@@ -3,6 +3,8 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { DocStepper, type Step } from '../components/ui'
 import { salesChain, purchaseChain, transferChain, type ChainStep, type SalesFacts } from '../lib/chain'
 import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice, billsOrder } from '../lib/engine'
+import { billsFirst, saleStandard } from '../lib/docOrder'
+import { aheadOf } from '../lib/imports'
 import { billBalance, unbilledReceipts, billPoIds, billCoversPo } from '../lib/accounting'
 import { poUnitsLeft, uniqueById } from '../lib/docFacts'
 import { invoiceStatus } from '../lib/selling'
@@ -75,7 +77,7 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   const flow = !server ? undefined : sos.length > 1 ? (sos.every(o => o.serverFlow) ? { actions: [], lines: sos.flatMap(o => o.serverFlow!.lines) } : undefined) : so?.serverFlow
   const quoteStatus = q ? (quoteExpired(q) ? 'Expired' : q.status) : ''
   const orderFacts = so ? { no: sos.length > 1 ? sos.map(o => o.no).join(', ') : so.no, held: so.status === 'On credit hold', draft: so.status === 'Draft' || so.status === 'Awaiting approval' ? so.status : undefined, cancelled: so.status === 'Cancelled' } : undefined
-  const toDeliver = flow ? flow.lines.some(l => l.kind === 'stock' && l.toDeliver > 0) : so ? so.status !== 'Delivered' && so.status !== 'Cancelled' : !!inv && !!inv.deliverLater && !inv.deliveryNo
+  const toDeliver = flow ? flow.lines.some(l => l.kind === 'stock' && l.toDeliver + (l.onInvoice ?? 0) > 0) : so ? so.status !== 'Delivered' && so.status !== 'Cancelled' : !!inv && !!inv.deliverLater && !inv.deliveryNo
   const toInvoice = flow ? flow.lines.some(l => l.toInvoice > 0 || l.toDeliver > 0) : so ? soToInvoice(d, so).length > 0 : false
   // the invoice panel's payment is its own; the others add up every invoice of the sale
   const payDocs = here === 'invoice' && inv ? [inv] : invs
@@ -86,14 +88,16 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
     toDeliver: invoiceDelivery ? invoiceDelivery.toDeliver : toDeliver,
     noGoods: flow ? flow.lines.every(l => l.kind !== 'stock') : !!inv && !!inv.serviceLines && !so,
     invoiceFirst: !server,
+    docOrder: server ? saleStandard(so) ?? (!so && inv?.payFirst ? 'pay_first' : undefined) : undefined,
     invoices: here === 'invoice' && inv && !so ? [inv.no] : invs.map(i => i.no), toInvoice,
     balance: payDocs.reduce((s, i) => s + invoiceBalance(i), 0), paid: payDocs.reduce((s, i) => s + i.paid, 0),
     noCharge: payDocs.length > 0 && payDocs.every(i => invoiceStatus(i) === 'No charge'),
     due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, ownPayment: here === 'invoice', ownInvoice: here === 'invoice', money: fmtAED,
   }
-  const [cq, co, cd, ci, cp] = salesChain(facts)
+  const chain = salesChain(facts), by = (k: string) => chain.find(c => c.key === k)!
+  const [cq, co, cd, ci, cp] = ['quote', 'order', 'delivery', 'invoice', 'payment'].map(by)
   const inv1 = inv ?? (invs.length === 1 ? invs[0] : undefined)
-  const steps: Step[] = [
+  const drawn: Step[] = [
     toStep(cq, { testid: 'journey-quote', here: here === 'quote', ...(q ? { onClick: open({ kind: 'quote', id: q.id }) } : {}),
       extra: e ? <span className={cx('ds-from', here === 'enquiry' && 'ds-here')} data-testid="journey-enquiry">{here === 'enquiry' ? <>{t('From this enquiry')} <b>{e.no}</b></> : <>{t('From enquiry')} <button type="button" className="link" onClick={open({ kind: 'enquiry', id: e.id })}>{e.no}</button></>}</span> : undefined }),
     toStep(co, { testid: 'journey-so', here: here === 'so', ...(so && sos.length < 2 ? { onClick: open({ kind: 'so', id: so.id }) } : {}) }),
@@ -102,6 +106,8 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
     toStep(ci, { testid: 'journey-invoice', here: here === 'invoice', ...(inv1 && here !== 'invoice' ? { onClick: open({ kind: 'invoice', id: inv1.id }) } : {}) }),
     toStep(cp, { testid: 'journey-paid' }),
   ]
+  // Workflow Studio 2A: the steps stand in the order this sale's documents come in (the usual one, unless the company chose another)
+  const steps = chain.map(c => drawn[['quote', 'order', 'delivery', 'invoice', 'payment'].indexOf(c.key)])
   const linked = salesGroups(d, { e, q, so, sos, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined }, can)
   return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} linked={linked} />
 }
@@ -134,27 +140,32 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   // round 10 (UAT retest): on a receipt's own panel the Bill and Payment steps are about this receipt: once it is fully billed
   // they no longer read "more to bill" because other units of the order are still to come (those show on the order)
   const ownGrn = here === 'receipt' && !!grn
-  const toBill = ownGrn ? grn!.lines.some(l => l.toBill > 0.0001) : po ? unbilledReceipts(d, po.id).length > 0 || (toReceive && po.status !== 'Awaiting approval') : !!billable
+  // Workflow Studio 2A: where the bill comes before the goods, what is still to bill is what no bill has taken yet
+  const billFirst = !!po && po.buyOrder?.[0] === 'bill_first', aheadLeft = billsFirst(po) ? [...aheadOf(d, po).values()].reduce((s, n) => s + n, 0) : 0
+  const toBill = ownGrn ? grn!.lines.some(l => l.toBill > 0.0001) : po ? unbilledReceipts(d, po.id).length > 0 || (billsFirst(po) ? aheadLeft > 0.0001 : toReceive && po.status !== 'Awaiting approval') : !!billable
   const payDocs = here === 'bill' && bill ? [bill] : bills
   const balance = payDocs.reduce((s, b) => s + billBalance(b), 0), paid = payDocs.reduce((s, b) => s + b.paid, 0)
   const src = bill?.source
   const noOrder = po ? undefined : grn || src === 'receipt' ? 'receipt' as const : src === 'goods' || src === 'mixed' ? 'goods' as const : 'expense' as const
-  const [co, cr, cb, cp] = purchaseChain({
+  const chain = purchaseChain({
+    billFirst, billedUnits: po?.lines.reduce((s, l) => s + (l.billed ?? 0), 0),
     order: po ? { no: pos.length > 1 ? pos.map(p => p.no).join(', ') : po.no, date: fmtDate(po.date), expected: fmtDate(po.expected), awaitingApproval: po.status === 'Awaiting approval' && !!po.approvalId, draft: po.status === 'Awaiting approval' && !po.approvalId, cancelled: !!po.cancelled } : undefined,
     noOrder, receipts: here === 'bill' && bill?.receiptNo ? [bill.receiptNo] : recs.map(r => r.no), toReceive, bills: here === 'bill' && bill ? [bill.no] : bills.map(b => b.no), toBill,
     balance, paid, due: payDocs.length === 1 ? fmtDate(payDocs[0].dueDate) : undefined, money: fmtAED,
-    unitsToCome: u?.toCome, unitsToBill: ownGrn ? undefined : u ? u.unbilled + (toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill', ownReceipt: ownGrn,
+    unitsToCome: u?.toCome, unitsToBill: ownGrn ? undefined : u ? u.unbilled + (billsFirst(po) ? aheadLeft : toReceive && po!.status !== 'Awaiting approval' ? u.toCome : 0) : undefined, qty: fmtQty, ownBill: here === 'bill', ownReceipt: ownGrn,
     ...(here === 'po' ? { next, receiptLineShown: !!receiptExtra } : {}), billsHidden: !!po && !can('finance', 'view'),
   })
+  const [co, cr, cb, cp] = ['order', 'receipt', 'bill', 'payment'].map(k => chain.find(c => c.key === k)!)
   const rec1 = recs.length === 1 && d.grns?.some(g => g.id === recs[0].id) ? recs[0] : undefined
   const bill1 = bills.length === 1 ? bills[0] : undefined
-  const steps: Step[] = [
+  const drawn: Step[] = [
     toStep(co, { testid: 'chain-order', here: here === 'po', ...(po && pos.length < 2 ? { onClick: open({ kind: 'po', id: po.id }) } : {}) }),
     // round 8 item 10: the goods receipt step reads إيصال استلام in Arabic, not سند قبض (a receipt for money)
     toStep(cr, { label: tGoods(cr.label), testid: 'chain-receipt', here: here === 'receipt', ...(receiptExtra ? { extra: receiptExtra } : {}), ...(rec1 && here !== 'receipt' ? { onClick: open({ kind: 'grn', id: rec1.id }) } : {}) }),
     toStep(cb, { testid: 'chain-bill', here: here === 'bill', ...(bill1 && here !== 'bill' ? { onClick: open({ kind: 'bill', id: bill1.id }) } : {}) }),
     toStep(cp, { testid: 'chain-payment' }),
   ]
+  const steps = chain.map(c => drawn[['order', 'receipt', 'bill', 'payment'].indexOf(c.key)])
   const recDates = new Map([...pos.flatMap(p => p.grns ?? p.receipts), ...(d.grns ?? [])].map(r => [r.id, r.date] as [string, string]))
   const linked = purchaseGroups(d, { po, pos, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined }, can)
   return <ChainBox steps={steps} testid={testid} linked={linked} />

@@ -120,7 +120,7 @@ test('sales order, step by step (Owner): part delivery, its invoice, the payment
   await backTo(page, so.docNo, i, ['so-invoice', 'so-invoice-edit', 'so-deliver'], 'df-invoice')
   await page.getByTestId('pdraft-edit').click()
   await expect(page.getByTestId('so-inv-qty-LED-12')).toHaveValue('3')
-  await page.getByTestId('so-inv-qty-LED-12').fill('2')
+  await put(page.getByTestId('so-inv-qty-LED-12'), '2')
   await page.getByTestId('so-inv-edit-post').click()
   await expect(page.getByTestId('pdraft-amount')).toContainText('84.00')
   const no = await submit(page, 'df-invoice')

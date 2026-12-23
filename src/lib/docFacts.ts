@@ -4,6 +4,7 @@
  */
 import type { Data, PurchaseOrder } from './types'
 import { unbilledReceipts } from './accounting'
+import type { SaleOrderId } from './docOrder'
 import { poShownStatus, type PoShownStatus } from './postatus'
 import { t as tx, tf } from './i18n'
 
@@ -45,7 +46,7 @@ export function poNothingReceived(po: Pick<PurchaseOrder, 'status' | 'cancelled'
   return !po.cancelled && po.status !== 'Received' && po.lines.every(l => !(l.received > 0))
 }
 
-type SoFlowLine = { kind: string; toDeliver: number; toInvoice: number }
+type SoFlowLine = { kind: string; toDeliver: number; toInvoice: number; ahead?: number }
 /**
  * The Proforma invoice is offered while something on the order is still to be invoiced (it asks for payment before the tax
  * invoice); once the order is fully invoiced the customer pays the invoice itself, so Proforma goes (UAT retest 3a).
@@ -77,8 +78,8 @@ export function receiptStillDue(detail: { actions: string[]; lines: { toReceive:
  * an optional step, so it is the next step only when there is no payment for this user to take (paid, or not theirs to take).
  */
 export type InvoiceStep = 'deliver' | 'pay' | 'receipt'
-export function invoiceNextStep(f: { awaitingDelivery: boolean; canPay: boolean; receiptDue: boolean }): InvoiceStep | undefined {
-  if (f.awaitingDelivery) return 'deliver'
+export function invoiceNextStep(f: { awaitingDelivery: boolean; canPay: boolean; receiptDue: boolean; /** Workflow Studio 2A: the goods wait for the payment */ payHold?: boolean }): InvoiceStep | undefined {
+  if (f.awaitingDelivery && !f.payHold) return 'deliver'
   if (f.canPay) return 'pay'
   if (f.receiptDue) return 'receipt'
   return undefined
@@ -166,13 +167,17 @@ export function defaultTransferTo(whs: { id: string; branchId: string }[], fromW
  * raised and waiting for its delivery note comes first; then goods that went out and are not invoiced yet (Invoice delivered
  * goods), so "Deliver the rest" is never primary while the stepper says Invoice; then the delivery note while goods are left
  * to go out; then the invoice. Each flag is true only while its button shows, so a step that is not offered is never primary.
+ * Workflow Studio 2A: where the company chose its own order of documents, its standard step comes first while it is offered.
  */
-export type SoPrimary = 'pending-dn' | 'deliver' | 'invoice'
-export function soPrimaryStep(f: { pendingDn: boolean; deliver: boolean; invoice: boolean; deliveredNotInvoiced: boolean }): SoPrimary | undefined {
+export type SoPrimary = 'pending-dn' | 'deliver' | 'invoice' | 'together'
+export function soPrimaryStep(f: { pendingDn: boolean; deliver: boolean; invoice: boolean; deliveredNotInvoiced: boolean; together?: boolean; standard?: SaleOrderId }): SoPrimary | undefined {
   if (f.pendingDn) return 'pending-dn'
   if (f.invoice && f.deliveredNotInvoiced) return 'invoice'
+  if (f.standard === 'together' && f.together) return 'together'
+  if ((f.standard === 'invoice_first' || f.standard === 'pay_first') && f.invoice) return 'invoice'
   if (f.deliver) return 'deliver'
   if (f.invoice) return 'invoice'
+  if (f.standard && f.together) return 'together'
   return undefined
 }
 
