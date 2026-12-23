@@ -15,8 +15,10 @@ import { SAVED_DOCS, walk } from '../process/walk.js'
 import { PROGRESS_TYPES, progress } from '../process/progress.js'
 import { times } from '../process/times.js'
 import { finish, retry, runs, todos } from '../process/actions.js'
+import { links, removeLink, saveLink, testLink } from '../process/links.js'
 import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
+import { D } from '../money.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
    (send, approve, reject, send back, delegates) and the notification inbox. */
@@ -98,6 +100,7 @@ export async function processRoutes(app: FastifyInstance) {
       return {
         canEdit: canEdit(p),
         catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT, triggers: TRIGGERS },
+        links: await links(tx, p.companyId),
         roles, branches, heads, groups, calendar, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
@@ -437,7 +440,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       billPriceOver: z.number().min(0).max(100000).nullable().optional(), billAhead: z.boolean().optional(), billOffOrder: z.boolean().optional(), budgetUsed: z.number().min(0).max(100000).nullable().optional(),
       leaveDays: z.number().min(0).max(366).nullable().optional(), leaveType: z.string().max(20).optional(), empDepartment: z.string().max(80).optional(),
       /** a new or changed customer, supplier or item */ masterWhat: z.enum(MASTER_WHAT.map(w => w.id) as [string, ...string[]]).optional(), creditLimit: z.number().min(0).max(1e12).nullable().optional(), noCreditLimit: z.boolean().optional(),
-      salePrice: z.number().min(0).max(1e12).nullable().optional(), priceChange: z.number().min(0).max(100000).nullable().optional(),
+      salePrice: z.number().min(0).max(1e12).nullable().optional(), priceChange: z.number().min(0).max(100000).nullable().optional(), /** other documents of the same party in the days a rule looks at */ recentOthers: z.number().min(0).max(1e12).nullable().optional(),
       /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
       /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
@@ -467,6 +470,8 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
         more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, leaveDays: b.leaveDays ?? null, leaveType: b.leaveType ? [b.leaveType] : null, masterWhat: b.masterWhat ? [b.masterWhat] : null, creditLimit: b.creditLimit ?? null, noCreditLimit: b.noCreditLimit ?? false, salePrice: b.salePrice ?? null, priceChange: b.priceChange ?? null, empDepartment: b.empDepartment ? [b.empDepartment] : null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
+      if (saved) await proc.addTotals(tx, p.companyId, saved.type, saved.d, def.approvals, facts)
+      else facts.recent = () => ({ total: D(b.amount).plus(b.recentOthers ?? 0).toNumber() })
       const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
       const gates = CATALOG[b.flow].steps.filter(s => s.gate).map(s => {
@@ -552,6 +557,24 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     const p = me(req)
     requireEdit(p)
     return withCompany(db, p.companyId, tx => retry(tx, p, (req.params as { id: string }).id, req.ip))
+  })
+  /* Links to outside systems (process/links.ts): only those who may change the setup save, test or remove one. */
+  app.put('/process/links', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const b = z.object({ id: z.string().min(1).max(80).optional(), name: z.string().trim().min(2, 'Give the outside system a name.').max(60), /** empty keeps the one saved */ url: z.string().trim().max(1000).default(''),
+      details: z.boolean().default(false), active: z.boolean().default(true), newKey: z.boolean().default(false) }).strict().parse(req.body)
+    return withCompany(db, p.companyId, tx => saveLink(tx, p, b, req.ip))
+  })
+  app.delete('/process/links/:id', async req => {
+    const p = me(req)
+    requireEdit(p)
+    return withCompany(db, p.companyId, tx => removeLink(tx, p, (req.params as { id: string }).id, req.ip))
+  })
+  app.post('/process/links/:id/test', async req => {
+    const p = me(req)
+    requireEdit(p)
+    return testLink(db, p, (req.params as { id: string }).id, req.ip)
   })
   app.get('/approvals/tasks/:type/:id', async req => {
     const p = me(req)

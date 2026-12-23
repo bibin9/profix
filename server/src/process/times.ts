@@ -243,7 +243,7 @@ async function approvalTimes(tx: Tx, p: Principal, flow: Flow, n: proc.Names, in
   })).sort((a, b) => (b.usual ?? 0) - (a.usual ?? 0) || b.now.count - a.now.count)
 }
 
-const looksAtAmount = (r: ApprovalRule) => r.conditions.amountFrom !== undefined || testsOf(r.when).some(t => t.field === 'amount')
+const looksAtAmount = (r: ApprovalRule) => r.conditions.amountFrom !== undefined || testsOf(r.when).some(t => t.field === 'amount' || t.field === 'recentTotal')
 /** What could be made shorter. Fixed rules over the figures above; each names the setting to look at, and none changes it. */
 export function tips(steps: WaitStep[], approvals: WaitApproval[], defs: Def[]): Tip[] {
   const out: Tip[] = [], live = (id: string) => defs.flatMap(d => d.approvals).find(r => r.id === id && r.active)
