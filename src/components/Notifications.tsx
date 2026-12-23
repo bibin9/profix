@@ -11,12 +11,12 @@ import { onOrderQty } from '../lib/onorder'
 import { daysBetween, fmtAED, today } from '../lib/util'
 import { approvalTarget, pendingFor, userName } from '../lib/approvals'
 import { ShieldCheck } from 'lucide-react'
-import { notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type ProcRecordType } from '../lib/process'
+import { isMaster, notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type MasterKind, type ProcRecordType } from '../lib/process'
 import { smartAlertsOnServer, focusAlert, type SmartAlert } from '../lib/assistServer'
 import { TrendingDown, Percent, Hourglass, UserX } from 'lucide-react'
 
 interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void; /** a notification kept on the server: read or not is the server's word */ srvRead?: boolean }
-const PROC_DRAWER: Record<ProcRecordType, 'quote' | 'so' | 'po' | 'transfer' | 'retreq' | 'mr'> = { material_request: 'mr', quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
+const PROC_DRAWER: Record<Exclude<ProcRecordType, 'payroll' | MasterKind>, 'quote' | 'so' | 'po' | 'transfer' | 'retreq' | 'mr'> = { material_request: 'mr', quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
 const SEEN = 'qanat.seenAlerts'
 /** Smart alerts the bell lists (overdue invoices, overdue bills and low stock are listed one by one already). */
 const BELL_RULES = new Set(['latePayers', 'slowStock', 'unusualExpenses', 'lowMargin', 'cashFlow'])
@@ -58,7 +58,11 @@ export function Notifications() {
     const t = today(), out: Note[] = []
     for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
-      const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as ProcRecordType] ?? 'posting-draft' : undefined
+      // payroll has no panel of its own: who decides goes to My Tasks, who prepared it to the Payroll screen
+      // a customer, supplier or item: My Tasks shows what is new or changed, and opens the record from there
+      if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }
+      if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
+      const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
       title: a.title, detail: a.detail, go: () => { focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })

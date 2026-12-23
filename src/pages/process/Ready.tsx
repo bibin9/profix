@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Btn, Field, Modal } from '../../components/ui'
 import { t as tx, tf } from '../../lib/i18n'
 import type { ApprovalRule, Flow, ProcDocType, Setup, StepInfo } from '../../lib/process'
+import { positionsFor } from '../../lib/process'
 import { noManager } from '../../lib/flowChart'
 import { answerProblem, makeReady, readyFor, startAnswers, type Answers, type Ready } from '../../lib/flowReady'
 import { newId } from './Rules'
@@ -17,7 +18,7 @@ export function ReadyPop({ step, flow, steps, rules, setup, branchId, onClose, o
   const list = readyFor(docType, flow), groups = [...new Set(list.map(r => r.group))]
   if (!pick) return <Modal wide title={tx('Ready-made approvals')} onClose={onClose} actions={<Btn onClick={onClose}>{tx('Cancel')}</Btn>} testid="ready-pop">
     <p className="small muted">{tf('For {doc}. Pick one, then set the amounts and who approves. You can change everything afterwards.', { doc: tx(step.gate!.doc).toLowerCase() })}</p>
-    {groups.map(g => <section key={g}><h4>{tx(g)}</h4><div className="ready-grid">{list.filter(r => r.group === g).map(r => <button key={r.id} type="button" className="ready-card" onClick={() => { setPick(r); setA(startAnswers(r, setup)); setReplace(false) }} data-testid={`ready-${r.id}`}><b>{tx(r.name)}</b><span className="small muted">{tx(r.help)}</span></button>)}</div></section>)}
+    {groups.map(g => <section key={g}><h4>{tx(g)}</h4><div className="ready-grid">{list.filter(r => r.group === g).map(r => <button key={r.id} type="button" className="ready-card" onClick={() => { setPick(r); setA(startAnswers(r, setup, docType)); setReplace(false) }} data-testid={`ready-${r.id}`}><b>{tx(r.name)}</b><span className="small muted">{tx(r.help)}</span></button>)}</div></section>)}
   </Modal>
   const problem = answerProblem(pick, a, (text, q) => tf(text, { q: tx(q ?? '') }))
   const ask: Answers = { ...a, branchName: setup.branches.find(b => b.id === a.branch)?.name ?? '' }
@@ -34,7 +35,7 @@ export function ReadyPop({ step, flow, steps, rules, setup, branchId, onClose, o
           {q.kind === 'number' ? <input inputMode="decimal" value={a[q.id] ?? ''} onChange={e => set(q.id, e.target.value)} data-testid={`ready-${q.id}`} />
             : q.kind === 'branch' ? <select value={a[q.id] ?? ''} onChange={e => set(q.id, e.target.value)} data-testid={`ready-${q.id}`}>{setup.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             : <select value={a[q.id] ?? ''} onChange={e => set(q.id, e.target.value)} data-testid={`ready-${q.id}`}><option value="">{tx('Choose')}</option>
-              <optgroup label={tx('Position')}>{setup.catalog.positions.map(x => <option key={x.id} value={`p:${x.id}`}>{x.label}</option>)}</optgroup>
+              <optgroup label={tx('Position')}>{positionsFor(setup, docType).map(x => <option key={x.id} value={`p:${x.id}`}>{x.label}</option>)}</optgroup>
               <optgroup label={tx('Role')}>{setup.roles.map(x => <option key={x.id} value={`r:${x.id}`}>{x.name}</option>)}</optgroup>
               {setup.groups.some(g => g.active) && <optgroup label={tx('Group')}>{setup.groups.filter(g => g.active).map(x => <option key={x.id} value={`g:${x.id}`}>{x.name}</option>)}</optgroup>}
               <optgroup label={tx('User')}>{setup.users.map(x => <option key={x.id} value={`u:${x.id}`}>{x.name}</option>)}</optgroup></select>}

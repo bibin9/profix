@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Btn, Field, Modal } from '../../components/ui'
 import { t as tx } from '../../lib/i18n'
-import { BULK_GATES } from '../../lib/process'
+import { BULK_GATES, isMaster, positionsFor, wholeCompany } from '../../lib/process'
 import type { ApprovalRule, Cond, Level, Setup } from '../../lib/process'
 import { WhenEditor, newGroup, whenProblem } from './Conditions'
 import { GroupPop } from './Approvers'
@@ -49,7 +49,7 @@ export function MoveBtns({ at, count, what, testid, onMove }: { at: number; coun
 }
 
 /* ---------------- condition fields shared by rules and skips ---------------- */
-export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, money, noAmount, at = 'incl. VAT' }: { /** a document with no amount (leave) */ noAmount?: boolean; /** a document without items */ money?: boolean; /** what the total is */ at?: string; c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
+export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, money, noAmount, noBranch, at = 'incl. VAT' }: { /** a document of the whole company (payroll) */ noBranch?: boolean; /** a document with no amount (leave) */ noAmount?: boolean; /** a document without items */ money?: boolean; /** what the total is */ at?: string; c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
   const totalIs = (edge: string) => at ? `Total ${edge} (AED, ${at})` : `Total ${edge} (AED)`
   const put = (patch: Cond) => { const n = { ...c, ...patch }; for (const k of Object.keys(n) as (keyof Cond)[]) { const v = n[k]; if (v === undefined || v === false || (Array.isArray(v) && !v.length)) delete n[k] } onChange(n) }
   const toggle = (list: string[] | undefined, v: string) => (list ?? []).includes(v) ? (list ?? []).filter(x => x !== v) : [...(list ?? []), v]
@@ -68,7 +68,7 @@ export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, mone
     </div>
     {!money && setup.categories.length > 0 && <Field label="Only when it includes items of category" wide hint="None ticked means any item">
       <div className="ps-checks">{setup.categories.map(x => <label key={x} className="ps-check"><input type="checkbox" checked={(c.itemCategories ?? []).includes(x)} onChange={() => put({ itemCategories: toggle(c.itemCategories, x) })} data-testid={`ps-c-cat-${x}`} /> {x}</label>)}</div></Field>}
-    {setup.branches.length > 1 && <Field label="Only in branch" wide hint="None ticked means every branch">
+    {!noBranch && setup.branches.length > 1 && <Field label="Only in branch" wide hint="None ticked means every branch">
       <div className="ps-checks">{setup.branches.map(b => <label key={b.id} className="ps-check"><input type="checkbox" checked={(c.branchIds ?? []).includes(b.id)} onChange={() => put({ branchIds: toggle(c.branchIds, b.id) })} data-testid={`ps-c-branch-${b.code}`} /> {b.name}</label>)}</div></Field>}
   </>
 }
@@ -87,7 +87,7 @@ export function ruleProblems(r: ApprovalRule, taken: string[]): string[] {
 export const cleanRule = (r: ApprovalRule): ApprovalRule => ({ ...r, name: r.name.trim(), levels: r.levels.map((l, i) => { const n: Level = { name: l.name.trim(), need: l.need, roles: l.roles, users: l.users }; if (l.need === 'min') n.min = l.min; if (l.positions?.length) n.positions = l.positions; if (l.groups?.length) n.groups = l.groups; if (l.escalateAfterHours) { n.escalateAfterHours = l.escalateAfterHours; if (l.escalateToRole) n.escalateToRole = l.escalateToRole; else if (l.escalateToUser) n.escalateToUser = l.escalateToUser } if (l.remindAfterHours) { n.remindAfterHours = l.remindAfterHours; if (l.remindEveryHours) n.remindEveryHours = l.remindEveryHours } if (l.with && i) n.with = true; return n }) })
 
 /** Who approves at one level, how many of them, and what happens when nobody decides in time. */
-export function LevelFields({ l, no, setup, onChange, onNewGroup }: { l: Level; no: number; setup: Setup; onChange: (patch: Partial<Level>) => void; onNewGroup: () => void }) {
+export function LevelFields({ l, no, setup, docType, onChange, onNewGroup }: { docType: string; l: Level; no: number; setup: Setup; onChange: (patch: Partial<Level>) => void; onNewGroup: () => void }) {
   const tog = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v]
   return <>
       {no > 1 && <Field label="When is it asked?" wide hint={l.with ? tx('The document goes on when all of those asked at the same time have approved.') : undefined}><select value={l.with ? 'with' : 'after'} onChange={e => onChange({ with: e.target.value === 'with' ? true : undefined })} data-testid={`ps-level-with-${no}`}><option value="after">{tx('After the approval before it')}</option><option value="with">{tx('At the same time as the approval before it')}</option></select></Field>}
@@ -96,7 +96,7 @@ export function LevelFields({ l, no, setup, onChange, onNewGroup }: { l: Level; 
         <Field label="Needed"><select value={l.need} onChange={e => onChange({ need: e.target.value as Level['need'] })} data-testid={`ps-level-need-${no}`}><option value="any">Any one of them</option><option value="min">At least a number of them</option><option value="all">All of them</option></select></Field>
         {l.need === 'min' && <Field label="How many people" required hint="Different people; if there are fewer, the Owner fills the gap"><input type="number" min={2} max={10} value={l.min ?? ''} onChange={e => onChange({ min: num(e.target.value) })} data-testid={`ps-level-min-${no}`} /></Field>}
       </div>
-      <Field label="By position" wide hint="Found for each document from Approvers; one that is not set goes to the Owner"><div className="ps-checks">{setup.catalog.positions.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={!!l.positions?.includes(x.id)} onChange={() => onChange({ positions: tog(l.positions ?? [], x.id) as Level['positions'] })} data-testid={`ps-level-pos-${no}-${x.id}`} /> {x.label} <span className="muted small">({x.help})</span></label>)}</div></Field>
+      <Field label="By position" wide hint="Found for each document from Approvers; one that is not set goes to the Owner"><div className="ps-checks">{positionsFor(setup, docType).map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={!!l.positions?.includes(x.id)} onChange={() => onChange({ positions: tog(l.positions ?? [], x.id) as Level['positions'] })} data-testid={`ps-level-pos-${no}-${x.id}`} /> {x.label} <span className="muted small">({x.help})</span></label>)}</div></Field>
       <Field label="Or by role" wide><div className="ps-checks">{setup.roles.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.roles.includes(x.id)} onChange={() => onChange({ roles: tog(l.roles, x.id) })} data-testid={`ps-level-role-${no}-${x.id}`} /> {x.name}</label>)}</div></Field>
       <Field label="Or by group" wide><div className="ps-checks">{setup.groups.filter(g => g.active || l.groups?.includes(g.id)).map(g => <label key={g.id} className="ps-check"><input type="checkbox" checked={!!l.groups?.includes(g.id)} onChange={() => onChange({ groups: tog(l.groups ?? [], g.id) })} data-testid={`ps-level-group-${no}-${g.name}`} /> {g.name} <span className="muted small">({g.members.length})</span></label>)}
         <button type="button" className="link small" onClick={e => { e.preventDefault(); onNewGroup() }} data-testid={`ps-level-group-new-${no}`}>+ New group</button></div></Field>
@@ -116,12 +116,13 @@ export function LevelFields({ l, no, setup, onChange, onNewGroup }: { l: Level; 
 export function RuleWhen({ r, docType, setup, onChange }: { r: ApprovalRule; docType: string; setup: Setup; onChange: (r: ApprovalRule) => void }) {
   const sales = docType === 'quotation' || docType === 'sales_order' || docType === 'invoice'
   // money documents hold no items; goods received and stock entries are valued at cost
-  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave'].includes(docType)
-  const at = docType === 'grn' ? 'before VAT' : docType === 'stock_entry' || docType === 'material_request' ? 'at cost' : money && docType !== 'landed_cost' && docType !== 'expense_claim' ? '' : undefined
+  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave', 'payroll'].includes(docType) || isMaster(docType)
+  const at = docType === 'grn' ? 'before VAT' : docType === 'payroll' ? 'net to pay' : docType === 'stock_entry' || docType === 'material_request' ? 'at cost' : money && docType !== 'landed_cost' && docType !== 'expense_claim' ? '' : undefined
   const ret = docType === 'sales_return' || docType === 'purchase_return'
   const fields = setup.catalog.fields.filter(f => f.docs.includes(docType))
   return <>
-    <CondFields c={r.conditions} onChange={c => onChange({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} noAmount={docType === 'leave'} at={at} />
+    {isMaster(docType) && <p className="small muted" data-testid="ps-master-note">{tx('With no condition, every new one waits, and every change that matters: limits, terms, bank details, prices, name, tax and active or not. A change of only the phone, address or contact goes ahead, unless you choose it below.')}</p>}
+    <CondFields c={r.conditions} onChange={c => onChange({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} noAmount={docType === 'leave' || isMaster(docType)} noBranch={wholeCompany(docType)} at={at} />
     {r.when ? <><p className="small muted">{Object.keys(r.conditions).length ? 'And also:' : 'It applies when:'}</p>
       <WhenEditor w={r.when} onChange={w => onChange({ ...r, when: w })} onRemove={() => { const n = { ...r }; delete n.when; onChange(n) }} fields={fields} setup={setup} docType={docType} /></>
       : <Btn size="sm" icon={<Plus size={14} />} onClick={() => onChange({ ...r, when: newGroup(fields) })} data-testid="ps-when-start">Add “any of” or grouped conditions</Btn>}
@@ -162,7 +163,7 @@ export function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, 
         {r.levels.map((l, i) => <div key={i} className="ps-level" data-testid={`ps-level-${i + 1}`}>
           <div className="ps-level-head"><b>Level {levelNo(r.levels, i)}</b>{r.levels.length > 1 && <span className="ps-row-acts"><MoveBtns {...ends(i)} what={`Level ${levelNo(r.levels, i)}`} testid={`ps-level-${i + 1}`} onMove={by => setR(x => shiftLevel([x], x.id, i, by)?.rules[0] ?? x)} />
             <button className="link small" onClick={() => setR(removeLevel([r], r.id, i)[0]!)} data-testid={`ps-level-del-${i + 1}`}>Remove level</button></span>}</div>
-          <LevelFields l={l} no={i + 1} setup={setup} onChange={patch => setLevel(i, patch)} onNewGroup={() => setGroupFor(i)} />
+          <LevelFields docType={docType} l={l} no={i + 1} setup={setup} onChange={patch => setLevel(i, patch)} onNewGroup={() => setGroupFor(i)} />
         </div>)}
         {r.levels.length < MOST_LEVELS && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setR(addLevel([r], r.id, r.levels.length, newLevel())[0]!)} data-testid="ps-level-add">Add another level</Btn>}
         <RuleFlags r={r} onChange={setR} />

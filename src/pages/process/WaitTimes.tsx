@@ -54,7 +54,7 @@ export function WaitTimes({ setup, first, locked, onSetting }: { setup: Setup; f
     </div>
     {got?.err && !reading ? <p className="ps-problems" role="alert" data-testid="wt-err">{tx(got.err)}</p> : !res ? <p className="muted">{tx('Loading…')}</p> : <div className={reading ? 'wt-old' : undefined}>
       <p className="wt-head" data-testid="wt-head">{slowest ? <>{tx('Your team’s longest wait')}: <b>{tx(slowest.what)}</b>. {tf('Usually {time}.', { time: waitWords(slowest.usual!, slowest.day) })}</>
-        : !any ? tx('Nothing to show for this choice yet. Times appear here as documents move on.') : flow === 'books' ? tx('These entries have no steps between them. Their approvals are below.') : tx('No step of your team stands out in this period.')}</p>
+        : !any ? tx('Nothing to show for this choice yet. Times appear here as documents move on.') : (flow === 'books' || flow === 'masters') ? tx('These entries have no steps between them. Their approvals are below.') : tx('No step of your team stands out in this period.')}</p>
 
       {res.tips.length > 0 && <section className="wt-tips" data-testid="wt-tips"><h3><Lightbulb size={15} aria-hidden /> {tx('What you could change')}</h3><ul>
         {res.tips.map(x => { const kind = TIP[x.kind], off = x.kind !== 'old' && !!locked && locked !== flow
@@ -69,7 +69,7 @@ export function WaitTimes({ setup, first, locked, onSetting }: { setup: Setup; f
           {s.slow.length > 0 && <><h4>{tx('The slowest in this period')}</h4><ul className="wt-docs" data-testid={`wt-slow-${s.id}`}>{s.slow.map(d => doc(d, s.day))}</ul></>}
         </Row>)}</ul></section>}
 
-      {(res.approvals.length > 0 || flow === 'books') && <section><h3>{tx('Approvals')}</h3>{!res.approvals.length ? <p className="muted">{tx('No approvals in this period.')}</p> : <ul className="wt-list">
+      {(res.approvals.length > 0 || (flow === 'books' || flow === 'masters')) && <section><h3>{tx('Approvals')}</h3>{!res.approvals.length ? <p className="muted">{tx('No approvals in this period.')}</p> : <ul className="wt-list">
         {res.approvals.map(a => <Row key={a.ruleId} id={a.ruleId} title={<span dir="auto">{a.name}</span>} badge={<Badge tone="neutral">{tx(a.doc)}</Badge>} f={a} day={a.day} most={most} now={a.now} open={open === a.ruleId} onOpen={() => setOpen(open === a.ruleId ? '' : a.ruleId)}><Decided a={a} /></Row>)}</ul>}</section>}
       <p className="small muted wt-foot" data-testid="wt-foot">{tx('Counted from when each step was recorded in PROfix. "Usually" is the middle value: half are faster, half are slower.')} {res.working ? tx('Your team’s time counts working hours only.') : tx('Every hour counts, also nights and days off. Set working hours to leave them out.')}</p>
     </div>}

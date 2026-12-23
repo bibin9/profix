@@ -46,6 +46,8 @@ export function filterHelp(label: string): string {
 /** Words that the source scanner finds inside a label expression but that are not field names: a message shown
  *  instead of the label, or a value. Listed in the inventory as exceptions, with the reason. */
 export const NOT_A_FIELD: Record<string, string> = {
+  'field': 'A column heading of what is new or changed on a record.',
+  'now': 'A column heading of what is new or changed on a record.',
   'all-allocated-press-enter-or-use-this-split': 'A status message shown in place of the label once a split adds up.',
   'type-the-total-and-press-enter-to-split-it-across-your-stores': 'An instruction shown in place of the label of the store-split box.',
   'fill-in-the-required-fields': 'An error message, not a field.',
