@@ -1,3 +1,5 @@
+import { tagline } from '../lib/brand'
+import { getLang } from '../lib/i18n'
 
 /** PROfix mark (the user's logo, 9 Dec): the "ix" of the wordmark on a navy square, the i's dot and the x's rising stroke in
  *  cyan. Used where the full wordmark does not fit (narrow top bar, phone bar, small cards) and as the favicon. */
@@ -27,6 +29,11 @@ export function Wordmark({ height = 26, className }: { height?: number; classNam
       <polygon points="222,74 241,74 273,28 254,28" fill="var(--wm-accent, #2f8383)" />
     </svg>
   )
+}
+
+/** The tagline as one small quiet line under the logo. */
+export function Tagline() {
+  return <span className="brand-tag" data-testid="brand-tagline">{tagline(getLang())}</span>
 }
 
 export type ArtName = 'empty' | 'lock' | 'search' | 'welcome' | 'warehouse' | 'bell' | 'enquiry' | 'quote' | 'receipt' | 'payroll' | 'tasks'

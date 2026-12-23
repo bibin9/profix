@@ -4,6 +4,7 @@ import { ArrowRight, Boxes, Eye, EyeOff, Globe2, IdCard, Landmark, Lock, ShieldC
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
 import { Art, Wordmark } from './Art'
+import { TAGLINE, tagline } from '../lib/brand'
 import { updateCompany } from '../lib/engine'
 import { COUNTRY_PACKS, countryOf, setCountry, type CountryId } from '../lib/country'
 import { EDITIONS, editionOf, industriesOf, industryDefaults, type IndustryId } from '../lib/industry'
@@ -39,7 +40,7 @@ export function Login({ onChangeIndustry }: { onChangeIndustry?: () => void } = 
     <div className="login" data-testid="login">
       <section className="login-brand">
         <div className="login-logo login-logo-lg" data-testid="login-logo"><Wordmark height={64} /></div>
-        <p className="login-tagline" data-testid="login-tagline">{ar ? 'أعمالك، مُنجزة باحتراف.' : 'Your business, professionally fixed.'}</p>
+        <p className="login-tagline" data-testid="login-tagline">{tagline(ar ? 'ar' : 'en')}</p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
         <p>{ar ? 'المبيعات والمشتريات والمخزون والمالية والموارد البشرية لشركات الإمارات، من المتجر الصغير إلى المجموعة' : 'Sales, buying, stock, finance and HR for UAE businesses of every kind, from a small shop to a group.'}</p>
         <div className="login-art"><Art name="warehouse" size={210} /></div>
@@ -130,7 +131,7 @@ export function ServerLogin() {
     <div className="login login-srv login-v2" data-testid="login">
       <section className="login-brand">
         <div className="login-logo login-logo-lg" data-testid="login-logo"><Logo3D height={64} /></div>
-        <p className="login-tagline" data-testid="login-tagline">{ar ? <>أعمالك، <em>مُنجزة باحتراف.</em></> : <>Your business, <em>professionally fixed.</em></>}</p>
+        <p className="login-tagline" data-testid="login-tagline">{TAGLINE[ar ? 'ar' : 'en'][0]} <em>{TAGLINE[ar ? 'ar' : 'en'][1]}</em></p>
         <h1>{ar ? 'كل أعمالك في مكان واحد' : 'Your whole business, in one place.'}</h1>
         <ul className="login-chips-srv" aria-hidden>{(ar ? ['المخزون', 'المبيعات', 'المشتريات', 'المالية وضريبة القيمة المضافة'] : ['Inventory', 'Sales', 'Purchasing', 'Finance & VAT']).map(x => <li key={x}>{x}</li>)}</ul>
         <div className="lv-promise" data-testid="login-promise">
