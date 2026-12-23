@@ -1,7 +1,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Check, Eye, Pencil, Undo2, X, UserCheck, UserPlus, Plus } from 'lucide-react'
-import { useApp, type DrawerSpec } from '../lib/store'
+import { useApp, type DrawerSpec, type Route } from '../lib/store'
 import { Btn, Section, Badge, Field, KV, Modal, EmptyState } from '../components/ui'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
@@ -51,7 +51,7 @@ async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ st
  * sent, what came back to me, what I decided; and who decides for me while I am away.
  */
 export function ServerApprovals() {
-  const { idx, serverAct, busy, openDrawer, toast } = useApp()
+  const { idx, serverAct, busy, openDrawer, toast, navigate } = useApp()
   const [tab, setTab] = useState<TaskBox>('mine')
   const [got, setGot] = useState<{ tab: TaskBox; rows: TaskRow[] } | null>(null)
   const [counts, setCounts] = useState({ mine: 0, returned: 0 })
@@ -93,7 +93,7 @@ export function ServerApprovals() {
     .then(r => { if (r) { setAsk(null); setReason(''); setReview(null) } })
   const askWhy = (row: TaskRow, what: 'reject' | 'send-back') => { setReason(''); setAsk({ row, what }) }
   // a document held before it is posted is still a draft: its draft opens
-  const show = (r: TaskRow) => { const d = ownPanel(r); if (d) openDrawer(d); else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
+  const show = (r: TaskRow) => { const d = ownPanel(r); if (d) openDrawer(d); else if (r.docType === 'payroll') { if (tab === 'returned') navigate({ module: 'hr', page: 'payroll' } as Route); else setReview(r) } else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
   return (
     <div data-testid="proc-approvals">
       <div className="toolbar slim pa-bar">
@@ -123,7 +123,7 @@ export function ServerApprovals() {
                 <td className="num sticky-r"><div className="pa-acts">
                   {r.actions.includes('approve') && reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Eye size={14} />} disabled={busy} onClick={() => show(r)} data-testid={`pa-review-${r.docNo}`}>Review</Btn>}
                   {r.actions.includes('approve') && !reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Check size={14} />} disabled={busy} onClick={() => decide(r, 'approve')} data-testid={`pa-approve-${r.docNo}`}>Approve</Btn>}
-                  {r.actions.includes('send_back') && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => askWhy(r, 'send-back')} data-testid={`pa-back-${r.docNo}`}>Send back</Btn>}
+                  {r.actions.includes('send_back') && !reviewFirst(r) && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => askWhy(r, 'send-back')} data-testid={`pa-back-${r.docNo}`}>Send back</Btn>}
                   {r.actions.includes('reject') && !reviewFirst(r) && <Btn size="sm" variant="danger" icon={<X size={14} />} disabled={busy} onClick={() => askWhy(r, 'reject')} data-testid={`pa-reject-${r.docNo}`}>Reject</Btn>}
                   {tab === 'returned' && <Btn size="sm" variant="primary" icon={<Pencil size={14} />} onClick={() => show(r)} data-testid={`pa-fix-${r.docNo}`}>Open and change</Btn>}
                   {r.actions.includes('withdraw') && <Btn size="sm" icon={<Undo2 size={14} />} disabled={busy} onClick={() => void serverAct(() => withdrawApprovalOnServer(r.id), tf('{no} is no longer waiting for approval. You can change it or send it again.', { no: r.docNo }))} data-testid={`pa-withdraw-${r.docNo}`}>Withdraw</Btn>}
@@ -136,7 +136,7 @@ export function ServerApprovals() {
       </div>
       <Delegates />
       {many && <Many rows={many.rows} done={many.done} busy={busy} onClose={() => setMany(null)} onApprove={() => approveMany(many.rows)} />}
-      {review && <Review row={review} busy={busy} onClose={() => setReview(null)} onApprove={() => decide(review, 'approve')} onReject={() => askWhy(review, 'reject')} />}
+      {review && <Review row={review} busy={busy} onClose={() => setReview(null)} onApprove={() => decide(review, 'approve')} onReject={() => askWhy(review, 'reject')} onBack={() => askWhy(review, 'send-back')} />}
       {move && <Reassign row={move} onClose={() => setMove(null)} />}
       {ask && <Modal title={tf(ask.what === 'reject' ? 'Reject {no}' : 'Send {no} back for revision', { no: ask.row.docNo })} onClose={() => setAsk(null)} actions={<>
         <Btn variant={ask.what === 'reject' ? 'danger' : 'primary'} disabled={busy || reason.trim().length < 3} onClick={() => decide(ask.row, ask.what, reason)} data-testid="pa-reason-save">{ask.what === 'reject' ? 'Reject' : 'Send back'}</Btn>
@@ -165,7 +165,7 @@ function Many({ rows, done, busy, onClose, onApprove }: { rows: TaskRow[]; done:
 }
 
 /** A document without a panel of its own (leave, payroll, material request, muster, estimate): its facts and lines, and the decision. */
-function Review({ row, busy, onClose, onApprove, onReject }: { row: TaskRow; busy: boolean; onClose: () => void; onApprove: () => void; onReject: () => void }) {
+function Review({ row, busy, onClose, onApprove, onReject, onBack }: { onBack: () => void; row: TaskRow; busy: boolean; onClose: () => void; onApprove: () => void; onReject: () => void }) {
   const [d, setD] = useState<TaskDetail | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => { let live = true; taskDetailOnServer(row.docType as ModuleTask, row.docId).then(r => { if (live) setD(r) }, e => { if (live) setErr((e as Error).message) }); return () => { live = false } }, [row])
@@ -180,9 +180,12 @@ function Review({ row, busy, onClose, onApprove, onReject }: { row: TaskRow; bus
       <KV items={d.facts.map(f => [f.label, val(f)] as [string, string])} />
       {d.lines.length > 0 && <div className="card table-card pa-stack" style={{ marginTop: 12 }}><table className="dt dt-stack" data-testid="pa-review-lines"><thead><tr>{d.cols.map(c => <th key={c.key} className={c.num ? 'num' : ''}>{tx(c.label)}</th>)}</tr></thead>
         <tbody>{d.lines.map((l, i) => <tr key={i}>{d.cols.map(c => <td key={c.key} data-stack-label={tx(c.label)} className={c.num ? 'num' : ''}>{cell(c.key, l[c.key] ?? null)}</td>)}</tr>)}</tbody></table></div>}
-      {row.docType === 'payroll' && can('approve') && <p className="small muted" style={{ marginTop: 12 }}>{tx('Approving books the salaries in each branch. Paying them is a separate step on the Payroll screen.')}</p>}
+      {row.docType === 'payroll' && d.lines.length === 0 && <p className="small muted" style={{ marginTop: 12 }} data-testid="pa-review-totals">{tx('What each person earns is shown only to those who may open Payroll.')}</p>}
+      {row.docType === 'payroll' && can('approve') && row.source === 'workflow' && <p className="small muted" style={{ marginTop: 12 }}>{tx('After your approval it goes to Finance, who approves and pays it as always.')}</p>}
+      {row.docType === 'payroll' && can('approve') && row.source === 'module' && <p className="small muted" style={{ marginTop: 12 }}>{tx('Approving books the salaries in each branch. Paying them is a separate step on the Payroll screen.')}</p>}
       {(can('approve') || can('reject')) && <div className="pa-review-acts">
         {can('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={onApprove} data-testid="pa-review-approve">Approve</Btn>}
+        {can('send_back') && <Btn icon={<Undo2 size={15} />} disabled={busy} onClick={onBack} data-testid="pa-review-back">Send back</Btn>}
         {can('reject') && <Btn variant="danger" icon={<X size={15} />} disabled={busy} onClick={onReject} data-testid="pa-review-reject">Reject</Btn>}
       </div>}
     </>}

@@ -9,8 +9,8 @@ export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** Workflow Studio 1B: documents that post to stock or the books. Each waits as its posting draft (posting_draft.doc_type). */
 export const POSTING_DOCS = ['delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'journal', 'pdc', 'stock_entry', 'landed_cost', 'expense_claim', 'leave'] as const
 export type PostingDoc = typeof POSTING_DOCS[number]
-export type DocType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | PostingDoc
-export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', ...POSTING_DOCS]
+export type DocType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | PostingDoc
+export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'payroll', ...POSTING_DOCS]
 export const isPostingDoc = (t: string): t is PostingDoc => (POSTING_DOCS as readonly string[]).includes(t)
 
 /** Where each document stops for approval: the action that waits, and what it is called on the screens. */
@@ -37,11 +37,14 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   landed_cost: { gate: 'landed_cost.post', flow: 'books', action: 'submit', label: 'Post landed cost', doc: 'Landed cost', table: 'posting_draft' },
   expense_claim: { gate: 'expense_claim.submit', flow: 'books', action: 'submit', label: 'Send expense claim to Finance', doc: 'Expense claim', table: 'posting_draft' },
   leave: { gate: 'leave.submit', flow: 'books', action: 'submit', label: 'Send leave request to HR', doc: 'Leave request', table: 'posting_draft' },
+  payroll: { gate: 'payroll.submit', flow: 'books', action: 'submit', label: 'Finance approves payroll (net to pay)', doc: 'Payroll', table: 'payroll_run' },
 }
 /** Documents about one employee: the positions of a rule (reporting manager, department head) are that employee's. */
 export const STAFF_DOCS: DocType[] = ['expense_claim', 'leave']
 /** Documents with no amount of their own. */
 export const NO_AMOUNT: DocType[] = ['leave']
+/** Documents of the whole company, with no branch of their own: only someone with every branch may approve them. */
+export const WHOLE_COMPANY: DocType[] = ['payroll']
 export const LEAVE_TYPES = ['Annual', 'Sick', 'Unpaid'] as const
 /** Documents whose waiting approvals may be given many at once, when their rule allows it. Only those that by themselves move
     no money and no stock: approving one lets its maker go on. Everything that posts, and returns, is looked at one by one. */
@@ -83,7 +86,7 @@ export const FIELDS = [
   { id: 'serviceOnly', label: 'Services only', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'warrantyCase', label: 'Warranty case', type: 'yesno', docs: ['sales_return', 'purchase_return'] },
   { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'grn', 'bill', 'stock_entry'] },
-  { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: DOC_TYPES },
+  { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: DOC_TYPES.filter(t => !WHOLE_COMPANY.includes(t)) },
   { id: 'warehouse', label: 'Warehouse', type: 'choice', of: 'warehouse', docs: ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'delivery', 'invoice', 'grn', 'stock_entry', 'landed_cost'] },
   { id: 'party', label: 'Customer or supplier', type: 'choice', of: 'party', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
   { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return', 'delivery', 'invoice', 'receipt'] },
@@ -314,6 +317,7 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'stock_count', label: 'Stock count', modes: ['mandatory'], draft: true, locked: 'Built in: the counted quantities; the differences are posted as an adjustment.', help: {} },
       { id: 'expense_claim', label: 'Expense claim', modes: ['mandatory'], gate: 'expense_claim', draft: true, locked: 'Built in: a submitted claim waits for Finance to approve and reimburse it.', help: {} },
       { id: 'leave', label: 'Leave request', modes: ['mandatory'], gate: 'leave', draft: true, locked: 'Built in: a submitted request waits for HR to approve it.', help: {} },
+      { id: 'payroll', label: 'Payroll', modes: ['mandatory'], gate: 'payroll', locked: 'Built in: HR prepares the month, and Finance approves it and pays the salaries.', help: {} },
     ],
   },
 }
@@ -414,6 +418,10 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     if (c.amountFrom !== undefined && c.amountTo !== undefined && c.amountTo < c.amountFrom) bad(`${r.name}: the amount range ends before it starts.`)
     const doc = gateDocType(r.gate)
     if (doc && NO_AMOUNT.includes(doc) && (c.amountFrom !== undefined || c.amountTo !== undefined)) bad(`${r.name}: a ${GATES[doc].doc.toLowerCase()} has no amount.`)
+    if (doc && WHOLE_COMPANY.includes(doc)) {
+      if (c.branchIds?.length) bad(`${r.name}: a ${GATES[doc].doc.toLowerCase()} covers every branch.`)
+      if (r.levels.some(l => l.positions?.includes('branch_manager'))) bad(`${r.name}: a ${GATES[doc].doc.toLowerCase()} covers every branch, so it has no branch manager. Choose someone else.`)
+    }
     for (const t of testsOf(r.when)) {
       const f = FIELDS.find(x => x.id === t.field)!
       if (!doc || !(f.docs as readonly string[]).includes(doc)) bad(`${r.name}: “${f.label}” cannot be used on this document.`)

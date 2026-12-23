@@ -4,7 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
-import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc, STAFF_DOCS, NO_AMOUNT } from './model.js'
+import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc, STAFF_DOCS, NO_AMOUNT, WHOLE_COMPANY } from './model.js'
 import { calendars, workedMs, workedUntil, calendarFor, dubai, type Calendars } from './calendar.js'
 
 /* Process Setup engine: the one service that decides what a company's setup allows on a document.
@@ -328,6 +328,10 @@ const DOC_SQL: Record<Exclude<DocType, PostingDoc>, string> = {
                                LEFT JOIN item_cost ic ON ic.company_id=l.company_id AND ic.sku=l.sku WHERE l.company_id=m.company_id AND l.mr_id=m.id), 0)::numeric(18,2) AS amount,
                     NULL AS "partyId", m.purpose AS "partyName", m.requested_by AS "createdBy", m.process_snapshot_id AS "snapshotId"
                FROM material_request m WHERE m.company_id=$1 AND m.id = ANY($2)`,
+  // a run covers every branch, so it has none; its value is what is paid out
+  payroll: `SELECT r.id, r.doc_no AS "docNo", lower(r.status) AS status, r.version, '' AS "branchId", COALESCE((SELECT sum(l.net) FROM payroll_line l WHERE l.company_id=r.company_id AND l.run_id=r.id), 0)::numeric(18,2) AS amount,
+                    NULL AS "partyId", to_char(to_date(r.month,'YYYY-MM'),'FMMonth YYYY') AS "partyName", r.created_by AS "createdBy", r.process_snapshot_id AS "snapshotId"
+               FROM payroll_run r WHERE r.company_id=$1 AND r.id = ANY($2)`,
   quotation: `SELECT q.id, q.doc_no AS "docNo", q.status, q.version, q.branch_id AS "branchId", q.total AS amount, q.customer_id AS "partyId", c.name AS "partyName", q.created_by AS "createdBy", q.process_snapshot_id AS "snapshotId"
                 FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`,
   sales_order: `SELECT o.id, o.doc_no AS "docNo", o.status, o.version, o.branch_id AS "branchId", o.total AS amount, o.customer_id AS "partyId", c.name AS "partyName", o.created_by AS "createdBy", o.process_snapshot_id AS "snapshotId"
@@ -559,9 +563,11 @@ export function creditRule(n: Names): ApprovalRule {
   return { id: 'credit-limit', name: 'Customer over credit limit', gate: GATES.sales_order.gate, active: true, conditions: { overCreditLimit: true }, levels: [{ name: 'Finance', need: 'any', roles: roles.length ? roles : ['owner'], users: [] }] }
 }
 
-/** Documents valued at cost, which not everyone may see: their value is not told in a reason or a message. */
-export const VALUE_HIDDEN: DocType[] = ['stock_entry', 'material_request']
-export const noValue = (reason: string) => reason.replace(/^total AED [\d,.]+ is /, 'value is ')
+/** Documents valued at cost, or by what people earn, which not everyone may see: their value is not told in a reason or a message. */
+export const VALUE_HIDDEN: DocType[] = ['stock_entry', 'material_request', 'payroll']
+/** Whose document it is for the rules. Payroll is looked at by Finance too, but it is always the one HR prepared. */
+const makerOf = (docType: DocType, d: Pick<DocRow, 'createdBy'>, userId: string) => docType === 'payroll' ? d.createdBy ?? userId : userId
+export const noValue = (reason: string) => reason.replace(/(^|[ (])total AED [\d,.]+ is /g, '$1value is ')
 
 /** The first rule of the document's setup that holds for it, with the reasons in words; null when it needs no approval. */
 export async function ruleFor(tx: Tx, companyId: string, docType: DocType, d: DocRow, def: Def, n: Names, makerId?: string): Promise<{ rule: ApprovalRule; reasons: string[]; facts: Facts } | null> {
@@ -784,13 +790,13 @@ export async function decorate<T extends WithActions>(tx: Tx, p: Principal, docT
         continue
       }
       // rejected or sent back: it can be changed and sent again
-      const again = await ruleFor(tx, p.companyId, docType, d, def, n, p.userId)
+      const again = await ruleFor(tx, p.companyId, docType, d, def, n, makerOf(docType, d, p.userId))
       if (again) { out.push({ ...doc, actions: doc.actions.map(a => a === g.action ? 'submit_approval' : a), approval: v }); continue }
       out.push({ ...doc, approval: v }); continue
     }
-    const hit = await ruleFor(tx, p.companyId, docType, d, def, n, p.userId)
+    const hit = await ruleFor(tx, p.companyId, docType, d, def, n, makerOf(docType, d, p.userId))
     if (!hit) { out.push(doc); continue }
-    const who = firstWho(hit.rule, n, { branch_id: d.branchId, requested_by: p.userId })
+    const who = firstWho(hit.rule, n, { branch_id: d.branchId, requested_by: makerOf(docType, d, p.userId) })
     out.push({ ...doc, actions: doc.actions.map(a => a === g.action ? 'submit_approval' : a),
       approval: { status: 'required', rule: hit.rule.name, reasons: hit.reasons, requestId: null, levels: stagesOf(hit.rule.levels).length, waitingFor: who, message: `Needs ${who} approval – ${hit.reasons.join('; ')}` } })
   }
@@ -824,9 +830,9 @@ export async function gateState(tx: Tx, p: Principal, docType: DocType, id: stri
   const n = await names(tx, p.companyId)
   if (live?.status === 'approved') return { approved: true, creditApproved: live.reasons.some(r => r.includes('credit limit')) }
   if (live?.status === 'pending') return { approved: false, creditApproved: false, needs: view(live, n, [], false) }
-  const hit = await ruleFor(tx, p.companyId, docType, d, def, n, p.userId)
+  const hit = await ruleFor(tx, p.companyId, docType, d, def, n, makerOf(docType, d, p.userId))
   if (!hit) return { approved: false, creditApproved: false }
-  const who = firstWho(hit.rule, n, { branch_id: d.branchId, requested_by: p.userId })
+  const who = firstWho(hit.rule, n, { branch_id: d.branchId, requested_by: makerOf(docType, d, p.userId) })
   return { approved: false, creditApproved: false, needs: { status: 'required', rule: hit.rule.name, reasons: hit.reasons, requestId: null, waitingFor: who, message: `Needs ${who} approval – ${hit.reasons.join('; ')}` } }
 }
 
@@ -888,7 +894,7 @@ export async function submit(tx: Tx, p: Principal, docType: DocType, id: string,
   if (prior?.status === 'pending' && prior.doc_version === d.version) throw conflict(view(prior, n, [], false).message)
   if (prior?.status === 'approved' && prior.doc_version === d.version) throw conflict(`${d.docNo} is already approved.`)
   if (prior?.status === 'pending') await tx.query(`UPDATE approval_request SET status='cancelled', decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, prior.id])
-  const hit = await ruleFor(tx, p.companyId, docType, d, def, n, p.userId)
+  const hit = await ruleFor(tx, p.companyId, docType, d, def, n, makerOf(docType, d, p.userId))
   if (!hit) throw conflict(`${d.docNo} does not need approval.`)
   return createRequest(tx, p, docType, d, hit, note, def, n, prior?.status ?? 'none', null, ip)
 }
@@ -969,7 +975,7 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
     { approval: 'pending', level: at.no, ...(at.levels.length > 1 ? { approvalOf: together(given.map(g => levelName(req.rule.levels[g.side.current_level - 1]!, n, g.side))) } : {}) },
     { approval: status, level, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(me.actingFor ? { actingFor: n.users.get(me.actingFor)?.name } : {}), rule: req.rule.name }, ip)
   // a request of the staff goes on by itself to the approval its module always asks for (process/follow.ts)
-  const goes = status === 'approved' && (STAFF_DOCS.includes(req.doc_type) || req.doc_type === 'material_request') ? await (await import('./follow.js')).follow(tx, p, req, ip) : null
+  const goes = status === 'approved' && (STAFF_DOCS.includes(req.doc_type) || req.doc_type === 'material_request' || req.doc_type === 'payroll') ? await (await import('./follow.js')).follow(tx, p, req, ip) : null
   if (status === 'approved') await send(tx, p.companyId, def, 'approval.approved', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} is approved`, body: `${p.name}${forWhom} approved ${req.doc_no}. ${goes ?? `You can now ${GATES[req.doc_type].label.toLowerCase()}.`}` }, n)
   else if (status === 'rejected') await send(tx, p.companyId, def, 'approval.rejected', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} was rejected`, body: `${p.name}${forWhom} rejected ${req.doc_no}: ${reason.trim()}` }, n)
   else if (status === 'sent_back') await send(tx, p.companyId, def, 'approval.sent_back', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} was sent back`, body: `${p.name}${forWhom} sent ${req.doc_no} back for revision: ${reason.trim()}` }, n)
@@ -1124,7 +1130,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
     if (scope === 'all' && !canBranch(p, r.branch_id)) continue
     if (scope !== 'mine' && scope !== 'done' && r.requested_by !== p.userId && !canDecide && !can(p, 'settings', 'view') && !can(p, 'finance', 'view')) continue
     out.push({
-      id: r.id, docType: r.doc_type, docId: r.doc_id, docNo: r.doc_no, doc: docLabel(r.doc_type), party: r.party_name, amount: NO_AMOUNT.includes(r.doc_type) || (VALUE_HIDDEN.includes(r.doc_type) && !seesStockCost(p)) ? null : r.amount, branchId: r.branch_id, branchName: n.branches.get(r.branch_id) ?? '',
+      id: r.id, docType: r.doc_type, docId: r.doc_id, docNo: r.doc_no, doc: docLabel(r.doc_type), party: r.party_name, amount: NO_AMOUNT.includes(r.doc_type) || (r.doc_type === 'payroll' ? !can(p, 'hr', 'view') && !canDecide && scope !== 'done' : VALUE_HIDDEN.includes(r.doc_type) && !seesStockCost(p)) ? null : r.amount, branchId: r.branch_id, branchName: n.branches.get(r.branch_id) ?? (WHOLE_COMPANY.includes(r.doc_type) ? 'All branches' : ''),
       rule: r.rule.name, reasons: r.reasons, status: r.status, level: at.no, levels: at.of, note: r.note, escalated: r.status === 'pending' ? !!v.escalated : r.escalated, sides: v.sides ?? null,
       requestedBy: n.users.get(r.requested_by)?.name ?? '', requestedAt: r.requested_at.toISOString(), decidedAt: r.decided_at?.toISOString() ?? null,
       waitingFor: v.waitingFor ?? null, dueAt: v.dueAt ?? null, actingFor: acting ? n.users.get(acting)?.name ?? null : null,

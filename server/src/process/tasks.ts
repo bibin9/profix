@@ -5,7 +5,7 @@ import * as proc from './engine.js'
 import { mrActions } from '../routes/procurement.js'
 import { transferActions } from '../routes/inventory.js'
 import { claimActions } from '../routes/claims.js'
-import { leaveActions, runActions } from '../routes/hr.js'
+import { leaveActions, runActions, payrollHolds } from '../routes/hr.js'
 import { sheetActions } from '../routes/hrtime.js'
 import { estimateActions, MIN_MARGIN } from '../routes/estimates.js'
 
@@ -154,22 +154,26 @@ async function moduleRows(tx: Tx, p: Principal, type: ModuleTask, box: Box, id?:
   if (box === 'returned') return []
   const m = PROVIDERS[type], as = onScreen(p, m.path)
   if (!as || !m.view(as)) return []
-  const rows = (await tx.query<Raw>(
+  const all = (await tx.query<Raw>(
     `SELECT * FROM (${m.sql}) q
       WHERE ($2::text[] IS NULL OR q."branchId" = ANY($2)${type === 'transfer_request' ? ' OR q."otherBranch" = ANY($2)' : ''})
         AND ($3 <> 'mine' OR q.state = $4) AND ($3 <> 'sent' OR q.by = $5) AND ($3 <> 'done' OR q."decidedBy" = $5) AND ($6::text IS NULL OR q.id = $6)
       ORDER BY (q.state = $4) DESC, q.at DESC, q.no DESC LIMIT ${LIMIT}`,
     [p.companyId, p.branches === 'all' ? null : p.branches, box, m.pending, p.userId, id ?? null])).rows
+  // a payroll the rules hold is listed by its approval request, not as waiting for Finance
+  const holds = type === 'payroll' ? await payrollHolds(tx, p, all.map(r => r.id)) : null
+  const rows = holds && !id ? all.filter(r => !holds.get(r.id)?.held) : all
+  const waits = (r: Raw) => holds?.get(r.id)?.held && holds.get(r.id)?.approval?.waitingFor || m.waitingFor(r)
   const t = today()
   return rows.map(r => {
     const status: Status = r.state === m.pending ? 'pending' : r.state === m.rejected ? 'rejected' : /^cancelled$/i.test(r.state) ? 'cancelled' : 'approved'
-    const actions = status === 'pending' ? m.actions(as, r).filter(a => a === 'approve' || a === 'reject') : []
+    const actions = status === 'pending' && !holds?.get(r.id)?.held ? m.actions(as, r).filter(a => a === 'approve' || a === 'reject') : []
     const reasons = m.reasons(r).filter(Boolean), decided = status !== 'pending' && !!r.decidedBy
     return { raw: r, row: {
       source: 'module' as const, id: r.id, docType: type, docId: r.id, docNo: r.no, doc: m.doc, party: r.party, amount: r.amount, branchId: r.branchId ?? '', branchName: r.branchName ?? 'All branches',
       rule: null, reasons, status, level: 1, levels: 1, sides: null, dueAt: null, note: '', escalated: false, overdue: status === 'pending' && !!r.due && r.due < t,
-      requestedBy: r.byName ?? '', requestedAt: r.at, decidedAt: r.decidedAt, waitingFor: status === 'pending' ? m.waitingFor(r) : null, actingFor: null,
-      message: status === 'pending' ? `Waiting for ${m.waitingFor(r)} approval` : `${status === 'rejected' ? 'Rejected' : status === 'cancelled' ? 'Cancelled' : 'Approved'}${r.decidedByName ? ` by ${r.decidedByName}` : ''}${r.note ? `: ${r.note}` : ''}`,
+      requestedBy: r.byName ?? '', requestedAt: r.at, decidedAt: r.decidedAt, waitingFor: status === 'pending' ? waits(r) : null, actingFor: null,
+      message: status === 'pending' ? `Waiting for ${waits(r)} approval` : `${status === 'rejected' ? 'Rejected' : status === 'cancelled' ? 'Cancelled' : 'Approved'}${r.decidedByName ? ` by ${r.decidedByName}` : ''}${r.note ? `: ${r.note}` : ''}`,
       steps: decided ? [{ level: 1, side: null, by: r.decidedByName ?? '', actingFor: null, decision: status === 'rejected' ? 'rejected' : status === 'cancelled' ? 'cancelled' : 'approved', reason: r.note ?? '', at: r.decidedAt ?? '' }] : [],
       reassigned: false, actions,
     } }
@@ -201,9 +205,34 @@ export async function tasks(tx: Tx, p: Principal, box: Box): Promise<TaskRow[]> 
 
 export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
 
+async function payrollFigures(tx: Tx, companyId: string, id: string, raw: Raw): Promise<Omit<TaskDetail, 'row'>> {
+  const x = raw.x, facts: TaskDetail['facts'] = [{ label: 'Branch', value: 'All branches' }]
+  const fact = (label: string, value: string, kind?: 'money') => { facts.push({ label, value, ...(kind ? { kind } : {}) }) }
+  const read = async (sql: string) => (await tx.query<{ gross: string; net: string; ded: string } & Record<string, string>>(sql, [companyId, id])).rows
+  const t = (await read(`SELECT coalesce(sum(gross),0)::text AS gross, coalesce(sum(net),0)::text AS net, coalesce(sum(absence_deduction + advance_deduction),0)::text AS ded FROM payroll_line WHERE company_id=$1 AND run_id=$2`))[0]!
+  fact('Month', monthName(x.month)); fact('Employees', num(x.people)); fact('Gross', t.gross, 'money'); fact('Deductions', t.ded, 'money'); fact('Net to pay', t.net, 'money')
+  const cols = [{ key: 'name', label: 'Employee' }, { key: 'branch', label: 'Branch' }, { key: 'gross', label: 'Gross', num: true }, { key: 'ded', label: 'Deductions', num: true }, { key: 'net', label: 'Net', num: true }]
+  const lines = await read(`SELECT e.name, b.name AS branch, l.gross::text, (l.absence_deduction + l.advance_deduction)::text AS ded, l.net::text FROM payroll_line l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id JOIN branch b ON b.company_id=l.company_id AND b.id=l.branch_id
+    WHERE l.company_id=$1 AND l.run_id=$2 ORDER BY e.emp_no`)
+  return { facts, cols, lines }
+}
+
+/** Payroll under a rule, for whoever is asked: the totals, and each person's pay only for a role that may see payroll. */
+async function payrollTask(tx: Tx, p: Principal, id: string, seen: Raw | undefined): Promise<TaskDetail | null> {
+  const mine = async (box: 'mine' | 'done' | 'sent') => (await proc.inbox(tx, p, box)).find(r => r.docType === 'payroll' && r.docId === id)
+  const row = await mine('mine') ?? await mine('done') ?? await mine('sent')
+  if (!row || (seen && seen.state !== 'Draft') || (row.status === 'approved' && seen)) return null
+  const raw = (await tx.query<Raw>(`SELECT * FROM (${PROVIDERS.payroll.sql}) q WHERE q.id=$2`, [p.companyId, id])).rows[0]
+  if (!raw) return null
+  const d = await payrollFigures(tx, p.companyId, id, raw)
+  return { row: fromEngine(row), ...d, ...(seen ? {} : { cols: [], lines: [] }) }
+}
+
 /** What the approver needs to see before deciding a document that has no panel of its own. */
 export async function taskDetail(tx: Tx, p: Principal, type: ModuleTask, id: string): Promise<TaskDetail> {
   const hit = (await moduleRows(tx, p, type, 'all', id))[0]
+  const asked = type === 'payroll' ? await payrollTask(tx, p, id, hit?.raw) : null
+  if (asked) return asked
   if (!hit) throw notFound(PROVIDERS[type].doc)
   const { row, raw } = hit, x = raw.x
   const facts: TaskDetail['facts'] = [{ label: 'Branch', value: row.branchName }]
@@ -220,11 +249,8 @@ export async function taskDetail(tx: Tx, p: Principal, type: ModuleTask, id: str
     if (x.type === 'Annual') fact('Annual leave left', num(x.balance))
     fact('Note', x.note)
   } else if (type === 'payroll') {
-    const t = (await read(`SELECT coalesce(sum(gross),0)::text AS gross, coalesce(sum(net),0)::text AS net, coalesce(sum(absence_deduction + advance_deduction),0)::text AS ded FROM payroll_line WHERE company_id=$1 AND run_id=$2`))[0]!
-    fact('Month', monthName(x.month)); fact('Employees', num(x.people)); fact('Gross', t.gross, 'money'); fact('Deductions', t.ded, 'money'); fact('Net to pay', t.net, 'money')
-    cols = [{ key: 'name', label: 'Employee' }, { key: 'branch', label: 'Branch' }, { key: 'gross', label: 'Gross', num: true }, { key: 'ded', label: 'Deductions', num: true }, { key: 'net', label: 'Net', num: true }]
-    lines = await read(`SELECT e.name, b.name AS branch, l.gross::text, (l.absence_deduction + l.advance_deduction)::text AS ded, l.net::text FROM payroll_line l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id JOIN branch b ON b.company_id=l.company_id AND b.id=l.branch_id
-      WHERE l.company_id=$1 AND l.run_id=$2 ORDER BY e.emp_no`)
+    const f = await payrollFigures(tx, p.companyId, id, raw)
+    return { row, ...f }
   } else if (type === 'muster') {
     fact('Project', raw.party); fact('Work date', x.date, 'date'); fact('Workers', num(x.crew)); fact('Overtime hours', num(x.ot))
     cols = [{ key: 'name', label: 'Worker' }, { key: 'trade', label: 'Trade' }, { key: 'mark', label: 'Attendance' }, { key: 'ot', label: 'Overtime hours', num: true }, { key: 'note', label: 'Note' }]

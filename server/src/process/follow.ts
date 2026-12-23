@@ -35,8 +35,20 @@ async function attempt<T>(tx: Tx, fn: () => Promise<T>): Promise<{ ok: T } | { n
   }
 }
 
+/** Payroll stays the draft HR prepared: Finance approves it next, in the same press when this person may. */
+async function payrollNext(tx: Tx, approver: Principal, req: Req, ip?: string): Promise<string> {
+  const m = await import('../routes/hr.js')
+  // a role that gives rights screen by screen is read by its ticks on the Payroll screen
+  const p = isScreenBased(approver.perms) ? { ...approver, screen: screenOfPath('POST', '/api/payroll') } : approver
+  const waits = `Payroll ${req.doc_no} now waits for Finance to approve it.`
+  if (!await m.mayApprovePayroll(tx, p, req.doc_id)) return waits
+  const done = await attempt(tx, () => m.approvePayroll(tx, p, req.doc_id, ip))
+  return 'no' in done ? `${waits} ${done.no}.` : `Payroll ${req.doc_no} is now fully approved.`
+}
+
 /** Carry an approved request on. Answers with what happened, for the approver and for the person who sent it. */
 export async function follow(tx: Tx, approver: Principal, req: Req, ip?: string): Promise<string> {
+  if (req.doc_type === 'payroll') return payrollNext(tx, approver, req, ip)
   const kind = req.doc_type as Kind
   const maker = await sender(tx, approver.companyId, req.requested_by, PATH[kind])
   const sent = !maker ? { no: 'the person who sent it can no longer sign in' } : await attempt(tx, () => kind === 'material_request' ? sendRequest(tx, maker, req, ip) : makeFromDraft(tx, maker, req, kind, ip))

@@ -147,10 +147,11 @@ export const copyRule = (r: ApprovalRule, id: string, taken: string[]): Approval
 const tests = (w: When | undefined): Test[] => (w?.items ?? []).flatMap(x => 'join' in x ? tests(x) : [x])
 const ITEMS: (keyof Cond)[] = ['discountPctAbove', 'marginPctBelow', 'overCreditLimit']
 /** May a rule made for one document be used on another? Only when everything it asks is known there. */
-export function fitsDoc(r: Pick<ApprovalRule, 'conditions' | 'when'>, docType: string, fields: Setup['catalog']['fields']): boolean {
+export function fitsDoc(r: Pick<ApprovalRule, 'conditions' | 'when'> & Partial<Pick<ApprovalRule, 'levels'>>, docType: string, fields: Setup['catalog']['fields']): boolean {
   if (tests(r.when).some(t => !fields.find(f => f.id === t.field)?.docs.includes(docType))) return false
   const sales = ['quotation', 'sales_order', 'invoice'].includes(docType)
   if (docType === 'leave' && (r.conditions.amountFrom !== undefined || r.conditions.amountTo !== undefined)) return false
+  if (docType === 'payroll' && (r.conditions.branchIds?.length || r.levels?.some(l => l.positions?.includes('branch_manager')))) return false
   if (!sales && ITEMS.some(k => r.conditions[k] !== undefined)) return false
   if (r.conditions.warrantyCase && !docType.endsWith('_return')) return false
   return !r.conditions.itemCategories?.length || !!fields.find(f => f.id === 'category')?.docs.includes(docType)

@@ -59,6 +59,8 @@ export const READY: Ready[] = [
     make: (a, doc) => [{ doc, name: `Claims above AED ${aed(a.from)}`, conditions: { amountFrom: Number(a.from) }, levels: [late(level(a.w1!), a)] }] },
   { id: 'longleave', group: 'Staff', name: 'Long leave', help: 'Leave longer than your limit needs the employee’s manager first. Then it goes to HR as always.', docs: ['leave'], asks: [{ id: 'days', label: 'Leave longer than', kind: 'number', unit: 'days', start: 5, max: 366 }, who('w1', 'Who approves', B), HOURS],
     make: (a, doc) => [{ doc, name: `Leave over ${a.days} days`, when: { join: 'all', items: [{ field: 'leaveDays', op: 'gt', value: Number(a.days) }] }, levels: [late(level(a.w1!), a)] }] },
+  { id: 'payroll', group: 'Staff', name: 'Payroll', help: 'One person approves the month HR prepared. Then Finance approves and pays it as always.', docs: ['payroll'], asks: [who('w1', 'Who approves', O), HOURS],
+    make: (a, doc) => [{ doc, name: 'Payroll', levels: [late(level(a.w1!), a)] }] },
   { id: 'request', group: 'Purchase', name: 'Purchase request', help: 'A large request needs the manager first. Then it goes to the buyers as always.', docs: ['material_request'], asks: [{ id: 'from', label: 'Requests worth more than', kind: 'number', unit: 'AED', start: 5000 }, who('w1', 'Who approves', M), HOURS],
     make: (a, doc) => [{ doc, name: `Requests above AED ${aed(a.from)}`, conditions: { amountFrom: Number(a.from) }, levels: [late(level(a.w1!), a)] }] },
   { id: 'p2p', group: 'Whole process', name: 'Purchase to payment', help: 'Large purchase orders and supplier payments wait for approval.', docs: 'all', flow: 'purchase',
@@ -72,15 +74,16 @@ export const READY: Ready[] = [
 ]
 
 /** The ready-made approvals that suit a document. */
-export const readyFor = (docType: ProcDocType, flow: Flow) => READY.filter(r => r.id === 'amount' && docType === 'leave' ? false : r.flow ? r.flow === flow : r.docs === 'all' || r.docs.includes(docType))
+export const readyFor = (docType: ProcDocType, flow: Flow) => READY.filter(r => (r.id === 'amount' && docType === 'leave') || (r.id === 'branch' && docType === 'payroll') ? false : r.flow ? r.flow === flow : r.docs === 'all' || r.docs.includes(docType))
 
 /** What the form starts with. */
-export function startAnswers(r: Ready, s: Pick<Setup, 'roles' | 'branches'>): Answers {
+export function startAnswers(r: Ready, s: Pick<Setup, 'roles' | 'branches'>, docType?: ProcDocType): Answers {
   const a: Answers = {}
   for (const q of r.asks) {
     if (q.kind === 'number') a[q.id] = q.start === undefined ? '' : String(q.start)
     else if (q.kind === 'branch') a[q.id] = s.branches[0]?.id ?? ''
-    else a[q.id] = q.who?.find(w => w[0] === 'p' || s.roles.some(x => x.id === w.slice(2))) ?? ''
+    // payroll has no branch, so nobody is its branch manager: the Owner instead
+    else a[q.id] = (docType === 'payroll' && q.who === M ? O : q.who)?.find(w => w[0] === 'p' || s.roles.some(x => x.id === w.slice(2))) ?? ''
   }
   return a
 }

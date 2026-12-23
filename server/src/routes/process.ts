@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireSame, type TplRow, type VerRow } from '../process/versions.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
@@ -471,7 +471,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
           reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
-          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at && STAFF_DOCS.includes(s.gate!) ? { ...at, about } : at),
+          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at && STAFF_DOCS.includes(s.gate!) ? { ...at, about } : at && WHOLE_COMPANY.includes(s.gate!) ? { ...at, branch_id: '' } : at),
             reminder: l.remindAfterHours ? `after ${l.remindAfterHours} ${unit}${l.remindEveryHours ? `, then every ${l.remindEveryHours} ${unit}` : ''}` : null,
             escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} ${unit} to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], reminder: null, escalation: null }] : [] }
       })
@@ -491,6 +491,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
   const mayAct = (p: Principal, docType: DocType) =>
     docType === 'quotation' || docType === 'sales_order' ? can(p, 'sales', 'create')
       : docType === 'purchase_order' ? can(p, 'procurement', 'create')
+      : docType === 'payroll' ? can(p, 'hr', 'create') && p.branches === 'all'
       : docType === 'material_request' ? can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
       : docType === 'sales_return' ? can(p, 'finance', 'create') : docType === 'purchase_return' ? can(p, 'procurement', 'post') : can(p, 'inventory', 'post')
 

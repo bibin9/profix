@@ -148,3 +148,11 @@ test('claims, leave and purchase requests: their own ready-made approvals, and n
   const fields = [{ id: 'leaveDays', docs: ['leave'] }] as unknown as Setup['catalog']['fields']
   assert.equal(fitsDoc(made, 'leave', fields), true); assert.equal(fitsDoc(made, 'expense_claim', fields), false); assert.equal(fitsDoc(R('a', { amountFrom: 5 }), 'leave', fields), false); assert.equal(fitsDoc(R('a', { amountFrom: 5 }), 'expense_claim', fields), true)
 })
+
+test('payroll: its own ready-made approval, nothing about a branch, and the Owner in place of a branch manager', () => {
+  const at = readyFor('payroll', 'books').map(r => r.id)
+  assert.ok(at.includes('payroll') && at.includes('one') && at.includes('amount') && !at.includes('branch') && !at.includes('claim')); assert.ok(readyFor('journal', 'books').some(r => r.id === 'branch'))
+  assert.equal(startAnswers(READY.find(r => r.id === 'one')!, setup, 'payroll').w1, 'r:owner'); assert.equal(startAnswers(READY.find(r => r.id === 'one')!, setup, 'journal').w1, 'p:branch_manager')
+  const r = R('a'); assert.equal(fitsDoc(r, 'payroll', []), true); assert.equal(fitsDoc({ ...r, conditions: { branchIds: ['b'] } }, 'payroll', []), false)
+  assert.equal(fitsDoc({ ...r, levels: [{ ...newLevel(), positions: ['branch_manager'] }] }, 'payroll', []), false); assert.equal(fitsDoc({ ...r, levels: [{ ...newLevel(), positions: ['branch_manager'] }] }, 'journal', []), true)
+})

@@ -576,6 +576,9 @@ export const STUDIO_AR: Record<string, string> = {
   "Claims above": "المطالبات فوق",
   "Leave longer than": "إجازة أطول من",
   "Requests worth more than": "الطلبات التي قيمتها أكثر من",
+  "One person approves the month HR prepared. Then Finance approves and pays it as always.": "يوافق شخص واحد على الشهر الذي أعدته الموارد البشرية، ثم توافق عليه المالية وتدفعه كالمعتاد.",
+  "What each person earns is shown only to those who may open Payroll.": "يظهر راتب كل شخص فقط لمن يحق له فتح الرواتب.",
+  "After your approval it goes to Finance, who approves and pays it as always.": "بعد موافقتك يذهب إلى المالية لتوافق عليه وتدفعه كالمعتاد.",
   "It goes on by itself once it is approved.": "يكمل طريقه تلقائياً بعد الموافقة عليه.",
   "{no} sent for approval. {why}.": "أُرسل {no} للموافقة. {why}.",
 }

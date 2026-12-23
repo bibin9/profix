@@ -201,7 +201,8 @@ export async function times(tx: Tx, p: Principal, q: { flow: Flow; branchId?: st
     steps.push({ id: w.id, what: w.what, whose: w.whose, step: STEP_OF[w.id] ?? w.id, day: own ? workDay : 24, ...figure(after.map(x => x.h)), before: figure(before), now: { count: open.length, oldest, docs: waiting.docs, hidden: waiting.hidden }, slow: (await show(after.filter(x => x.h > 0), 5)).docs })
   }
 
-  const approvals = await approvalTimes(tx, p, q.flow, n, inScope, prev, now, side, (b, s, e) => hours(true, b, s, e), workDay)
+  // payroll has no branch: it counts for someone who looks at the whole company
+  const approvals = await approvalTimes(tx, p, q.flow, n, p.branches === 'all' && !q.branchId ? new Set([...inScope, '']) : inScope, prev, now, side, (b, s, e) => hours(true, b, s, e), workDay)
   const team = steps.filter(s => s.whose === 'team' && s.count >= FEW && s.usual! >= 1).sort((a, b) => b.usual! - a.usual!)
   const ctx = await proc.loadCtx(tx, p.companyId), defs = (q.branchId ? [q.branchId] : [null, ...branches]).map(b => proc.effective(ctx, q.flow, b, null).def)
   return { flow: q.flow, from: from.toISOString(), to: now.toISOString(), working: cals.active, slowest: team[0]?.id ?? null, steps, approvals, tips: tips(steps, approvals, defs),

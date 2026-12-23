@@ -8,7 +8,7 @@ export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** The documents held where they are posted (Workflow Studio 1B): what waits for approval is their draft. */
 export type ProcPostingType = 'delivery' | 'invoice' | 'receipt' | 'grn' | 'bill' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost' | 'expense_claim' | 'leave'
 /** The documents held on their own record before their next step. */
-export type ProcRecordType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return'
+export type ProcRecordType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll'
 export type ProcDocType = ProcRecordType | ProcPostingType
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
 export type FieldId = string
@@ -118,6 +118,9 @@ export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, not
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number; waitingFor?: string; /** what a claim, leave or purchase request did next by itself */ next?: string }>('POST', `/approvals/${id}/${what}`, { reason })
 /** The steps whose approvals may be given many at once (the server's BULK_DOCS): these post nothing by themselves. */
 export const BULK_GATES = ['quotation.convert', 'sales_order.confirm', 'purchase_order.confirm', 'transfer.dispatch', 'material_request.submit', 'leave.submit']
+/** Documents of the whole company: they have no branch, so no branch manager and no condition on a branch. */
+export const wholeCompany = (docType: string) => docType === 'payroll'
+export const positionsFor = (setup: Pick<Setup, 'catalog'>, docType: string) => setup.catalog.positions.filter(p => !wholeCompany(docType) || p.id !== 'branch_manager')
 /** What staff ask for: once approved it goes on by itself to the approval its module always asks for. */
 export const ASKED_BY_STAFF: ProcDocType[] = ['material_request', 'expense_claim', 'leave']
 export interface ManyResult { approved: number; results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; next?: string | null; problem: string | null }[] }
