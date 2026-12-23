@@ -33,13 +33,13 @@ export function AssistSettingsPage() {
   const [saved, setSaved] = useState<AlertSettings | null>(null)
   const [ai, setAi] = useState<AiSettings | null>(null)
   const [usage, setUsage] = useState<AiUsage | null>(null)
-  const [form, setForm] = useState<{ enabled: boolean; model: string; cap: string; key: string }>({ enabled: false, model: 'claude-opus-5-5', cap: '300000', key: '' })
+  const [form, setForm] = useState<{ enabled: boolean; bills: boolean; model: string; cap: string; key: string }>({ enabled: false, bills: false, model: 'claude-opus-5-5', cap: '300000', key: '' })
   const [msg, setMsg] = useState<{ part: 'alerts' | 'ai'; ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const load = () => {
     alertSettingsOnServer().then(r => { setAl(r.settings); setSaved(r.settings) }, e => setErr((e as Error).message))
-    aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, e => setErr((e as Error).message))
+    aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, bills: r.readBills, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, e => setErr((e as Error).message))
     aiUsageOnServer().then(setUsage, () => undefined)
   }
   useEffect(load, [])
@@ -55,7 +55,7 @@ export function AssistSettingsPage() {
     if (!Number.isInteger(cap) || cap < 1000) { done('ai', false, 'The monthly cap must be a whole number of at least 1,000 tokens.'); return }
     setBusy(true)
     try {
-      await saveAiSettingsOnServer({ enabled: clearKey ? false : form.enabled, model: form.model, monthlyTokenCap: cap, ...(form.key.trim() && !clearKey ? { apiKey: form.key.trim() } : {}), ...(clearKey ? { clearKey: true } : {}) })
+      await saveAiSettingsOnServer({ enabled: clearKey ? false : form.enabled, readBills: clearKey ? false : form.bills, model: form.model, monthlyTokenCap: cap, ...(form.key.trim() && !clearKey ? { apiKey: form.key.trim() } : {}), ...(clearKey ? { clearKey: true } : {}) })
       done('ai', true, clearKey ? 'API key removed. AI Ask is off.' : form.enabled ? 'AI Ask is on. Users can ask questions on Reports › PROfix Assist.' : 'AI settings saved. AI Ask is off.')
       load()
     } catch (e) { done('ai', false, (e as Error).message) } finally { setBusy(false) }
@@ -63,12 +63,12 @@ export function AssistSettingsPage() {
   // each part reads again only while nothing on it is waiting to be saved
   useOnRefresh(() => {
     if (JSON.stringify(al) === JSON.stringify(saved)) alertSettingsOnServer().then(r => { setAl(r.settings); setSaved(r.settings) }, () => undefined)
-    if (!ai || (form.enabled === ai.enabled && form.model === ai.model && form.cap === String(ai.monthlyTokenCap) && !form.key.trim())) aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, () => undefined)
+    if (!ai || (form.enabled === ai.enabled && form.bills === ai.readBills && form.model === ai.model && form.cap === String(ai.monthlyTokenCap) && !form.key.trim())) aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, bills: r.readBills, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, () => undefined)
     aiUsageOnServer().then(setUsage, () => undefined)
   })
   if (err && !al && !ai) return <EmptyState art="lock" title="Smart Alerts & AI Ask">{err}</EmptyState>
   const dirtyAlerts = !!al && JSON.stringify(al) !== JSON.stringify(saved)
-  const dirtyAi = !!ai && (form.enabled !== ai.enabled || form.model !== ai.model || form.cap !== String(ai.monthlyTokenCap) || !!form.key.trim())
+  const dirtyAi = !!ai && (form.enabled !== ai.enabled || form.bills !== ai.readBills || form.model !== ai.model || form.cap !== String(ai.monthlyTokenCap) || !!form.key.trim())
   const setRule = (id: AlertRule, patch: Record<string, unknown>) => setAl(a => a ? { ...a, [id]: { ...a[id], ...patch } } as AlertSettings : a)
   return (
     <div>
@@ -113,10 +113,14 @@ export function AssistSettingsPage() {
             <div className="seg" role="group" aria-label="AI Ask">
               <button className={form.enabled ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, enabled: true }))} data-testid="ai-on">On</button>
               <button className={!form.enabled ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, enabled: false }))} data-testid="ai-off">Off</button></div></div>
+          <div className="ctl-row"><div><b>Read supplier bills from a file</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'Adds Read from file to New purchase bill, for those who enter bills. The PDF or photo is sent to Claude with the key above and counts towards the same monthly cap: usually 5,000 to 10,000 tokens a page.' : 'Enter the API key first.'}</p></div>
+            <div className="seg" role="group" aria-label="Read supplier bills from a file">
+              <button className={form.bills ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, bills: true }))} data-testid="ai-bills-on">On</button>
+              <button className={!form.bills ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, bills: false }))} data-testid="ai-bills-off">Off</button></div></div>
         </div>}
         {admin && ai && dirtyAi && <div className="form-actions" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <Btn variant="primary" disabled={busy} onClick={() => saveAi()} data-testid="ai-save">Save AI settings</Btn>
-          <Btn disabled={busy} onClick={() => setForm({ enabled: ai.enabled, model: ai.model, cap: String(ai.monthlyTokenCap), key: '' })} data-testid="ai-cancel">Cancel changes</Btn></div>}
+          <Btn disabled={busy} onClick={() => setForm({ enabled: ai.enabled, bills: ai.readBills, model: ai.model, cap: String(ai.monthlyTokenCap), key: '' })} data-testid="ai-cancel">Cancel changes</Btn></div>}
         {msg?.part === 'ai' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="ai-msg">{msg.text}</p>}
         {ai?.updatedAt && <p className="small muted">Last changed {ai.updatedAt.slice(0, 10)}{ai.updatedBy ? ` by ${ai.updatedBy}` : ''}.</p>}
         {!admin && <p className="small muted">Only an administrator can change these.</p>}
@@ -124,7 +128,7 @@ export function AssistSettingsPage() {
 
       {usage && <Section title={<span><BarChart3 size={16} aria-hidden /> AI usage this month</span>}>
         <AskUsage used={usage.used} cap={usage.cap} month={usage.month} />
-        <p className="small muted">{usage.questions} question{usage.questions === 1 ? '' : 's'} answered this month.</p>
+        <p className="small muted">{usage.questions} question{usage.questions === 1 ? '' : 's'} answered this month.{usage.bills > 0 && ` ${usage.bills} supplier bill${usage.bills === 1 ? '' : 's'} read.`}</p>
         {usage.byUser.length > 0 && <div data-testid="ai-usage-users"><DataTable compact cols={[{ key: 'user', label: 'User', noProfile: true }, { key: 'questions', label: 'Questions', type: 'num' }, { key: 'tokens', label: 'Tokens', type: 'num' }]}
           rows={usage.byUser.map(u => ({ _id: u.user, ...u }))} /></div>}
         <div data-testid="ai-usage-recent"><DataTable compact cols={[{ key: 'at', label: 'When', noProfile: true }, { key: 'user', label: 'User', noProfile: true }, { key: 'question', label: 'Question', noProfile: true },

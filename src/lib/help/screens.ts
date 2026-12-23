@@ -1344,6 +1344,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose the model and the monthly token limit, switch AI Ask On and click Save.', see: 'Anyone who can open reports can now ask questions on PROfix Assist.' },
       { do: 'To stop it, switch it Off or click Remove key.' },
     ] },
+    { title: 'Read supplier bills from a file (off by default)', clicks: [
+      { do: 'With a key saved, switch Read supplier bills from a file On and click Save.', see: 'Those who enter bills get Read from file on New purchase bill. It shares the key and the monthly limit with AI Ask.' },
+    ] },
     { title: 'Watch the usage', clicks: [{ do: 'AI usage this month shows the tokens used against the limit, by user, and the latest questions.' }] },
   ], mistakes: ['Setting the limit too low. A typical question uses a few thousand tokens.'], flows: ['ai-ask'] },
   'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfix with the PDF, with delivered and read ticks). Every message is logged.', steps: [

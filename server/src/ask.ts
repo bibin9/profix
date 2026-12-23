@@ -45,20 +45,21 @@ export function openKey(sealed: string): string | null {
   } catch { return null }
 }
 
-export interface AiSettingsRow { enabled: boolean; apiKeyEnc: string | null; keyHint: string | null; model: AiModel; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null }
+export interface AiSettingsRow { enabled: boolean; /** Phase 5: supplier bills read from their file */ readBills: boolean; apiKeyEnc: string | null; keyHint: string | null; model: AiModel; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null }
 export async function aiSettings(tx: Tx, companyId: string): Promise<AiSettingsRow> {
-  const r = (await tx.query<AiSettingsRow>(`SELECT enabled, api_key_enc AS "apiKeyEnc", key_hint AS "keyHint", model, monthly_token_cap AS "monthlyTokenCap",
+  const r = (await tx.query<AiSettingsRow>(`SELECT enabled, read_bills AS "readBills", api_key_enc AS "apiKeyEnc", key_hint AS "keyHint", model, monthly_token_cap AS "monthlyTokenCap",
       to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updatedAt", (SELECT name FROM app_user u WHERE u.company_id=s.company_id AND u.id=s.updated_by) AS "updatedBy"
      FROM ai_settings s WHERE company_id=$1`, [companyId])).rows[0]
-  return r ? { ...r, model: (AI_MODELS as readonly string[]).includes(r.model) ? r.model : 'claude-opus-5-5' } : { enabled: false, apiKeyEnc: null, keyHint: null, model: 'claude-opus-5-5', monthlyTokenCap: 300000, updatedAt: null, updatedBy: null }
+  return r ? { ...r, model: (AI_MODELS as readonly string[]).includes(r.model) ? r.model : 'claude-opus-5-5' } : { enabled: false, readBills: false, apiKeyEnc: null, keyHint: null, model: 'claude-opus-5-5', monthlyTokenCap: 300000, updatedAt: null, updatedBy: null }
 }
 
 /** Tokens used this calendar month (Dubai time), for the whole company. */
 export async function monthUsage(tx: Tx, companyId: string) {
-  const r = (await tx.query<{ used: string; questions: string; month: string }>(
-    `SELECT coalesce(sum(input_tokens + output_tokens),0) AS used, count(*) FILTER (WHERE status='ok') AS questions, to_char(date_trunc('month', now()),'YYYY-MM') AS month
+  const r = (await tx.query<{ used: string; questions: string; bills: string; month: string }>(
+    `SELECT coalesce(sum(input_tokens + output_tokens),0) AS used, count(*) FILTER (WHERE status='ok' AND NOT 'read_bill' = ANY(tools)) AS questions,
+            count(*) FILTER (WHERE status='ok' AND 'read_bill' = ANY(tools)) AS bills, to_char(date_trunc('month', now()),'YYYY-MM') AS month
        FROM ai_usage WHERE company_id=$1 AND at >= date_trunc('month', now())`, [companyId])).rows[0]!
-  return { used: Number(r.used), questions: Number(r.questions), month: r.month }
+  return { used: Number(r.used), questions: Number(r.questions), bills: Number(r.bills), month: r.month }
 }
 
 /* ---------------- the tools: read-only, each with the user's own permissions ---------------- */
