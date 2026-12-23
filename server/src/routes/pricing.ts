@@ -6,6 +6,7 @@ import { can, forbidden, badRequest, notFound, conflict, type Principal } from '
 import { audit } from '../audit.js'
 import { D, r2, parseDec } from '../money.js'
 import { me } from '../app.js'
+import { changeMaster } from '../process/masters.js'
 
 /*
  * Price lists and payment terms (functionality list, item 1).
@@ -56,6 +57,18 @@ export async function partyTerms(tx: Tx, companyId: string, partyId: string, dat
     `SELECT t.id, t.lines FROM party p JOIN payment_terms t ON t.company_id=p.company_id AND t.id=p.payment_terms_id WHERE p.company_id=$1 AND p.id=$2 AND t.active`, [companyId, partyId])).rows[0]
   if (!r || !r.lines.length) return null
   return { termsId: r.id, due: addDays(date, r.lines[r.lines.length - 1]!.days) }
+}
+
+export type PartyLink = 'priceListId' | 'paymentTermsId'
+/** The price list or the payment terms of one customer or supplier, set from its own screen; also run when an approved change is put to use. */
+export async function partyLink(tx: Tx, p: Principal, kind: 'customer' | 'supplier', id: string, field: PartyLink, value: string | null, ip?: string) {
+  const [col, table, none] = field === 'priceListId' ? ['price_list_id', 'price_list', 'Price list not found.'] : ['payment_terms_id', 'payment_terms', 'Payment terms not found.']
+  const c = (await tx.query<{ was: string | null }>(`SELECT ${col} AS was FROM party WHERE company_id=$1 AND id=$2 AND kind=$3`, [p.companyId, id, kind])).rows[0]
+  if (!c) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+  if (value && !(await tx.query(`SELECT 1 FROM ${table} WHERE company_id=$1 AND id=$2 AND active`, [p.companyId, value])).rowCount) throw badRequest(none)
+  await tx.query(`UPDATE party SET ${col}=$3 WHERE company_id=$1 AND id=$2`, [p.companyId, id, value])
+  await audit(tx, p, 'update', 'party', id, { [field]: c.was }, { [field]: value }, ip)
+  return { ok: true }
 }
 
 export async function pricingRoutes(app: FastifyInstance) {
@@ -149,12 +162,8 @@ export async function pricingRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     const b = z.object({ priceListId: z.string().nullish() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const c = (await tx.query<{ price_list_id: string | null }>(`SELECT price_list_id FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, id])).rows[0]
-      if (!c) throw notFound('Customer')
-      if (b.priceListId && !(await tx.query('SELECT 1 FROM price_list WHERE company_id=$1 AND id=$2 AND active', [p.companyId, b.priceListId])).rowCount) throw badRequest('Price list not found.')
-      await tx.query('UPDATE party SET price_list_id=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.priceListId || null])
-      await audit(tx, p, 'update', 'party', id, { priceListId: c.price_list_id }, { priceListId: b.priceListId || null }, req.ip)
-      return { ok: true }
+      const r = await changeMaster(tx, p, 'customer', id, { payload: { only: 'priceListId', value: b.priceListId || null }, ip: req.ip }, () => partyLink(tx, p, 'customer', id, 'priceListId', b.priceListId || null, req.ip))
+      return { ok: true, ...(r.waiting ? { waiting: r.waiting } : {}) }
     })
   })
 
@@ -205,12 +214,8 @@ export async function pricingRoutes(app: FastifyInstance) {
       const id = (req.params as { id: string }).id
       const b = z.object({ termsId: z.string().nullish() }).parse(req.body)
       return withCompany(db, p.companyId, async tx => {
-        const c = (await tx.query<{ payment_terms_id: string | null }>('SELECT payment_terms_id FROM party WHERE company_id=$1 AND id=$2 AND kind=$3', [p.companyId, id, kind])).rows[0]
-        if (!c) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
-        if (b.termsId && !(await tx.query('SELECT 1 FROM payment_terms WHERE company_id=$1 AND id=$2 AND active', [p.companyId, b.termsId])).rowCount) throw badRequest('Payment terms not found.')
-        await tx.query('UPDATE party SET payment_terms_id=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.termsId || null])
-        await audit(tx, p, 'update', 'party', id, { paymentTermsId: c.payment_terms_id }, { paymentTermsId: b.termsId || null }, req.ip)
-        return { ok: true }
+        const r = await changeMaster(tx, p, kind, id, { payload: { only: 'paymentTermsId', value: b.termsId || null }, ip: req.ip }, () => partyLink(tx, p, kind, id, 'paymentTermsId', b.termsId || null, req.ip))
+        return { ok: true, ...(r.waiting ? { waiting: r.waiting } : {}) }
       })
     })
   }

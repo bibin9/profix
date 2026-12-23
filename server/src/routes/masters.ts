@@ -20,6 +20,10 @@ import { openingRefTaken, openingTakenMsg } from './opening.js'
 import { nextLedgerCodeIn } from '../ledgercode.js'
 import { fileItem, nodeFor } from '../catalogue.js'
 import { nationalPhone } from '../phone.js'
+import { changeMaster, newMaster } from '../process/masters.js'
+import { approvedMaster } from '../process/hold.js'
+import type { MasterKind } from '../process/model.js'
+import { partyLink, type PartyLink } from './pricing.js'
 
 /** A money or quantity field: given as text or number, kept exact, checked for range and decimals. */
 const dec = (field: string, dp: number, max = '999999999999') =>
@@ -262,7 +266,7 @@ function checkItem(it: ItemInT) {
 }
 
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
-  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version,
+  i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version, i.unapproved,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
   i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper,
   i.cat_id AS "catId", i.spec, i.has_variants AS "hasVariants", i.variant_of AS "variantOf",
@@ -354,7 +358,7 @@ const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, addres
   agency_id AS "agencyId", legal_agency_id AS "legalAgencyId", trade_licence_no AS "tradeLicenceNo", agency_name AS "agencyName",
   title, contact_title AS "contactTitle", vat_status AS "vatStatus", id_no AS "idNo", foreign_tax_no AS "foreignTaxNo",
   ct_no AS "ctNo", to_char(trade_licence_expiry, 'YYYY-MM-DD') AS "tradeLicenceExpiry",
-  (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode"`
+  (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode", unapproved`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
 /**
@@ -420,6 +424,7 @@ export const OpeningIn = z.object({
 })
 export async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<typeof OpeningIn>, ip?: string) {
   if (!can(p, 'inventory', 'post')) throw forbidden('Your role cannot enter opening stock.')
+  await approvedMaster(tx, p.companyId, 'item', sku)
   const it = await stockItem(tx, p.companyId, sku)
   const total = D(o.qty)
   if (total.lte(0)) throw badRequest('Enter the opening quantity.')
@@ -459,6 +464,155 @@ export async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<
     docs.push({ id, docNo, wh: w.id, whName: w.name, qty: st.qty.toFixed(4), value: r.value.toFixed(2) })
   }
   return docs
+}
+
+/* ---- saving a record: called by its form, and again when an approved change is put to use (process/masters.ts) ---- */
+type PartyKind = 'customer' | 'supplier'
+async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
+  // No item code given: the next free one from the company's series (ITM-00001), skipping codes entered by hand.
+  let code = body.sku
+  while (!code) {
+    const c = await nextCode(tx, p.companyId, 'ITEM', 'ITM', 5)
+    if (!(await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, c])).rowCount) code = c
+  }
+  const it = { ...body, sku: code }
+  checkItem(it)
+  // Brand is optional for every item (owner's choice, 22 Dec; changes BRD v1.3 BR-84)
+  await itemLists(tx, p.companyId, it)
+  await oldCodeFree(tx, p.companyId, it.oldCode)
+  await batchRules(tx, p.companyId, it)
+  await tx.query(
+    `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code, batch_tracked, has_expiry)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+    [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode, it.batchTracked, it.hasExpiry])
+  await itemAttrs(tx, p.companyId, it.sku, it)
+  await itemDetails(tx, p.companyId, it.sku, it)
+  await masterExtras(tx, p.companyId, 'item', ['sku', it.sku], 'item', it)
+  if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, it.sku, it.catId ?? null, it.spec, { isNew: true })
+  else { const n = await nodeFor(tx, p.companyId, it.category, it.group); if (n) await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, n]) }
+  for (const u of it.units)
+    await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
+  await writeBarcodes(tx, p.companyId, it)
+  await audit(tx, p, 'create', 'item', it.sku, null, it, ip)
+  const waiting = await newMaster(tx, p, 'item', it.sku, { ip })
+  if (waiting && it.openingStock) throw conflict('A new item needs approval before it can hold stock. Save it without the opening stock, and enter that once it is approved.')
+  const opening = it.openingStock ? await postOpening(tx, p, it.sku, it.openingStock, ip) : undefined
+  return { ...(await readItem(tx, p.companyId, it.sku)), ...(opening ? { openingStock: opening } : {}), ...(waiting ? { waiting } : {}) }
+}
+const ItemEdit = ItemIn.omit({ sku: true }).extend({ version, active: z.boolean().default(true) })
+/** The whole change of an item, with every check of its form. Also run when an approved change is put to use. */
+async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: string) {
+  const it = { ...ItemEdit.parse(raw), sku: s }
+  checkItem(it)
+  const before = await readItem(tx, p.companyId, s)
+  if (!before) throw notFound('Item')
+  await itemLists(tx, p.companyId, it, before)
+  await oldCodeFree(tx, p.companyId, it.oldCode, s)
+  await batchRules(tx, p.companyId, it, before)
+  if ((before as { kind?: string }).kind && (before as { kind: string }).kind !== it.kind) {
+    const q = (await tx.query<{ qty: string }>('SELECT qty FROM item_cost WHERE company_id=$1 AND sku=$2', [p.companyId, s])).rows[0]?.qty
+    if (q && D(q).gt(0)) throw conflict(`${s} has stock. It can change between a stock item, a service and a non-stock item only when it has none.`)
+  }
+  const r = await tx.query(
+    `UPDATE item SET name=$3, barcode=$4, uom=$5, category=$6, item_group=$7, kind=$8, std_cost=$9, sale_price=$10, min_price=$11,
+            reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, old_code=$18, batch_tracked=$19, has_expiry=$20, version=version+1
+      WHERE company_id=$1 AND sku=$2 AND version=$17`,
+    [p.companyId, s, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice,
+      it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode, it.batchTracked, it.hasExpiry])
+  if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
+  await itemAttrs(tx, p.companyId, s, it)
+  await itemDetails(tx, p.companyId, s, it)
+  await masterExtras(tx, p.companyId, 'item', ['sku', s], 'item', it, before)
+  const was = before as { catId?: string | null; spec?: Record<string, string> | null }
+  if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, s, it.catId === undefined ? was.catId ?? null : it.catId, it.spec, { isNew: false, before: was })
+  else if ((before as { category: string }).category !== it.category || (before as { group: string }).group !== it.group) {
+    // a screen that still sends only the stock category and group moves the item to the matching node
+    const n = await nodeFor(tx, p.companyId, it.category, it.group)
+    await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, s, n])
+  }
+  await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
+  for (const u of it.units)
+    await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
+  await writeBarcodes(tx, p.companyId, it)
+  await audit(tx, p, 'update', 'item', s, before, { ...it, openingStock: undefined }, ip)
+  // opening stock entered on an item set up earlier: posted with the change, or neither is saved
+  const opening = it.openingStock ? await postOpening(tx, p, s, it.openingStock, ip) : undefined
+  return { ...(await readItem(tx, p.companyId, s)), ...(opening ? { openingStock: opening } : {}) }
+}
+/** Checks that need no database, the same for a new and a changed party. */
+function partyChecks(kind: PartyKind, b: { phone: string; phoneCode?: string; stage?: string | null; vatTreatment: string }) {
+  // round 8: no trunk 0 after the calling code ("+971 0507770072" is kept as 507770072)
+  b.phone = nationalPhone(b.phone, b.phoneCode)
+  if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
+  if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
+}
+async function addParty(tx: Tx, p: Principal, kind: PartyKind, raw: unknown, ip?: string) {
+  const b = vatFromStatus(kind, PartyIn.parse(raw)), id = randomUUID()
+  partyChecks(kind, b)
+  await partyLists(tx, p.companyId, b)
+  await trnFree(tx, p.companyId, kind, b.trn)
+  const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), kind === 'customer' ? 'C' : 'S')
+  await tx.query(
+    `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage,
+                        address2, area, state, po_box, postal_code)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+    [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
+      b.address2, b.area, b.state, b.poBox, b.postalCode])
+  if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+  if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
+  if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
+  if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId)
+  await partyBank(tx, p.companyId, id, b)
+  await partyProfile(tx, p.companyId, id, b, kind)
+  await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
+  await audit(tx, p, 'create', kind, id, null, { ...b, code }, ip)
+  const waiting = await newMaster(tx, p, kind, id, { ip })
+  return { ...maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]), ...(waiting ? { waiting } : {}) }
+}
+const PartyEdit = PartyIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) })
+/** The whole change of a customer or supplier, with every check of its form. Also run when an approved change is put to use. */
+async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw: unknown, ip?: string) {
+  const b = vatFromStatus(kind, PartyEdit.parse(raw))
+  partyChecks(kind, b)
+  const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
+  if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+  await partyLists(tx, p.companyId, b, before)
+  if ((b.trn ?? null) !== (before.trn ?? null)) {
+    await trnFree(tx, p.companyId, kind, b.trn, id)
+    // the linked record on the other side takes the same TRN, so it is checked there too
+    if (before.counterpartId) await trnFree(tx, p.companyId, kind === 'customer' ? 'supplier' : 'customer', b.trn, before.counterpartId)
+  }
+  const r = await tx.query(
+    `UPDATE party SET name=$4, contact=$5, phone=$6, email=$7, address=$8, city=$9, country=$10, trn=$11, credit_days=$12, credit_limit=$13,
+            vat_treatment=$14, currency=$15, stage=$16, active=$17, address2=$19, area=$20, state=$21, po_box=$22, postal_code=$23, version=version+1
+      WHERE company_id=$1 AND kind=$2 AND id=$3 AND version=$18`,
+    [p.companyId, kind, id, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit,
+      b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
+  if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
+  if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
+  if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
+  if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
+  if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
+  await partyBank(tx, p.companyId, id, b)
+  await partyProfile(tx, p.companyId, id, b, kind)
+  await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
+  // The same company on the other side gets the same name, contacts and address.
+  if (before.counterpartId)
+    await tx.query(`UPDATE party c SET ${SHARED.map(f => `${f}=s.${f}`).join(', ')}, version=c.version+1
+                      FROM party s WHERE s.company_id=$1 AND s.id=$2 AND c.company_id=$1 AND c.id=s.counterpart_id`, [p.companyId, id])
+  await audit(tx, p, 'update', kind, id, before, b, ip)
+  return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
+}
+
+/** A record as the approval rules read it. */
+export async function readMaster(tx: Tx, companyId: string, kind: MasterKind, key: string): Promise<Record<string, unknown> | null> {
+  if (kind === 'item') return readItem(tx, companyId, key)
+  return (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [companyId, kind, key])).rows[0] ?? null
+}
+/** Save an approved change. `only`: one field set from its own screen (the payment terms or price list of a party). */
+export async function writeMaster(tx: Tx, p: Principal, kind: MasterKind, key: string, raw: Record<string, unknown>, ip?: string) {
+  if (raw.only) return partyLink(tx, p, kind as PartyKind, key, raw.only as PartyLink, (raw.value as string | null) ?? null, ip)
+  return kind === 'item' ? saveItem(tx, p, key, raw, ip) : saveParty(tx, p, kind, key, raw, ip)
 }
 
 export async function masterRoutes(app: FastifyInstance) {
@@ -607,35 +761,7 @@ export async function masterRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const body = ItemIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
-      // No item code given: the next free one from the company's series (ITM-00001), skipping codes entered by hand.
-      let code = body.sku
-      while (!code) {
-        const c = await nextCode(tx, p.companyId, 'ITEM', 'ITM', 5)
-        if (!(await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, c])).rowCount) code = c
-      }
-      const it = { ...body, sku: code }
-      checkItem(it)
-      // Brand is optional for every item (owner's choice, 22 Dec; changes BRD v1.3 BR-84)
-      await itemLists(tx, p.companyId, it)
-      await oldCodeFree(tx, p.companyId, it.oldCode)
-      await batchRules(tx, p.companyId, it)
-      await tx.query(
-        `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code, batch_tracked, has_expiry)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-        [p.companyId, it.sku, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice, it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.oldCode, it.batchTracked, it.hasExpiry])
-      await itemAttrs(tx, p.companyId, it.sku, it)
-      await itemDetails(tx, p.companyId, it.sku, it)
-      await masterExtras(tx, p.companyId, 'item', ['sku', it.sku], 'item', it)
-      if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, it.sku, it.catId ?? null, it.spec, { isNew: true })
-      else { const n = await nodeFor(tx, p.companyId, it.category, it.group); if (n) await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, n]) }
-      for (const u of it.units)
-        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
-      await writeBarcodes(tx, p.companyId, it)
-      await audit(tx, p, 'create', 'item', it.sku, null, it, req.ip)
-      const opening = it.openingStock ? await postOpening(tx, p, it.sku, it.openingStock, req.ip) : undefined
-      return { ...(await readItem(tx, p.companyId, it.sku)), ...(opening ? { openingStock: opening } : {}) }
-    })
+    return withCompany(db, p.companyId, tx => addItem(tx, p, body, req.ip))
   })
 
   /** Opening stock for an existing item: one total, optionally split across stores. */
@@ -680,44 +806,11 @@ export async function masterRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const s = (req.params as { sku: string }).sku.toUpperCase()
-    const body = ItemIn.omit({ sku: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
-    const it = { ...body, sku: s }
-    checkItem(it)
+    const opening = !!ItemEdit.parse(req.body).openingStock
     return withCompany(db, p.companyId, async tx => {
-      const before = await readItem(tx, p.companyId, s)
-      if (!before) throw notFound('Item')
-      await itemLists(tx, p.companyId, it, before)
-      await oldCodeFree(tx, p.companyId, it.oldCode, s)
-      await batchRules(tx, p.companyId, it, before)
-      if ((before as { kind?: string }).kind && (before as { kind: string }).kind !== it.kind) {
-        const q = (await tx.query<{ qty: string }>('SELECT qty FROM item_cost WHERE company_id=$1 AND sku=$2', [p.companyId, s])).rows[0]?.qty
-        if (q && D(q).gt(0)) throw conflict(`${s} has stock. It can change between a stock item, a service and a non-stock item only when it has none.`)
-      }
-      const r = await tx.query(
-        `UPDATE item SET name=$3, barcode=$4, uom=$5, category=$6, item_group=$7, kind=$8, std_cost=$9, sale_price=$10, min_price=$11,
-                reorder_level=$12, tax_code=$13, hs_code=$14, origin=$15, active=$16, old_code=$18, batch_tracked=$19, has_expiry=$20, version=version+1
-          WHERE company_id=$1 AND sku=$2 AND version=$17`,
-        [p.companyId, s, it.name, it.barcode ?? null, it.uom, it.category, it.group, it.kind, it.stdCost, it.salePrice, it.minPrice,
-          it.reorderLevel, it.taxCode, it.hsCode ?? null, it.origin ?? null, it.active, it.version, it.oldCode, it.batchTracked, it.hasExpiry])
-      if (!r.rowCount) throw conflict('Someone else saved this item after you opened it. Reload and try again.')
-      await itemAttrs(tx, p.companyId, s, it)
-      await itemDetails(tx, p.companyId, s, it)
-      await masterExtras(tx, p.companyId, 'item', ['sku', s], 'item', it, before)
-      const was = before as { catId?: string | null; spec?: Record<string, string> | null }
-      if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, s, it.catId === undefined ? was.catId ?? null : it.catId, it.spec, { isNew: false, before: was })
-      else if ((before as { category: string }).category !== it.category || (before as { group: string }).group !== it.group) {
-        // a screen that still sends only the stock category and group moves the item to the matching node
-        const n = await nodeFor(tx, p.companyId, it.category, it.group)
-        await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, s, n])
-      }
-      await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
-      for (const u of it.units)
-        await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
-      await writeBarcodes(tx, p.companyId, it)
-      await audit(tx, p, 'update', 'item', s, before, { ...it, openingStock: undefined }, req.ip)
-      // opening stock entered on an item set up earlier: posted with the change, or neither is saved
-      const opening = it.openingStock ? await postOpening(tx, p, s, it.openingStock, req.ip) : undefined
-      return { ...(await readItem(tx, p.companyId, s)), ...(opening ? { openingStock: opening } : {}) }
+      const r = await changeMaster(tx, p, 'item', s, { payload: req.body, ip: req.ip }, () => saveItem(tx, p, s, req.body, req.ip))
+      if (r.waiting && opening) throw conflict('This change needs approval, so opening stock cannot be entered with it. Save one first, then the other.')
+      return { ...(r.done ?? (await readItem(tx, p.companyId, s))), ...(r.waiting ? { waiting: r.waiting } : {}) }
     })
   })
 
@@ -737,6 +830,7 @@ export async function masterRoutes(app: FastifyInstance) {
       return withCompany(db, p.companyId, async tx => {
         const party = (await tx.query<{ id: string; code: string; name: string }>('SELECT id, code, name FROM party WHERE company_id=$1 AND id=$2 AND kind=$3 FOR UPDATE', [p.companyId, id, kind])).rows[0]
         if (!party) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+        await approvedMaster(tx, p.companyId, kind, party.id)
         const ref = b.ref || `OPENING-${party.code}`
         const taken = await openingRefTaken(tx, p.companyId, kind, party.id, ref)
         if (taken) throw conflict(openingTakenMsg(kind, party.name, ref, taken))
@@ -768,7 +862,6 @@ export async function masterRoutes(app: FastifyInstance) {
   // ---- Customers and suppliers ---------------------------------------------
   for (const kind of ['customer', 'supplier'] as const) {
     const path = `/${kind}s`
-    const prefix = kind === 'customer' ? 'C' : 'S'
 
     app.get(path, async req => {
       const p = me(req)
@@ -793,71 +886,16 @@ export async function masterRoutes(app: FastifyInstance) {
     app.post(path, async req => {
       const p = me(req)
       partyPerm(p, kind, 'create')
-      const b = vatFromStatus(kind, PartyIn.parse(req.body))
-      // round 8: no trunk 0 after the calling code ("+971 0507770072" is kept as 507770072)
-      b.phone = nationalPhone(b.phone, b.phoneCode)
-      if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
-      if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
-      const id = randomUUID()
-      return withCompany(db, p.companyId, async tx => {
-        await partyLists(tx, p.companyId, b)
-        await trnFree(tx, p.companyId, kind, b.trn)
-        const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), prefix)
-        await tx.query(
-          `INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, city, country, trn, credit_days, credit_limit, vat_treatment, currency, stage,
-                              address2, area, state, po_box, postal_code)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
-          [p.companyId, id, kind, code, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit, b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? 'Customer') : null,
-            b.address2, b.area, b.state, b.poBox, b.postalCode])
-        if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
-        if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
-        if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
-        if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId)
-        await partyBank(tx, p.companyId, id, b)
-        await partyProfile(tx, p.companyId, id, b, kind)
-        await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b)
-        await audit(tx, p, 'create', kind, id, null, { ...b, code }, req.ip)
-        return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
-      })
+      return withCompany(db, p.companyId, tx => addParty(tx, p, kind, req.body, req.ip))
     })
 
     app.put(`${path}/:id`, async req => {
       const p = me(req)
       partyPerm(p, kind, 'create')
       const id = (req.params as { id: string }).id
-      const b = vatFromStatus(kind, PartyIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body))
-      b.phone = nationalPhone(b.phone, b.phoneCode)
-      if (kind === 'supplier' && b.stage) throw badRequest('Lead stage is for customers only.')
-      if (kind === 'customer' && b.vatTreatment === 'overseas') throw badRequest('Overseas (reverse charge) is for suppliers. Use zero rated for an export customer.')
       return withCompany(db, p.companyId, async tx => {
-        const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
-        if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
-        await partyLists(tx, p.companyId, b, before)
-        if ((b.trn ?? null) !== (before.trn ?? null)) {
-          await trnFree(tx, p.companyId, kind, b.trn, id)
-          // the linked record on the other side takes the same TRN, so it is checked there too
-          if (before.counterpartId) await trnFree(tx, p.companyId, kind === 'customer' ? 'supplier' : 'customer', b.trn, before.counterpartId)
-        }
-        const r = await tx.query(
-          `UPDATE party SET name=$4, contact=$5, phone=$6, email=$7, address=$8, city=$9, country=$10, trn=$11, credit_days=$12, credit_limit=$13,
-                  vat_treatment=$14, currency=$15, stage=$16, active=$17, address2=$19, area=$20, state=$21, po_box=$22, postal_code=$23, version=version+1
-            WHERE company_id=$1 AND kind=$2 AND id=$3 AND version=$18`,
-          [p.companyId, kind, id, b.name, b.contact, b.phone, b.email, b.address, b.city, b.country, b.trn ?? null, b.creditDays, b.creditLimit,
-            b.vatTreatment, b.currency, kind === 'customer' ? (b.stage ?? before.stage) : null, b.active, b.version, b.address2, b.area, b.state, b.poBox, b.postalCode])
-        if (!r.rowCount) throw conflict('Someone else saved this record after you opened it. Reload and try again.')
-        if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
-        if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
-        if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
-        if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
-        await partyBank(tx, p.companyId, id, b)
-        await partyProfile(tx, p.companyId, id, b, kind)
-        await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
-        // The same company on the other side gets the same name, contacts and address.
-        if (before.counterpartId)
-          await tx.query(`UPDATE party c SET ${SHARED.map(f => `${f}=s.${f}`).join(', ')}, version=c.version+1
-                            FROM party s WHERE s.company_id=$1 AND s.id=$2 AND c.company_id=$1 AND c.id=s.counterpart_id`, [p.companyId, id])
-        await audit(tx, p, 'update', kind, id, before, b, req.ip)
-        return maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0])
+        const r = await changeMaster(tx, p, kind, id, { payload: req.body, ip: req.ip }, () => saveParty(tx, p, kind, id, req.body, req.ip))
+        return { ...maskBank(p, (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]), ...(r.waiting ? { waiting: r.waiting } : {}) }
       })
     })
 
@@ -876,7 +914,7 @@ export async function masterRoutes(app: FastifyInstance) {
         const me0 = (await tx.query(`SELECT * FROM party WHERE company_id=$1 AND kind=$2 AND id=$3 FOR UPDATE`, [p.companyId, kind, id])).rows[0]
         if (!me0) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
         if (me0.counterpart_id) throw conflict(`${me0.name} is already linked as a ${other}.`)
-        let cid = b.counterpartId
+        let cid = b.counterpartId, made: string | null = null
         if (cid) {
           const o = (await tx.query(`SELECT name, counterpart_id FROM party WHERE company_id=$1 AND kind=$2 AND id=$3 FOR UPDATE`, [p.companyId, other, cid])).rows[0]
           if (!o) throw badRequest(`Choose an existing ${other} to link.`)
@@ -891,12 +929,14 @@ export async function masterRoutes(app: FastifyInstance) {
              SELECT company_id, $2, $3, $4, ${SHARED.join(', ')}, $5, currency, $6, id FROM party WHERE company_id=$1 AND id=$7`,
             [p.companyId, cid, other, code, vat, other === 'customer' ? 'Customer' : null, id])
           await audit(tx, p, 'create', other, cid, null, { code, from: id }, req.ip)
+          made = cid
         }
         await tx.query('UPDATE party SET counterpart_id=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, cid])
         await tx.query('UPDATE party SET counterpart_id=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, cid, id])
         await audit(tx, p, 'link', kind, id, null, { counterpartId: cid }, req.ip)
+        const waiting = made ? await newMaster(tx, p, other, made, { ip: req.ip }) : null
         const rows = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND id = ANY($2)`, [p.companyId, [id, cid]])).rows
-        return { [kind]: maskBank(p, rows.find(r => r.id === id)), [other]: maskBank(p, rows.find(r => r.id === cid)) }
+        return { [kind]: maskBank(p, rows.find(r => r.id === id)), [other]: maskBank(p, rows.find(r => r.id === cid)), ...(waiting ? { waiting } : {}) }
       })
     })
     /** Undo the link, while nothing has been set off between the two. Both records stay. */

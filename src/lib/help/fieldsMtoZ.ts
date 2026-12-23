@@ -416,6 +416,9 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'with': 'The version to compare it with. Choose the draft to see what publishing would change.',
   'working-days-of-leave': 'How many working days the leave takes. Rests and holidays are not counted.',
   'type-of-leave': 'Annual, sick or unpaid. A rule can ask for approval of one type only.',
+  'price-changed-by': 'How far the selling price moves from the one in use, up or down, as a percentage.',
+  'selling-price': 'The selling price of the item for one stock unit, before VAT.',
+  'what-is-new-or-changed': 'A new record, or the part of it that is changed. A rule can ask for approval of one kind of change only.',
   // Finance › Corporate Tax, report step 8 (21 Dec)
   'member-of-a-multinational-group': "Tick if the company belongs to a multinational group with consolidated revenue over AED 3.15 billion. Such members cannot take Small Business Relief.",
   'net-interest-expense': "Interest paid less interest received in the period. Over AED 12,000,000 the interest limit may apply; your accountant works it out.",

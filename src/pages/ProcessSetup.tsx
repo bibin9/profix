@@ -223,7 +223,8 @@ export function ProcessSetupPage() {
             const fields = shown.rules.mandatoryFields[s.id] ?? []
             const canOpen = !!(s.gate || s.skippable || s.fields?.length)
             return <div key={s.id} className="ps-step-wrap">
-              {i > 0 && <div className="ps-arrow" aria-hidden><ArrowDown size={16} /></div>}
+              {/* customers, suppliers and items do not follow one another */}
+              {i > 0 && <div className="ps-arrow" aria-hidden>{flow === 'masters' ? <span style={{ height: 10 }} /> : <ArrowDown size={16} />}</div>}
               <div className={`ps-step ps-${mode}${panel?.kind === 'step' && panel.step === s.id ? ' on' : ''}`} data-testid={`ps-step-${s.id}`} data-mode={mode}>
                 <div className="ps-step-head">
                   <span className="ps-no">{i + 1}</span>
@@ -557,11 +558,11 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, even
 function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResult, onClose }: { /** the answer, and whether it is for the setup as it stands on the screen */ onResult: (r: SimResult, draft: boolean) => void; setup: Setup; flow: Flow; tpl: Template; work: Override; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
   const { toast, idx } = useApp()
   const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft,
-    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, billPriceOver: '', billAhead: false, billOffOrder: false, budgetUsed: '', leaveDays: '', leaveType: '', empDepartment: '', docNo: '' })
+    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, billPriceOver: '', billAhead: false, billOffOrder: false, budgetUsed: '', leaveDays: '', leaveType: '', empDepartment: '', docNo: '', masterWhat: 'new', creditLimit: '', salePrice: '', priceChange: '' })
   const [res, setRes] = useState<SimResult | null>(null)
   // the extra questions appear only where a rule of this flow (live or being edited) asks about them
   const uses = (id: string) => JSON.stringify(setup.templates.filter(t => t.flow === flow).map(t => [t.live?.definition, t.draft?.definition])).includes(`"field":"${id}"`) || JSON.stringify(work).includes(`"field":"${id}"`)
-  const sales = flow === 'sales'
+  const sales = flow === 'sales', records = flow === 'masters'
   // the latest saved documents, offered while a number is typed; the server looks any other one up
   const d = idx.data
   const savedDocs = (flow === 'sales' ? [...d.quotations, ...d.salesOrders].map(x => ({ no: x.no, name: idx.customers.get(x.customerId)?.name ?? '' }))
@@ -574,6 +575,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         overCreditLimit: f.overCreditLimit, category: f.category, serviceOnly: f.serviceOnly, cashSale: f.cashSale, newParty: f.newParty, warrantyCase: f.warrantyCase, currency: f.currency, creditDays: f.creditDays.trim() === '' ? null : Number(f.creditDays),
         billPriceOver: f.billPriceOver.trim() === '' ? null : Number(f.billPriceOver), billAhead: f.billAhead, billOffOrder: f.billOffOrder, budgetUsed: f.budgetUsed.trim() === '' ? null : Number(f.budgetUsed),
         leaveDays: f.leaveDays.trim() === '' ? null : Number(f.leaveDays), ...(f.leaveType ? { leaveType: f.leaveType } : {}), ...(f.empDepartment ? { empDepartment: f.empDepartment } : {}),
+        ...(records ? { masterWhat: f.masterWhat, creditLimit: Number(f.creditLimit) || null, noCreditLimit: !(Number(f.creditLimit) > 0), salePrice: f.salePrice.trim() === '' ? null : Number(f.salePrice), priceChange: f.priceChange.trim() === '' ? null : Number(f.priceChange) } : {}),
         ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}), ...(order ? { order } : {}), ...(f.docNo.trim() ? { docNo: f.docNo.trim() } : {}) })
       setRes(r); onResult(r, f.useDraft)
     } catch (e) { toast('err', (e as Error).message) }
@@ -581,16 +583,20 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
   return (
     <SidePanel title={tx('Test a document')} onClose={onClose} testid="ps-test-panel">
       <p className="small muted">{tx('Describe a document and see which steps it goes through and who would have to approve it. Nothing is saved.')}</p>
-      {flow !== 'books' && <Field label="Use a saved document" wide hint={tx('Type its number to test with its own amount, lines, branch and sender. Leave empty to describe one below.')}><input list="ps-t-docs" value={f.docNo} maxLength={60} placeholder={tx(flow === 'sales' ? 'e.g. a quotation or sales order number' : flow === 'purchase' ? 'e.g. a purchase order or purchase request number' : 'e.g. a transfer number')} onChange={e => { setF({ ...f, docNo: e.target.value }); setRes(null) }} data-testid="ps-t-doc" /></Field>}
-      {flow !== 'books' && <datalist id="ps-t-docs">{savedDocs.map(x => <option key={x.no} value={x.no}>{x.name}</option>)}</datalist>}
+      {flow !== 'books' && !records && <Field label="Use a saved document" wide hint={tx('Type its number to test with its own amount, lines, branch and sender. Leave empty to describe one below.')}><input list="ps-t-docs" value={f.docNo} maxLength={60} placeholder={tx(flow === 'sales' ? 'e.g. a quotation or sales order number' : flow === 'purchase' ? 'e.g. a purchase order or purchase request number' : 'e.g. a transfer number')} onChange={e => { setF({ ...f, docNo: e.target.value }); setRes(null) }} data-testid="ps-t-doc" /></Field>}
+      {flow !== 'books' && !records && <datalist id="ps-t-docs">{savedDocs.map(x => <option key={x.no} value={x.no}>{x.name}</option>)}</datalist>}
       {!f.docNo.trim() && <><div className="form-grid">
-        <Field label="Branch" required><MasterSelect kind="branch" noOpen value={f.branchId} onChange={v => { setF({ ...f, branchId: v }); setRes(null) }} testid="ps-t-branch">{setup.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+        {records && <Field label="What is new or changed"><select value={f.masterWhat} onChange={e => setF({ ...f, masterWhat: e.target.value })} data-testid="ps-t-what">{setup.catalog.masterWhat.map(x => <option key={x.id} value={x.id}>{tx(x.label)}</option>)}</select></Field>}
+        {!records && <Field label="Branch" required><MasterSelect kind="branch" noOpen value={f.branchId} onChange={v => { setF({ ...f, branchId: v }); setRes(null) }} testid="ps-t-branch">{setup.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
         <Field label="Sent by" hint="Names the managers who would approve"><select value={f.makerId} onChange={e => setF({ ...f, makerId: e.target.value })} data-testid="ps-t-maker"><option value="">Anyone</option>{setup.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
         {setup.departments.length > 0 && <Field label="Maker's department"><select value={f.department} onChange={e => setF({ ...f, department: e.target.value })} data-testid="ps-t-dept"><option value="">Any</option>{setup.departments.map(d => <option key={d} value={d}>{d}</option>)}</select></Field>}
-        <Field label="Total (AED, incl. VAT)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="ps-t-amount" /></Field>
+        {!records && <Field label="Total (AED, incl. VAT)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="ps-t-amount" /></Field>}
         {sales && <Field label="Highest line discount (%)"><input inputMode="decimal" value={f.discountPct} onChange={e => setF({ ...f, discountPct: e.target.value })} data-testid="ps-t-discount" /></Field>}
         {sales && <Field label="Lowest margin (%)"><input inputMode="decimal" value={f.marginPct} onChange={e => setF({ ...f, marginPct: e.target.value })} data-testid="ps-t-margin" /></Field>}
-        <Field label="Item category"><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })} data-testid="ps-t-category"><option value="">Any</option>{setup.categories.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>
+        {!records && <Field label="Item category"><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })} data-testid="ps-t-category"><option value="">Any</option>{setup.categories.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>}
+        {uses('creditLimit') && <Field label="Credit limit (AED)"><input inputMode="decimal" value={f.creditLimit} onChange={e => setF({ ...f, creditLimit: e.target.value })} data-testid="ps-t-limit" /></Field>}
+        {uses('salePrice') && <Field label="Selling price (AED)"><input inputMode="decimal" value={f.salePrice} onChange={e => setF({ ...f, salePrice: e.target.value })} data-testid="ps-t-price" /></Field>}
+        {uses('priceChange') && <Field label="Price changed by (%)"><input inputMode="decimal" value={f.priceChange} onChange={e => setF({ ...f, priceChange: e.target.value })} data-testid="ps-t-price-change" /></Field>}
         {uses('warehouse') && <Field label="Warehouse"><MasterSelect kind="warehouse" noOpen value={f.warehouse} onChange={v => setF({ ...f, warehouse: v })} testid="ps-t-warehouse"><option value="">Any</option>{setup.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>}
         {uses('party') && <Field label={flow === 'purchase' ? 'Supplier' : 'Customer'}><MasterSelect kind={flow === 'purchase' ? 'supplier' : 'customer'} noOpen value={f.partyId} onChange={v => setF({ ...f, partyId: v })} testid="ps-t-party"><option value="">Any</option>{(flow === 'purchase' ? idx.data.suppliers : idx.data.customers).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></Field>}
         {uses('partyGroup') && <Field label="Customer group"><select value={f.partyGroup} onChange={e => setF({ ...f, partyGroup: e.target.value })} data-testid="ps-t-group"><option value="">Any</option>{setup.partyGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>}
@@ -641,17 +647,16 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
 /* ---------------- popup: new scope ---------------- */
 function ScopePop({ setup, flow, taken, busy, onClose, onSave }: { setup: Setup; flow: Flow; taken: Template[]; busy: boolean; onClose: () => void; onSave: (b: { scopeKind: 'branch' | 'department'; branchId?: string; department?: string }) => Promise<void> }) {
   const free = setup.branches.filter(b => !taken.some(t => t.scopeKind === 'branch' && t.branchId === b.id))
-  const [kind, setKind] = useState<'branch' | 'department'>('branch')
+  const [kind, setKind] = useState<'branch' | 'department'>(flow === 'masters' ? 'department' : 'branch')
   const [branchId, setBranchId] = useState(free[0]?.id ?? '')
   const [department, setDepartment] = useState('')
   const dup = kind === 'department' && taken.some(t => t.scopeKind === 'department' && (t.department ?? '').toLowerCase() === department.trim().toLowerCase())
   const ok = kind === 'branch' ? !!branchId && free.some(b => b.id === branchId) : department.trim().length > 0 && !dup
-  void flow
   return (
     <Modal title="New setup for a branch or department" onClose={onClose} actions={<><Btn variant="primary" disabled={busy || !ok} onClick={() => void onSave(kind === 'branch' ? { scopeKind: 'branch', branchId } : { scopeKind: 'department', department: department.trim() })} data-testid="ps-scope-save">Create</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
       <div className="ps-pop" data-testid="ps-scope-pop">
         <p className="small muted">The most specific setup wins: a department's over its branch's, a branch's over the company's. Anything it does not set follows the company.</p>
-        <Field label="For" required><select value={kind} onChange={e => setKind(e.target.value as 'branch' | 'department')} data-testid="ps-scope-kind"><option value="branch">A branch</option><option value="department">A department</option></select></Field>
+        <Field label="For" required><select value={kind} onChange={e => setKind(e.target.value as 'branch' | 'department')} data-testid="ps-scope-kind">{flow !== 'masters' && <option value="branch">A branch</option>}<option value="department">A department</option></select></Field>
         {kind === 'branch' ? <Field label="Branch" required hint={free.length ? undefined : 'Every branch already has its own setup for this flow.'}><MasterSelect kind="branch" noOpen value={branchId} onChange={setBranchId} testid="ps-scope-branch">{setup.branches.map(b => <option key={b.id} value={b.id} disabled={!free.some(x => x.id === b.id)}>{b.name}{free.some(x => x.id === b.id) ? '' : ' (has its own setup)'}</option>)}</MasterSelect></Field>
           : <Field label="Department" required hint={dup ? 'This department already has its own setup for this flow.' : 'Choose one or type a new name. A user\'s department is set in Approvers.'}><input list="ps-depts" value={department} onChange={e => setDepartment(e.target.value)} maxLength={80} data-testid="ps-scope-dept" /><datalist id="ps-depts">{setup.departments.map(d => <option key={d} value={d} />)}</datalist></Field>}
       </div>
