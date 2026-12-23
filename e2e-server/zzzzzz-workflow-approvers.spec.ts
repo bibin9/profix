@@ -6,7 +6,7 @@ import { startSmtpSink } from '../server/tests/smtp-sink'
    Nadia (Finance) decide; Layla reassigns; Sara (Sales, Sharjah) sees only her branch; Yousuf (Warehouse) and Mariam (HR)
    see none of it. The standard flow is put back at the end. Screenshots go to SHOTS_DIR. */
 
-const PW = 'Profix-e2e-2026', NEW_PW = 'Quiet harbour lantern 41' // the three users made here
+const PW = 'Profix-e2e-2026', NEW_PW = 'Copper-meadow-2041' // the three users made here
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
 const signIn = async (page: Page, who: string) => {

@@ -135,6 +135,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'port-of-discharge': 'The port where the goods are unloaded.',
   'postal-code': 'The postal code of the address, if any.',
   'price': 'The selling price per unit, before VAT.',
+  'price-above-the-order': 'How much higher the price on the supplier bill is than on its purchase order, to try the rules with.',
   'price-list': 'The price list this customer buys at. Their quotations and invoices start from its prices.',
   'priority': 'How urgent it is. Urgent work shows first.',
   'problem': 'What is wrong, as the customer describes it.',
