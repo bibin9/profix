@@ -139,3 +139,12 @@ test('ready-made: what fits each document, names, late hours, and what is asked 
   assert.deepEqual(made.map(m => m.name), ['Above AED 20,000', 'Above AED 5,000 (2)']); assert.equal(made[0]!.levels[1]!.escalateAfterHours, 4)
   assert.equal(levelKey('a', 1) + ruleKey('a'), 'level:a:1rule:a')
 })
+test('claims, leave and purchase requests: their own ready-made approvals, and no amount asked of a leave request', () => {
+  const at = (d: ProcDocType, f: Parameters<typeof readyFor>[1]) => readyFor(d, f).map(r => r.id)
+  assert.ok(at('leave', 'books').includes('longleave') && !at('leave', 'books').includes('amount') && !at('leave', 'books').includes('claim'))
+  assert.ok(at('expense_claim', 'books').includes('claim') && at('expense_claim', 'books').includes('amount')); assert.ok(at('material_request', 'purchase').includes('request') && !at('purchase_order', 'purchase').includes('request'))
+  const long = READY.find(r => r.id === 'longleave')!, made = makeReady(long, startAnswers(long, setup), 'leave', () => 'leave.submit', [], () => 'x')[0]!
+  assert.deepEqual([made.name, made.gate, made.when, made.levels[0]!.positions], ['Leave over 5 days', 'leave.submit', { join: 'all', items: [{ field: 'leaveDays', op: 'gt', value: 5 }] }, ['reporting_manager']])
+  const fields = [{ id: 'leaveDays', docs: ['leave'] }] as unknown as Setup['catalog']['fields']
+  assert.equal(fitsDoc(made, 'leave', fields), true); assert.equal(fitsDoc(made, 'expense_claim', fields), false); assert.equal(fitsDoc(R('a', { amountFrom: 5 }), 'leave', fields), false); assert.equal(fitsDoc(R('a', { amountFrom: 5 }), 'expense_claim', fields), true)
+})

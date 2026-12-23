@@ -1704,7 +1704,7 @@ export interface SMrLine { lineNo: number; sku: string; name: string; qty: strin
 export interface SMaterialRequest {
   id: string; docNo: string; date: string; neededBy: string; wh: string; whName: string; branchId: string; purpose: string; status: string; requestedBy: string | null; requestedByName: string | null; version?: number
   decidedByName: string | null; decideNote: string; lines: SMrLine[]; transfers: { id: string; docNo: string; status: string }[]; rfqs: { id: string; docNo: string; status: string }[]
-  plan: { sku: string; need: string; fromWh: string; fromName: string; transfer: string; buy: string; onOrder?: string; onOrderPOs?: string[] }[]; actions: string[]
+  plan: { sku: string; need: string; fromWh: string; fromName: string; transfer: string; buy: string; onOrder?: string; onOrderPOs?: string[] }[]; actions: string[]; /** where a rule of Workflow Studio holds it */ approval?: ApprovalView
 }
 export interface SRfq {
   id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; soId?: string | null; soNo?: string | null; status: string; supplierIds: string[]; version?: number
@@ -1727,6 +1727,7 @@ export interface SBuyCheck { sku: string
   elsewhere: { wh: string; whName: string; branchName: string; available: string; spare: string }[] }
 export const buyCheckOnServer = (wh: string, skus: string[]) => api<SBuyCheck[]>('GET', `/purchase-orders/buy-check?wh=${encodeURIComponent(wh)}&skus=${encodeURIComponent(skus.join(','))}`)
 export const materialRequestsOnServer = () => api<{ rows: SMaterialRequest[]; canCreate: boolean }>('GET', '/material-requests')
+export const materialRequestOnServer = (id: string) => api<SMaterialRequest>('GET', `/approvals/purchase-requests/${encodeURIComponent(id)}`)
 export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest & { autoSubmit?: AutoSubmit }>('POST', '/material-requests', b)
 /** 20 Dec (client): a saved request is a draft; it is changed while a draft, and Submit sends it for approval. */
 export const updateMrOnServer = (id: string, b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; version: number }) => api<SMaterialRequest>('PUT', `/material-requests/${id}`, b)

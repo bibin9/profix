@@ -399,4 +399,5 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'delivery-without-stock': 'Whether goods may go out before the store holds them. The Owner may always do it once this is allowed; other roles need the right in Users & Permissions.',
   'expiry-date': 'The last day the quotation can be accepted. After it the quotation shows as Expired until a later date is set.',
   'left-to-pay': 'What is still owed on the invoice or bill after payments, deposits and credit notes.',
+  'employee-s-department': 'The department of the employee the claim or leave is for. The test then finds the head of that department.',
 }
