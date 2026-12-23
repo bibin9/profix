@@ -151,7 +151,7 @@ interface POLine { lineNo: number; sku: string; name: string; description: strin
   recvCostAdj: string }
 interface PODoc { id: string; docNo: string; date: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; expectedDate: string | null; supplierRef: string; notes: string; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; createdBy?: string | null; docDiscount?: string; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual one */ buyOrder?: BuyOrder[]; lines: POLine[]; grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 
-async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
+export async function readPO(tx: Tx, companyId: string, id: string): Promise<PODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.supplier_id AS "supplierId", s.name AS "supplierName", o.wh, w.name AS "whName",
             o.branch_id AS "branchId", o.status, o.subtotal, o.vat, o.total, o.expected_date AS "expectedDate", o.supplier_ref AS "supplierRef", o.notes, o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal", o.created_by AS "createdBy", o.doc_discount AS "docDiscount"
@@ -253,12 +253,12 @@ async function poOut<T extends PODoc>(tx: Tx, p: Principal, o: T) {
 }
 
 /** Workflow Studio 2A: are this order's goods billed before they come in, and only then? */
-const billFirst = (o: PODoc) => !!o.buyOrder?.includes('bill_first')
+export const billFirst = (o: PODoc) => !!o.buyOrder?.includes('bill_first')
 const billOnlyFirst = (o: PODoc) => billFirst(o) && !o.buyOrder!.includes('receipt_first')
 /** What may come in on an order line now: all that is due, or only what is already billed where the bill comes first. */
-const receivable = (o: PODoc, l: POLine) => billOnlyFirst(o) ? Decimal.min(l.toReceive, Decimal.max(0, l.transitQty ?? 0)) : D(l.toReceive)
+export const receivable = (o: PODoc, l: POLine) => billOnlyFirst(o) ? Decimal.min(l.toReceive, Decimal.max(0, l.transitQty ?? 0)) : D(l.toReceive)
 /** Units of an order line that can be billed before they arrive: an import (15 Dec 3.1), or where the company bills first. */
-const billableAhead = (o: PODoc, l: POLine, overseas: boolean) => overseas || (billFirst(o) && (o.status === 'open' || o.status === 'partly_received'))
+export const billableAhead = (o: PODoc, l: POLine, overseas: boolean) => overseas || (billFirst(o) && (o.status === 'open' || o.status === 'partly_received'))
   ? Decimal.max(0, D(l.qty).minus(l.received).minus(l.transitQty ?? 0)) : D(0)
 const billComesFirst = (o: PODoc) => proc.outOfTurn(`The supplier bill of ${o.docNo} comes before its goods. Enter the bill first, then receive what it billed.`)
 

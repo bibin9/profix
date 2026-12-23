@@ -54,11 +54,11 @@ export const SPECS: Record<DocType, Spec> = {
   purchase_return: { table: 'purchase_return', label: 'Purchase return', rank: 7, posted: true, supported: false, party: 'supplier_id', date: 'x.doc_date', amount: 'x.total', status: `'posted'`, currency: true },
 }
 export const CHAIN_TYPES = Object.keys(SPECS) as DocType[]
-const isType = (t: string): t is DocType => t in SPECS
+export const isType = (t: string): t is DocType => t in SPECS
 
 /** One link: the documents of `to` made from (children) or made into (parents) a document of `from`. $1 company, $2 id. */
 type Link = { from: DocType; to: DocType; sql: string }
-const CHILDREN: Link[] = [
+export const CHILDREN: Link[] = [
   { from: 'enquiry', to: 'quotation', sql: `SELECT quote_id AS id FROM enquiry WHERE company_id=$1 AND id=$2 AND quote_id IS NOT NULL` },
   { from: 'quotation', to: 'sales_order', sql: `SELECT id FROM sales_order WHERE company_id=$1 AND quotation_id=$2 UNION SELECT merged_into_so FROM quotation WHERE company_id=$1 AND id=$2 AND merged_into_so IS NOT NULL` },
   { from: 'deal', to: 'sales_order', sql: `SELECT so_id AS id FROM deal WHERE company_id=$1 AND id=$2 AND so_id IS NOT NULL` },
@@ -78,7 +78,7 @@ const CHILDREN: Link[] = [
   { from: 'purchase_bill', to: 'supplier_payment', sql: `SELECT DISTINCT payment_id AS id FROM supplier_payment_allocation WHERE company_id=$1 AND bill_id=$2` },
   { from: 'purchase_bill', to: 'purchase_return', sql: `SELECT id FROM purchase_return WHERE company_id=$1 AND bill_id=$2` },
 ]
-const PARENTS: Link[] = [
+export const PARENTS: Link[] = [
   { from: 'quotation', to: 'enquiry', sql: `SELECT id FROM enquiry WHERE company_id=$1 AND quote_id=$2` },
   { from: 'sales_order', to: 'quotation', sql: `SELECT quotation_id AS id FROM sales_order WHERE company_id=$1 AND id=$2 AND quotation_id IS NOT NULL UNION SELECT id FROM quotation WHERE company_id=$1 AND merged_into_so=$2` },
   { from: 'sales_order', to: 'deal', sql: `SELECT id FROM deal WHERE company_id=$1 AND so_id=$2` },
@@ -110,7 +110,7 @@ export interface Impact {
   vat: { out: string; in: string }
 }
 
-async function loadDoc(tx: Tx, companyId: string, type: DocType, id: string): Promise<Omit<ChainDoc, 'children'> | null> {
+export async function loadDoc(tx: Tx, companyId: string, type: DocType, id: string): Promise<Omit<ChainDoc, 'children'> | null> {
   const s = SPECS[type]
   const r = (await tx.query<{ no: string; date: string; amount: string | null; status: string; party: string | null; currency: string | null }>(
     `SELECT x.doc_no AS no, to_char(${s.date}, 'YYYY-MM-DD') AS date, (${s.amount})::text AS amount, (${s.status})::text AS status,

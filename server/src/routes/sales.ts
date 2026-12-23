@@ -263,9 +263,9 @@ async function owedOnInvoices(tx: Tx, companyId: string, soIds: string[]): Promi
  *  what is invoiced and still to go out. */
 const inOrder = (saleOrder: SaleOrder[] | undefined, lines: SLine[], owed?: Map<number, Decimal>): { saleOrder?: SaleOrder[]; lines: SLine[] } => !saleOrder ? { lines }
   : { saleOrder, lines: invoicesAhead(saleOrder) ? lines.map(l => l.kind === 'stock' ? { ...l, toInvoiceAhead: l.toDeliver, ...(owed?.has(l.lineNo) ? { onInvoice: owed.get(l.lineNo)!.toFixed(4) } : {}) } : l) : lines }
-const follows = (o: Pick<SODoc, 'saleOrder'>): SaleOrder[] => o.saleOrder ?? SALE_DEFAULT
+export const follows = (o: Pick<SODoc, 'saleOrder'>): SaleOrder[] => o.saleOrder ?? SALE_DEFAULT
 /** All that may be invoiced on an order line now: what went out, and goods still in the store where the invoice comes first. */
-const canInvoiceQty = (l: SLine) => D(l.toInvoice).plus(l.toInvoiceAhead ?? 0)
+export const canInvoiceQty = (l: SLine) => D(l.toInvoice).plus(l.toInvoiceAhead ?? 0)
 
 /** Workflow Studio 2A: refuse a delivery that is not this order's next document, and say which one is. */
 function mayDeliver(o: Pick<SODoc, 'saleOrder' | 'docNo'>, how: 'alone' | 'together') {
@@ -294,7 +294,7 @@ async function readLinesMany(tx: Tx, companyId: string, kind: 'q' | 'so', ids: s
 }
 
 interface SODoc { creditHeld?: boolean; id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual ones */ saleOrder?: SaleOrder[]; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
-async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
+export async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
             o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
@@ -443,7 +443,7 @@ interface ILine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo
   received: string; toReceive: string }
 interface IDoc { id: string; docNo: string; date: string; dueDate: string; customerId: string; customerName: string; customerTrn: string | null; soId: string | null; soNo: string | null; wh: string; whName: string; branchId: string; /** its goods go out only once it is paid */ payFirst: boolean; subtotal: string; vat: string; total: string; paid: string; credited: string; outstanding: string; customerRef: string; currency: string | null; fxRate: string | null; fxTotal?: string | null; lines: ILine[]
   deliveries: { id: string; docNo: string; date: string; fromOrder: boolean }[]; orders: { id: string; docNo: string }[]; receipts: { id: string; docNo: string; date: string; receivedBy: string; note: string; lines: { sku: string; qty: string }[] }[] }
-async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc | null> {
+export async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc | null> {
   const r = await tx.query(
     `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", c.trn AS "customerTrn",
             json_build_object('address', c.address, 'address2', c.address2, 'area', c.area, 'city', c.city, 'state', c.state, 'country', c.country, 'poBox', c.po_box, 'postalCode', c.postal_code) AS "customerAddress",

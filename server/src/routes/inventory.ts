@@ -60,7 +60,7 @@ const TLINE_VALUES = `(SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE 
                 AND m.wh=(SELECT x.from_wh FROM transfer x WHERE x.company_id=l.company_id AND x.id=l.transfer_id)) AS "returnedValue",
             l.requested_qty AS "requested", l.approve_reason AS "approveReason", l.short_qty AS "short", l.short_reason AS "shortReason",
             l.returned_qty AS "returned", l.written_off_qty AS "writtenOff", l.written_off_value AS "writtenOffValue"`
-async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc | null> {
+export async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc | null> {
   const t = await tx.query(
     `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
             t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
