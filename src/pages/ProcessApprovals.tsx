@@ -8,7 +8,8 @@ import { companyWhen } from '../lib/when'
 import { t as tx, tf } from '../lib/i18n'
 import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateStepOnServer, musterStepOnServer, payrollStepOnServer } from '../lib/server'
 import { SidePanel } from './ProcessSetup'
-import { approveManyOnServer, tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, isMaster, type Delegate, type ManyResult, type MasterKind, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
+import { TodoList } from './TodoList'
+import { approveManyOnServer, takeTodoNext, todosOnServer, TODO_EVENT, tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, isMaster, type Delegate, type ManyResult, type MasterKind, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
 
 const DRAWER: Partial<Record<TaskRow['docType'], (id: string) => DrawerSpec>> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
   sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }), transfer_request: id => ({ kind: 'transfer', id }), expense_claim: id => ({ kind: 'claim', id }) }
@@ -17,7 +18,8 @@ const ownPanel = (r: TaskRow): DrawerSpec | undefined => r.source === 'workflow'
 const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue' | 'neutral'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue', cancelled: 'neutral' }
 const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back', cancelled: 'Cancelled' }
 const when = (at: string) => !at ? '' : at.length === 10 ? fmtDate(at) : companyWhen(at, { year: false })
-const TABS: [TaskBox, string][] = [['mine', 'To approve'], ['sent', 'Sent by me'], ['returned', 'Returned to me'], ['done', 'Done'], ['all', 'All']]
+type Tab = TaskBox | 'todo'
+const TABS: [Tab, string][] = [['mine', 'To approve'], ['todo', 'To do'], ['sent', 'Sent by me'], ['returned', 'Returned to me'], ['done', 'Done'], ['all', 'All']]
 const EMPTY: Record<TaskBox, [string, string]> = {
   mine: ['Nothing is waiting for you', 'Documents that need your approval appear here, and in the bell at the top.'],
   sent: ['Nothing here', 'Documents you sent for approval appear here until they are decided and after.'],
@@ -52,7 +54,10 @@ async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ st
  */
 export function ServerApprovals() {
   const { idx, serverAct, busy, openDrawer, toast, navigate } = useApp()
-  const [tab, setTab] = useState<TaskBox>('mine')
+  const [at, setTab] = useState<Tab>(() => takeTodoNext() ? 'todo' : 'mine')
+  // To do is a list of its own; the approvals behind it stay read for their counts
+  const todo = at === 'todo', tab: TaskBox = at === 'todo' ? 'mine' : at
+  const [todos, setTodos] = useState(0)
   const [got, setGot] = useState<{ tab: TaskBox; rows: TaskRow[] } | null>(null)
   const [counts, setCounts] = useState({ mine: 0, returned: 0 })
   const [ask, setAsk] = useState<{ row: TaskRow; what: 'reject' | 'send-back' } | null>(null)
@@ -70,6 +75,8 @@ export function ServerApprovals() {
   const load = useCallback(() => { tasksOnServer(tab).then(r => { setGot({ tab, rows: r.rows }); setCounts(r.counts) }, e => { setGot({ tab, rows: [] }); toast('err', (e as Error).message) }) }, [tab, toast])
   // read again whenever the books reload (a decision here or on a document)
   useEffect(() => { load() }, [load, idx.data])
+  useEffect(() => { if (!todo) todosOnServer('open').then(r => setTodos(r.open), () => undefined) }, [idx.data, todo])
+  useEffect(() => { const h = () => { if (takeTodoNext()) setTab('todo') }; window.addEventListener(TODO_EVENT, h); return () => window.removeEventListener(TODO_EVENT, h) }, [])
   // an answer for the tab just left is not shown under the new one
   const rows = got?.tab === tab ? got.rows : null
   const docs = [...new Set((rows ?? []).map(r => r.doc))].sort(), branches = [...new Map((rows ?? []).filter(r => r.branchId).map(r => [r.branchId, r.branchName]))]
@@ -100,17 +107,18 @@ export function ServerApprovals() {
   return (
     <div data-testid="proc-approvals">
       <div className="toolbar slim pa-bar">
-        <div className="seg" role="tablist" aria-label={tx('My Tasks')}>{TABS.map(([id, label]) => { const n = id === 'mine' ? counts.mine : id === 'returned' ? counts.returned : 0
-          return <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { if (id === tab) { load(); return } setOpen(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{tx(label)}{n > 0 && <span data-testid={`pa-count-${id}`}> ({n})</span>}</button> })}</div>
+        <div className="seg" role="tablist" aria-label={tx('My Tasks')}>{TABS.map(([id, label]) => { const n = id === 'mine' ? counts.mine : id === 'todo' ? todos : id === 'returned' ? counts.returned : 0
+          return <button key={id} role="tab" aria-selected={at === id} className={at === id ? 'on' : ''} onClick={() => { if (id === at) { load(); return } setOpen(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{tx(label)}{n > 0 && <span data-testid={`pa-count-${id}`}> ({n})</span>}</button> })}</div>
         <input type="search" className="pa-find" value={find} onChange={e => setFind(e.target.value)} placeholder={tx('Search number, name or reason')} aria-label={tx('Search number, name or reason')} data-testid="pa-find" />
-        <select value={docOn} onChange={e => setDoc(e.target.value)} aria-label={tx('Document')} data-testid="pa-doc"><option value="">{tx('All documents')}</option>{docs.map(d => <option key={d} value={d}>{tx(d)}</option>)}</select>
-        <select value={branchOn} onChange={e => setBranch(e.target.value)} aria-label={tx('Branch')} data-testid="pa-branch"><option value="">{tx('All branches')}</option>{branches.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+        {!todo && <><select value={docOn} onChange={e => setDoc(e.target.value)} aria-label={tx('Document')} data-testid="pa-doc"><option value="">{tx('All documents')}</option>{docs.map(d => <option key={d} value={d}>{tx(d)}</option>)}</select>
+        <select value={branchOn} onChange={e => setBranch(e.target.value)} aria-label={tx('Branch')} data-testid="pa-branch"><option value="">{tx('All branches')}</option>{branches.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></>}
         <label className="ps-check"><input type="checkbox" checked={late} onChange={e => setLate(e.target.checked)} data-testid="pa-late" /> {tx('Overdue only')}</label>
       </div>
-      {together.length > 1 && <div className="pa-many" data-testid="pa-many">
+      {todo && <TodoList words={words} late={late} onOpen={setTodos} />}
+      {!todo && together.length > 1 && <div className="pa-many" data-testid="pa-many">
         <label className="ps-check"><input type="checkbox" checked={chosen.length === Math.min(together.length, 50)} onChange={e => setPicked(e.target.checked ? together.slice(0, 50).map(r => r.id) : [])} data-testid="pa-many-all" /> {tf('Choose all that can be approved together ({n})', { n: Math.min(together.length, 50) })}</label>
         {chosen.length > 0 && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => setMany({ rows: chosen, done: null })} data-testid="pa-many-open">{tf('Approve {n} together…', { n: chosen.length })}</Btn>}</div>}
-      <div className="card table-card pa-stack">
+      {!todo && <div className="card table-card pa-stack">
         {!rows ? <p className="small muted" style={{ padding: 14 }}>{tx('Loading…')}</p>
           : !rows.length ? <EmptyState title={EMPTY[tab][0]}>{tx(EMPTY[tab][1])}</EmptyState>
           : !shown.length && filtered ? <EmptyState title="Nothing matches these filters" action={<Btn onClick={clear} data-testid="pa-clear">Clear filters</Btn>}>{tx('Change the search or the filters to see more.')}</EmptyState> : (
@@ -136,8 +144,8 @@ export function ServerApprovals() {
               </tr>
               {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>{r.source === 'workflow' ? `${tf('Level {n}', { n: s.level })}${s.side ? `, ${s.side}` : ''}: ` : ''}{tx(WORD[s.decision] ?? s.decision)}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> ({tf('for {who}', { who: s.actingFor })})</span> : null}</span></li>)}</ul></td></tr>}
             </Fragment>)}</tbody></table>)}
-      </div>
-      <Delegates />
+      </div>}
+      {!todo && <Delegates />}
       {many && <Many rows={many.rows} done={many.done} busy={busy} onClose={() => setMany(null)} onApprove={() => approveMany(many.rows)} />}
       {review && <Review row={review} busy={busy} onClose={() => setReview(null)} onApprove={() => decide(review, 'approve')} onReject={() => askWhy(review, 'reject')} onBack={() => askWhy(review, 'send-back')} />}
       {move && <Reassign row={move} onClose={() => setMove(null)} />}

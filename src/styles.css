@@ -3049,6 +3049,13 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-holiday-days { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .ps-pop { max-height: 68vh; overflow: auto; padding-inline-end: 4px; min-width: min(640px, 86vw); }
 @media (max-width: 640px) { .ps-pop { min-width: 0; } .ps-pop .btn { white-space: normal; text-align: start; } }
+.ps-auto-soon { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.ps-auto-days { display: inline-flex; align-items: center; gap: 6px; }
+.ps-auto-days input { width: 76px; }
+.ps-auto-pop details { margin: 6px 0; border-top: 1px solid var(--line-2); padding-top: 8px; }
+.ps-auto-pop summary { cursor: pointer; color: var(--teal-2); font-weight: 600; margin-bottom: 8px; }
+.ps-auto-says { background: var(--teal-soft); border: 1px solid var(--teal-line); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
+.pa-todo-seg { margin-bottom: 10px; }
 .ps-pop h4 { margin: 14px 0 4px; }
 .ps-problems { color: var(--red); font-weight: 600; }
 .ps-panel-wrap { position: fixed; inset: 0; z-index: 60; }
