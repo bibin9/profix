@@ -251,6 +251,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'estimated-value': 'How much you expect the lead to be worth, before VAT. Used to rank leads.',
   'exempt-income': 'Income that is exempt from Corporate Tax, such as qualifying dividends. Taken out of taxable income.',
   'existing-customer': 'The customer this lead already is, if they are already in your books.',
+  'existing-rules': 'The approval rules the document has now. Keep them and add the new ones after, or replace them.',
   'expected': 'The quantity or date you expect.',
   'expected-back': 'The date the subcontractor should send the finished goods back.',
   'expected-close': 'The date you expect the deal to be won or lost. Used for the sales forecast.',

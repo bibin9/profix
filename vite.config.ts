@@ -10,8 +10,10 @@ const proxy = process.env.VITE_SERVER === '1' ? { '/api': { target: api, changeO
 // them already downloads only the app's own code again (speed review 9 Dec), instead of the whole 3.4 MB each time.
 const vendor = [
   { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-  { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|@reduxjs|react-redux|redux|redux-thunk|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3|use-sync-external-store|tiny-invariant|internmap|clsx)[\\/]/ },
+  { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-(?!drag|zoom|selection|transition|dispatch)[^\\/]+|victory-vendor|@reduxjs|react-redux|redux|redux-thunk|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3|use-sync-external-store|tiny-invariant|internmap|clsx)[\\/]/ },
+  // the chart of Workflow Studio (23 Dec) loads only when its Canvas view is opened
+  { name: 'vendor-canvas', test: /node_modules[\\/](@xyflow|zustand|classcat|react-compiler-runtime|d3-(drag|zoom|selection|transition|dispatch))[\\/]/ },
   // html2canvas-pro (the WhatsApp PDF, 13 Dec) loads only when a WhatsApp popup opens, like pdfjs-dist
-  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro)/ },
+  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro|@xyflow|zustand|classcat|react-compiler-runtime)/ },
 ]
 export default defineConfig({ plugins: [react()], base: './', css: { postcss: { plugins: [scaleText()] } }, build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })
