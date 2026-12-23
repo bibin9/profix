@@ -4287,6 +4287,11 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .blocked-card .logo-tagged { align-items: center; }
 .sb-mobile .brand-tag, .blocked-card .brand-tag { color: var(--muted); }
 .logo-text:has(> .brand-tag) > .wordmark { align-self: flex-start; }
+
+/* Workflow Studio, Phase 4: describe it in your own words */
+.sg-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; } .sg-examples .chip-lite { white-space: normal; text-align: start; }
+.sg-was { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.sg-box:focus { outline: none; }
 /* Report step 11 (21 Dec): Cash Purchases & VAT, the 12-month cash bar with its 80% and 95% marks */
 .cv-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line, #e5e7eb); margin: 4px 0 14px; overflow: hidden; }
 .cv-bar-fill { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--teal, #0f766e); border-radius: 4px; }

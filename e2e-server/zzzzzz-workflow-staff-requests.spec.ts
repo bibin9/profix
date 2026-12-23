@@ -41,8 +41,8 @@ test.beforeAll(async ({ browser }) => {
     expect((await c.post('/api/auth/change-password', { data: { current: 'Profix-start-2026', next: NEW_PW } })).ok()).toBe(true)
     await signIn(page, 'layla')
   }
-  const all = await api(page, 'get', '/users') as unknown as Row[], id = (n: string) => all.find(x => x.name === n)!.id
-  await api(page, 'put', '/process/people', { branches: [{ id: 'BR-DXB', managerId: id('Omar Farouk') }, { id: 'BR-SHJ', managerId: id('Sara Nasser') }] })
+  const all = await api(page, 'get', '/users') as unknown as Row[], id = (u: string) => all.find(x => x.email === `${u}@marwacoast.example`)!.id
+  await api(page, 'put', '/process/people', { branches: [{ id: 'BR-DXB', managerId: id('omar') }, { id: 'BR-SHJ', managerId: id('sara') }] })
   await signIn(page, 'mariam')
   emp = (await api(page, 'post', '/employees', { name: EMP, department: 'Site', branchId: 'BR-DXB', nationality: 'Indian', designation: 'Electrician', joinDate: day(-400), basic: '4000', housing: '1000', transport: '500', visaExpiry: day(500), eidNo: '784-1991-1234567-1', eidExpiry: day(500), passportNo: 'P1', passportExpiry: day(900), laborCardNo: '10000000000123', payMethod: 'cash', leaveBalance: 20 })).id
   await page.close()
