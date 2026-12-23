@@ -18,6 +18,13 @@ import { t, tCount, tf } from '../lib/i18n'
    itself is unchanged: written with every change and sign-in, append-only in the database. */
 
 const PAGE = 50
+/** All rows: the server gives 500 at a time, up to 5,000 entries on one page (narrow the dates for more). */
+const MOST = 5000
+async function everything(query: (limit: number, offset: number) => Promise<AuditPage>, live: () => boolean): Promise<AuditPage> {
+  const first = await query(500, 0), rows = new Map(first.rows.map(r => [r.id, r]))
+  for (let at = 500; at < Math.min(first.total, MOST) && live(); at += 500) for (const r of (await query(500, at)).rows) rows.set(r.id, r)
+  return { ...first, rows: [...rows.values()] }
+}
 /** The Audit Log on the server: who did what and when, in which role, a page at a time, with filters. */
 export function ServerAuditLog() {
   const onBar = useOnReportBar()
@@ -42,9 +49,9 @@ export function ServerAuditLog() {
   }, [f])
   useEffect(() => {
     let live = true
-    const lim = size || 500
     setBusy(true)
-    query(lim, size ? page * size : 0).then(r => { if (live) { setData(r); setErr(''); setBusy(false) } }, (e: Error) => { if (live) { setErr(e.message); setBusy(false) } })
+    const got = size ? query(size, page * size) : everything(query, () => live)
+    got.then(r => { if (live) { setData(r); setErr(''); setBusy(false) } }, (e: Error) => { if (live) { setErr(e.message); setBusy(false) } })
     return () => { live = false }
   }, [query, size, page, tick])
   const set = (k: keyof typeof f, v: string) => { setF(x => ({ ...x, [k]: v })); setPage(0) }
@@ -58,7 +65,7 @@ export function ServerAuditLog() {
   const openRow = (r: Row) => { const s = auditTarget(r._e as unknown as AuditEntry); if (s) openDrawer(s) }
   const csv = async () => {
     try {
-      const all = await query(500, 0)
+      const all = await everything(query, () => true)
       downloadText('audit-log.csv', ['When,User,Role,Record type,Reference,Action,Detail', ...all.rows.map(e => [companyWhen(e.at, { year: true }), e.userName ?? 'System', e.roleName ?? '', entityLabel(e.entity), e.ref ?? e.entityId, actionLabel(e.action), auditDetail(e)]
         .map(v => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, m => `'${m}`)}"`).join(','))].join('\n'), 'text/csv')
       if (all.total > all.rows.length) toast('ok', tf('Exported the newest {n} entries. Narrow the dates for older ones.', { n: all.rows.length }))
@@ -85,6 +92,7 @@ export function ServerAuditLog() {
         empty={<EmptyState title={filtered ? t('No entries match these filters') : t('No activity yet')}>{filtered ? t('Clear a filter or widen the dates.') : t('Sign-ins and every change to documents, masters and settings appear here.')}</EmptyState>}
         cols={[{ key: 'at', label: 'When', card: 'amount', noSort: true }, { key: 'user', label: 'User', card: 'party', noSort: true }, { key: 'role', label: 'Role', noSort: true }, { key: 'entity', label: 'Record type', noSort: true }, { key: 'ref', label: 'Reference', card: 'title', noSort: true, render: r => auditTarget(r._e as unknown as AuditEntry) ? <span className="link" data-testid="audit-open">{String(r.ref)}</span> : String(r.ref) },
           { key: 'action', label: 'Action', card: 'status', noSort: true }, { key: 'detail', label: 'Detail', wrap: true, noSort: true }]} />
+        {!size && !busy && total > rows.length && <p className="muted small" style={{ padding: '8px 16px' }} role="note" data-testid="audit-most">{tf('The newest {n} entries are shown. Narrow the dates for older ones.', { n: rows.length })}</p>}
         {total > PAGE && <Pager total={total} size={size} page={page} setSize={n => { setSize(n); setPage(0) }} setPage={setPage} label="Audit Log" />}
       </div>}
     </div>

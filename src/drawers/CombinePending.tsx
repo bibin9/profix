@@ -5,6 +5,7 @@
    is lost when it is closed; once the combined document is posted the form closes and the new document opens.
    Documents go together only from one party, one branch (and store, where goods move) and one currency; the others are
    shown greyed with the reason. Server mode only. */
+import { useFindPages } from '../components/PagedRows'
 import { draftTitle } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
 import { FileText, ClipboardList, Layers, Undo2 } from 'lucide-react'
@@ -288,6 +289,13 @@ export function ReturnedTogether({ side, id }: { side: 'customer' | 'supplier'; 
     {others.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: side === 'customer' ? 'srn' : 'prn', id: o.id })}>{o.no}</button></span>)}</p>
 }
 
+/** Reads many documents 20 at a time, so a customer with hundreds of invoices gets every one of them without flooding the server. */
+async function inTurn<T>(ids: string[], get: (id: string) => Promise<T>): Promise<T[]> {
+  const out: T[] = []
+  for (let i = 0; i < ids.length; i += 20) out.push(...await Promise.all(ids.slice(i, i + 20).map(get)))
+  return out
+}
+
 /**
  * One return over several invoices of a customer or several purchase orders of a supplier (Phase 3, 16 Dec). Tick the
  * documents (one branch and one currency), enter what comes back on each line, give the reason, and post: one credit
@@ -303,7 +311,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
   const docs = !party ? [] : cust
     ? idx.data.invoices.filter(i => i.customerId === party && returnableOnInvoice(idx.data, i.id).some(r => r.left > 0)).map(i => i.id)
     : idx.data.pos.filter(o => o.supplierId === party && returnable(idx.data, o.id).some(r => r.left > 0)).map(o => o.id)
-  const ids = docs.slice(0, 40).join(',')
+  const ids = docs.join(',')
   const key = `${side}|${party}|${ids}`
   const [got, setGot] = useState<{ key: string; rows: RetRow[] } | null>(null)
   const rows = !party ? [] : got?.key === key ? got.rows : null
@@ -312,13 +320,13 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
     let on = true
     const list = ids.split(',').filter(Boolean)
     const load = cust
-      ? Promise.all(list.map(id => api<SInvFull>('GET', `/sales-invoices/${id}`).catch(() => null))).then(xs => xs.flatMap(v => !v ? [] : v.lines.map(l => {
+      ? inTurn(list, id => api<SInvFull>('GET', `/sales-invoices/${id}`).catch(() => null)).then(xs => xs.flatMap(v => !v ? [] : v.lines.map(l => {
         const back = Math.max(0, Number(l.delivered) - Number(l.returned))
         const max = l.stock ? Math.min(Number(l.toCredit), back) : Number(l.toCredit)
         return { docId: v.id, docNo: v.docNo, date: String(v.date).slice(0, 10), branchId: v.branchId, currency: v.currency ?? null, fxRate: v.fxRate ?? null, place: v.whName ?? '',
           lineNo: l.lineNo, sku: l.sku, name: l.name, stock: l.stock, max, unit: Number(l.qty) ? Number(l.net) / Number(l.qty) : 0 }
       })))
-      : Promise.all(list.map(id => api<SPORet>('GET', `/purchase-orders/${id}`).catch(() => null))).then(xs => xs.flatMap(o => !o ? [] : o.lines.map(l => ({
+      : inTurn(list, id => api<SPORet>('GET', `/purchase-orders/${id}`).catch(() => null)).then(xs => xs.flatMap(o => !o ? [] : o.lines.map(l => ({
         docId: o.id, docNo: o.docNo, date: String(o.date).slice(0, 10), branchId: o.branchId, currency: o.currency ?? null, fxRate: o.fxRate ?? null, place: o.whName ?? '',
         lineNo: l.lineNo, sku: l.sku, name: l.name, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice) }))))
     load.then(r => { if (on) setGot({ key, rows: r.filter(x => x.max > 0) }) })
@@ -334,7 +342,8 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
   const first = sources.find(o => o.docId === picked[0])
   const clash = (o: RetRow, base: RetRow | undefined) => !base || o.docId === base.docId ? '' : o.branchId !== base.branchId ? tr('another branch')
     : (o.currency ?? '') !== (base.currency ?? '') || (o.currency && o.fxRate !== base.fxRate) ? `${tr('in')} ${o.currency ?? tr('the base currency')}` : ''
-  const fits = sources.filter(o => !clash(o, first ?? sources[0]))
+  const docList = useFindPages(sources, o => [o.docNo, o.date, fmtDate(o.date), o.place, o.currency ?? '', ...(rows ?? []).filter(r => r.docId === o.docId).map(r => `${r.sku} ${r.name}`)].join(' '), 'Documents', 'ret-multi', party)
+  const fits = docList.found.filter(o => !clash(o, first ?? sources[0]))
   const docsState = pageState(new Set(picked), fits.map(o => o.docId))
   const pickAll = () => { if (docsState === 'all') setPicked([]); else setPicked(p => [...p, ...fits.map(o => o.docId).filter(id => !p.includes(id))]) }
   const toggle = (id: string) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id])
@@ -378,13 +387,15 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
       {party && rows && !sources.length && <p className="muted" data-testid="ret-multi-none">{t(cust ? 'No invoice of this customer has goods that can come back in your branches.' : 'No order of this supplier has goods that can go back in your branches.')}</p>}
       {sources.length > 0 && <Section title={cust ? 'Invoices with goods that can come back' : 'Orders with goods that can go back'}>
         <p className="muted small">{t('Documents go on one return only when they are for the same branch and in the same currency. The first one ticked decides.')}</p>
-        <table className="dt" data-testid="ret-multi-docs"><thead><tr><th className="sel-cell"><SelCheck state={docsState} onChange={pickAll} disabled={!fits.length} label={t('Select every document that can go on this return')} testid="ret-multi-pick-all" /></th>
+        {docList.box}{docList.none}
+        {!docList.none && <table className="dt" data-testid="ret-multi-docs"><thead><tr><th className="sel-cell"><SelCheck state={docsState} onChange={pickAll} disabled={!fits.length} label={t('Select every document that can go on this return')} testid="ret-multi-pick-all" /></th>
           <th>{docWord}</th><th>{t('Date')}</th><th>{t('Store')}</th><th>{t('Can come back')}</th></tr></thead>
-          <tbody>{sources.map(o => { const off = clash(o, first); return <tr key={o.docId} className={off ? 'muted' : undefined} data-testid={`ret-multi-doc-${o.docNo}`}>
+          <tbody>{docList.rows.map(o => { const off = clash(o, first); return <tr key={o.docId} className={off ? 'muted' : undefined} data-testid={`ret-multi-doc-${o.docNo}`}>
             <td className="sel-cell"><input type="checkbox" className="sel-check" checked={picked.includes(o.docId)} disabled={!!off && !picked.includes(o.docId)} onChange={() => toggle(o.docId)} aria-label={`${t('Return on')} ${o.docNo}`} data-testid={`ret-multi-pick-${o.docNo}`} /></td>
             <td><button className="link" onClick={() => openDrawer(cust ? { kind: 'invoice', id: o.docId } : { kind: 'po', id: o.docId })}>{o.docNo}</button>{off && <div className="small" data-testid={`ret-multi-off-${o.docNo}`}>{t('Not with')} {first?.docNo}: {off}</div>}</td>
             <td>{fmtDate(o.date)}</td><td>{o.place}{o.currency ? ` · ${o.currency}` : ''}</td>
-            <td className="small">{(rows ?? []).filter(r => r.docId === o.docId).map(r => `${fmtQty(r.max)} × ${r.sku}`).join(', ')}</td></tr> })}</tbody></table>
+            <td className="small">{(rows ?? []).filter(r => r.docId === o.docId).map(r => `${fmtQty(r.max)} × ${r.sku}`).join(', ')}</td></tr> })}</tbody></table>}
+        {docList.pager}
       </Section>}
       {chosen.length > 0 && <Section title="What comes back">
         <table data-qcols="3 4" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>

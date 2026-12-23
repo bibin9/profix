@@ -1,3 +1,4 @@
+import { usePages } from '../components/PagedRows'
 import { useMemo, useRef, useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -69,6 +70,7 @@ export function CustomerGroupForm({ cur, typed, exclude, onClose, onSaved }: { c
   const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const shown = all.filter(c => (!only || picked.has(c.id)) && words.every(w => `${c.name} ${c.code} ${c.city} ${c.area ?? ''} ${c.category ?? ''} ${c.customerType ?? ''}`.toLowerCase().includes(w)))
   const on = shown.filter(c => picked.has(c.id)).length
+  const pages = usePages(shown, 'Customers in this group', `${find}|${only}`)
   const disc = f.discount.trim() === '' ? 0 : Number(f.discount)
   const discOk = Number.isFinite(disc) && disc >= 0 && disc < 100
   const set = (ids: string[], yes: boolean) => setPicked(p => { const n = new Set(p); for (const id of ids) { if (yes) n.add(id); else n.delete(id) } return n })
@@ -100,12 +102,13 @@ export function CustomerGroupForm({ cur, typed, exclude, onClose, onSaved }: { c
       <div className="cg-list">
         <label className="cg-row cg-all"><SelCheck state={!shown.length || !on ? 'none' : on === shown.length ? 'all' : 'some'} onChange={() => set(shown.map(c => c.id), on !== shown.length)} label={t('Choose every customer shown')} testid="cg-tick-all" disabled={!shown.length} />
           <b>{tf('All {n} shown', { n: shown.length })}</b></label>
-        {shown.map(c => <label key={c.id} className="cg-row" data-testid={`cg-row-${c.id}`}><SelCheck state={picked.has(c.id)} onChange={() => set([c.id], !picked.has(c.id))} label={c.name} testid={`cg-tick-${c.id}`} />
+        {pages.rows.map(c => <label key={c.id} className="cg-row" data-testid={`cg-row-${c.id}`}><SelCheck state={picked.has(c.id)} onChange={() => set([c.id], !picked.has(c.id))} label={c.name} testid={`cg-tick-${c.id}`} />
           <span className="cg-name">{c.name} <span className="muted small">{c.code} · {c.city}</span></span>
           {groupName(c.customerGroupId) && <span className="small cg-moves" data-testid={`cg-moves-${c.id}`}>{picked.has(c.id) ? tf('Moves here from {group}', { group: groupName(c.customerGroupId)! }) : tf('In {group}', { group: groupName(c.customerGroupId)! })}</span>}
           {(c.priceListId || c.defaultDiscount) && <span className="small muted">{t('Has own terms')}</span>}</label>)}
         {!shown.length && <p className="muted small cg-none">{t('No customer matches.')}</p>}
       </div>
+      {pages.pager}
       {newPl && <NewList typed={newPl.typed} onClose={() => { setNewPl(null); setTimeout(() => plRef.current?.focus(), 0) }} onCreated={id => setF(x => ({ ...x, priceListId: id }))} />}
     </Modal>
   )

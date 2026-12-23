@@ -191,7 +191,7 @@ export function CompanySettings() {
           <div className="form-grid flat">
             <Field label="Trade name"><input value={f.name} onChange={s('name')} data-testid="company-name" /></Field>
             <Field label="Legal name"><input value={f.legalName} onChange={s('legalName')} /></Field>
-            <Field label="TRN (VAT registration)" hint="15 digits"><input value={f.trn} onChange={s('trn')} inputMode="numeric" /></Field>
+            <Field label="TRN (VAT registration)" hint="15 digits"><input value={f.trn} onChange={s('trn')} inputMode="numeric" data-check={currencyCode() === 'AED' ? undefined : 'off'} /></Field>
             <Field label="Phone"><input value={f.phone} onChange={s('phone')} /></Field>
             <Field label="Email"><input type="email" value={f.email} onChange={s('email')} /></Field>
             <Field label="Fiscal year starts (DD-MM)"><input value={f.fiscalYearStart} onChange={s('fiscalYearStart')} /></Field>

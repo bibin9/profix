@@ -3914,6 +3914,8 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 /* round 16: a note under a line's quantity or price when it is over a limit (red) or unusually large (amber) */
 .line-limit-note { display: block; margin-top: 3px; font-size: .78em; font-weight: 500; line-height: 1.3; text-align: start; white-space: normal; max-width: 260px; margin-inline-start: auto; }
 .line-limit-error { color: var(--red, #b42318); }
+/* under a form box the note starts where the box does, like the help text */
+.field > .line-limit-note { margin-inline-start: 0; max-width: none; }
 .line-limit-check { color: #92400e; }
 html.dark .line-limit-check { color: #fbbf24; }
 html.dark .line-limit-error { color: #fca5a5; }
@@ -4292,6 +4294,11 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .sg-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; } .sg-examples .chip-lite { white-space: normal; text-align: start; }
 .sg-was { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
 .sg-box:focus { outline: none; }
+
+/* 23 Dec: the search over a long list of tick boxes (approvers, categories) stands on its own line above them */
+.ps-tick-find { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+.ps-tick-find input { flex: 0 1 320px; min-width: 0; font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); }
+.grid-pager [data-testid="grid-page"] { white-space: nowrap; }
 /* Report step 7 (21 Dec): Settings › Sample Data › Tidy test branches and users */
 .tidy-h { font-size: 14px; margin: 14px 0 6px; }
 .tidy-table .input { min-width: 180px; width: 100%; }

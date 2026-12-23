@@ -121,7 +121,7 @@ export function SalesmenPage() {
         </div>
         <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
-      <div className="card table-card"><DataTable rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
+      <div className="card table-card"><DataTable tools caption="Salesmen" rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'emp', label: 'Employee' }, { key: 'customers', label: 'Customers', type: 'num' },
           { key: 'target', label: 'Monthly target', type: 'aed', total: true }, { key: 'mtd', label: 'Sales this month', type: 'aed', total: true }, { key: 'pct', label: 'Achieved', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
     </div>

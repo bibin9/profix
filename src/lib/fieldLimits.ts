@@ -7,13 +7,17 @@
  * - a box kept to cents or to 3 or 4 places (step 0.01, 0.001, 0.0001) says how many decimals it takes;
  * - a box that holds no number at all (the browser could not read what was typed, or letters in a number box) asks for a number;
  * Number boxes are type number, and text boxes that bring up the number keypad (inputmode decimal or numeric).
- * - a date box with a day that cannot be real, or a year before 1900 or after 2100, asks for a real date.
+ * - a date box with a day that cannot be real, or a year before 1900 or after 2100, asks for a real date;
+ * - a text box with a format (phone, email, TRN, IBAN, SWIFT, Emirates ID, passport, PO Box, name…) follows its rule in
+ *   fieldRules.ts (23 Dec). It is told by the box's label, or by data-check on the box ("off" where the form has its own check).
+ *   A key the box can't hold, such as a letter or a 10th digit in a UAE mobile, is not taken; the note comes as the cursor leaves.
  * A note under the box says what is wrong, and the window's main button (save, post, create…) is held back with the cursor
  * on the first such box. Only boxes the user has changed are checked, so a record saved long ago still opens and saves.
  * The server refuses the same figures on its own (server/src/bodyLimits.ts).
  */
 import { getLang } from './i18n'
 import { isQtyBox, isPriceBox } from './lineLimits'
+import { rangeOf, rangeProblem, takesKey, textKindOf, textProblem, type TextKind } from './fieldRules'
 
 export const MONEY_MAX = 999_999_999.99
 export const QTY_MAX = 9_999_999
@@ -71,17 +75,32 @@ export function dateProblem(value: string, badInput = false, ar = false): Proble
 
 const usable = (t: unknown): t is HTMLInputElement => t instanceof HTMLInputElement && !t.disabled && !t.readOnly
 const isDateBox = (t: HTMLInputElement) => t.type === 'date'
-/** a number box: type number, or a text box that brings up the number keypad (inputmode decimal or numeric) */
-const isFieldNum = (t: HTMLInputElement) => (t.type === 'number' || (t.type === 'text' && /^(decimal|numeric)$/.test(t.inputMode))) && !t.classList.contains('qty-mix')
+/** the box's own label, alone: only a box inside a form field has one */
+const fieldLabel = (t: HTMLInputElement) => t.closest<HTMLElement>('.field')?.dataset.label ?? ''
+/** the format a text box follows, if any */
+function textKind(t: HTMLInputElement): TextKind | null {
+  if (!/^(text|email|tel)$/.test(t.type) || t.dataset.check === 'off') return null
+  return (t.dataset.check as TextKind | undefined) ?? textKindOf(fieldLabel(t))
+}
+/** the calling code kept in its own box beside a phone */
+const callingCodeBox = (t: HTMLInputElement) => container(t).querySelector<HTMLInputElement>('.field[data-label="Calling code"] input')
+/** a number box: type number, a text box that brings up the number keypad (inputmode decimal or numeric), or one whose label says a figure is wanted */
+const isFieldNum = (t: HTMLInputElement) => (t.type === 'number' || (t.type === 'text' && !textKind(t)
+  && (/^(decimal|numeric)$/.test(t.inputMode) || !!rangeOf(fieldLabel(t)) || (CURRENCY.test(fieldLabel(t)) && kindOf(fieldLabel(t)) === 'money')))) && !t.classList.contains('qty-mix')
 /** a document line's quantity or price: lineLimits.ts says when it is too large; this still says when it is below zero or too precise */
 const isLineBox = (t: HTMLInputElement) => t.type === 'number' && (isQtyBox(t) || isPriceBox(t))
 
 function problemOf(t: HTMLInputElement, ar: boolean): Problem {
   if (isDateBox(t)) return dateProblem(t.value, !!t.validity?.badInput, ar)
+  const kind = textKind(t)
+  if (kind) return textProblem(kind, t.value, { code: callingCodeBox(t)?.value }, ar) || null
   if (!isFieldNum(t)) return null
   const min = t.getAttribute('min')
   return numberProblem(t.value, { kind: isLineBox(t) ? null : kindOf(labelOf(t)), min: min === null || min === '' ? null : Number(min), step: t.getAttribute('step'), badInput: t.type === 'number' ? !!t.validity?.badInput : /[a-z]/i.test(t.value) }, ar)
+    || rangeProblem(fieldLabel(t), t.value, ar) || null
 }
+/** said only once the cursor leaves the box: a number or address half typed is not wrong yet */
+const waits = (t: HTMLInputElement) => !!textKind(t) || Number(t.value) < (rangeOf(fieldLabel(t))?.min ?? -Infinity)
 
 let seq = 0
 function show(t: HTMLInputElement, p: Problem) {
@@ -118,10 +137,25 @@ const container = (el: Element) => el.closest<HTMLElement>('.drawer, [aria-modal
 export function installFieldLimits(doc: Document = document) {
   const onType = (e: Event) => {
     const t = e.target
-    if (!usable(t) || !(isDateBox(t) || isFieldNum(t))) return
+    if (!usable(t)) return
+    // the calling code decides how long the phone beside it is
+    if (fieldLabel(t) === 'Calling code') {
+      const phone = container(t).querySelector<HTMLInputElement>('.field[data-label="Phone"] input')
+      if (phone && usable(phone) && phone.dataset.fieldTouched && e.type !== 'input') check(phone)
+      return
+    }
+    if (!(isDateBox(t) || textKind(t) || isFieldNum(t))) return
     t.dataset.fieldTouched = '1'
+    if (e.type === 'input' && !t.dataset.fieldNote && waits(t)) return
     check(t)
   }
+  // a single key the box cannot hold is not taken; pasted or filled text is left as it came, and checked
+  doc.addEventListener('beforeinput', e => {
+    const t = e.target, key = (e as InputEvent).data
+    if (!usable(t) || (e as InputEvent).inputType !== 'insertText' || !key || key.length !== 1 || t.selectionStart === null) return
+    const kind = textKind(t)
+    if (kind && !takesKey(kind, key, t.value.slice(0, t.selectionStart) + key + t.value.slice(t.selectionEnd ?? t.selectionStart), callingCodeBox(t)?.value)) e.preventDefault()
+  }, true)
   doc.addEventListener('input', onType, true)
   doc.addEventListener('change', onType, true)
   // a date box the browser cannot read fires no input event when it empties: check it as the cursor leaves

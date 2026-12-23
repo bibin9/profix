@@ -6,6 +6,7 @@ import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Princ
 import { me } from '../app.js'
 import { checkDelete } from './records.js'
 import { attrs, checkMove, newNodeId, nodes, pathOf, seedTree, subtree, syncLists } from '../catalogue.js'
+import { checkFields } from '../masterFields.js'
 
 /* Masters › Item Categories (BRD v1.2, BR-18 and BR-19): nested categories of any depth, renamed, moved, switched off or
    deleted with integrity checks, and the attributes each category asks for on its items. */
@@ -48,6 +49,7 @@ export async function catalogueRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const b = z.object({ name: z.string().trim().min(1, 'Name the category.').max(80), parentId: z.string().trim().nullish().transform(v => v || null), sort: z.number().int().min(0).max(9999).default(0) }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     return withCompany(db, p.companyId, async tx => {
       await seedTree(tx, p.companyId)
       const all = await nodes(tx, p.companyId)
@@ -77,6 +79,7 @@ export async function catalogueRoutes(app: FastifyInstance) {
       const all = await nodes(tx, p.companyId)
       const n = all.find(x => x.id === id)
       if (!n) throw notFound('Category')
+      checkFields(b, n, { name: 'name' })
       checkMove(all, id, b.parentId)
       if (all.some(x => x.id !== id && x.parentId === b.parentId && x.name.toLowerCase() === b.name.toLowerCase()))
         throw conflict(`${b.name} is already there${b.parentId ? ` under ${pathOf(all, b.parentId)}` : ''}.`)

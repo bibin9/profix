@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { AlertTriangle, Info } from 'lucide-react'
 import { cx } from '../lib/util'
 import { tf } from '../lib/i18n'
+import { mouseOver } from '../lib/mouseOver'
 
 /**
  * Compact line information (BRD v1.2, BR-49). A document line keeps one row: what is only worth knowing (stock on hand,
@@ -47,7 +48,7 @@ export function LineFlag({ tone = 'info', icon, label, testid, children, detailT
   }, [open, pinned])
   const tip = children != null && children !== false
   return (
-    <span className={cx('lflag-wrap', open && 'lflag-open')} ref={wrap} onMouseEnter={tip ? show : undefined} onMouseLeave={tip ? hide : undefined}>
+    <span className={cx('lflag-wrap', open && 'lflag-open')} ref={wrap} {...(tip ? mouseOver(show, hide) : undefined)}>
       <button type="button" ref={btn} className={cx('lflag', `lflag-${tone}`)} data-testid={testid} aria-expanded={tip ? open : undefined} aria-describedby={tip ? id : undefined}
         onFocus={tip ? show : undefined} onBlur={tip ? (e => { if (!wrap.current?.contains(e.relatedTarget as Node)) hide() }) : undefined}
         onClick={tip ? () => { if (pinned) { setPinned(false); setOpen(false) } else { setPinned(true); show() } } : undefined}>
@@ -116,11 +117,11 @@ export function LineFlags({ children, className, testid }: { children: ReactNode
   }, [open])
   const show = () => { window.clearTimeout(timer.current); if (more.n > 0) setOpen(true) }
   const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { if (!pinned) setOpen(false) }, 200) }
-  return <div ref={box} className={cx('lflags', open && 'lflags-open', className)} data-testid={testid} onMouseEnter={open ? show : undefined} onMouseLeave={open ? hide : undefined}
+  return <div ref={box} className={cx('lflags', open && 'lflags-open', className)} data-testid={testid} {...(open ? mouseOver(show, hide) : undefined)}
     onBlur={e => { if (open && !pinned && !box.current?.contains(e.relatedTarget as Node)) hide() }}>
     {more.n > 0 && <button type="button" className={cx('lflag', 'lflags-more', more.warn ? 'lflag-warn' : 'lflag-info')} data-testid={testid ? `${testid}-more` : undefined}
       aria-expanded={open} aria-label={tf('{n} more on this line', { n: more.n })} title={tf('{n} more on this line', { n: more.n })}
-      onMouseEnter={show} onFocus={show} onClick={() => { if (pinned) { setPinned(false); setOpen(false) } else { setPinned(true); setOpen(true) } }}>+{more.n}</button>}
+      {...mouseOver(show)} onFocus={show} onClick={() => { if (pinned) { setPinned(false); setOpen(false) } else { setPinned(true); setOpen(true) } }}>+{more.n}</button>}
     <div ref={track} className={cx('lflags-track', open && 'lflags-track-open')}>{children}</div>
   </div>
 }

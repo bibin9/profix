@@ -2,6 +2,7 @@
    makes required, the checks shown on the form, and what the country fills in. Kept apart from the form so the
    rules can be tested on their own; the server applies the same rules when the form sends a VAT status. */
 import type { Party, VatStatus } from './types'
+import { phoneProblem } from './fieldRules'
 
 export const VAT_STATUSES: readonly [VatStatus, string][] = [
   ['registered', 'UAE, VAT registered'], ['unregistered', 'UAE, not VAT registered'], ['designated_zone', 'UAE, designated zone'], ['outside', 'Outside UAE'],
@@ -58,16 +59,8 @@ export const emailProblem = (email?: string) => {
   const e = (email ?? '').trim()
   return !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? '' : 'This email address is not complete, such as name@company.ae.'
 }
-/** A warning, never a block: a UAE number is 8 digits (landline) or 9 (mobile) after the calling code; a leading 0 is dropped. */
-export function phoneWarning(phone?: string, code?: string) {
-  const raw = (phone ?? '').trim()
-  if (!raw) return ''
-  if (/[^\d\s+()-]/.test(raw)) return 'Use digits only in the phone number.'
-  const c = (code ?? '').trim()
-  if (c && c !== '+971') return ''
-  const digits = raw.replace(/\D/g, '').replace(/^971/, '').replace(/^0/, '')
-  return digits.length === 8 || digits.length === 9 ? '' : 'A UAE number has 9 digits for a mobile (50 123 4567) or 8 for a landline (4 123 4567). Check it before saving.'
-}
+/** A phone the form would hold back (fieldRules.ts). A number saved long ago is only warned about, until it is changed. */
+export const phoneWarning = (phone?: string, code?: string) => phoneProblem(phone ?? '', code)
 
 /** The segments of the one-page form (BRD v1.3 BR-75): who they are with their address, Tax / E-Invoice, Finance, More.
  *  'address' is kept for older callers; the address now sits in the first segment, under the name (BR-78). */

@@ -1667,7 +1667,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('bank-ob').fill('25000')
   await page.getByTestId('bank-save').click()
   // a mistyped IBAN is caught
-  await expect(page.locator('.toast').last()).toContainText('is not a valid IBAN')
+  await expect(page.getByTestId('field-limit-error')).toContainText('not a valid IBAN') // 23 Dec: told under the box, Save held
   await page.getByTestId('bank-iban').fill('AE07 0331 2345 6789 0123 456')
   await shot(page, 'srv-78-new-bank-account')
   await page.getByTestId('bank-save').click()
