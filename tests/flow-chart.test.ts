@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ApprovalRule, Cond, Level, ProcDocType, Setup } from '../src/lib/process'
-import { MOST_LEVELS, addLevel, addRule, chartOf, copyRule, did, fitsDoc, freeName, hiddenBy, levelKey, moveLevel, moveRule, newLevel, noManager, nobodyIn, pathOf, redo, removeLevel, ruleKey, startPast, undo, withGate } from '../src/lib/flowChart'
+import { MOST_LEVELS, addLevel, addRule, changeLevel, chartOf, copyRule, did, fitsDoc, freeName, hiddenBy, levelKey, moveLevel, moveRule, newLevel, levelNo, noManager, nobodyIn, pathOf, redo, removeLevel, ruleKey, shiftLevel, stagesOf, startPast, undo, withGate } from '../src/lib/flowChart'
 import { READY, answerProblem, makeReady, readyFor, startAnswers } from '../src/lib/flowReady'
 
 /* Workflow Studio 2B (23 Dec): the chart is drawn from the approval rules and every change on it is a change of the rules. */
@@ -89,6 +89,32 @@ test('undo and redo: typing in one box is one step, a new change ends what could
   assert.equal(p.back.length, 2)
   p = undo(p); assert.equal(p.now, 'abc'); p = undo(p); assert.equal(p.now, 'a'); assert.equal(undo(p), p)
   p = redo(p); assert.equal(p.now, 'abc'); p = did(p, 'new'); assert.equal(p.ahead.length, 0); assert.equal(redo(p), p)
+})
+
+test('approvals at the same time: drawn as sides that come together, with room for one more under the last', () => {
+  const P = (r: string): Level => ({ ...L(r), with: true })
+  const rules = [R('a', {}, [L('x'), L('y'), P('z'), L('w')]), R('b')], c = chartOf(rules)
+  assert.deepEqual(stagesOf(rules[0]!.levels), [[0], [1, 2], [3]]); assert.deepEqual([0, 1, 2, 3].map(i => levelNo(rules[0]!.levels, i)), ['1', '2a', '2b', '3'])
+  const at = (id: string) => c.nodes.find(n => n.id === id)!
+  assert.equal(at('level:a:1').x, at('level:a:2').x); assert.ok(at('level:a:2').y > at('level:a:1').y); assert.ok(at('rule:b').y > at('level:a:2').y + 100, 'the next rule makes room')
+  assert.deepEqual(c.edges.filter(e => e.to === 'join:a:1').map(e => e.from), ['level:a:1', 'level:a:2']); assert.deepEqual(c.edges.filter(e => e.from === 'join:a:1').map(e => [e.to, e.slot!.at]), [['level:a:3', 3]])
+  assert.deepEqual(c.edges.filter(e => e.from === 'level:a:0').map(e => !!e.slot), [true, false]); assert.equal(at('level:a:1').beside, undefined); assert.equal(at('level:a:2').beside!.at, 3)
+  assert.ok(['level:a:1', 'level:a:2', 'join:a:1', 'level:a:3', 'go:a'].every(x => pathOf(c, 'a').has(x)))
+  assert.equal(new Set(c.nodes.map(n => `${n.x},${n.y}`)).size, c.nodes.length)
+  const full = chartOf([R('f', {}, [L('1'), P('2'), P('3'), P('4'), P('5')])]); assert.ok(full.nodes.every(n => !n.beside))
+})
+test('approvals at the same time: adding, removing and moving keeps who is asked with whom', () => {
+  const P = (r: string): Level => ({ ...L(r), with: true })
+  const say = (rs: ApprovalRule[] | null, i = 0) => rs && stagesOf(rs[i]!.levels).map(s => s.map(k => rs[i]!.levels[k]!.roles[0]).join('+')).join(' ')
+  const r = [R('a', {}, [L('x'), P('y'), P('z')]), R('b', {}, [L('p'), L('q')])]
+  assert.equal(say(addLevel(r, 'a', 1, L('n'))), 'x+y+z n', 'never in the middle of them'); assert.equal(say(addLevel(r, 'a', 0, P('n'))), 'n x+y+z'); assert.equal(say(addLevel(r, 'a', 3, L('n'), true)), 'x+y+z+n')
+  assert.equal(say(removeLevel(r, 'a', 0)), 'y+z'); assert.equal(removeLevel(r, 'a', 0)[0]!.levels[0]!.with, undefined); assert.equal(say(removeLevel(r, 'a', 2)), 'x+y')
+  assert.equal(say(shiftLevel(r, 'a', 1, -1)!.rules), 'y x+z'); assert.equal(say(shiftLevel(r, 'a', 0, 1)!.rules), 'y+z x'); assert.equal(shiftLevel(r, 'a', 0, 1)!.at, 2)
+  assert.equal(say(shiftLevel(r, 'b', 0, 1)!.rules, 1), 'q p'); assert.equal(shiftLevel(r, 'b', 0, -1), null)
+  const m = [R('m', {}, [L('1'), L('2'), P('3')])]
+  assert.equal(say(shiftLevel(m, 'm', 0, 1)!.rules), '2+3 1'); assert.equal(say(moveLevel(m, { rule: 'm', at: 0 }, { rule: 'm', at: 2, beside: true })), '2+3+1')
+  assert.equal(say(moveLevel(r, { rule: 'a', at: 0 }, { rule: 'b', at: 1, beside: true }), 1), 'p+x q'); assert.equal(say(moveLevel(r, { rule: 'a', at: 0 }, { rule: 'b', at: 1, beside: true })), 'y+z')
+  assert.equal(say(changeLevel(m, 'm', 1, { with: true })), '1+2+3'); assert.equal(say(changeLevel(m, 'm', 2, { with: undefined })), '1 2 3'); assert.equal(changeLevel(m, 'm', 0, { with: true })[0]!.levels[0]!.with, undefined)
 })
 
 const setup = { roles: [{ id: 'finance' }, { id: 'owner' }], branches: [{ id: 'BR-1' }] } as unknown as Setup
