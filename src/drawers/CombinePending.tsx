@@ -19,6 +19,7 @@ import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quot
 import { WarrantyTick } from './ReturnRequest'
 import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
+import { invoicesFirst } from '../lib/docOrder'
 import { unbilledReceipts } from '../lib/accounting'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 
@@ -43,14 +44,19 @@ function usePendingCount(kind: Kind, partyId: string): number | null {
           : null
   const remote = kind === 'invoice' || kind === 'deliver' || kind === 'receive'
   const withGoods = kind === 'invoice' && can('sales', 'post')
+  const invoiceFirst = kind === 'invoice' && idx.data.salesOrders.some(s => s.customerId === partyId && invoicesFirst(s))
   useEffect(() => {
     if (!server || !remote || !partyId) return
     let on = true
     const p = kind === 'receive' ? openPOLinesOnServer({ supplierId: partyId }).then(r => new Set(r.map(x => x.poId)).size)
-      : openSOLinesOnServer({ customerId: partyId, for: kind === 'deliver' ? 'deliver' : 'invoice', withUndelivered: withGoods }).then(r => new Set(r.map(x => x.soId)).size)
+      : openSOLinesOnServer({ customerId: partyId, for: kind === 'deliver' ? 'deliver' : 'invoice', withUndelivered: withGoods }).then(async r => {
+        const count = (x: { soId: string }[]) => new Set(x.map(y => y.soId)).size
+        // Workflow Studio 2A: orders invoiced before their goods go out are listed without the goods, so they are counted that way too
+        return withGoods && invoiceFirst ? Math.max(count(r), count(await openSOLinesOnServer({ customerId: partyId, for: 'invoice' }))) : count(r)
+      })
     p.then(c => { if (on) setN({ key, n: c }) }, () => { if (on) setN({ key, n: 0 }) })
     return () => { on = false }
-  }, [server, remote, partyId, kind, key, withGoods, refreshTick])
+  }, [server, remote, partyId, kind, key, withGoods, invoiceFirst, refreshTick])
   if (!server || !partyId) return 0
   return remote ? (n?.key === key ? n.n : null) : local
 }

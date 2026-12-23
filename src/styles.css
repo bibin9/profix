@@ -2983,6 +2983,10 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 8px; }
 .ps-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
 .ps-check input { width: auto; }
+.ps-order { border-top: 1px solid var(--line-2); padding-top: 10px; }
+.ps-order p { margin: 6px 0 0; }
+.ps-also { border: 0; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.ps-also legend { padding: 0; margin-bottom: 2px; }
 .ps-level { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
 .ps-level-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
 .ps-when { border: 1px solid var(--teal-line); border-inline-start-width: 4px; border-radius: 10px; padding: 8px 10px; margin: 6px 0; display: grid; gap: 8px; background: var(--surface-2); min-width: 0; }

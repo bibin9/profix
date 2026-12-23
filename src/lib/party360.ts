@@ -102,7 +102,7 @@ export interface SoFacts {
   /** quantity still to invoice on the order (demo) */
   leftToInvoice: number
   /** server: the steps the server offers this user */
-  flow?: { deliver: boolean; invoice: boolean }
+  flow?: { deliver: boolean; invoice: boolean; /** Workflow Studio 2A: its invoice comes before its goods */ invoiceFirst?: boolean }
 }
 /** A sales order is open until it is cancelled, or delivered with nothing left to invoice. */
 export function soOpen(o: SoFacts): boolean {
@@ -116,6 +116,7 @@ export function soNext(o: SoFacts, may: { deliver: boolean; invoice: boolean }):
   if (!['Confirmed', 'Partly delivered', 'Delivered'].includes(o.status)) return undefined
   if (o.pendingDelivery && may.deliver) return 'deliver'
   if (o.flow) {
+    if (o.flow.invoiceFirst && o.flow.invoice && may.invoice) return 'invoice'
     if (o.flow.deliver && may.deliver) return 'deliver'
     if (o.flow.invoice && may.invoice) return 'invoice'
     return undefined
@@ -126,9 +127,9 @@ export function soNext(o: SoFacts, may: { deliver: boolean; invoice: boolean }):
 
 /** The invoice panel's own next step (docFacts.invoiceNextStep), named for this list. The delivery receipt is only known
  *  inside the invoice panel on the server, so it is not offered here. */
-export function invoiceNext(f: { awaitingDelivery: boolean; balance: number; foreignCurrency?: boolean }, may: { deliver: boolean; pay: boolean }): NextStep | undefined {
+export function invoiceNext(f: { awaitingDelivery: boolean; payHold?: boolean; balance: number; foreignCurrency?: boolean }, may: { deliver: boolean; pay: boolean }): NextStep | undefined {
   const canPay = f.balance > 0.005 && !f.foreignCurrency && may.pay
-  const s = invoiceNextStep({ awaitingDelivery: f.awaitingDelivery && may.deliver, canPay, receiptDue: false })
+  const s = invoiceNextStep({ awaitingDelivery: f.awaitingDelivery && may.deliver, canPay, receiptDue: false, payHold: f.payHold })
   return s === 'deliver' ? 'deliver' : s === 'pay' ? 'receive-pay' : undefined
 }
 /** An invoice is open while goods are still to go out or money is still due. */
