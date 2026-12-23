@@ -175,7 +175,7 @@ test('Users: search by name, role and email, and pages', async ({ browser }) => 
   await go(page, 'settings/users')
   const t = page.getByTestId('users-table'), box = page.locator('main section, main .section').filter({ has: t }).first()
   await expect(t).toBeVisible({ timeout: 20_000 })
-  const n = Number(sql(`SELECT count(*) FROM app_user WHERE company_id='marwa'`))
+  const n = Number(sql(`SELECT count(*) FROM app_user WHERE company_id='marwa' AND NOT agent`))
   await pages(box, count(t), n); await page.evaluate(() => scrollTo(0, 0)); await shot(page, 'users')
   await page.getByTestId('users-search').fill('user 42 volume'); await expect(count(t)).toHaveCount(1)
   await page.getByTestId('user-edit-vu42').click(); await expect(page.locator('.modal')).toBeVisible()
