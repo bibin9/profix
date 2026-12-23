@@ -6,6 +6,7 @@ import { audit } from '../audit.js'
 import { can, forbidden, notFound, conflict, badRequest, type Principal } from '../access.js'
 import { me } from '../app.js'
 import { parseDec } from '../money.js'
+import { changeMany } from '../process/masters.js'
 
 /*
  * Customer groups for pricing (22 Dec). A group has a discount % and a price list; every customer in it gets them on new
@@ -41,9 +42,12 @@ async function setMembers(tx: Tx, p: Principal, groupId: string, ids: string[]) 
   const want = [...new Set(ids)]
   const found = Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM party WHERE company_id=$1 AND kind='customer' AND id = ANY($2)`, [p.companyId, want])).rows[0]!.n)
   if (found !== want.length) throw badRequest('One of the customers was not found. Reload and try again.')
-  const removed = (await tx.query<{ id: string }>(`UPDATE party SET customer_group_id=NULL, version=version+1 WHERE company_id=$1 AND customer_group_id=$2 AND NOT (id = ANY($3)) RETURNING id`, [p.companyId, groupId, want])).rows.map(r => r.id)
-  const added = (await tx.query<{ id: string }>(`UPDATE party SET customer_group_id=$2, version=version+1 WHERE company_id=$1 AND kind='customer' AND id = ANY($3) AND customer_group_id IS DISTINCT FROM $2 RETURNING id`, [p.companyId, groupId, want])).rows.map(r => r.id)
-  return { added, removed }
+  const moves = (await tx.query<{ id: string }>(`SELECT id FROM party WHERE company_id=$1 AND kind='customer' AND ((customer_group_id=$2 AND NOT (id = ANY($3))) OR (id = ANY($3) AND customer_group_id IS DISTINCT FROM $2))`, [p.companyId, groupId, want])).rows.map(r => r.id)
+  return changeMany(tx, p, 'customer', moves, async () => {
+    const removed = (await tx.query<{ id: string }>(`UPDATE party SET customer_group_id=NULL, version=version+1 WHERE company_id=$1 AND customer_group_id=$2 AND NOT (id = ANY($3)) RETURNING id`, [p.companyId, groupId, want])).rows.map(r => r.id)
+    const added = (await tx.query<{ id: string }>(`UPDATE party SET customer_group_id=$2, version=version+1 WHERE company_id=$1 AND kind='customer' AND id = ANY($3) AND customer_group_id IS DISTINCT FROM $2 RETURNING id`, [p.companyId, groupId, want])).rows.map(r => r.id)
+    return { added, removed }
+  })
 }
 /** The customer's group chosen on their own form: left out = unchanged, null or '' = none. */
 export async function partyGroup(tx: Tx, p: Principal, id: string, want: string | null | undefined, was?: string | null) {

@@ -17,6 +17,7 @@ import { ApplyAdvancePanel } from './Advance'
 import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles, DeliveryNoteDocs } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
+import { MasterApproval } from '../components/MasterApproval'
 import { deliverSOOnServer, invoiceDetailOnServer, deliveryReceiptOnServer, poForPrintOnServer, type SInvDetail } from '../lib/server'
 import { VAT_LABEL, amendSOOnServer, amendPOOnServer, goodsReceiptOnServer, convertQuoteOnServer, submitPOOnServer, submitTransferOnServer, updateTransferOnServer, productWording, cancelPOOnServer, serverPreview, receiptOnServer, deliverInvoiceOnServer, invoiceSOOnServer, releaseCreditHoldOnServer, cancelTransferOnServer, directInvoiceOnServer, asDraft, type DraftEdit, purchaseOrderOnServer, receivePOOnServer, receiveTransferOnServer, salesOrderOnServer, transferOnServer } from '../lib/server'
 import { useEffect, useState } from 'react'
@@ -232,6 +233,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <Btn onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
+      {server && <MasterApproval kind="item" id={it.sku} />}
       {/* 14 Dec (owner's ask): the item's description, wherever the item is viewed */}
       {it.description && <p className="item-view-desc" data-testid="item-view-desc"><span className="muted small">{tx('Description')}</span><br />{it.description}</p>}
       {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul><button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button></div> })()}

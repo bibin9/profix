@@ -145,6 +145,7 @@ export async function sendMR(tx: Tx, p: Principal, id: string, ip?: string) {
 async function holdMR(tx: Tx, p: Principal, id: string, ip?: string): Promise<boolean> {
   const { needs } = await proc.gateState(tx, p, 'material_request', id)
   if (!needs) return false
+  if (needs.held) throw new HttpError(409, needs.message, 'not_approved_yet')
   if (needs.status === 'pending') throw new HttpError(409, needs.message, 'approval_required')
   await proc.submit(tx, p, 'material_request', id, true, '', ip)
   return true
@@ -152,9 +153,11 @@ async function holdMR(tx: Tx, p: Principal, id: string, ip?: string): Promise<bo
 /** A request made without a draft: held as a draft where a rule asks for approval first, else with the buyers as always. */
 export async function startMR(tx: Tx, p: Principal, id: string, branchId: string, ip?: string) {
   await proc.pin(tx, p, 'material_request', id, branchId)
-  if (!(await proc.gateState(tx, p, 'material_request', id)).needs) return
+  const { needs } = await proc.gateState(tx, p, 'material_request', id)
+  if (!needs) return
   await tx.query(`UPDATE material_request SET status='Draft' WHERE company_id=$1 AND id=$2`, [p.companyId, id])
-  await holdMR(tx, p, id, ip)
+  // with an item nobody has approved yet it stays a draft; its message says why
+  if (!needs.held) await holdMR(tx, p, id, ip)
 }
 /** The buyers' decision on a request. Nobody approves their own (the Owner may). */
 export async function decideMR(tx: Tx, p: Principal, id: string, decision: 'approve' | 'reject', note: string, ip?: string) {

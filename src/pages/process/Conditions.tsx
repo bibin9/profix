@@ -2,6 +2,7 @@ import { FolderPlus, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { Btn } from '../../components/ui'
 import { MasterSelect } from '../../components/MasterSelect'
+import { t as tx } from '../../lib/i18n'
 import type { CondField, Setup, Test, TestOp, When } from '../../lib/process'
 
 /* Process Setup: grouped conditions of an approval rule (22 Dec). "All of" or "any of" a few tests, with groups inside,
@@ -23,6 +24,7 @@ function choices(f: CondField, s: Setup): { id: string; name: string }[] {
     case 'category': return plain(s.categories)
     case 'currency': return plain(s.currencies)
     case 'department': return plain(s.departments)
+    case 'masterWhat': return s.catalog.masterWhat.map(x => ({ id: x.id, name: tx(x.label) }))
     case 'leaveType': return [{ id: 'Annual', name: 'Annual leave' }, { id: 'Sick', name: 'Sick leave' }, { id: 'Unpaid', name: 'Unpaid leave' }]
     default: return []
   }

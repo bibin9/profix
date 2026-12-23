@@ -9,6 +9,7 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { Drawer, Section, StatusBadge, Iso } from '../components/ui'
 import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
+import { MasterApproval } from '../components/MasterApproval'
 import { Attachments } from '../components/Attachments'
 import { customerGroupOf, customerPriceList, invoiceBalance, avgCostAsOf, key, docValue, VAT_RATE } from '../lib/engine'
 import { billBalance, billStatus } from '../lib/accounting'
@@ -41,7 +42,7 @@ interface TxRow { date: string; kind: string; no: string; party?: string; amount
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
 export function ProfileView({ of }: { of: ProfileOf }) {
-  const { idx, openDrawer, can, toast, screenOpen } = useApp()
+  const { server, idx, openDrawer, can, toast, screenOpen } = useApp()
   const d = idx.data
   const [filter, setFilter] = useState<string>('All')
   // round 3: the 360 view narrows the Transactions list to the documents behind a figure (open documents, an age band, a month)
@@ -164,6 +165,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
         {(of.type === 'customers' || of.type === 'suppliers') && <StatementButton side={of.type === 'customers' ? 'customer' : 'supplier'} id={of.id} />}
         <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
+        {server && <MasterApproval kind={isItem ? 'item' : of.type === 'customers' ? 'customer' : 'supplier'} id={of.id} />}
         {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
         {(of.type === 'customers' || of.type === 'suppliers') && <>
           <LicenceWarning expiry={d[of.type].find(x => x.id === of.id)?.tradeLicenceExpiry} />
