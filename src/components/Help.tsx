@@ -1,6 +1,6 @@
 import { TALLY_KEYS } from './TallyKeys'
 import { ss } from '../lib/tenants'
-import { BRAND_HTML, logoSvg } from '../lib/brand'
+import { BRAND_HTML, logoSvg, tagline } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, ChevronRight, CircleHelp, Printer, Search, X } from 'lucide-react'
 import { useApp, moduleById, MODULES } from '../lib/store'
@@ -172,6 +172,6 @@ function manualHtml(company: string, guides: typeof GETTING_STARTED, flows: Work
   const sc = keys.map(k => { const h = SCREEN_HELP[k], l = labelOf(k); return `<h3>${esc(l.mod)} › ${esc(l.page)}</h3><p>${esc(h.purpose)}</p>${h.steps.map(s => `<h4>${esc(s.title)}</h4>${clicksHtml(s.clicks)}`).join('')}${h.mistakes?.length ? `<p><b>Common mistakes:</b></p><ul>${h.mistakes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` }).join('')
   const gl = GLOSSARY.map(x => `<dt>${esc(x.term)}</dt><dd>${esc(x.meaning)}</dd>`).join('')
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(company)} user manual</title><style>body{font:12px/1.5 system-ui,sans-serif;color:#0f1b2d;margin:28px;max-width:820px}h1{font-size:24px}h2{font-size:18px;border-bottom:2px solid #0f766e;padding-bottom:4px;margin-top:28px;break-before:page}h3{font-size:14px;margin:18px 0 4px}h4{font-size:12px;margin:10px 0 2px}i{color:#4a5568}dt{font-weight:700;margin-top:6px}dd{margin:0 0 0 14px}</style></head><body>
-<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">${logoSvg(44)}<span style="font-size:26px;color:#101f3d">${BRAND_HTML}</span></div><h1>${esc(company)}: user manual</h1><p>For people using an ERP for the first time. Click-by-click steps for every screen, the full workflows and a glossary.</p>
+<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">${logoSvg(44)}<span style="font-size:26px;color:#101f3d">${BRAND_HTML}<span data-print="tagline" style="display:block;font-size:10px;line-height:1.2;color:#5a6678">${tagline()}</span></span></div><h1>${esc(company)}: user manual</h1><p>For people using an ERP for the first time. Click-by-click steps for every screen, the full workflows and a glossary.</p>
 <h2>1. Getting started</h2>${g}<h2>2. Workflows</h2>${f}<h2>3. Screen by screen</h2>${sc}<h2>4. Glossary</h2><dl>${gl}</dl></body></html>`
 }
