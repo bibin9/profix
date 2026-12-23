@@ -89,3 +89,16 @@ test('read and unread: one is read by its id, the order stays, then all are read
   await ok(send('/api/notifications/read', {}, FIN))
   assert.equal((await list(FIN)).unread, 0); assert.ok((await list(FIN)).rows.every(r => r.read))
 })
+
+test('the administrators\' email list: newest first by number, the newest 100 kept, own company only; others may not open it', async () => {
+  const mail = (company: string, nos: (string | number)[]) => owner.query(`INSERT INTO notification_outbox (company_id, id, channel, to_address, subject, body) SELECT $1, x, 'email', 'test@marwacoast.example', 'Mail ' || x, 'Test' FROM unnest($2::bigint[]) x`, [company, nos.map(String)])
+  const outbox = async (cookie: string) => ((await ok(get('/api/notifications/outbox', cookie))).rows as { id: string; subject: string }[])
+  await owner.query('DELETE FROM notification_outbox')
+  await mail(who.layla!.company, [...span(940, 1049), '9007199254740993', '9007199254740992']); await mail(who.zed!.company, [2000, 99, 100])
+  const rows = await outbox(OWN)
+  assert.deepEqual(rows.map(r => r.id), ['9007199254740993', '9007199254740992', ...span(952, 1049).reverse().map(String)])
+  assert.ok(rows.every(r => typeof r.id === 'string'))
+  assert.deepEqual((await outbox(ZED)).map(r => r.id), ['2000', '100', '99'])
+  assert.equal((await get('/api/notifications/outbox', SAL)).statusCode, 403)
+  await owner.query('DELETE FROM notification_outbox')
+})

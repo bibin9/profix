@@ -742,7 +742,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     if (!canEdit(p)) throw forbidden()
     return withCompany(db, p.companyId, async tx => ({
       mailService: mailReady(await mailSettings(tx, p.companyId)),
-      rows: (await tx.query(`SELECT id::text, to_address AS "to", subject, status, attempts, last_error AS error, created_at AS at, sent_at AS "sentAt" FROM notification_outbox WHERE company_id=$1 ORDER BY id DESC LIMIT 100`, [p.companyId])).rows,
+      rows: (await tx.query(`SELECT id::text, to_address AS "to", subject, status, attempts, last_error AS error, created_at AS at, sent_at AS "sentAt" FROM notification_outbox WHERE company_id=$1 ORDER BY notification_outbox.id DESC LIMIT 100`, [p.companyId])).rows,
     }))
   })
   app.post('/notifications/outbox/:id/retry', async req => {
