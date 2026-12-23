@@ -49,6 +49,7 @@ export async function checkRefs(tx: Tx, companyId: string, flow: Flow, o: Overri
     if (a.users.some(x => !users.has(x))) bad(`${what}: one of the people is not an active user.`)
     if (a.groups.some(x => !groups.has(x))) bad(`${what}: one of the approver groups does not exist or is switched off.`)
     if (a.branchIds?.some(x => !branches.has(x))) bad(`${what}: one of the branches does not exist.`)
+    if (a.link && !(await tx.query('SELECT 1 FROM outside_link WHERE company_id=$1 AND id=$2', [companyId, a.link])).rowCount) bad(`${what}: the outside system it sends to is no longer there.`)
     const ids = [...new Set(a.partyIds ?? [])]
     if (ids.length && (await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id = ANY($2)', [companyId, ids])).rowCount !== ids.length) bad(`${what}: one of the customers or suppliers does not exist.`)
   }

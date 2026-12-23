@@ -206,7 +206,7 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
   let facts: proc.Facts = { amount: 0, maxDiscountPct: 0, minMarginPct: null, overCreditLimit: false, categories: [], branchId, serviceOnly: false, cashSale: false }, holds: { step: string; rule: ApprovalRule | null }[] = []
   if (root) {
     const row = (await proc.docRows(tx, p.companyId, root.type as DocType, [root.id])).get(root.id)
-    if (row && def.approvals.length) { facts = await proc.factsOf(tx, p.companyId, root.type as DocType, row, true, proc.usesOf(def.approvals), row.createdBy ?? undefined); holds = holdsOf(def, flow, facts, n) }
+    if (row && def.approvals.length) { facts = await proc.factsOf(tx, p.companyId, root.type as DocType, row, true, proc.usesOf(def.approvals), row.createdBy ?? undefined); await proc.addTotals(tx, p.companyId, root.type as DocType, row, def.approvals, facts); holds = holdsOf(def, flow, facts, n) }
   }
   const left: Left = flow === 'sales' ? await salesLeft(tx, p, nodes, def) : flow === 'purchase' ? await purchaseLeft(tx, p, nodes, def) : { left: {}, now: new Set(), services: false, order: null, unpaid: false }
   if (t) {

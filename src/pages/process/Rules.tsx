@@ -15,7 +15,7 @@ export const money = (n: number) => `AED ${n.toLocaleString('en-US')}`
 export const num = (s: string) => (s.trim() === '' || Number.isNaN(Number(s)) ? undefined : Number(s))
 export const newId = () => `r-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-export type Names = { role: (id: string) => string; user: (id: string) => string; branch: (id: string) => string; group: (id: string) => string; position: (id: string) => string; when: (r: ApprovalRule) => string }
+export type Names = { role: (id: string) => string; user: (id: string) => string; branch: (id: string) => string; link: (id: string) => string; group: (id: string) => string; position: (id: string) => string; when: (r: ApprovalRule) => string }
 /** A condition in plain words. */
 export function condWords(c: Cond, n: Names): string {
   const out: string[] = []

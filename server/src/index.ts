@@ -6,6 +6,7 @@ import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
 import { tick } from './process/actions.js'
 import { sendAllDue } from './process/outbox.js'
+import { sendAllLinks } from './process/links.js'
 import { publishDue } from './process/versions.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
@@ -71,6 +72,14 @@ setInterval(async () => {
   acting = true
   try { await tick(db, await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT workflow_companies_due() AS id')).rows.map(r => r.id))) } catch (e) { console.error('workflow actions failed:', (e as Error).message) } finally { acting = false }
 }, 15_000).unref()
+
+// Workflow Studio (23 Dec): messages to outside systems, from the list in the database, one run at a time.
+let telling = false
+setInterval(async () => {
+  if (telling) return
+  telling = true
+  try { await sendAllLinks(db) } catch (e) { console.error('messages to outside systems failed:', (e as Error).message) } finally { telling = false }
+}, 10_000).unref()
 
 // The emails of approvals and process steps (22 Dec): sent every half minute from the queue in the database, one run at a time.
 let sending = false

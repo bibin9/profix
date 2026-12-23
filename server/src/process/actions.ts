@@ -6,11 +6,12 @@ import { canBranch, docVisible, forbidden, HttpError, notFound, conflict, type P
 import { D } from '../money.js'
 import { today } from '../stock.js'
 import * as proc from './engine.js'
+import { links, type Link } from './links.js'
 import { triggerOf, type Automation, type Flow, type Trigger } from './model.js'
 import { mayRead, WAITS } from './times.js'
 
 /* Workflow Studio, Phase 3 step 4 (23 Dec): what PROfix does by itself when a document waits at a step. A task for someone, or the
-   next document prepared as a draft with its task. It never posts, approves, pays or sends anything: a draft is submitted by a
+   next document prepared as a draft with its task. Or a message to an outside system (process/links.ts). It never posts, approves or pays anything: a draft is submitted by a
    person, with every check and approval that has always had.
 
    It reads the same waits as "Where work waits" (process/times.ts), so it counts for a document however it was made. It works on
@@ -24,13 +25,13 @@ const waitSql = (flow: Flow, id: string) => WAITS[flow]?.find(w => w.id === id)?
 
 interface Doc { id: string; no: string; party: string | null; branch: string }
 export interface TaskDb { id: string; template_id: string; action_id: string; action: Automation; flow: Flow; trigger_id: string; title: string; doc_kind: Trigger['kind']; doc_id: string; doc_no: string; party_name: string; branch_id: string; user_ids: string[]; role_ids: string[]
-  who: string; due_on: string | null; draft_id: string | null; draft_note: string; status: 'open' | 'done' | 'moved' | 'failed'; problem: string; note: string; created_at: Date; closed_at: Date | null; closed_by: string | null }
+  who: string; due_on: string | null; draft_id: string | null; draft_note: string; status: 'open' | 'done' | 'moved' | 'failed' | 'sending' | 'sent'; problem: string; note: string; created_at: Date; closed_at: Date | null; closed_by: string | null }
 const COLS = `id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, user_ids, role_ids, who, to_char(due_on,'YYYY-MM-DD') AS due_on, draft_id, draft_note, status, problem, note, created_at, closed_at, closed_by`
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Where each action holds: a branch with its own list follows that one, every other branch the company's. */
-async function live(tx: Tx, companyId: string): Promise<{ templateId: string; flow: Flow; branches: string[]; since: Date; action: Automation; trigger: Trigger }[]> {
+async function live(tx: Tx, companyId: string): Promise<{ templateId: string; flow: Flow; branches: string[]; since: Date; action: Automation; trigger: Trigger; link?: Link }[]> {
   const rows = (await tx.query<{ template_id: string; action_id: string; since: Date; flow: Flow; scope_kind: string; branch_id: string | null; list: Automation[] | null }>(
     `SELECT a.template_id, a.action_id, a.since, t.flow, t.scope_kind, t.branch_id, v.definition->'automations' AS list FROM workflow_action a
        JOIN process_template t ON t.company_id=a.company_id AND t.id=a.template_id JOIN process_version v ON v.company_id=t.company_id AND v.template_id=t.id AND v.status='published' WHERE a.company_id=$1 ORDER BY a.since, a.action_id`, [companyId])).rows
@@ -38,11 +39,14 @@ async function live(tx: Tx, companyId: string): Promise<{ templateId: string; fl
   const own = (await tx.query<{ flow: Flow; branch_id: string }>(`SELECT t.flow, t.branch_id FROM process_template t JOIN process_version v ON v.company_id=t.company_id AND v.template_id=t.id AND v.status='published'
     WHERE t.company_id=$1 AND t.scope_kind='branch' AND v.definition ? 'automations'`, [companyId])).rows
   const all = (await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1', [companyId])).rows.map(b => b.id)
+  const to = new Map((await links(tx, companyId)).map(l => [l.id, l]))
   return rows.flatMap(r => {
     const action = r.list?.find(x => x.id === r.action_id && x.active), trigger = action && triggerOf(r.flow, action.on)
     if (!action || !trigger) return []
+    const link = action.act === 'send' ? to.get(action.link ?? '') : undefined
+    if (action.act === 'send' && !link?.active) return []
     const scope = r.scope_kind === 'branch' ? [r.branch_id!] : all.filter(b => !own.some(o => o.flow === r.flow && o.branch_id === b))
-    return [{ templateId: r.template_id, flow: r.flow, since: r.since, action, trigger, branches: action.branchIds?.length ? scope.filter(b => action.branchIds!.includes(b)) : scope }]
+    return [{ templateId: r.template_id, flow: r.flow, since: r.since, action, trigger, ...(link ? { link } : {}), branches: action.branchIds?.length ? scope.filter(b => action.branchIds!.includes(b)) : scope }]
   })
 }
 
@@ -50,12 +54,14 @@ async function live(tx: Tx, companyId: string): Promise<{ templateId: string; fl
 async function dueDocs(tx: Tx, companyId: string, a: Awaited<ReturnType<typeof live>>[number], most: number): Promise<Doc[]> {
   const sql = waitSql(a.flow, a.action.on)
   if (!sql || !a.branches.length) return []
-  const col = PARTY[a.trigger.kind], table = TABLE[a.trigger.kind], args: unknown[] = [companyId, a.branches, a.since, a.action.days, a.action.id, most]
+  // an outside system is told of every document at once, also of one that has moved on in the same minute
+  const sends = a.action.act === 'send' && !a.action.days && a.action.on !== 'invoice_first'
+  const col = PARTY[a.trigger.kind], table = TABLE[a.trigger.kind], args: unknown[] = [companyId, a.branches, a.since, a.action.days, a.action.id, most, sends]
   const more: string[] = []
   if (a.action.amountFrom !== undefined && a.trigger.amount) { args.push(a.action.amountFrom); more.push(`d.total >= $${args.length}`) }
   if (a.action.partyIds?.length && col) { args.push(a.action.partyIds); more.push(`d.${col} = ANY($${args.length})`) }
   return (await tx.query<Doc>(`SELECT z.id, z.no, z.party, z.branch FROM (${sql}) z ${more.length ? `JOIN ${table} d ON d.company_id=$1 AND d.id=z.id` : ''}
-    WHERE z.waits AND z.branch = ANY($2) AND z.s IS NOT NULL AND z.s + make_interval(days => $4::int) >= $3 AND z.s + make_interval(days => $4::int) <= now() ${more.map(m => `AND ${m}`).join(' ')}
+    WHERE (z.waits OR $7) AND z.branch = ANY($2) AND z.s IS NOT NULL AND z.s + make_interval(days => $4::int) >= $3 AND z.s + make_interval(days => $4::int) <= now() ${more.map(m => `AND ${m}`).join(' ')}
       AND NOT EXISTS (SELECT 1 FROM workflow_task w WHERE w.company_id=$1 AND w.action_id=$5 AND w.doc_id=z.id) ORDER BY z.s, z.id LIMIT $6`, args)).rows
 }
 
@@ -145,6 +151,14 @@ async function make(tx: Tx, companyId: string, taskId: string, a: Automation, tr
   await tell(tx, companyId, a, doc, w, due, n)
 }
 
+/** What an outside system is told: the document and the moment. Names and totals only where the link says so. */
+async function message(tx: Tx, companyId: string, a: Awaited<ReturnType<typeof live>>[number], id: string, doc: Doc) {
+  const branch = (await tx.query<{ name: string }>('SELECT name FROM branch WHERE company_id=$1 AND id=$2', [companyId, doc.branch])).rows[0]?.name ?? ''
+  const total = a.link?.details && a.trigger.amount ? (await tx.query<{ t: string }>(`SELECT total::text AS t FROM ${TABLE[a.trigger.kind]} WHERE company_id=$1 AND id=$2`, [companyId, doc.id])).rows[0]?.t : undefined
+  return { id, event: a.trigger.event, waitedDays: a.action.days, at: new Date().toISOString(), title: a.action.title,
+    document: { type: a.trigger.kind, id: doc.id, number: doc.no, branch, ...(a.link?.details ? { name: doc.party ?? '', ...(total === undefined ? {} : { total: D(total).toFixed(2), currency: 'AED' }) } : {}) } }
+}
+
 const problemOf = (e: unknown) => e instanceof HttpError ? e.message : 'Something went wrong while it was made. Try again; if it happens again, tell PROfix support.'
 
 /** Everything due in one company. Each task has a transaction of its own, so one that fails leaves the others alone. */
@@ -152,11 +166,11 @@ export async function runActions(db: Db, companyId: string, most = 200): Promise
   const out = { made: 0, failed: 0, moved: await withCompany(db, companyId, tx => closeMoved(tx, companyId)) }
   const due = await withCompany(db, companyId, async tx => { const list: { a: Awaited<ReturnType<typeof live>>[number]; docs: Doc[] }[] = []; for (const a of await live(tx, companyId)) list.push({ a, docs: await dueDocs(tx, companyId, a, most) }); return list })
   for (const { a, docs } of due) for (const doc of docs) {
-    const id = randomUUID(), claim = (tx: Tx, problem = '') => tx.query(`INSERT INTO workflow_task (company_id, id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, status, problem)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (company_id, action_id, doc_id) DO NOTHING`,
-    [companyId, id, a.templateId, a.action.id, JSON.stringify(a.action), a.flow, a.trigger.id, a.action.title, a.trigger.kind, doc.id, doc.no, doc.party ?? '', doc.branch, problem ? 'failed' : 'open', problem.slice(0, 500)])
+    const id = randomUUID(), send = a.action.act === 'send', claim = async (tx: Tx, problem = '') => tx.query(`INSERT INTO workflow_task (company_id, id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, status, problem, link_id, who, message, next_try_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $14='sending' THEN now() END) ON CONFLICT (company_id, action_id, doc_id) DO NOTHING`,
+    [companyId, id, a.templateId, a.action.id, JSON.stringify(a.action), a.flow, a.trigger.id, a.action.title, a.trigger.kind, doc.id, doc.no, doc.party ?? '', doc.branch, problem ? 'failed' : send ? 'sending' : 'open', problem.slice(0, 500), a.link?.id ?? null, a.link?.name ?? '', send ? JSON.stringify(await message(tx, companyId, a, id, doc)) : null])
     try {
-      out.made += await withCompany(db, companyId, async tx => { if (!(await claim(tx)).rowCount) return 0; await make(tx, companyId, id, a.action, a.trigger, doc); return 1 })
+      out.made += await withCompany(db, companyId, async tx => { if (!(await claim(tx)).rowCount) return 0; if (!send) await make(tx, companyId, id, a.action, a.trigger, doc); return 1 })
     } catch (e) {
       if (!(e instanceof HttpError)) console.error('workflow action failed:', (e as Error).message)
       out.failed += await withCompany(db, companyId, async tx => (await claim(tx, problemOf(e))).rowCount ?? 0)
@@ -187,7 +201,7 @@ async function opens(tx: Tx, p: Principal, t: Pick<TaskDb, 'doc_kind' | 'doc_id'
   return t.doc_kind !== 'sales_invoice' && t.doc_kind !== 'purchase_bill' || docVisible(tx, p, t.doc_kind, t.doc_id)
 }
 export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
-  status: TaskDb['status']; problem: string; note: string; madeAt: string; closedAt: string | null; closedBy: string; opens: boolean; mine: boolean }
+  status: TaskDb['status']; problem: string; note: string; /** a message to an outside system, not a task */ message?: true; madeAt: string; closedAt: string | null; closedBy: string; opens: boolean; mine: boolean }
 async function view(tx: Tx, p: Principal, rows: TaskDb[]): Promise<TodoRow[]> {
   if (!rows.length) return []
   const n = await proc.names(tx, p.companyId), t = today(), { mayViewDraft } = await import('../routes/postingDrafts.js')
@@ -196,7 +210,7 @@ async function view(tx: Tx, p: Principal, rows: TaskDb[]): Promise<TodoRow[]> {
   for (const r of rows) {
     const d = r.draft_id ? drafts.get(r.draft_id) : undefined, open = await opens(tx, p, r)
     out.push({ id: r.id, title: r.title, why: triggerOf(r.flow, r.trigger_id)?.label ?? '', docKind: r.doc_kind, docId: r.doc_id, docNo: r.doc_no, party: open ? r.party_name : '', branchName: n.branches.get(r.branch_id) ?? '', who: r.who, dueOn: r.due_on, overdue: r.status === 'open' && !!r.due_on && r.due_on < t,
-      draftId: d && r.status === 'open' && d.status === 'draft' && mayViewDraft(p, d) ? d.id : null, draftNo: d?.draft_no ?? null, draftNote: r.draft_note || (r.draft_id && !d && r.status === 'open' ? 'The draft was deleted.' : ''), status: r.status, problem: r.problem, note: r.note,
+      draftId: d && r.status === 'open' && d.status === 'draft' && mayViewDraft(p, d) ? d.id : null, draftNo: d?.draft_no ?? null, draftNote: r.draft_note || (r.draft_id && !d && r.status === 'open' ? 'The draft was deleted.' : ''), status: r.status, ...(r.action.act === 'send' ? { message: true as const } : {}), problem: r.problem, note: r.note,
       madeAt: r.created_at.toISOString(), closedAt: r.closed_at?.toISOString() ?? null, closedBy: r.closed_by ? n.users.get(r.closed_by)?.name ?? '' : '', opens: open, mine: isFor(p, r) })
   }
   return out
@@ -223,6 +237,7 @@ export async function finish(tx: Tx, p: Principal, id: string, note: string, adm
   const t = await lockTask(tx, p, id)
   if (!isFor(p, t) && !admin) throw canBranch(p, t.branch_id) ? forbidden('This task is for someone else.') : notFound('Task')
   if (t.status === 'failed') throw conflict('This task was not made. Try it again first.')
+  if (t.action.act === 'send') throw conflict('This is a message to an outside system, not a task.')
   if (t.status !== 'open') throw conflict(t.status === 'moved' ? `This task closed by itself: ${t.doc_no} has moved on.` : 'This task is already done.')
   await tx.query(`UPDATE workflow_task SET status='done', note=$3, closed_by=$4, closed_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, id, note, p.userId])
   await audit(tx, p, 'done', 'workflow_task', id, null, { title: t.title, docNo: t.doc_no, note }, ip)
@@ -243,6 +258,15 @@ export async function retry(tx: Tx, p: Principal, id: string, ip?: string): Prom
   const t = await lockTask(tx, p, id), trigger = triggerOf(t.flow, t.trigger_id)
   if (!canBranch(p, t.branch_id)) throw notFound('Task')
   if (t.status !== 'failed') throw conflict('This one is made already.')
+  // a message is sent again as it was, to where the setup sends it now
+  if (t.action.act === 'send') {
+    const now = (await live(tx, p.companyId)).find(x => x.templateId === t.template_id && x.action.id === t.action_id)?.action ?? t.action, to = (await links(tx, p.companyId)).find(l => l.id === now.link)
+    if (!to) throw conflict('The outside system it was for is no longer there.')
+    if (!to.active) throw conflict(`${to.name} is switched off. Switch it on first.`)
+    await tx.query(`UPDATE workflow_task SET status='sending', attempts=0, next_try_at=now(), link_id=$3, who=$4 WHERE company_id=$1 AND id=$2`, [p.companyId, id, to.id, to.name])
+    await audit(tx, p, 'retry', 'workflow_task', id, { problem: t.problem }, { title: t.title, docNo: t.doc_no, to: to.name }, ip)
+    return { status: 'sending' }
+  }
   if (!trigger || !(await stillWaits(tx, p.companyId, t.flow, t.trigger_id, [t.doc_id])).has(t.doc_id)) {
     await tx.query(`UPDATE workflow_task SET status='moved', closed_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, id])
     return { status: 'moved' }
