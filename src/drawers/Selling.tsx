@@ -1,3 +1,5 @@
+import { RelatedDocs } from './Related'
+import { ItemFacts } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
 import { t as tx } from '../lib/i18n'
@@ -48,7 +50,7 @@ export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftE
       footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">{server ? 'Save' : 'Receive return and issue credit note'}</Btn></Actions>}>
       <Section title="What came back">
         <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Return now')}</th></tr></thead>
-          <tbody>{can.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
+          <tbody>{can.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
             <td className="num"><input type="number" min={0} max={l.left} value={qty[l.sku] ?? ''} placeholder="0" style={{ width: 80 }} disabled={!l.left} onChange={e => setQty({ ...qty, [l.sku]: e.target.value })} data-testid={`srn-qty-${l.sku}`} aria-label={`Return quantity for ${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>VAT 5% {fmtAED(net * VAT_RATE)}</span><b>{tx('Credit note')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
@@ -78,10 +80,11 @@ export function SRNView({ id }: { id: string }) {
       <KV items={[['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} />
       <Section title="Goods back in stock">
         <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
+      <RelatedDocs type="credit" id={r.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.id} />}</Section>
       <History docId={r.id} kind="credit_note" /></RecordDetails>
     </Drawer>

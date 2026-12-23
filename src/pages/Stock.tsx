@@ -124,7 +124,7 @@ export function LandedCostsPage() {
   const lcvDrafts = useDraftTab(['landed_cost'])
   const { idx, openDrawer } = useApp()
   const rows: Row[] = (idx.data.landedCosts ?? []).map(l => { const po = idx.data.pos.find(p => p.id === l.poId)
-    return { _id: l.id, no: l.no, date: l.date, receipt: l.receiptNo, po: po?.no, supplier: idx.suppliers.get(po?.supplierId ?? '')?.name, by: l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : idx.suppliers.get(l.supplierId)?.name, method: l.method === 'qty' ? 'Quantity' : 'Value', total: round2(l.charges.reduce((s, c) => s + c.amount, 0)) } }).reverse()
+    return { _id: l.id, no: l.no, date: l.date, receipt: l.receiptNo, po: po?.no, supplier: idx.suppliers.get(po?.supplierId ?? '')?.name, by: l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : idx.suppliers.get(l.supplierId)?.name, method: l.method === 'qty' ? 'Quantity' : 'Value', total: round2(l.charges.reduce((s, c) => s + c.amount, 0)), status: 'Posted' } }).reverse()
   const pending = landedReceipts(idx.data).filter(x => idx.suppliers.get(x.po.supplierId)?.vatTreatment === 'overseas')
   return (
     <div>
@@ -136,7 +136,7 @@ export function LandedCostsPage() {
       </div>
       {lcvDrafts.bar}
       {lcvDrafts.on ? lcvDrafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'lcv', id: r._id })} empty={<EmptyState title="No landed costs yet">Add freight and duty to an import receipt.</EmptyState>}
-        cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods supplier' }, { key: 'by', label: 'Charges billed by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }]} /></div>}
+        cols={[{ key: 'no', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: 'Goods receipt' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Goods supplier' }, { key: 'by', label: 'Charges billed by' }, { key: 'method', label: 'Spread by' }, { key: 'total', label: 'Charges', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
     </div>
   )
 }
