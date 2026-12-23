@@ -3,6 +3,8 @@ import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { billedLines } from '../lib/asReversed'
+import { billPoints, draftBillFile, needsValue, type BillFill, type BillFlag, type BillReading } from '../lib/readBill'
+import { BillPaper, BillPoints, ReadBillButton } from './ReadBill'
 import { PendingForParty } from './CombinePending'
 import { tGoods } from '../lib/goodsWords'
 import { PartyBalance } from './Docs'
@@ -115,9 +117,15 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
   const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   const att = usePendingFiles('bill')
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty' }>
+  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading }>
   // the order's lines are read again when the draft opens: what was typed on them is put back once, after that read
   const restoreLines = useRef(!!draft)
+  // Phase 5: the bill read from its file, the file itself, and a count that draws the order's lines again for each file read
+  const [reading, setReading] = useState<BillReading | null>(df.aiRead ?? null)
+  const [paper, setPaper] = useState<File | null>(null)
+  const [readNo, setReadNo] = useState(0)
+  const draftId = draft?.id, paperName = df.aiRead?.file
+  useEffect(() => { if (draftId && paperName) draftBillFile(draftId, paperName).then(f => setPaper(p => p ?? f), () => undefined) }, [draftId, paperName])
   // a role limited to chosen screens without Purchase Orders (16 Dec) records bills without an order only
   const poTab = screenOpen('procurement', 'orders')
   // on the server an expense bill belongs to a branch: the one in view, else the user's first
@@ -178,10 +186,12 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
     let on = true
     api<{ lines: { lineNo: number; sku: string; unitPrice: string; toBill: string; qty: string; netUnit?: string; lineDiscount?: string; docDiscount?: string; taxCode?: string }[] }>('GET', `/purchase-orders/${po}`)
       .then(r0 => { if (on) { const back = draft?.amend ? billedLines(draft.payload ?? {}) : null, r = back?.size ? { lines: r0.lines.map(l => ({ ...l, toBill: String(Number(l.toBill) + (back.get(l.lineNo) ?? 0)) })) } : r0; const ahead = aheadOf(idx.data, idx.data.pos.find(p => p.id === po)); setPoLines(r.lines.filter(l => Number(l.toBill) > 0 || (ahead.get(l.sku) ?? 0) > 0).map(l => ({ lineNo: l.lineNo, sku: l.sku, toBill: round2(Math.max(0, Number(l.toBill)) + (ahead.get(l.sku) ?? 0)), ...(ahead.get(l.sku) ? { ahead: ahead.get(l.sku) } : {}), price: Number(l.unitPrice), ...(l.taxCode ? { tax: l.taxCode } : {}),
-        ...(Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0) > 0 ? { netUnit: Number(l.netUnit), lineDisc: Number(l.lineDiscount ?? 0), ordered: Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0), orderGross: round2(Number(l.qty) * Number(l.unitPrice)) } : {}) }))); if (linesOf.current !== po) { linesOf.current = po; setBq({}); setBp({}); setBt({}); setBextra([]); setBillDisc(''); if (restoreLines.current) { restoreLines.current = false; setBq(df.bq ?? {}); setBp(df.bp ?? {}); setBt(df.bt ?? {}); setBextra(df.bextra ?? []); setBillDisc(df.billDisc ?? '') } } } })
+        ...(Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0) > 0 ? { netUnit: Number(l.netUnit), lineDisc: Number(l.lineDiscount ?? 0), ordered: Number(l.lineDiscount ?? 0) + Number(l.docDiscount ?? 0), orderGross: round2(Number(l.qty) * Number(l.unitPrice)) } : {}) }))); if (linesOf.current !== po) { linesOf.current = po; setBq({}); setBp({}); setBt({}); setBextra([]); setBillDisc(''); if (restoreLines.current) { restoreLines.current = false; setBq(df.bq ?? {}); setBp(df.bp ?? {}); setBt(df.bt ?? {}); setBextra(df.bextra ?? []); setBillDisc(df.billDisc ?? '') } else { const m = reading?.fill.orders.find(o => o.poId === po); if (m) { setBq(Object.fromEntries(m.lines.map(l => [l.lineNo, l.qty]))); setBp(Object.fromEntries(m.lines.flatMap(l => l.price === null ? [] : [[l.lineNo, l.price]]))); setBextra(m.extra.map(l => ({ sku: l.sku, qty: Number(l.qty), amount: Number(l.price) }))); setBillDisc(m.billDiscount) } } } } })
       .catch(() => { if (on) setPoLines(null) })
     return () => { on = false }
-  }, [server, mode, po, refreshTick])
+    // the reading is read once, when its order's lines arrive: ticking a point must not fill them again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server, mode, po, refreshTick, readNo])
   const billQ = (l: { lineNo: number; toBill: number }) => bq[l.lineNo] !== undefined ? Number(bq[l.lineNo]) || 0 : l.toBill
   const billP = (l: { lineNo: number; price: number }) => bp[l.lineNo] !== undefined ? Number(bp[l.lineNo]) || 0 : l.price
   const poDoc = idx.data.pos.find(p => p.id === po)
@@ -218,6 +228,27 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
   const cset = (i: number, patch: Partial<LandedChargeIn>) => setCharges(cs => cs.map((c, j) => j === i ? { ...c, ...patch } : c))
   const chargeNet = round2(charges.reduce((t, c) => t + Number(c.amount || 0), 0))
   const chargeVat = round2(charges.reduce((t, c) => t + (!c.taxCode || c.taxCode === 'SR' ? Number(c.amount || 0) * VAT_RATE : 0), 0))
+  // Phase 5: fill the form from the file read; what the user then changes stays theirs
+  const fillFrom = (f: BillFill, file: File) => {
+    att.put(file, paper); setPaper(file); setReading({ file: file.name, fill: f, ticked: [] })
+    linesOf.current = ''; restoreLines.current = false; setReadNo(n => n + 1)
+    setMode(f.mode === 'po' && !poTab ? 'expense' : f.mode); setPo(f.poId); setSup(f.supplierId); setRef(f.ref); setDate(f.date || today())
+    setFxp(fxPick(idx.data, f.currency, f.date || today())); setNet(f.net); setMemo(f.memo); setSupTotal(f.total)
+    setGlines(f.items.map(l => ({ sku: l.sku, qty: Number(l.qty), amount: Number(l.price) })))
+  }
+  const now = { supplier: mode === 'po' && poDoc ? poDoc.supplierId : sup, ref, date, po }
+  // the form's own total against the one printed: a changed total asks again
+  const formTotal = mode === 'po' ? (poLines ? round2((billNet + billVat) / (poDoc?.fx?.rate ?? 1)) : null) : mode === 'items' ? round2(gnet + gvat) : Number(net) || 0
+  const printed = reading ? Number(mode === 'expense' ? reading.fill.net : reading.fill.total) || 0 : 0
+  const offBy = reading && printed && formTotal !== null && !(mode === 'po' && !po) ? round2(formTotal - printed) : 0
+  const totalFlag: BillFlag[] = Math.abs(offBy) > 0.05 ? [{ key: `form_total:${formTotal}`, field: 'bill', code: 'form_total', p: { form: formTotal!.toFixed(2), bill: printed.toFixed(2), diff: Math.abs(offBy).toFixed(2) } }] : []
+  const points = !reading ? [] : [...billPoints(reading, now, mode === 'po').filter(x => mode === 'po' || x.flag.code !== 'po_guess'),
+    ...totalFlag.map(flag => ({ flag, fixed: false, done: reading.ticked.includes(flag.key) }))].map(x => ({ ...x, blocked: needsValue(x.flag, now, mode === 'po') }))
+  const amber = (field: BillFlag['field']) => points.some(x => !x.done && x.flag.field === field) ? 'ai-unsure' : undefined
+  const tick = (key: string, on: boolean) => setReading(r => r && { ...r, ticked: on ? [...r.ticked, key] : r.ticked.filter(k => k !== key) })
+  /** Kept on the draft: Submit waits while a point is open, and the audit trail shows what was ticked and changed. */
+  const aiRead = reading && { ...reading, open: points.filter(x => !x.done).map(x => x.flag.key), checked: points.filter(x => x.done).map(x => x.flag.key),
+    changed: Object.fromEntries(([['supplier', reading.fill.supplierId, mode === 'po' ? poDoc?.supplierId ?? '' : sup], ['ref', reading.fill.ref, ref.trim()], ['date', reading.fill.date, date], ['po', reading.fill.poId, mode === 'po' ? po : ''], ['total', reading.fill.total, formTotal === null || mode === 'expense' ? reading.fill.total : String(formTotal)]] as const).filter(([, a, b]) => a !== b && !(Number(a) && Number(a) === Number(b))).map(([k, a, b]) => [k, [a, b]])) }
   const save = () => {
     if (server) {
       // a charge line started needs its supplier, their invoice no. and an amount
@@ -230,7 +261,7 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
       if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
       // PROfix save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
       const billSup = mode === 'po' ? billable.find(p => p.id === po)?.supplierId ?? '' : sup
-      void serverAct(() => asDraft({ docType: 'bill', form: { mode, branchId, wh, glines, po, ref, date, sup, account, net, memo, billCc, supTotal, fxp, billDisc, bq, bp, bt, bextra, charges, spreadBy }, summary: { party: idx.data.suppliers.find(x => x.id === billSup)?.name ?? '', amount: mode === 'items' ? round2(gnet + gvat) : mode === 'expense' ? Number(net) || null : round2(billNet + billVat), date, text: [ref.trim(), mode === 'po' ? billable.find(p => p.id === po)?.no : mode === 'items' ? glines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') : memo.trim()].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, () => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && gTaxOk(l.tax) ? { tax: l.tax } : {}) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } })), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
+      void serverAct(() => asDraft({ docType: 'bill', form: { mode, branchId, wh, glines, po, ref, date, sup, account, net, memo, billCc, supTotal, fxp, billDisc, bq, bp, bt, bextra, charges, spreadBy, ...(aiRead ? { aiRead } : {}) }, summary: { party: idx.data.suppliers.find(x => x.id === billSup)?.name ?? '', amount: mode === 'items' ? round2(gnet + gvat) : mode === 'expense' ? Number(net) || null : round2(billNet + billVat), date, text: [ref.trim(), mode === 'po' ? billable.find(p => p.id === po)?.no : mode === 'items' ? glines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') : memo.trim()].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, () => mode === 'items' ? itemBillOnServer({ supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && gTaxOk(l.tax) ? { tax: l.tax } : {}) })) }) : mode === 'po' ? billFromPOOnServer(po, { supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } })), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
         // UAT 16 Dec: once saved, the user lands on the purchase bills list, where the new bill is listed
         .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); if (drawers.length > 1 && !draft?.amend) closeDrawer(); else openDrawer({ kind: 'bill', id: r.id }, true) } })
       return
@@ -242,6 +273,11 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
   }
   return (
     <Drawer xwide title={draftTitle(draft, 'purchase bill', 'New purchase bill')} subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={draft?.amend ? undefined : ['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">{server ? 'Save' : 'Save bill'}</Btn></Actions>}>
+      <div className={paper ? 'bfile-split' : undefined}>
+      {paper && <BillPaper file={paper} />}
+      <div>
+      {server && !draft?.amend && <ReadBillButton again={!!reading} onRead={fillFrom} />}
+      {reading && <BillPoints rows={points} newSupplier={reading.fill.newSupplier} onTick={tick} onSupplier={setSup} />}
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>{poTab && <button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button>}<button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button>{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}</div>
       {/* 14 Dec (combine pending documents): the supplier's received, unbilled orders on one bill */}
       {server && mode === 'po' && (supplierId ?? poDoc?.supplierId) && <PendingForParty kind="bill" partyId={(supplierId ?? poDoc?.supplierId)!} />}
@@ -250,11 +286,11 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
         return sp?.vatStatus === 'unregistered' ? <p className="small warn-text" role="note" data-testid="bill-unregistered">{sp.name} is not registered for VAT: their invoice should carry no VAT, and VAT on it cannot be claimed. Check the VAT before saving.</p> : null })()}
       <div className="form-grid">
         {/* client feedback 16 Dec (4b, sheet 4.11): the supplier's own invoice number and the bill date first, at the top of the form */}
-        <Field label="Supplier invoice no." required={server} hint={tx("The number printed on the supplier's own invoice")}><input value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
-        <Field label="Bill date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} /></Field>
+        <Field label="Supplier invoice no." required={server} hint={tx("The number printed on the supplier's own invoice")}><input className={amber('ref')} value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
+        <Field label="Bill date"><input type="date" className={amber('date')} value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="bill-date" /></Field>
         {mode === 'items' ? <>
           {/* 16 Dec (UAT feedback): supplier and store take half a row each, so long names have room; no Open link, as on the PO and SO */}
-          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen value={sup} onChange={v => setSup(v)} testid="bill-items-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
+          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={v => setSup(v)} testid="bill-items-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Goods arrive in" required={server} wide hint="The bill receives them into stock: no PO or goods receipt needed"><MasterSelect kind="warehouse" noOpen value={wh} onChange={setWh} testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <div className="field-wide">
             <div data-testid="bill-items"><LineEditor side="buy" withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => (sup ? lastPurchaseRate(idx.data, sup, i.sku)?.price : undefined) ?? i.cost}
@@ -269,7 +305,7 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
           </div>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
-          <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length ? <option value="">No unbilled receipts</option> : !po && <option value="">Choose…</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {billsFirst(p) && !unbilledReceipts(idx.data, p.id).length ? tx('Not received yet') : `${unbilledReceipts(idx.data, p.id).length} receipt(s)`}</option>)}</select></Field>
+          <Field label="Purchase order" required={server} wide><select className={amber('po')} value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length ? <option value="">No unbilled receipts</option> : !po && <option value="">Choose…</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {billsFirst(p) && !unbilledReceipts(idx.data, p.id).length ? tx('Not received yet') : `${unbilledReceipts(idx.data, p.id).length} receipt(s)`}</option>)}</select></Field>
           <div className="field-wide muted small" data-line-total data-testid="bill-po-total">{billsFirst(poDoc) && !open.length ? tx('This bill comes before the goods: net') : <>Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net</>} {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(round2(billNet + billVat))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
             <table data-qcols="2 3" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx(poLines.some(l => l.ahead) ? 'To bill' : 'Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num lh-amt-tools">{tx('Unit price')}</th>{showTax && <th data-testid="bill-tax-head">{tx('Tax code')}</th>}<th className="num">{tx('Amount')}</th><th /></tr></thead>
@@ -310,7 +346,7 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
             <button className="link small" onClick={() => setCharges(cs => [...cs, { supplierId: '', supplierRef: '', chargeType: 'Freight', amount: '', taxCode: 'SR' }])} data-testid="bill-charge-add"><Plus size={13} /> Add a charge from another supplier</button>
           </div>}
         </> : <>
-          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen value={sup} onChange={pickSup} testid="bill-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
+          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={pickSup} testid="bill-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Expense account" required={server}><MasterSelect kind="account" accountType="Expense" value={account} onChange={v => setAccount(v)}>{idx.data.accounts.filter(a => a.type === 'Expense' && !a.system || ['1500', '1510'].includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={date} partyCurrency={idx.data.suppliers.find(s => s.id === sup)?.currency} testid="bill" />
           <Field required={server} label={fxp.currency === currencyCode() ? 'Amount before VAT' : `Amount before VAT (${fxp.currency})`} hint={fxp.currency !== currencyCode() && Number(net) > 0 ? <FxTotal fx={fxp} aed={round2(Number(net) * fr)} label="" testid="bill-fx-net" /> : undefined}><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} data-testid="bill-net" /></Field>
@@ -320,6 +356,7 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
         {server && mode !== 'po' && <Field label="Cost centre" hint="Blank: the item's, the supplier's, then the branch's"><ListSelect list="cost_centre" value={billCc} onChange={setBillCc} blank="Default" testid="bill-cc" /></Field>}
       </div>
       {att.picker}
+      </div></div>
     </Drawer>
   )
 }

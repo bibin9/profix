@@ -631,6 +631,11 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'In Read a document, choose a sample or paste the bill text, then click Read.', see: 'The supplier, date, invoice number, lines and total are filled in for you.' },
         { do: 'Check every field, then click Book the bill.', see: 'The bill appears under Finance › Purchase Bills.' },
       ] },
+      { title: 'Read a PDF or photo on the bill itself (once an administrator switches it on)', screen: 'finance:bills', clicks: [
+        { do: 'Click New bill, then Read from file, and choose the PDF or take a photo of the bill.', see: 'The form fills itself, with the bill beside it. The file is attached for you.' },
+        { do: 'Look at each point listed at the top: correct the amber field, or tick the point if it is right. Click Save.', see: 'A draft. Submit appears on it once every point is checked.' },
+        { do: 'Click Submit on the draft.', see: 'It is posted, or sent for approval, as any other bill.' },
+      ] },
     ],
     mistakes: ['Posting without checking. The AI prepares a draft; a person always checks it.'] },
   { id: 'smart-alerts', area: 'Money', title: 'Act on the smart alerts', who: 'Owner, Finance, Sales and Warehouse, each for their own area and branches',
