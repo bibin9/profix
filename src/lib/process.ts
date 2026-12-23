@@ -16,7 +16,7 @@ export type ProcDocType = ProcRecordType | ProcPostingType
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
 export type FieldId = string
 export type TestOp = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'empty' | 'yes' | 'no' | 'in' | 'notIn'
-export interface Test { field: FieldId; op: TestOp; value?: number; to?: number; values?: string[] }
+export interface Test { field: FieldId; op: TestOp; value?: number; to?: number; values?: string[]; /** recentTotal only: over how many days, today included */ days?: number }
 /** Grouped conditions: tests and groups joined by all of or any of. */
 export interface When { join: 'all' | 'any'; items: (Test | When)[] }
 export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role' | 'leaveType' | 'masterWhat'; docs: string[] }
@@ -25,13 +25,15 @@ export interface ApproverGroup { id: string; name: string; active: boolean; memb
 export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** remind those who must approve after this many hours, then again every so many */ remindAfterHours?: number; remindEveryHours?: number; /** asked at the same time as the level before it */ with?: true }
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; /** may be approved together with others in My Tasks */ bulk?: true; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
+/** An outside system PROfix tells. The address and the key stay on the server. */
+export interface OutsideLink { id: string; name: string; host: string; details: boolean; active: boolean }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
 /** Workflow Studio, Phase 3 step 4: a step a document can wait at, and what PROfix does then. */
-export interface ActionTrigger { flow: Flow; id: string; step: string; label: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
-export interface Automation { id: string; active: boolean; on: string; days: number; act: 'task' | 'draft'; title: string; maker: boolean; roles: string[]; users: string[]; positions: Position[]; groups: string[]; due?: number; email?: true; stays?: true; amountFrom?: number; branchIds?: string[]; partyIds?: string[] }
+export interface ActionTrigger { flow: Flow; id: string; step: string; label: string; /** the moment itself, for a message sent at once */ said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
+export interface Automation { id: string; active: boolean; on: string; days: number; act: 'task' | 'draft' | 'send'; /** send: the outside system that is told */ link?: string; title: string; maker: boolean; roles: string[]; users: string[]; positions: Position[]; groups: string[]; due?: number; email?: true; stays?: true; amountFrom?: number; branchIds?: string[]; partyIds?: string[] }
 /** One task PROfix made, as its person or the setup screen sees it. */
 export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
-  status: 'open' | 'done' | 'moved' | 'failed'; problem: string; note: string; madeAt: string; closedAt: string | null; closedBy: string; /** the document may be opened by this person */ opens: boolean; mine: boolean }
+  status: 'open' | 'done' | 'moved' | 'failed' | 'sending' | 'sent'; problem: string; note: string; /** a message to an outside system, not a task */ message?: true; madeAt: string; closedAt: string | null; closedBy: string; /** the document may be opened by this person */ opens: boolean; mine: boolean }
 export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
   /** Workflow Studio 2A: the order of documents, the standard first and the others also allowed (company or branch) */ saleOrder?: SaleOrderId[]; buyOrder?: BuyOrderId[] }
 /** One order of documents to choose from. */
@@ -55,7 +57,7 @@ export interface Setup {
   catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; triggers: ActionTrigger[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[]; masterWhat: { id: string; label: string }[] }
   roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
-  heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
+  links: OutsideLink[]; heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
 }
 /** One step of a whole process walked through. */
 export interface WalkStep { id: string; label: string; state: 'runs' | 'optional' | 'skipped' | 'off' | 'aside' | 'not_needed'; joined: boolean; why: string | null; who: string[]; more: number; draft: boolean; fields: string[]; moves: string | null; told: string[]
@@ -104,7 +106,7 @@ export const versionOnServer = (id: string, versionId: string) => api<{ id: stri
 /** Publish the draft at a set time; the draft is held until then. */
 export const scheduleOnServer = (id: string, note: string, at: string, rev?: string) => api<{ versionNo: number; publishAt: string }>('POST', `/process/templates/${id}/schedule`, { note, at, rev })
 export const unscheduleOnServer = (id: string) => api('DELETE', `/process/templates/${id}/schedule`, {})
-export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup'
+export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'link'
 /** A workflow file read for one setup: the setup when everything in it was found here, else what has to be chosen. */
 export interface FileRead { definition: Override | null; missing: { kind: FileKind; id: string; name: string; where: string[]; suggest: string | null }[]; matched: { kind: FileKind; name: string }[]; notes: string[]; from: { versionNo: number; exportedAt: string } }
 export const versionFileOnServer = (id: string, versionId: string) => api<{ versionNo: number }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}/file`)
@@ -131,6 +133,9 @@ export const showTodos = () => { todoNext = true; window.dispatchEvent(new Event
 export const takeTodoNext = () => { const v = todoNext; todoNext = false; return v }
 export const finishTodoOnServer = (id: string, note: string) => api('POST', `/approvals/todo/${encodeURIComponent(id)}/done`, { note })
 export const actionRunsOnServer = (flow: Flow) => api<{ rows: TodoRow[]; counts: Record<string, number> }>('GET', `/process/actions?flow=${flow}`)
+export const saveLinkOnServer = (b: { id?: string; name: string; url: string; details: boolean; active: boolean; newKey?: boolean }) => api<{ link: OutsideLink; key?: string }>('PUT', '/process/links', b)
+export const removeLinkOnServer = (id: string) => api('DELETE', `/process/links/${encodeURIComponent(id)}`)
+export const testLinkOnServer = (id: string) => api<{ ok: boolean; problem?: string }>('POST', `/process/links/${encodeURIComponent(id)}/test`, {})
 export const retryActionOnServer = (id: string) => api<{ status: string; problem?: string }>('POST', `/process/actions/${encodeURIComponent(id)}/retry`, {})
 export const taskDetailOnServer = (type: ModuleTask | MasterKind, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })

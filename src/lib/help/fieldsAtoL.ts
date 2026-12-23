@@ -402,4 +402,5 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'employee-s-department': 'The department of the employee the claim or leave is for. The test then finds the head of that department.',
   'finish-within': 'How many days the person has. The date counts from the day the task is made.',
   'how-soon': 'Whether the task is made at once, or only when the document still waits after a number of days.',
+  'address-to-send-to': 'Where PROfix sends the message. The other system gives you this address. Only addresses that start with https:// are used.',
 }
