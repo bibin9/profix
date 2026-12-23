@@ -55,7 +55,7 @@ test('outside the UAE: only address and city; UAE tax fields optional; zero-rate
   assert.equal(s.vatTreatment, 'overseas')
   // the status and the country must agree
   await no(send('POST', '/api/customers', { name: 'Wrong Way', ...UAE, vatStatus: 'outside', address: 'x' }, SAL), 400, /country other than the UAE/)
-  await no(send('POST', '/api/customers', { name: 'Wrong Way', phone: '1', city: 'Dubai', country: 'IN', vatStatus: 'registered', address: 'x' }, SAL), 400, /Outside UAE/)
+  await no(send('POST', '/api/customers', { name: 'Wrong Way', phone: '0501234567', city: 'Dubai', country: 'IN', vatStatus: 'registered', address: 'x' }, SAL), 400, /Outside UAE/)
 })
 
 test('designated zone also needs the free zone number', async () => {
@@ -65,13 +65,13 @@ test('designated zone also needs the free zone number', async () => {
 })
 
 test('saves without a VAT status (imports, the other side of a linked party, older screens) work as before, and old records keep what they have', async () => {
-  const c = await ok(send('POST', '/api/customers', { name: 'Old Style Co', phone: '1', city: 'Dubai' }, SAL))
+  const c = await ok(send('POST', '/api/customers', { name: 'Old Style Co', phone: '0501234567', city: 'Dubai' }, SAL))
   assert.equal(c.vatStatus, ''); assert.equal(c.vatTreatment, 'standard')
-  const ed = await ok(send('PUT', `/api/customers/${c.id}`, { name: 'Old Style Co', phone: '2', city: 'Dubai', vatTreatment: 'zero', version: c.version }, SAL))
+  const ed = await ok(send('PUT', `/api/customers/${c.id}`, { name: 'Old Style Co', phone: '0501234568', city: 'Dubai', vatTreatment: 'zero', version: c.version }, SAL))
   assert.equal(ed.vatTreatment, 'zero', 'the treatment as sent when no status is given')
   // the same record edited from the new form is held to its status, and nothing changes when refused
-  await no(send('PUT', `/api/customers/${c.id}`, { name: 'Old Style Co', phone: '3', city: 'Dubai', vatStatus: 'registered', version: ed.version }, SAL), 400, /TRN/)
-  assert.equal((await ok(get(`/api/customers/${c.id}`, SAL))).phone, '2')
+  await no(send('PUT', `/api/customers/${c.id}`, { name: 'Old Style Co', phone: '0501234569', city: 'Dubai', vatStatus: 'registered', version: ed.version }, SAL), 400, /TRN/)
+  assert.equal((await ok(get(`/api/customers/${c.id}`, SAL))).phone, '0501234568')
   // every party saved before keeps a blank status
   const n = (await owner.query(`SELECT count(*)::int AS n FROM party WHERE company_id='marwa' AND vat_status <> '' AND name NOT IN ('Reg One','Small Co','Ahmed Ali','Mumbai Prints','Riyadh Steel','Jafza Co')`)).rows[0].n
   assert.equal(n, 0)

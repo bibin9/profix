@@ -320,7 +320,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       if (q.status !== 'all') { params.push(q.status === 'draft' ? ['draft', 'submitting'] : ['submitted']); where += ` AND status = ANY($${params.length})` }
       if (q.mine) { params.push(p.userId); where += ` AND created_by=$${params.length}` }
       if (p.branches !== 'all') { params.push(p.branches, p.userId); where += ` AND (branch_id IS NULL OR branch_id = ANY($${params.length - 1}) OR created_by=$${params.length})` }
-      const rows = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE ${where} ORDER BY updated_at DESC LIMIT 500`, params)).rows
+      const rows = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE ${where} ORDER BY updated_at DESC LIMIT 5000`, params)).rows
         // a role that gives rights screen by screen lists only the drafts it could open
         .filter(r => isMaker(p, r) || mayView(p, typeOf(r.doc_type), r.path))
       const who = await names(tx, p.companyId, rows.flatMap(r => [r.created_by, r.updated_by]))

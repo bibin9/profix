@@ -8,6 +8,7 @@ import { checkListValue, ensureListValue } from '../lists.js'
 import { me } from '../app.js'
 import { fileItem } from '../catalogue.js'
 import { changeMaster, newMaster } from '../process/masters.js'
+import { checkFields } from '../masterFields.js'
 
 /* Functionality list item 6: item variants. A template item (an LED slim panel) has attributes such as Wattage and
    Colour; each combination is its own item, with its own SKU, barcode, stock and price. The template itself is kept
@@ -171,6 +172,7 @@ export async function variantRoutes(app: FastifyInstance) {
         barcode: z.string().trim().max(40).regex(/^[A-Za-z0-9-]*$/, 'Barcode: letters, digits and dashes').optional(),
         uom: z.string().trim().toUpperCase().max(10).optional(), cost: dec('Cost').optional(), price: dec('Price').optional(),
       })).min(1, 'Tick at least one variant to make.').max(200).optional() }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     if (!b.cost.gt(0) || !b.price.gt(0)) throw badRequest('Enter the base cost and price; variants start from them.')
     const attrs: Attr[] = b.attributes.map(a => ({ name: a.name, values: a.values.map(v => ({ value: v.value, code: v.code ? v.code.replace(/[^A-Z0-9]/g, '').slice(0, 6) : autoCode(v.value), ...(v.priceDelta && !v.priceDelta.isZero() ? { priceDelta: r2(v.priceDelta).toFixed(2) } : {}) })) }))
     // an automatic code that clashes with an earlier one gets a number (WW, WW2); a code typed in must be unique

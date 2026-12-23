@@ -222,7 +222,7 @@ const mineArgs = (p: Principal) => [p.companyId, p.userId, p.roleId, p.branches 
 export async function todos(tx: Tx, p: Principal, box: 'open' | 'closed') {
   const ids = (await tx.query<{ id: string }>(`SELECT id FROM workflow_task WHERE company_id=$1 AND status='open' AND ${MINE}`, mineArgs(p))).rows.map(r => r.id)
   if (ids.length) await closeMoved(tx, p.companyId, ids)
-  const rows = (await tx.query<TaskDb>(`SELECT ${COLS} FROM workflow_task WHERE company_id=$1 AND ${MINE} AND ${box === 'open' ? `status='open' ORDER BY due_on NULLS LAST, created_at` : `status IN ('done','moved') ORDER BY closed_at DESC`}, id LIMIT ${box === 'open' ? 500 : 100}`, mineArgs(p))).rows
+  const rows = (await tx.query<TaskDb>(`SELECT ${COLS} FROM workflow_task WHERE company_id=$1 AND ${MINE} AND ${box === 'open' ? `status='open' ORDER BY due_on NULLS LAST, created_at` : `status IN ('done','moved') ORDER BY closed_at DESC`}, id LIMIT ${box === 'open' ? 5000 : 500}`, mineArgs(p))).rows
   const open = box === 'open' ? rows.length : (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM workflow_task WHERE company_id=$1 AND status='open' AND ${MINE}`, mineArgs(p))).rows[0]!.n
   return { rows: await view(tx, p, rows), open }
 }

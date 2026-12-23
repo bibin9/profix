@@ -116,5 +116,5 @@ test('convert: a new customer, the person as its contact, a deal; the open site 
 test('who: HR and the warehouse see no CRM; finance only looks', async () => {
   for (const who of [HR, WH]) for (const u of ['/api/leads', '/api/contacts', '/api/campaigns', '/api/activities']) assert.equal((await get(u, who)).statusCode, 403, u)
   assert.equal((await get('/api/leads', FIN)).statusCode, 200)
-  assert.equal((await send('/api/leads', { name: 'x', phone: '1', source: 'Website' }, FIN)).statusCode, 403)
+  assert.equal((await send('/api/leads', { name: 'x', phone: '0501234567', source: 'Website' }, FIN)).statusCode, 403)
 })

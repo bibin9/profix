@@ -90,7 +90,7 @@ test('UAT review F07: a customer keeps its own salesman; only an active user can
   const c = await send('POST', '/api/customers', { name: 'Salesman Test LLC', phone: '+971 4 000 0000', city: 'Dubai', creditDays: 30, salesmanId: 'aisha' }, o)
   assert.equal(c.statusCode, 200, c.body)
   assert.equal((await get(`/api/customers/${c.json().id}`, o)).json().salesmanId, 'aisha')
-  assert.equal((await send('POST', '/api/customers', { name: 'Salesman Test 2', phone: '1', city: 'Dubai', salesmanId: 'nobody' }, o)).statusCode, 400)
+  assert.equal((await send('POST', '/api/customers', { name: 'Salesman Test 2', phone: '0501234567', city: 'Dubai', salesmanId: 'nobody' }, o)).statusCode, 400)
   const cur = (await get(`/api/customers/${c.json().id}`, o)).json()
   const u = await send('PUT', `/api/customers/${c.json().id}`, { ...cur, salesmanId: null }, o)
   assert.equal(u.statusCode, 200, u.body)

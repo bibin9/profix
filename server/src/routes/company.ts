@@ -12,6 +12,7 @@ import { D } from '../money.js'
 import { branchOrders, noStockBranches } from '../process/engine.js'
 import { currencyName } from '../fx.js'
 import { ensureListValue } from '../lists.js'
+import { checkFields } from '../masterFields.js'
 
 /** A logo is a data URI of an image, or an https URL; anything else is refused, because a printed document
  *  goes outside the business and a src the browser fetches must be one the company chose. About 400 KB at most. */
@@ -95,6 +96,7 @@ export async function companyRoutes(app: FastifyInstance) {
       const c = cur.rows[0]
       if (!c) throw notFound('Company')
       if (c.version !== b.version) throw conflict('Someone else changed the company profile. Reload and try again.')
+      checkFields(b, out(c), { name: 'name', legalName: 'name', phone: 'phone', email: 'email', ...(c.country === 'AE' ? { trn: 'trn' as const } : {}) })
       const n = (v: string) => v || null
       const r = await tx.query<Row>(`UPDATE company SET name=$2, legal_name=$3, trn=$4, address=$5, phone=$6, email=$7, logo_url=$8, version=version+1
         WHERE id=$1 RETURNING *`, [p.companyId, b.name, n(b.legalName), n(b.trn), n(b.address), n(b.phone), n(b.email), n(b.logoUrl)])
@@ -255,6 +257,9 @@ export async function companyRoutes(app: FastifyInstance) {
     const p = me(req)
     if (p.roleId !== 'owner') throw forbidden('Only an Owner can add a company.')
     const b = NewCompanyIn.parse(req.body)
+    checkFields(b, null, { name: 'name', ...(b.baseCurrency === 'AED' ? { trn: 'trn' as const } : {}) })
+    if (b.owner) checkFields(b.owner, null, { name: 'person', email: 'email' })
+    if (b.branch) checkFields(b.branch, null, { name: 'name' })
     // without an Owner (or naming themself) the Owner adding it owns it too, with the same sign-in;
     // someone who already signs in to a company of the group keeps their one password
     const self = !b.owner || b.owner.email.toLowerCase() === p.email.toLowerCase()

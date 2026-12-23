@@ -159,7 +159,9 @@ export function SelectSearch() {
     // 18 Dec: a press on the card of a row's record (its View details) is not "elsewhere": closing here took the row away,
     // the card with it, and View details never opened
     const onCard = (t: EventTarget | null) => t instanceof Element && !!t.closest('[data-testid="record-preview"]')
-    const outside = (e: Event) => { if (box.current?.contains(e.target as Node) || e.target === el || onCard(e.target)) return; close(false) }
+    // 23 Dec (phones): the shade behind the sheet closes the list itself, when the finger lifts. Closing here, as the finger
+    // came down, took the shade away first, so the same tap also pressed what was under it (Back, and the form closed)
+    const outside = (e: Event) => { if (host.contains(e.target as Node) || e.target === el || onCard(e.target)) return; close(false) }
     const move = (e: Event) => { if (box.current?.contains(e.target as Node)) return; if (!el.isConnected) close(false); else tick(n => n + 1) }
     document.addEventListener('mousedown', outside, true)
     document.addEventListener('touchstart', outside, true)

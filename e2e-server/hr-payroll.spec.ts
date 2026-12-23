@@ -40,7 +40,7 @@ test('employees: HR adds a new accountant with the WPS details; Finance pays a s
   await page.getByTestId('emp-visa').fill('2027-10-01')
   await page.getByTestId('emp-labour').fill('10000000000099')
   await page.getByTestId('emp-bank').fill('ADCB')
-  await page.getByTestId('emp-iban').fill('AE07 0030 0000 0012 3456 789')
+  await page.getByTestId('emp-iban').fill('AE02 0030 0000 0012 3456 789')
   await expect(page.getByTestId('emp-total')).toHaveText('AED 6,500.00')
   await shot(page, '490-hr-new-employee')
   await page.getByTestId('emp-save').click()

@@ -7,6 +7,7 @@ import { Btn, EmptyState, Modal, PageHeader } from '../components/ui'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
 import { t, tf } from '../lib/i18n'
 import { fmtDate } from '../lib/util'
+import { companyDay } from '../lib/when'
 
 /*
  * BRD 20 Dec, BR-106: Settings › Deleted Documents. Every chain the Owner deleted: when, who, why, and each document's
@@ -18,7 +19,7 @@ interface Deletion { id: string; docNo: string; deletedAt: string; deletedBy: st
   impact: { stock: { sku: string; whName: string; qty: string }[]; parties: { name: string; change: string }[]; ledger: { entries: number; debit: string } } }
 
 const money = (v: string | null, cur?: string | null) => v == null ? '' : `${cur ?? 'AED'} ${Number(v).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const when = (iso: string) => `${fmtDate(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}`
+const when = (iso: string) => `${fmtDate(companyDay(iso))} ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}`
 
 export function DeletedDocuments() {
   const [rows, setRows] = useState<Deletion[] | null>(null)
@@ -36,11 +37,13 @@ export function DeletedDocuments() {
       actions={rows && rows.length > 0 ? <Btn icon={<FileSpreadsheet size={15} />} onClick={exportAll} data-testid="dd-export">{t('Export to Excel')}</Btn> : undefined} />
     {err && <p className="neg" role="alert">{err}</p>}
     {rows && !rows.length && <EmptyState title="Nothing deleted">{t('When the Owner deletes documents with their linked documents, the record shows here.')}</EmptyState>}
-    {rows && rows.length > 0 && <DataTable rows={rows.map(r => ({ ...r, _id: r.id, n: r.docs.length, list: r.docs.map(d => `${t(d.label)} ${d.no}`).join(', '), at: r.deletedAt }))}
+    {rows && rows.length > 0 && <DataTable tools caption="Deleted Documents" empty="No records match these filters." rows={rows.map(r => ({ ...r, _id: r.id, n: r.docs.length, list: r.docs.map(d => `${t(d.label)} ${d.no}`).join(', '),
+      // the day in the company's time zone, for the date range; and who each document was for with its amount, for the search
+      at: companyDay(r.deletedAt), when: when(r.deletedAt), about: r.docs.map(d => `${d.party ?? ''} ${money(d.amount, d.currency)}`).join(' ') }))}
       onRowClick={r => setOpen(rows.find(x => x.id === r._id) ?? null)} rowName={r => String(r.docNo)}
       cols={[
         { key: 'docNo', label: 'Deletion', card: 'title' },
-        { key: 'at', label: 'When', render: r => when(String(r.at)), value: r => String(r.at) },
+        { key: 'at', label: 'When', type: 'date', render: r => String(r.when), value: r => String(r.deletedAt) },
         { key: 'deletedBy', label: 'By' },
         { key: 'reason', label: 'Reason', wrap: true },
         { key: 'n', label: 'Documents', type: 'num' },

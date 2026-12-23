@@ -40,7 +40,7 @@ before(async () => {
     await owner.query('UPDATE app_user SET must_change_pw=false WHERE id=$1', [r.id]); C[u] = await login(app, `${u}@marwacoast.example`)
   }
   for (const u of (await req('GET', '/users', 'layla')).json() as R[]) ids[String(u.email).split('@')[0]!] = u.id
-  const base = { nationality: 'Indian', designation: 'Executive', department: 'Site', joinDate: day(-400), housing: '1000', transport: '500', visaExpiry: day(500), eidNo: '784-1991-1234567-1', eidExpiry: day(500), passportNo: 'P1', passportExpiry: day(900), laborCardNo: '10000000000123', payMethod: 'cash' }
+  const base = { nationality: 'Indian', designation: 'Executive', department: 'Site', joinDate: day(-400), housing: '1000', transport: '500', visaExpiry: day(500), eidNo: '784-1991-1234567-1', eidExpiry: day(500), passportNo: 'P1234567', passportExpiry: day(900), laborCardNo: '10000000000123', payMethod: 'cash' }
   for (const [k, name, branchId, basic] of [['ravi', 'Ravi Menon', 'BR-DXB', '4000'], ['sara', 'Sara Nasser', 'BR-SHJ', '6000']] as const) emp[k] = (await ok(req('POST', '/employees', 'mariam', { ...base, name, branchId, basic }))).id
 })
 test('the setup is there', async () => { await ok(req('GET', '/process/setup', 'layla')) })
