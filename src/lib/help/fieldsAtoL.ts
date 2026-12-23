@@ -398,6 +398,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'delivery-without-stock': 'Whether goods may go out before the store holds them. The Owner may always do it once this is allowed; other roles need the right in Users & Permissions.',
   'expiry-date': 'The last day the quotation can be accepted. After it the quotation shows as Expired until a later date is set.',
   'left-to-pay': 'What is still owed on the invoice or bill after payments, deposits and credit notes.',
+  'employee-s-department': 'The department of the employee the claim or leave is for. The test then finds the head of that department.',
   // WhatsApp PR 1 (22 Dec), the server version
   'access-token': 'The access token Meta or your WhatsApp provider gave you. It is kept sealed on the server, and only its last four characters are shown again.',
   'daily-sending-limit': 'The most WhatsApp messages the company sends in one day (Dubai time). Once it is reached, sending starts again the next day.',

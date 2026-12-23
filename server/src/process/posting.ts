@@ -4,8 +4,8 @@ import { ambient, closingOf, type Closing, type Tx } from '../db.js'
 import { conflict, HttpError, type Principal } from '../access.js'
 import { audit } from '../audit.js'
 import { D } from '../money.js'
-import { GATES, canonical, type ApprovalRule, type Level, type PostingDoc } from './model.js'
-import { createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
+import { GATES, STAFF_DOCS, canonical, type ApprovalRule, type Level, type PostingDoc } from './model.js'
+import { VALUE_HIDDEN, noValue, createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
 
 /* Workflow Studio 1B (22 Dec): approval before posting, for the documents saved as posting drafts.
 
@@ -25,7 +25,7 @@ export interface Submitting {
   /** filled in when the posting needs approval first */
   held?: Held
 }
-export interface Held { rule: ApprovalRule; reasons: string[]; amount: string; branchId: string; party: string; hash: string; message: string }
+export interface Held { rule: ApprovalRule; reasons: string[]; about?: Req['about']; amount: string; branchId: string; party: string; hash: string; message: string }
 export const submitting = new AsyncLocalStorage<Submitting>()
 
 interface Posting { docs: { type: PostingDoc; id: string }[]; exempt: boolean }
@@ -45,7 +45,8 @@ export function gatePosting(tx: Tx, p: Principal, type: PostingDoc, id: string) 
 /** A posting that never waits: a counter sale is paid and carried away at once. */
 export function neverWaits(tx: Tx, p: Principal) { postingOf(tx, p).exempt = true }
 
-interface PostedRow { id: string; docNo: string; branchId: string; amount: string; partyId: string | null; partyName: string; wh: string | null; currency: string | null }
+interface PostedRow { id: string; docNo: string; branchId: string; amount: string; partyId: string | null; partyName: string; wh: string | null; currency: string | null
+  userId?: string | null; department?: string; leaveDays?: string; leaveType?: string }
 const PARTY = (alias: string, col: string) => `JOIN party c ON c.company_id=${alias}.company_id AND c.id=${alias}.${col}`
 const SQL: Record<PostingDoc, string> = {
   // goods out at what they are sold for, VAT included: from the order line, or the invoice line they were sent on
@@ -71,6 +72,10 @@ const SQL: Record<PostingDoc, string> = {
   landed_cost: `SELECT x.id, x.doc_no AS "docNo", COALESCE(g.branch_id, w.branch_id) AS "branchId", COALESCE((SELECT b.total FROM purchase_bill b WHERE b.company_id=x.company_id AND b.id=x.charge_bill_id), x.total)::text AS amount,
       x.supplier_id AS "partyId", COALESCE(c.name, g.doc_no) AS "partyName", g.wh, NULL AS currency FROM landed_voucher x JOIN goods_receipt g ON g.company_id=x.company_id AND g.id=x.receipt_id JOIN warehouse w ON w.company_id=g.company_id AND w.id=g.wh
       LEFT JOIN party c ON c.company_id=x.company_id AND c.id=x.supplier_id WHERE x.company_id=$1 AND x.id=$2`,
+  expense_claim: `SELECT x.id, x.doc_no AS "docNo", x.branch_id AS "branchId", x.total::text AS amount, x.emp_id AS "partyId", e.name AS "partyName", NULL AS wh, NULL AS currency, e.user_id AS "userId", e.department
+      FROM expense_claim x JOIN employee e ON e.company_id=x.company_id AND e.id=x.emp_id WHERE x.company_id=$1 AND x.id=$2`,
+  leave: `SELECT x.id, x.doc_no AS "docNo", e.branch_id AS "branchId", '0' AS amount, x.emp_id AS "partyId", e.name AS "partyName", NULL AS wh, NULL AS currency, e.user_id AS "userId", e.department, x.days::text AS "leaveDays", x.type AS "leaveType"
+      FROM leave_request x JOIN employee e ON e.company_id=x.company_id AND e.id=x.emp_id WHERE x.company_id=$1 AND x.id=$2`,
 }
 interface PostedLine { sku: string; qty: string; unitPrice: string; discount: string; net: string }
 const NO_PRICE = `'0' AS "unitPrice", '0' AS discount, '0' AS net`
@@ -80,6 +85,9 @@ const LINES: Partial<Record<PostingDoc, string>> = {
   grn: `SELECT sku, qty::text AS qty, ${NO_PRICE} FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 ORDER BY 1, 2`,
   bill: `SELECT COALESCE(sku,'') AS sku, qty::text AS qty, ${NO_PRICE} FROM purchase_bill_line WHERE company_id=$1 AND bill_id=$2 ORDER BY line_no`,
   stock_entry: `SELECT sku, qty::text AS qty, ${NO_PRICE} FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id=$2 ORDER BY line_no`,
+  // what was approved: each expense with its amount, and the days of the leave
+  expense_claim: `SELECT account || '|' || description AS sku, (amount+vat)::text AS qty, ${NO_PRICE} FROM expense_claim_line WHERE company_id=$1 AND claim_id=$2 ORDER BY line_no`,
+  leave: `SELECT type || '|' || from_date || '|' || to_date AS sku, days::text AS qty, ${NO_PRICE} FROM leave_request WHERE company_id=$1 AND id=$2`,
 }
 /** Stock taken at cost: its value moves with the average cost while it waits, so what was approved is the goods, not the value. */
 const AT_COST = new Set<PostingDoc>(['stock_entry', 'delivery'])
@@ -90,7 +98,7 @@ async function readPosted(tx: Tx, companyId: string, type: PostingDoc, id: strin
   if (!r) return null
   const lines = LINES[type] ? (await tx.query<PostedLine>(LINES[type]!, [companyId, id])).rows : []
   return { id: r.id, docNo: r.docNo, status: 'draft', version: 1, branchId: r.branchId, amount: r.amount, partyId: r.partyId, partyName: r.partyName, createdBy: null, snapshotId: null,
-    posted: { wh: r.wh, currency: r.currency, supplier: SUPPLIER.has(type), lines } }
+    posted: { wh: r.wh, currency: r.currency, supplier: SUPPLIER.has(type), lines, ...(STAFF_DOCS.includes(type) ? { staff: { userId: r.userId ?? null, department: r.department ?? '', leaveDays: r.leaveDays === undefined ? null : Number(r.leaveDays), leaveType: r.leaveType ?? null } } : {}) } }
 }
 
 /** One request covers everything a posting holds: the levels of each rule it meets, one after the other, each only once. */
@@ -122,7 +130,7 @@ async function check(tx: Tx, p: Principal, docs: { type: PostingDoc; id: string 
     const hit = await ruleFor(tx, p.companyId, type, d, def, n, p.userId)
     if (hit) hits.push({ type, rule: hit.rule, d,
       // the cost of stock is not told to a role that does not see it
-      reasons: type === 'stock_entry' ? hit.reasons.map(r => r.replace(/^total AED [\d,.]+ is /, 'value is ')) : hit.reasons })
+      reasons: VALUE_HIDDEN.includes(type) ? hit.reasons.map(noValue) : hit.reasons })
   }
   if (!hits.length) return
   const hash = createHash('sha256').update(canonical(rows.map(({ type, d }) => ({ type, branch: d.branchId, party: d.partyId, amount: AT_COST.has(type) ? null : D(d.amount).toFixed(2),
@@ -130,11 +138,12 @@ async function check(tx: Tx, p: Principal, docs: { type: PostingDoc; id: string 
   const s = submitting.getStore()
   if (s?.approved && s.approved.hash === hash) return
   const one = together(hits), first = hits[0]!
-  const who = firstWho(one.rule, n!, { branch_id: first.d.branchId, requested_by: p.userId })
+  const staff = first.d.posted?.staff, about = staff ? { userId: staff.userId, department: staff.department } : null
+  const who = firstWho(one.rule, n!, { branch_id: first.d.branchId, requested_by: p.userId, about })
   const message = `Needs ${who} approval – ${one.reasons.join('; ')}`
   if (s) {
     const main = hits.filter(h => h.type === first.type)
-    s.held = { ...one, hash, branchId: first.d.branchId, party: first.d.partyName, amount: main.reduce((t, h) => t.plus(h.d.amount), D(0)).toFixed(2), message }
+    s.held = { ...one, about, hash, branchId: first.d.branchId, party: first.d.partyName, amount: main.reduce((t, h) => t.plus(h.d.amount), D(0)).toFixed(2), message }
     throw new HttpError(409, message, 'approval_required')
   }
   throw new HttpError(409, `${message}. ${ambient.getStore()?.forced ? 'A posted document cannot be amended into one that needs approval: delete it and enter it again, so it is approved first.' : 'Save it as a draft and submit it, so it is sent for approval first.'}`, 'approval_required')

@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireSame, type TplRow, type VerRow } from '../process/versions.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
@@ -430,6 +430,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       makerId: z.string().max(80).optional(), warehouse: z.string().max(80).optional(), currency: z.string().max(10).optional(), partyId: z.string().max(80).optional(), partyGroup: z.string().max(80).optional(),
       creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
       billPriceOver: z.number().min(0).max(100000).nullable().optional(), billAhead: z.boolean().optional(), billOffOrder: z.boolean().optional(), budgetUsed: z.number().min(0).max(100000).nullable().optional(),
+      leaveDays: z.number().min(0).max(366).nullable().optional(), leaveType: z.string().max(20).optional(), empDepartment: z.string().max(80).optional(),
       /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
       /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
@@ -452,10 +453,12 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       const branches = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM branch WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const n = await proc.names(tx, p.companyId)
       const at = b.makerId ? { branch_id: b.branchId, requested_by: b.makerId } : undefined
+      // a claim or a leave request: the managers are those of the employee it is for
+      const about = b.empDepartment ? { userId: null, department: b.empDepartment } : null
       const labels: Record<string, string> = {}
       for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
       const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
-        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
+        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, leaveDays: b.leaveDays ?? null, leaveType: b.leaveType ? [b.leaveType] : null, empDepartment: b.empDepartment ? [b.empDepartment] : null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
       const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
@@ -468,7 +471,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
           reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
-          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at),
+          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at && STAFF_DOCS.includes(s.gate!) ? { ...at, about } : at),
             reminder: l.remindAfterHours ? `after ${l.remindAfterHours} ${unit}${l.remindEveryHours ? `, then every ${l.remindEveryHours} ${unit}` : ''}` : null,
             escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} ${unit} to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], reminder: null, escalation: null }] : [] }
       })
@@ -478,8 +481,8 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
         return { id: s.id, label: s.label, mode, locked: !!s.locked, skipped: !!skip, skipReason: skip ? (skip.name || proc.matches(skip.conditions, facts, bn).reasons.join(', ')) : null }
       })
       const skipped = new Map(steps.filter(s => s.skipped).map(s => [s.id, s.skipReason]))
-      const whole = walk({ flow: b.flow, def, facts, n, branchId: b.branchId, ...(b.makerId ? { makerId: b.makerId } : {}), ...(b.order ? { order: b.order } : {}), holds, skipped })
-      return { walk: whole, doc: saved ? { docNo: saved.d.docNo, doc: GATES[saved.type].doc, party: saved.d.partyName, amount: saved.type === 'transfer' && !seesStockCost(p) ? null : saved.d.amount, branch: bn(b.branchId), maker: users.get(b.makerId ?? '') ?? null } : null, steps, gates, rules: def.rules, sources: sources.map(s => ({ ...s, label: s.scope === 'company' ? 'Company' : s.scope.startsWith('branch:') ? `Branch ${bn(s.scope.slice(7))}` : `Department ${s.scope.slice(11)}` })) }
+      const whole = walk({ flow: b.flow, def, facts, n, about, branchId: b.branchId, ...(b.makerId ? { makerId: b.makerId } : {}), ...(b.order ? { order: b.order } : {}), holds, skipped })
+      return { walk: whole, doc: saved ? { docNo: saved.d.docNo, doc: GATES[saved.type].doc, party: saved.d.partyName, amount: (saved.type === 'transfer' || saved.type === 'material_request') && !seesStockCost(p) ? null : saved.d.amount, branch: bn(b.branchId), maker: users.get(b.makerId ?? '') ?? null } : null, steps, gates, rules: def.rules, sources: sources.map(s => ({ ...s, label: s.scope === 'company' ? 'Company' : s.scope.startsWith('branch:') ? `Branch ${bn(s.scope.slice(7))}` : `Department ${s.scope.slice(11)}` })) }
     })
   })
 
@@ -488,6 +491,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
   const mayAct = (p: Principal, docType: DocType) =>
     docType === 'quotation' || docType === 'sales_order' ? can(p, 'sales', 'create')
       : docType === 'purchase_order' ? can(p, 'procurement', 'create')
+      : docType === 'material_request' ? can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
       : docType === 'sales_return' ? can(p, 'finance', 'create') : docType === 'purchase_return' ? can(p, 'procurement', 'post') : can(p, 'inventory', 'post')
 
   app.get('/approvals', async req => {
@@ -540,14 +544,14 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
   app.post('/approvals/approve-many', async req => {
     const p = me(req)
     const { ids } = z.object({ ids: z.array(z.string().min(1).max(80)).min(1, 'Choose at least one document.').max(50, 'Choose at most 50 documents at a time.') }).parse(req.body)
-    const results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; problem: string | null }[] = []
+    const results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; next: string | null; problem: string | null }[] = []
     for (const id of new Set(ids)) {
       try {
         const r = await withCompany(db, p.companyId, tx => proc.approveOneOfMany(tx, p, id, req.ip))
-        results.push({ id, docNo: r.docNo, ok: !r.changed, status: r.status, waitingFor: r.waitingFor ?? null, problem: r.changed ?? null })
+        results.push({ id, docNo: r.docNo, ok: !r.changed, status: r.status, waitingFor: r.waitingFor ?? null, next: r.next ?? null, problem: r.changed ?? null })
       } catch (e) {
         if (!(e instanceof HttpError)) req.log.error(e)
-        results.push({ id, docNo: null, ok: false, status: null, waitingFor: null, problem: e instanceof HttpError ? e.message : 'It could not be approved. Try it on its own.' })
+        results.push({ id, docNo: null, ok: false, status: null, waitingFor: null, next: null, problem: e instanceof HttpError ? e.message : 'It could not be approved. Try it on its own.' })
       }
     }
     return { approved: results.filter(r => r.ok).length, results }

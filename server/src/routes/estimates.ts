@@ -7,6 +7,7 @@ import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, confl
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { startMR } from './procurement.js'
 
 /* Estimates and BOQ (Projects > Estimates). A draft is saved whole (its BOQ lines and its overheads, contingency and
    markup) while it is a draft; then it is submitted, approved (Finance or the owner; under the minimum margin only the
@@ -215,6 +216,7 @@ export async function estimateRoutes(app: FastifyInstance) {
           let n = 0
           for (const l of short) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, mrId, ++n, l.sku, l.qty.toFixed(4)])
           await audit(tx, p, 'create', 'material_request', mrId, null, { docNo: mrNo, from: `${e.no} rev ${e.rev}`, lines: short })
+          await startMR(tx, p, mrId, e.branchId)
         }
       }
     }

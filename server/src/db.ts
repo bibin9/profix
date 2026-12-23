@@ -86,6 +86,9 @@ async function nested<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
   try { const out = await withChecks(tx, fn); await tx.query(`RELEASE SAVEPOINT ${sp}`); return out } catch (e) { await tx.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {}); throw e }
 }
 
+/** Work inside an open transaction that is undone alone when it fails, with its own closing checks (Workflow Studio 3B). */
+export const savepoint = nested
+
 export function withCompany<T>(db: Db, companyId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const a = ambient.getStore()
   if (a && a.companyId === companyId) return nested(a.tx, fn)

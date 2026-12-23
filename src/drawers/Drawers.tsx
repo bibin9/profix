@@ -6,6 +6,7 @@ import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
 import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew } from './ServerProjects'
 import { SERVER } from '../lib/server'
+import { ServerMRView } from '../pages/ServerProcurement'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
@@ -126,7 +127,7 @@ function one(d: DrawerSpec, k: string) {
     case 'quote-new': return <QuoteNew key={k} fromEnquiry={d.fromEnquiry} customerId={d.customerId} />
     case 'quote-edit': return <QuoteNew key={k} editId={d.id} />
     case 'quote': return <QuoteView key={k} id={d.id} />
-    case 'mr': return <MRView key={k} id={d.id} />
+    case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />
     case 'mr-new': return <MRNew key={k} />
     case 'rfq': return <RFQView key={k} id={d.id} />
     case 'rfq-new': return <RFQNew key={k} />

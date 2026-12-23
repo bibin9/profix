@@ -16,7 +16,7 @@ import { smartAlertsOnServer, focusAlert, type SmartAlert } from '../lib/assistS
 import { TrendingDown, Percent, Hourglass, UserX } from 'lucide-react'
 
 interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void; /** a notification kept on the server: read or not is the server's word */ srvRead?: boolean }
-const PROC_DRAWER: Record<ProcRecordType, 'quote' | 'so' | 'po' | 'transfer' | 'retreq'> = { quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
+const PROC_DRAWER: Record<ProcRecordType, 'quote' | 'so' | 'po' | 'transfer' | 'retreq' | 'mr'> = { material_request: 'mr', quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
 const SEEN = 'qanat.seenAlerts'
 /** Smart alerts the bell lists (overdue invoices, overdue bills and low stock are listed one by one already). */
 const BELL_RULES = new Set(['latePayers', 'slowStock', 'unusualExpenses', 'lowMargin', 'cashFlow'])
