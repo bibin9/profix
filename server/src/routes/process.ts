@@ -416,6 +416,7 @@ export async function processRoutes(app: FastifyInstance) {
       overCreditLimit: z.boolean().default(false), category: z.string().max(80).default(''), serviceOnly: z.boolean().default(false), cashSale: z.boolean().default(false),
       makerId: z.string().max(80).optional(), warehouse: z.string().max(80).optional(), currency: z.string().max(10).optional(), partyId: z.string().max(80).optional(), partyGroup: z.string().max(80).optional(),
       creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
+      billPriceOver: z.number().min(0).max(100000).nullable().optional(), billAhead: z.boolean().optional(), billOffOrder: z.boolean().optional(), budgetUsed: z.number().min(0).max(100000).nullable().optional(),
       /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
       /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
@@ -441,7 +442,7 @@ export async function processRoutes(app: FastifyInstance) {
       const labels: Record<string, string> = {}
       for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
       const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
-        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
+        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
       const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'

@@ -516,7 +516,7 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, even
 function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResult, onClose }: { /** the answer, and whether it is for the setup as it stands on the screen */ onResult: (r: SimResult, draft: boolean) => void; setup: Setup; flow: Flow; tpl: Template; work: Override; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
   const { toast, idx } = useApp()
   const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft,
-    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, docNo: '' })
+    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, billPriceOver: '', billAhead: false, billOffOrder: false, budgetUsed: '', docNo: '' })
   const [res, setRes] = useState<SimResult | null>(null)
   // the extra questions appear only where a rule of this flow (live or being edited) asks about them
   const uses = (id: string) => JSON.stringify(setup.templates.filter(t => t.flow === flow).map(t => [t.live?.definition, t.draft?.definition])).includes(`"field":"${id}"`) || JSON.stringify(work).includes(`"field":"${id}"`)
@@ -531,6 +531,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
       if (f.useDraft && dirty && !(await saveDraft())) return
       const r = await simulateOnServer({ flow, branchId: f.branchId, ...(f.department ? { department: f.department } : {}), ...(f.useDraft ? { draftTemplateId: tpl.id } : {}), amount: Number(f.amount) || 0, discountPct: Number(f.discountPct) || 0, marginPct: f.marginPct.trim() === '' ? null : Number(f.marginPct),
         overCreditLimit: f.overCreditLimit, category: f.category, serviceOnly: f.serviceOnly, cashSale: f.cashSale, newParty: f.newParty, warrantyCase: f.warrantyCase, currency: f.currency, creditDays: f.creditDays.trim() === '' ? null : Number(f.creditDays),
+        billPriceOver: f.billPriceOver.trim() === '' ? null : Number(f.billPriceOver), billAhead: f.billAhead, billOffOrder: f.billOffOrder, budgetUsed: f.budgetUsed.trim() === '' ? null : Number(f.budgetUsed),
         ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}), ...(order ? { order } : {}), ...(f.docNo.trim() ? { docNo: f.docNo.trim() } : {}) })
       setRes(r); onResult(r, f.useDraft)
     } catch (e) { toast('err', (e as Error).message) }
@@ -553,9 +554,13 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         {uses('partyGroup') && <Field label="Customer group"><select value={f.partyGroup} onChange={e => setF({ ...f, partyGroup: e.target.value })} data-testid="ps-t-group"><option value="">Any</option>{setup.partyGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>}
         {uses('currency') && <Field label="Currency"><select value={f.currency} onChange={e => setF({ ...f, currency: e.target.value })} data-testid="ps-t-currency">{setup.currencies.map(c => <option key={c}>{c}</option>)}</select></Field>}
         {uses('creditDays') && <Field label="Payment terms (days)"><input inputMode="numeric" value={f.creditDays} onChange={e => setF({ ...f, creditDays: e.target.value })} data-testid="ps-t-days" /></Field>}
+        {uses('billPriceOver') && <Field label="Price above the order (%)"><input inputMode="decimal" value={f.billPriceOver} onChange={e => setF({ ...f, billPriceOver: e.target.value })} data-testid="ps-t-price-over" /></Field>}
+        {uses('budgetUsed') && <Field label="Budget used (%)"><input inputMode="decimal" value={f.budgetUsed} onChange={e => setF({ ...f, budgetUsed: e.target.value })} data-testid="ps-t-budget" /></Field>}
       </div>
       <div className="ps-checks">
         {uses('newParty') && <label className="ps-check"><input type="checkbox" checked={f.newParty} onChange={e => setF({ ...f, newParty: e.target.checked })} data-testid="ps-t-new" /> New customer or supplier</label>}
+        {uses('billAhead') && <label className="ps-check"><input type="checkbox" checked={f.billAhead} onChange={e => setF({ ...f, billAhead: e.target.checked })} data-testid="ps-t-ahead" /> {tx('Billed before the goods are received')}</label>}
+        {uses('billOffOrder') && <label className="ps-check"><input type="checkbox" checked={f.billOffOrder} onChange={e => setF({ ...f, billOffOrder: e.target.checked })} data-testid="ps-t-off-order" /> {tx('Has a line that is not on a purchase order')}</label>}
         {uses('warrantyCase') && <label className="ps-check"><input type="checkbox" checked={f.warrantyCase} onChange={e => setF({ ...f, warrantyCase: e.target.checked })} data-testid="ps-t-warranty" /> Warranty case</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.overCreditLimit} onChange={e => setF({ ...f, overCreditLimit: e.target.checked })} data-testid="ps-t-credit" /> Customer over credit limit</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.serviceOnly} onChange={e => setF({ ...f, serviceOnly: e.target.checked })} data-testid="ps-t-service" /> Services only</label>}
