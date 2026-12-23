@@ -15,7 +15,7 @@ import { mayOpen } from './progress.js'
 
 /** Whose time it is: the company's own people, the customer, the supplier, or the days a supplier allows for payment. */
 export type Whose = 'team' | 'customer' | 'supplier' | 'terms'
-type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave'
+export type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave'
 interface Wait { id: string; what: string; whose: Whose; kind: DocKind; sql: string }
 
 const AUDIT = (entity: string, actions: string, fn: 'min' | 'max' = 'min') => `(SELECT ${fn}(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='${entity}' AND a.entity_id=x.id AND a.action IN (${actions}))`
@@ -35,7 +35,7 @@ const CONFIRMED = (entity: string, made: string) => `COALESCE(${AUDIT(entity, `'
 const SO_MADE = AUDIT('sales_order', `'create'`)
 
 /** Each wait: its documents with a start, an end (null when it has not come), and whether it is still waited for. $1 company, $2 branches. */
-const WAITS: Partial<Record<Flow, Wait[]>> = {
+export const WAITS: Partial<Record<Flow, Wait[]>> = {
   sales: [
     { id: 'quotation', what: 'Quotation sent, until the customer orders', whose: 'customer', kind: 'quotation', sql: `
       SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, x.branch_id AS branch, COALESCE(${AUDIT('quotation', `'sent'`)}, ${AUDIT('quotation', `'submit'`)}, ${AUDIT('quotation', `'create'`)}) AS s,
@@ -131,7 +131,7 @@ const WAITS: Partial<Record<Flow, Wait[]>> = {
 }
 
 /** Claims and leave are no part of a chain of documents: their own lists say who may read them. */
-const mayRead = (p: Principal, kind: DocKind) => {
+export const mayRead = (p: Principal, kind: DocKind) => {
   if (kind !== 'expense_claim' && kind !== 'leave') return mayOpen(p, kind)
   const screen = SCREEN_PATHS[kind === 'leave' ? 'leaves' : 'expense-claims']?.screen
   return isScreenBased(p.perms) && screen ? screenCan(p.perms, screen, 'view') : can(p, 'hr', 'view') || (kind === 'expense_claim' && can(p, 'finance', 'view'))

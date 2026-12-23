@@ -37,6 +37,8 @@ export function mapRefs(o: Override, to: (kind: Kind, id: string, where: string)
       return { ...rest, roles: list('role', l.roles, r.name), users: list('user', l.users, r.name), ...(l.groups ? { groups: list('group', l.groups, r.name) } : {}), ...(role ? { escalateToRole: role } : {}), ...(user ? { escalateToUser: user } : {}) }
     }) })) } : {}),
     ...(o.skips ? { skips: o.skips.map(s => ({ ...s, conditions: cond(s.conditions, s.name || 'Allowed skip') })) } : {}),
+    ...(o.automations ? { automations: o.automations.map(x => ({ ...x, roles: list('role', x.roles, x.title), users: list('user', x.users, x.title), groups: list('group', x.groups, x.title),
+      ...(x.branchIds ? { branchIds: list('branch', x.branchIds, x.title) } : {}), ...(x.partyIds ? { partyIds: list('party', x.partyIds, x.title) } : {}) })) } : {}),
     ...(o.notifications ? { notifications: o.notifications.map(n => ({ ...n, roles: list('role', n.roles, 'Notifications'), users: list('user', n.users, 'Notifications') })) } : {}),
   }
 }

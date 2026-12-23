@@ -18,6 +18,7 @@ import { ReadyPop } from './process/Ready'
 import { ImportPop, PublishPop, ScheduleNote } from './process/Publish'
 import type { Tested } from './process/Canvas'
 import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../lib/flowChart'
+import { ActionsSection, actionWords } from './process/Actions'
 import { WaitTimes } from './process/WaitTimes'
 import { StudioDocs } from './process/StudioDocs'
 import { t as tx, tf } from '../lib/i18n'
@@ -274,6 +275,7 @@ export function ProcessSetupPage() {
             {!cat.rules.includes('deliverNoStock') && <p className="small muted">Selling below zero stock is always refused; it is not a setting.</p>}
           </Section>
           <NotifySection shown={shown} parent={parent} own={work.notifications !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} onChange={list => list === null ? unset('notifications') : set({ notifications: list })} />
+          {tpl.scopeKind !== 'department' && <ActionsSection list={shown.automations ?? []} own={work.automations !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} reload={() => load()} onChange={list => list === null || (isCompany && !list.length) ? unset('automations') : set({ automations: list })} />}
         </div>
       </div>}
       </div>
@@ -285,7 +287,7 @@ export function ProcessSetupPage() {
       {panel?.kind === 'calendar' && <SidePanel title={tx('Working hours and holidays')} onClose={() => setPanel(null)} testid="ps-calendar-panel"><CalendarBody key={setup.calendar.version} setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'waits' && <SidePanel title={tx('Where work waits')} onClose={() => setPanel(null)} testid="ps-waits-panel"><WaitTimes setup={setup} first={flow} locked={dirty ? flow : null}
         onSetting={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } setView('simple'); if (step === 'order') { setPanel(null); setTimeout(() => document.querySelector('[data-testid=ps-order-sale]')?.scrollIntoView({ block: 'center' }), 60) } else setPanel({ kind: 'step', step }) }} /></SidePanel>}
-      {panel?.kind === 'versions' && <VersionsPanel key={`${tpl.id}:${panel.compare ? 'c' : ''}`} compareNow={!!panel.compare} mayFile={setup.canEdit} onImport={() => setPop('import')} onFile={v => void run(() => versionFileOnServer(tpl.id, v)).then(f => { if (f) downloadText(`workflow-${flow}-v${f.versionNo}.json`, JSON.stringify(f, null, 2), 'application/json') })} parent={parent} screen={dirty ? work : null} events={setup.catalog.events} tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
+      {panel?.kind === 'versions' && <VersionsPanel key={`${tpl.id}:${panel.compare ? 'c' : ''}`} compareNow={!!panel.compare} mayFile={setup.canEdit} onImport={() => setPop('import')} onFile={v => void run(() => versionFileOnServer(tpl.id, v)).then(f => { if (f) downloadText(`workflow-${flow}-v${f.versionNo}.json`, JSON.stringify(f, null, 2), 'application/json') })} parent={parent} screen={dirty ? work : null} setup={setup} tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v, seen.rev), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPast(startPast(saved)); setPanel(null); void load() } })} />}
       {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={async () => !!(await saveDraft(true))} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}
 
@@ -297,7 +299,7 @@ export function ProcessSetupPage() {
         })
         setReady(null); toast('ok', tf(made.length === 1 ? '{n} rule added to the draft. Nothing changes until you publish.' : '{n} rules added to the draft. Nothing changes until you publish.', { n: made.length }))
       }} />}
-      {clash && !later && (() => { const m = mergeDrafts(saved, work, base, parent); return <ClashPop who={(tpl.draft ? tpl.draft.createdBy : tpl.live?.publishedBy) ?? tx('Someone')} both={m.both} held={timed} theirs={compareSetups(applyOverride(parent, saved), applyOverride(parent, base), wordsOf(cat, setup.catalog.events, { sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }, names))}
+      {clash && !later && (() => { const m = mergeDrafts(saved, work, base, parent); return <ClashPop who={(tpl.draft ? tpl.draft.createdBy : tpl.live?.publishedBy) ?? tx('Someone')} both={m.both} held={timed} theirs={compareSetups(applyOverride(parent, saved), applyOverride(parent, base), wordsOf(cat, setup, { sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }, names))}
         onLater={() => setLater(true)} onTheirs={() => { startFrom(); setPast(startPast(base)); toast('ok', tx('Their version is on the screen. Yours was dropped.')) }}
         onKeep={() => { startFrom(); setPast(did(startPast(base), m.merged, '')); toast('ok', tx('Both are on the screen, not saved yet. Check them, then save the draft or publish.')) }} /> })()}
       {pop === 'import' && <ImportPop setup={setup} tpl={tpl} parties={flow === 'purchase' ? idx.data.suppliers : flow === 'sales' ? idx.data.customers : [...idx.data.customers, ...idx.data.suppliers]} onClose={() => setPop(null)} onUse={(def, notes) => {
@@ -480,10 +482,11 @@ function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names, 
   for (const [step, f] of Object.entries(R.mandatoryFields ?? {})) if (f.length) out.push(`${cat.steps.find(s => s.id === step)?.label ?? step}: mandatory ${f.map(x => cat.steps.find(s => s.id === step)?.fields?.find(y => y.id === x)?.label ?? x).join(', ')}`)
   for (const [step, v] of Object.entries(R.draft ?? {})) out.push(`${cat.steps.find(s => s.id === step)?.label ?? step}: ${v ? 'saved as a draft first, then Submit' : 'Save submits at once (no draft)'}`)
   if (o.notifications) out.push(`${o.notifications.length} notification${o.notifications.length === 1 ? '' : 's'} set`)
+  for (const a of o.automations ?? []) out.push(tf('Automatic task: {name}', { name: a.title }) + (a.active ? '' : ` (${tx('off')})`))
   return out
 }
 /** What is different between two versions, by part of the setup, each with what it was and what it is. */
-const AREAS: [Change['area'], string][] = [['steps', 'Steps'], ['approvals', 'Approval rules'], ['rules', 'Business rules'], ['notifications', 'Notifications']]
+const AREAS: [Change['area'], string][] = [['steps', 'Steps'], ['approvals', 'Approval rules'], ['rules', 'Business rules'], ['notifications', 'Notifications'], ['automations', 'Automatic tasks']]
 function Changes({ list }: { list: Change[] }) {
   if (!list.length) return <p className="small" data-testid="ps-cmp-same">{tx('No difference. Both work the same way.')}</p>
   return <div data-testid="ps-cmp-list"><p className="small"><b data-testid="ps-cmp-count">{list.length === 1 ? tx('1 difference') : tf('{n} differences', { n: list.length })}</b></p>
@@ -496,7 +499,7 @@ function Changes({ list }: { list: Change[] }) {
   </div>
 }
 /** How a comparison says things on this screen. */
-const wordsOf = (cat: Setup['catalog']['flows'][number], events: Setup['catalog']['events'], orders: { sale: OrderChoice[]; buy: OrderChoice[] }, names: Names): Words => ({ steps: cat.steps, events, saleOrders: orders.sale, buyOrders: orders.buy, rule: r => ruleWords(r, names), cond: c => condWords(c, names), stages: l => stageWords(l, names), role: names.role, user: names.user })
+const wordsOf = (cat: Setup['catalog']['flows'][number], setup: Setup, orders: { sale: OrderChoice[]; buy: OrderChoice[] }, names: Names): Words => ({ steps: cat.steps, events: setup.catalog.events, saleOrders: orders.sale, buyOrders: orders.buy, rule: r => ruleWords(r, names), cond: c => condWords(c, names), stages: l => stageWords(l, names), role: names.role, user: names.user, action: a => actionWords(a, setup.catalog.triggers, cat.id, names, id => setup.parties.find(p => p.id === id)?.name ?? id) })
 
 /** Someone else saved this setup while there are changes here: what they changed, and what to do with both. */
 function ClashPop({ who, theirs, both, held, onKeep, onTheirs, onLater }: { who: string; theirs: Change[]; /** how many things both changed */ both: number; /** theirs waits for a set time, so nothing can be added to it now */ held: boolean; onKeep: () => void; onTheirs: () => void; onLater: () => void }) {
@@ -510,7 +513,7 @@ function ClashPop({ who, theirs, both, held, onKeep, onTheirs, onLater }: { who:
 }
 /** The setup as it stands on the screen with changes not saved yet: it can be compared too. */
 const SCREEN = 'screen'
-function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, events, compareNow, mayFile, onImport, onFile, onClose, onRestore }: { /** open on what is on the screen against the live version */ compareNow: boolean; /** may take a version out as a file */ mayFile: boolean; onImport: () => void; onFile: (versionId: string) => void; /** what this scope inherits */ parent: Def; /** changes on the screen that are not saved */ screen: Override | null; events: Setup['catalog']['events']; orders: { sale: OrderChoice[]; buy: OrderChoice[] }; tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
+function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, setup, compareNow, mayFile, onImport, onFile, onClose, onRestore }: { /** open on what is on the screen against the live version */ compareNow: boolean; /** may take a version out as a file */ mayFile: boolean; onImport: () => void; onFile: (versionId: string) => void; /** what this scope inherits */ parent: Def; /** changes on the screen that are not saved */ screen: Override | null; setup: Setup; orders: { sale: OrderChoice[]; buy: OrderChoice[] }; tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
   // the live version and the draft come with the setup; an earlier one is read when it is compared
   const defs = useMemo(() => { const d: Record<string, Override> = {}; if (tpl.live) d[tpl.live.id] = tpl.live.definition; if (tpl.draft) d[tpl.draft.id] = tpl.draft.definition; return d }, [tpl])
   const [read, setRead] = useState<Record<string, Override>>({}), [cmp, setCmp] = useState<{ from: string; to: string } | null>(compareNow && screen && tpl.live ? { from: tpl.live.id, to: SCREEN } : null), [err, setErr] = useState('')
@@ -527,7 +530,7 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, even
   const start = (id: string) => { setErr(''); const next = screen ? SCREEN : tpl.draft?.id, liveId = tpl.live?.id, before = tpl.versions.find(v => v.status === 'retired')?.id
     setCmp(id === liveId ? next ? { from: id, to: next } : { from: before ?? id, to: id } : id === tpl.draft?.id ? { from: liveId ?? before ?? id, to: id } : { from: id, to: liveId ?? next ?? id }) }
   const a = cmp && def(cmp.from), b = cmp && def(cmp.to)
-  const changes = a && b ? compareSetups(applyOverride(parent, a), applyOverride(parent, b), wordsOf(cat, events, orders, names)) : null
+  const changes = a && b ? compareSetups(applyOverride(parent, a), applyOverride(parent, b), wordsOf(cat, setup, orders, names)) : null
   return (
     <SidePanel title="Versions" onClose={onClose} testid="ps-versions-panel">
       <p className="small muted">Every published version is kept. Documents in progress stay on the version they started with. Restoring copies an old version into the draft, for you to check and publish again.</p>

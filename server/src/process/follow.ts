@@ -16,7 +16,7 @@ import { apply, loadChange, PATH as MASTER_PATH } from './masters.js'
    is kept, the document stays approved, and the sender can put it right and press Submit. */
 
 /** The person who sent it, with the rights they have now. Null when they can no longer sign in. */
-async function sender(tx: Tx, companyId: string, userId: string, path: string): Promise<Principal | null> {
+export async function sender(tx: Tx, companyId: string, userId: string, path: string): Promise<Principal | null> {
   const u = (await tx.query<{ name: string; email: string | null; role_id: string; perms: Perms; all_branches: boolean; branches: string[] | null }>(
     `SELECT u.name, u.email, u.role_id, r.perms, u.all_branches, (SELECT array_agg(b.branch_id) FROM user_branch b WHERE b.company_id=u.company_id AND b.user_id=u.id) AS branches
        FROM app_user u JOIN role r ON r.company_id=u.company_id AND r.id=u.role_id WHERE u.company_id=$1 AND u.id=$2 AND u.active`, [companyId, userId])).rows[0]

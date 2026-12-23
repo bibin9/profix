@@ -21,11 +21,12 @@ export function opens(d: Data, x: { type: string; id: string }): DrawerSpec | nu
   }
 }
 
-/** The same for a document in a list of what waits, which also opens purchase requests, supplier quotes and transfers in place. */
+/** The same for a document in a list of what waits, which also opens purchase requests, supplier quotes, delivery notes and transfers in place. */
 export function opensWaiting(d: Data, x: { type: string; id: string }): DrawerSpec | null {
   const has = (rows: { id: string }[] | undefined) => !!rows?.some(r => r.id === x.id)
   switch (x.type) {
     case 'material_request': return SERVER || has(d.materialRequests) ? { kind: 'mr', id: x.id } : null
+    case 'delivery_note': return SERVER ? { kind: 'dn', id: x.id } : null
     case 'rfq': return has(d.rfqs) ? { kind: 'rfq', id: x.id } : null
     case 'expense_claim': return has(d.claims) ? { kind: 'claim', id: x.id } : null
     case 'transfer': return has(d.transfers) ? { kind: 'transfer', id: x.id } : null
