@@ -64,7 +64,7 @@ export function AssistPage() {
           {SERVER && <AskOffNote st={ai} />}
         </>}
       </Section></div>
-      <DocReader />
+      <DocReader bills={!!ai?.readBills} />
       <CashForecast />
       <BankMatchLink />
       <div className="assist-grid">

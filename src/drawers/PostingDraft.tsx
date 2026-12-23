@@ -248,6 +248,7 @@ export function PostingDraftView({ id }: { id: string }) {
       <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
         {d.status === 'draft' && <ProcessBox docType={d.docType as ProcDocType} id={d.id} no={d.draftNo} {...procOf(d)} />}
         {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
+        {!!d.toCheck && <div className="callout warn" data-testid="pdraft-to-check">{d.toCheck === 1 ? tx('1 point read from the bill is still to check. Click Edit, check it and save. Submit then appears.') : tf('{n} points read from the bill are still to check. Click Edit, check them and save. Submit then appears.', { n: d.toCheck })}</div>}
         <div className="form-grid">
           <Field label="Document">{tx(d.typeLabel)}</Field>
           {d.party && <Field label={PARTY_WORDS[d.docType] ?? 'Customer or supplier'}><span data-testid="pdraft-party">{d.party}</span></Field>}

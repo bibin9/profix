@@ -39,6 +39,7 @@ import { DEC23_AR } from './i18n-dec23'
 import { HOMETABS_AR, HOMETABS_COUNT_AR } from './i18n-hometabs'
 import { DRAFTS_AR } from './i18n-drafts'
 import { STUDIO_AR } from './i18n-studio'
+import { READ_BILL_AR } from './i18n-readbill'
 import { SETUP_AR } from './i18n-setup'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
@@ -186,6 +187,7 @@ for (const [k, v] of Object.entries(MORE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SCREENS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PICTURES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(PARTY_NEW_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(READ_BILL_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DOCS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FLOW_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(BRD_AR)) if (!(k in AR)) AR[k] = v

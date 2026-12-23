@@ -160,7 +160,7 @@ function one(d: DrawerSpec, k: string) {
     case 'opening': return <OpeningView key={k} id={d.id} />
     case 'party': return <PartyView key={k} type={d.type} id={d.id} />
     case 'profile': return <ProfileView key={k} of={d.of} />
-    case 'party-new': return <PartyForm key={k} type={d.type} pick={d.pick} typed={d.typed} />
+    case 'party-new': return <PartyForm key={k} type={d.type} pick={d.pick} typed={d.typed} trn={d.trn} />
     case 'party-edit': return <PartyForm key={k} type={d.type} id={d.id} />
     case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} typed={d.typed} />
     case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} typed={d.typed} />
