@@ -99,7 +99,7 @@ function TestRow({ t, onChange, onRemove, fields, setup, docType, id }: { t: Tes
 }
 
 /** Customers (sales) or suppliers (purchases), added one by one from the usual searchable list with "+ New". */
-function PartyPick({ vals, onPick, docType, setup, id }: { vals: string[]; onPick: (v: string) => void; docType: string; setup: Setup; id: string }) {
+export function PartyPick({ vals, onPick, docType, setup, id }: { vals: string[]; onPick: (v: string) => void; docType: string; setup: Setup; id: string }) {
   const { idx } = useApp()
   const buy = docType === 'purchase_order' || docType === 'purchase_return'
   const list = buy ? idx.data.suppliers : idx.data.customers

@@ -209,6 +209,57 @@ export const EVENTS = [
 ] as const
 export type EventId = typeof EVENTS[number]['id']
 
+/* ---- what PROfix does by itself (Workflow Studio, Phase 3 step 4) -------------------------------------------
+   One sentence each: when a document waits at a step (at once, or for so many days), make a task for someone, or prepare the
+   next document as a draft with its task. Chosen from these fixed lists. Nothing here posts, approves, pays or sends anything. */
+export const TRIGGERS = [
+  { flow: 'sales', id: 'quotation', step: 'quotation', label: 'Quotation sent, customer has not ordered yet', kind: 'quotation', amount: true, party: true },
+  { flow: 'sales', id: 'sales_order', step: 'sales_order', label: 'Sales order made, not confirmed yet', kind: 'sales_order', amount: true, party: true },
+  { flow: 'sales', id: 'delivery_note', step: 'delivery_note', label: 'Sales order confirmed, goods not delivered yet', kind: 'sales_order', amount: true, party: true, draft: 'delivery' },
+  { flow: 'sales', id: 'invoice', step: 'invoice', label: 'Goods delivered, not invoiced yet', kind: 'delivery_note', amount: false, party: true, draft: 'invoice' },
+  { flow: 'sales', id: 'invoice_first', step: 'invoice', label: 'Order of services confirmed, not invoiced yet', kind: 'sales_order', amount: true, party: true, draft: 'invoice' },
+  { flow: 'sales', id: 'payment', step: 'payment', label: 'Sales invoice posted, not paid yet', kind: 'sales_invoice', amount: true, party: true },
+  { flow: 'purchase', id: 'material_request', step: 'material_request', label: 'Purchase request sent, not decided yet', kind: 'material_request', amount: false, party: false },
+  { flow: 'purchase', id: 'rfq', step: 'rfq', label: 'Supplier quotes asked, no order yet', kind: 'rfq', amount: false, party: false },
+  { flow: 'purchase', id: 'purchase_order', step: 'purchase_order', label: 'Purchase order made, not confirmed yet', kind: 'purchase_order', amount: true, party: true },
+  { flow: 'purchase', id: 'goods_receipt', step: 'goods_receipt', label: 'Purchase order confirmed, goods not received yet', kind: 'purchase_order', amount: true, party: true },
+  { flow: 'purchase', id: 'bill', step: 'bill', label: 'Goods received, no supplier bill yet', kind: 'goods_receipt', amount: false, party: true },
+  { flow: 'purchase', id: 'payment', step: 'payment', label: 'Supplier bill posted, not paid yet', kind: 'purchase_bill', amount: true, party: true },
+  { flow: 'transfer', id: 'dispatch', step: 'dispatch', label: 'Transfer made, goods not sent yet', kind: 'transfer', amount: false, party: false },
+  { flow: 'transfer', id: 'receive', step: 'receive', label: 'Transfer sent, goods not received yet', kind: 'transfer', amount: false, party: false },
+  { flow: 'books', id: 'expense_claim', step: 'expense_claim', label: 'Expense claim sent, not decided yet', kind: 'expense_claim', amount: true, party: false },
+  { flow: 'books', id: 'expense_paid', step: 'expense_claim', label: 'Expense claim approved, not paid yet', kind: 'expense_claim', amount: true, party: false },
+  { flow: 'books', id: 'leave', step: 'leave', label: 'Leave request sent, not decided yet', kind: 'leave', amount: false, party: false },
+] as const satisfies readonly { flow: Flow; id: string; step: string; label: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }[]
+export type Trigger = { flow: Flow; id: string; step: string; label: string; kind: typeof TRIGGERS[number]['kind']; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
+export const triggerOf = (flow: Flow, id: string): Trigger | undefined => TRIGGERS.find(t => t.flow === flow && t.id === id)
+export const AutomationZ = z.object({
+  id: z.string().min(1).max(60),
+  active: z.boolean().default(true),
+  /** what it waits for: one of TRIGGERS of its flow */
+  on: z.string(),
+  /** 0: as soon as it happens; else once the document has waited this many days */
+  days: z.number().int().min(0).max(365).default(0),
+  act: z.enum(['task', 'draft']).default('task'),
+  title: z.string().trim().min(3, 'Say what is to be done (at least 3 characters).').max(120),
+  /** who gets it: the person who made the document, and anyone named as on an approval */
+  maker: z.boolean().default(false),
+  roles: z.array(z.string().min(1)).max(20).default([]),
+  users: z.array(z.string().min(1)).max(50).default([]),
+  positions: z.array(z.enum(['reporting_manager', 'branch_manager', 'department_head'])).max(3).default([]),
+  groups: z.array(z.string().min(1)).max(20).default([]),
+  /** to be done within this many days; left out: no date */
+  due: z.number().int().min(0).max(365).optional(),
+  /** told by email too, besides the bell */
+  email: z.literal(true).optional(),
+  /** stays until someone says it is done, also when the document has moved on */
+  stays: z.literal(true).optional(),
+  amountFrom: z.number().min(0).max(1e12).optional(),
+  branchIds: z.array(z.string().min(1)).max(100).optional(),
+  partyIds: z.array(z.string().min(1)).max(100).optional(),
+}).strict().refine(a => a.maker || a.roles.length + a.users.length + a.positions.length + a.groups.length > 0, 'Choose who gets the task.')
+export type Automation = z.infer<typeof AutomationZ>
+
 export const NotifyZ = z.object({
   event: z.string(),
   maker: z.boolean().default(false),
@@ -267,9 +318,9 @@ export interface Rules {
   /** Workflow Studio 2A: the same for a purchase from a purchase order */
   buyOrder?: BuyOrder[]
 }
-export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
+export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[]; /** left out while there are none, so that a setup without them stays what it was */ automations?: Automation[] }
 /** What one scope (company, branch, department) sets itself; anything left out comes from the scope above. */
-export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
+export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[]; automations?: Automation[] }
 
 interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate?: DocType; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean
   /** BR-105: a posted document of this step can be deleted or amended; Process Setup says by whom */
@@ -378,6 +429,7 @@ export function applyOverride(base: Def, o: Override | null | undefined): Def {
     rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) }, draft: { ...(base.rules.draft ?? {}), ...(o.rules?.draft ?? {}) }, posted: { ...(base.rules.posted ?? {}), ...(o.rules?.posted ?? {}) } },
     approvals: o.approvals ?? base.approvals,
     notifications: o.notifications ?? base.notifications,
+    ...(o.automations ?? base.automations ? { automations: o.automations ?? base.automations } : {}),
   }
 }
 
@@ -408,6 +460,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     }).strict().optional(),
     approvals: z.array(ApprovalRuleZ).max(30).optional(),
     notifications: z.array(NotifyZ).max(40).optional(),
+    automations: z.array(AutomationZ).max(30).optional(),
   }).strict()
   const o = Z.parse(raw ?? {})
   const bad = (m: string): never => { throw new Error(m) }
@@ -464,6 +517,15 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     const e = EVENTS.find(x => x.id === n.event) ?? bad(`${n.event} is not an event.`)
     if ('flow' in e && e.flow !== flow) bad(`${e.label} is not an event of the ${cat.label} flow.`)
     if (!n.maker && !n.approvers && !n.roles.length && !n.users.length) bad(`${e.label}: choose who is told.`)
+  }
+  const autos = new Set<string>()
+  for (const a of o.automations ?? []) {
+    const t = triggerOf(flow, a.on) ?? bad(`“${a.title}”: choose when it happens.`)
+    if (autos.has(a.id)) bad(`“${a.title}”: two of them have the same id.`)
+    autos.add(a.id)
+    if (a.act === 'draft' && !t.draft) bad(`“${a.title}”: PROfix cannot prepare a document at this step. Make a task instead.`)
+    if (a.amountFrom !== undefined && !t.amount) bad(`“${a.title}”: these documents have no total to look at.`)
+    if (a.partyIds?.length && !t.party) bad(`“${a.title}”: these documents have no customer or supplier.`)
   }
   void stepIds
   return o

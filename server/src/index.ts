@@ -4,6 +4,7 @@ import { buildApp } from './app.js'
 import { syncAdmin } from './admin-sync.js'
 import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
+import { tick } from './process/actions.js'
 import { sendAllDue } from './process/outbox.js'
 import { publishDue } from './process/versions.js'
 
@@ -61,6 +62,15 @@ setInterval(async () => {
     for (const id of ids) await withCompany(db, id, tx => publishDue(tx, id)).catch(e => console.error(`publishing at a set time failed for ${id}:`, (e as Error).message))
   } catch (e) { console.error('publishing at a set time failed:', (e as Error).message) } finally { publishing = false }
 }, 30_000).unref()
+
+// Workflow Studio (23 Dec): the tasks and drafts PROfix makes by itself. Looked at every fifteen seconds; a company where nothing
+// was saved since the last look is left alone. What was done is in the database, so a restart loses nothing and repeats nothing.
+let acting = false
+setInterval(async () => {
+  if (acting) return
+  acting = true
+  try { await tick(db, await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT workflow_companies_due() AS id')).rows.map(r => r.id))) } catch (e) { console.error('workflow actions failed:', (e as Error).message) } finally { acting = false }
+}, 15_000).unref()
 
 // The emails of approvals and process steps (22 Dec): sent every half minute from the queue in the database, one run at a time.
 let sending = false
