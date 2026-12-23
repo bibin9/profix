@@ -6,6 +6,7 @@ import { audit } from '../audit.js'
 import { D } from '../money.js'
 import { me } from '../app.js'
 import { randomUUID } from 'node:crypto'
+import { checkFields } from '../masterFields.js'
 
 const amount = z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,2})?$/.test(v), 'A target is an amount of zero or more, up to 2 decimals.')
 const month = z.string().regex(/^\d{4}-\d{2}$/, 'Month as YYYY-MM')
@@ -42,6 +43,7 @@ export async function salesmenRoutes(app: FastifyInstance) {
       name: z.string().trim().min(1, 'Enter the salesman\'s name.').max(120), code: z.string().trim().toUpperCase().max(20).default(''),
       area: z.string().trim().max(80).default(''), branchId: z.string().nullish(), phone: z.string().trim().max(40).default(''), target: amount.default('0'),
     }).parse(req.body)
+    checkFields(b, null, { name: 'person', phone: 'phone' })
     return withCompany(db, p.companyId, async tx => {
       if (b.branchId && !(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw badRequest('Choose one of the branches.')
       if ((await tx.query(`SELECT 1 FROM app_user u JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id WHERE u.company_id=$1 AND lower(u.name)=lower($2) AND s.active`, [p.companyId, b.name])).rowCount)
@@ -75,6 +77,7 @@ export async function salesmenRoutes(app: FastifyInstance) {
       if (!u) throw notFound('User')
       if (b.branchId && !(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw badRequest('Choose one of the branches.')
       const before = (await tx.query('SELECT code, area, branch_id, phone, target, active FROM salesman_profile WHERE company_id=$1 AND user_id=$2', [p.companyId, id])).rows[0] ?? null
+      checkFields(b, before, { phone: 'phone' })
       await tx.query(
         `INSERT INTO salesman_profile (company_id, user_id, code, area, branch_id, phone, target, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (company_id, user_id) DO UPDATE SET code=$3, area=$4, branch_id=$5, phone=$6, target=$7, active=$8, updated_at=now()`,

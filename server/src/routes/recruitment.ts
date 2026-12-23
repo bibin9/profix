@@ -8,6 +8,7 @@ import { nextDocNo, nextCode } from '../numbering.js'
 import { D, parseDec } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { checkFields } from '../masterFields.js'
 
 /* Recruitment (HR > Recruitment): job openings and the applicants for each, moved one step at a time from applied to
    screening, interview, offer and hired (or rejected with a reason). Each step checks the stage it moves from in the
@@ -107,6 +108,7 @@ export async function recruitmentRoutes(app: FastifyInstance) {
     }).parse(req.body)
     if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number.')
     if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    checkFields(b, null, { name: 'person', nationality: 'person', email: 'email', phone: 'phone' })
     return withCompany(db, p.companyId, async tx => {
       const j = (await jobs(tx, p.companyId, id))[0]
       if (!j) throw notFound('Job opening')
