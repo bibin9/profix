@@ -150,6 +150,7 @@ const ITEMS: (keyof Cond)[] = ['discountPctAbove', 'marginPctBelow', 'overCredit
 export function fitsDoc(r: Pick<ApprovalRule, 'conditions' | 'when'>, docType: string, fields: Setup['catalog']['fields']): boolean {
   if (tests(r.when).some(t => !fields.find(f => f.id === t.field)?.docs.includes(docType))) return false
   const sales = ['quotation', 'sales_order', 'invoice'].includes(docType)
+  if (docType === 'leave' && (r.conditions.amountFrom !== undefined || r.conditions.amountTo !== undefined)) return false
   if (!sales && ITEMS.some(k => r.conditions[k] !== undefined)) return false
   if (r.conditions.warrantyCase && !docType.endsWith('_return')) return false
   return !r.conditions.itemCategories?.length || !!fields.find(f => f.id === 'category')?.docs.includes(docType)

@@ -9,6 +9,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { gatePosting } from '../process/posting.js'
 
 /* Functionality list item 7: HR and payroll. Employees with their visa, Emirates ID and passport dates; monthly
    attendance; leave; the monthly payroll (prepared by HR, approved and paid by Finance) with its WPS salary file;
@@ -198,6 +199,66 @@ function checkEmp(b: z.infer<typeof EmpIn>) {
 
 /** The next valid steps for this user on a leave request; nobody approves their own (the Owner may). */
 export const leaveActions = (p: Principal, l: { status: string; empUserId: string | null; from: string }) => !can(p, 'hr', 'create') ? [] : l.status === 'Requested' ? (l.empUserId === p.userId && p.roleId !== 'owner' ? [] : ['approve', 'reject']) : l.status === 'Approved' && l.from > today() ? ['cancel'] : []
+
+/* ---------------- leave ---------------- */
+const LEAVE_COLS = `l.id, l.doc_no AS "docNo", l.emp_id AS "empId", e.emp_no AS "empNo", e.name, e.branch_id AS "branchId", e.user_id AS "empUserId", e.leave_balance AS "balance", l.type, to_char(l.from_date,'YYYY-MM-DD') AS "from", to_char(l.to_date,'YYYY-MM-DD') AS "to",
+  l.days, l.status, l.note, l.requested_by AS "requestedBy", ru.name AS "requestedByName", to_char(l.requested_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD') AS "requested", du.name AS "decidedByName", l.decide_note AS "decideNote"`
+const LEAVE_FROM = `FROM leave_request l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id LEFT JOIN app_user ru ON ru.company_id=l.company_id AND ru.id=l.requested_by LEFT JOIN app_user du ON du.company_id=l.company_id AND du.id=l.decided_by`
+type Leave = { id: string; docNo: string; empId: string; name: string; branchId: string; empUserId: string | null; balance: string; type: string; from: string; to: string; days: string; status: string }
+export async function readLeave(tx: Tx, p: Principal, id: string, lock = false) {
+  if (lock) await tx.query('SELECT 1 FROM leave_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+  const l = (await tx.query<Leave>(`SELECT ${LEAVE_COLS} ${LEAVE_FROM} WHERE l.company_id=$1 AND l.id=$2`, [p.companyId, id])).rows[0]
+  if (!l || !canBranch(p, l.branchId)) throw notFound('Leave request')
+  return { ...l, actions: leaveActions(p, l) }
+}
+/** A month whose payroll is approved cannot have its leave changed. */
+const checkLeaveMonths = async (tx: Tx, companyId: string, from: string, to: string) => {
+  for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = monthEnd(m) < to ? addDays(monthEnd(m), 1).slice(0, 7) : '9999-99') {
+    const lock = await lockedMonth(tx, companyId, m)
+    if (lock) throw conflict(`Payroll ${lock.doc_no} for ${m} is ${lock.status.toLowerCase()}. Leave in that month cannot change.`)
+  }
+}
+/** Ask for an employee's leave. Called by the screen, and by an approved draft that goes on by itself (process/follow.ts). */
+export async function createLeave(tx: Tx, p: Principal, body: unknown, ip?: string) {
+  requirePerm(p, 'hr', 'create')
+  const b = z.object({ empId: z.string().min(1, 'Choose the employee.'), type: z.enum(['Annual', 'Sick', 'Unpaid']), from: dateStr, to: dateStr, note: z.string().trim().max(300).default('') }).parse(body)
+  if (b.to < b.from) throw badRequest('The last day must be on or after the first day.')
+  const days = workingDays(b.from, b.to)
+  if (!days) throw badRequest('Those dates are all weekend days.')
+  if (b.type === 'Sick' && !b.note) throw badRequest('Note the medical certificate for sick leave.')
+  const e = await readEmp(tx, p, b.empId)
+  if (e.status === 'Left') throw conflict(`${e.name} has left.`)
+  if (b.from < e.joinDate) throw badRequest('Leave cannot start before the joining date.')
+  const clash = (await tx.query<{ doc_no: string }>(`SELECT doc_no FROM leave_request WHERE company_id=$1 AND emp_id=$2 AND status IN ('Requested','Approved') AND from_date <= $4 AND to_date >= $3`, [p.companyId, b.empId, b.from, b.to])).rows[0]
+  if (clash) throw conflict(`${e.name} already has leave ${clash.doc_no} on some of these days.`)
+  await checkLeaveMonths(tx, p.companyId, b.from, b.to)
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'LV', b.from)
+  await tx.query(`INSERT INTO leave_request (company_id, id, doc_no, emp_id, type, from_date, to_date, days, note, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [p.companyId, id, docNo, b.empId, b.type, b.from, b.to, days, b.note, p.userId])
+  gatePosting(tx, p, 'leave', id)
+  await audit(tx, p, 'create', 'leave_request', id, null, { docNo, empId: b.empId, type: b.type, from: b.from, to: b.to, days }, ip)
+  return readLeave(tx, p, id)
+}
+/** HR's decision on a leave request, or its cancellation. */
+export async function decideLeave(tx: Tx, p: Principal, id: string, decision: 'approve' | 'reject' | 'cancel', note: string, ip?: string) {
+  const l = await readLeave(tx, p, id, true)
+  if (!l.actions.includes(decision)) {
+    if (l.status === 'Requested' && decision !== 'cancel') throw forbidden('Nobody approves their own leave. Ask HR or your manager.')
+    throw conflict(`${l.docNo} is ${l.status.toLowerCase()}${decision === 'cancel' && l.status === 'Approved' ? ' and has started' : ''}.`)
+  }
+  if (decision === 'reject' && note.length < 3) throw badRequest('Give the reason for rejecting the leave.')
+  await checkLeaveMonths(tx, p.companyId, l.from, l.to)
+  if (l.type === 'Annual') {
+    await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, l.empId])
+    const bal = D((await tx.query<{ b: string }>('SELECT leave_balance AS b FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, l.empId])).rows[0]!.b)
+    if (decision === 'approve' && D(l.days).gt(bal)) throw conflict(`${l.name} has ${bal.toFixed()} days of annual leave left; this request needs ${D(l.days).toFixed()}. Approve part of it as unpaid instead.`)
+    if (decision !== 'reject') await tx.query(`UPDATE employee SET leave_balance = leave_balance ${decision === 'approve' ? '-' : '+'} $3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, l.empId, l.days])
+  }
+  const status = decision === 'approve' ? 'Approved' : decision === 'reject' ? 'Rejected' : 'Cancelled'
+  await tx.query('UPDATE leave_request SET status=$3, decided_by=$4, decided_at=now(), decide_note=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, status, p.userId, note || null])
+  await audit(tx, p, decision, 'leave_request', id, { status: l.status }, { status, note }, ip)
+  return readLeave(tx, p, id)
+}
 
 export async function hrRoutes(app: FastifyInstance) {
   const db = app.db
@@ -421,23 +482,6 @@ export async function hrRoutes(app: FastifyInstance) {
   })
 
   /* ---------------- leave ---------------- */
-  const LEAVE_COLS = `l.id, l.doc_no AS "docNo", l.emp_id AS "empId", e.emp_no AS "empNo", e.name, e.branch_id AS "branchId", e.user_id AS "empUserId", e.leave_balance AS "balance", l.type, to_char(l.from_date,'YYYY-MM-DD') AS "from", to_char(l.to_date,'YYYY-MM-DD') AS "to",
-    l.days, l.status, l.note, l.requested_by AS "requestedBy", ru.name AS "requestedByName", to_char(l.requested_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD') AS "requested", du.name AS "decidedByName", l.decide_note AS "decideNote"`
-  const LEAVE_FROM = `FROM leave_request l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id LEFT JOIN app_user ru ON ru.company_id=l.company_id AND ru.id=l.requested_by LEFT JOIN app_user du ON du.company_id=l.company_id AND du.id=l.decided_by`
-  type Leave = { id: string; docNo: string; empId: string; name: string; branchId: string; empUserId: string | null; balance: string; type: string; from: string; to: string; days: string; status: string }
-  async function readLeave(tx: Tx, p: Principal, id: string, lock = false) {
-    if (lock) await tx.query('SELECT 1 FROM leave_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
-    const l = (await tx.query<Leave>(`SELECT ${LEAVE_COLS} ${LEAVE_FROM} WHERE l.company_id=$1 AND l.id=$2`, [p.companyId, id])).rows[0]
-    if (!l || !canBranch(p, l.branchId)) throw notFound('Leave request')
-    return { ...l, actions: leaveActions(p, l) }
-  }
-  /** A month whose payroll is approved cannot have its leave changed. */
-  const checkLeaveMonths = async (tx: Tx, companyId: string, from: string, to: string) => {
-    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = monthEnd(m) < to ? addDays(monthEnd(m), 1).slice(0, 7) : '9999-99') {
-      const lock = await lockedMonth(tx, companyId, m)
-      if (lock) throw conflict(`Payroll ${lock.doc_no} for ${m} is ${lock.status.toLowerCase()}. Leave in that month cannot change.`)
-    }
-  }
   app.get('/leaves', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'view')
@@ -449,49 +493,14 @@ export async function hrRoutes(app: FastifyInstance) {
   app.post('/leaves', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
-    const b = z.object({ empId: z.string().min(1, 'Choose the employee.'), type: z.enum(['Annual', 'Sick', 'Unpaid']), from: dateStr, to: dateStr, note: z.string().trim().max(300).default('') }).parse(req.body)
-    if (b.to < b.from) throw badRequest('The last day must be on or after the first day.')
-    const days = workingDays(b.from, b.to)
-    if (!days) throw badRequest('Those dates are all weekend days.')
-    if (b.type === 'Sick' && !b.note) throw badRequest('Note the medical certificate for sick leave.')
-    return withCompany(db, p.companyId, async tx => {
-      const e = await readEmp(tx, p, b.empId)
-      if (e.status === 'Left') throw conflict(`${e.name} has left.`)
-      if (b.from < e.joinDate) throw badRequest('Leave cannot start before the joining date.')
-      const clash = (await tx.query<{ doc_no: string }>(`SELECT doc_no FROM leave_request WHERE company_id=$1 AND emp_id=$2 AND status IN ('Requested','Approved') AND from_date <= $4 AND to_date >= $3`, [p.companyId, b.empId, b.from, b.to])).rows[0]
-      if (clash) throw conflict(`${e.name} already has leave ${clash.doc_no} on some of these days.`)
-      await checkLeaveMonths(tx, p.companyId, b.from, b.to)
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'LV', b.from)
-      await tx.query(`INSERT INTO leave_request (company_id, id, doc_no, emp_id, type, from_date, to_date, days, note, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [p.companyId, id, docNo, b.empId, b.type, b.from, b.to, days, b.note, p.userId])
-      await audit(tx, p, 'create', 'leave_request', id, null, { docNo, empId: b.empId, type: b.type, from: b.from, to: b.to, days }, req.ip)
-      return readLeave(tx, p, id)
-    })
+    return withCompany(db, p.companyId, tx => createLeave(tx, p, req.body, req.ip))
   })
   app.post('/leaves/:id/:decision', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
     const { id, decision } = z.object({ id: z.string(), decision: z.enum(['approve', 'reject', 'cancel']) }).parse(req.params)
     const b = z.object({ note: z.string().trim().max(300).default('') }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, async tx => {
-      const l = await readLeave(tx, p, id, true)
-      if (!l.actions.includes(decision)) {
-        if (l.status === 'Requested' && decision !== 'cancel') throw forbidden('Nobody approves their own leave. Ask HR or your manager.')
-        throw conflict(`${l.docNo} is ${l.status.toLowerCase()}${decision === 'cancel' && l.status === 'Approved' ? ' and has started' : ''}.`)
-      }
-      if (decision === 'reject' && b.note.length < 3) throw badRequest('Give the reason for rejecting the leave.')
-      await checkLeaveMonths(tx, p.companyId, l.from, l.to)
-      if (l.type === 'Annual') {
-        await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, l.empId])
-        const bal = D((await tx.query<{ b: string }>('SELECT leave_balance AS b FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, l.empId])).rows[0]!.b)
-        if (decision === 'approve' && D(l.days).gt(bal)) throw conflict(`${l.name} has ${bal.toFixed()} days of annual leave left; this request needs ${D(l.days).toFixed()}. Approve part of it as unpaid instead.`)
-        if (decision !== 'reject') await tx.query(`UPDATE employee SET leave_balance = leave_balance ${decision === 'approve' ? '-' : '+'} $3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, l.empId, l.days])
-      }
-      const status = decision === 'approve' ? 'Approved' : decision === 'reject' ? 'Rejected' : 'Cancelled'
-      await tx.query('UPDATE leave_request SET status=$3, decided_by=$4, decided_at=now(), decide_note=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, status, p.userId, b.note || null])
-      await audit(tx, p, decision, 'leave_request', id, { status: l.status }, { status, note: b.note }, req.ip)
-      return readLeave(tx, p, id)
-    })
+    return withCompany(db, p.companyId, tx => decideLeave(tx, p, id, decision, b.note, req.ip))
   })
 
   /* ---------------- payroll ---------------- */

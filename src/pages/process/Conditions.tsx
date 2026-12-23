@@ -23,6 +23,7 @@ function choices(f: CondField, s: Setup): { id: string; name: string }[] {
     case 'category': return plain(s.categories)
     case 'currency': return plain(s.currencies)
     case 'department': return plain(s.departments)
+    case 'leaveType': return [{ id: 'Annual', name: 'Annual leave' }, { id: 'Sick', name: 'Sick leave' }, { id: 'Unpaid', name: 'Unpaid leave' }]
     default: return []
   }
 }
