@@ -25,20 +25,20 @@ export interface AlertSettings {
 export const alertSettingsOnServer = () => api<{ settings: AlertSettings; defaults: AlertSettings; labels: Record<AlertRule, string> }>('GET', '/settings/alerts')
 export const saveAlertSettingsOnServer = (s: AlertSettings) => api<{ settings: AlertSettings }>('PUT', '/settings/alerts', s)
 
-export interface AiStatus { enabled: boolean; configured: boolean; model: string; cap: number; used: number; questions: number; month: string; canManage: boolean; canAsk: boolean }
+export interface AiStatus { enabled: boolean; /** this user may read supplier bills from a file */ readBills: boolean; configured: boolean; model: string; cap: number; used: number; questions: number; month: string; canManage: boolean; canAsk: boolean }
 export const aiStatusOnServer = () => api<AiStatus>('GET', '/ai/status')
-export interface AiSettings { enabled: boolean; hasKey: boolean; keyHint: string | null; model: string; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null
+export interface AiSettings { enabled: boolean; readBills: boolean; hasKey: boolean; keyHint: string | null; model: string; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null
   models: { id: string; label: string }[]; used: number; questions: number; month: string; canManage: boolean }
 export const aiSettingsOnServer = () => api<AiSettings>('GET', '/settings/ai')
-export const saveAiSettingsOnServer = (b: { enabled: boolean; model: string; monthlyTokenCap: number; apiKey?: string; clearKey?: boolean }) =>
-  api<{ enabled: boolean; hasKey: boolean; keyHint: string | null; model: string; monthlyTokenCap: number }>('PUT', '/settings/ai', b)
+export const saveAiSettingsOnServer = (b: { enabled: boolean; readBills?: boolean; model: string; monthlyTokenCap: number; apiKey?: string; clearKey?: boolean }) =>
+  api<{ enabled: boolean; readBills: boolean; hasKey: boolean; keyHint: string | null; model: string; monthlyTokenCap: number }>('PUT', '/settings/ai', b)
 
 export interface AskData { ref: string; title: string; columns: { key: string; label: string; type: 'text' | 'money' | 'number' | 'pct' }[]; rows: Record<string, string | number | null>[]
   totals?: Record<string, string>; notes?: string[]; report?: { module: string; page: string } }
 export interface AskAnswer { status: 'ok' | 'capped' | 'error' | 'refused'; answer: string; data: AskData | null; chart: 'bar' | 'line' | 'pie' | 'none'; tools: string[]
   tokens: { input: number; output: number }; usage: { used: number; cap: number; month: string } }
 export const aiAskOnServer = (question: string) => api<AskAnswer>('POST', '/ai/ask', { question })
-export interface AiUsage { month: string; used: number; questions: number; cap: number; model: string; byUser: { user: string; questions: number; tokens: number }[]
+export interface AiUsage { month: string; used: number; questions: number; bills: number; cap: number; model: string; byUser: { user: string; questions: number; tokens: number }[]
   recent: { at: string; user: string; question: string; status: string; tokens: number; tools: string[] }[] }
 export const aiUsageOnServer = () => api<AiUsage>('GET', '/ai/usage')
 

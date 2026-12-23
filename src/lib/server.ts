@@ -2176,6 +2176,7 @@ export const landedChargeTypeUpdateOnServer = (t: LandedChargeType, b: { name: s
 export type PostingDocType = 'invoice' | 'delivery' | 'credit_note' | 'receipt' | 'grn' | 'bill' | 'purchase_return' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost' | 'stock_count' | 'expense_claim' | 'leave'
 export interface SPostingDraft {
   id: string; docType: PostingDocType; typeLabel: string; view: string | null; draftNo: string; branchId: string | null
+  /** points of a bill read from its file still to check: Submit waits for them */ toCheck?: number
   party: string; amount: string | null; date: string | null; summary: string; status: 'draft' | 'submitting' | 'submitted'; version: number; lastError: string | null
   createdBy: string | null; createdByName: string; createdAt: string; updatedAt: string; updatedByName: string
   submittedDocId: string | null; submittedDocNo: string | null; submittedAt: string | null; ageDays: number; actions: string[]
