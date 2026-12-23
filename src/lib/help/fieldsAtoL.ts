@@ -103,6 +103,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'branch-name': 'The branch\'s name as it appears in the branch picker and on documents.',
   'brand-colour': 'The main colour of your company\'s screens and printed documents: the menu, the buttons and the document headings. Change it later under Settings.',
   'brand': 'The brand or maker of the item. Used to search items and to report sales and stock by brand.',
+  'budget-used': 'How much of the account\'s budget for the year is used once the document is in, to try the rules with.',
   'budget': 'The amount you plan to spend on this campaign. Results are compared against it.',
   'business-type': 'What kind of business the customer is, such as Contractor or Retailer. Used to group customers in reports.',
   'business-whatsapp-number': 'Your company\'s WhatsApp Business number, with the country code. Messages to customers come from it.',
