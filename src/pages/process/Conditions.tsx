@@ -1,3 +1,4 @@
+import { FindTicks } from '../../components/PagedRows'
 import { FolderPlus, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { Btn } from '../../components/ui'
@@ -98,7 +99,7 @@ function TestRow({ t, onChange, onRemove, fields, setup, docType, id }: { t: Tes
       <button type="button" className="btn btn-ghost" aria-label="Remove condition" onClick={onRemove} data-testid={`ps-when-rm-${id}`}><Trash2 size={15} /></button>
       {t.field === 'recentTotal' && <p className="small muted ps-when-vals">{tx('Adds up this document and those of the same kind that already went ahead for the same customer, supplier or employee, in every branch. Drafts, cancelled and rejected ones are left out.')}</p>}
       {f.type === 'choice' && t.op !== 'empty' && (f.of === 'party' ? <PartyPick vals={vals} onPick={pick} docType={docType} setup={setup} id={id} />
-        : <div className="ps-checks ps-when-vals">{choices(f, setup).map(c => <label key={c.id} className="ps-check"><input type="checkbox" checked={vals.includes(c.id)} onChange={() => pick(c.id)} data-testid={`ps-when-val-${id}-${c.id}`} /> {c.name}</label>)}
+        : <div className="ps-checks ps-when-vals"><FindTicks items={choices(f, setup)} text={c => c.name} ticked={c => vals.includes(c.id)} label={f.label} testid={`ps-when-val-${id}`} row={c => <label key={c.id} className="ps-check"><input type="checkbox" checked={vals.includes(c.id)} onChange={() => pick(c.id)} data-testid={`ps-when-val-${id}-${c.id}`} /> {c.name}</label>} />
           {!choices(f, setup).length && <span className="small muted">{f.of === 'department' ? 'No department is set yet: open Approvers to give your users a department.' : 'There is nothing to choose from yet.'}</span>}</div>)}
     </div>
   )

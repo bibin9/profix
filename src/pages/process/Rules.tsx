@@ -1,3 +1,4 @@
+import { FindTicks } from '../../components/PagedRows'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Btn, Field, Modal } from '../../components/ui'
@@ -67,7 +68,7 @@ export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, mone
       {ret && <label className="ps-check"><input type="checkbox" checked={!!c.warrantyCase} onChange={e => put({ warrantyCase: e.target.checked })} data-testid="ps-c-warranty" /> Warranty case (ticked on the return)</label>}
     </div>
     {!money && setup.categories.length > 0 && <Field label="Only when it includes items of category" wide hint="None ticked means any item">
-      <div className="ps-checks">{setup.categories.map(x => <label key={x} className="ps-check"><input type="checkbox" checked={(c.itemCategories ?? []).includes(x)} onChange={() => put({ itemCategories: toggle(c.itemCategories, x) })} data-testid={`ps-c-cat-${x}`} /> {x}</label>)}</div></Field>}
+      <div className="ps-checks"><FindTicks items={setup.categories} text={x => x} ticked={x => (c.itemCategories ?? []).includes(x)} label="Item category" testid="ps-c-cat" row={x => <label key={x} className="ps-check"><input type="checkbox" checked={(c.itemCategories ?? []).includes(x)} onChange={() => put({ itemCategories: toggle(c.itemCategories, x) })} data-testid={`ps-c-cat-${x}`} /> {x}</label>} /></div></Field>}
     {!noBranch && setup.branches.length > 1 && <Field label="Only in branch" wide hint="None ticked means every branch">
       <div className="ps-checks">{setup.branches.map(b => <label key={b.id} className="ps-check"><input type="checkbox" checked={(c.branchIds ?? []).includes(b.id)} onChange={() => put({ branchIds: toggle(c.branchIds, b.id) })} data-testid={`ps-c-branch-${b.code}`} /> {b.name}</label>)}</div></Field>}
   </>
@@ -100,7 +101,7 @@ export function LevelFields({ l, no, setup, docType, onChange, onNewGroup }: { d
       <Field label="Or by role" wide><div className="ps-checks">{setup.roles.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.roles.includes(x.id)} onChange={() => onChange({ roles: tog(l.roles, x.id) })} data-testid={`ps-level-role-${no}-${x.id}`} /> {x.name}</label>)}</div></Field>
       <Field label="Or by group" wide><div className="ps-checks">{setup.groups.filter(g => g.active || l.groups?.includes(g.id)).map(g => <label key={g.id} className="ps-check"><input type="checkbox" checked={!!l.groups?.includes(g.id)} onChange={() => onChange({ groups: tog(l.groups ?? [], g.id) })} data-testid={`ps-level-group-${no}-${g.name}`} /> {g.name} <span className="muted small">({g.members.length})</span></label>)}
         <button type="button" className="link small" onClick={e => { e.preventDefault(); onNewGroup() }} data-testid={`ps-level-group-new-${no}`}>+ New group</button></div></Field>
-      <Field label="Or by named user" wide><div className="ps-checks">{setup.users.map(x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.users.includes(x.id)} onChange={() => onChange({ users: tog(l.users, x.id) })} data-testid={`ps-level-user-${no}-${x.name}`} /> {x.name} <span className="muted small">({setup.roles.find(q => q.id === x.roleId)?.name})</span></label>)}</div></Field>
+      <Field label="Or by named user" wide><div className="ps-checks"><FindTicks items={setup.users} text={x => `${x.name} ${setup.roles.find(q => q.id === x.roleId)?.name ?? ''}`} ticked={x => l.users.includes(x.id)} label="Or by named user" testid={`ps-level-user-${no}`} row={x => <label key={x.id} className="ps-check"><input type="checkbox" checked={l.users.includes(x.id)} onChange={() => onChange({ users: tog(l.users, x.id) })} data-testid={`ps-level-user-${no}-${x.name}`} /> {x.name} <span className="muted small">({setup.roles.find(q => q.id === x.roleId)?.name})</span></label>} /></div></Field>
       <div className="form-grid">
         <Field label="Remind after (hours)" hint={tx('Leave empty for no reminder')}><input inputMode="decimal" value={l.remindAfterHours ?? ''} onChange={e => { const v = num(e.target.value); onChange({ remindAfterHours: v, ...(v ? {} : { remindEveryHours: undefined }) }) }} data-testid={`ps-level-remind-${no}`} /></Field>
         {!!l.remindAfterHours && <Field label="Then remind every (hours)" hint={tx('Leave empty to remind once; at most 10 reminders are sent')}><input inputMode="decimal" value={l.remindEveryHours ?? ''} onChange={e => onChange({ remindEveryHours: num(e.target.value) })} data-testid={`ps-level-every-${no}`} /></Field>}

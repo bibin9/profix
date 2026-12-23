@@ -5,6 +5,7 @@ import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, badRequest, conflict, notFound } from '../access.js'
 import { me } from '../app.js'
+import { checkFields } from '../masterFields.js'
 
 /** The fixed primary groups (as in Tally), by id and nature; the screens show their names. Your own groups go under them. */
 export const PRIMARY_GROUPS: Record<string, string> = {
@@ -49,6 +50,7 @@ export async function coaRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'finance', 'create')
     const b = z.object({ name, parentId: z.string().min(1, 'Choose the group it goes under.') }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     return withCompany(db, p.companyId, async tx => {
       const type = await groupType(tx, p.companyId, b.parentId)
       if (!type) throw badRequest('Choose the group it goes under.')
@@ -70,6 +72,7 @@ export async function coaRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = (await tx.query<GroupRow>(`SELECT ${GCOLS} FROM account_group WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
       if (!before) throw notFound('Group')
+      checkFields(b, before, { name: 'name' })
       await checkName(tx, p.companyId, b.name, id)
       if (b.parentId !== before.parentId) {
         const type = await groupType(tx, p.companyId, b.parentId)

@@ -11,6 +11,7 @@ import { SelCheck, type Selection } from './Selection'
 import { useJustCreated } from './justCreated'
 import { EmptyState } from './ui'
 import { pinFirst } from '../lib/masterSave'
+import { rowMatcher } from '../lib/rowSearch'
 
 export type Row = Record<string, any> & { _id: string }
 export interface Col {
@@ -117,16 +118,10 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const dateCol = tools ? cols.find(c => c.type === 'date')?.key : undefined
   const filtered = useMemo(() => {
     if (!tools) return rows
-    const s = q.trim().toLowerCase(), range = presetRange(preset)
+    const range = presetRange(preset), matches = rowMatcher(cols, q)
     return rows.filter(r => {
       if (range && dateCol) { const v = String(r[dateCol] ?? '').slice(0, 10); if (!v || v < range.from || v > range.to) return false }
-      if (!s) return true
-      if (Object.values(r).some(v => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s)) || cols.some(c => { const v = cellValue(c, r); return (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(s) })) return true
-      // several words: each one found anywhere in the row, in any order ("majaz works" finds Al Majaz Electrical Works; UAT 8 Dec)
-      const words = s.split(/\s+/).filter(Boolean)
-      if (words.length < 2) return false
-      const text = [...Object.values(r), ...cols.map(c => cellValue(c, r))].filter(v => typeof v === 'string' || typeof v === 'number').map(v => String(v).toLowerCase()).join(' \u0001 ')
-      return words.every(w => text.includes(w))
+      return matches(r)
     })
   }, [rows, cols, tools, q, preset, dateCol])
   // round 7: a record just created from a master's New form comes first, on the first page, and flashes once

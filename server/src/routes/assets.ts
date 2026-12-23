@@ -9,6 +9,7 @@ import { D, r2, parseDecIn, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { checkFields } from '../masterFields.js'
 
 /* Fixed assets (Finance > Fixed Assets, full test 9 Dec): straight-line depreciation each month from the month after
    purchase until the salvage value is reached; each month posted once, after it has ended. A sale or scrapping clears
@@ -68,6 +69,7 @@ export async function assetRoutes(app: FastifyInstance) {
       branchId: z.string().min(1, 'Choose the cost centre.'), purchaseDate: z.string().regex(dateRe, 'Enter the date it was bought.'), cost: z.union([z.string(), z.number()]),
       salvage: z.union([z.string(), z.number()]).default(0), lifeMonths: z.number().int('Enter its useful life in whole months.').min(1, 'Enter its useful life in months.').max(600, 'A useful life of up to 600 months.'),
     }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     const cost = parseDecIn(b.cost === '' ? 0 : b.cost, 'Cost', { min: 0, dp: 2, max: '999999999999' }), salvage = parseDecIn(b.salvage === '' ? 0 : b.salvage, 'Salvage value', { min: 0, dp: 2, max: '999999999999' })
     if (!cost.gt(0)) throw badRequest('Enter what the asset cost.')
     if (salvage.gte(cost)) throw badRequest('Salvage value must be less than the cost.')

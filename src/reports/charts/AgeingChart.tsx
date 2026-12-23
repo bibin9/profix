@@ -27,7 +27,9 @@ function AgeTip({ active, payload }: { active?: boolean; payload?: readonly { pa
 
 /** The grouped columns: per band, receivables then payables. showSmall (Home, round 3): when one side is under 5% of the
  *  other, each bar is labelled with its value and a bar above zero is at least 3px high, on the same axis. */
-export function AgeingBars({ a, height = 240, showSmall }: { a: Ageing; height?: number; showSmall?: boolean }) {
+type AgePick = (band: number, side: 'receivable' | 'payable') => void
+export function AgeingBars({ a, height = 240, showSmall, onPick }: { a: Ageing; height?: number; showSmall?: boolean; /** Home: a bar lists the invoices or bills in it */ onPick?: AgePick }) {
+  const act = (side: 'receivable' | 'payable') => onPick ? { cursor: 'pointer', onClick: (_: unknown, i: number) => onPick(i, side) } : {}
   const data = a.rows.map(r => ({ ...r, short: tr(SHORT[r.band] ?? r.band) }))
   const small = !!showSmall && lopsided(a.receivable, a.payable)
   const floor = (v: number | undefined | null) => minBarPx(Number(v ?? 0), small)
@@ -43,8 +45,8 @@ export function AgeingBars({ a, height = 240, showSmall }: { a: Ageing; height?:
           <YAxis orientation={isRtl() ? 'right' : 'left'} tick={fcTick} tickFormatter={fcAxisNum} width={46} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 10, fontSize: 11, fill: 'var(--fc-axis)' }} />
           <Tooltip content={AgeTip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
           <ReferenceLine y={0} stroke="var(--fc-axis)" />
-          <Bar dataKey="receivable" name={tr('Customers owe us')} fill={FC.blue} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim} {...AGE_BAR}>{label}</Bar>
-          <Bar dataKey="payable" name={tr('We owe suppliers')} fill={FC.amber} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim} {...AGE_BAR}>{label}</Bar>
+          <Bar dataKey="receivable" name={tr('Customers owe us')} fill={FC.blue} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim} {...AGE_BAR} {...act('receivable')}>{label}</Bar>
+          <Bar dataKey="payable" name={tr('We owe suppliers')} fill={FC.amber} radius={[4, 4, 0, 0]} maxBarSize={30} minPointSize={small ? floor : undefined} {...anim} {...AGE_BAR} {...act('payable')}>{label}</Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -61,9 +63,11 @@ export function AgeingStats({ a }: { a: Ageing }) {
     </p>
   )
 }
-export function AgeingTable({ a, testid }: { a: Ageing; testid: string }) {
+export function AgeingTable({ a, testid, onPick }: { a: Ageing; testid: string; onPick?: AgePick }) {
+  // the same drill-down for keyboard and table users: the count opens the list
+  const n = (count: number, band: number, side: 'receivable' | 'payable') => onPick && count ? <button type="button" className="link" onClick={() => onPick(band, side)} aria-label={`${tr(side === 'receivable' ? 'Customers owe us' : 'We owe suppliers')}, ${tr(a.rows[band].band)}: ${count}`}>{count}</button> : String(count)
   return <FcTable testid={testid} caption={tr('Receivables and payables by days past due')} cols={[tr('Days past due'), tr('Customers owe us'), tr('Invoices'), tr('We owe suppliers'), tr('Bills')]}
-    rows={[...a.rows.map(r => ({ key: r.band, cells: [tr(r.band), fcMoney(r.receivable), String(r.invoices), fcMoney(r.payable), String(r.bills)] })),
+    rows={[...a.rows.map((r, i) => ({ key: r.band, cells: [tr(r.band), fcMoney(r.receivable), n(r.invoices, i, 'receivable'), fcMoney(r.payable), n(r.bills, i, 'payable')] })),
       { key: 'total', cells: [tr('Total'), fcMoney(a.receivable), String(a.rows.reduce((s, r) => s + r.invoices, 0)), fcMoney(a.payable), String(a.rows.reduce((s, r) => s + r.bills, 0))] }]} />
 }
 
