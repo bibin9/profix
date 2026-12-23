@@ -4287,6 +4287,11 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .blocked-card .logo-tagged { align-items: center; }
 .sb-mobile .brand-tag, .blocked-card .brand-tag { color: var(--muted); }
 .logo-text:has(> .brand-tag) > .wordmark { align-self: flex-start; }
+
+/* Workflow Studio, Phase 4: describe it in your own words */
+.sg-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; } .sg-examples .chip-lite { white-space: normal; text-align: start; }
+.sg-was { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.sg-box:focus { outline: none; }
 /* Report step 4 (21 Dec): the setup checklist on a new company's Home */
 .setup-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 20px; }
 .setup-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }

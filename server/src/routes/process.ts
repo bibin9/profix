@@ -17,6 +17,8 @@ import { times } from '../process/times.js'
 import { finish, retry, runs, todos } from '../process/actions.js'
 import { links, removeLink, saveLink, testLink } from '../process/links.js'
 import { exportVersion, readFile } from '../process/transfer.js'
+import { suggest } from '../process/suggest.js'
+import { aiErrorText, aiSettings, monthUsage, openKey } from '../ask.js'
 import { mailSettings, mailReady } from '../mail.js'
 import { D } from '../money.js'
 
@@ -425,6 +427,35 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       proc.forget(tx, p.companyId)
       return { ok: true }
     })
+  })
+
+  /** Phase 4: changes prepared from plain words, for the person to check. Nothing is saved: the answer joins the screen's changes. */
+  app.post('/process/templates/:id/suggest', async (req, reply) => {
+    const p = me(req)
+    requireEdit(p)
+    const id = (req.params as { id: string }).id
+    const b = z.object({ text: z.string().trim().min(5, 'Say what should happen, in a sentence.').max(2000, 'Keep it under 2,000 characters.'), definition: z.unknown() }).strict().parse(req.body)
+    const { t, screen, s, u } = await withCompany(db, p.companyId, async tx => {
+      const t = await loadTemplate(tx, p.companyId, id)
+      return { t, screen: parseDef(t.flow, b.definition), s: await aiSettings(tx, p.companyId), u: await monthUsage(tx, p.companyId) }
+    })
+    if (!s.enabled || !s.apiKeyEnc) throw new HttpError(409, 'AI is not turned on for this company. An administrator can turn it on in Settings › Smart Alerts & AI Ask.', 'ai_off')
+    const key = openKey(s.apiKeyEnc)
+    if (!key) throw new HttpError(409, 'The saved API key can no longer be read. An administrator needs to enter it again in Settings.', 'ai_key')
+    let input = 0, output = 0
+    const log = (status: string, error: string | null) => withCompany(db, p.companyId, tx => tx.query('INSERT INTO ai_usage (company_id, user_id, question, status, input_tokens, output_tokens, tools, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [p.companyId, p.userId, `Workflow Studio: ${b.text}`, status, input, output, ['workflow_draft'], error]))
+    try {
+      const r = await suggest({ withTx: fn => withCompany(db, p.companyId, fn), companyId: p.companyId, t, screen, text: b.text, settings: s, apiKey: key, usedSoFar: u.used, onUsage: (i, o) => { input += i; output += o } })
+      await log(r.status === 'capped' || r.status === 'refused' ? r.status : r.status === 'failed' ? 'error' : 'ok', r.status === 'failed' ? `No usable proposal. ${r.cannot.join(' ')}`.trim().slice(0, 1000) : null)
+      return r
+    } catch (e) {
+      const msg = aiErrorText(e)
+      await log('error', msg)
+      req.log.warn({ err: (e as Error).message }, 'workflow suggestion failed')
+      reply.code(502)
+      return { error: 'ai_error', message: msg }
+    }
   })
 
   /** The test panel: for a sample document, which steps apply and who would have to approve it. `draft` tries a draft not yet published. */
