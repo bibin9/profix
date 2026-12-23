@@ -143,7 +143,10 @@ export interface WaitStep extends Figure { id: string; what: string; whose: Whos
   before: Figure; now: { count: number; oldest: number | null; docs: WaitDoc[]; hidden: number }; slow: WaitDoc[] }
 export interface WaitApproval extends Figure { ruleId: string; name: string; step: string; doc: string; day: number; before: Figure; approved: number; sentBack: number; rejected: number; now: { count: number; oldest: number | null }
   people: { name: string; count: number; usual: number }[] }
-export type Tip = { kind: 'reminder' | 'limit' | 'returned' | 'together' | 'old'; step: string; name: string; count: number; of: number; hours: number; day: number }
+/** An amount people would choose: 13,870 becomes 13,000. */
+export const roundDown = (n: number) => { const u = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(n, 1))) - 1); return Math.floor(n / u) * u }
+export type Tip = { kind: 'reminder' | 'limit' | 'returned' | 'together' | 'old'; step: string; name: string; count: number; of: number; hours: number; day: number; /** the rule it is about */ ruleId?: string
+  /** limit: a higher amount to ask from, and how many of those approved would then not have waited for this rule */ limit?: { from: number; to: number; saved: number } }
 export interface Times { flow: Flow; from: string; to: string; working: boolean; slowest: string | null; steps: WaitStep[]; approvals: WaitApproval[]; tips: Tip[]
   versions: { id: string; versionNo: number; branch: string | null; publishedAt: string }[] }
 
@@ -205,21 +208,21 @@ export async function times(tx: Tx, p: Principal, q: { flow: Flow; branchId?: st
   const approvals = await approvalTimes(tx, p, q.flow, n, (p.branches === 'all' || q.flow === 'masters') && !q.branchId ? new Set([...inScope, '']) : inScope, prev, now, side, (b, s, e) => hours(true, b, s, e), workDay)
   const team = steps.filter(s => s.whose === 'team' && s.count >= FEW && s.usual! >= 1).sort((a, b) => b.usual! - a.usual!)
   const ctx = await proc.loadCtx(tx, p.companyId), defs = (q.branchId ? [q.branchId] : [null, ...branches]).map(b => proc.effective(ctx, q.flow, b, null).def)
-  return { flow: q.flow, from: from.toISOString(), to: now.toISOString(), working: cals.active, slowest: team[0]?.id ?? null, steps, approvals, tips: tips(steps, approvals, defs),
+  return { flow: q.flow, from: from.toISOString(), to: now.toISOString(), working: cals.active, slowest: team[0]?.id ?? null, steps, approvals: approvals.list, tips: tips(steps, approvals.list, defs, approvals.amounts),
     versions: versions.map(v => ({ id: v.id, versionNo: v.no, branch: v.branch ? n.branches.get(v.branch) ?? null : null, publishedAt: new Date(v.at).toISOString() })) }
 }
 
-async function approvalTimes(tx: Tx, p: Principal, flow: Flow, n: proc.Names, inScope: Set<string>, prev: Date, now: Date, side: (s: Date, e: Date) => 'after' | 'before' | null, hours: (branch: string, s: Date, e: Date) => number, day: number): Promise<WaitApproval[]> {
+async function approvalTimes(tx: Tx, p: Principal, flow: Flow, n: proc.Names, inScope: Set<string>, prev: Date, now: Date, side: (s: Date, e: Date) => 'after' | 'before' | null, hours: (branch: string, s: Date, e: Date) => number, day: number): Promise<{ list: WaitApproval[]; amounts: Map<string, number[]> }> {
   const types = DOC_TYPES.filter(t => GATES[t].flow === flow)
-  if (!types.length) return []
+  if (!types.length) return { list: [], amounts: new Map() }
   const reqs = (await tx.query<proc.Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND doc_type = ANY($2) AND branch_id = ANY($3) AND (status='pending' OR status IN ('approved','rejected','sent_back') AND decided_at >= $4) ORDER BY requested_at`, [p.companyId, types, [...inScope], prev])).rows
   const taken = reqs.length ? (await tx.query<proc.Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2) ORDER BY at', [p.companyId, reqs.map(r => r.id)])).rows : []
   const stepsOf = new Map<string, proc.Step[]>()
   for (const s of taken) stepsOf.set(s.request_id, [...stepsOf.get(s.request_id) ?? [], s])
-  interface Group { last: proc.Req; after: number[]; before: number[]; got: Record<string, number>; open: number[]; people: Map<string, number[]> }
+  interface Group { last: proc.Req; after: number[]; before: number[]; got: Record<string, number>; open: number[]; amounts: number[]; people: Map<string, number[]> }
   const by = new Map<string, Group>()
   for (const r of reqs) {
-    const g: Group = by.get(r.rule.id) ?? { last: r, after: [], before: [], got: {}, open: [], people: new Map() }
+    const g: Group = by.get(r.rule.id) ?? { last: r, after: [], before: [], got: {}, open: [], amounts: [], people: new Map() }
     by.set(r.rule.id, g); g.last = r
     const s = new Date(r.requested_at)
     if (r.status === 'pending') { g.open.push(hours(r.branch_id, s, now)); continue }
@@ -227,7 +230,7 @@ async function approvalTimes(tx: Tx, p: Principal, flow: Flow, n: proc.Names, in
     if (!on) continue
     const h = hours(r.branch_id, s, e)
     if (on === 'before') { g.before.push(h); continue }
-    g.after.push(h); g.got[r.status] = (g.got[r.status] ?? 0) + 1
+    g.after.push(h); g.amounts.push(Number(r.amount)); g.got[r.status] = (g.got[r.status] ?? 0) + 1
     // each person's own wait: from when it reached their level, not from when the document was sent
     let start = s
     for (const stage of stagesOf(r.rule.levels)) {
@@ -236,22 +239,30 @@ async function approvalTimes(tx: Tx, p: Principal, flow: Flow, n: proc.Names, in
       if (mine.length) start = new Date(mine.at(-1)!.at)
     }
   }
-  return [...by].filter(([, g]) => g.after.length || g.open.length).map(([ruleId, g]): WaitApproval => ({
+  const list = [...by].filter(([, g]) => g.after.length || g.open.length).map(([ruleId, g]): WaitApproval => ({
     ruleId, name: g.last.rule.name, step: CATALOG[flow].steps.find(s => s.gate === g.last.doc_type)?.id ?? '', doc: GATES[g.last.doc_type].doc, day, ...figure(g.after), before: figure(g.before),
     approved: g.got.approved ?? 0, sentBack: g.got.sent_back ?? 0, rejected: g.got.rejected ?? 0, now: { count: g.open.length, oldest: g.open.length ? Math.round(Math.max(...g.open) * 100) / 100 : null },
     people: [...g.people].map(([id, hs]) => ({ name: n.users.get(id)?.name ?? '', count: hs.length, usual: figure(hs).usual! })).sort((a, b) => b.usual - a.usual).slice(0, 6),
   })).sort((a, b) => (b.usual ?? 0) - (a.usual ?? 0) || b.now.count - a.now.count)
+  return { list, amounts: new Map([...by].map(([id, g]) => [id, g.amounts])) }
 }
 
 const looksAtAmount = (r: ApprovalRule) => r.conditions.amountFrom !== undefined || testsOf(r.when).some(t => t.field === 'amount' || t.field === 'recentTotal')
+/** A higher amount for a rule that asks from one amount up: about half of what was approved would then not have waited for it. */
+function higher(r: ApprovalRule, all: number[]): Pick<Tip, 'limit'> {
+  const from = r.conditions.amountFrom, over = all.filter(n => from !== undefined && n > from)
+  if (from === undefined || r.when || over.length < ENOUGH) return {}
+  const to = roundDown(figure(over).usual!), saved = over.filter(n => n <= to).length
+  return to > from && saved && (r.conditions.amountTo ?? Infinity) > to ? { limit: { from, to, saved } } : {}
+}
 /** What could be made shorter. Fixed rules over the figures above; each names the setting to look at, and none changes it. */
-export function tips(steps: WaitStep[], approvals: WaitApproval[], defs: Def[]): Tip[] {
+export function tips(steps: WaitStep[], approvals: WaitApproval[], defs: Def[], amounts: Map<string, number[]> = new Map()): Tip[] {
   const out: Tip[] = [], live = (id: string) => defs.flatMap(d => d.approvals).find(r => r.id === id && r.active)
   for (const a of approvals) {
-    const rule = live(a.ruleId), base = { step: a.step, name: a.name, of: a.count, hours: a.usual ?? 0, day: a.day }, back = a.sentBack + a.rejected
+    const rule = live(a.ruleId), base = { step: a.step, name: a.name, of: a.count, hours: a.usual ?? 0, day: a.day, ruleId: a.ruleId }, back = a.sentBack + a.rejected
     if (!rule) continue
     if (a.count >= ENOUGH && back >= FEW && back / a.count >= 0.2) out.push({ kind: 'returned', ...base, count: back })
-    if (a.count >= 2 * ENOUGH && !back && a.usual! >= LONG / 2 && looksAtAmount(rule)) out.push({ kind: 'limit', ...base, count: a.count })
+    if (a.count >= 2 * ENOUGH && !back && a.usual! >= LONG / 2 && looksAtAmount(rule)) out.push({ kind: 'limit', ...base, count: a.count, ...higher(rule, amounts.get(a.ruleId) ?? []) })
     else if (a.count >= ENOUGH && a.usual! >= LONG && rule.levels.some(l => !l.remindAfterHours)) out.push({ kind: 'reminder', ...base, count: a.count })
   }
   const inv = steps.find(s => s.id === 'invoice')

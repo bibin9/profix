@@ -1,20 +1,21 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Hourglass, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Hourglass, Lock, Pencil, Plus, ShieldCheck, SkipForward, Sparkles, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
 import { MasterSelect } from '../components/MasterSelect'
 import {
   applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, scheduleOnServer, unscheduleOnServer, versionFileOnServer, restoreVersionOnServer, versionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer, retryEmailOnServer,
-  type OrderChoice, type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Skip, type Notify, type Rules, type SimResult,
+  type OrderChoice, type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Skip, type Notify, type Rules, type SimResult, type Suggestion, type WaitTip,
 } from '../lib/process'
 import { whenWords } from './process/Conditions'
 import { ApproversBody } from './process/Approvers'
 import { CalendarBody } from './process/Calendar'
 import { CondFields, MoveBtns, RulePop, cleanRule, condWords, newId, ruleProblems, ruleWords, stageWords, type Names } from './process/Rules'
 import { ReadyPop } from './process/Ready'
+import { SuggestPop, TipPop } from './process/Suggest'
 import { ImportPop, PublishPop, ScheduleNote } from './process/Publish'
 import type { Tested } from './process/Canvas'
 import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../lib/flowChart'
@@ -53,7 +54,7 @@ export function ProcessSetupPage() {
   const [saved, setSaved] = useState<Override>({})
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions'; /** open with what is on the screen compared with the live version */ compare?: true } | { kind: 'test' } | { kind: 'approvers' } | { kind: 'calendar' } | { kind: 'waits' } | null>(null)
-  const [pop, setPop] = useState<'publish' | 'time' | 'scope' | 'import' | null>(null)
+  const [pop, setPop] = useState<'publish' | 'time' | 'scope' | 'import' | 'suggest' | WaitTip | null>(null)
   const [view, setView] = useState<'simple' | 'canvas'>('simple')
   const [chartStep, setChartStep] = useState('')
   const [ready, setReady] = useState<StepInfo | null>(null)
@@ -162,6 +163,15 @@ export function ProcessSetupPage() {
     const mine = isCompany || work.approvals !== undefined ? tpl.id : tplOf('company')?.id
     return { hit: g.needsApproval ? g.rule : null, people: g.levels.map(l => l.approvers), ...(from?.tpl && from.tpl.id !== mine ? { elsewhere: from.label } : {}) }
   }
+  /** Prepared changes join the ones on the screen; nothing is saved. */
+  const addChanges = (next: Suggestion['next'], n: number) => {
+    setWork(w => {
+      const out: Override = { ...w, ...(next.approvals ? { approvals: next.approvals } : {}), ...(next.automations ? { automations: next.automations } : {}), ...(next.rules ? { rules: { ...(w.rules ?? {}), ...next.rules } } : {}) }
+      if (next.steps) { const steps = { ...(w.steps ?? {}) }; for (const [id, m] of Object.entries(next.steps)) { if (m === parent.steps[id]) delete steps[id]; else steps[id] = m } out.steps = steps; if (!Object.keys(steps).length) delete out.steps }
+      return out
+    })
+    setPop(null); toast('ok', tf(n === 1 ? '{n} change added to the draft. Nothing changes until you publish.' : '{n} changes added to the draft. Nothing changes until you publish.', { n }))
+  }
   const saveBtns = !ro && <>
     {dirty && <Btn disabled={busy || unfinished.length > 0} title={unfinished.join('\n') || undefined} onClick={() => void saveDraft()} data-testid="ps-save">Save draft</Btn>}
     {hasDraft && <Btn variant="primary" disabled={busy || unfinished.length > 0} title={unfinished.join('\n') || undefined} onClick={() => setPop('publish')} data-testid="ps-publish">Publish…</Btn>}
@@ -172,6 +182,7 @@ export function ProcessSetupPage() {
     <div className="ps" data-testid="process-setup">
       <PageHeader title="Workflow Studio" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
         actions={<>
+          {!ro && <Btn icon={<Sparkles size={15} />} disabled={unfinished.length > 0} title={unfinished.join('\n') || undefined} onClick={() => setPop('suggest')} data-testid="ps-suggest">{tx('Describe it')}</Btn>}
           <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
           <Btn icon={<Hourglass size={15} />} onClick={() => setPanel({ kind: 'waits' })} data-testid="ps-waits">{tx('Where work waits')}</Btn>
           <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
@@ -285,12 +296,16 @@ export function ProcessSetupPage() {
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
       {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'calendar' && <SidePanel title={tx('Working hours and holidays')} onClose={() => setPanel(null)} testid="ps-calendar-panel"><CalendarBody key={setup.calendar.version} setup={setup} onSaved={() => load()} /></SidePanel>}
-      {panel?.kind === 'waits' && <SidePanel title={tx('Where work waits')} onClose={() => setPanel(null)} testid="ps-waits-panel"><WaitTimes setup={setup} first={flow} locked={dirty ? flow : null}
+      {panel?.kind === 'waits' && <SidePanel title={tx('Where work waits')} onClose={() => setPanel(null)} testid="ps-waits-panel"><WaitTimes setup={setup} first={flow} locked={dirty ? flow : null} onPrepare={(t, tip) => { setFlow(t.flow); setTplId(t.id); setPanel(null); setPop(tip) }}
         onSetting={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } setView('simple'); if (step === 'order') { setPanel(null); setTimeout(() => document.querySelector('[data-testid=ps-order-sale]')?.scrollIntoView({ block: 'center' }), 60) } else setPanel({ kind: 'step', step }) }} /></SidePanel>}
       {panel?.kind === 'versions' && <VersionsPanel key={`${tpl.id}:${panel.compare ? 'c' : ''}`} compareNow={!!panel.compare} mayFile={setup.canEdit} onImport={() => setPop('import')} onFile={v => void run(() => versionFileOnServer(tpl.id, v)).then(f => { if (f) downloadText(`workflow-${flow}-v${f.versionNo}.json`, JSON.stringify(f, null, 2), 'application/json') })} parent={parent} screen={dirty ? work : null} setup={setup} tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v, seen.rev), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPast(startPast(saved)); setPanel(null); void load() } })} />}
       {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={async () => !!(await saveDraft(true))} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}
 
+      {pop === 'suggest' && <SuggestPop setup={setup} flow={flow} steps={cat.steps} shown={shown} work={past.now.approvals ? { ...work, approvals: past.now.approvals.map(cleanRule) } : work} tplId={tpl.id} branchId={tpl.branchId} department={tpl.scopeKind === 'department'} names={names} onClose={() => setPop(null)}
+        onReady={gated.length ? () => { setPop(null); setReady(chart ?? (stepInfo?.gate ? stepInfo : gated[0]!)) } : undefined}
+        onAdd={addChanges} />}
+      {pop && typeof pop === 'object' && <TipPop key={tpl.id} tip={pop} scope={scopeName(tpl)} setup={setup} flow={flow} steps={cat.steps} shown={shown} branchId={tpl.branchId} names={names} onClose={() => setPop(null)} onAdd={addChanges} />}
       {ready && <ReadyPop branchId={tpl.branchId} step={ready} flow={flow} steps={cat.steps} rules={shown.approvals} setup={setup} onClose={() => setReady(null)} onAdd={(made, replace, creditApproval) => {
         setWork(w => {
           let all = shown.approvals

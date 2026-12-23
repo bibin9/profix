@@ -4287,6 +4287,11 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .blocked-card .logo-tagged { align-items: center; }
 .sb-mobile .brand-tag, .blocked-card .brand-tag { color: var(--muted); }
 .logo-text:has(> .brand-tag) > .wordmark { align-self: flex-start; }
+
+/* Workflow Studio, Phase 4: describe it in your own words */
+.sg-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; } .sg-examples .chip-lite { white-space: normal; text-align: start; }
+.sg-was { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.sg-box:focus { outline: none; }
 /* step 3B (21 Dec): e-invoice status and Send on a document, and the connection in Setup */
 .einv-send { margin-top: 10px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; display: grid; gap: 8px; }
 .einv-send p { margin: 0; }
