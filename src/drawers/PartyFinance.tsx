@@ -56,15 +56,15 @@ export function PartyFinance({ side, id, onFilter }: { side: PartySide; id: stri
       <button type="button" className="party-fin-tile" onClick={openOrders} disabled={!f.openOrders.length} data-testid="party-fin-orders">
         <span>{tx(cust ? 'Open sales orders' : 'Open purchase orders')}</span><b data-testid="party-fin-orders-value">{fmtAED(f.openValue)}</b><small>{tf(f.openOrders.length === 1 ? '{n} order' : '{n} orders', { n: f.openOrders.length })}</small>
       </button>
-      {seesAdv && <button type="button" className="party-fin-tile" onClick={() => setAdvOpen(true)} disabled={!f.advRows.length} data-testid="party-fin-advance">
-        <span>{tx(cust ? 'Advance held' : 'Advance paid')}</span><b data-testid="party-fin-advance-value">{fmtAED(f.advance)}</b><small>{tf(f.advRows.length === 1 ? '{n} advance' : '{n} advances', { n: f.advRows.length })}</small>
+      {seesAdv && <button type="button" className="party-fin-tile" onClick={() => setAdvOpen(true)} disabled={!f.allRows.length} data-testid="party-fin-advance">
+        <span>{tx(cust ? 'Advance held' : 'Advance paid')}</span><b data-testid="party-fin-advance-value">{fmtAED(f.advance)}</b><small>{tf(f.advRows.length === 1 ? '{n} advance' : '{n} advances', { n: f.advRows.length })}{f.allocated > 0.004 && <> · <span data-testid="party-fin-allocated">{tf('{amt} allocated', { amt: fmtAED(f.allocated) })}</span></>}</small>
       </button>}
     </div>
     {advOpen && <Modal title={tx(cust ? 'Advance held' : 'Advance paid')} onClose={() => setAdvOpen(false)} actions={<>
       <Btn onClick={() => { setAdvOpen(false); navigate(cust ? { module: 'finance', page: 'customer-advances' } : { module: 'procurement', page: 'advances' }) }} data-testid="party-fin-advance-page">{tx(cust ? 'Open Customer Advances' : 'Open Supplier Advances')}</Btn>
       <Btn variant="primary" onClick={() => setAdvOpen(false)}>{tx('Close')}</Btn></>}>
-      <table className="dt" data-testid="party-fin-advance-list"><thead><tr><th>{tx('Advance')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Left')}</th></tr></thead>
-        <tbody>{f.advRows.map(a => <tr key={a.id}><td>{a.no}</td><td>{fmtDate(a.date)}</td><td className="num">{fmtAED(a.amount)}</td><td className="num"><b>{fmtAED(a.left)}</b></td></tr>)}</tbody></table>
+      <table className="dt" data-testid="party-fin-advance-list"><thead><tr><th>{tx('Advance')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Allocated')}</th><th className="num">{tx('Left')}</th></tr></thead>
+        <tbody>{f.allRows.map(a => <tr key={a.id}><td>{server ? <button type="button" className="link" onClick={() => { setAdvOpen(false); openDrawer({ kind: 'deposit', side: cust ? 'customer' : 'supplier', id: a.id, keep: true }) }}>{a.no}</button> : a.no}</td><td>{fmtDate(a.date)}</td><td className="num">{fmtAED(a.amount)}</td><td className="num">{fmtAED(a.allocated)}</td><td className="num"><b>{fmtAED(a.left)}</b></td></tr>)}</tbody></table>
       <p className="small muted">{tx(cust ? 'Apply an advance to an invoice, or refund it, from Customer Advances.' : 'An advance paid is recovered from the supplier\'s next bills, from Supplier Advances.')}</p>
     </Modal>}
   </>

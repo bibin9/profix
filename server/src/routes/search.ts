@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { withCompany } from '../db.js'
 import { can, isScreenBased, screenCan, roleDocsSql, type Principal } from '../access.js'
 import { me } from '../app.js'
+import { POSTING_TYPES } from './postingDrafts.js'
 
 /**
  * Search everything at once: masters (items, customers, suppliers, accounts) and documents (quotations, orders,
@@ -29,6 +30,8 @@ const TYPE_SCREEN: Record<string, string> = {
   'credit-notes': 'sales:returns', 'receipts': 'finance:receipts', 'enquiries': 'sales:enquiries', 'deals': 'crm:pipeline',
   'purchase-orders': 'procurement:orders', 'goods-receipts': 'procurement:receipts', 'bills': 'finance:bills',
   'supplier-payments': 'finance:supplier-payments', 'transfers': 'inventory:transfers', 'journals': 'finance:journal',
+  'deposits': 'finance:customer-advances', 'supplier-advances': 'procurement:advances', 'purchase-returns': 'procurement:returns', 'landed-costs': 'procurement:landed-costs', 'material-requests': 'procurement:requests',
+  'rfqs': 'procurement:rfqs', 'cheques': 'finance:cheques', 'stock-entries': 'inventory:entries',
 }
 const ANY_BR = `($3::text[] IS NULL OR TRUE)`
 const BR = (col: string) => `($3::text[] IS NULL OR ${col} = ANY($3))`
@@ -72,7 +75,7 @@ export const SOURCES: Source[] = [
             COALESCE(d.invoice_id, 'so:' || d.so_id) AS ref
             FROM delivery_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
             LEFT JOIN sales_order o ON o.company_id=d.company_id AND o.id=d.so_id
-           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('COALESCE(v.branch_id, o.branch_id)')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('COALESCE(v.branch_id, o.branch_id, (SELECT w.branch_id FROM warehouse w WHERE w.company_id=d.company_id AND w.id=d.wh))')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'credit-notes', label: 'Credit notes', allowed: SALES,
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, 'against ' || v.doc_no) AS sub, d.doc_date AS date, NULL AS ref
             FROM credit_note d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
@@ -117,9 +120,60 @@ export const SOURCES: Source[] = [
     sql: `SELECT j.source_id AS id, j.doc_no AS title, j.narration AS sub, j.journal_date AS date, NULL AS ref
             FROM journal j WHERE j.company_id=$1 AND j.source_type='manual' AND (j.doc_no ILIKE $2 OR j.narration ILIKE $2) AND (j.branch_id IS NULL OR ${BR('j.branch_id')})
            ORDER BY j.journal_date DESC, j.doc_no DESC LIMIT $4` },
+  // client list 23 Dec (CR-06): every other document with a number is found too
+  { type: 'deposits', label: 'Customer deposits', allowed: p => can(p, 'finance', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.ref, ''), 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM party_advance d JOIN party c ON c.company_id=d.company_id AND c.id=d.party_id
+           WHERE d.company_id=$1 AND d.kind='customer' AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'supplier-advances', label: 'Supplier advances', allowed: p => can(p, 'finance', 'view') || can(p, 'procurement', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.ref, ''), 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM party_advance d JOIN party c ON c.company_id=d.company_id AND c.id=d.party_id
+           WHERE d.company_id=$1 AND d.kind='supplier' AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.ref ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'purchase-returns', label: 'Purchase returns', allowed: p => can(p, 'procurement', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, d.debit_note_no, 'AED ' || to_char(d.total, 'FM999,999,990.00')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM purchase_return d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR d.debit_note_no ILIKE $2 OR s.name ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'landed-costs', label: 'Landed costs', allowed: p => can(p, 'procurement', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', 'for ' || g.doc_no, s.name, NULLIF(d.supplier_invoice_no, '')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM landed_voucher d LEFT JOIN goods_receipt g ON g.company_id=d.company_id AND g.id=d.receipt_id LEFT JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR s.name ILIKE $2 OR d.supplier_invoice_no ILIKE $2) AND ${WH_BR('g.wh')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'material-requests', label: 'Material requests', allowed: p => can(p, 'procurement', 'view') || can(p, 'inventory', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', NULLIF(d.purpose, ''), replace(d.status::text, '_', ' ')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM material_request d WHERE d.company_id=$1 AND d.doc_no ILIKE $2 AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'rfqs', label: 'Requests for quotation', allowed: p => can(p, 'procurement', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, replace(d.status::text, '_', ' ') AS sub, d.doc_date AS date, NULL AS ref
+            FROM rfq d WHERE d.company_id=$1 AND d.doc_no ILIKE $2 AND ${BR('d.branch_id')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'return-requests', label: 'Return requests', allowed: p => can(p, 'sales', 'view') || can(p, 'finance', 'view') || can(p, 'procurement', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, NULLIF(d.reason, ''), d.status::text) AS sub, d.doc_date AS date, NULL AS ref
+            FROM return_request d JOIN party c ON c.company_id=d.company_id AND c.id=d.party_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('d.branch_id')}/*RETURN_KINDS*/ ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'cheques', label: 'Cheques', allowed: p => can(p, 'finance', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, d.cheque_no, 'AED ' || to_char(d.amount, 'FM999,999,990.00')) AS sub, d.received_on AS date, NULL AS ref
+            FROM pdc d JOIN party c ON c.company_id=d.company_id AND c.id=d.party_id
+           WHERE d.company_id=$1 AND (d.doc_no ILIKE $2 OR d.cheque_no ILIKE $2 OR c.name ILIKE $2) AND ${BR('d.branch_id')} ORDER BY d.received_on DESC, d.doc_no DESC LIMIT $4` },
+  { type: 'stock-entries', label: 'Stock entries', allowed: p => can(p, 'inventory', 'view'),
+    sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', d.purpose, NULLIF(d.reason, '')) AS sub, d.doc_date AS date, NULL AS ref
+            FROM stock_adjustment d WHERE d.company_id=$1 AND d.doc_no ILIKE $2 AND ${WH_BR('d.wh')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+  // drafts: of the kinds the role sees, or the person's own
+  { type: 'drafts', label: 'Drafts', allowed: () => true,
+    sql: `SELECT d.id, d.draft_no AS title, concat_ws(' · ', NULLIF(d.party_name, ''), NULLIF(d.summary, ''), 'draft') AS sub, d.doc_date AS date, NULL AS ref
+            FROM posting_draft d WHERE d.company_id=$1 AND d.status IN ('draft','submitting') AND (d.draft_no ILIKE $2 OR d.party_name ILIKE $2) AND (d.branch_id IS NULL OR ${BR('d.branch_id')})/*DRAFT_KINDS*/ ORDER BY d.updated_at DESC LIMIT $4` },
 ]
 
 export interface SearchGroup { type: string; label: string; hits: { id: string; title: string; sub: string; date: string | null; ref: string | null }[] }
+
+/** The drafts a person may see: the kinds their role reads (as on Drafts); a role given screens one by one finds its own. */
+const lit = (x: string) => `'${x.replace(/'/g, "''")}'`
+function draftKinds(p: Principal) {
+  const own = `d.created_by=${lit(p.userId)}`
+  const kinds = isScreenBased(p.perms) ? [] : Object.entries(POSTING_TYPES).filter(([, t]) => t.modules.some(m => can(p, m, 'view'))).map(([k]) => lit(k))
+  return ` AND (${own}${kinds.length ? ` OR d.doc_type IN (${kinds.join(',')})` : ''})`
+}
+function returnKinds(p: Principal) {
+  const on = (k: 'sales' | 'purchase') => (k === 'sales' ? can(p, 'sales', 'view') || can(p, 'finance', 'view') : can(p, 'procurement', 'view')) && (!isScreenBased(p.perms) || screenCan(p.perms, k === 'sales' ? 'sales:returns' : 'procurement:returns', 'view'))
+  const kinds = (['sales', 'purchase'] as const).filter(on).map(lit)
+  return kinds.length ? ` AND d.kind IN (${kinds.join(',')})` : ' AND false'
+}
 
 export async function searchRoutes(app: FastifyInstance) {
   const db = app.db
@@ -135,7 +189,7 @@ export async function searchRoutes(app: FastifyInstance) {
       for (const s of SOURCES) {
         if (!s.allowed(p)) continue
         if (isScreenBased(p.perms) && TYPE_SCREEN[s.type] && !screenCan(p.perms, TYPE_SCREEN[s.type]!, 'view')) continue
-        const sql = s.sql.replace(/\/\*ROLE_DOCS:(\w+)\*\//g, (_m, a: string) => roleDocsSql(p, a))
+        const sql = s.sql.replace(/\/\*ROLE_DOCS:(\w+)\*\//g, (_m, a: string) => roleDocsSql(p, a)).replace('/*DRAFT_KINDS*/', draftKinds(p)).replace('/*RETURN_KINDS*/', returnKinds(p))
         const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(sql, [p.companyId, like, branches, q.limit])
         if (r.rows.length) out.push({ type: s.type, label: s.label, hits: r.rows.map(x => ({ id: x.id, title: x.title, sub: x.sub ?? '', date: x.date == null ? null : (x.date instanceof Date ? x.date.toISOString() : String(x.date)).slice(0, 10), ref: x.ref })) })
       }

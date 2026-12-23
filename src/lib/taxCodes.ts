@@ -1,6 +1,8 @@
 import { onDataRefresh } from './dataRefresh'
 import { useEffect, useState } from 'react'
 import { api, SERVER } from './server'
+import { VAT_RATE } from './engine'
+import { round2 } from './util'
 
 /**
  * BRD v1.3, stream E (BR-91, BR-97, BR-99): the tax code on each sales order, purchase order and bill line can be chosen
@@ -73,3 +75,8 @@ export function rateOf(codes: TaxCodeRow[] | null, code: string | undefined): nu
 export const taxLabel = (c: TaxCodeRow, t: (s: string) => string = s => s) => c.name && c.name.length <= 20 ? c.name : `${c.code} · ${t(TAXABILITY[c.kind])}${Number(c.rate) > 0 ? ` ${Number(c.rate)}%` : ''}`
 /** A line's tax code as the screens show it: the code's name from the master, or the code when the master is not loaded. */
 export const taxNameOf = (codes: TaxCodeRow[] | null | undefined, code: string | undefined) => { const c = code ? codes?.find(x => x.code === code) : undefined; return c ? taxLabel(c) : code ?? '' }
+
+/** A line's VAT to the fils, at its own code's rate (the standard rate when the code is not known), as the server works it out. */
+export const lineVatOf = (net: number, rate: number | undefined) => round2(round2(net) * (rate ?? VAT_RATE))
+/** Client list 23 Dec (QT-04): a line's amount with its VAT. */
+export const lineInclVat = (net: number, rate: number | undefined) => round2(round2(net) + lineVatOf(net, rate))

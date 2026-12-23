@@ -28,6 +28,7 @@ import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { ReturnRequestView } from './ReturnRequest'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
+import { DepositView } from './Deposit'
 import { OrderAdvanceNew } from './OrderAdvance'
 import { PostingDraftView, DraftLoader } from './PostingDraft'
 import { CountEdit } from './StockCount'
@@ -112,7 +113,7 @@ function one(d: DrawerSpec, k: string) {
     case 'ret-direct': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DirectReturnNew kind={d.for} draft={x} />}</DraftLoader> : <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} />
     case 'dn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DNNew draft={x} />}</DraftLoader> : <DNNew key={k} customerId={d.customerId} fromQuote={d.fromQuote} />
     case 'dn': return <DNView key={k} id={d.id} />
-    case 'so-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <SalesMulti mode={d.mode} draft={x} />}</DraftLoader> : <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} fromForm={d.fromForm} />
+    case 'so-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <SalesMulti mode={d.mode} draft={x} />}</DraftLoader> : <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} fromForm={d.fromForm} start={d.start} />
     case 'bill-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <BillMulti draft={x} />}</DraftLoader> : <BillMulti key={k} supplierId={d.supplierId} poIds={d.poIds} fromForm={d.fromForm} />
     case 'quote-multi': return <QuoteMulti key={k} customerId={d.customerId} fromForm={d.fromForm} />
     case 'return-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <ReturnMulti side={d.side} draft={x} />}</DraftLoader> : <ReturnMulti key={k} side={d.side} partyId={d.partyId} fromForm={d.fromForm} />
@@ -182,6 +183,7 @@ function one(d: DrawerSpec, k: string) {
     case 'count-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <CountEdit draft={x} />}</DraftLoader> : null
     case 'payroll': return <PayrollView key={k} id={d.id} />
     case 'payslip': return <Payslip key={k} runId={d.runId} empId={d.empId} />
+    case 'deposit': return <DepositView key={k} side={d.side} id={d.id} />
     case 'order-advance': return <OrderAdvanceNew key={k} side={d.side} id={d.id} />
   }
 }

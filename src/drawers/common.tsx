@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -21,7 +22,7 @@ import { fmtFx } from '../lib/currency'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
-import type { TaxCodeRow } from '../lib/taxCodes'
+import { lineInclVat, rateOf, type TaxCodeRow } from '../lib/taxCodes'
 import { compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
 
 /** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
@@ -65,7 +66,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf }: {
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string
   /** The price a new line starts at, per the item's own unit. uom: the unit the line is in (a customer price may be set for it, BR-103). */
   defaultAmount?: (it: Item, uom?: string) => number
@@ -81,6 +82,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   defaultDisc?: number
   /** Show the net line value without a discount column (the purchase bill with items, 16 Dec). */
   withNet?: boolean
+  /** Client list 23 Dec (QT-04): each line's amount with its own VAT, after the tax code (sales documents). */
+  withVat?: boolean
   info?: (sku: string, qty: number) => React.ReactNode
   /** Small tools beside a line's rate, such as the price history icon (BRD v1.2, BR-52): never a second row. */
   rateTools?: (sku: string) => React.ReactNode
@@ -275,9 +278,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
         const to = (e.shiftKey ? row.previousElementSibling : row.nextElementSibling)?.children[col]?.querySelector('input')
         if (to) { to.focus(); to.select() } else if (!e.shiftKey) focusAdd()
       }}>
-        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num lc-qty-h">{tr('Quantity')}</th>{amountLabel && <th className={rateTools ? 'num lh-amt-tools' : 'num'}>{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{(withDisc || withNet) && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
+        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num lc-qty-h">{tr('Quantity')}</th>{amountLabel && <th className={rateTools ? 'num lh-amt-tools' : 'num'}>{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{(withDisc || withNet) && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{withVat && <th className="num" data-testid="line-vat-head">{tr('Amount incl. VAT')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : withNet ? 6 : 5) + (multi ? 1 : 0) + (taxCol ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : withNet ? 6 : 5) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
@@ -287,7 +290,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
             return (
               <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span><ItemFacts sku={l.sku} />{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
@@ -319,6 +322,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                 {(withDisc || withNet) && <td className="num lc-net" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
                 {taxCol && <td data-label={tr('Tax code')} className="lc-tax"><TaxCodeSelect all={taxCol.all} choices={taxCol.choices} locked={taxCol.locked} held={lk?.all || lk?.price ? lk.note : undefined} value={taxCol.locked ? taxCol.defaultFor(it, l.sku) : l.tax ?? taxCol.defaultFor(it, l.sku)}
                   onChange={v => setLine(i, { tax: v === taxCol.defaultFor(it, l.sku) ? undefined : v })} label={`${tr('Tax code')} ${l.sku}`} testid={`tax-${l.sku}`} /></td>}
+                {withVat && <td className="num lc-net" data-label={`${tr('Amount incl. VAT')} (${cur})`} data-testid={`incl-${l.sku}`}>{money(lineInclVat(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100), rateOf(taxCol?.all ?? null, l.tax ?? taxCol?.defaultFor(it, l.sku))))}</td>}
                 {info && <td className="small lc-info">{info(l.sku, l.qty)}</td>}
                 <td className="lc-remove"><button type="button" className="icon-btn line-insert-btn" aria-pressed={at === i} title={tr('Insert line above (Insert key)')} aria-label={`${tr('Insert line above')} ${l.sku}`} onClick={() => { setInsertAt(at === i ? null : i); focusAdd() }} data-testid={`line-insert-${l.sku}`}><BetweenHorizontalStart size={16} /></button>{lk?.keep ? <span className="icon-btn muted" title={lk.note} aria-label={`${l.sku}: ${tr('this line stays')}`} data-testid={`line-kept-${l.sku}`}><Lock size={14} aria-hidden /></span> : <button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => onChange(lines.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}</td>
               </tr>
@@ -415,5 +419,6 @@ export function ItemCell({ sku, name }: { sku: string; name?: string }) {
   return <span className="item-cell" data-testid={`item-cell-${sku}`}>
     <ItemLink sku={sku} className="item-cell-name">{n || sku}</ItemLink>
     {n && <span className="item-cell-code muted small">{sku}</span>}
+    <ItemFacts sku={sku} />
   </span>
 }

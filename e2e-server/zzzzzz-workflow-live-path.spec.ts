@@ -43,7 +43,8 @@ const openDoc = async (page: Page, list: string, no: string) => {
   const f = page.getByPlaceholder(/Filter this list|Search/).first(); if (await f.isVisible().catch(() => false)) await f.fill(no)
   await page.locator('tr', { hasText: no }).first().locator('td').first().click(); await expect(page.locator('aside.drawer').last()).toContainText(no)
 }
-const look = async (page: Page) => { await page.locator('aside.drawer').last().getByText('View progress', { exact: true }).click(); await expect(page.getByTestId('lp-head')).toBeVisible() }
+// a document opened from the panel lies over the first one, whose own panel stays open under it: look at the top one
+const look = async (page: Page) => { await page.locator('aside.drawer').last().getByText('View progress', { exact: true }).click(); await expect(page.locator('aside.drawer').last().getByTestId('lp-head')).toBeVisible() }
 const st = (page: Page, id: string) => page.getByTestId(`lp-step-${id}`)
 const is = (page: Page, want: Record<string, string>) => Promise.all(Object.entries(want).map(([id, s]) => expect(st(page, id), id).toHaveAttribute('data-state', s)))
 

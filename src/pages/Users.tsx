@@ -88,8 +88,12 @@ export function UsersRoles() {
   const [docsDraft, setDocsDraft] = useState<Record<string, boolean>>({})
   const docsOf = (r: Role) => (r.id in docsDraft ? docsDraft[r.id]! : !!r.roleDocsOnly)
   const setDocs = (r: Role, v: boolean) => setDocsDraft(d => { const out = { ...d }; if (v === !!r.roleDocsOnly) delete out[r.id]; else out[r.id] = v; return out })
-  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }) }
-  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft
+  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }) }
+  // client list 23 Dec (DN-04): the right to deliver without stock, saved with the role like its ticks
+  const [noStockDraft, setNoStockDraft] = useState<Record<string, boolean>>({})
+  const noStockOf = (r: Role) => r.id === 'owner' || (r.id in noStockDraft ? noStockDraft[r.id]! : !!r.deliverNoStock)
+  const setNoStock = (r: Role, v: boolean) => setNoStockDraft(d => { const out = { ...d }; if (v === !!r.deliverNoStock) delete out[r.id]; else out[r.id] = v; return out })
+  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft || r.id in noStockDraft
   // screen by screen (16 Dec, like WB ERP): each module opens to its screens, each with its own ticks
   const [openMods, setOpenMods] = useState<ReadonlySet<string>>(new Set())
   const toggleMod = (id: string) => setOpenMods(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -107,7 +111,7 @@ export function UsersRoles() {
     return scr ? tf('{name}: {on} of {of} module permissions, and rights on {n} single screens', { name: r.name, on: k.on, of: k.of, n: scr }) : tf('{name}: {on} of {of} permissions', { name: r.name, on: k.on, of: k.of }) }
   const saveRole = (r: Role) => { if (!dirty(r)) return
     const perms = permDraft[r.id] ?? r.perms, roleDocsOnly = docsOf(r)
-    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
+    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
     else if (act(d => { const y = d.roles.find(z => z.id === r.id)!; y.perms = perms; y.roleDocsOnly = roleDocsOnly }, `${r.name} saved.`) !== false) dropPerms(r.id) }
   // a module's screens in the grid: Home and Help always open, so they are not listed
   const screensOfModule = (m: typeof MODULES[number]) => m.pages.filter(pg => !(m.id === 'reports' && (pg.id === 'home' || pg.id === 'help')))
@@ -166,6 +170,15 @@ export function UsersRoles() {
           </Field>
           <span className="small muted">{tr('Applies to sales invoices and purchase bills: lists, panels, search and price history.')}</span>
         </div>
+        {server && <div className="role-docs" data-testid="role-no-stock">
+          <Field label="Delivery without stock">
+            <select value={noStockOf(role) ? 'yes' : 'no'} disabled={!editable || role.locked || !within(role) || user.roleId !== 'owner'} onChange={e => setNoStock(role, e.target.value === 'yes')} data-testid="role-no-stock-pick">
+              <option value="no">{tr('Not allowed')}</option>
+              <option value="yes">{tr('Allowed')}</option>
+            </select>
+          </Field>
+          <span className="small muted">{tr('Goods may go out before they are received. It works only where Settings > Workflow Studio > Sales allows delivery without stock. Only the Owner gives this right.')}</span>
+        </div>}
         <div className="perm-tools" data-testid="perm-tools">
           <input type="search" className="cell-in" placeholder={tr('Find a screen')} value={screenFind} onChange={e => setScreenFind(e.target.value)} aria-label={tr('Find a screen')} data-testid="perm-find" />
           <label className="check"><input type="checkbox" checked={grantedOnly} onChange={e => setGrantedOnly(e.target.checked)} data-testid="perm-granted-only" /> {tr('Granted only')}</label>

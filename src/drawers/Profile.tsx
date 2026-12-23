@@ -1,3 +1,6 @@
+import { retainers, retApplied, retLeft, retRefunded } from '../lib/books'
+import { advances, advLeft, advRecovered } from '../lib/terms'
+import { depositStatus } from '../lib/deposits'
 import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { costRestricted } from '../lib/costAccess'
@@ -78,6 +81,8 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       rows = [
         ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, amount: i.total, balance: invoiceBalance(i), status: invoiceStatus(i), open: { kind: 'invoice', id: i.id } })),
         ...d.payments.filter(x => x.kind === 'receipt' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Receipt', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
+        // client list 23 Dec (DA-01, DA-05): every deposit held for the customer, with what is still unallocated
+        ...retainers(d).filter(x => x.customerId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Deposit', no: x.no, amount: x.amount, balance: -retLeft(x), status: depositStatus(x.amount, retApplied(x), retRefunded(x)), open: { kind: 'deposit', side: 'customer', id: x.id } })),
         ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: o.status, open: { kind: 'so', id: o.id } })),
         ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, amount: round2(docValue(q.lines) * (1 + VAT_RATE)), status: q.status, open: { kind: 'quote', id: q.id } })),
       ]
@@ -95,6 +100,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
       rows = [
         ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, amount: b.total, balance: billBalance(b), status: billStatus(b, today()), open: { kind: 'bill', id: b.id } })),
         ...d.payments.filter(x => x.kind === 'supplier' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Payment', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
+        ...advances(d).filter(x => x.supplierId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Advance', no: x.no, amount: x.amount, balance: -advLeft(x), status: depositStatus(x.amount, advRecovered(x)), open: { kind: 'deposit', side: 'supplier', id: x.id } })),
         ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: poStatusOf(d, o), open: { kind: 'po', id: o.id } })),
       ]
       actions = <>

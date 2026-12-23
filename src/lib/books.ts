@@ -208,6 +208,8 @@ export interface CustomerAdvance {
   /** Client feedback 16 Dec: the VAT inside a deposit received with VAT (server); none when received without. */
   vat?: number
   applied: { id: string; invoiceId: string; date: string; amount: number }[]
+  /** Client list 23 Dec: every use in order, with what was taken back (server). */
+  uses?: import('./deposits').DepositUse[]
   refunds: { id: string; date: string; amount: number; bankAccount: string; reason: string }[]
 }
 export const retainers = (d: Data) => d.customerAdvances ?? []
