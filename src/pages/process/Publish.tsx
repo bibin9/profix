@@ -45,7 +45,7 @@ export function ScheduleNote({ draft, ro, busy, onChange, onCancel, onNow }: { d
   return draft.problem ? <div className="ps-sched bad" role="alert" data-testid="ps-sched-problem"><CalendarClock size={18} aria-hidden /><span className="grow"><b>{tx('The draft was not published at its set time.')}</b> {tx(draft.problem)}</span></div> : null
 }
 
-const KIND: Record<FileKind, string> = { role: 'Role', user: 'Person', group: 'Approver group', branch: 'Branch', warehouse: 'Warehouse', party: 'Customer or supplier', partyGroup: 'Customer group' }
+const KIND: Record<FileKind, string> = { role: 'Role', user: 'Person', group: 'Approver group', branch: 'Branch', warehouse: 'Warehouse', party: 'Customer or supplier', partyGroup: 'Customer group', link: 'Outside system' }
 
 /** Read a workflow file: what it points at is matched here, the rest is chosen, and the result goes on the screen, not saved. */
 export function ImportPop({ setup, tpl, parties, onClose, onUse }: { setup: Setup; tpl: Template; parties: { id: string; name: string }[]; onClose: () => void; onUse: (def: Override, notes: string[]) => void }) {
@@ -64,7 +64,7 @@ export function ImportPop({ setup, tpl, parties, onClose, onUse }: { setup: Setu
     const r = await ask(body, {})
     if (r) { setFile({ name: f.name, body }); setRead(r); setPick(Object.fromEntries(r.missing.filter(m => m.suggest).map(m => [keyOf(m), m.suggest!]))) }
   }
-  const lists: Record<FileKind, { id: string; name: string }[]> = { role: setup.roles, user: setup.users, group: setup.groups.filter(g => g.active), branch: setup.branches, warehouse: setup.warehouses, party: parties, partyGroup: setup.partyGroups }
+  const lists: Record<FileKind, { id: string; name: string }[]> = { role: setup.roles, user: setup.users, group: setup.groups.filter(g => g.active), branch: setup.branches, warehouse: setup.warehouses, party: parties, partyGroup: setup.partyGroups, link: setup.links }
   const left = read?.missing.filter(m => !pick[keyOf(m)]).length ?? 0
   const use = async () => {
     const r = read!.definition ? read! : await ask(file!.body, Object.fromEntries(Object.entries(pick).map(([k, v]) => [k, v === OUT ? '' : v])))

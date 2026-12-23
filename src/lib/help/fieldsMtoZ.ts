@@ -426,6 +426,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'what-is-to-be-done': 'The words the person sees in the To do list. Say it as you would ask a colleague.',
   'what-profix-does': 'Only ask someone, or also prepare the next document as a draft. A draft moves no stock and no money until someone submits it.',
   'who-gets-it': 'The people asked. The task leaves everyone’s list once one of them has done it.',
+  'others-in-the-same-days': 'The total of the other documents of the same customer, supplier or employee in the days your rule looks at. Leave it empty to test the document on its own.',
+  'name-of-the-other-system': 'What you call the other system. It is shown in the automatic task and in What PROfix did.',
+  'outside-system': 'The other system that is told when the document reaches this step.',
+  'signing-key': 'A secret both sides know. The other system uses it to check that a message is really from PROfix.',
   // Finance › Corporate Tax, report step 8 (21 Dec)
   'member-of-a-multinational-group': "Tick if the company belongs to a multinational group with consolidated revenue over AED 3.15 billion. Such members cannot take Small Business Relief.",
   'net-interest-expense': "Interest paid less interest received in the period. Over AED 12,000,000 the interest limit may apply; your accountant works it out.",
