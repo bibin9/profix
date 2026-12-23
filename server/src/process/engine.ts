@@ -487,6 +487,8 @@ export async function names(tx: Tx, companyId: string): Promise<Names> {
   return { roles, users, branches: new Map(br.map(b => [b.id, b.name])), branchManagers: new Map(br.filter(b => b.manager_user_id).map(b => [b.id, b.manager_user_id!])), heads, groups, calendars: await calendars(tx, companyId) }
 }
 
+/** What the conditions of these rules ask about, so that only those facts are read. */
+export const usesOf = (rules: ApprovalRule[]) => new Set(rules.flatMap(r => testsOf(r.when)).map(t => t.field))
 /** Who approves when the credit limit is set to "send for approval" and no rule of the company's own covers it: roles that post in Finance. */
 export function creditRule(n: Names): ApprovalRule {
   const roles = [...n.roles].filter(([, r]) => r.perms.finance?.includes('post')).map(([id]) => id)
@@ -499,7 +501,7 @@ export async function ruleFor(tx: Tx, companyId: string, docType: DocType, d: Do
   const rules = def.approvals.filter(r => r.active && r.gate === gate)
   const creditMode = docType === 'sales_order' && def.rules.creditLimit === 'approval'
   if (!rules.length && !creditMode) return null
-  const uses = new Set(rules.flatMap(r => testsOf(r.when)).map(t => t.field))
+  const uses = usesOf(rules)
   const wantCredit = creditMode || rules.some(r => r.conditions.overCreditLimit) || uses.has('overCreditLimit')
   const facts = await factsOf(tx, companyId, docType, d, wantCredit, uses, makerId)
   const bn = (id: string) => n.branches.get(id) ?? id
@@ -634,7 +636,7 @@ export interface ApprovalView {
 }
 export interface SideView { level: number; who: string; done: boolean; by: string; escalated: boolean; since: string; dueAt?: string }
 /** The moment an approval is late, counted in the working hours of the document's branch. Null: no late time, or late already. */
-function lateAt(side: Side, n: Names): Date | null {
+export function lateAt(side: Side, n: Names): Date | null {
   const h = side.rule.levels[side.current_level - 1]?.escalateAfterHours
   return h && !side.done && !side.escalated ? workedUntil(calendarFor(n.calendars, side.branch_id), side.level_started_at, h * 3600_000) : null
 }

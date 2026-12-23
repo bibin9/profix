@@ -155,3 +155,13 @@ export async function withFields<T>(call: (extra: Record<string, string>) => Pro
     }
   }
 }
+
+/* ---------------- live path: where one document stands in its process ---------------- */
+export type PathDocType = 'enquiry' | 'quotation' | 'sales_order' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer'
+export interface PathDoc { type: string; draftType?: string; id: string; no: string; date: string | null; status: string; by: string; at: string | null; here: boolean }
+export interface PathLevel { level: number; who: string; state: 'done' | 'waiting' | 'later' | 'stopped'; by: { name: string; actingFor: string; decision: string; reason: string; at: string }[]; since: string | null; dueAt: string | null; escalated: boolean; together: boolean }
+export interface PathApproval { docNo: string; rule: string; reasons: string[]; status: string; sentBy: string; sentAt: string; levels: PathLevel[] }
+export interface PathStep { id: string; label: string; state: 'done' | 'part' | 'now' | 'waiting' | 'later' | 'passed' | 'off' | 'not_needed' | 'stopped'; optional: boolean; docs: PathDoc[]; /** documents this user may not open */ hidden: number
+  left: { what: 'deliver' | 'invoice' | 'receive' | 'bill'; qty: string } | null; who: string[]; more: number; approvals: PathApproval[]; expects: { rule: string; who: string[] } | null; moves: string | null }
+export interface DocPath { docNo: string; flow: Flow; order: string | null; setup: { scope: string; versionNo: number }[]; stopped: boolean; finished: boolean; steps: PathStep[] }
+export const progressOnServer = (type: PathDocType, id: string) => api<DocPath>('GET', `/process/progress/${type}/${encodeURIComponent(id)}`)

@@ -109,6 +109,7 @@ const mayView = (p: Principal, t: TypeInfo, path: string) => {
   const q = onScreen(p, path)
   return (!q.screen || screenCan(p.perms, q.screen, 'view')) && t.modules.some(m => can(q, m, 'view'))
 }
+export const mayViewDraft = (p: Principal, r: { doc_type: string; path: string }) => { const t = POSTING_TYPES[r.doc_type]; return !!t && mayView(p, t, r.path) }
 /** Who may submit a draft: whoever the posting itself lets post it, so Submit never shows to someone it would refuse. */
 const maySubmit = (p: Principal, r: Pick<Row, 'doc_type' | 'path' | 'payload'>) => {
   if (/^\/pick-lists\//.test(r.path)) return can(p, 'inventory', 'post')
@@ -162,7 +163,7 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
 }
 
 /** The orders, invoices and receipts a draft is made from, so each of them can show it (22 Dec: their own buttons save drafts). */
-function sourcesOf(path: string, payload: unknown): string[] {
+export function sourcesOf(path: string, payload: unknown): string[] {
   const b = (payload ?? {}) as Record<string, unknown>
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
   const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.deliveryId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]

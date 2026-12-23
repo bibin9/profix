@@ -54,6 +54,19 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Saving a draft of the setup and forgetting to Publish: nothing changes for users until you publish.', 'Making the maker the only approver: nobody approves their own document.'] },
+  { id: 'view-progress', area: 'Setup', title: 'See where a document stands', who: 'Everyone',
+    intro: 'Every document of a sale, a purchase or a stock transfer shows how far it has come: what is done, who it waits for and what comes next.',
+    steps: [
+      { title: 'Open the progress', screen: 'sales:orders', clicks: [
+        { do: 'Open the document and click View progress under its steps.', see: 'A side panel lists every step in order. The line at the top says what is next, or who has to approve.' },
+        { do: 'Click a document number in the list to open it.', see: 'It opens on top; close it to come back.' },
+      ] },
+      { title: 'Read a step', screen: 'sales:orders', clicks: [
+        { do: 'Look at the word beside the step: Done, Partly done, Next step, Waiting for approval or Later.', see: 'Under it are the documents with who made them and when, how many units are left, and who can do it.' },
+        { do: 'For an approval, read each level.', see: 'Who approved and when, who is waited for and by when, and any reason given for sending it back.' },
+      ] },
+    ],
+    mistakes: ['Thinking a document is missing: one you have no permission to open is counted, but not named.'] },
   { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
     intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
     steps: [
@@ -284,6 +297,7 @@ export const DEC22_TERMS: Term[] = [
   { term: 'Amend', meaning: 'Correct a posted document with a reason. It keeps its number and date; the old posting is replaced by the new one.' },
   { term: 'Workflow Studio', meaning: 'The screen where the Owner decides which steps are used, what needs approval and by whom.' },
   { term: 'Canvas', meaning: 'The chart view in Workflow Studio. It shows and changes the same approval rules as the Simple view.' },
+  { term: 'View progress', meaning: 'The link on a document that shows what is done, who it waits for and what comes next.' },
   { term: 'Delegate', meaning: 'The person who decides approvals for someone who is away.' },
   { term: 'Part approved', meaning: 'A stock request where the other branch agreed to send less than was asked, with the reason.' },
   { term: 'Landed cost', meaning: 'The full cost of goods once freight, duty and clearing are added to the supplier\'s price.' },
