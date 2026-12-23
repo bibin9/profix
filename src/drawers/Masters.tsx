@@ -480,7 +480,7 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
 const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
 /** BRD BR-05: lead stage is left off the customer profile (it stays on the record and in CRM). */
 const SLIM_CUSTOMER = true
-export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'suppliers'; id?: string; pick?: string; typed?: string }) {
+export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 'suppliers'; id?: string; pick?: string; typed?: string; trn?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
   const done = useMasterDone()
   const existing = id ? idx.data[type].find(p => p.id === id) : undefined
@@ -490,7 +490,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
   const docsNew = !existing && !pick ? att.picker : null
   // round 3 (13 Dec), server build: a party carries its VAT status (worked out for a record saved before it) and the calling code of its country
   const [f, setF] = useState<Omit<Party, 'id' | 'code'>>(() => {
-    const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: '', creditDays: 30, stage: type === 'customers' ? NEW_CUSTOMER_STAGE : undefined }
+    const start: Omit<Party, 'id' | 'code'> = existing ?? { name: typed?.trim() ?? '', contact: '', phone: '', email: '', city: 'Dubai', trn: trn ?? '', creditDays: 30, stage: type === 'customers' ? NEW_CUSTOMER_STAGE : undefined }
     if (!server) return start
     const vs = vatStatusOf(start)
     return { ...start, vatStatus: vs, vatTreatment: vatTreatmentFor(vs, type), phoneCode: start.phoneCode || callingCode(start.country ?? 'AE'), country: start.country ?? 'AE', ...((start.country ?? 'AE') === 'AE' && !start.state?.trim() ? { state: EMIRATE_OF_CITY[start.city] ?? '' } : {}) }
