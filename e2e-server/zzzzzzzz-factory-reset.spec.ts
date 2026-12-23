@@ -66,6 +66,12 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   await expect(page.locator('main')).toContainText('Reset Lighting', { timeout: 20_000 })
   await shot(page, 'fr-30-categories-before-reset')
 
+  // 23 Dec: a brand, a unit and an own list with a value, cleared too
+  await ok(api.post('/api/lists/brand', { data: { name: 'Reset Brand' } }))
+  await ok(api.post('/api/uoms', { data: { code: 'RSTU', name: 'Reset unit', decimals: 0 } }))
+  const own = await ok(api.post('/api/list-defs', { data: { label: 'Reset Finish', appliesTo: ['item'] } }))
+  await ok(api.post(`/api/lists/${own.list}`, { data: { name: 'Matt' } }))
+
   // the screens open in the test company
   await page.goto('/')
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
@@ -76,6 +82,7 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   await expect(page.getByTestId('factory-reset-areas')).toContainText('Customers and suppliers')
   await expect(page.getByTestId('factory-reset-areas')).toContainText('Sales')
   await expect(page.getByTestId('factory-reset-areas').getByRole('row', { name: 'Item categories 2' })).toBeVisible()
+  await expect(page.getByTestId('factory-reset-areas')).toContainText('Brands, units and lists')
   await box.scrollIntoViewIfNeeded()
   await shot(page, 'fr-10-owner-sees-factory-reset')
 
@@ -151,6 +158,34 @@ test('Owner: factory reset of a test company, with typed name, password, backup 
   await expect(page.locator('main')).not.toContainText('Reset Lighting')
   expect((await (await api.get('/api/item-categories')).json()).nodes).toEqual([])
   await shot(page, 'fr-31-categories-empty-after-reset')
+
+  // brands, own lists and every unit but PCS are gone; cities, currencies and the other standard values stay
+  const vals = await (await api.get('/api/list-values')).json() as { list: string; code: string }[]
+  expect(vals.filter(v => v.list === 'brand' || v.list.startsWith('u_'))).toEqual([])
+  expect(vals.filter(v => v.list === 'city').length).toBeGreaterThan(5); expect(vals.some(v => v.list === 'currency' && v.code === 'AED')).toBe(true)
+  expect((await (await api.get('/api/uoms')).json()).map((u: { code: string }) => u.code)).toEqual(['PCS'])
+  await page.goto('/#/inventory/units'); await page.reload(); await page.waitForLoadState('networkidle')
+  await expect(page.locator('main')).not.toContainText('RSTU')
+  await expect(page.locator('main').getByRole('row', { name: /^PCS/ })).toBeVisible()
+  for (const u of ['BOX', 'CTN', 'KG']) await expect(page.locator('main').getByRole('row', { name: new RegExp(`^${u}`) })).toHaveCount(0)
+  await shot(page, 'fr-32-units-after-reset')
+  // the item form still works: the brand is added from its + New popup and is selected
+  await page.goto('/#/inventory/items'); await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: /New item/ }).first().click()
+  const brand = page.locator('.drawer').last().getByTestId('item-brand')
+  expect(await brand.locator('option').allInnerTexts()).not.toContain('Reset Brand')
+  await brand.selectOption('__new__')
+  await page.getByTestId('item-brand-new-name').fill('Brand after reset')
+  await shot(page, 'fr-33-new-brand-popup-after-reset')
+  await page.getByTestId('item-brand-new-save').click()
+  await expect(brand.locator('option:checked')).toHaveText('Brand after reset')
+  await shot(page, 'fr-34-item-form-after-reset')
+  // only PCS is offered; another unit is added from its + New popup, and the item is saved in it
+  const uom = page.locator('.drawer').last().getByTestId('item-uom')
+  expect((await uom.locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))).filter(v => v && v !== '__new__')).toEqual(['PCS'])
+  await uom.scrollIntoViewIfNeeded()
+  await shot(page, 'fr-35-unit-choices-after-reset')
+  await page.keyboard.press('Escape')
 
   // the company works again from empty
   const c2 = await ok(api.post('/api/customers', { data: { name: 'After Reset Customer', city: 'Dubai' } }))
