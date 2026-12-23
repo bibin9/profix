@@ -59,7 +59,7 @@ export async function assistRoutes(app: FastifyInstance) {
     const p = me(req)
     return withCompany(db, p.companyId, async tx => {
       const s = await aiSettings(tx, p.companyId), u = await monthUsage(tx, p.companyId)
-      return { enabled: s.enabled && !!s.apiKeyEnc, configured: !!s.apiKeyEnc, model: s.model, cap: s.monthlyTokenCap, used: u.used, questions: u.questions, month: u.month, canManage: isAdmin(p), canAsk: can(p, 'reports', 'view') }
+      return { enabled: s.enabled && !!s.apiKeyEnc, readBills: s.readBills && !!s.apiKeyEnc && can(p, 'finance', 'create'), configured: !!s.apiKeyEnc, model: s.model, cap: s.monthlyTokenCap, used: u.used, questions: u.questions, month: u.month, canManage: isAdmin(p), canAsk: can(p, 'reports', 'view') }
     })
   }
   app.get('/ai/status', status)
@@ -70,7 +70,7 @@ export async function assistRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const s = await aiSettings(tx, p.companyId), u = await monthUsage(tx, p.companyId)
       // the key itself never leaves the server: only whether there is one and its last four characters
-      return { enabled: s.enabled, hasKey: !!s.apiKeyEnc, keyHint: s.keyHint, model: s.model, monthlyTokenCap: s.monthlyTokenCap, updatedAt: s.updatedAt, updatedBy: s.updatedBy,
+      return { enabled: s.enabled, readBills: s.readBills, hasKey: !!s.apiKeyEnc, keyHint: s.keyHint, model: s.model, monthlyTokenCap: s.monthlyTokenCap, updatedAt: s.updatedAt, updatedBy: s.updatedBy,
         models: AI_MODELS.map(id => ({ id, label: MODEL_LABEL[id] })), used: u.used, questions: u.questions, month: u.month, canManage: isAdmin(p) }
     })
   })
@@ -80,21 +80,23 @@ export async function assistRoutes(app: FastifyInstance) {
     const b = z.object({
       enabled: z.boolean(), model: z.enum(AI_MODELS), monthlyTokenCap: z.number().int().min(1000).max(100_000_000),
       // a new key replaces the old; leave it out to keep the one saved; clearKey removes it (and turns Ask off)
-      apiKey: z.string().trim().min(20).max(400).regex(/^[A-Za-z0-9_-]+$/, 'That does not look like an API key.').optional(), clearKey: z.boolean().optional(),
+      readBills: z.boolean().optional(), apiKey: z.string().trim().min(20).max(400).regex(/^[A-Za-z0-9_-]+$/, 'That does not look like an API key.').optional(), clearKey: z.boolean().optional(),
     }).strict().parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const before = await aiSettings(tx, p.companyId)
       const hasKey = b.clearKey ? false : !!(b.apiKey || before.apiKeyEnc)
       if (b.enabled && !hasKey) throw badRequest('Enter the company\'s Anthropic API key before turning AI Ask on.')
+      const readBills = hasKey && (b.readBills ?? before.readBills)
+      if (b.readBills && !hasKey) throw badRequest('Enter the company\'s Anthropic API key before turning on reading bills.')
       const enc = b.clearKey ? null : b.apiKey ? sealKey(b.apiKey) : before.apiKeyEnc
       const hint = b.clearKey ? null : b.apiKey ? b.apiKey.slice(-4) : before.keyHint
-      await tx.query(`INSERT INTO ai_settings (company_id, enabled, api_key_enc, key_hint, model, monthly_token_cap, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7)
-        ON CONFLICT (company_id) DO UPDATE SET enabled=$2, api_key_enc=$3, key_hint=$4, model=$5, monthly_token_cap=$6, updated_by=$7, updated_at=now()`,
-        [p.companyId, b.enabled && hasKey, enc, hint, b.model, b.monthlyTokenCap, p.userId])
+      await tx.query(`INSERT INTO ai_settings (company_id, enabled, api_key_enc, key_hint, model, monthly_token_cap, updated_by, read_bills) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        ON CONFLICT (company_id) DO UPDATE SET enabled=$2, api_key_enc=$3, key_hint=$4, model=$5, monthly_token_cap=$6, updated_by=$7, read_bills=$8, updated_at=now()`,
+        [p.companyId, b.enabled && hasKey, enc, hint, b.model, b.monthlyTokenCap, p.userId, readBills])
       // the audit trail records that the key changed, never the key
-      const view = (x: { enabled: boolean; model: string; monthlyTokenCap: number; keyHint: string | null }) => ({ enabled: x.enabled, model: x.model, monthlyTokenCap: x.monthlyTokenCap, key: x.keyHint ? `…${x.keyHint}` : null })
-      await audit(tx, p, 'update', 'ai_settings', p.companyId, view(before), view({ enabled: b.enabled && hasKey, model: b.model, monthlyTokenCap: b.monthlyTokenCap, keyHint: hint }), req.ip)
-      return { enabled: b.enabled && hasKey, hasKey, keyHint: hint, model: b.model, monthlyTokenCap: b.monthlyTokenCap }
+      const view = (x: { enabled: boolean; readBills: boolean; model: string; monthlyTokenCap: number; keyHint: string | null }) => ({ enabled: x.enabled, readBills: x.readBills, model: x.model, monthlyTokenCap: x.monthlyTokenCap, key: x.keyHint ? `…${x.keyHint}` : null })
+      await audit(tx, p, 'update', 'ai_settings', p.companyId, view(before), view({ enabled: b.enabled && hasKey, readBills, model: b.model, monthlyTokenCap: b.monthlyTokenCap, keyHint: hint }), req.ip)
+      return { enabled: b.enabled && hasKey, readBills, hasKey, keyHint: hint, model: b.model, monthlyTokenCap: b.monthlyTokenCap }
     })
   })
 
@@ -112,7 +114,7 @@ export async function assistRoutes(app: FastifyInstance) {
         `SELECT coalesce(x.name, a.user_id) AS user, count(*)::int AS questions, sum(a.input_tokens + a.output_tokens)::int AS tokens
            FROM ai_usage a LEFT JOIN app_user x ON x.company_id=a.company_id AND x.id=a.user_id
           WHERE a.company_id=$1 AND a.at >= date_trunc('month', now()) GROUP BY 1 ORDER BY 3 DESC`, [p.companyId])).rows : []
-      return { month: u.month, used: u.used, questions: u.questions, cap: s.monthlyTokenCap, model: s.model, byUser, recent }
+      return { month: u.month, used: u.used, questions: u.questions, bills: u.bills, cap: s.monthlyTokenCap, model: s.model, byUser, recent }
     })
   })
 

@@ -21,8 +21,8 @@ import { AiBadge, focusNext } from '../components/AiBadge'
 const sureCls = (sure: boolean) => cx(!sure && 'ai-unsure')
 
 /* ---------------- read a document ---------------- */
-export function DocReader() {
-  const { idx, act, user, busy, navigate, markDemo } = useApp()
+export function DocReader({ bills }: { /** Phase 5: supplier bills are read on the New purchase bill form */ bills?: boolean }) {
+  const { idx, act, user, busy, navigate, markDemo, openDrawer } = useApp()
   const d = idx.data
   const stock = industriesOf(d.company).some(i => i !== 'services')
   const list = samples(d).filter(s => stock || s.kind !== 'delivery')
@@ -52,6 +52,7 @@ export function DocReader() {
   return (
     <div id="ai-doc"><Section title={<span><FileScan size={16} aria-hidden /> Read a document <AiBadge /></span>}>
       <p className="small muted">Upload or snap a supplier tax invoice, a delivery note or an Emirates ID. The fields are filled in for you to check; amber fields need a look. Nothing posts until you press the button.</p>
+      {bills && <p><Btn variant="primary" icon={<FileScan size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="doc-supplier-bill">Read a supplier bill</Btn></p>}
       <div className="inline-form">
         {list.map(s => <Btn key={s.id} onClick={() => { setText(s.text); setPreview(null); read(s.text) }} data-testid={`doc-sample-${s.id}`}>{s.label}</Btn>)}
         <label className="btn"><Upload size={15} aria-hidden /> Upload or take a photo<input type="file" accept="image/*,.pdf,.txt" capture="environment" hidden onChange={e => onFile(e.target.files?.[0])} data-testid="doc-file" /></label>

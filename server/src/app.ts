@@ -96,6 +96,7 @@ import { registerRoutes } from './routes/registers.js'
 import { catReportRoutes } from './routes/catreports.js'
 import { lineCostRoutes } from './routes/linecost.js'
 import { assistRoutes } from './routes/assist.js'
+import { readBillRoutes } from './routes/readbill.js'
 import { mailRoutes } from './routes/mail.js'
 
 declare module 'fastify' {
@@ -309,6 +310,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(registerRoutes, { prefix: '/api' })
   await app.register(catReportRoutes, { prefix: '/api' })
   await app.register(assistRoutes, { prefix: '/api' })
+  await app.register(readBillRoutes, { prefix: '/api' })
   await app.register(mailRoutes, { prefix: '/api' })
   await app.register(recordRoutes, { prefix: '/api' })
   await app.register(processRoutes, { prefix: '/api' })
@@ -318,7 +320,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
 
 const MUST_CHANGE_OK = new Set(['/api/auth/me', '/api/auth/change-password', '/api/auth/logout', '/api/auth/login', '/api/health'])
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' }
 /** The screens (the server build of the frontend, npm run build:server) on the same origin as the API, so the session cookie works. */
 function serveWeb(app: FastifyInstance, dir: string) {
   const root = path.resolve(dir)
