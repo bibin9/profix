@@ -69,7 +69,7 @@ test('one receipt over two invoices does not bring the other sale in; services n
   await ok(send('/api/customer-receipts', { customerId: 'c5', bankAccount: '1110', amount: String(Number(tot) * 2), allocations: [{ invoiceId: a.i.id, amount: tot }, { invoiceId: b.i.id, amount: tot }] }, FIN))
   let w = await path('sales_order', a.o.id, FIN); assert.equal(step(w, 'invoice').docs.length, 1); assert.equal(step(w, 'sales_order').docs.length, 1); assert.equal(w.finished, true)
   await ok(send('/api/items', { brand: 'Generic', sku: 'SRV-FIT', name: 'Fitting on site', uom: 'PCS', kind: 'service', salePrice: '100' }, OWN)); const s = await so([{ sku: 'SRV-FIT', qty: 2 }]); w = await path('sales_order', s.id); assert.equal(st(w).delivery_note, 'not_needed'); assert.equal(st(w).invoice, 'now')
-  const c = await so([{ sku: 'LED-12', qty: 1 }]); await ok(send(`/api/sales-orders/${c.id}/cancel`, {}, SAL)); w = await path('sales_order', c.id); assert.equal(w.stopped, true); assert.equal(st(w).sales_order, 'stopped'); assert.equal(st(w).delivery_note, 'later'); assert.ok(w.steps.every((x: Row) => !x.who.length))
+  const c = await so([{ sku: 'LED-12', qty: 1 }]); await ok(send(`/api/sales-orders/${c.id}/cancel`, {}, SAL)); w = await path('sales_order', c.id); assert.equal(w.stopped, true); assert.equal(st(w).sales_order, 'stopped'); assert.equal(st(w).delivery_note, 'passed'); assert.ok(w.steps.every((x: Row) => !x.who.length))
 })
 
 test('approvals: who gave them and when, who is waited for, what comes after; sent back and sent again; then the next step', async () => {

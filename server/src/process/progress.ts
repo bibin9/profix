@@ -257,6 +257,8 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
   // a step this process went on without: an order raised without a quotation, goods received without an order
   const early = ['enquiry', 'quotation', 'sales_order', 'material_request', 'rfq', 'purchase_order']
   steps.forEach((s, i) => { if (s.state === 'later' && early.includes(s.id) && steps.slice(i + 1).some(x => x.docs.length || x.hidden)) { s.state = 'passed'; s.expects = null } })
+  // nothing more comes on a process that has stopped
+  if (stopped) steps.forEach(s => { if (s.state === 'later') { s.state = 'passed'; s.optional = false } })
   const open = steps.some(s => ['now', 'waiting', 'part'].includes(s.state) || s.state === 'later' && !s.optional)
   return { docNo: here.no, flow, order: left.order, setup: setup.map(s => ({ scope: s.scope, versionNo: s.versionNo })), stopped, finished: !stopped && !open, steps }
 }
