@@ -671,9 +671,12 @@ interface Hit { group: string; label: string; sub: string; open: () => void }
 const SEARCH_OPEN: Record<string, (h: { id: string; ref: string | null }) => DrawerSpec> = {
   items: h => ({ kind: 'item', sku: h.id }), customers: h => ({ kind: 'party', type: 'customers', id: h.id }), suppliers: h => ({ kind: 'party', type: 'suppliers', id: h.id }),
   accounts: h => ({ kind: 'account', code: h.id }), quotations: h => ({ kind: 'quote', id: h.id }), 'sales-orders': h => ({ kind: 'so', id: h.id }), invoices: h => ({ kind: 'invoice', id: h.id }),
-  'delivery-notes': h => h.ref?.startsWith('so:') ? { kind: 'so', id: h.ref.slice(3) } : { kind: 'invoice', id: h.ref ?? h.id }, 'credit-notes': h => ({ kind: 'srn', id: h.id }), receipts: h => ({ kind: 'payment', id: h.id }),
+  'delivery-notes': h => ({ kind: 'dn', id: h.id }), 'credit-notes': h => ({ kind: 'srn', id: h.id }), receipts: h => ({ kind: 'payment', id: h.id }),
   enquiries: h => ({ kind: 'enquiry', id: h.id }), deals: h => ({ kind: 'deal', id: h.id }), 'purchase-orders': h => ({ kind: 'po', id: h.id }), 'goods-receipts': h => h.ref ? { kind: 'po', id: h.ref } : { kind: 'grn', id: h.id },
   bills: h => ({ kind: 'bill', id: h.id }), 'supplier-payments': h => ({ kind: 'payment', id: h.id }), transfers: h => ({ kind: 'transfer', id: h.id }), journals: h => ({ kind: 'journal', id: h.id }),
+  // client list 23 Dec (CR-06): every other document with a number
+  deposits: h => ({ kind: 'deposit', side: 'customer', id: h.id }), 'supplier-advances': h => ({ kind: 'deposit', side: 'supplier', id: h.id }), 'purchase-returns': h => ({ kind: 'prn', id: h.id }), 'landed-costs': h => ({ kind: 'lcv', id: h.id }),
+  'material-requests': h => ({ kind: 'mr', id: h.id }), rfqs: h => ({ kind: 'rfq', id: h.id }), 'return-requests': h => ({ kind: 'retreq', id: h.id }), drafts: h => ({ kind: 'posting-draft', id: h.id }), cheques: h => ({ kind: 'pdc', id: h.id }), 'stock-entries': h => ({ kind: 'ste', id: h.id }),
 }
 /** On the server: the search runs there over every master and document the user may see (role and branches), a few per kind. */
 function useServerSearch(q: string, on: boolean) {

@@ -41,6 +41,7 @@ export function describe(idx: Index, s: DrawerSpec): { title: string; type: stri
     // 21 Dec ("Recent open, recheck all"): every other record panel is listed too, not only the documents above
     case 'enquiry': { const x = by(d.enquiries, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Enquiry' } : null }
     case 'deal': { const x = by(d.deals, s.id); return x ? { title: `${x.no} · ${x.title}`, type: 'Deal' } : null }
+    case 'deposit': { const x = s.side === 'customer' ? by(d.customerAdvances, s.id) : by(d.supplierAdvances, s.id); return x ? { title: `${x.no} · ${name('customerId' in x ? x.customerId : x.supplierId)}`, type: s.side === 'customer' ? 'Customer deposit' : 'Supplier advance' } : null }
     case 'grn': { const x = by(d.grns, s.id); return x ? { title: `${x.no} · ${name(x.supplierId)}`, type: 'Goods receipt' } : null }
     case 'mr': { const x = by(d.materialRequests, s.id); return x ? { title: x.no, type: 'Material request' } : null }
     case 'rfq': { const x = by(d.rfqs, s.id); return x ? { title: x.no, type: 'Request for quotation' } : null }

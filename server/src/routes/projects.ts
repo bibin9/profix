@@ -8,6 +8,7 @@ import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, confl
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDecIn, type Decimal } from '../money.js'
 import { today } from '../stock.js'
+import { autoDeposits } from './advances.js'
 import { me } from '../app.js'
 import { customer, priceLines, postInvoice, checkCredit } from './sales.js'
 
@@ -279,6 +280,7 @@ export async function projectRoutes(app: FastifyInstance) {
       await checkCredit(tx, p.companyId, cust, priced.total)
       const inv = await postInvoice(tx, p, { date, cust, wh: wh.id, branchId: pr.branchId, customerRef: pr.no,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+      await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip }) // by the deposit rule of the branch (23 Dec)
       if (open.length) await tx.query('UPDATE time_entry SET invoice_id=$3 WHERE company_id=$1 AND id = ANY($2) AND invoice_id IS NULL', [p.companyId, open, inv.id])
       await tx.query('INSERT INTO project_bill (company_id, project_id, invoice_id, hours, percent, net, billed_by) VALUES ($1,$2,$3,$4,$5,$6,$7)',
         [p.companyId, id, inv.id, hours, percent, priced.subtotal.toFixed(2), p.userId])

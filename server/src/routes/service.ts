@@ -8,6 +8,7 @@ import { can, canBranch, requirePerm, notFound, badRequest, conflict, forbidden,
 import { nextDocNo } from '../numbering.js'
 import { D, parseDecIn } from '../money.js'
 import { today } from '../stock.js'
+import { autoDeposits } from './advances.js'
 import { me } from '../app.js'
 import { customer, priceLines, postInvoice, checkCredit } from './sales.js'
 
@@ -133,6 +134,7 @@ export async function serviceRoutes(app: FastifyInstance) {
       await checkCredit(tx, p.companyId, cust, priced.total)
       const inv = await postInvoice(tx, p, { date, cust, wh: wh.id, branchId: wh.branch_id, customerRef: c.no,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+      await autoDeposits(tx, p, { invoiceId: inv.id, ip: ip }) // by the deposit rule of the branch (23 Dec)
       invoiceId = inv.id; invoiceNo = inv.docNo
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, serviceCall: c.no, total: inv.total.toFixed(2) }, ip)
     }

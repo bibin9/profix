@@ -20,7 +20,7 @@ const INVOICES = `(SELECT json_agg(DISTINCT jsonb_build_object('id', v.id, 'docN
 const QTY = `(SELECT coalesce(sum(l.qty), 0) FROM delivery_note_line l WHERE l.company_id=d.company_id AND l.delivery_id=d.id)`
 const BILLED = `(SELECT coalesce(sum(di.qty), 0) FROM delivery_invoice di WHERE di.company_id=d.company_id AND di.delivery_id=d.id)`
 /* billed with its invoice (made from the invoice), billed later in full or in part, or still to invoice */
-const STATUS = `CASE WHEN d.invoice_id IS NOT NULL OR ${BILLED} >= ${QTY} THEN 'Invoiced' WHEN ${BILLED} > 0 THEN 'Partly invoiced' ELSE 'To invoice' END`
+export const DN_STATUS = `CASE WHEN d.invoice_id IS NOT NULL OR ${BILLED} >= ${QTY} THEN 'Invoiced' WHEN ${BILLED} > 0 THEN 'Partly invoiced' ELSE 'To invoice' END`
 
 export async function deliveryNoteRoutes(app: FastifyInstance) {
   const db = app.db
@@ -37,14 +37,14 @@ export async function deliveryNoteRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const base = `FROM delivery_note d JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
         WHERE d.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) AND ($3::date IS NULL OR d.doc_date >= $3) AND ($4::date IS NULL OR d.doc_date <= $4)
-          AND ($5::text IS NULL OR d.customer_id=$5) AND ($6::text IS NULL OR w.branch_id=$6) AND ($7::text IS NULL OR ${STATUS}=$7)
+          AND ($5::text IS NULL OR d.customer_id=$5) AND ($6::text IS NULL OR w.branch_id=$6) AND ($7::text IS NULL OR ${DN_STATUS}=$7)
           AND ($8::text IS NULL OR d.doc_no ILIKE '%'||$8||'%' OR c.name ILIKE '%'||$8||'%' OR ${ORDERS}::text ILIKE '%'||$8||'%' OR ${INVOICES}::text ILIKE '%'||$8||'%')`
       const args = [p.companyId, branchesOf(p), q.from ?? null, q.to ?? null, q.customerId || null, q.branch || null, q.status ?? null, like]
       const rows = (await tx.query(
         `SELECT d.id, d.doc_no AS "docNo", to_char(d.doc_date,'YYYY-MM-DD') AS date, d.customer_id AS "customerId", c.name AS "customerName",
                 d.wh, w.name AS "whName", w.branch_id AS "branchId", d.vehicle, ${ORDERS} AS orders, ${INVOICES} AS invoices,
                 ${QTY} AS qty, (SELECT count(*)::int FROM delivery_note_line l WHERE l.company_id=d.company_id AND l.delivery_id=d.id) AS lines,
-                ${STATUS} AS status, EXISTS (SELECT 1 FROM package k WHERE k.company_id=d.company_id AND k.delivery_id=d.id) AS packed
+                ${DN_STATUS} AS status, EXISTS (SELECT 1 FROM package k WHERE k.company_id=d.company_id AND k.delivery_id=d.id) AS packed
            ${base} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $9 OFFSET $10`, [...args, q.limit, q.offset])).rows
       const total = (await tx.query<{ n: number }>(`SELECT count(*)::int AS n ${base}`, args)).rows[0]!.n
       return { total, rows }
@@ -58,7 +58,7 @@ export async function deliveryNoteRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(
         `SELECT d.id, d.doc_no AS "docNo", to_char(d.doc_date,'YYYY-MM-DD') AS date, d.customer_id AS "customerId", c.name AS "customerName",
-                d.wh, w.name AS "whName", w.branch_id AS "branchId", d.vehicle, ${ORDERS} AS orders, ${INVOICES} AS invoices, ${STATUS} AS status,
+                d.wh, w.name AS "whName", w.branch_id AS "branchId", d.vehicle, ${ORDERS} AS orders, ${INVOICES} AS invoices, ${DN_STATUS} AS status,
                 (SELECT json_agg(jsonb_build_object('id', k.id, 'docNo', k.doc_no)) FROM package k WHERE k.company_id=d.company_id AND k.delivery_id=d.id) AS packages,
                 u.name AS "postedBy", d.posted_at AS "postedAt"
            FROM delivery_note d JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
@@ -68,7 +68,9 @@ export async function deliveryNoteRoutes(app: FastifyInstance) {
       // each line against what it was for: the order line (ordered, delivered on every note so far, left to deliver)
       // or, for a note made from an invoice, the invoice line (invoiced, delivered, left after credit notes)
       const lines = (await tx.query(
-        `SELECT l.sku, i.name, l.qty, so.doc_no AS "soNo",
+        `SELECT l.sku, i.name, l.qty, so.doc_no AS "soNo", so.id AS "soId", l.so_line_no AS "soLineNo",
+                CASE WHEN d.invoice_id IS NOT NULL OR l.so_line_no IS NULL THEN 0 ELSE l.qty - COALESCE((SELECT sum(di.qty) FROM delivery_invoice di
+                  WHERE di.company_id=l.company_id AND di.delivery_id=l.delivery_id AND di.so_line_no=l.so_line_no AND di.so_id IS NOT DISTINCT FROM l.so_id), 0) END AS "toInvoice",
                 coalesce(sl.qty, il.qty) AS ordered,
                 coalesce(sl.delivered_qty, il.delivered_qty) AS delivered,
                 greatest(coalesce(sl.qty - sl.delivered_qty, il.qty - il.delivered_qty - il.credited_qty), 0) AS remaining
