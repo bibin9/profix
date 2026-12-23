@@ -2,7 +2,7 @@ import { FolderPlus, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { Btn } from '../../components/ui'
 import { MasterSelect } from '../../components/MasterSelect'
-import { t as tx } from '../../lib/i18n'
+import { t as tx, tf } from '../../lib/i18n'
 import type { CondField, Setup, Test, TestOp, When } from '../../lib/process'
 
 /* Process Setup: grouped conditions of an approval rule (22 Dec). "All of" or "any of" a few tests, with groups inside,
@@ -40,6 +40,7 @@ export function whenWords(w: When, s: Setup, party: (id: string) => string): str
     if (f.type === 'yesno') return x.op === 'yes' ? label : `not: ${label}`
     if (x.op === 'empty') return `${label} is not known`
     if (f.type === 'choice') return `${label} ${OP[x.op]} ${(x.values ?? []).map(v => f.of === 'party' ? party(v) : choices(f, s).find(c => c.id === v)?.name ?? v).join(', ')}`
+    if (x.field === 'recentTotal') { const d = x.days ?? 1, l = d === 1 ? tx('total of today for the same customer, supplier or employee') : tf('total over {n} days for the same customer, supplier or employee', { n: d }); return x.op === 'between' ? `${l} from ${n(x.value)} to ${n(x.to)}` : `${l} ${OP[x.op]} ${n(x.value)}` }
     return x.op === 'between' ? `${label} from ${n(x.value)} to ${n(x.to)}` : `${label} ${OP[x.op]} ${n(x.value)}`
   }).join(w.join === 'all' ? ' and ' : ' or ')
 }
@@ -51,12 +52,15 @@ export function whenProblem(w: When | undefined): string {
   for (const x of w.items) {
     if (isGroup(x)) { const p = whenProblem(x); if (p) return p; continue }
     if (['gt', 'gte', 'lt', 'lte', 'between'].includes(x.op) && x.value === undefined) return 'Enter the number of each condition.'
+    if (x.field === 'recentTotal' && !(Number.isInteger(x.days) && x.days! >= 1 && x.days! <= 90)) return 'Enter over how many days the total is counted, from 1 to 90.'
     if (x.op === 'between' && (x.to === undefined || x.to < x.value!)) return 'A condition’s range ends before it starts.'
     if ((x.op === 'in' || x.op === 'notIn') && !x.values?.length) return 'Choose at least one value for each condition.'
   }
   return ''
 }
 
+/** A total over days starts with a week. */
+const DAYS = (id: string) => id === 'recentTotal' ? { days: 7 } : {}
 const firstTest = (fields: CondField[]): Test => ({ field: fields[0]!.id, op: OPS[fields[0]!.type][0]! })
 export const newGroup = (fields: CondField[]): When => ({ join: 'any', items: [firstTest(fields)] })
 
@@ -87,10 +91,12 @@ function TestRow({ t, onChange, onRemove, fields, setup, docType, id }: { t: Tes
   const pick = (v: string) => onChange({ ...t, values: vals.includes(v) ? vals.filter(x => x !== v) : [...vals, v] })
   return (
     <div className="ps-when-row" data-testid={`ps-when-row-${id}`}>
-      <select value={t.field} aria-label="Condition" onChange={e => { const n = fields.find(x => x.id === e.target.value)!; onChange({ field: n.id, op: OPS[n.type][0]! }) }} data-testid={`ps-when-field-${id}`}>{fields.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
-      <select value={t.op} aria-label="Comparison" onChange={e => { const op = e.target.value as TestOp; onChange({ field: t.field, op, ...(f.type === 'number' && op !== 'empty' ? { value: t.value } : {}), ...(f.type === 'choice' && op !== 'empty' ? { values: vals } : {}) }) }} data-testid={`ps-when-op-${id}`}>{OPS[f.type].map(o => <option key={o} value={o}>{OP[o]}</option>)}</select>
+      <select value={t.field} aria-label="Condition" onChange={e => { const n = fields.find(x => x.id === e.target.value)!; onChange({ field: n.id, op: OPS[n.type][0]!, ...DAYS(n.id) }) }} data-testid={`ps-when-field-${id}`}>{fields.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+      <select value={t.op} aria-label="Comparison" onChange={e => { const op = e.target.value as TestOp; onChange({ field: t.field, op, ...(t.days === undefined ? {} : { days: t.days }), ...(f.type === 'number' && op !== 'empty' ? { value: t.value } : {}), ...(f.type === 'choice' && op !== 'empty' ? { values: vals } : {}) }) }} data-testid={`ps-when-op-${id}`}>{OPS[f.type].map(o => <option key={o} value={o}>{OP[o]}</option>)}</select>
       {f.type === 'number' && t.op !== 'empty' && <span className="ps-when-num">{amount('value', 'Number')}{t.op === 'between' && <> to {amount('to', 'Up to')}</>} <span className="small muted">{f.unit}</span></span>}
+      {t.field === 'recentTotal' && <span className="ps-when-num ps-when-days">{tx('over')} <input type="number" min={1} max={90} step={1} value={t.days ?? ''} aria-label={tx('Days, today included')} onChange={e => onChange({ ...t, days: e.target.value === '' ? undefined : Number(e.target.value) })} data-testid={`ps-when-days-${id}`} /> <span className="small muted">{tx('days, today included')}</span></span>}
       <button type="button" className="btn btn-ghost" aria-label="Remove condition" onClick={onRemove} data-testid={`ps-when-rm-${id}`}><Trash2 size={15} /></button>
+      {t.field === 'recentTotal' && <p className="small muted ps-when-vals">{tx('Adds up this document and those of the same kind that already went ahead for the same customer, supplier or employee, in every branch. Drafts, cancelled and rejected ones are left out.')}</p>}
       {f.type === 'choice' && t.op !== 'empty' && (f.of === 'party' ? <PartyPick vals={vals} onPick={pick} docType={docType} setup={setup} id={id} />
         : <div className="ps-checks ps-when-vals">{choices(f, setup).map(c => <label key={c.id} className="ps-check"><input type="checkbox" checked={vals.includes(c.id)} onChange={() => pick(c.id)} data-testid={`ps-when-val-${id}-${c.id}`} /> {c.name}</label>)}
           {!choices(f, setup).length && <span className="small muted">{f.of === 'department' ? 'No department is set yet: open Approvers to give your users a department.' : 'There is nothing to choose from yet.'}</span>}</div>)}
