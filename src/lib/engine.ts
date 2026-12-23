@@ -230,6 +230,8 @@ export const billsOrder = (i: Invoice, soId: string) => i.soId === soId || !!i.s
 export const soToInvoice = (d: Data, so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - invoicedQty(d, so, l.sku), price: l.price })).filter(l => l.qty > 0)
 /** Invoiced first, goods not gone out yet: the delivery note is still to come. */
 export const awaitingDelivery = (inv: Invoice) => !!inv.deliverLater && !inv.deliveryNo
+/** Workflow Studio 2A: its goods wait for the payment (the company is paid before it delivers). */
+export const heldForPayment = (inv: Invoice) => awaitingDelivery(inv) && !!inv.payFirst && invoiceBalance(inv) > 0.004
 /** Lines on a tax invoice. Invoices from before partial delivery take them from the sales order. */
 export function invoiceLines(d: Data, inv: Invoice) {
   return inv.lines ?? d.salesOrders.find(s => s.id === inv.soId)?.lines ?? []

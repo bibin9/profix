@@ -1,4 +1,5 @@
 import { api, ApiError } from './server'
+import type { BuyOrderId, SaleOrderId } from './docOrder'
 
 /* Process Setup on the screens (server build): the shapes the server answers with, and the calls. */
 
@@ -22,7 +23,10 @@ export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
-export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'> }
+export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
+  /** Workflow Studio 2A: the order of documents, the standard first and the others also allowed (company or branch) */ saleOrder?: SaleOrderId[]; buyOrder?: BuyOrderId[] }
+/** One order of documents to choose from. */
+export interface OrderChoice<T extends string = string> { id: T; label: string; help: string }
 export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
 export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
 
@@ -32,7 +36,7 @@ export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'bran
   versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
 export interface Setup {
   canEdit: boolean
-  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[] }
+  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[] }
   roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
   heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean

@@ -9,6 +9,7 @@ import { chosenPasswordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { today, valuationName } from '../stock.js'
 import { D } from '../money.js'
+import { branchOrders } from '../process/engine.js'
 import { currencyName } from '../fx.js'
 import { ensureListValue } from '../lists.js'
 
@@ -53,10 +54,11 @@ export async function companyRoutes(app: FastifyInstance) {
   /** The signed-in company's profile and letterhead. */
   app.get('/company', async req => {
     const p = me(req)
-    const r = await withCompany(db, p.companyId, tx => tx.query<Row & { posted: boolean }>(
-      'SELECT c.*, EXISTS (SELECT 1 FROM journal j WHERE j.company_id=c.id) AS posted FROM company c WHERE c.id=$1', [p.companyId]))
+    const [r, docOrders] = await withCompany(db, p.companyId, async tx => [await tx.query<Row & { posted: boolean }>(
+      'SELECT c.*, EXISTS (SELECT 1 FROM journal j WHERE j.company_id=c.id) AS posted FROM company c WHERE c.id=$1', [p.companyId]), await branchOrders(tx, p.companyId)] as const)
     if (!r.rows[0]) throw notFound('Company')
-    return { ...out(r.rows[0]), baseCurrencyLocked: r.rows[0].posted }
+    // Workflow Studio 2A: only where a branch chose its own order of documents, so the screens offer the right first document
+    return { ...out(r.rows[0]), baseCurrencyLocked: r.rows[0].posted, ...(docOrders ? { docOrders } : {}) }
   })
 
   /** The base currency, chosen when the company was created. The Owner may still change it until the first posting;
