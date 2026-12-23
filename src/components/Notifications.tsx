@@ -11,7 +11,7 @@ import { onOrderQty } from '../lib/onorder'
 import { daysBetween, fmtAED, today } from '../lib/util'
 import { approvalTarget, pendingFor, userName } from '../lib/approvals'
 import { ShieldCheck } from 'lucide-react'
-import { isMaster, notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type MasterKind, type ProcRecordType } from '../lib/process'
+import { isMaster, notificationsOnServer, readNotificationsOnServer, showTodos, type Note as ServerNote, type MasterKind, type ProcRecordType } from '../lib/process'
 import { smartAlertsOnServer, focusAlert, type SmartAlert } from '../lib/assistServer'
 import { TrendingDown, Percent, Hourglass, UserX } from 'lucide-react'
 
@@ -63,7 +63,7 @@ export function Notifications() {
       if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
-      if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
+      if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
       title: a.title, detail: a.detail, go: () => { focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))

@@ -26,12 +26,18 @@ export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; /** may be approved together with others in My Tasks */ bulk?: true; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
+/** Workflow Studio, Phase 3 step 4: a step a document can wait at, and what PROfix does then. */
+export interface ActionTrigger { flow: Flow; id: string; step: string; label: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
+export interface Automation { id: string; active: boolean; on: string; days: number; act: 'task' | 'draft'; title: string; maker: boolean; roles: string[]; users: string[]; positions: Position[]; groups: string[]; due?: number; email?: true; stays?: true; amountFrom?: number; branchIds?: string[]; partyIds?: string[] }
+/** One task PROfix made, as its person or the setup screen sees it. */
+export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
+  status: 'open' | 'done' | 'moved' | 'failed'; problem: string; note: string; madeAt: string; closedAt: string | null; closedBy: string; /** the document may be opened by this person */ opens: boolean; mine: boolean }
 export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
   /** Workflow Studio 2A: the order of documents, the standard first and the others also allowed (company or branch) */ saleOrder?: SaleOrderId[]; buyOrder?: BuyOrderId[] }
 /** One order of documents to choose from. */
 export interface OrderChoice<T extends string = string> { id: T; label: string; help: string }
-export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
-export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
+export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[]; /** left out while there are none */ automations?: Automation[] }
+export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[]; automations?: Automation[] }
 
 export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean; posted?: boolean }
 export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null
@@ -46,7 +52,7 @@ export interface WorkCalendar { active: boolean; version: number; hours: DayHour
 export interface Setup {
   calendar: WorkCalendar
   canEdit: boolean
-  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[]; masterWhat: { id: string; label: string }[] }
+  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; triggers: ActionTrigger[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[]; masterWhat: { id: string; label: string }[] }
   roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
   heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
@@ -84,7 +90,8 @@ export function applyOverride(base: Def, o?: Override | null): Def {
   if (!o) return base
   return { steps: { ...base.steps, ...(o.steps ?? {}) }, skips: o.skips ?? base.skips,
     rules: { ...base.rules, ...(o.rules ?? {}), mandatoryFields: { ...base.rules.mandatoryFields, ...(o.rules?.mandatoryFields ?? {}) }, draft: { ...(base.rules.draft ?? {}), ...(o.rules?.draft ?? {}) }, posted: { ...(base.rules.posted ?? {}), ...(o.rules?.posted ?? {}) } },
-    approvals: o.approvals ?? base.approvals, notifications: o.notifications ?? base.notifications }
+    approvals: o.approvals ?? base.approvals, notifications: o.notifications ?? base.notifications,
+    ...(o.automations ?? base.automations ? { automations: o.automations ?? base.automations } : {}) }
 }
 
 export const processSetupOnServer = () => api<Setup>('GET', '/process/setup')
@@ -116,6 +123,15 @@ export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_clai
 export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean; /** may be approved together with others */ bulk?: boolean }
 export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
 export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
+export const todosOnServer = (box: 'open' | 'closed') => api<{ rows: TodoRow[]; open: number }>('GET', `/approvals/todo?box=${box}`)
+/** The bell opens My Tasks at the To do list: remembered for the page that is about to open, and told to one that is open already. */
+let todoNext = false
+export const TODO_EVENT = 'profix:todo'
+export const showTodos = () => { todoNext = true; window.dispatchEvent(new Event(TODO_EVENT)) }
+export const takeTodoNext = () => { const v = todoNext; todoNext = false; return v }
+export const finishTodoOnServer = (id: string, note: string) => api('POST', `/approvals/todo/${encodeURIComponent(id)}/done`, { note })
+export const actionRunsOnServer = (flow: Flow) => api<{ rows: TodoRow[]; counts: Record<string, number> }>('GET', `/process/actions?flow=${flow}`)
+export const retryActionOnServer = (id: string) => api<{ status: string; problem?: string }>('POST', `/process/actions/${encodeURIComponent(id)}/retry`, {})
 export const taskDetailOnServer = (type: ModuleTask | MasterKind, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number; waitingFor?: string; /** what a claim, leave or purchase request did next by itself */ next?: string }>('POST', `/approvals/${id}/${what}`, { reason })
