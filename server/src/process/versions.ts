@@ -3,7 +3,7 @@ import { ZodError } from 'zod'
 import type { Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { badRequest, conflict, HttpError, notFound, permsCan, type Perms } from '../access.js'
-import { applyOverride, canonical, defaultDef, parseOverride, testsOf, type FieldId, type Flow, type Override } from './model.js'
+import { applyOverride, canonical, defaultDef, parseOverride, testsOf, type Automation, type FieldId, type Flow, type Override } from './model.js'
 import { forget } from './engine.js'
 import { dubai } from './calendar.js'
 
@@ -42,6 +42,15 @@ export async function checkRefs(tx: Tx, companyId: string, flow: Flow, o: Overri
       if (l.escalateToUser && !users.has(l.escalateToUser)) bad(`${r.name}, level ${i + 1}: the escalation user is not an active user.`)
     })
     for (const b of r.conditions.branchIds ?? []) if (!branches.has(b)) bad(`${r.name}: one of the branches does not exist.`)
+  }
+  for (const a of o.automations ?? []) {
+    const what = `“${a.title}”`
+    if (a.roles.some(x => !roles.has(x))) bad(`${what}: one of the roles does not exist.`)
+    if (a.users.some(x => !users.has(x))) bad(`${what}: one of the people is not an active user.`)
+    if (a.groups.some(x => !groups.has(x))) bad(`${what}: one of the approver groups does not exist or is switched off.`)
+    if (a.branchIds?.some(x => !branches.has(x))) bad(`${what}: one of the branches does not exist.`)
+    const ids = [...new Set(a.partyIds ?? [])]
+    if (ids.length && (await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id = ANY($2)', [companyId, ids])).rowCount !== ids.length) bad(`${what}: one of the customers or suppliers does not exist.`)
   }
   for (const s of o.skips ?? []) for (const b of s.conditions.branchIds ?? []) if (!branches.has(b)) bad('An allowed skip names a branch that does not exist.')
   for (const n of o.notifications ?? []) {
@@ -85,13 +94,25 @@ export const heldBySchedule = (at: Date) => `This draft is set to publish on ${d
 export async function publishDraft(tx: Tx, companyId: string, t: TplRow, draft: VerRow, who: { userId: string; roleId?: string }, note: string, ip?: string, setFor?: Date) {
   const def = parseDef(t.flow, draft.definition)
   await checkRefs(tx, companyId, t.flow, def)
+  requireNoDeptActions(t, def)
   const live = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='published'`, [companyId, t.id])).rows[0]
   if (live) await tx.query(`UPDATE process_version SET status='retired' WHERE company_id=$1 AND id=$2`, [companyId, live.id])
   await tx.query(`UPDATE process_version SET status='published', note=$3, published_by=$4, published_at=now(), publish_at=NULL, publish_by=NULL, publish_problem='' WHERE company_id=$1 AND id=$2`, [companyId, draft.id, note, who.userId])
   await audit(tx, { companyId, ...who } as { companyId: string; userId: string }, 'publish', 'process_version', draft.id, live ? { version: live.version_no, definition: live.definition } : null,
     { version: draft.version_no, flow: t.flow, scope: t.scope_kind, branchId: t.branch_id, department: t.department, note, ...(setFor ? { setFor: setFor.toISOString() } : {}), definition: def }, ip)
+  await startActions(tx, companyId, t.id, def.automations ?? [])
   forget(tx, companyId)
   return { versionNo: draft.version_no }
+}
+
+/** A document belongs to a branch, whoever made it, so what is done for it is set for the company or a branch. */
+export const requireNoDeptActions = (t: Pick<TplRow, 'scope_kind'>, def: Override) => { if (t.scope_kind === 'department' && def.automations) throw badRequest('Tasks and drafts made by PROfix are set for the company or a branch, not for a department.') }
+/** From when each action counts: the moment it was first published this way. What happened before is left alone. */
+export async function startActions(tx: Tx, companyId: string, templateId: string, list: Automation[]) {
+  const on = list.filter(a => a.active)
+  await tx.query('DELETE FROM workflow_action WHERE company_id=$1 AND template_id=$2 AND NOT (action_id = ANY($3))', [companyId, templateId, on.map(a => a.id)])
+  for (const a of on) await tx.query(`INSERT INTO workflow_action (company_id, template_id, action_id, trigger_id, days) VALUES ($1,$2,$3,$4,$5)
+    ON CONFLICT (company_id, template_id, action_id) DO UPDATE SET trigger_id=EXCLUDED.trigger_id, days=EXCLUDED.days, since=now() WHERE workflow_action.trigger_id <> EXCLUDED.trigger_id OR workflow_action.days <> EXCLUDED.days`, [companyId, templateId, a.id, a.on, a.days])
 }
 
 const DAY = 86_400_000

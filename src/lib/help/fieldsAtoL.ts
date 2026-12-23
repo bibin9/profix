@@ -399,6 +399,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'expiry-date': 'The last day the quotation can be accepted. After it the quotation shows as Expired until a later date is set.',
   'left-to-pay': 'What is still owed on the invoice or bill after payments, deposits and credit notes.',
   'employee-s-department': 'The department of the employee the claim or leave is for. The test then finds the head of that department.',
+  'finish-within': 'How many days the person has. The date counts from the day the task is made.',
+  'how-soon': 'Whether the task is made at once, or only when the document still waits after a number of days.',
   // tidy test branches and users (report step 7, 21 Dec)
   'last-sign-in': "When this user last signed in. Never means the account was made but not used.",
 }
