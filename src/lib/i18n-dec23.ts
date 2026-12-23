@@ -28,4 +28,7 @@ export const DEC23_AR: Record<string, string> = {
   'Goods may go out before they are received. It works only where Settings > Workflow Studio > Sales allows delivery without stock. Only the Owner gives this right.': 'يمكن أن تخرج البضاعة قبل استلامها. يعمل ذلك فقط حيث تسمح الإعدادات > استوديو سير العمل > المبيعات بالتسليم بدون مخزون. المالك وحده يمنح هذا الحق.',
   'a deleted document': 'مستند محذوف', 'e.g. Set against the wrong invoice': 'مثال: خُصّص للفاتورة الخطأ',
   'To invoice': 'للفوترة', 'Partly invoiced': 'مفوتر جزئياً', Invoiced: 'مفوتر', Returned: 'مرتجع', Refunded: 'مسترد', automatically: 'تلقائياً', 'taken back later': 'استُرد لاحقاً', 'Set against': 'مخصّص مقابل', 'Taken back from': 'مسترد من',
+  // paging and search on the new screens (23 Dec)
+  Drafts: 'المسودات', Documents: 'المستندات', 'Transfer requests': 'طلبات التحويل', 'Item category': 'فئة الصنف',
+  'The newest {n} entries are shown. Narrow the dates for older ones.': 'يُعرض أحدث {n} قيد. ضيّق التواريخ للقيود الأقدم.',
 }

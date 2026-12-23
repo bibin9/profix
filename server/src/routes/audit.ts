@@ -51,7 +51,9 @@ export async function auditRoutes(app: FastifyInstance) {
     }).parse(req.query)
     const where = `a.company_id=$1 AND ($2::date IS NULL OR a.at::date >= $2::date) AND ($3::date IS NULL OR a.at::date <= $3::date)
         AND ($4::text IS NULL OR a.user_id=$4) AND ($5::text IS NULL OR a.entity=$5) AND ($6::text IS NULL OR a.action=$6)
-        AND ($7::text IS NULL OR ${REF} ILIKE '%' || $7 || '%' OR a.entity_id ILIKE '%' || $7 || '%' OR coalesce(a.after->>'name', a.before->>'name') ILIKE '%' || $7 || '%')`
+        AND ($7::text IS NULL OR ${REF} ILIKE '%' || $7 || '%' OR a.entity_id ILIKE '%' || $7 || '%' OR coalesce(a.after->>'name', a.before->>'name') ILIKE '%' || $7 || '%'
+          -- a user record shows the person's name, so it is found by it
+          OR (a.entity='user' AND EXISTS (SELECT 1 FROM app_user x WHERE x.company_id=a.company_id AND x.id=a.entity_id AND x.name ILIKE '%' || $7 || '%')))`
     const args = [p.companyId, q.from ?? null, q.to ?? null, q.userId || null, q.entity || null, q.action || null, q.q ? q.q.replace(/[\\%_]/g, m => `\\${m}`) : null]
     const [rows, total, kinds] = await Promise.all([
       cq(db, p.companyId,

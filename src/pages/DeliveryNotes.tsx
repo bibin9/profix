@@ -34,6 +34,16 @@ export interface DNDetail extends Omit<DNRow, 'qty' | 'lines' | 'packed'> { pack
 const DN_TABS = ['All', 'To invoice', 'Partly invoiced', 'Invoiced'] as const
 const nos = (r: Ref[] | null) => (r ?? []).map(x => x.docNo).join(', ')
 
+/** Every delivery note: the server gives 500 at a time, and the list, its tabs and its search cover them all. */
+async function allNotes(live: () => boolean): Promise<DNRow[]> {
+  const byId = new Map<string, DNRow>()
+  for (let at = 0; ; at += 500) {
+    const r = await api<{ total: number; rows: DNRow[] }>('GET', `/delivery-notes?limit=500&offset=${at}`)
+    for (const x of r.rows) byId.set(x.id, x)
+    if (r.rows.length < 500 || at + 500 >= r.total || !live()) return [...byId.values()]
+  }
+}
+
 /** The Delivery Notes list (server). Branch picker and the person's branches apply, as on every sales list. */
 export function DeliveryNotesPage() {
   const { openDrawer, can, idx, prefs, branchesAllowed } = useApp()
@@ -49,7 +59,7 @@ export function DeliveryNotesPage() {
   const scope = useMemo(() => new Set(whInScope(idx, prefs.branch, prefs.warehouse).map(w => w.id)), [idx, prefs.branch, prefs.warehouse])
   useEffect(() => {
     let live = true
-    api<{ total: number; rows: DNRow[] }>('GET', '/delivery-notes').then(r => { if (live) { setRows(r.rows); setErr('') } }, (e: Error) => { if (live) setErr(e.message) })
+    allNotes(() => live).then(r => { if (live) { setRows(r); setErr('') } }, (e: Error) => { if (live) setErr(e.message) })
     return () => { live = false }
   }, [tick])
   const counts = useMemo(() => Object.fromEntries(DN_TABS.map(x => [x, (rows ?? []).filter(r => scope.has(r.wh) && (x === 'All' || r.status === x)).length])), [rows, scope])
