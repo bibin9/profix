@@ -12,7 +12,8 @@ let OWN = '', FIN = '', SAL = '', WHS = '', HR = ''
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, cookie: string, payload?: object) => app.inject({ method, url: `/api${url}`, headers: { cookie }, ...(payload ? { payload } : {}) })
 const ok = async (r: ReturnType<typeof req>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() as R }
-const today = new Date().toISOString().slice(0, 10)
+// the company's own day (Dubai), which is a day ahead of UTC from 8 pm UTC
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
 const WH = 'WH-DXB-MAIN'
 
 before(async () => {

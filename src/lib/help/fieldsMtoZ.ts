@@ -1,5 +1,8 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'order-of-purchase-documents': 'Which comes first when you buy: the goods receipt or the supplier bill. The first choice is what the screens lead with; tick the other to allow it too.',
+  'order-of-sales-documents': 'Which comes first when you sell: the delivery note, the invoice or the payment. The first choice is what the screens lead with; tick others to allow them too.',
+  'still-to-invoice': 'What can go on this invoice now. Where the invoice comes first, this includes goods still in the store.',
   'why-is-it-moved': 'The reason the approval goes to someone else, such as leave. It is kept in the audit log.',
   'who-should-decide-it': 'The person who decides this approval instead. They must be able to see the branch of the document.',
   'sent-by': 'The person who sends the document for approval. Choosing one shows which managers would approve it.',

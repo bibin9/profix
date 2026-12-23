@@ -1,3 +1,4 @@
+import type { SaleOrderId } from './docOrder'
 /**
  * One set of steps for every document of a chain (UAT 11 Dec: the quotation, order, invoice, purchase order and transfer
  * panels each drew their own tracker, with different names, counts and order). The steps are fixed per chain; only their
@@ -45,6 +46,8 @@ export interface SalesFacts {
   noGoods?: boolean
   /** demo build: the tax invoice is raised first and the delivery note follows from it */
   invoiceFirst?: boolean
+  /** Workflow Studio 2A (server): the company's own order of documents for this sale; absent: delivery note, then invoice */
+  docOrder?: SaleOrderId
   invoices: string[]; toInvoice: boolean
   balance: number; paid?: number; noCharge?: boolean; due?: string
   /** the payment step is this document's own (the invoice panel), not the whole sale's */
@@ -78,8 +81,19 @@ export function salesChain(f: SalesFacts): ChainStep[] {
     : f.invoices.length ? { key: 'invoice', label: 'Invoice', sub: `${list(f.invoices)} · more to invoice`, state: 'current' }
       : live && (f.invoiceFirst || f.deliveries.length > 0 || f.noGoods) ? { key: 'invoice', label: 'Invoice', sub: 'Next step', state: 'current' }
         : { key: 'invoice', label: 'Invoice', sub: live ? 'After delivery' : '', state: 'todo' }
-  const pay = payment(f.invoices.length, { balance: f.balance, paid: f.paid, noCharge: f.noCharge, due: f.due, more: !f.ownPayment && (f.toInvoice || f.toDeliver), left: 'more to invoice', money: f.money })
-  return [quote, order, delivery, invoice, { key: 'payment', label: 'Payment', ...pay }]
+  const ahead = f.docOrder === 'invoice_first' || f.docOrder === 'pay_first'
+  const pay = payment(f.invoices.length, { balance: f.balance, paid: f.paid, noCharge: f.noCharge, due: f.due, more: !f.ownPayment && (f.toInvoice || (f.toDeliver && !ahead)), left: 'more to invoice', money: f.money })
+  const payStep: ChainStep = { key: 'payment', label: 'Payment', ...pay }
+  // Workflow Studio 2A: the steps stand in the order this sale's documents come in
+  if (f.docOrder === 'together' && delivery.sub === 'Next step') return [quote, order, { ...delivery, sub: 'Next step, with the invoice' }, invoice.state === 'todo' && live ? { ...invoice, sub: 'With the delivery' } : invoice, payStep]
+  if (!ahead) return [quote, order, delivery, invoice, payStep]
+  const inv: ChainStep = invoice.state === 'todo' && live ? { ...invoice, sub: 'Next step', state: 'current' } : invoice
+  const waits = f.docOrder === 'pay_first' && f.invoices.length > 0 && f.balance > 0.004
+  const dn: ChainStep = delivery.skip || delivery.state === 'done' || !live && !f.directInvoice ? delivery
+    : !f.invoices.length ? { ...delivery, sub: 'After the invoice', state: 'todo' }
+      : waits && !f.deliveries.length ? { ...delivery, sub: 'After the payment', state: 'todo' }
+        : f.deliveries.length ? delivery : { ...delivery, sub: 'To send', state: 'current' }
+  return f.docOrder === 'pay_first' ? [quote, order, inv, payStep, dn] : [quote, order, inv, dn, payStep]
 }
 
 export interface PurchaseFacts {
@@ -108,6 +122,10 @@ export interface PurchaseFacts {
   receiptLineShown?: boolean
   /** 15 Dec: the user may not see bills (the warehouse), so an order whose goods are all billed reads Billed, not Next step */
   billsHidden?: boolean
+  /** Workflow Studio 2A (server): the supplier's bill comes before the goods */
+  billFirst?: boolean
+  /** ... and how much is billed, for a user who may not see the bills */
+  billedUnits?: number
 }
 
 export function purchaseChain(f: PurchaseFacts): ChainStep[] {
@@ -129,8 +147,12 @@ export function purchaseChain(f: PurchaseFacts): ChainStep[] {
       : f.billsHidden && f.receipts.length && !f.toBill && !f.toReceive ? { key: 'bill', label: 'Bill', sub: 'Billed', state: 'done' }
       : (f.receipts.length || f.noOrder) && f.next !== 'receive' ? { key: 'bill', label: 'Bill', sub: 'Next step', state: 'current' }
         : { key: 'bill', label: 'Bill', sub: o?.cancelled ? '' : 'After receipt', state: 'todo' }
-  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.ownReceipt ? f.toBill : f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
-  const steps: ChainStep[] = [order, receipt, bill, { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
+  const pay = payment(f.bills.length, { balance: f.balance, paid: f.paid, due: f.due, more: f.ownReceipt || f.billFirst ? f.toBill : f.toBill || f.toReceive, left: units(f.unitsToBill, 'to bill', 'more to bill'), money: f.money })
+  // the warehouse does not see bills, but is told when one has come: the goods may then be received
+  const heard = !!f.billFirst && !!f.billsHidden && (f.billedUnits ?? 0) > 0.0001
+  const billNow: ChainStep = heard && live ? { key: 'bill', label: 'Bill', sub: f.toBill ? 'Partly billed' : 'Billed', state: f.toBill ? 'current' : 'done' } : f.billFirst && live && bill.state === 'todo' ? { ...bill, sub: 'Next step', state: 'current' } : bill
+  const goods: ChainStep = f.billFirst && live && !f.receipts.length && receipt.state === 'current' ? (f.bills.length || heard ? receipt : { ...receipt, sub: 'After the bill', state: 'todo' }) : receipt
+  const steps: ChainStep[] = [order, ...(f.billFirst ? [billNow, goods] : [receipt, bill]), { key: 'payment', label: 'Payment', ...(pay.sub === 'Settled' ? { ...pay, sub: 'Paid' } : pay) }]
   return f.next ? oneNextStep(steps, f.next === 'receive' ? 'receipt' : 'bill') : steps
 }
 
@@ -173,11 +195,11 @@ export function transferChain(f: TransferFacts): ChainStep[] {
  * order never reads "Delivered". Only an order still live counts what is left; a closed order (no step left at all) keeps
  * the status the server gave it, as the list does.
  */
-export function soPanelStatus(status: string, flow?: { actions: string[]; lines: { kind: string; delivered: number; toDeliver: number; toInvoice: number }[] }): { status: string; invoiceDue: boolean } {
+export function soPanelStatus(status: string, flow?: { actions: string[]; lines: { kind: string; delivered: number; toDeliver: number; toInvoice: number; ahead?: number; onInvoice?: number }[] }): { status: string; invoiceDue: boolean } {
   const stock = flow ? flow.lines.filter(l => l.kind === 'stock') : []
-  const invoiceDue = stock.some(l => l.toInvoice > 0.0001)
+  const invoiceDue = stock.some(l => l.toInvoice - (l.ahead ?? 0) > 0.0001)
   if (!flow || !stock.length || !['Confirmed', 'Partly delivered', 'Delivered'].includes(status)) return { status, invoiceDue }
-  const out = stock.some(l => l.delivered > 0.0001), left = stock.some(l => l.toDeliver > 0.0001)
+  const out = stock.some(l => l.delivered > 0.0001), left = stock.some(l => l.toDeliver + (l.onInvoice ?? 0) > 0.0001)
   if (!out) return { status, invoiceDue }
   if (left) return { status: status === 'Delivered' && !flow.actions.length ? status : 'Partly delivered', invoiceDue }
   return { status: 'Delivered', invoiceDue }

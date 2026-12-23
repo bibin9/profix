@@ -4,6 +4,7 @@ import { withCompany } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { me } from '../app.js'
+import { checkDelete } from './records.js'
 import { attrs, checkMove, newNodeId, nodes, pathOf, seedTree, subtree, syncLists } from '../catalogue.js'
 
 /* Masters › Item Categories (BRD v1.2, BR-18 and BR-19): nested categories of any depth, renamed, moved, switched off or
@@ -103,12 +104,17 @@ export async function catalogueRoutes(app: FastifyInstance) {
     })
   })
 
-  /** Delete a category nobody uses: no item (active or not) and no subcategory. One in use is switched off instead. */
+  /**
+   * Delete a category with nothing under it: no item (active or not) and no subcategory. The stock category or group value
+   * it stood for goes too when nothing else uses it: left on the lists, an emptied tree would be filled from it again.
+   */
   app.delete('/item-categories/:id', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const id = (req.params as { id: string }).id
     return withCompany(db, p.companyId, async tx => {
+      // held until the delete is done, so nobody files an item in it or adds a subcategory meanwhile
+      await tx.query('SELECT id FROM item_cat WHERE company_id=$1 ORDER BY id FOR UPDATE', [p.companyId])
       const all = await nodes(tx, p.companyId)
       const n = all.find(x => x.id === id)
       if (!n) throw notFound('Category')
@@ -117,6 +123,13 @@ export async function catalogueRoutes(app: FastifyInstance) {
       if (subtree(all, id).length > 1) throw conflict(`${pathOf(all, id)} has subcategories. Delete or move them first.`)
       await tx.query('DELETE FROM item_cat_attr WHERE company_id=$1 AND cat_id=$2', [p.companyId, id])
       await tx.query('DELETE FROM item_cat WHERE company_id=$1 AND id=$2', [p.companyId, id])
+      if (n.listCode) {
+        const list = n.parentId ? 'item_group' : 'item_category'
+        const shared = all.some(k => k.id !== id && k.listCode === n.listCode && !k.parentId === !n.parentId)
+        const there = (await tx.query('SELECT 1 FROM list_value WHERE company_id=$1 AND list=$2 AND code=$3', [p.companyId, list, n.listCode])).rowCount
+        const v = !shared && there ? await checkDelete(tx, p, `list:${list}`, n.listCode) : null
+        if (v?.deletable && v.remove) await v.remove()
+      }
       await audit(tx, p, 'delete', 'item_category', id, { name: n.name, path: pathOf(all, id) }, null, req.ip)
       return { deleted: id }
     })

@@ -5,8 +5,9 @@ import { Decimal } from 'decimal.js'
 import type { Tx } from './db.js'
 import { D } from './money.js'
 
-/** Open orders: confirmed, or partly invoiced (and so not closed or cancelled). */
-export const OPEN_SO = ['confirmed', 'partly_invoiced']
+/** Orders that can wait for stock: confirmed or partly invoiced, and (Workflow Studio 2A) those invoiced ahead of their goods, which
+ *  are invoiced in full or closed while the goods are still owed. Any other invoiced or closed order has nothing waiting. */
+export const OPEN_SO = ['confirmed', 'partly_invoiced', 'invoiced', 'closed']
 
 /** A sourcing document still on its way: a purchase order not cancelled, closed or fully received; a transfer not cancelled or received. */
 export const LIVE_SOURCE = `((l.bo_source_type = 'po' AND EXISTS (SELECT 1 FROM purchase_order po WHERE po.company_id=l.company_id AND po.id=l.bo_source_id AND po.status IN ('draft','open','partly_received')))

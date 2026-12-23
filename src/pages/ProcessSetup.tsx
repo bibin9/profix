@@ -8,12 +8,13 @@ import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../co
 import { MasterSelect } from '../components/MasterSelect'
 import {
   applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, restoreVersionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer, retryEmailOnServer,
-  type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Level, type Cond, type Skip, type Notify, type Rules, type SimResult,
+  type OrderChoice, type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Level, type Cond, type Skip, type Notify, type Rules, type SimResult,
 } from '../lib/process'
 import { WhenEditor, newGroup, whenProblem, whenWords } from './process/Conditions'
 import { ApproversBody, GroupPop } from './process/Approvers'
 import { StudioDocs } from './process/StudioDocs'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
+import { BUY_USUAL, SALE_USUAL, chooseStandard, toggleAlso } from '../lib/docOrder'
 
 /* Settings › Workflow Studio (server build; Process Setup until 22 Dec): one screen where an administrator sets how sales, purchase and stock
    transfers run in this company, a branch or a department. Changes are a draft until published; documents already
@@ -205,6 +206,8 @@ export function ProcessSetupPage() {
                   <select value={shown.rules[k] ? 'yes' : 'no'} disabled={ro} onChange={e => setRule(k, e.target.value === 'yes')} data-testid={`ps-rule-${k}`}><option value="yes">Allowed</option><option value="no">Not allowed</option></select></Field>)}
               {cat.rules.includes('numbering') && <Field label="Document numbers" hint={shown.rules.numbering === 'branch' ? 'Each branch has its own series with its code in the number, such as SO-DXB-2026-0001.' : 'One series for the whole company (as today).'}>
                 <select value={shown.rules.numbering} disabled={ro} onChange={e => setRule('numbering', e.target.value as Rules['numbering'])} data-testid="ps-rule-numbering"><option value="company">One series for the company</option><option value="branch">A series per branch</option></select></Field>}
+              {cat.rules.includes('saleOrder') && tpl.scopeKind !== 'department' && <OrderOfDocs sale choices={setup.catalog.saleOrders} value={shown.rules.saleOrder ?? SALE_USUAL} ro={ro} testid="ps-order-sale" onChange={v => setRule('saleOrder', v)} />}
+              {cat.rules.includes('buyOrder') && tpl.scopeKind !== 'department' && <OrderOfDocs sale={false} choices={setup.catalog.buyOrders} value={shown.rules.buyOrder ?? BUY_USUAL} ro={ro} testid="ps-order-buy" onChange={v => setRule('buyOrder', v)} />}
             </div>
             <p className="small muted">Selling below zero stock is always refused; it is not a setting.</p>
           </Section>
@@ -217,7 +220,7 @@ export function ProcessSetupPage() {
         onClose={() => setPanel(null)} set={set} unset={unset}
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
       {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
-      {panel?.kind === 'versions' && <VersionsPanel tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} onClose={() => setPanel(null)}
+      {panel?.kind === 'versions' && <VersionsPanel tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPanel(null); void load() } })} />}
       {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={() => saveDraft(true)} onClose={() => setPanel(null)} />}
 
@@ -233,6 +236,20 @@ export function ProcessSetupPage() {
     </div>
   )
 }
+
+/** Workflow Studio 2A: which document comes first. The standard is what the screens lead with; the others are offered too. */
+function OrderOfDocs<T extends string>({ sale, choices, value, ro, testid, onChange }: { sale: boolean; choices: OrderChoice<T>[]; value: T[]; ro: boolean; testid: string; onChange: (v: T[]) => void }) {
+  const std = value[0]!, alone = std === 'pay_first'
+  const also = choices.filter(c => c.id !== std && c.id !== 'pay_first')
+  return <div className="ps-order" data-testid={testid}>
+    <Field label={sale ? tx('Order of sales documents') : tx('Order of purchase documents')} hint={tx(choices.find(c => c.id === std)?.help ?? '')}>
+      <select value={std} disabled={ro} onChange={e => onChange(chooseStandard(value, e.target.value as T))} data-testid={`${testid}-std`}>{choices.map(c => <option key={c.id} value={c.id}>{tx(c.label)}</option>)}</select></Field>
+    {alone ? null : <fieldset className="ps-also"><legend className="small muted">{tx('Also allow')}</legend>
+      {also.map(c => <label key={c.id} className="ps-check" title={tx(c.help)}><input type="checkbox" checked={value.includes(c.id)} disabled={ro} onChange={e => onChange(toggleAlso(value, c.id, e.target.checked))} data-testid={`${testid}-also-${c.id}`} /> {tx(c.label)}</label>)}</fieldset>}
+    <p className="small muted">{tx('Orders already started keep the order of documents they started with.')}</p>
+  </div>
+}
+const orderWords = (list: readonly string[], choices: readonly OrderChoice[]) => list.map((x, i) => { const l = tx(choices.find(c => c.id === x)?.label ?? x); return i ? tf('also {name}', { name: l }) : l }).join('; ')
 
 /* ---------------- the side panel of one step: approval rules, allowed skips, mandatory fields ---------------- */
 export function SidePanel({ title, onClose, children, testid }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; testid: string }) {
@@ -457,7 +474,7 @@ function NotifyPop({ n, events, setup, onClose, onSave }: { n: Notify; events: S
 }
 
 /* ---------------- versions ---------------- */
-function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names): string[] {
+function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names, orders: { sale: OrderChoice[]; buy: OrderChoice[] }): string[] {
   const out: string[] = []
   for (const [id, m] of Object.entries(o.steps ?? {})) out.push(`${cat.steps.find(s => s.id === id)?.label ?? id}: ${MODE_LABEL[m]}`)
   for (const r of o.approvals ?? []) out.push(`Approval “${r.name}”${r.active ? '' : ' (off)'}: ${ruleWords(r, n)} → ${r.levels.map(l => levelWords(l, n)).join(', then ')}`)
@@ -467,19 +484,21 @@ function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names):
   if (R.partialDelivery !== undefined) out.push(`Part delivery ${R.partialDelivery ? 'allowed' : 'not allowed'}`)
   if (R.partialInvoice !== undefined) out.push(`Part invoicing ${R.partialInvoice ? 'allowed' : 'not allowed'}`)
   if (R.partialReceipt !== undefined) out.push(`Part receipt ${R.partialReceipt ? 'allowed' : 'not allowed'}`)
+  if (R.saleOrder) out.push(tf('Order of sales documents: {list}', { list: orderWords(R.saleOrder, orders.sale) }))
+  if (R.buyOrder) out.push(tf('Order of purchase documents: {list}', { list: orderWords(R.buyOrder, orders.buy) }))
   if (R.numbering) out.push(`Numbers: ${R.numbering === 'branch' ? 'a series per branch' : 'one series for the company'}`)
   for (const [step, f] of Object.entries(R.mandatoryFields ?? {})) if (f.length) out.push(`${cat.steps.find(s => s.id === step)?.label ?? step}: mandatory ${f.map(x => cat.steps.find(s => s.id === step)?.fields?.find(y => y.id === x)?.label ?? x).join(', ')}`)
   for (const [step, v] of Object.entries(R.draft ?? {})) out.push(`${cat.steps.find(s => s.id === step)?.label ?? step}: ${v ? 'saved as a draft first, then Submit' : 'Save submits at once (no draft)'}`)
   if (o.notifications) out.push(`${o.notifications.length} notification${o.notifications.length === 1 ? '' : 's'} set`)
   return out
 }
-function VersionsPanel({ tpl, ro, busy, names, cat, onClose, onRestore }: { tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
+function VersionsPanel({ tpl, ro, busy, names, cat, orders, onClose, onRestore }: { orders: { sale: OrderChoice[]; buy: OrderChoice[] }; tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
   // the definitions of older versions are read when the panel opens (the list itself carries only who and when)
   const defs = useMemo(() => { const d: Record<string, Override> = {}; if (tpl.live) d[tpl.live.id] = tpl.live.definition; if (tpl.draft) d[tpl.draft.id] = tpl.draft.definition; return d }, [tpl])
   return (
     <SidePanel title="Versions" onClose={onClose} testid="ps-versions-panel">
       <p className="small muted">Every published version is kept. Documents in progress stay on the version they started with. Restoring copies an old version into the draft, for you to check and publish again.</p>
-      <ul className="ps-list ps-versions" data-testid="ps-version-list">{tpl.versions.map(v => { const lines = defs[v.id] ? summary(defs[v.id]!, cat, names) : null; return <li key={v.id} data-testid={`ps-version-${v.versionNo}`}>
+      <ul className="ps-list ps-versions" data-testid="ps-version-list">{tpl.versions.map(v => { const lines = defs[v.id] ? summary(defs[v.id]!, cat, names, orders) : null; return <li key={v.id} data-testid={`ps-version-${v.versionNo}`}>
         <div><b>Version {v.versionNo}</b> <Badge tone={v.status === 'published' ? 'green' : v.status === 'draft' ? 'amber' : 'neutral'}>{v.status === 'published' ? 'Live' : v.status === 'draft' ? 'Draft' : 'Earlier'}</Badge>
           <div className="small">{v.status === 'draft' ? `Being edited by ${v.createdBy ?? 'someone'} since ${when(v.createdAt)}` : `Published by ${v.publishedBy ?? 'the system'} on ${when(v.publishedAt)}`}</div>
           {v.note && <div className="small muted">“{v.note}”</div>}

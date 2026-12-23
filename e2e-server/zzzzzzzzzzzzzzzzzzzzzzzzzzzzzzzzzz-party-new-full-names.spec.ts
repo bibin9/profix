@@ -42,8 +42,9 @@ const notCut = async (page: Page, text: string) => {
   expect(cut, `cut: ${cut.join('; ')}`).toEqual([])
 }
 
-const LONG_C = (n: string) => `Al Mansoori Engineering and General Contracting Company LLC ${n} Jebel Ali Free Zone Branch`
-const LONG_S = (n: string) => `Emirates Industrial Cables and Electrical Supplies Trading LLC ${n} Musaffah Abu Dhabi Branch`
+// long enough to need two lines in the widest box
+const LONG_C = (n: string) => `Al Mansoori Engineering and General Contracting Company LLC ${n} Jebel Ali Free Zone Industrial Projects and Maintenance Branch`
+const LONG_S = (n: string) => `Emirates Industrial Cables and Electrical Supplies Trading LLC ${n} Musaffah Abu Dhabi Industrial Projects and Maintenance Branch`
 
 test('Owner: "+ New customer" on the invoice and "+ New supplier" on the purchase order open a popup over the document; the long new name is picked and shown in full', async ({ page }) => {
   const n = uniq()

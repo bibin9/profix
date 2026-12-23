@@ -10,6 +10,7 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer, Pencil, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { deliversAlone } from '../lib/docOrder'
 import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE, customerDiscount, priceFor, customerPriceOn } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
@@ -304,7 +305,7 @@ export function QuoteView({ id }: { id: string }) {
           title={server ? tx('Opens the sales order form with the quoted lines. The quotation is marked accepted when you save the order.') : undefined}>{server ? 'Make sales order' : 'Accept and create sales order'}</Btn>}
         {/* 21 Dec (stationery checklist 1.1): the quoted goods go out straight away, without a separate sales order step.
             Shown only where the quotation could be accepted and the user may deliver goods; the quotation is accepted with the note */}
-        {server && live && may('convert') && can('sales', 'post') && q.lines.some(l => !idx.items.get(l.sku)?.kind) && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'dn-new', customerId: q.customerId, fromQuote: q.id })} data-testid="quote-deliver"
+        {server && live && may('convert') && can('sales', 'post') && deliversAlone(idx.data, q.wh ? idx.whs.get(q.wh)?.branchId : undefined) && q.lines.some(l => !idx.items.get(l.sku)?.kind) && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'dn-new', customerId: q.customerId, fromQuote: q.id })} data-testid="quote-deliver"
           title={tx('Opens a delivery note with the quoted goods. The quotation is accepted when the goods go out, and an order is kept behind the note to invoice from.')}>Deliver now</Btn>}
         {(st === 'Sent' || live) && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
