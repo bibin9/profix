@@ -17,9 +17,12 @@ export interface SupplierAdvance {
   /** How much of each bill is held back to recover it: 100 = recover in full from the next bills. */
   recoveryPct: number; note: string; by: string
   recoveries: { id: string; billId: string; date: string; amount: number }[]
+  uses?: import('./deposits').DepositUse[]
 }
 export const advances = (d: Data) => d.supplierAdvances ?? []
 export const advRecovered = (a: SupplierAdvance) => round2(a.recoveries.reduce((s, r) => s + r.amount, 0))
+/** Still recovered from this bill (one taken back again no longer counts). */
+const recoveredFrom = (a: SupplierAdvance, billId: string) => a.recoveries.filter(r => r.billId === billId).reduce((s, r) => s + r.amount, 0) > 0.004
 export const advLeft = (a: SupplierAdvance) => round2(a.amount - advRecovered(a))
 const billLeft = (b: Bill) => round2(b.total - b.paid - (b.credits ?? 0))
 
@@ -46,7 +49,7 @@ export function suggestedRecovery(a: SupplierAdvance, b: Bill) {
 }
 /** Bills of the same supplier an advance can be recovered from. */
 export const recoverableBills = (d: Data, a: SupplierAdvance) =>
-  d.bills.filter(b => b.supplierId === a.supplierId && !b.hold && billLeft(b) > 0 && b.date >= a.date && !a.recoveries.some(r => r.billId === b.id) && (!a.poId || !b.poId || b.poId === a.poId))
+  d.bills.filter(b => b.supplierId === a.supplierId && !b.hold && billLeft(b) > 0 && b.date >= a.date && !recoveredFrom(a, b.id) && (!a.poId || !b.poId || b.poId === a.poId))
 
 /** Set part of the advance off against a bill: the bill needs that much less cash (Dr Accounts Payable, Cr Advances to Suppliers). */
 export function recoverAdvance(d: Data, advId: string, billId: string, amount: number | undefined, by: string, on = today()) {
@@ -54,7 +57,7 @@ export function recoverAdvance(d: Data, advId: string, billId: string, amount: n
   const b = d.bills.find(x => x.id === billId) ?? fail('Bill not found.')
   if (b.supplierId !== a.supplierId) fail(`${b.no} is from another supplier.`)
   if (b.hold) fail(`${b.no} is on hold: ${b.hold}`)
-  if (a.recoveries.some(r => r.billId === b.id)) fail(`The advance was already recovered from ${b.no}.`)
+  if (recoveredFrom(a, b.id)) fail(`The advance was already recovered from ${b.no}.`)
   const amt = round2(amount ?? suggestedRecovery(a, b))
   if (!(amt > 0)) fail('Nothing left to recover.')
   if (amt > advLeft(a) + 0.001) fail(`Only AED ${advLeft(a).toFixed(2)} of ${a.no} is left to recover.`)

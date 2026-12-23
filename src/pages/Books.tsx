@@ -9,7 +9,9 @@ import { invoiceBalance } from '../lib/engine'
 import { bankRuleOnServer, moveBankRuleOnServer, toggleBankRuleOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer, refundCustomerAdvanceOnServer, recurringOnServer, runRecurringOnServer, recurringStatusOnServer, skipRecurringOnServer } from '../lib/server'
 import { useRun } from '../lib/useRun'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Field, FormCtl, StatusBadge } from '../components/ui'
+import { DepositUses } from '../drawers/Deposit'
+import { depositStatus } from '../lib/deposits'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
 
@@ -210,7 +212,7 @@ export function CustomerAdvancesPage() {
       <div className="kpis kpis-4">
         <Kpi icon={<HandCoins size={18} />} label="Unused advances" value={fmtAED(unused)} sub={`${list.filter(x => retLeft(x) > 0).length} customers`} tone="amber" testid="cadv-unused" />
         <Kpi icon={<Wallet size={18} />} label="Received in advance" value={fmtAED(list.reduce((s, x) => s + x.amount, 0))} sub="all advances" />
-        <Kpi icon={<ListChecks size={18} />} label="Applied to invoices" value={fmtAED(list.reduce((s, x) => s + retApplied(x), 0))} sub={`${list.reduce((s, x) => s + x.applied.length, 0)} applications`} tone="green" />
+        <Kpi icon={<ListChecks size={18} />} label="Applied to invoices" value={fmtAED(list.reduce((s, x) => s + retApplied(x), 0))} sub={`${list.reduce((s, x) => s + (x.uses ? x.uses.filter(u => u.kind === 'apply' && !u.releasedBy).length : x.applied.length), 0)} applications`} tone="green" />
         <Kpi icon={<Undo2 size={18} />} label="Refunded" value={fmtAED(list.reduce((s, x) => s + retRefunded(x), 0))} sub={`${list.reduce((s, x) => s + x.refunds.length, 0)} refunds`} />
       </div>
       {add && <Section title="Receive an advance">
@@ -228,8 +230,8 @@ export function CustomerAdvancesPage() {
       {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn>}>
         <div data-testid="cadv-detail">
           <p className="small muted">Received {fmtDate(a.date)} · {fmtAED(a.amount)}{a.ref ? ` · ${a.ref}` : ''}{a.soId ? ` · for ${d.salesOrders.find(s => s.id === a.soId)?.no}` : ''}{a.note ? ` · ${a.note}` : ''}</p>
-          <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Used for' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
-            rows={[...a.applied.map(x => ({ _id: x.id, date: x.date, what: `Invoice ${d.invoices.find(i => i.id === x.invoiceId)?.no ?? ''}`, amount: x.amount })), ...a.refunds.map(x => ({ _id: x.id, date: x.date, what: `Refund: ${x.reason}`, amount: x.amount }))]} empty="Not used yet." />
+          {server && a.uses ? <DepositUses side="customer" id={a.id} uses={a.uses} /> : <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Used for' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
+            rows={[...a.applied.map(x => ({ _id: x.id, date: x.date, what: `Invoice ${d.invoices.find(i => i.id === x.invoiceId)?.no ?? ''}`, amount: x.amount })), ...a.refunds.map(x => ({ _id: x.id, date: x.date, what: `Refund: ${x.reason}`, amount: x.amount }))]} empty="Not used yet." />}
           {retLeft(a) > 0 && <>
             <h4>Their open invoices</h4>
             <DataTable compact cols={[
@@ -253,7 +255,8 @@ export function CustomerAdvancesPage() {
         <div data-testid="cadv-list"><DataTable compact cols={[
           { key: 'no', label: 'Advance' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'ref', label: 'Reference' },
           { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'used', label: 'Applied', type: 'aed', total: true }, { key: 'ref2', label: 'Refunded', type: 'aed', total: true }, { key: 'left', label: 'Unused', type: 'aed', total: true },
-        ]} rows={list.map(x => ({ _id: x.id, no: x.no, date: x.date, cust: cust(x.customerId), ref: x.ref, amount: x.amount, used: retApplied(x), ref2: retRefunded(x), left: retLeft(x) }))} onRowClick={x => setSel(String(x._id))} rowName={x => String(x.no)} empty="No advances yet." /></div>
+          { key: 'status', label: 'Status', render: r => <span data-testid={`cadv-status-${r.no}`}><StatusBadge status={String(r.status)} /></span> },
+        ]} rows={list.map(x => ({ _id: x.id, status: depositStatus(x.amount, retApplied(x), retRefunded(x)), no: x.no, date: x.date, cust: cust(x.customerId), ref: x.ref, amount: x.amount, used: retApplied(x), ref2: retRefunded(x), left: retLeft(x) }))} onRowClick={x => setSel(String(x._id))} rowName={x => String(x.no)} empty="No advances yet." /></div>
       </Section>
     </div>
   )

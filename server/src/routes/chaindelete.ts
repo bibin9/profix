@@ -207,7 +207,8 @@ async function plan(tx: Tx, p: Principal, type: DocType, id: string, ids: string
   for (const r of await q<{ doc_no: string; advance: string }>(`SELECT doc_no, advance FROM customer_receipt WHERE company_id=$1 AND id = ANY($2) AND advance > 0
                                                                UNION ALL SELECT doc_no, advance FROM supplier_payment WHERE company_id=$1 AND id = ANY($2) AND advance > 0`))
     problems.push({ no: r.doc_no, text: `${r.doc_no} left ${r2(r.advance).toFixed(2)} on account as an advance. A chain with an advance is not deleted: refund or apply the advance on its own screen.` })
-  for (const r of await q<{ doc_no: string; doc_id: string }>(`SELECT doc_no, doc_id FROM advance_application WHERE company_id=$1 AND doc_id = ANY($2)`))
+  for (const r of await q<{ doc_no: string; doc_id: string }>(`SELECT x.doc_no, x.doc_id FROM advance_application x WHERE x.company_id=$1 AND x.doc_id = ANY($2) AND x.reverses IS NULL
+      AND x.amount + COALESCE((SELECT sum(r.amount) FROM advance_application r WHERE r.company_id=x.company_id AND r.reverses=x.id), 0) > 0`))
     problems.push({ no: r.doc_no, text: `An advance was applied to ${name(r.doc_id)} (${r.doc_no}).` })
   for (const r of await q<{ id: string }>(`SELECT invoice_id AS id FROM contra_invoice WHERE company_id=$1 AND invoice_id = ANY($2) UNION SELECT bill_id FROM contra_bill WHERE company_id=$1 AND bill_id = ANY($2)`))
     problems.push({ text: `${name(r.id)} was set off in a contra (customer against supplier).` })
@@ -309,7 +310,7 @@ async function undoMoves(tx: Tx, companyId: string, moves: Move[]) {
     await tx.query('INSERT INTO stock_balance (company_id, sku, wh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [companyId, m.sku, m.wh])
     const b = (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [companyId, m.sku, m.wh])).rows[0]!
     const onHand = D(b.on_hand).plus(delta)
-    if (onHand.minus(b.reserved).lt(0)) throw conflict(`Not enough free stock of ${m.sku} to take back what ${m.doc_no} brought in.`)
+    if (!out && onHand.minus(b.reserved).lt(0)) throw conflict(`Not enough free stock of ${m.sku} to take back what ${m.doc_no} brought in.`)
     await tx.query('UPDATE stock_balance SET on_hand=$4, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3', [companyId, m.sku, m.wh, onHand.toFixed(4)])
     if (m.batch_no) {
       const u = await tx.query(`UPDATE stock_batch SET on_hand = on_hand + $5 WHERE company_id=$1 AND sku=$2 AND wh=$3 AND batch_no=$4 AND on_hand + $5 >= 0`, [companyId, m.sku, m.wh, m.batch_no, delta.toFixed(4)])
@@ -319,7 +320,7 @@ async function undoMoves(tx: Tx, companyId: string, moves: Move[]) {
     await tx.query('INSERT INTO item_cost (company_id, sku) VALUES ($1,$2) ON CONFLICT DO NOTHING', [companyId, m.sku])
     const c = (await tx.query<{ qty: string; avg_cost: string; book_value: string }>('SELECT qty, avg_cost, book_value FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [companyId, m.sku])).rows[0]!
     const q1 = D(c.qty).plus(delta)
-    if (q1.lt(0)) throw conflict(`${m.sku}: the company holds less than ${m.doc_no} brought in, so it cannot be taken back.`)
+    if (!out && q1.lt(0)) throw conflict(`${m.sku}: the company holds less than ${m.doc_no} brought in, so it cannot be taken back.`)
     const book = D(c.book_value).plus(out ? value : value.neg())
     if (fifo) {
       if (out) await tx.query('INSERT INTO cost_layer (company_id, sku, in_date, qty_in, qty_left, unit_cost, source) VALUES ($1,$2,$3,$4,$4,$5,$6)',
@@ -344,6 +345,16 @@ async function undoMoves(tx: Tx, companyId: string, moves: Move[]) {
       await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4, book_value=$5 WHERE company_id=$1 AND sku=$2', [companyId, m.sku, q1.toFixed(4), avg.toFixed(4), r2(book).toFixed(2)])
     }
   }
+}
+
+/** DN-04: a deleted receipt that had corrected the cost of goods delivered before it: the correction goes back to Inventory. */
+async function undoShortfall(tx: Tx, companyId: string, ids: string[]) {
+  for (const s of (await tx.query<{ sku: string; amount: string }>('SELECT sku, sum(amount) AS amount FROM stock_shortfall_cost WHERE company_id=$1 AND doc_id = ANY($2) GROUP BY sku', [companyId, ids])).rows) {
+    const c = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [companyId, s.sku])).rows[0]!
+    const avg = D(c.qty).gt(0) ? Decimal.max(r4(D(c.qty).mul(c.avg_cost).plus(s.amount).div(c.qty)), 0) : D(c.avg_cost)
+    await tx.query('UPDATE item_cost SET avg_cost=$3, book_value = book_value + $4 WHERE company_id=$1 AND sku=$2', [companyId, s.sku, avg.toFixed(4), r2(s.amount).toFixed(2)])
+  }
+  await tx.query('DELETE FROM stock_shortfall_cost WHERE company_id=$1 AND doc_id = ANY($2)', [companyId, ids])
 }
 
 /** The documents that stay: what they counted of the deleted ones is taken off again. */
@@ -446,6 +457,7 @@ export async function removeDocs(tx: Tx, p: Principal, t: DocType, id: string, x
   /** BR-105 amend: runs after the reversal and before the documents are hidden (the amended one gives up its number) */
   beforeHide?: (deletionNo: string) => Promise<void>) {
   await undoMoves(tx, p.companyId, x.moves)
+  await undoShortfall(tx, p.companyId, x.sel.map(d => d.id))
   await fixSurvivors(tx, p, x.chain, x.sel)
   const delId = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'DEL', today())

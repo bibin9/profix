@@ -8,7 +8,8 @@ import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
-import { postJournal } from '../ledger.js'
+import { postJournal, type PostLine } from '../ledger.js'
+import { currentDef } from '../process/engine.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { advanceByBranch, lockAdvance, takeAdvance, depositVatShare, vatOnDepositBack } from './settle.js'
@@ -32,7 +33,7 @@ const money = (field: string) => z.union([z.string(), z.number()]).transform((v,
 
 type Kind = 'customer' | 'supplier'
 interface AdvRow { vat: string; id: string; docNo: string; kind: Kind; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null; ref: string; note: string; postedBy: string | null }
-interface UseRow { vat: string; id: string; advanceId: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; applicationNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }
+interface UseRow { vat: string; id: string; advanceId: string; applicationId: string | null; kind: 'apply' | 'refund' | 'release'; reverses: string | null; auto: boolean; docId: string | null; docNo: string | null; applicationNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }
 
 async function readAdvances(tx: Tx, companyId: string, kind: Kind, id?: string) {
   const a = (await tx.query<AdvRow>(
@@ -44,19 +45,148 @@ async function readAdvances(tx: Tx, companyId: string, kind: Kind, id?: string) 
       WHERE a.company_id=$1 AND a.kind=$2 AND ($3::text IS NULL OR a.id=$3) ORDER BY a.doc_date, a.doc_no`, [companyId, kind, id ?? null])).rows
   if (!a.length) return []
   const u = (await tx.query<UseRow>(
-    `SELECT u.vat, u.id, u.advance_id AS "advanceId", u.kind, u.doc_id AS "docId", COALESCE(b.doc_no, i.doc_no) AS "docNo", x.doc_no AS "applicationNo", to_char(u.doc_date,'YYYY-MM-DD') AS date, u.amount, u.bank_account AS "bankAccount", u.reason
+    `SELECT u.vat, u.id, u.application_id AS "applicationId", u.reverses, u.auto, u.advance_id AS "advanceId", u.kind, u.doc_id AS "docId", COALESCE(b.doc_no, i.doc_no) AS "docNo", x.doc_no AS "applicationNo", to_char(u.doc_date,'YYYY-MM-DD') AS date, u.amount, u.bank_account AS "bankAccount", u.reason
        FROM party_advance_use u
        LEFT JOIN purchase_bill b ON b.company_id=u.company_id AND b.id=u.doc_id
        LEFT JOIN sales_invoice i ON i.company_id=u.company_id AND i.id=u.doc_id
        LEFT JOIN advance_application x ON x.company_id=u.company_id AND x.id=u.application_id
       WHERE u.company_id=$1 AND u.advance_id = ANY($2) ORDER BY u.doc_date, u.posted_at`, [companyId, a.map(x => x.id)])).rows
   return a.map(x => {
-    const uses = u.filter(y => y.advanceId === x.id).map(y => ({ id: y.id, kind: y.kind, docId: y.docId, docNo: y.docNo, applicationNo: y.applicationNo, date: y.date, amount: y.amount, bankAccount: y.bankAccount, reason: y.reason, vat: y.vat }))
+    const uses = u.filter(y => y.advanceId === x.id).map(y => ({ id: y.id, applicationId: y.applicationId, kind: y.kind, reverses: y.reverses, auto: y.auto, docId: y.docId, docNo: y.docNo, applicationNo: y.applicationNo, date: y.date, amount: y.amount, bankAccount: y.bankAccount, reason: y.reason, vat: y.vat }))
     const used = uses.reduce((s, y) => s.plus(y.amount), D(0))
     const vatUsed = uses.reduce((s, y) => s.plus(y.vat), D(0))
     // vatLeft: VAT inside the deposit not yet taken back (client feedback 16 Dec)
     return { ...x, uses, used: used.toFixed(2), left: D(x.amount).minus(used).toFixed(2), vatLeft: D(x.vat).minus(vatUsed).toFixed(2) }
   })
+}
+
+type Adv = Awaited<ReturnType<typeof readAdvances>>[number]
+
+/** Set part of an advance against one of the party's open bills or invoices: the checks, the records and the journal. */
+async function applyTo(tx: Tx, p: Principal, kind: Kind, a: Adv, x: { docId: string; amount: Decimal; date: string; ip?: string; auto?: boolean }) {
+  const table = kind === 'supplier' ? 'purchase_bill' : 'sales_invoice'
+  const partyCol = kind === 'supplier' ? 'supplier_id' : 'customer_id'
+  const doc = (await tx.query<{ doc_no: string; party: string; total: string; paid: string; credited: string; branch_id: string; doc_date: string; po_id: string | null }>(
+    `SELECT doc_no, ${partyCol} AS party, total, paid, ${kind === 'customer' ? 'credited' : '0'} AS credited, branch_id, doc_date::text, ${kind === 'supplier' ? 'po_id' : 'NULL'} AS po_id
+       FROM ${table} WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, x.docId])).rows[0]
+  if (!doc) throw notFound(kind === 'supplier' ? 'Bill' : 'Invoice')
+  if (!x.auto) requireBranch(p, doc.branch_id)
+  if (doc.party !== a.partyId) throw badRequest(`${doc.doc_no} is not for this ${kind}.`)
+  if (kind === 'supplier' && a.orderId && doc.po_id && doc.po_id !== a.orderId) throw badRequest(`This advance is for ${a.orderNo}; ${doc.doc_no} is for another order.`)
+  if (a.uses.some(u => u.kind === 'apply' && u.docId === x.docId && !a.uses.some(r => r.reverses === u.id))) throw conflict(`${a.docNo} was already set against ${doc.doc_no}.`)
+  const open = D(doc.total).minus(doc.paid).minus(doc.credited)
+  if (!open.gt(0)) throw conflict(`${doc.doc_no} has nothing left to pay.`)
+  if (x.amount.gt(a.left)) throw conflict(`Only AED ${D(a.left).toFixed(2)} of ${a.docNo} is left.`)
+  if (x.amount.gt(open)) throw conflict(`${doc.doc_no} has only AED ${open.toFixed(2)} left to pay.`)
+  // and one use of the party's advance account at a time, whichever screen it is used from (financial review 9 Dec)
+  await lockAdvance(tx, p.companyId, a.partyId, kind)
+  const held = await advanceByBranch(tx, p.companyId, a.partyId, kind)
+  const avail = held.reduce((s, h) => s.plus(h.amount), D(0))
+  if (x.amount.gt(avail)) throw conflict(`The ${kind}'s advance account holds only AED ${avail.toFixed(2)}.`)
+  const date = [x.date, doc.doc_date, a.date].sort().at(-1)!
+  const aid = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'ADV', date)
+  await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [p.companyId, aid, docNo, kind, a.partyId, x.docId, date, doc.branch_id, x.amount.toFixed(2), p.userId])
+  const vatBack = kind === 'customer' ? depositVatShare(a, x.amount) : D(0)
+  await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by, vat, auto) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8,$9,$10)`,
+    [p.companyId, randomUUID(), a.id, x.docId, aid, date, x.amount.toFixed(2), p.userId, vatBack.toFixed(2), !!x.auto])
+  await tx.query(`UPDATE ${table} SET paid = paid + $3 WHERE company_id=$1 AND id=$2`, [p.companyId, x.docId, x.amount.toFixed(2)])
+  const lines = kind === 'supplier'
+    ? [{ purpose: 'ap', debit: x.amount, partyId: a.partyId }, ...takeAdvance(held, doc.branch_id, x.amount, 'supplier', a.partyId)]
+    : [...takeAdvance(held, doc.branch_id, x.amount, 'customer', a.partyId), { purpose: 'ar', credit: x.amount, partyId: a.partyId }, ...vatOnDepositBack(vatBack)]
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: doc.branch_id, sourceType: 'advance_application', sourceId: aid,
+    narration: `${a.docNo} set against ${kind === 'supplier' ? 'bill' : 'invoice'} ${doc.doc_no} (${docNo})`, lines })
+  await audit(tx, p, 'apply_advance', table, x.docId, null, { docNo, advance: a.docNo, amount: x.amount.toFixed(2), ...(x.auto ? { automatic: true } : {}) }, x.ip)
+  return { docNo, journal: j?.docNo ?? null, amount: x.amount }
+}
+
+/**
+ * Client list 23 Dec (DA-03, DA-04): take back what was set against an invoice or bill. The entry is reversed on the
+ * date given (Dr Receivables, Cr Advances from Customers, on the branches it was taken from), the invoice owes it
+ * again, and the money is free on the deposit. Nothing already posted is changed.
+ */
+async function releaseUse(tx: Tx, p: Principal, kind: Kind, a: Adv, x: { useId: string; reason: string; date: string; ip?: string }) {
+  const u = a.uses.find(y => y.id === x.useId && y.kind === 'apply')
+  if (!u) throw notFound('Allocation')
+  if (a.uses.some(r => r.reverses === u.id)) throw conflict(`${a.docNo} was already taken back from ${u.docNo ?? 'this document'}.`)
+  const table = kind === 'supplier' ? 'purchase_bill' : 'sales_invoice'
+  const doc = (await tx.query<{ doc_no: string; branch_id: string; paid: string }>(`SELECT doc_no, branch_id, paid FROM ${table} WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, u.docId])).rows[0]
+  if (!doc) throw notFound(kind === 'supplier' ? 'Bill' : 'Invoice')
+  requireBranch(p, doc.branch_id)
+  const amount = D(u.amount)
+  if (amount.gt(doc.paid)) throw conflict(`${doc.doc_no} shows less paid than this allocation. Refresh and try again.`)
+  await lockAdvance(tx, p.companyId, a.partyId, kind)
+  // give it back to the branches the allocation took it from, less what an earlier reversal of the same entry gave back
+  const purpose = kind === 'customer' ? 'customer_advance' : 'supplier_advance'
+  const sign = kind === 'customer' ? 'l.debit - l.credit' : 'l.credit - l.debit'
+  const from = (await tx.query<{ branchId: string; q: string }>(
+    `SELECT l.branch_id AS "branchId", sum(${sign}) AS q FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id
+       JOIN account c ON c.company_id=l.company_id AND c.code=l.account AND c.purpose=$3
+      WHERE j.company_id=$1 AND j.source_type='advance_application' AND (j.source_id=$2 OR j.source_id IN (SELECT id FROM advance_application WHERE company_id=$1 AND reverses=$2))
+      GROUP BY l.branch_id HAVING sum(${sign}) > 0`, [p.companyId, u.applicationId, purpose])).rows
+    .sort((m, k) => (m.branchId === a.branchId ? -1 : k.branchId === a.branchId ? 1 : m.branchId.localeCompare(k.branchId)))
+  let need = amount
+  const back: PostLine[] = []
+  for (const h of from) {
+    if (!need.gt(0)) break
+    const q = Decimal.min(need, D(h.q))
+    need = need.minus(q)
+    back.push(kind === 'customer' ? { purpose, credit: q, partyId: a.partyId, branchId: h.branchId } : { purpose, debit: q, partyId: a.partyId, branchId: h.branchId })
+    if (h.branchId !== doc.branch_id) {
+      back.push(kind === 'customer' ? { purpose: 'inter_branch', debit: q, branchId: h.branchId } : { purpose: 'inter_branch', credit: q, branchId: h.branchId })
+      back.push(kind === 'customer' ? { purpose: 'inter_branch', credit: q, branchId: doc.branch_id } : { purpose: 'inter_branch', debit: q, branchId: doc.branch_id })
+    }
+  }
+  if (need.gt(0)) throw conflict(`The entry that set ${a.docNo} against ${doc.doc_no} was not found in full, so it cannot be taken back here.`)
+  const date = x.date < u.date ? u.date : x.date
+  const aid = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'ADV', date)
+  const vat = D(u.vat)
+  await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by, reverses) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [p.companyId, aid, docNo, kind, a.partyId, u.docId, date, doc.branch_id, amount.neg().toFixed(2), p.userId, u.applicationId])
+  await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, reason, posted_by, vat, reverses) VALUES ($1,$2,$3,'release',$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [p.companyId, randomUUID(), a.id, u.docId, aid, date, amount.neg().toFixed(2), x.reason, p.userId, vat.neg().toFixed(2), u.id])
+  await tx.query(`UPDATE ${table} SET paid = paid - $3 WHERE company_id=$1 AND id=$2`, [p.companyId, u.docId, amount.toFixed(2)])
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: doc.branch_id, sourceType: 'advance_application', sourceId: aid,
+    narration: `${a.docNo} taken back from ${kind === 'supplier' ? 'bill' : 'invoice'} ${doc.doc_no} (${docNo}): ${x.reason}`,
+    lines: [...(kind === 'supplier' ? [{ purpose: 'ap', credit: amount, partyId: a.partyId }] : [{ purpose: 'ar', debit: amount, partyId: a.partyId }]), ...back,
+      ...(vat.gt(0) ? [{ purpose: 'vat_on_advance', debit: vat }, { purpose: 'vat_out', credit: vat }] : [])] })
+  await audit(tx, p, 'release_advance', table, u.docId!, { advance: a.docNo, amount: amount.toFixed(2) }, { docNo, reason: x.reason }, x.ip)
+  return { docNo, journal: j?.docNo ?? null, amount, date }
+}
+
+/**
+ * Client list 23 Dec (DA-02): when an invoice is posted, set the customer's deposits against it by the rule of the
+ * branch: 'order' uses the deposits taken on the invoice's own sales order; 'all' uses those first, then the customer's
+ * general deposits held at the same branch, oldest first. A deposit kept for another open order is never touched. Never
+ * more than the invoice still owes or the deposit has left.
+ */
+export async function autoDeposits(tx: Tx, p: Principal, x: { invoiceId: string; ip?: string }): Promise<{ no: string; amount: string }[]> {
+  const inv = (await tx.query<{ customer_id: string; branch_id: string; so_id: string | null; date: string; open: string }>(
+    `SELECT customer_id, branch_id, so_id, doc_date::text AS date, total - paid - credited AS open FROM sales_invoice WHERE company_id=$1 AND id=$2`, [p.companyId, x.invoiceId])).rows[0]
+  if (!inv || !D(inv.open).gt(0)) return []
+  const mode = (await currentDef(tx, p, 'sales', inv.branch_id))?.rules.depositAuto ?? 'off'
+  if (mode === 'off') return []
+  const orders = (await tx.query<{ so: string }>('SELECT DISTINCT so_id AS so FROM sales_invoice_line WHERE company_id=$1 AND invoice_id=$2 AND so_id IS NOT NULL', [p.companyId, x.invoiceId])).rows.map(r => r.so)
+  if (inv.so_id) orders.push(inv.so_id)
+  // the same lock as Apply advance, taken before the balances are read
+  await lockAdvance(tx, p.companyId, inv.customer_id, 'customer')
+  const mine = (await readAdvances(tx, p.companyId, 'customer')).filter(a => a.partyId === inv.customer_id && D(a.left).gt(0) && a.date <= inv.date)
+  const own = mine.filter(a => a.orderId && orders.includes(a.orderId))
+  const general = mode === 'all' ? mine.filter(a => !a.orderId && a.branchId === inv.branch_id) : []
+  let open = D(inv.open)
+  const done: { no: string; amount: string }[] = []
+  for (const a of [...own, ...general]) {
+    const held = (await advanceByBranch(tx, p.companyId, a.partyId, 'customer')).reduce((s, h) => s.plus(h.amount), D(0))
+    const q = Decimal.min(open, D(a.left), held)
+    if (!q.gt(0)) continue
+    await applyTo(tx, p, 'customer', a, { docId: x.invoiceId, amount: q, date: inv.date, ip: x.ip, auto: true })
+    open = open.minus(q)
+    done.push({ no: a.docNo, amount: q.toFixed(2) })
+    if (!open.gt(0)) break
+  }
+  return done
 }
 
 /** Only the user's branches; the list a role may see: supplier advances for finance or procurement, customer advances for finance. */
@@ -167,41 +297,33 @@ export async function advanceRoutes(app: FastifyInstance) {
         await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`adv:${p.companyId}:${advId}`])
         const a = (await readAdvances(tx, p.companyId, kind, advId))[0]
         if (!a || !canBranch(p, a.branchId)) throw notFound('Advance')
-        const table = kind === 'supplier' ? 'purchase_bill' : 'sales_invoice'
-        const partyCol = kind === 'supplier' ? 'supplier_id' : 'customer_id'
-        const doc = (await tx.query<{ doc_no: string; party: string; total: string; paid: string; credited: string; branch_id: string; doc_date: string; po_id: string | null }>(
-          `SELECT doc_no, ${partyCol} AS party, total, paid, ${kind === 'customer' ? 'credited' : '0'} AS credited, branch_id, doc_date::text, ${kind === 'supplier' ? 'po_id' : 'NULL'} AS po_id
-             FROM ${table} WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, b.docId])).rows[0]
-        if (!doc) throw notFound(kind === 'supplier' ? 'Bill' : 'Invoice')
-        requireBranch(p, doc.branch_id)
-        if (doc.party !== a.partyId) throw badRequest(`${doc.doc_no} is not for this ${kind}.`)
-        if (kind === 'supplier' && a.orderId && doc.po_id && doc.po_id !== a.orderId) throw badRequest(`This advance is for ${a.orderNo}; ${doc.doc_no} is for another order.`)
-        if (a.uses.some(u => u.kind === 'apply' && u.docId === b.docId)) throw conflict(`${a.docNo} was already set against ${doc.doc_no}.`)
-        const open = D(doc.total).minus(doc.paid).minus(doc.credited)
-        if (!open.gt(0)) throw conflict(`${doc.doc_no} has nothing left to pay.`)
-        if (b.amount.gt(a.left)) throw conflict(`Only AED ${D(a.left).toFixed(2)} of ${a.docNo} is left.`)
-        if (b.amount.gt(open)) throw conflict(`${doc.doc_no} has only AED ${open.toFixed(2)} left to pay.`)
-        // and one use of the party's advance account at a time, whichever screen it is used from (financial review 9 Dec)
-        await lockAdvance(tx, p.companyId, a.partyId, kind)
-        const held = await advanceByBranch(tx, p.companyId, a.partyId, kind)
-        const avail = held.reduce((s, h) => s.plus(h.amount), D(0))
-        if (b.amount.gt(avail)) throw conflict(`The ${kind}'s advance account holds only AED ${avail.toFixed(2)}.`)
-        const date = [b.date, doc.doc_date, a.date].sort().at(-1)!
-        const aid = randomUUID()
-        const docNo = await nextDocNo(tx, p.companyId, 'ADV', date)
-        await tx.query(`INSERT INTO advance_application (company_id, id, doc_no, kind, party_id, doc_id, doc_date, branch_id, amount, posted_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [p.companyId, aid, docNo, kind, a.partyId, b.docId, date, doc.branch_id, b.amount.toFixed(2), p.userId])
-        const vatBack = kind === 'customer' ? depositVatShare(a, b.amount) : D(0)
-        await tx.query(`INSERT INTO party_advance_use (company_id, id, advance_id, kind, doc_id, application_id, doc_date, amount, posted_by, vat) VALUES ($1,$2,$3,'apply',$4,$5,$6,$7,$8,$9)`,
-          [p.companyId, randomUUID(), a.id, b.docId, aid, date, b.amount.toFixed(2), p.userId, vatBack.toFixed(2)])
-        await tx.query(`UPDATE ${table} SET paid = paid + $3 WHERE company_id=$1 AND id=$2`, [p.companyId, b.docId, b.amount.toFixed(2)])
-        const lines = kind === 'supplier'
-          ? [{ purpose: 'ap', debit: b.amount, partyId: a.partyId }, ...takeAdvance(held, doc.branch_id, b.amount, 'supplier', a.partyId)]
-          : [...takeAdvance(held, doc.branch_id, b.amount, 'customer', a.partyId), { purpose: 'ar', credit: b.amount, partyId: a.partyId }, ...vatOnDepositBack(vatBack)]
-        const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: doc.branch_id, sourceType: 'advance_application', sourceId: aid,
-          narration: `${a.docNo} set against ${kind === 'supplier' ? 'bill' : 'invoice'} ${doc.doc_no} (${docNo})`, lines })
-        await audit(tx, p, 'apply_advance', table, b.docId, null, { docNo, advance: a.docNo, amount: b.amount.toFixed(2) }, req.ip)
-        return { ...(await readAdvances(tx, p.companyId, kind, advId))[0]!, journal: j?.docNo ?? null, applicationNo: docNo }
+        const r = await applyTo(tx, p, kind, a, { docId: b.docId, amount: b.amount, date: b.date, ip: req.ip })
+        return { ...(await readAdvances(tx, p.companyId, kind, advId))[0]!, journal: r.journal, applicationNo: r.docNo }
+      })
+    })
+
+    /** Take an allocation back, or move it: with toDocId the same amount (as far as that document owes) goes to another invoice or bill at once. */
+    app.post(`${base}/:id/release`, async req => {
+      const p = me(req)
+      requirePerm(p, 'finance', 'post')
+      const advId = (req.params as { id: string }).id
+      const b = z.object({ useId: z.string().min(1), reason: z.string().trim().max(200), date: docDate, toDocId: z.string().min(1).optional() }).parse(req.body)
+      if (!b.reason) throw badRequest('Say why it is taken back, for example "Set against the wrong invoice".')
+      return withCompany(db, p.companyId, async tx => {
+        await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`adv:${p.companyId}:${advId}`])
+        const read = async () => (await readAdvances(tx, p.companyId, kind, advId))[0]
+        const a = await read()
+        if (!a || !canBranch(p, a.branchId)) throw notFound('Advance')
+        if (b.toDocId && a.uses.find(u => u.id === b.useId)?.docId === b.toDocId) throw badRequest('Choose another document to move it to.')
+        const r = await releaseUse(tx, p, kind, a, { useId: b.useId, reason: b.reason, date: b.date, ip: req.ip })
+        let moved: { docNo: string; amount: Decimal } | null = null
+        if (b.toDocId) {
+          const table = kind === 'supplier' ? 'purchase_bill' : 'sales_invoice'
+          const to = (await tx.query<{ open: string }>(`SELECT total - paid ${kind === 'customer' ? '- credited' : ''} AS open FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, b.toDocId])).rows[0]
+          if (!to) throw notFound(kind === 'supplier' ? 'Bill' : 'Invoice')
+          moved = await applyTo(tx, p, kind, (await read())!, { docId: b.toDocId, amount: D(to.open).gt(0) ? Decimal.min(r.amount, D(to.open)) : r.amount, date: b.date, ip: req.ip })
+        }
+        return { ...(await read())!, journal: r.journal, applicationNo: r.docNo, movedAmount: moved?.amount.toFixed(2) ?? null }
       })
     })
   }

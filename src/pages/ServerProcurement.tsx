@@ -1,3 +1,5 @@
+import { RelatedDocs } from '../drawers/Related'
+import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { tStatus, t as tx } from '../lib/i18n'
 import { useEffect, useState } from 'react'
@@ -78,7 +80,7 @@ export function ServerMaterialRequestsPage() {
         <div data-testid="mr-panel">
           <p className="small muted">{mr.purpose} · for {mr.whName} · needed by {fmtDate(mr.neededBy)} · asked by {mr.requestedByName ?? ''} on {fmtDate(mr.date)}{mr.decidedByName ? ` · ${mr.status === 'Rejected' ? 'rejected' : 'approved'} by ${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}` : ''}</p>
           <table className="dt"><thead><tr><th>Item</th><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{mr.plan.length > 0 && <th>Suggestion</th>}</tr></thead>
-            <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span></td><td className="num">{q(l.qty)}</td><td className="num">{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num">{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num"><b>{q(l.open)}</b></td>
+            <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{q(l.qty)}</td><td className="num">{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num">{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num"><b>{q(l.open)}</b></td>
               {mr.plan.length > 0 && <td className="small" data-testid={`mr-plan-${l.sku}`}>{p ? <>{n(p.transfer) > 0 && <span>Move <b>{q(p.transfer)}</b> from {p.fromName}. </span>}{n(p.buy) > 0 && <span>Buy <b>{q(p.buy)}</b>.</span>}{n(p.onOrder) > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {mr.whName}: <b>{q(p.onOrder ?? '0')}</b> ({p.onOrderPOs?.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
           {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
           {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
@@ -91,6 +93,7 @@ export function ServerMaterialRequestsPage() {
             {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
             {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
           </div>}
+          <RelatedDocs type="mr" id={mr.id} />
           <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
         </div>
       </Section>}
@@ -160,7 +163,7 @@ export function ServerSupplierQuotesPage() {
           {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
           <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
             <thead><tr><th>Item</th><th className="num">Qty</th>{rfq.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{s.name}</th>)}</tr></thead>
-            <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><div className="small muted">Cost now {fmtAED(n(l.lastCost))}</div></td><td className="num">{q(l.qty)}</td>
+            <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /><div className="small muted">Cost now {fmtAED(n(l.lastCost))}</div></td><td className="num">{q(l.qty)}</td>
               {rfq.suppliers.map(s => { const o = rfq.offers.find(x => x.supplierId === s.supplierId && x.sku === l.sku); const low = o && n(o.price) <= n(rfq.lowest[l.sku]) + 1e-9
                 return <td key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{rfq.actions.includes('offer') ? <OfferInput key={o ? `${o.price}-${o.leadDays}` : 'new'} rfq={rfq} supplierId={s.supplierId} sku={l.sku} onSaved={() => void reload()} /> : null}
                   {o ? <span className={cx('offer', low && 'best')}><b>{fmtAED(n(o.price))}</b> <span className="small muted">{o.leadDays} days</span>{low && <Badge tone="green">Lowest</Badge>}</span> : !rfq.actions.includes('offer') && <span className="muted">No quote</span>}</td> })}</tr>)}</tbody>
@@ -177,6 +180,7 @@ export function ServerSupplierQuotesPage() {
             <Btn variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen || (notBest && reason.trim().length < 3)} onClick={award} data-testid="rfq-award">Award and raise PO</Btn>
             {rfq.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => cancelRfqOnServer(rfq.id), `${rfq.docNo} cancelled.`).then(r => { if (r) void reload() })} data-testid="rfq-cancel">Cancel RFQ</Btn>}
           </div>}
+          <RelatedDocs type="rfq" id={rfq.id} />
           <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
         </div>
       </Section>}
