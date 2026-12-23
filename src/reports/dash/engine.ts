@@ -4,7 +4,7 @@
    books cannot give, or that the role may not see, says so instead of showing a number. Dashboards are saved per user
    and per company in this browser. */
 import type { Index } from '../../lib/engine'
-import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
+import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills } from '../../lib/accounting'
 import { addDays, daysBetween, monthLabel, round2, uid } from '../../lib/util'
 import { comparePeriod, filterLines, marginOf, presets, profitLines, type ProfitLine } from '../mis/profit'
@@ -229,7 +229,7 @@ export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}, sel0: DashS
     const q = st.get(key(it.sku, wh.id)) ?? 0; if (q <= 0) continue
     const keys: Partial<Record<DimId, string>> = { warehouse: wh.name, item: `${it.sku} ${it.name}`, category: it.category || '(blank)', branch: idx.branches.get(wh.branchId)?.name ?? wh.branchId }
     if (can && !same && sel && keys[sel.dim] !== sel.value) continue
-    const v = q * avgCostAsOf(idx, it.sku, today); total += v
+    const v = stockLineValue(idx, it.sku, q, today); total += v
     const k = keys[w.dim === 'warehouse' || w.dim === 'item' ? w.dim : 'category']!
     vals.set(k, (vals.get(k) ?? 0) + v)
   }

@@ -78,6 +78,8 @@ test('Workflow Studio: a rule on Journal entry and one on Tax invoice, from the 
   await shot(page, '03-owner-journal-rule-in-words')
   await page.getByTestId('ps-panel-done').click()
   await page.getByTestId('ps-publish').click(); await page.getByTestId('ps-publish-note').fill('Journals'); await page.getByTestId('ps-publish-save').click()
+  // "is live" is on the page before this publish too (version 1): wait for the rule itself to be in the live setup
+  await expect.poll(async () => ((await get(page, '/process/setup')).templates.find((t: Row) => t.id === 'pt-books').live.definition.approvals ?? []).map((a: Row) => [a.gate, a.name])).toEqual([['journal.post', 'Journals above 1,000']])
   await expect(page.getByTestId('ps-state')).toContainText('is live')
   // the rest of the rules, through the same calls the screen makes
   const lv = (...l: object[]) => l
@@ -89,6 +91,9 @@ test('Workflow Studio: a rule on Journal entry and one on Tax invoice, from the 
   const books = (await get(page, '/process/setup')).templates.find((t: Row) => t.id === 'pt-books').live.definition
   await call(page, '/process/templates/pt-books/draft', { definition: { ...books, approvals: [...books.approvals, rule('stock_entry.post', 'Every stock entry', lv({ roles: ['owner'] }))] } }, 'put')
   await call(page, '/process/templates/pt-books/publish', { note: 'test' })
+  // the tests after this one stand on these rules: every one of them is live
+  const live = ((await get(page, '/process/setup')).templates as Row[]).filter(t => ['pt-sales', 'pt-purchase', 'pt-books'].includes(t.id)).flatMap(t => (t.live.definition.approvals ?? []).map((a: Row) => a.gate))
+  expect(live.sort()).toEqual(['bill.post', 'delivery.post', 'invoice.post', 'journal.post', 'stock_entry.post', 'supplier_payment.post'])
 })
 
 test('Finance: Submit sends the journal; only Withdraw is left; taken back it can be changed; sent again', async ({ page }) => {

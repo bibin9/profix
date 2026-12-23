@@ -203,7 +203,10 @@ test('the buttons and the keyboard: move, duplicate, copy to another document, r
   await shot(page, '2b-12-owner-rule-pasted-on-quotation')
   await page.keyboard.press('Control+z'); await expect(page.getByTestId('ps-save')).toHaveCount(0)
   // typing in a box never sets off a shortcut of the chart
-  await page.getByTestId('ps-doc-sales_order').click(); await page.getByTestId('cv-rule-Above AED 100').click(); await page.getByTestId('cv-name').press('End'); await page.getByTestId('cv-name').press('Backspace'); await expect.poll(() => rulesOn(page)).toEqual(['Above AED 1,000', 'Above AED 10'])
+  await page.getByTestId('ps-doc-sales_order').click(); await page.getByTestId('cv-rule-Above AED 100').click()
+  // to the end of the name: on a Mac the End key does not move the caret in a box
+  await page.getByTestId('cv-name').press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End'); expect(await page.getByTestId('cv-name').evaluate((e: HTMLInputElement) => e.selectionStart === e.value.length && e.selectionEnd === e.value.length)).toBe(true)
+  await page.getByTestId('cv-name').press('Backspace'); await expect.poll(() => rulesOn(page)).toEqual(['Above AED 1,000', 'Above AED 10'])
   await page.getByTestId('cv-undo').click()
 })
 
