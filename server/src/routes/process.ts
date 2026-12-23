@@ -10,6 +10,7 @@ import * as proc from '../process/engine.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
 import { SAVED_DOCS, walk } from '../process/walk.js'
+import { PROGRESS_TYPES, progress } from '../process/progress.js'
 import { mailSettings, mailReady } from '../mail.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
@@ -458,6 +459,13 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     const q = z.object({ scope: z.enum(['mine', 'sent', 'all']).default('mine') }).parse(req.query)
     return withCompany(db, p.companyId, tx => proc.inbox(tx, p, q.scope))
+  })
+
+  /** The live path: where one document stands in its process, for whoever may open that document. It only reads. */
+  app.get('/process/progress/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = z.object({ type: z.enum(PROGRESS_TYPES), id: z.string().min(1).max(80) }).parse(req.params)
+    return withCompany(db, p.companyId, tx => progress(tx, p, type, id))
   })
 
   /* My Tasks: every approval in one list, those of the setup above and those the modules carry themselves (process/tasks.ts). */
