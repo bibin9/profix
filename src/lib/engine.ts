@@ -599,6 +599,9 @@ export function avgCostAsOf(idx: Index, sku: string, asOf: string): number {
   if (lo > 0) v = tl[lo - 1]!.avg
   return v
 }
+/** Value of one item in one warehouse, rounded to the fils once: the rule of Stock on Hand & Valuation (and of the server's
+ *  stock list). Every stock total adds these lines, so a total, its breakdowns and the report agree (PFQA-002). */
+export const stockLineValue = (idx: Index, sku: string, qty: number, asOf: string): number => round2(qty * avgCostAsOf(idx, sku, asOf))
 export function stockAsOf(idx: Index, asOf: string): Map<string, number> {
   const out = new Map<string, number>()
   for (const m of idx.sorted) { if (m.date > asOf) break; out.set(key(m.sku, m.wh), (out.get(key(m.sku, m.wh)) ?? 0) + m.qty) }
