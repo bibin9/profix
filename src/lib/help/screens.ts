@@ -1272,7 +1272,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Set up on a step to open its side panel: approval rules, allowed skips and mandatory fields.' },
     ] },
     { title: 'Add an approval rule', clicks: [
-      { do: 'In the side panel click Add rule. Give it a name, set when it applies (amount from and to, discount above, margin below, over the credit limit, item category, branch) and who approves at each level, by role or by named user.', see: 'Levels run one after the other. Inside a level choose whether one approver is enough or all must approve.' },
+      { do: 'In the side panel click Add rule. Give it a name, set when it applies (amount from and to, discount above, margin below, over the credit limit, item category, branch) and who approves at each level, by role or by named user.', see: 'Levels run one after the other. Under "When is it asked?" a level can instead be asked at the same time as the one before it: both are told at once, and the document goes on when both have approved. Inside a level choose whether one approver is enough or all must approve.' },
       { do: 'To escalate, enter the hours to wait and who it goes to after that.' },
     ] },
     { title: 'Set the business rules and notifications', clicks: [

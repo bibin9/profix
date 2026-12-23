@@ -4,6 +4,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'order-of-sales-documents': 'Which comes first when you sell: the delivery note, the invoice or the payment. The first choice is what the screens lead with; tick others to allow them too.',
   'still-to-invoice': 'What can go on this invoice now. Where the invoice comes first, this includes goods still in the store.',
   'why-is-it-moved': 'The reason the approval goes to someone else, such as leave. It is kept in the audit log.',
+  'when-is-it-asked': 'After the approval before it, or at the same time. Those asked at the same time are told together, and the document goes on when all of them have approved.',
+  'which-approval-is-moved': 'The document waits for more than one approval now. Only the one you choose goes to the other person.',
   'who-should-decide-it': 'The person who decides this approval instead. They must be able to see the branch of the document.',
   'sent-by': 'The person who sends the document for approval. Choosing one shows which managers would approve it.',
   'payment-terms': 'The payment days of the customer or supplier to try the rules with.',

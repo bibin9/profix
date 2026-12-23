@@ -1,4 +1,4 @@
-import { logoSvg } from './brand'
+import { logoSvg, tagline } from './brand'
 import { MODULES } from './store'
 import { screenGroups } from './masters'
 import { EDITIONS, EDITION_HIDES, INDUSTRIES, PAGE_NEEDS, MODULE_NEEDS, type EditionId, type IndustryId } from './industry'
@@ -67,7 +67,7 @@ thead tr:last-child th{font-weight:600;color:#5a6678;text-align:center;width:13%
 td.y,td.n,td.t{text-align:center}td.y{color:#0f766e;font-weight:700}td.n{color:#a0aab8}td.t{font-size:7.6px}tr.d td:first-child{font-weight:650}
 .ai{background:#6d28d9;color:#fff;border-radius:3px;padding:0 3px;font-size:7px;font-weight:700}.ind{color:#5a6678;font-size:7px;border:1px solid #d9e0ea;border-radius:3px;padding:0 3px}
 .foot{color:#5a6678;margin-top:4px;font-size:8.4px}
-</style></head><body><h1 style="display:flex;align-items:center;gap:8px">${logoSvg(22)} ${esc(product)}: Starter, Business and Enterprise</h1><p class="sub">One product in three sizes. Each company is set up for its industry: screens tagged with an industry appear only for companies in that industry. Bold rows differ between editions. UAE pack included in every edition: 5% VAT and VAT 201, corporate tax, post-dated cheques, Emirates ID and visa tracking. WPS payroll and gratuity come with Business and Enterprise.</p>
+</style></head><body><h1 style="display:flex;align-items:center;gap:8px">${logoSvg(22)} ${esc(product)}: Starter, Business and Enterprise <span data-print="tagline" style="margin-inline-start:auto;font-size:9px;font-weight:400;color:#5a6678">${tagline()}</span></h1><p class="sub">One product in three sizes. Each company is set up for its industry: screens tagged with an industry appear only for companies in that industry. Bold rows differ between editions. UAE pack included in every edition: 5% VAT and VAT 201, corporate tax, post-dated cheques, Emirates ID and visa tracking. WPS payroll and gratuity come with Business and Enterprise.</p>
 <div class="cards">${blurbs}</div><div class="cols">${tables}</div>
 </body></html>`
 }

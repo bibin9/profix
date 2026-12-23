@@ -1,6 +1,7 @@
 // BRD v1.2 stream B: payables ageing (BR-43), due and overdue payables printout (BR-44), purchase register (BR-45) and
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
+import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
 import { AlertTriangle, CalendarClock, PackageCheck, Printer, Receipt, Scale, Wallet } from 'lucide-react'
@@ -53,7 +54,7 @@ function PartyFilters({ sup, setSup, branch, setBranch, cur, setCur }: { sup: st
 }
 
 const printPage = (d: ReturnType<typeof useApp>['idx']['data'], title: [string, string], sub: string, body: string) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(d.company.brandColor ?? '#0f766e')} .sub td{background:#f9fafb;font-weight:600} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
-  ${header(d, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>${body}<div class="foot">${esc(d.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}</div></body></html>`, 'report')
+  ${header(d, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>${body}<div class="foot">${esc(d.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
 
 /* =================== BR-43: payables ageing =================== */
 export function ServerPayablesAgeingPage() {
