@@ -3,6 +3,7 @@
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
+import { usePages } from '../components/PagedRows'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
@@ -230,20 +231,21 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
 /** Transfer requests waiting for this user's branch to decide: on Approvals and on Home, each one a click from its popup. */
 export function TransferRequestsWaiting({ compact }: { compact?: boolean }) {
   const { idx, openDrawer, server } = useApp()
-  if (!server) return null
-  const rows = idx.data.transfers.filter(t => t.actions?.includes('approve'))
+  const rows = !server ? [] : idx.data.transfers.filter(t => t.actions?.includes('approve'))
+  const pages = usePages(rows, 'Transfer requests')
   if (!rows.length) return null
   const name = (wh: string, n?: string) => idx.whs.get(wh)?.name ?? n ?? wh
   return (
     <div className={compact ? 'callout trq-waiting' : 'card trq-waiting'} style={compact ? { margin: '12px 0' } : { padding: 14, marginBottom: 14 }} data-testid={compact ? 'home-trq-waiting' : 'appr-trq-waiting'}>
       <b>{tf('{n} transfer request(s) waiting for your approval', { n: rows.length })}</b>
       <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
-        {rows.slice(0, compact ? 3 : 50).map(t => <li key={t.id}>
+        {(compact ? rows.slice(0, 3) : pages.rows).map(t => <li key={t.id}>
           <button type="button" className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })} data-testid={`trq-open-${t.no}`}><b>{t.no}</b></button>
           {' · '}{tf('{to} asks {from}', { to: name(t.toWh, t.toName), from: name(t.fromWh, t.fromName) })}{' · '}{t.lines.map(l => `${fmtQty(l.requested ?? l.qty)} × ${l.sku}`).join(', ')}
           {t.neededBy ? ` · ${tf('needed by {date}', { date: fmtDate(t.neededBy) })}` : ''}{t.reason ? ` · ${t.reason}` : ''}
         </li>)}
       </ul>
+      {!compact && pages.pager}
     </div>
   )
 }

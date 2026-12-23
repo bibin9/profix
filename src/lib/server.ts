@@ -656,7 +656,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // post-dated cheques, filed VAT returns and bank reconciliations (functionality list, item 2)
   const [pdcs, vrs, recs] = await Promise.all([early.pdcs, early.vatReturns, early.bankRecs])
   d.pdcs = pdcs.map((c): PDC => ({ id: c.id, no: c.no, direction: c.direction, partyId: c.partyId, chequeNo: c.chequeNo, bankName: c.bankName ?? '', chequeDate: c.chequeDate, receivedOn: c.receivedOn,
-    amount: n(c.amount), bankAccount: c.bankAccount, status: c.status as PDC['status'], allocations: c.allocations.map(a => ({ docId: a.docId, amount: n(a.amount) })),
+    amount: n(c.amount), bankAccount: c.bankAccount, ...(c.branchId ? { branchId: c.branchId } : {}), status: c.status as PDC['status'], allocations: c.allocations.map(a => ({ docId: a.docId, amount: n(a.amount) })),
     history: c.history.map(h => ({ date: h.date, status: h.status as PDC['status'], by: h.by ?? '', ...(h.note ? { note: h.note } : {}) })),
     ...(c.depositedOn ? { depositedOn: c.depositedOn } : {}), ...(c.clearedOn ? { clearedOn: c.clearedOn } : {}), ...(c.bouncedOn ? { bouncedOn: c.bouncedOn } : {}), ...(c.cancelledOn ? { cancelledOn: c.cancelledOn } : {}), ...(c.reason ? { reason: c.reason } : {}) }))
   d.vatReturns = vrs.map(v => ({ id: v.id, no: v.no, period: v.period, label: v.label, from: v.from, to: v.to, filedOn: v.filedOn, by: v.by ?? '', outVat: n(v.outVat), inVat: n(v.inVat), payable: n(v.payable), journalId: v.journalId ?? '',

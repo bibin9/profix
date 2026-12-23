@@ -51,6 +51,7 @@ html.dark .lflag-warn, [data-theme="dark"] .lflag-warn { background: #3a2a14; co
 .side-panel { position: absolute; z-index: 40; inset-inline-end: 0; top: 0; bottom: 0; width: min(620px, 100%); display: flex; flex-direction: column; background: var(--bg);
   border-inline-start: 1px solid var(--line); box-shadow: -12px 0 32px rgba(15, 27, 45, .22); outline: none; animation: slide .14s ease-out; }
 .side-panel-page { position: fixed; z-index: 70; }
+.side-panel-below { z-index: 45; }
 @media (prefers-reduced-motion: reduce) { .side-panel { animation: none; } }
 .side-panel-head { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; background: var(--card); border-bottom: 1px solid var(--line); }
 .side-panel-titles { flex: 1; min-width: 0; }

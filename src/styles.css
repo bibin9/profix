@@ -4317,3 +4317,8 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .bfile-paper { position: static; }
   .bfile-pages { max-height: 45vh; }
 }
+
+/* 23 Dec: the search over a long list of tick boxes (approvers, categories) stands on its own line above them */
+.ps-tick-find { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
+.ps-tick-find input { flex: 0 1 320px; min-width: 0; font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); }
+.grid-pager [data-testid="grid-page"] { white-space: nowrap; }

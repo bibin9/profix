@@ -105,7 +105,7 @@ export function ServerPayablesAgeingPage() {
         <label className="tf"><span>Age</span><select value={bucket} onChange={e => setBucket(e.target.value)} data-testid="pa-bucket"><option value="">All</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
       </div>
       {err && <p className="field-error" data-testid="pa-error">{err}</p>}
-      <div className="card table-card" data-testid="pa-table"><DataTable rows={rows} onRowClick={x => setDrill(String(x._id) === drill ? null : String(x._id))} highlight={x => String(x._id) === drill}
+      <div className="card table-card" data-testid="pa-table"><DataTable tools searchScope caption="Payables Ageing" rows={rows} onRowClick={x => setDrill(String(x._id) === drill ? null : String(x._id))} highlight={x => String(x._id) === drill}
         empty={<EmptyState title="Nothing owed">No supplier bill is open on this date.</EmptyState>}
         cols={[{ key: 'name', label: 'Supplier', sticky: true, noProfile: true }, { key: 'code', label: 'Code', defaultHidden: true }, ...buckets.map(b => ({ key: b.id, label: b.label, type: 'aed' as const, total: true })), { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'docs', label: 'Bills', type: 'num' }, { key: 'oldest', label: 'Oldest (days past due)', type: 'num', render: x => Number(x.oldest) > 0 ? String(x.oldest) : '-' }, { key: 'cur', label: 'Foreign currency', defaultHidden: true }]} /></div>
       {r && <Section title={drill ? `Bills of ${idx.suppliers.get(drill)?.name ?? ''}` : 'Bills behind the figures'}>

@@ -17,6 +17,7 @@ import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
 import { ProcessBox } from '../components/ProcessBox'
 import { procOf, type ProcDocType } from '../lib/process'
+import { useFindPages } from '../components/PagedRows'
 import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { countSheet } from '../lib/stock'
 import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
@@ -270,21 +271,28 @@ export function PostingDraftView({ id }: { id: string }) {
   )
 }
 
+/** What the search of the drafts looks at: all that the row shows. */
+const draftText = (d: SPostingDraft) => { const a = d.status === 'draft' && d.approval ? APPROVAL_WORDS[d.approval.status]?.[0] : d.lastError ? 'Submit refused' : STATUS_WORDS[d.status]
+  return [d.draftNo, d.date ?? '', d.date ? fmtDate(d.date) : '', d.party, d.summary, d.createdByName, tx(d.typeLabel), a ? `${a} ${tx(a)}` : '', ...(d.amount == null ? [] : [fmtAED(Number(d.amount)), Number(d.amount).toFixed(2)])].join(' ') }
+
 /** The Draft tab of a posting list: the open drafts of its document type. */
 export function PostingDraftTable({ rows }: { rows: SPostingDraft[] | null }) {
   const { openDrawer } = useApp()
+  const list = useFindPages(rows ?? [], draftText, 'Drafts', 'pdraft')
   if (!rows) return <p className="muted" style={{ padding: 14 }}>{tx('Loading drafts…')}</p>
   const party = tx(rows.length && rows.every(d => PARTY_WORDS[d.docType] === PARTY_WORDS[rows[0]!.docType]) ? PARTY_WORDS[rows[0]!.docType] ?? 'Customer or supplier' : 'For')
   if (!rows.length) return <p className="muted" style={{ padding: 14 }} data-testid="pdraft-none">{tx('No drafts. Save keeps a document here until it is submitted.')}</p>
-  return (
-    <table className="dt line-cards" data-testid="pdraft-table"><thead><tr><th>{tx('Draft')}</th><th>{tx('Date')}</th><th>{party}</th><th>{tx('Details')}</th><th className="num">{tx('Amount')}</th><th>{tx('Saved by')}</th><th>{tx('Age')}</th><th>{tx('Status')}</th></tr></thead>
-      <tbody>{rows.map(d => <tr key={d.id} className="clickable" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`pdraft-row-${d.draftNo}`}>
+  return (<>
+    {list.box}{list.none}
+    {!list.none && <table className="dt line-cards" data-testid="pdraft-table"><thead><tr><th>{tx('Draft')}</th><th>{tx('Date')}</th><th>{party}</th><th>{tx('Details')}</th><th className="num">{tx('Amount')}</th><th>{tx('Saved by')}</th><th>{tx('Age')}</th><th>{tx('Status')}</th></tr></thead>
+      <tbody>{list.rows.map(d => <tr key={d.id} className="clickable" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`pdraft-row-${d.draftNo}`}>
         <td data-label={tx('Draft')}><button type="button" className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'posting-draft', id: d.id }) }}><b>{d.draftNo}</b></button></td>
         <td data-label={tx('Date')}>{d.date ? fmtDate(d.date) : ''}</td><td data-label={party}>{d.party}</td><td data-label={tx('Details')}>{d.summary}</td>
         <td className="num" data-label={tx('Amount')}>{d.amount != null ? fmtAED(Number(d.amount)) : ''}</td><td data-label={tx('Saved by')}>{d.createdByName}</td>
         <td data-label={tx('Age')}>{d.ageDays > 30 ? <Badge tone="red">{tf('{n} days', { n: d.ageDays })}</Badge> : tf('{n} days', { n: d.ageDays })}</td>
         <td data-label={tx('Status')}><DraftStatus d={d} /></td>
-      </tr>)}</tbody></table>
+      </tr>)}</tbody></table>}
+    {list.pager}</>
   )
 }
 

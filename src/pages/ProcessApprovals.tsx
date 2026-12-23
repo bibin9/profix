@@ -7,6 +7,7 @@ import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
 import { t as tx, tf } from '../lib/i18n'
 import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateStepOnServer, musterStepOnServer, payrollStepOnServer } from '../lib/server'
+import { usePages } from '../components/PagedRows'
 import { SidePanel } from './ProcessSetup'
 import { TodoList } from './TodoList'
 import { approveManyOnServer, takeTodoNext, todosOnServer, TODO_EVENT, tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, isMaster, type Delegate, type ManyResult, type MasterKind, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
@@ -84,7 +85,8 @@ export function ServerApprovals() {
   const docOn = docs.includes(doc) ? doc : '', branchOn = branches.some(([id]) => id === branch) ? branch : ''
   const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const shown = (rows ?? []).filter(r => (!docOn || r.doc === docOn) && (!branchOn || r.branchId === branchOn) && (!late || r.overdue)
-    && (!words.length || (hay => words.every(w => hay.includes(w)))([r.docNo, r.doc, r.party, r.requestedBy, r.rule ?? '', ...r.reasons].join(' ').toLowerCase())))
+    && (!words.length || (hay => words.every(w => hay.includes(w)))([r.docNo, r.doc, tx(r.doc), r.party, r.branchName, tx(r.branchName), r.requestedBy, r.rule ?? '', r.note, r.waitingFor ?? '', tx(WORD[r.status] ?? r.status), when(r.requestedAt), ...(r.amount == null ? [] : [r.amount, fmtAED(Number(r.amount)), Number(r.amount).toFixed(2)]), ...r.reasons].join(' ').toLowerCase())))
+  const pages = usePages(shown, 'My Tasks', [tab, words.join(' '), docOn, branchOn, late].join('|'))
   const together = tab === 'mine' ? shown.filter(r => r.bulk) : [], chosen = together.filter(r => picked.includes(r.id)).slice(0, 50)
   const pick = (r: TaskRow) => setPicked(picked.includes(r.id) ? picked.filter(x => x !== r.id) : [...picked, r.id])
   const approveMany = (rows: TaskRow[]) => void serverAct(() => approveManyOnServer(rows.map(r => r.id))).then(done => { if (done) { setMany({ rows, done }); setPicked([]) } })
@@ -123,7 +125,7 @@ export function ServerApprovals() {
           : !rows.length ? <EmptyState title={EMPTY[tab][0]}>{tx(EMPTY[tab][1])}</EmptyState>
           : !shown.length && filtered ? <EmptyState title="Nothing matches these filters" action={<Btn onClick={clear} data-testid="pa-clear">Clear filters</Btn>}>{tx('Change the search or the filters to see more.')}</EmptyState> : (
           <table className="dt dt-stack" data-testid="pa-table"><thead><tr><th>{tx('Document')}</th><th>{tx('For')}</th><th className="num">{tx('Value')}</th><th>{tx('Why it needs approval')}</th><th>{tx('Sent by')}</th><th>{tx('Status')}</th><th className="sticky-r" /></tr></thead>
-            <tbody>{shown.map(r => <Fragment key={`${r.source}-${r.id}`}>
+            <tbody>{pages.rows.map(r => <Fragment key={`${r.source}-${r.id}`}>
               <tr data-testid={`pa-row-${r.docNo}`}>
                 <td>{together.length > 1 && r.bulk && <input type="checkbox" className="pa-pick" checked={chosen.some(x => x.id === r.id)} onChange={() => pick(r)} aria-label={tf('Choose {no}', { no: r.docNo })} data-testid={`pa-pick-${r.docNo}`} />}<button className="link" onClick={() => show(r)} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{tx(r.doc)} · {tx(r.branchName)}</div></td>
                 <td data-stack-label={tx('For')}>{r.party || '–'}</td><td className="num" data-stack-label={tx('Value')}>{r.amount == null ? '–' : fmtAED(Number(r.amount))}</td>
@@ -144,6 +146,7 @@ export function ServerApprovals() {
               </tr>
               {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>{r.source === 'workflow' ? `${tf('Level {n}', { n: s.level })}${s.side ? `, ${s.side}` : ''}: ` : ''}{tx(WORD[s.decision] ?? s.decision)}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> ({tf('for {who}', { who: s.actingFor })})</span> : null}</span></li>)}</ul></td></tr>}
             </Fragment>)}</tbody></table>)}
+        {pages.pager}
       </div>}
       {!todo && <Delegates />}
       {many && <Many rows={many.rows} done={many.done} busy={busy} onClose={() => setMany(null)} onApprove={() => approveMany(many.rows)} />}

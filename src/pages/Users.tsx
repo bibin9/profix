@@ -1,3 +1,4 @@
+import { useFindPages } from '../components/PagedRows'
 import { Fragment, useState } from 'react'
 import { Plus, Lock, Pencil, ChevronDown, ChevronRight } from 'lucide-react'
 import { useApp, MODULES } from '../lib/store'
@@ -56,6 +57,7 @@ export function UsersRoles() {
     if (p.branches !== undefined) out.push({ key: 'branches', text: fill(tr('Branch access: {from} to {to}'), { from: branchText(u.branches), to: branchText(p.branches) }) })
     if (p.active !== undefined) out.push({ key: 'active', text: p.active ? tr('Active again: they can sign in') : tr('Not active: they can no longer sign in') })
     return out }
+  const userList = useFindPages(data.users, u => [u.name, u.email ?? '', u.username ?? '', roleName_(u.roleId), branchText(u.branches), tr(u.active ? 'Active' : 'Not active')].join(' '), 'Users', 'users')
   const confirmTitle = (u: AppUser, p: UserPatch) => Object.keys(p).length === 1 && p.roleId !== undefined ? fill(tr("Change {name}'s role from {from} to {to}?"), { name: u.name, from: roleName_(u.roleId), to: roleName_(p.roleId) })
     : fill(tr("Save the changes to {name}'s access?"), { name: u.name })
   const setUser = (id: string, patch: Partial<AppUser>) => server ? void serverAct(() => patchUserOnServer(id, serverUserPatch(patch)), 'User saved.') : act(d => {
@@ -137,9 +139,10 @@ export function UsersRoles() {
       <PageHeader title="Users & Roles" subtitle={<span className="muted">Who can see and do what, and in which branches. Signed in as <b>{user.name}</b>.</span>}
         actions={<Btn perm={['settings', 'create']} icon={<Plus size={16} />} onClick={() => { if (server) { setAdding({ name: '', email: '', username: '', roleId: 'sales', all: false, branchId: data.branches[0]?.id ?? '', password: '' }); return } const id = uid('u'); if (act(d => { const lim = PLAN_USERS[editionOf(d.company)]; if (d.users.filter(u => u.active).length >= lim) throw new Error(`The ${editionName(d.company)} plan allows up to ${lim} active users. Move to a bigger plan in Settings › Organization & Plan, or deactivate a user first.`); d.users.push({ id, name: 'New user', email: '', roleId: 'sales', branches: 'all', active: true }) }, 'User added. Set their name, role and branches.')) setEditing({ id, patch: {} }) }}>Add user</Btn>} />
       <Section title="Users" actions={server && data.users.some(mayReset) ? <Btn size="sm" data-testid="user-reset-open" onClick={() => setResetPick(true)}>Reset a password</Btn> : undefined}>
-        <div className="table-wrap"><table className="dt" data-testid="users-table">
+        {userList.box}{userList.none}
+        {!userList.none && <div className="table-wrap"><table className="dt" data-testid="users-table">
           <thead><tr><th>{tr('Name')}</th><th>{tr('Email')}</th><th>{tr('Role')}</th><th>{tr('Branch access')}</th><th>{tr('Active')}</th><th aria-label={tr('Edit')} /></tr></thead>
-          <tbody>{data.users.map(u => (
+          <tbody>{userList.rows.map(u => (
             <tr key={u.id}>
               <td><span className="user-cell"><span className={`avatar role-dot role-${roleTone(u.roleId)}`} aria-hidden data-testid={`avatar-${u.id}`}>{initials(u.name)}</span><b data-testid={`user-name-${u.id}`}>{u.name}</b></span></td>
               {/* the whole address shows (it was cut off), and in a tooltip too */}
@@ -149,7 +152,8 @@ export function UsersRoles() {
               <td>{u.active ? <Badge tone="green">{tr('Active')}</Badge> : <Badge>{tr('Not active')}</Badge>}</td>
               <td className="row-save">{mayEdit(u) && <Btn size="sm" icon={<Pencil size={14} />} aria-label={`${tr('Edit')} ${u.name}`} data-testid={`user-edit-${u.id}`} onClick={() => setEditing({ id: u.id, patch: {} })}>Edit</Btn>}</td>
             </tr>))}
-          </tbody></table></div>
+          </tbody></table></div>}
+        {userList.pager}
       </Section>
       <Section title="Role permissions" actions={<Btn size="sm" perm={['settings', 'create']} data-testid="role-add" onClick={() => { const id = uid('role'); if (server) { void serverAct(() => roleOnServer({ id, name: 'New role', description: 'Custom role', locked: false, perms: { reports: ['view'] } as Role['perms'] }), 'Role added. Name it and tick what it may do.').then(r => { if (r) setRoleId(id) }); return } act(d => { d.roles.push({ id, name: 'New role', description: 'Custom role', perms: Object.fromEntries(MODULES.map(m => [m.id, m.id === 'reports' ? ['view'] : []])) as Role['perms'] }) }); setRoleId(id) }}>Add role</Btn>}>
         <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)} title={tallyText(r)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{roleUserCount(data.users, r.id) === 0 && <span className="role-unused small" data-testid={`role-unused-${r.id}`}>{tr('Not in use')}</span>}{dirty(r) && <span className="unsaved-dot" title="Changes not saved yet" aria-label="not saved"> •</span>}</button>)}</div>
