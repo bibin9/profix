@@ -34,6 +34,7 @@ import { CashVatNote, PayMethodSelect, useCashVatSettings, type PayMethod } from
 import { buyTaxDefault, rateOf, taxChoices, taxLabel, useTaxCodes } from '../lib/taxCodes'
 import { FREQUENCIES, nextDate, upcoming, type Frequency } from '../lib/books'
 import { aheadOf, canBillAhead } from '../lib/imports'
+import { billsFirst } from '../lib/docOrder'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { RecordDetails } from '../components/RecordDetails'
 import { planPicks } from '../lib/payPick'
@@ -274,8 +275,8 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
           </div>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
-          <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length ? <option value="">No unbilled receipts</option> : !po && <option value="">Choose…</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
-          <div className="field-wide muted small" data-line-total data-testid="bill-po-total">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(round2(billNet + billVat))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
+          <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length ? <option value="">No unbilled receipts</option> : !po && <option value="">Choose…</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {billsFirst(p) && !unbilledReceipts(idx.data, p.id).length ? tx('Not received yet') : `${unbilledReceipts(idx.data, p.id).length} receipt(s)`}</option>)}</select></Field>
+          <div className="field-wide muted small" data-line-total data-testid="bill-po-total">{billsFirst(poDoc) && !open.length ? tx('This bill comes before the goods: net') : <>Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net</>} {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(round2(billNet + billVat))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
             <table data-qcols="2 3" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx(poLines.some(l => l.ahead) ? 'To bill' : 'Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num lh-amt-tools">{tx('Unit price')}</th>{showTax && <th data-testid="bill-tax-head">{tx('Tax code')}</th>}<th className="num">{tx('Amount')}</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.toBill}{l.ahead ? <div className="muted small" data-testid={`bill-po-ahead-${l.sku}`}>{tf('{n} not received yet: Goods in Transit', { n: fmtQty(l.ahead) })}</div> : null}</td>

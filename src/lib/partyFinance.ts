@@ -1,5 +1,6 @@
 /* BRD v1.3 BR-82: the figures of the Finance block on a customer's or supplier's panel and profile: current balance
  * (Dr or Cr), open orders by count and value, and the advance money held or paid. Kept apart so they can be tested. */
+import { invoicesFirst } from './docOrder'
 import { awaitingDelivery, billsOrder, invoiceBalance, soToInvoice, VAT_RATE } from './engine'
 import { billBalance, unbilledReceipts } from './accounting'
 import { retainers, retLeft } from './books'
@@ -30,7 +31,7 @@ export function partyFinance(d: Data, side: PartySide, id: string, server: boole
     const advance = round2(advRows.reduce((s, a) => s + a.left, 0))
     // an order is open by the same rule as the 360 view's Open documents
     const openOrders = d.salesOrders.filter(x => x.customerId === id).filter(so => {
-      const flow = server && so.serverFlow ? { deliver: so.serverFlow.actions.includes('deliver'), invoice: so.serverFlow.actions.includes('invoice') } : undefined
+      const flow = server && so.serverFlow ? { deliver: so.serverFlow.actions.includes('deliver') || so.serverFlow.actions.includes('deliver_invoice'), ...(so.saleOrder ? { invoiceFirst: invoicesFirst({ saleOrder: so.saleOrder.slice(0, 1) }) } : {}), invoice: so.serverFlow.actions.includes('invoice') } : undefined
       return soOpen({ status: so.status, pendingDelivery: invs.some(i => billsOrder(i, so.id) && awaitingDelivery(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow })
     }).map(so => ({ key: rowKey('Sales order', so.no), id: so.id, no: so.no, date: so.date, amount: round2(so.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: so.status }))
     return { balance: round2(owed - advance), openOrders, openValue: round2(openOrders.reduce((s, o) => s + o.amount, 0)), advance, advRows, owed }

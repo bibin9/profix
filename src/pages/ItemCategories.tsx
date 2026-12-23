@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { Plus, Search, X } from 'lucide-react'
+import { Plus, Search, Trash2, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { catAttrNewOnServer, catAttrUpdateOnServer, catDeleteOnServer, catNewOnServer, catUpdateOnServer, type CatAttrIn } from '../lib/server'
 import { catNodes, effectiveAttrs, itemsToReview, subtreeIds, treeOrder } from '../lib/catalogue'
 import type { CatAttr, CatNode } from '../lib/types'
 import { Btn, Field, Modal, Section } from '../components/ui'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 
 /**
  * Masters › Item Categories (BR-18, BR-19): the nested category tree on the left; the one picked on the right, in the same
  * screen, to rename, move, switch off or delete, add a subcategory, and keep the attributes its items are asked for.
- * Buttons show only when the step is allowed: Delete for an unused category, Switch off for one with no active items or
+ * Buttons show only when the step is allowed: Delete (here and on its row in the tree, asked once) for one with no
+ * items and no subcategories, Switch off for one with no active items or
  * subcategories, Switch on for an inactive one.
  */
 export function CategoryTree() {
@@ -24,6 +25,7 @@ export function CategoryTree() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
   const [attr, setAttr] = useState<(CatAttrIn & { id?: string; optionsText: string }) | null>(null)
+  const [deleting, setDeleting] = useState<CatNode | null>(null)
   const [showOff, setShowOff] = useState(false)
   // 20 Dec: search the tree. A category is found by any part of its name ("ball" finds Ball Pen); several words can be spread
   // over its path, in any order ("pen ball"). The categories above a match stay, opened, so it shows where it sits.
@@ -45,6 +47,13 @@ export function CategoryTree() {
   const kids = (p: string | null) => all.filter(n => n.parentId === p && shown(n) && (!found || found.keep.has(n.id))).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name))
   const review = itemsToReview(d)
   const subCount = (id: string) => { const ids = subtreeIds(all, id); return d.items.filter(i => i.catId && ids.includes(i.catId)).length }
+  // 22 Dec: what stops a delete: items filed in it, switched-off ones included (the server counts those too), and subcategories
+  const under = (n: CatNode) => ({ items: Math.max(n.items, d.items.filter(i => i.catId === n.id).length), subs: all.filter(k => k.parentId === n.id).length })
+  const empty = (n: CatNode) => { const u = under(n); return !u.items && !u.subs }
+  const whyNot = (n: CatNode) => { const u = under(n)
+    return u.items && u.subs ? tf("Can't delete: it has items ({items}, inactive ones included) and subcategories ({subs}). Move or delete them first.", u)
+      : u.items ? tf("Can't delete: it has items ({items}, inactive ones included). Move them to another category first.", u) : tf("Can't delete: it has subcategories ({subs}). Delete or move them first.", u) }
+  const remove = (n: CatNode) => { setDeleting(null); void serverAct(() => catDeleteOnServer(n.id), tf('{name} deleted.', { name: n.path })).then(r => { if (r && sel === n.id) setSel(n.parentId) }) }
   const add = () => adding?.name.trim() && void serverAct(() => catNewOnServer(adding.name, adding.parentId), (r: CatNode) => `${r.path} added.`).then(r => { if (r) { setAdding(null); setSel(r.id); if (r.parentId) setOpen(o => ({ ...o, [r.parentId!]: true })) } })
   const update = (n: CatNode, ch: { name?: string; parentId?: string | null; active?: boolean }, ok: string) => void serverAct(() => catUpdateOnServer(n, ch), ok).then(r => { if (r) { setRenaming(null); setMoving(null) } })
   const saveAttr = () => {
@@ -62,6 +71,7 @@ export function CategoryTree() {
         {ch.length && !found ? <button className="icon-btn small" aria-label={isOpen ? `Fold ${n.name}` : `Open ${n.name}`} aria-expanded={isOpen} onClick={() => setOpen(o => ({ ...o, [n.id]: !isOpen }))}>{isOpen ? '▾' : '▸'}</button> : <span className="cat-leaf" aria-hidden="true">·</span>}
         <button className="link" onClick={() => setSel(n.id)} aria-pressed={sel === n.id}>{n.name}</button>
         <span className="muted small"> {subCount(n.id)} item{subCount(n.id) === 1 ? '' : 's'}{n.active ? '' : ' · inactive'}</span>
+        {canEdit && empty(n) && <button className="icon-btn small cat-del" onClick={() => setDeleting(n)} aria-label={tf('Delete {name}', { name: n.path })} title={tx('Delete')} data-testid={`cat-del-${n.path}`}><Trash2 size={14} aria-hidden /></button>}
       </li>
       {isOpen && ch.map(c => <Row key={c.id} n={c} depth={depth + 1} />)}
     </>
@@ -98,9 +108,10 @@ export function CategoryTree() {
             <Btn size="sm" onClick={() => setMoving(cur.parentId ?? '')} data-testid="cat-move">Move</Btn>
             {cur.active && live === 0 && activeKids === 0 && <Btn size="sm" onClick={() => update(cur, { active: false }, `${cur.path} switched off.`)} data-testid="cat-off">Switch off</Btn>}
             {!cur.active && <Btn size="sm" onClick={() => update(cur, { active: true }, `${cur.path} switched on.`)} data-testid="cat-on">Switch on</Btn>}
-            {live === 0 && !anyKids && <Btn size="sm" variant="danger" onClick={() => void serverAct(() => catDeleteOnServer(cur.id), `${cur.path} deleted.`).then(r => { if (r) setSel(cur.parentId) })} data-testid="cat-delete">Delete</Btn>}
+            {empty(cur) && <Btn size="sm" variant="danger" onClick={() => setDeleting(cur)} data-testid="cat-delete">Delete</Btn>}
           </div>}
           {canEdit && cur.active && (live > 0 || activeKids > 0) && <p className="small muted" data-testid="cat-why-no-off">It cannot be switched off while it has active items or subcategories; move them first.</p>}
+          {canEdit && !empty(cur) && <p className="small muted" data-testid="cat-why-no-delete">{whyNot(cur)}{!showOff && all.some(k => k.parentId === cur.id && !k.active) ? ` ${tx('Tick Show inactive to see its switched-off subcategories.')}` : ''}</p>}
           <h3 className="form-sub">Attributes items here are asked for</h3>
           <div className="table-wrap"><table className="dt compact-table" data-testid="cat-attrs"><thead><tr><th>{tx('Attribute')}</th><th>{tx('Type')}</th><th>{tx('Values')}</th><th>{tx('Required')}</th><th>{tx('Filter')}</th><th /></tr></thead>
             <tbody>
@@ -122,6 +133,11 @@ export function CategoryTree() {
       {adding && <Modal title={adding.parentId ? `New subcategory under ${all.find(n => n.id === adding.parentId)?.path}` : 'New category'} onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn><Btn variant="primary" disabled={!adding.name.trim()} onClick={add} data-testid="cat-add-save">Add</Btn></>}>
         <Field label="Name" required><input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} data-testid="cat-add-name" /></Field>
+      </Modal>}
+      {deleting && <Modal title={tf('Delete {name}?', { name: deleting.path })} onClose={() => setDeleting(null)} actions={<>
+        <Btn variant="primary" onClick={() => setDeleting(null)} data-testid="cat-delete-keep" autoFocus>Keep it</Btn>
+        <Btn variant="danger" onClick={() => remove(deleting)} data-testid="cat-delete-yes">Delete</Btn></>}>
+        <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: deleting.path })}</p>
       </Modal>}
       {renaming !== null && cur && <Modal title={`Rename ${cur.path}`} onClose={() => setRenaming(null)} actions={<>
         <Btn onClick={() => setRenaming(null)}>Cancel</Btn><Btn variant="primary" disabled={!renaming.trim()} onClick={() => update(cur, { name: renaming }, `Renamed to ${renaming.trim()}.`)} data-testid="cat-rename-save">Save</Btn></>}>

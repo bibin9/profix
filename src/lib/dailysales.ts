@@ -123,7 +123,7 @@ export function pendingDeliveries(d: Data, balance: (sku: string, wh: string) =>
       if (f && f.kind !== 'stock') return
       if (!f && it?.kind) return
       const delivered = f ? f.delivered : deliveredOf(so, l.sku)
-      const toDeliver = r2(f ? f.toDeliver : Math.max(0, l.qty - delivered))
+      const toDeliver = r2(f ? f.toDeliver + (f.onInvoice ?? 0) : Math.max(0, l.qty - delivered))
       if (toDeliver <= 0) return
       const onHand = balance(l.sku, so.wh)
       const state: PendingState = so.status === 'On credit hold' ? 'hold' : onHand >= toDeliver ? 'ready' : onHand > 0 ? 'part' : 'waiting'
