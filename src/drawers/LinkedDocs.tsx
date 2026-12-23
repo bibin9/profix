@@ -6,6 +6,9 @@ import { invoiceBalance } from '../lib/engine'
 import { billBalance, billStatus } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { poUnitsLeft, poStatusOf } from '../lib/docFacts'
+import { retainers, retApplied, retRefunded } from '../lib/books'
+import { depositStatus } from '../lib/deposits'
+import { SERVER } from '../lib/server'
 import { t, tf, tStatus } from '../lib/i18n'
 import { cx, fmtAED, fmtDate, fmtQty, today } from '../lib/util'
 import type { Data, Invoice, Bill, PurchaseOrder, SalesOrder, Quotation, Enquiry } from '../lib/types'
@@ -77,10 +80,13 @@ export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: Sales
     return { key: o.id, no: o.no, what: 'Sales order', date: o.date, status: o.status, here: x.here === 'so' && o.id === so?.id, open: sales ? { kind: 'so', id: o.id } : undefined,
       pending: left && left > 0 ? tf('{n} units still to deliver', { n: fmtQty(left) }) : undefined } }) })
   groups.push({ stage: 'Delivery', none: 'Nothing delivered yet', rows: dels.map((dv, i) => ({ key: `del-${i}-${dv.event.no}`, no: dv.event.no, what: 'Delivery note', date: dv.event.date, status: 'Delivered',
-    pending: undefined, open: undefined })) })
+    // client list 23 Dec (CR-05): the delivery note opens its own panel (server)
+    pending: undefined, open: SERVER && sales ? { kind: 'dn', id: dv.event.id } : undefined })) })
   groups.push({ stage: 'Invoice', none: 'Not invoiced yet', rows: x.invs.map(i => invRow(i, x.here === 'invoice' && i.id === x.hereId, sales || fin)) })
   groups.push({ stage: 'Receipt', none: 'Nothing received yet', rows: pays.map(p => ({ key: p.id, no: p.no, what: 'Customer receipt', date: p.date, status: 'Received',
     amount: p.allocations.filter(a => invIds.has(a.docId)).reduce((s, a) => s + a.amount, 0), open: fin ? { kind: 'payment', id: p.id } : undefined })) })
+  const deps = retainers(d).filter(a => sos.some(o => o.id === a.soId) || a.applied.some(u => invIds.has(u.invoiceId)))
+  if (deps.length) groups.push({ stage: 'Deposit', rows: deps.map(a => ({ key: a.id, no: a.no, what: 'Customer deposit', date: a.date, status: depositStatus(a.amount, retApplied(a), retRefunded(a)), amount: a.amount, open: fin && SERVER ? { kind: 'deposit' as const, side: 'customer' as const, id: a.id } : undefined })) })
   if (rets.length) groups.push({ stage: 'Returns and credit notes', rows: rets.map(r => ({ key: r.id, no: r.no, what: tf('Credit note {no}', { no: r.creditNoteNo }), date: r.date, status: 'Credited', amount: r.total, open: sales || fin ? { kind: 'srn', id: r.id } : undefined })) })
   return groups
 }
