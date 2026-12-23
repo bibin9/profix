@@ -47,6 +47,7 @@ test('daily grid: the month target is shared over working days; met, near, below
   assert.equal(r.cells[6].net, 500); assert.equal(r.cells[6].invoices.length, 2)
   assert.equal(g.rows.at(-1)!.sold, 70) // the sale with no salesperson has its own row, last
   assert.equal(g.total.sold, 3020)
+  assert.equal(g.total.counted, 2950); assert.equal(g.total.pct, 2950 / g.total.toDate) // the sale of someone without a target does not lift the percentage
   assert.equal(g.total.byDay[6], 500)
 })
 

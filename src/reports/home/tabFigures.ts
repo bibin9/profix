@@ -41,7 +41,7 @@ export function dayKind(w: WorkingDays, day: string, branchId?: string): { kind:
 export type DayState = 'met' | 'near' | 'below' | 'open' | 'none' | 'off' | 'holiday' | 'future'
 export interface DayCell { date: string; state: DayState; net: number; target: number; holiday?: string; invoices: { id: string; no: string; customer: string; net: number }[] }
 export interface DayRow { id: string; name: string; target: number; workDays: number; doneDays: number; toDate: number; sold: number; pct: number | null; cells: DayCell[] }
-export interface DailyGrid { month: string; days: string[]; rows: DayRow[]; total: { target: number; toDate: number; sold: number; pct: number | null; byDay: number[] }; applied: Applied }
+export interface DailyGrid { month: string; days: string[]; rows: DayRow[]; total: { target: number; toDate: number; sold: number; /** sold by those who have a target: what the percentage compares */ counted: number; pct: number | null; byDay: number[] }; applied: Applied }
 /**
  * One month, one row per salesperson, one cell per day. A day's target is the month's target ÷ the working days in the
  * month; the target to date counts the working days up to and including today. A holiday or day off has no target, and
@@ -74,7 +74,8 @@ export function dailyGrid(s: Scope, w: WorkingDays, month: string, sel: Selectio
   }).sort((a, b) => Number(b.target > 0) - Number(a.target > 0) || (b.pct ?? 0) - (a.pct ?? 0) || b.sold - a.sold || a.name.localeCompare(b.name))
   const sum = (f: (r: DayRow) => number) => round2(rows.reduce((a, r) => a + f(r), 0))
   const toDate = sum(r => r.toDate), sold = sum(r => r.sold)
-  return { month, days, rows, applied, total: { target: sum(r => r.target), toDate, sold, pct: toDate > 0 ? sold / toDate : null, byDay: days.map((_, i) => sum(r => r.cells[i].net)) } }
+  const counted = sum(r => (r.target > 0 ? r.sold : 0))
+  return { month, days, rows, applied, total: { target: sum(r => r.target), toDate, sold, counted, pct: toDate > 0 ? counted / toDate : null, byDay: days.map((_, i) => sum(r => r.cells[i].net)) } }
 }
 
 /* ---------- collected against due ---------- */

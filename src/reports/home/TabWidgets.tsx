@@ -103,7 +103,7 @@ export function DailyW(p: WP) {
             {r.cells.map(c => <td key={c.date} className={cx('dg-cell', `dg-${c.state}`)}><button type="button" onClick={() => day(r, c)} aria-label={say(r, c)} title={say(r, c)} disabled={c.state === 'future' && !c.net} data-testid={`hw-daily-${r.id}-${c.date}`}>
               {Math.abs(c.net) > 0.004 ? compact(c.net) : c.state === 'future' || c.state === 'off' ? '' : c.state === 'holiday' ? '' : '0'}<i aria-hidden>{DAY_SIGN[c.state] ?? ''}</i></button></td>)}
           </tr>)}
-          <tr className="dg-total"><th scope="row">{tr('Total')}</th><td className="num">{g.total.target ? compact(g.total.toDate) : '–'}</td><td className="num" data-testid="hw-daily-sold" title={money(g.total.sold)}>{compact(g.total.sold)}</td><td className="num">{pct(g.total.pct, 0)}</td>
+          <tr className="dg-total"><th scope="row">{tr('Total')}</th><td className="num">{g.total.target ? compact(g.total.toDate) : '–'}</td><td className="num" data-testid="hw-daily-sold" title={money(g.total.sold)}>{compact(g.total.sold)}</td><td className="num" title={g.total.target ? tr('Sales by people with a target, against their target to date.') : undefined}>{pct(g.total.pct, 0)}</td>
             {g.total.byDay.map((v, i) => <td key={g.days[i]} className="num">{v ? compact(v) : ''}</td>)}</tr></tbody>
         </table></div>
       </>}
@@ -124,7 +124,7 @@ function TwoBars({ rows, a, b, tip, pick, selected, testid, height = 240 }: { ro
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%" accessibilityLayer>
         <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" {...axisTick} fontSize={11} />} height={8 + LINE_H * mostLines(rows.map(r => r.name), 44, 11)} tickLine={false} interval={0} />
+        <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" px={Math.max(54, Number(tk.width ?? 0) / Math.max(1, Number(tk.visibleTicksCount ?? 1)))} {...axisTick} fontSize={11} />} height={8 + LINE_H * mostLines(rows.map(r => r.name), 48, 11)} tickLine={false} interval={0} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={46} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
         <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
         <ReferenceLine y={0} stroke="var(--hd-axis)" />

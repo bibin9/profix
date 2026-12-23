@@ -23,8 +23,8 @@ export function tabCards(tab: TabId, s: Scope, r: Range, sales: Totals | null, s
     if (sales) out.push({ key: 'gp', label: 'Gross profit', value: sales.restricted ? tr('Restricted') : fmtAEDShort(sales.gp), basis: period, tone: 'teal', icon: <Percent size={18} />, onClick: go.gp,
       sub: sales.restricted ? tr('Gross profit is restricted for your role.') : sales.margin == null ? tr('gross profit not available: no posted cost yet') : marginMeaningful(sales.margin) ? `${(sales.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small') })
     const g = dailyGrid(s, USUAL_DAYS, s.today.slice(0, 7), null).total
-    out.push({ key: 'target', label: 'Sales target', value: g.target ? whole(g.sold / g.target) : '–', basis: month, tone: 'blue', icon: <Target size={18} />, onClick: go.target,
-      sub: g.target ? tf('{sold} sold of {target} for the month', { sold: fmtAEDShort(g.sold), target: fmtAEDShort(g.target) }) : tr('No targets set for this month') })
+    out.push({ key: 'target', label: 'Sales target', value: g.target ? whole(g.counted / g.target) : '–', basis: month, tone: 'blue', icon: <Target size={18} />, onClick: go.target,
+      sub: g.target ? tf('{sold} sold of {target} for the month', { sold: fmtAEDShort(g.counted), target: fmtAEDShort(g.target) }) : tr('No targets set for this month') })
     const q = quotesBy(s, r, null)
     out.push({ key: 'quotes', label: 'Quotations to orders', value: whole(q.rate), basis: period, tone: 'navy', icon: <ScrollText size={18} />, onClick: go.quotes, sub: q.count ? tf('{won} of {n} became an order', { won: q.won, n: q.count }) : tr('No quotations were sent in this period.') })
   }
