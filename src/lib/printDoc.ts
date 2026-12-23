@@ -1,4 +1,5 @@
 // Printable documents (tax invoice, proforma, credit note, delivery note, statement of account) as a clean bilingual A4 page.
+import { PRINT_TAGLINE } from './brand'
 import { compound, factorOf } from './units'
 // Printed through a hidden frame so it works offline and without pop-ups; "Save as PDF" in the print dialog gives the PDF.
 import qrcode from 'qrcode-generator'
@@ -100,7 +101,7 @@ export function docHtml(d: Data, p: PrintSpec): string {
   ${priced && p.kind !== 'credit-note' && p.kind !== 'enquiry' && c.printBank?.trim() ? `<div class="note bank" data-print="bank"><b>${bi('Bank details')}</b><br>${esc(c.printBank.trim()).replace(/\n/g, '<br>')}</div>` : ''}
   ${c.printNotes?.trim() ? `<div class="note" data-print="notes">${esc(c.printNotes.trim()).replace(/\n/g, '<br>')}</div>` : ''}
   <div class="sig"><div>${bi('Prepared by')}</div><div>${p.kind !== 'delivery-note' && c.signature && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.signature) ? `<img class="sig-img" src="${esc(c.signature)}" alt="" data-print="signature"><br>` : ''}${bi(p.kind === 'delivery-note' ? 'Received by (name, signature, date)' : 'Authorised signatory')}</div></div>
-  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams</div>
+  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams${PRINT_TAGLINE}</div>
   </body></html>`
 }
 
@@ -118,7 +119,7 @@ export function statementHtml(d: Data, kind: 'customer' | 'supplier', partyId: s
   <tr><td colspan="3"><b>${bi('Closing balance')}</b></td><td class="n"><b>${aed(s.debits)}</b></td><td class="n"><b>${aed(s.credits)}</b></td><td class="n"><b>${aed(s.closing)}</b></td></tr></tbody></table>
   ${kind === 'customer' ? `<div class="aging">${ag.map(([k, v]) => `<div><span class="m">${bi(k)}</span><b>AED ${aed(v)}</b></div>`).join('')}</div>` : ''}
   <div class="note">${kind === 'customer' ? 'Please check this statement against your records and tell us of any difference within 15 days. Pay by bank transfer quoting the invoice numbers.' : 'Please confirm this balance or send us your statement for reconciliation.'}</div>
-  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams</div></body></html>`
+  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · amounts in UAE dirhams${PRINT_TAGLINE}</div></body></html>`
 }
 
 /** While set, printHtml hands the page over instead of printing it: the same page becomes the PDF sent on WhatsApp. */
@@ -156,5 +157,5 @@ export function packageSlipHtml(d: Data, pk: { no: string; date: string; soId: s
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th></tr></thead><tbody>${rows}</tbody></table>
   ${pk.notes ? `<div class="note">${esc(pk.notes)}</div>` : ''}
   <div class="grid" style="margin-top:28px"><div class="box"><h3>${bi('Prepared by')}</h3><br><br></div><div class="box"><h3>${bi('Received by (name, signature, date)')}</h3><br><br></div></div>
-  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · no prices are shown on a package slip</div></body></html>`
+  <div class="foot">${esc(c.docFooter)} · Prepared in PROfix · demo document · no prices are shown on a package slip${PRINT_TAGLINE}</div></body></html>`
 }

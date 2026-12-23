@@ -166,10 +166,10 @@ async function moduleRows(tx: Tx, p: Principal, type: ModuleTask, box: Box, id?:
     const reasons = m.reasons(r).filter(Boolean), decided = status !== 'pending' && !!r.decidedBy
     return { raw: r, row: {
       source: 'module' as const, id: r.id, docType: type, docId: r.id, docNo: r.no, doc: m.doc, party: r.party, amount: r.amount, branchId: r.branchId ?? '', branchName: r.branchName ?? 'All branches',
-      rule: null, reasons, status, level: 1, levels: 1, note: '', escalated: false, overdue: status === 'pending' && !!r.due && r.due < t,
+      rule: null, reasons, status, level: 1, levels: 1, sides: null, dueAt: null, note: '', escalated: false, overdue: status === 'pending' && !!r.due && r.due < t,
       requestedBy: r.byName ?? '', requestedAt: r.at, decidedAt: r.decidedAt, waitingFor: status === 'pending' ? m.waitingFor(r) : null, actingFor: null,
       message: status === 'pending' ? `Waiting for ${m.waitingFor(r)} approval` : `${status === 'rejected' ? 'Rejected' : status === 'cancelled' ? 'Cancelled' : 'Approved'}${r.decidedByName ? ` by ${r.decidedByName}` : ''}${r.note ? `: ${r.note}` : ''}`,
-      steps: decided ? [{ level: 1, by: r.decidedByName ?? '', actingFor: null, decision: status === 'rejected' ? 'rejected' : status === 'cancelled' ? 'cancelled' : 'approved', reason: r.note ?? '', at: r.decidedAt ?? '' }] : [],
+      steps: decided ? [{ level: 1, side: null, by: r.decidedByName ?? '', actingFor: null, decision: status === 'rejected' ? 'rejected' : status === 'cancelled' ? 'cancelled' : 'approved', reason: r.note ?? '', at: r.decidedAt ?? '' }] : [],
       reassigned: false, actions,
     } }
   }).filter(x => box !== 'mine' || x.row.actions.length > 0)

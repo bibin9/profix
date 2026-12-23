@@ -28,7 +28,7 @@ const reviewFirst = (r: TaskRow) => r.docType === 'payroll' || r.docType === 'tr
 
 type Decision = 'approve' | 'reject' | 'send-back'
 /** The decision goes to whoever owns the document: the approval rules, or the module's own approval step. */
-async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ status: string }> {
+async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ status: string; waitingFor?: string }> {
   if (r.source === 'workflow') return decideApprovalOnServer(r.id, what, why)
   const yes = what === 'approve'
   switch (r.docType) {
@@ -75,13 +75,13 @@ export function ServerApprovals() {
     && (!words.length || (hay => words.every(w => hay.includes(w)))([r.docNo, r.doc, r.party, r.requestedBy, r.rule ?? '', ...r.reasons].join(' ').toLowerCase())))
   const filtered = !!(words.length || docOn || branchOn || late)
   const clear = () => { setFind(''); setDoc(''); setBranch(''); setLate(false) }
-  const said = (row: TaskRow, what: Decision, status: string) => {
+  const said = (row: TaskRow, what: Decision, status: string, left?: string) => {
     const v = { no: row.docNo, who: row.requestedBy || tx('its maker') }
     if (row.source === 'module') return what === 'approve' ? tf('{no} approved.', v) : tf('{no} rejected.', v)
-    return what === 'approve' ? (status === 'approved' ? tf('{no} approved. {who} has been told.', v) : tf('{no} approved at your level. It now waits for the next level.', v))
+    return what === 'approve' ? (status === 'approved' ? tf('{no} approved. {who} has been told.', v) : left ? tf('{no} approved by you. It still waits for {left}.', { no: row.docNo, left }) : tf('{no} approved at your level. It now waits for the next level.', v))
       : what === 'reject' ? tf('{no} rejected. {who} has been told why.', v) : tf('{no} sent back to {who} for revision.', v)
   }
-  const decide = (row: TaskRow, what: Decision, why = '') => void serverAct(() => decideTask(row, what, why.trim()), r => said(row, what, r.status))
+  const decide = (row: TaskRow, what: Decision, why = '') => void serverAct(() => decideTask(row, what, why.trim()), r => said(row, what, r.status, r.waitingFor))
     .then(r => { if (r) { setAsk(null); setReason(''); setReview(null) } })
   const askWhy = (row: TaskRow, what: 'reject' | 'send-back') => { setReason(''); setAsk({ row, what }) }
   // a document held before it is posted is still a draft: its draft opens
@@ -107,7 +107,7 @@ export function ServerApprovals() {
                 <td data-stack-label={tx('For')}>{r.party || '–'}</td><td className="num" data-stack-label={tx('Value')}>{r.amount == null ? '–' : fmtAED(Number(r.amount))}</td>
                 <td data-stack-label={tx('Why it needs approval')}><div>{r.reasons.join('; ')}{(r.rule || r.note) && <div className="small muted">{r.rule ? tf('Rule: {rule}', { rule: r.rule }) : ''}{r.levels > 1 ? ` · ${tf('level {level} of {levels}', { level: r.level, levels: r.levels })}` : ''}{r.note ? ` · ${tf('note: {note}', { note: r.note })}` : ''}</div>}</div></td>
                 <td data-stack-label={tx('Sent by')}><div>{r.requestedBy || '–'}<div className="small muted">{when(r.requestedAt)}</div></div></td>
-                <td data-stack-label={tx('Status')}><div><Badge tone={TONE[r.status] ?? 'blue'}>{tx(WORD[r.status] ?? r.status)}</Badge>{r.overdue && <> <Badge tone="red">{tx('Overdue')}</Badge></>}{r.status === 'pending' && r.waitingFor && <div className="small muted">{tf('for {who}', { who: tx(r.waitingFor) })}{r.escalated ? ` · ${tx('escalated')}` : ''}</div>}{r.actingFor && <div className="small muted">{tf('you decide for {who}', { who: r.actingFor })}</div>}
+                <td data-stack-label={tx('Status')}><div><Badge tone={TONE[r.status] ?? 'blue'}>{tx(WORD[r.status] ?? r.status)}</Badge>{r.overdue && <> <Badge tone="red">{tx('Overdue')}</Badge></>}{r.status === 'pending' && r.waitingFor && <div className="small muted">{tf('for {who}', { who: tx(r.waitingFor) })}{r.escalated ? ` · ${tx('escalated')}` : ''}</div>}{r.status === 'pending' && r.dueAt && <div className="small muted" data-testid={`pa-due-${r.docNo}`}>{tf('decide by {date}', { date: when(r.dueAt) })}</div>}{r.status === 'pending' && r.sides?.some(s => s.done) && <div className="small muted" data-testid={`pa-given-${r.docNo}`}>{tf('already approved: {who}', { who: r.sides.filter(s => s.done).map(s => s.who).join(', ') })}</div>}{r.actingFor && <div className="small muted">{tf('you decide for {who}', { who: r.actingFor })}</div>}
                   {r.status !== 'pending' && r.steps.length > 0 && <div className="small muted">{r.steps.at(-1)!.by}{r.steps.at(-1)!.reason ? `: ${r.steps.at(-1)!.reason}` : ''}</div>}</div></td>
                 <td className="num sticky-r"><div className="pa-acts">
                   {r.actions.includes('approve') && reviewFirst(r) && <Btn size="sm" variant="primary" icon={<Eye size={14} />} disabled={busy} onClick={() => show(r)} data-testid={`pa-review-${r.docNo}`}>Review</Btn>}
@@ -120,7 +120,7 @@ export function ServerApprovals() {
                   {r.steps.length > 0 && <button className="link small" onClick={() => setOpen(open === r.id ? null : r.id)} data-testid={`pa-trail-${r.docNo}`}>{tx(open === r.id ? 'Hide trail' : 'Trail')}</button>}
                 </div></td>
               </tr>
-              {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>{r.source === 'workflow' ? `${tf('Level {n}', { n: s.level })}: ` : ''}{tx(WORD[s.decision] ?? s.decision)}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> ({tf('for {who}', { who: s.actingFor })})</span> : null}</span></li>)}</ul></td></tr>}
+              {open === r.id && <tr><td colSpan={7}><ul className="history" data-testid="pa-steps">{r.steps.map((s, i) => <li key={i}><span className="h-when">{when(s.at)}</span><span><b>{r.source === 'workflow' ? `${tf('Level {n}', { n: s.level })}${s.side ? `, ${s.side}` : ''}: ` : ''}{tx(WORD[s.decision] ?? s.decision)}</b>{s.reason ? <span className="muted"> · {s.reason}</span> : null}</span><span className="h-who">{s.by}{s.actingFor ? <span className="muted"> ({tf('for {who}', { who: s.actingFor })})</span> : null}</span></li>)}</ul></td></tr>}
             </Fragment>)}</tbody></table>)}
       </div>
       <Delegates />
@@ -168,12 +168,17 @@ function Reassign({ row, onClose }: { row: TaskRow; onClose: () => void }) {
   const [users, setUsers] = useState<{ id: string; name: string }[]>([])
   const [to, setTo] = useState('')
   const [why, setWhy] = useState('')
+  // asked at the same time: which of them moves (only those still waiting)
+  const sides = row.sides?.filter(s => !s.done) ?? []
+  const [side, setSide] = useState(sides.length === 1 ? String(sides[0]!.level) : '')
+  const from = sides.find(s => String(s.level) === side)
   useEffect(() => { delegatesOnServer().then(d => setUsers(d.users), e => toast('err', (e as Error).message)) }, [toast])
   return (
     <Modal title={`Reassign ${row.docNo}`} onClose={onClose} actions={<>
-      <Btn variant="primary" disabled={busy || !to || why.trim().length < 3} onClick={() => void serverAct(() => reassignApprovalOnServer(row.id, to, why.trim()), r => `${row.docNo} now waits for ${r.waitingFor}. They have been told.`).then(r => { if (r) onClose() })} data-testid="pa-reassign-save">Reassign</Btn>
+      <Btn variant="primary" disabled={busy || !to || (sides.length > 0 && !from) || why.trim().length < 3} onClick={() => void serverAct(() => reassignApprovalOnServer(row.id, to, why.trim(), from?.level), r => `${row.docNo} now waits for ${r.waitingFor}. They have been told.`).then(r => { if (r) onClose() })} data-testid="pa-reassign-save">Reassign</Btn>
       <Btn onClick={onClose}>Cancel</Btn></>}>
-      <p className="small muted">It waits for {row.waitingFor ?? 'an approver'} now. The person you choose decides this level alone; the next levels stay as they are set up.</p>
+      <p className="small muted">It waits for {row.waitingFor ?? 'an approver'} now. The person you choose decides {sides.length ? 'that approval' : 'this level'} alone; the next levels stay as they are set up.</p>
+      {sides.length > 1 && <Field label="Which approval is moved" required wide hint="The other stays with the people who have it now"><select value={side} onChange={e => setSide(e.target.value)} data-testid="pa-reassign-side"><option value="">Choose an approval</option>{sides.map(s => <option key={s.level} value={s.level}>{s.who}</option>)}</select></Field>}
       <Field label="Who should decide it" required wide><select value={to} onChange={e => setTo(e.target.value)} data-testid="pa-reassign-to"><option value="">Choose a person</option>{users.filter(u => u.name !== row.requestedBy).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
       <Field label="Why is it moved?" required wide hint="Kept in the audit log"><textarea rows={2} value={why} onChange={e => setWhy(e.target.value)} maxLength={300} data-testid="pa-reassign-why" /></Field>
     </Modal>

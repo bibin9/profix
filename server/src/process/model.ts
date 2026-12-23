@@ -115,9 +115,16 @@ export const LevelZ = z.object({
   escalateAfterHours: z.number().min(0.01).max(24 * 60).optional(),
   escalateToRole: z.string().min(1).optional(),
   escalateToUser: z.string().min(1).optional(),
+  /** a first reminder to those who must approve after this many hours, and again every so many hours until it is decided */
+  remindAfterHours: z.number().min(0.01).max(24 * 60).optional(),
+  remindEveryHours: z.number().min(0.01).max(24 * 60).optional(),
+  /** asked at the same time as the level before it; the document goes on when every one of them has approved */
+  with: z.literal(true).optional(),
 }).strict().refine(l => l.roles.length + l.users.length + (l.positions?.length ?? 0) + (l.groups?.length ?? 0) > 0, 'Choose at least one approver (a position, a role, a group or a user).')
   .refine(l => l.need !== 'min' || !!l.min, 'Say how many people must approve.')
   .refine(l => !l.escalateAfterHours || !!(l.escalateToRole || l.escalateToUser), 'Choose who the approval escalates to.')
+  .refine(l => !l.remindEveryHours || !!l.remindAfterHours, 'Say when the first reminder is sent.')
+  .refine(l => !l.remindAfterHours || !l.escalateAfterHours || l.remindAfterHours < l.escalateAfterHours, 'The first reminder must come before the approval escalates.')
 export type Level = z.infer<typeof LevelZ>
 
 export const ApprovalRuleZ = z.object({
@@ -132,9 +139,11 @@ export const ApprovalRuleZ = z.object({
   separate: z.boolean().optional(),
   /** false: an Owner may not approve a document they sent themselves, while another approver exists */
   ownerSelf: z.boolean().optional(),
-  levels: z.array(LevelZ).min(1, 'Add at least one approval level.').max(5),
+  levels: z.array(LevelZ).min(1, 'Add at least one approval level.').max(5).refine(l => !l[0]?.with, 'The first approval of a rule has none before it, so it cannot be asked at the same time as one.'),
 }).strict()
 export type ApprovalRule = z.infer<typeof ApprovalRuleZ>
+/** The steps of a rule's approvals: level numbers (from 1), those asked at the same time together. */
+export const stagesOf = (levels: Level[]): number[][] => levels.reduce<number[][]>((out, l, i) => { if (l.with && out.length) out.at(-1)!.push(i + 1); else out.push([i + 1]); return out }, [])
 
 export const SkipZ = z.object({ step: z.string(), name: z.string().trim().max(80).default(''), conditions: CondZ }).strict()
 export type Skip = z.infer<typeof SkipZ>
@@ -144,6 +153,7 @@ export const EVENTS = [
   { id: 'approval.approved', label: 'Approved', group: 'Approvals' },
   { id: 'approval.rejected', label: 'Rejected', group: 'Approvals' },
   { id: 'approval.sent_back', label: 'Sent back for revision', group: 'Approvals' },
+  { id: 'approval.reminder', label: 'Reminder (still waiting for approval)', group: 'Approvals' },
   { id: 'approval.escalated', label: 'Escalated (not decided in time)', group: 'Approvals' },
   { id: 'quotation.accepted', label: 'Quotation accepted', group: 'Steps', flow: 'sales' },
   { id: 'sales_order.confirmed', label: 'Sales order confirmed', group: 'Steps', flow: 'sales' },

@@ -4,7 +4,8 @@ import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
-import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, DOC_TYPES, defaultDef, applyOverride, canonical, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
+import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
+import { calendars, workedMs, workedUntil, calendarFor, dubai, type Calendars } from './calendar.js'
 
 /* Process Setup engine: the one service that decides what a company's setup allows on a document.
 
@@ -328,7 +329,7 @@ export async function docRows(tx: Tx, companyId: string, docType: DocType, ids: 
 }
 
 /** What the rules can look at on a document: its total, discounts, margin, item categories and the customer's credit. */
-async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, wantCredit: boolean, uses: Set<FieldId> = new Set(), makerId?: string): Promise<Facts> {
+export async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, wantCredit: boolean, uses: Set<FieldId> = new Set(), makerId?: string): Promise<Facts> {
   const f: Facts = { amount: Number(d.amount), maxDiscountPct: 0, minMarginPct: null, overCreditLimit: false, categories: [], branchId: d.branchId, serviceOnly: false, cashSale: false }
   if (d.posted) {
     await postedFacts(tx, companyId, docType, d, d.posted, wantCredit, f)
@@ -432,8 +433,8 @@ function placesFor(l: Level, req: Pick<Req, 'branch_id' | 'requested_by'>, n: Na
   return placesOf(l).filter(x => { const [k, v] = [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)]
     return k === 'role' ? role === v : k === 'user' ? id === v : k === 'group' ? !!n.groups.get(v)?.members.includes(id) : inPosition(v as Position, req, n) === id })
 }
-/** People who approved an earlier level of this request (the one who pressed, and the one they acted for). */
-const earlier = (req: Req, steps: Step[]) => new Set(steps.filter(s => s.request_id === req.id && s.level_no < req.current_level && s.decision === 'approved').flatMap(s => s.acting_for ? [s.approver_id, s.acting_for] : [s.approver_id]))
+/** People who approved another level of this request, before this one or beside it (the one who pressed, and the one they acted for). */
+const earlier = (req: Req, steps: Step[]) => new Set(steps.filter(s => s.request_id === req.id && s.level_no !== req.current_level && s.decision === 'approved').flatMap(s => s.acting_for ? [s.approver_id, s.acting_for] : [s.approver_id]))
 /** One decision is enough for the whole level: an escalation, a reassignment, or an Owner standing in for a level nobody can decide. */
 const forAll = (slots: string[]) => slots.some(x => x === 'escalation' || x === 'owner' || x === 'reassigned')
 
@@ -458,7 +459,8 @@ export function stillOpen(req: Req, n: Names, dels: Delegation[], slots: string[
 }
 
 export interface Names { roles: Map<string, { name: string; perms: Perms }>; users: Map<string, { name: string; email: string; roleId: string; active: boolean; allBranches: boolean; branches: string[]; managerId: string | null; department: string }>; branches: Map<string, string>
-  branchManagers: Map<string, string>; heads: Map<string, string>; groups: Map<string, { name: string; members: string[] }> }
+  branchManagers: Map<string, string>; heads: Map<string, string>; groups: Map<string, { name: string; members: string[] }>
+  /** working hours and holidays, for late time and reminders */ calendars: Calendars }
 export async function names(tx: Tx, companyId: string): Promise<Names> {
   const roles = new Map((await tx.query<{ id: string; name: string; perms: Perms }>('SELECT id, name, perms FROM role WHERE company_id=$1', [companyId])).rows.map(r => [r.id, { name: r.name, perms: r.perms }]))
   const users = new Map((await tx.query<{ id: string; name: string; email: string | null; role_id: string; active: boolean; all_branches: boolean; branches: string[] | null; manager_user_id: string | null; department: string }>(
@@ -468,11 +470,13 @@ export async function names(tx: Tx, companyId: string): Promise<Names> {
   const heads = new Map((await tx.query<{ department: string; user_id: string }>('SELECT department, user_id FROM department_head WHERE company_id=$1', [companyId])).rows.map(h => [h.department.toLowerCase(), h.user_id]))
   const groups = new Map((await tx.query<{ id: string; name: string; members: string[] | null }>(
     `SELECT g.id, g.name, (SELECT array_agg(m.user_id) FROM approver_group_member m WHERE m.company_id=g.company_id AND m.group_id=g.id) AS members FROM approver_group g WHERE g.company_id=$1`, [companyId])).rows.map(g => [g.id, { name: g.name, members: g.members ?? [] }]))
-  return { roles, users, branches: new Map(br.map(b => [b.id, b.name])), branchManagers: new Map(br.filter(b => b.manager_user_id).map(b => [b.id, b.manager_user_id!])), heads, groups }
+  return { roles, users, branches: new Map(br.map(b => [b.id, b.name])), branchManagers: new Map(br.filter(b => b.manager_user_id).map(b => [b.id, b.manager_user_id!])), heads, groups, calendars: await calendars(tx, companyId) }
 }
 
+/** What the conditions of these rules ask about, so that only those facts are read. */
+export const usesOf = (rules: ApprovalRule[]) => new Set(rules.flatMap(r => testsOf(r.when)).map(t => t.field))
 /** Who approves when the credit limit is set to "send for approval" and no rule of the company's own covers it: roles that post in Finance. */
-function creditRule(n: Names): ApprovalRule {
+export function creditRule(n: Names): ApprovalRule {
   const roles = [...n.roles].filter(([, r]) => r.perms.finance?.includes('post')).map(([id]) => id)
   return { id: 'credit-limit', name: 'Customer over credit limit', gate: GATES.sales_order.gate, active: true, conditions: { overCreditLimit: true }, levels: [{ name: 'Finance', need: 'any', roles: roles.length ? roles : ['owner'], users: [] }] }
 }
@@ -483,7 +487,7 @@ export async function ruleFor(tx: Tx, companyId: string, docType: DocType, d: Do
   const rules = def.approvals.filter(r => r.active && r.gate === gate)
   const creditMode = docType === 'sales_order' && def.rules.creditLimit === 'approval'
   if (!rules.length && !creditMode) return null
-  const uses = new Set(rules.flatMap(r => testsOf(r.when)).map(t => t.field))
+  const uses = usesOf(rules)
   const wantCredit = creditMode || rules.some(r => r.conditions.overCreditLimit) || uses.has('overCreditLimit')
   const facts = await factsOf(tx, companyId, docType, d, wantCredit, uses, makerId)
   const bn = (id: string) => n.branches.get(id) ?? id
@@ -511,7 +515,48 @@ export const levelWho = (l: Level, n: Names, at?: Pick<Req, 'branch_id' | 'reque
   ...l.roles.map(r => n.roles.get(r)?.name ?? r), ...(l.groups ?? []).map(g => n.groups.get(g)?.name ?? 'a former group'), ...l.users.map(u => n.users.get(u)?.name ?? u)]
 
 export interface Req { id: string; doc_type: DocType; doc_id: string; doc_no: string; doc_version: number; gate: string; branch_id: string; party_name: string; amount: string; rule: ApprovalRule; reasons: string[]; status: string; current_level: number
-  level_started_at: Date; escalated: boolean; note: string; requested_by: string; requested_at: Date; decided_at: Date | null; reassigned_to: string | null; content_hash?: string | null }
+  level_started_at: Date; escalated: boolean; note: string; requested_by: string; requested_at: Date; decided_at: Date | null; reassigned_to: string | null; content_hash?: string | null
+  /** Where approvals run at the same time: what each of them has reached, by level number (see sidesOf). */ sides?: Record<string, SideState>
+  /** Reminders sent, by level number; a count is good only for the moment its approval started to wait. */ reminders?: Record<string, { n: number; since: string }> }
+interface SideState { done?: boolean; escalated?: boolean; reassigned?: string | null; since?: string }
+/** One of the approvals a request waits for now, as a request that waits for it alone. */
+export type Side = Req & { done?: boolean }
+
+/** The step a level belongs to: its place among the steps (from 1), the level numbers in it, and how many steps there are. */
+const stageOf = (rule: ApprovalRule, level: number) => { const all = stagesOf(rule.levels), at = Math.max(0, all.findIndex(s => s.includes(level))); return { no: at + 1, of: all.length, levels: all[at] ?? [level] } }
+/**
+ * The approvals a request waits for now. One at a time is the request itself; where some are asked at the same time, each has
+ * its own approvers, late time and reassignment, so everything below works on one of them as if it were the only one.
+ */
+export function sidesOf(req: Req): Side[] {
+  const at = stageOf(req.rule, req.current_level)
+  if (at.levels.length < 2) return [req]
+  return at.levels.map(no => { const s = req.sides?.[no] ?? {}; return { ...req, current_level: no, done: !!s.done, escalated: !!s.escalated, reassigned_to: s.reassigned ?? null, level_started_at: s.since ? new Date(s.since) : req.level_started_at } })
+}
+const openSides = (req: Req) => sidesOf(req).filter(s => !s.done)
+const keepSide = async (tx: Tx, companyId: string, req: Req, no: number, patch: SideState) => {
+  req.sides = { ...(req.sides ?? {}), [no]: { ...(req.sides?.[no] ?? {}), ...patch } }
+  await tx.query('UPDATE approval_request SET sides=$3 WHERE company_id=$1 AND id=$2', [companyId, req.id, JSON.stringify(req.sides)])
+}
+/** Names joined in words; "and also" where a name itself holds an "or" or "and". */
+const together = (names: string[]) => names.join(names.some(x => / (or|and|of) /.test(x)) ? ' and also ' : ' and ')
+/** Who the first step of a rule waits for. */
+export const firstWho = (rule: ApprovalRule, n: Names, at: Pick<Req, 'branch_id' | 'requested_by'>) => together(stagesOf(rule.levels)[0]!.map(no => levelName(rule.levels[no - 1]!, n, at)))
+const waitsFor = (req: Req, n: Names) => together(openSides(req).map(s => levelName(s.rule.levels[s.current_level - 1]!, n, s)))
+/** Everyone who may decide something this request waits for now. */
+export const allApprovers = (req: Req, n: Names, dels: Delegation[], steps: Step[] = []) => [...new Set(openSides(req).flatMap(s => [...approvers(s, n, dels, steps).keys()]))]
+/**
+ * What this user may decide now. Where a different person is needed at each level, one decision counts for one approval only:
+ * the one they are named on before one they only stand in for, and then the one with the fewest others.
+ */
+export function mine(req: Req, n: Names, dels: Delegation[], steps: Step[], userId: string): { side: Side; slots: string[]; actingFor: string | null }[] {
+  if (req.status !== 'pending') return []
+  const out = openSides(req).map(side => { const all = approvers(side, n, dels, steps); return { side, all: all.size, me: all.get(userId) } })
+    .filter(x => x.me && !steps.some(s => s.request_id === req.id && s.level_no === x.side.current_level && s.approver_id === userId) && stillOpen(x.side, n, dels, x.me.slots, steps))
+    .map(x => ({ side: x.side, slots: x.me!.slots, actingFor: x.me!.actingFor, all: x.all }))
+  const stand = (x: { slots: string[]; actingFor: string | null }) => (x.slots.includes('owner') ? 2 : 0) + (x.actingFor ? 1 : 0)
+  return req.rule.separate ? out.sort((a, b) => stand(a) - stand(b) || a.all - b.all || a.side.current_level - b.side.current_level).slice(0, 1) : out
+}
 export interface Step { request_id: string; level_no: number; approver_id: string; acting_for: string | null; decision: string; reason: string; at: Date }
 
 export async function latestRequests(tx: Tx, companyId: string, docType: DocType, ids: string[]): Promise<Map<string, Req>> {
@@ -570,7 +615,23 @@ export interface ApprovalView {
   status: 'required' | 'pending' | 'approved' | 'rejected' | 'sent_back'
   message: string; rule: string; reasons: string[]; requestId: string | null
   level?: number; levels?: number; waitingFor?: string; since?: string; escalated?: boolean; canDecide?: boolean
+  /** when it is late and escalates, where the setup says so and it has not yet */ dueAt?: string
   decidedBy?: string; decisionReason?: string
+  /** Approvals asked at the same time: each of them, and whether it is given. */
+  sides?: SideView[]
+}
+export interface SideView { level: number; who: string; done: boolean; by: string; escalated: boolean; since: string; dueAt?: string }
+/** The moment an approval is late, counted in the working hours of the document's branch. Null: no late time, or late already. */
+export function lateAt(side: Side, n: Names): Date | null {
+  const h = side.rule.levels[side.current_level - 1]?.escalateAfterHours
+  return h && !side.done && !side.escalated ? workedUntil(calendarFor(n.calendars, side.branch_id), side.level_started_at, h * 3600_000) : null
+}
+/** The approvals asked at the same time as each other, for the screens; undefined where one is asked at a time. */
+function sideViews(req: Req, n: Names, steps: Step[]): SideView[] | undefined {
+  const all = sidesOf(req)
+  if (all.length < 2) return undefined
+  return all.map(s => ({ level: s.current_level, who: levelName(s.rule.levels[s.current_level - 1]!, n, s), done: !!s.done, escalated: !s.done && s.escalated, since: s.level_started_at.toISOString(), ...(lateAt(s, n) ? { dueAt: lateAt(s, n)!.toISOString() } : {}),
+    by: [...new Set(steps.filter(x => x.request_id === req.id && x.level_no === s.current_level && x.decision === 'approved').map(x => n.users.get(x.approver_id)?.name ?? ''))].filter(Boolean).join(', ') }))
 }
 
 /** "1 of 2 approved so far", on a level that needs a number of people. */
@@ -580,15 +641,16 @@ function approvalsSoFar(req: Req, steps: Step[]): string {
   return l?.need === 'min' && got ? `, ${got} approved so far` : ''
 }
 export function view(req: Req, n: Names, steps: Step[], canDecide: boolean): ApprovalView {
-  const level = req.rule.levels[req.current_level - 1]
+  const at = stageOf(req.rule, req.current_level), open = openSides(req), sides = sideViews(req, n, steps)
   const why = req.reasons.join('; ')
   const last = steps.filter(s => s.request_id === req.id).sort((a, b) => +b.at - +a.at)[0]
   const by = last ? `${n.users.get(last.approver_id)?.name ?? 'Someone'}${last.acting_for ? ` for ${n.users.get(last.acting_for)?.name ?? 'a colleague'}` : ''}` : ''
-  const base = { rule: req.rule.name, reasons: req.reasons, requestId: req.id, level: req.current_level, levels: req.rule.levels.length }
+  const base = { rule: req.rule.name, reasons: req.reasons, requestId: req.id, level: at.no, levels: at.of }
   if (req.status === 'pending') {
-    const who = level ? levelName(level, n, req) : 'the Owner'
-    return { ...base, status: 'pending', waitingFor: who, since: req.level_started_at.toISOString(), escalated: req.escalated, canDecide,
-      message: `Waiting for ${who} approval – ${why}${req.rule.levels.length > 1 ? ` (level ${req.current_level} of ${req.rule.levels.length})` : ''}${approvalsSoFar(req, steps)}${req.escalated ? '. Escalated: not decided in time.' : ''}` }
+    const who = req.rule.levels[req.current_level - 1] ? waitsFor(req, n) : 'the Owner', escalated = open.some(s => s.escalated), given = (sides ?? []).filter(s => s.done).map(s => s.who)
+    const late = open.map(s => lateAt(s, n)).filter(x => x !== null).sort((a, b) => +a - +b)[0]
+    return { ...base, status: 'pending', ...(late ? { dueAt: late.toISOString() } : {}), waitingFor: who, since: new Date(Math.min(...open.map(s => +s.level_started_at))).toISOString(), escalated, canDecide, ...(sides ? { sides } : {}),
+      message: `Waiting for ${who} approval – ${why}${at.of > 1 ? ` (level ${at.no} of ${at.of})` : ''}${open.map(s => approvalsSoFar(s, steps)).join('')}${given.length ? `. Already approved: ${given.join(', ')}` : ''}${escalated ? '. Escalated: not decided in time.' : ''}` }
   }
   if (req.status === 'approved') return { ...base, status: 'approved', decidedBy: by, message: `Approved${by ? ` by ${by}` : ''} – ${why}` }
   if (req.status === 'rejected') return { ...base, status: 'rejected', decidedBy: by, decisionReason: last?.reason ?? '', message: `Rejected${by ? ` by ${by}` : ''}: ${last?.reason ?? ''}` }
@@ -629,9 +691,7 @@ export async function decorate<T extends WithActions>(tx: Tx, p: Principal, docT
     if (live && live.status !== 'cancelled' && live.status !== 'withdrawn') {
       dels ??= await delegations(tx, p.companyId)
       steps ??= (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2)`, [p.companyId, [...reqs.values()].map(r => r.id)])).rows
-      const mine = live.status === 'pending' ? approvers(live, n, dels, steps).get(p.userId) : undefined
-      const decided = mine && steps.some(s => s.request_id === live.id && s.level_no === live.current_level && s.approver_id === p.userId)
-      const canDecide = !!mine && !decided && stillOpen(live, n, dels, mine.slots, steps)
+      const canDecide = mine(live, n, dels, steps, p.userId).length > 0
       const v = view(live, n, steps, canDecide)
       if (live.status === 'approved') { out.push({ ...doc, approval: v }); continue }
       if (live.status === 'pending') {
@@ -645,9 +705,9 @@ export async function decorate<T extends WithActions>(tx: Tx, p: Principal, docT
     }
     const hit = await ruleFor(tx, p.companyId, docType, d, def, n, p.userId)
     if (!hit) { out.push(doc); continue }
-    const who = levelName(hit.rule.levels[0]!, n, { branch_id: d.branchId, requested_by: p.userId })
+    const who = firstWho(hit.rule, n, { branch_id: d.branchId, requested_by: p.userId })
     out.push({ ...doc, actions: doc.actions.map(a => a === g.action ? 'submit_approval' : a),
-      approval: { status: 'required', rule: hit.rule.name, reasons: hit.reasons, requestId: null, levels: hit.rule.levels.length, waitingFor: who, message: `Needs ${who} approval – ${hit.reasons.join('; ')}` } })
+      approval: { status: 'required', rule: hit.rule.name, reasons: hit.reasons, requestId: null, levels: stagesOf(hit.rule.levels).length, waitingFor: who, message: `Needs ${who} approval – ${hit.reasons.join('; ')}` } })
   }
   return out
 }
@@ -681,14 +741,17 @@ export async function gateState(tx: Tx, p: Principal, docType: DocType, id: stri
   if (live?.status === 'pending') return { approved: false, creditApproved: false, needs: view(live, n, [], false) }
   const hit = await ruleFor(tx, p.companyId, docType, d, def, n, p.userId)
   if (!hit) return { approved: false, creditApproved: false }
-  const who = levelName(hit.rule.levels[0]!, n, { branch_id: d.branchId, requested_by: p.userId })
+  const who = firstWho(hit.rule, n, { branch_id: d.branchId, requested_by: p.userId })
   return { approved: false, creditApproved: false, needs: { status: 'required', rule: hit.rule.name, reasons: hit.reasons, requestId: null, waitingFor: who, message: `Needs ${who} approval – ${hit.reasons.join('; ')}` } }
 }
 
 /* ---- notifications --------------------------------------------------------------------------------------- */
 interface Msg { docType?: DocType | string; docId?: string; docNo?: string; title: string; body?: string; makerId?: string | null; approverIds?: string[]; branchId?: string | null; skip?: string }
 async function send(tx: Tx, companyId: string, def: Def, event: EventId, m: Msg, n?: Names) {
-  const rules = def.notifications.filter(x => x.event === event)
+  let rules = def.notifications.filter(x => x.event === event)
+  // a reminder set on an approval always reaches those who must approve, the way they are told of the approval itself, unless
+  // the setup says who is reminded
+  if (!rules.length && event === 'approval.reminder') rules = [{ event, maker: false, approvers: true, roles: [], users: [], channels: [...new Set(['inapp' as const, ...def.notifications.filter(x => x.event === 'approval.requested' && x.approvers).flatMap(x => x.channels)])] }]
   if (!rules.length) return
   const nn = n ?? await names(tx, companyId)
   const to = new Map<string, Set<string>>()
@@ -753,15 +816,15 @@ export async function createRequest(tx: Tx, p: Principal, docType: DocType, d: D
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13,$14,$15)`,
     [p.companyId, rid, docType, id, d.docNo, d.version, GATES[docType].gate, d.branchId, d.partyName, d.amount, JSON.stringify(hit.rule), hit.reasons, p.userId, note, contentHash])
   const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2', [p.companyId, rid])).rows[0]!
-  await audit(tx, p, 'approval_request', entityOf(docType), id, { approval: before }, { approval: 'pending', rule: hit.rule.name, reasons: hit.reasons, waitingFor: levelName(hit.rule.levels[0]!, n, req) }, ip)
-  const who = [...approvers(req, n, await delegations(tx, p.companyId)).keys()]
+  await audit(tx, p, 'approval_request', entityOf(docType), id, { approval: before }, { approval: 'pending', rule: hit.rule.name, reasons: hit.reasons, waitingFor: firstWho(hit.rule, n, req) }, ip)
+  const who = allApprovers(req, n, await delegations(tx, p.companyId))
   await send(tx, p.companyId, def, 'approval.requested', { docType, docId: id, docNo: d.docNo, makerId: p.userId, approverIds: who, branchId: d.branchId, skip: p.userId,
     title: `${docLabel(docType)} ${d.docNo} needs your approval`, body: `${p.name} sent ${d.docNo} (${worth(docType, d.partyName, d.amount)}) for approval: ${hit.reasons.join('; ')}.${note ? ` Note: ${note}` : ''}` }, n)
   return { requestId: rid }
 }
 
 /** Approve, reject (with a reason) or send back for revision (with a reason). */
-export async function decide(tx: Tx, p: Principal, requestId: string, decision: 'approved' | 'rejected' | 'sent_back', reason: string, ip?: string): Promise<{ status: string; level: number; changed?: string }> {
+export async function decide(tx: Tx, p: Principal, requestId: string, decision: 'approved' | 'rejected' | 'sent_back', reason: string, ip?: string): Promise<{ status: string; level: number; changed?: string; /** approvals asked at the same time that are still missing */ waitingFor?: string }> {
   const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
   if (!req || !canBranch(p, req.branch_id)) throw notFound('Approval request')
   const n = await names(tx, p.companyId)
@@ -771,47 +834,67 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
   if (!d || !isDraft(d.status, req.doc_type) || d.version !== req.doc_version) {
     await tx.query(`UPDATE approval_request SET status='cancelled', decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, req.id])
     // answered, not thrown: an error would undo the line above and leave the request waiting for ever
-    return { status: 'cancelled', level: req.current_level, changed: `${req.doc_no} was changed after it was sent for approval. It must be sent again.` }
+    return { status: 'cancelled', level: stageOf(req.rule, req.current_level).no, changed: `${req.doc_no} was changed after it was sent for approval. It must be sent again.` }
   }
   const dels = await delegations(tx, p.companyId)
   const steps = (await tx.query<Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id=$2', [p.companyId, req.id])).rows
-  const mine = approvers(req, n, dels, steps).get(p.userId)
-  if (!mine) throw forbidden(req.requested_by === p.userId ? 'You cannot approve a document you raised yourself.' : 'This approval is not waiting for you.')
-  const prior = steps.filter(s => s.level_no === req.current_level)
-  if (prior.some(s => s.approver_id === p.userId)) throw conflict('You have already decided this approval.')
-  if (!stillOpen(req, n, dels, mine.slots, steps)) throw conflict('A colleague in your role has already approved this level.')
+  const open = openSides(req), able = mine(req, n, dels, steps, p.userId)
+  if (!able.length) {
+    // why not: not one of them, has decided already, or someone filled the same place first
+    if (!open.some(s => approvers(s, n, dels, steps).has(p.userId))) {
+      if (open.length < sidesOf(req).length && steps.some(s => s.approver_id === p.userId && stageOf(req.rule, s.level_no).no === stageOf(req.rule, req.current_level).no)) throw conflict('You have already decided this approval.')
+      throw forbidden(req.requested_by === p.userId ? 'You cannot approve a document you raised yourself.' : 'This approval is not waiting for you.')
+    }
+    if (steps.some(s => open.some(o => o.current_level === s.level_no) && s.approver_id === p.userId)) throw conflict('You have already decided this approval.')
+    throw conflict('A colleague in your role has already approved this level.')
+  }
   if (decision !== 'approved' && reason.trim().length < 3) throw badRequest(decision === 'rejected' ? 'Say why it is rejected.' : 'Say what should be revised.')
-  await tx.query(`INSERT INTO approval_step (company_id, request_id, level_no, approver_id, acting_for, decision, reason, escalated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [p.companyId, req.id, req.current_level, p.userId, mine.actingFor, decision, reason.trim(), mine.slots.includes('escalation')])
-  const level = req.rule.levels[req.current_level - 1]!
+  // an approval counts for everything this person fills now; a refusal is said once, it ends the request
+  const given = decision === 'approved' ? able : able.slice(0, 1), me = given[0]!
+  for (const g of given) await tx.query(`INSERT INTO approval_step (company_id, request_id, level_no, approver_id, acting_for, decision, reason, escalated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [p.companyId, req.id, g.side.current_level, p.userId, g.actingFor, decision, reason.trim(), g.slots.includes('escalation')])
+  const at = stageOf(req.rule, req.current_level)
   const def = await snapshotDef(tx, p.companyId, GATES[req.doc_type].flow, d.snapshotId)
-  const forWhom = mine.actingFor ? ` for ${n.users.get(mine.actingFor)?.name ?? 'a colleague'}` : ''
+  const forWhom = me.actingFor ? ` for ${n.users.get(me.actingFor)?.name ?? 'a colleague'}` : ''
   const base = { docType: req.doc_type, docId: req.doc_id, docNo: req.doc_no, makerId: req.requested_by, branchId: req.branch_id, skip: p.userId }
-  let status = 'pending', nextLevel = req.current_level
+  const told = new Set(allApprovers(req, n, dels, steps))
+  const after: Step[] = [...steps, ...given.map(g => ({ request_id: req.id, level_no: g.side.current_level, approver_id: p.userId, acting_for: g.actingFor, decision, reason, at: new Date() }))]
+  let status = 'pending', next = req
   if (decision === 'approved') {
-    // "all": every place named on the level is filled; "min": enough different people (an escalation, a reassignment or an Owner standing in decides for the level)
-    const filled = filledPlaces(req, n, dels, steps)
-    mine.slots.forEach(x => filled.add(x))
-    const people = new Set([...prior.filter(x => x.decision === 'approved').map(x => x.acting_for ?? x.approver_id), mine.actingFor ?? p.userId])
-    const able = [...approvers(req, n, dels, steps).values()].filter(x => !x.actingFor).length
-    const levelDone = forAll(mine.slots) || level.need === 'any' || (level.need === 'min' ? people.size >= Math.max(1, Math.min(level.min ?? 1, able)) : placesOf(level).every(x => filled.has(x)))
-    if (levelDone && req.current_level >= req.rule.levels.length) status = 'approved'
-    else if (levelDone) nextLevel = req.current_level + 1
+    const done = given.filter(({ side, slots, actingFor }) => {
+      // "all": every place named on the level is filled; "min": enough different people (an escalation, a reassignment or an Owner standing in decides for the level)
+      const level = side.rule.levels[side.current_level - 1]!, prior = steps.filter(s => s.level_no === side.current_level)
+      const filled = filledPlaces(side, n, dels, steps)
+      slots.forEach(x => filled.add(x))
+      const people = new Set([...prior.filter(x => x.decision === 'approved').map(x => x.acting_for ?? x.approver_id), actingFor ?? p.userId])
+      const could = [...approvers(side, n, dels, steps).values()].filter(x => !x.actingFor).length
+      return forAll(slots) || level.need === 'any' || (level.need === 'min' ? people.size >= Math.max(1, Math.min(level.min ?? 1, could)) : placesOf(level).every(x => filled.has(x)))
+    })
+    // approvals asked at the same time come together here: the request goes on when the last of them is given
+    if (done.length === open.length) {
+      const to = at.levels.at(-1)! + 1
+      if (to > req.rule.levels.length) status = 'approved'
+      else next = { ...req, current_level: to, escalated: false, reassigned_to: null, sides: {}, level_started_at: new Date() }
+    } else for (const g of done) await keepSide(tx, p.companyId, req, g.side.current_level, { done: true })
   } else status = decision
   if (status !== 'pending') await tx.query(`UPDATE approval_request SET status=$3, decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, req.id, status])
-  else if (nextLevel !== req.current_level) await tx.query(`UPDATE approval_request SET current_level=$3, level_started_at=now(), escalated=false, reassigned_to=NULL WHERE company_id=$1 AND id=$2`, [p.companyId, req.id, nextLevel])
+  else if (next !== req) await tx.query(`UPDATE approval_request SET current_level=$3, level_started_at=now(), escalated=false, reassigned_to=NULL, sides='{}' WHERE company_id=$1 AND id=$2`, [p.companyId, req.id, next.current_level])
+  const level = stageOf(req.rule, next.current_level).no
   await audit(tx, p, decision === 'approved' ? 'approve' : decision === 'rejected' ? 'reject' : 'send_back', entityOf(req.doc_type), req.doc_id,
-    { approval: 'pending', level: req.current_level }, { approval: status, level: nextLevel, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(mine.actingFor ? { actingFor: n.users.get(mine.actingFor)?.name } : {}), rule: req.rule.name }, ip)
+    { approval: 'pending', level: at.no, ...(at.levels.length > 1 ? { approvalOf: together(given.map(g => levelName(req.rule.levels[g.side.current_level - 1]!, n, g.side))) } : {}) },
+    { approval: status, level, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(me.actingFor ? { actingFor: n.users.get(me.actingFor)?.name } : {}), rule: req.rule.name }, ip)
   if (status === 'approved') await send(tx, p.companyId, def, 'approval.approved', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} is approved`, body: `${p.name}${forWhom} approved ${req.doc_no}. You can now ${GATES[req.doc_type].label.toLowerCase()}.` }, n)
   else if (status === 'rejected') await send(tx, p.companyId, def, 'approval.rejected', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} was rejected`, body: `${p.name}${forWhom} rejected ${req.doc_no}: ${reason.trim()}` }, n)
   else if (status === 'sent_back') await send(tx, p.companyId, def, 'approval.sent_back', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} was sent back`, body: `${p.name}${forWhom} sent ${req.doc_no} back for revision: ${reason.trim()}` }, n)
-  else if (nextLevel !== req.current_level) {
-    const nreq = { ...req, current_level: nextLevel, escalated: false, reassigned_to: null }
-    const after: Step[] = [...steps, { request_id: req.id, level_no: req.current_level, approver_id: p.userId, acting_for: mine.actingFor, decision, reason, at: new Date() }]
-    await send(tx, p.companyId, def, 'approval.requested', { ...base, approverIds: [...approvers(nreq, n, dels, after).keys()],
-      title: `${docLabel(req.doc_type)} ${req.doc_no} needs your approval`, body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) passed level ${req.current_level} and now waits for you: ${req.reasons.join('; ')}.` }, n)
+  else if (next !== req) await send(tx, p.companyId, def, 'approval.requested', { ...base, approverIds: allApprovers(next, n, dels, after),
+    title: `${docLabel(req.doc_type)} ${req.doc_no} needs your approval`, body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) passed level ${at.no} and now waits for you: ${req.reasons.join('; ')}.` }, n)
+  else if (at.levels.length > 1) {
+    // who approved one of them may be out for the others, so it can now wait for someone who was not told before
+    const more = allApprovers(req, n, dels, after).filter(id => !told.has(id))
+    if (more.length) await send(tx, p.companyId, def, 'approval.requested', { ...base, makerId: null, approverIds: more,
+      title: `${docLabel(req.doc_type)} ${req.doc_no} needs your approval`, body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) now waits for you: ${req.reasons.join('; ')}.` }, n)
   }
-  return { status, level: nextLevel }
+  return { status, level, ...(status === 'pending' && next === req && at.levels.length > 1 ? { waitingFor: waitsFor(req, n) } : {}) }
 }
 
 /** Take back a request that is still waiting. Only the person who sent it; the document can then be changed or sent again. */
@@ -821,12 +904,12 @@ export async function withdraw(tx: Tx, p: Principal, requestId: string, ip?: str
   if (req.requested_by !== p.userId) throw forbidden('Only the person who sent it for approval can take it back.')
   if (req.status !== 'pending') throw conflict(`${req.doc_no} is already ${req.status.replace('_', ' ')}.`)
   await tx.query(`UPDATE approval_request SET status='withdrawn', decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, req.id])
-  await audit(tx, p, 'approval_withdraw', entityOf(req.doc_type), req.doc_id, { approval: 'pending', level: req.current_level }, { approval: 'withdrawn' }, ip)
+  await audit(tx, p, 'approval_withdraw', entityOf(req.doc_type), req.doc_id, { approval: 'pending', level: stageOf(req.rule, req.current_level).no }, { approval: 'withdrawn' }, ip)
   return { status: 'withdrawn' }
 }
 
 /** Move the level a request waits at to one person (an approver is away or has left). An administrator does this, with a reason. */
-export async function reassign(tx: Tx, p: Principal, requestId: string, userId: string, reason: string, ip?: string) {
+export async function reassign(tx: Tx, p: Principal, requestId: string, userId: string, reason: string, ip?: string, level?: number) {
   const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
   if (!req || !canBranch(p, req.branch_id)) throw notFound('Approval request')
   if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can move an approval to someone else.')
@@ -836,41 +919,87 @@ export async function reassign(tx: Tx, p: Principal, requestId: string, userId: 
   if (userId === req.requested_by) throw badRequest(`${to.name} sent this document, so they cannot approve it.`)
   if (!to.allBranches && !to.branches.includes(req.branch_id)) throw badRequest(`${to.name} cannot see documents of ${n.branches.get(req.branch_id) ?? 'this branch'}.`)
   const steps = (await tx.query<Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id=$2', [p.companyId, req.id])).rows
-  if (steps.some(s => s.level_no === req.current_level && s.approver_id === userId) || (req.rule.separate && earlier(req, steps).has(userId))) throw badRequest(`${to.name} has already approved this document.`)
-  const was = levelName(req.rule.levels[req.current_level - 1]!, n, req)
-  await tx.query('UPDATE approval_request SET reassigned_to=$3, level_started_at=now(), escalated=false WHERE company_id=$1 AND id=$2', [p.companyId, req.id, userId])
-  await audit(tx, p, 'approval_reassign', entityOf(req.doc_type), req.doc_id, { waitingFor: was, level: req.current_level }, { waitingFor: to.name, reason }, ip)
+  const open = openSides(req)
+  if (level === undefined && open.length > 1) throw badRequest('It waits for more than one approval now. Choose which one to move.')
+  const side = level === undefined ? open[0]! : open.find(s => s.current_level === level)
+  if (!side) throw conflict('That approval is no longer waiting. Open the document again.')
+  if (steps.some(s => s.level_no === side.current_level && s.approver_id === userId) || (req.rule.separate && earlier(side, steps).has(userId))) throw badRequest(`${to.name} has already approved this document.`)
+  const was = levelName(req.rule.levels[side.current_level - 1]!, n, side)
+  if (side === req) await tx.query('UPDATE approval_request SET reassigned_to=$3, level_started_at=now(), escalated=false WHERE company_id=$1 AND id=$2', [p.companyId, req.id, userId])
+  else await keepSide(tx, p.companyId, req, side.current_level, { reassigned: userId, escalated: false, since: new Date().toISOString() })
+  await audit(tx, p, 'approval_reassign', entityOf(req.doc_type), req.doc_id, { waitingFor: was, level: stageOf(req.rule, req.current_level).no }, { waitingFor: to.name, reason }, ip)
   const d = (await docRows(tx, p.companyId, req.doc_type, [req.doc_id])).get(req.doc_id)
   const def = await snapshotDef(tx, p.companyId, GATES[req.doc_type].flow, d?.snapshotId ?? null)
-  const who = [...approvers({ ...req, reassigned_to: userId, escalated: false }, n, await delegations(tx, p.companyId), steps).keys()]
+  const who = [...approvers({ ...side, reassigned_to: userId, escalated: false }, n, await delegations(tx, p.companyId), steps).keys()]
   await send(tx, p.companyId, def, 'approval.requested', { docType: req.doc_type, docId: req.doc_id, docNo: req.doc_no, makerId: null, branchId: req.branch_id, approverIds: who, skip: p.userId,
     title: `${docLabel(req.doc_type)} ${req.doc_no} needs your approval`, body: `${p.name} moved this approval to ${to.name}: ${reason}. ${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}): ${req.reasons.join('; ')}.` }, n)
   return { waitingFor: to.name }
 }
 
-/** Escalate requests not decided within the hours their level allows: the escalation role or user may now decide too. */
+/** Escalate requests not decided within the hours their level allows: the escalation role or user may now decide too. Returns those escalated now. */
 async function escalateDue(tx: Tx, companyId: string, reqs: Req[], n: Names) {
-  for (const req of reqs) {
-    if (req.status !== 'pending' || req.escalated) continue
-    const level = req.rule.levels[req.current_level - 1]
-    if (!level?.escalateAfterHours || Date.now() - +req.level_started_at < level.escalateAfterHours * 3600_000) continue
-    const r = await tx.query(`UPDATE approval_request SET escalated=true WHERE company_id=$1 AND id=$2 AND status='pending' AND NOT escalated`, [companyId, req.id])
-    if (!r.rowCount) continue
-    req.escalated = true
-    await audit(tx, { companyId, userId: null }, 'escalate', entityOf(req.doc_type), req.doc_id, { approval: 'pending', level: req.current_level }, { approval: 'pending', escalated: true, afterHours: level.escalateAfterHours, to: level.escalateToRole ? n.roles.get(level.escalateToRole)?.name : n.users.get(level.escalateToUser ?? '')?.name })
+  const now = new Set<string>()
+  for (const req of reqs) for (const side of req.status === 'pending' ? openSides(req) : []) {
+    if (side.escalated) continue
+    const level = req.rule.levels[side.current_level - 1]
+    if (!level?.escalateAfterHours || workedMs(calendarFor(n.calendars, req.branch_id), side.level_started_at, new Date()) < level.escalateAfterHours * 3600_000) continue
+    if (side === req) {
+      const r = await tx.query(`UPDATE approval_request SET escalated=true WHERE company_id=$1 AND id=$2 AND status='pending' AND NOT escalated`, [companyId, req.id])
+      if (!r.rowCount) continue
+    } else await keepSide(tx, companyId, req, side.current_level, { escalated: true })
+    side.escalated = true
+    now.add(`${req.id}:${side.current_level}`)
+    await audit(tx, { companyId, userId: null }, 'escalate', entityOf(req.doc_type), req.doc_id, { approval: 'pending', level: stageOf(req.rule, req.current_level).no }, { approval: 'pending', escalated: true, afterHours: level.escalateAfterHours, to: level.escalateToRole ? n.roles.get(level.escalateToRole)?.name : n.users.get(level.escalateToUser ?? '')?.name })
     const d = (await docRows(tx, companyId, req.doc_type, [req.doc_id])).get(req.doc_id)
     const def = await snapshotDef(tx, companyId, GATES[req.doc_type].flow, d?.snapshotId ?? null)
     const steps = (await tx.query<Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id=$2', [companyId, req.id])).rows
-    const all = approvers(req, n, await delegations(tx, companyId), steps)
+    const all = approvers(side, n, await delegations(tx, companyId), steps)
     await send(tx, companyId, def, 'approval.escalated', { docType: req.doc_type, docId: req.doc_id, docNo: req.doc_no, makerId: req.requested_by, branchId: req.branch_id,
       approverIds: [...all].filter(([, v]) => v.slots.includes('escalation')).map(([id]) => id),
-      title: `${docLabel(req.doc_type)} ${req.doc_no} has waited ${level.escalateAfterHours} hours for approval`, body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) was not decided in time and is escalated to you: ${req.reasons.join('; ')}.` }, n)
+      title: `${docLabel(req.doc_type)} ${req.doc_no} has waited ${level.escalateAfterHours} ${calendarFor(n.calendars, req.branch_id) ? 'working ' : ''}hours for approval`, body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) was not decided in time and is escalated to you: ${req.reasons.join('; ')}.` }, n)
+  }
+  return now
+}
+
+/** No more reminders than this for one approval, so a forgotten document does not fill everyone's bell. */
+const MOST_REMINDERS = 10
+/**
+ * Remind those who must approve, at the hours their level sets. One at a time: when the server was away for several, only
+ * one is sent. An approval that has just become late is not reminded as well: the escalation tells its people.
+ */
+async function remindDue(tx: Tx, companyId: string, reqs: Req[], n: Names, justLate: Set<string>) {
+  let dels: Delegation[] | null = null
+  for (const req of reqs) for (const side of req.status === 'pending' ? openSides(req) : []) {
+    const level = req.rule.levels[side.current_level - 1]
+    if (!level?.remindAfterHours) continue
+    const cal = calendarFor(n.calendars, req.branch_id), hours = workedMs(cal, side.level_started_at, new Date()) / 3600_000
+    if (hours < level.remindAfterHours) continue
+    const due = Math.min(MOST_REMINDERS, 1 + (level.remindEveryHours ? Math.floor((hours - level.remindAfterHours) / level.remindEveryHours + 1e-9) : 0))
+    const since = side.level_started_at.toISOString(), had = req.reminders?.[side.current_level]
+    if (had?.since === since && had.n >= due) continue
+    req.reminders = { ...(req.reminders ?? {}), [side.current_level]: { n: due, since } }
+    await tx.query('UPDATE approval_request SET reminders=$3 WHERE company_id=$1 AND id=$2', [companyId, req.id, JSON.stringify(req.reminders)])
+    if (justLate.has(`${req.id}:${side.current_level}`)) continue
+    // a document changed after it was sent must be sent again: nobody is reminded of it
+    const d = (await docRows(tx, companyId, req.doc_type, [req.doc_id])).get(req.doc_id)
+    if (!d || !isDraft(d.status, req.doc_type) || d.version !== req.doc_version) continue
+    const def = await snapshotDef(tx, companyId, GATES[req.doc_type].flow, d.snapshotId ?? null)
+    const steps = (await tx.query<Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id=$2', [companyId, req.id])).rows
+    dels ??= await delegations(tx, companyId)
+    const all = approvers(side, n, dels, steps), done = new Set(steps.filter(s => s.level_no === side.current_level).map(s => s.approver_id))
+    const left = [...all].filter(([id, v]) => !done.has(id) && stillOpen(side, n, dels!, v.slots, steps)).map(([id]) => id), late = lateAt(side, n)
+    await send(tx, companyId, def, 'approval.reminder', { docType: req.doc_type, docId: req.doc_id, docNo: req.doc_no, makerId: req.requested_by, branchId: req.branch_id, approverIds: left,
+      title: `Reminder: ${docLabel(req.doc_type)} ${req.doc_no} still needs approval`,
+      body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) has waited for ${levelName(level, n, side)} since ${dubai(side.level_started_at)}: ${req.reasons.join('; ')}.${late ? ` If nobody decides by ${dubai(late)}, it goes to ${level.escalateToRole ? n.roles.get(level.escalateToRole)?.name : n.users.get(level.escalateToUser ?? '')?.name} too.` : ''}` }, n)
   }
 }
-/** Run the escalation check for a company (the server's timer, and whenever approvals are listed). */
+
+/** Run the escalation and reminder check for a company (the server's timer, and whenever approvals are listed). */
 export async function sweep(tx: Tx, companyId: string) {
-  const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status='pending' AND NOT escalated FOR UPDATE SKIP LOCKED`, [companyId])).rows
-  if (reqs.some(r => r.rule.levels[r.current_level - 1]?.escalateAfterHours)) await escalateDue(tx, companyId, reqs, await names(tx, companyId))
+  const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status='pending' AND (NOT escalated OR jsonb_path_exists(rule, '$.levels[*].remindAfterHours')) FOR UPDATE SKIP LOCKED`, [companyId])).rows
+  if (!reqs.some(r => openSides(r).some(s => { const l = r.rule.levels[s.current_level - 1]; return l?.escalateAfterHours || l?.remindAfterHours }))) return
+  const n = await names(tx, companyId)
+  await remindDue(tx, companyId, reqs, n, await escalateDue(tx, companyId, reqs, n))
 }
 
 /** A pending request stops counting the moment its document is changed, cancelled or moved on some other way. */
@@ -891,20 +1020,19 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
   const steps = (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2) ORDER BY at`, [p.companyId, reqs.map(r => r.id)])).rows
   const out = []
   for (const r of reqs) {
-    const mine = r.status === 'pending' ? approvers(r, n, dels, steps).get(p.userId) : undefined
-    const decided = steps.some(s => s.request_id === r.id && s.level_no === r.current_level && s.approver_id === p.userId)
-    const canDecide = !!mine && !decided && stillOpen(r, n, dels, mine.slots, steps)
+    const able = mine(r, n, dels, steps, p.userId), canDecide = able.length > 0
+    const at = stageOf(r.rule, r.current_level), v = view(r, n, steps, canDecide), acting = able[0]?.actingFor
     if (scope === 'mine' && !canDecide) continue
     if (scope === 'all' && !canBranch(p, r.branch_id)) continue
     if (scope !== 'mine' && scope !== 'done' && r.requested_by !== p.userId && !canDecide && !can(p, 'settings', 'view') && !can(p, 'finance', 'view')) continue
     out.push({
       id: r.id, docType: r.doc_type, docId: r.doc_id, docNo: r.doc_no, doc: docLabel(r.doc_type), party: r.party_name, amount: r.doc_type === 'stock_entry' && !seesStockCost(p) ? null : r.amount, branchId: r.branch_id, branchName: n.branches.get(r.branch_id) ?? '',
-      rule: r.rule.name, reasons: r.reasons, status: r.status, level: r.current_level, levels: r.rule.levels.length, note: r.note, escalated: r.escalated,
+      rule: r.rule.name, reasons: r.reasons, status: r.status, level: at.no, levels: at.of, note: r.note, escalated: r.status === 'pending' ? !!v.escalated : r.escalated, sides: v.sides ?? null,
       requestedBy: n.users.get(r.requested_by)?.name ?? '', requestedAt: r.requested_at.toISOString(), decidedAt: r.decided_at?.toISOString() ?? null,
-      waitingFor: r.status === 'pending' ? levelName(r.rule.levels[r.current_level - 1]!, n, r) : null, actingFor: mine?.actingFor ? n.users.get(mine.actingFor)?.name ?? null : null,
-      message: view(r, n, steps, canDecide).message,
-      steps: steps.filter(s => s.request_id === r.id).map(s => ({ level: s.level_no, by: n.users.get(s.approver_id)?.name ?? '', actingFor: s.acting_for ? n.users.get(s.acting_for)?.name ?? null : null, decision: s.decision, reason: s.reason, at: s.at.toISOString() })),
-      reassigned: !!r.reassigned_to,
+      waitingFor: v.waitingFor ?? null, dueAt: v.dueAt ?? null, actingFor: acting ? n.users.get(acting)?.name ?? null : null,
+      message: v.message,
+      steps: steps.filter(s => s.request_id === r.id).map(s => ({ level: stageOf(r.rule, s.level_no).no, side: stageOf(r.rule, s.level_no).levels.length > 1 ? levelName(r.rule.levels[s.level_no - 1]!, n, { branch_id: r.branch_id, requested_by: r.requested_by }) : null, by: n.users.get(s.approver_id)?.name ?? '', actingFor: s.acting_for ? n.users.get(s.acting_for)?.name ?? null : null, decision: s.decision, reason: s.reason, at: s.at.toISOString() })),
+      reassigned: sidesOf(r).some(s => !!s.reassigned_to),
       actions: [...(canDecide ? ['approve', 'reject', 'send_back'] : []), ...(r.status === 'pending' && r.requested_by === p.userId ? ['withdraw'] : []), ...(r.status === 'pending' && can(p, 'settings', 'create') && canBranch(p, r.branch_id) ? ['reassign'] : [])],
     })
   }
