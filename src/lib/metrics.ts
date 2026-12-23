@@ -1,4 +1,4 @@
-import { avgCostAsOf, dealValue, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, transitLines, whInScope, VAT_RATE, type Index } from './engine'
+import { dealValue, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, stockLineValue, transitLines, whInScope, VAT_RATE, type Index } from './engine'
 import { STAGE_PROBABILITY } from './types'
 import { addDays, daysBetween, round2 } from './util'
 
@@ -76,7 +76,7 @@ export function payables(idx: Index, asOf: string) {
 }
 export function inventory(idx: Index, asOf: string, branch = 'all') {
   const st = stockAsOf(idx, asOf); let value = 0
-  for (const w of whInScope(idx, branch, 'all')) for (const it of idx.data.items) { const q = st.get(key(it.sku, w.id)) ?? 0; if (q) value += q * avgCostAsOf(idx, it.sku, asOf) }
+  for (const w of whInScope(idx, branch, 'all')) for (const it of idx.data.items) { const q = st.get(key(it.sku, w.id)) ?? 0; if (q) value += stockLineValue(idx, it.sku, q, asOf) }
   const low = lowStock(idx, new Set(whInScope(idx, branch, 'all').map(w => w.id)))
   const transit = transitLines(idx, asOf).filter(l => l.outstanding > 0 && (branch === 'all' || idx.whs.get(l.transfer.toWh)?.branchId === branch || idx.whs.get(l.transfer.fromWh)?.branchId === branch))
   return { value: round2(value), low: low.length, lowSkus: new Set(low.map(l => l.sku)).size, transitUnits: transit.reduce((s, l) => s + l.outstanding, 0),
