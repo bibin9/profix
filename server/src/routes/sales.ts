@@ -20,6 +20,7 @@ import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
 import { autoDeposits } from './advances.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
+import { requireApproved } from '../process/hold.js'
 import * as proc from '../process/engine.js'
 import { lineUnitOf } from './purchase.js'
 import { posters, returnOrRequest, type RetLine } from './returns.js'
@@ -1191,6 +1192,7 @@ export async function salesRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
+      await requireApproved(tx, p.companyId, 'quotation', [id])
       await proc.requireFields(tx, p, 'sales', 'quotation', q.branchId, { notes: q.notes })
       const r = await tx.query(`UPDATE quotation SET status='ready', version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!r.rowCount) throw conflict(`This quotation is already ${q.status === 'ready' ? 'submitted' : q.status}.`)
@@ -1213,6 +1215,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const q = await readQuote(tx, p.companyId, id)
       if (!q || !canBranch(p, q.branchId)) throw notFound('Quotation')
       if (q.status === 'draft') throw conflict('Submit the quotation before sending it.')
+      await requireApproved(tx, p.companyId, 'quotation', [id])
       const r = await tx.query(`UPDATE quotation SET status='sent', sent_on=$3, sent_via=$4, sent_to=$5 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`,
         [p.companyId, id, on, b.via, b.to || null])
       if (!r.rowCount) throw conflict(`This quotation is already ${q.status}.`)
@@ -2565,6 +2568,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const change = b.cash.plus(b.card).minus(total), cashKept = b.cash.minus(change)
       const inv = await postInvoice(tx, p, { date, cust: c, wh: sh.wh, branchId: sh.branch_id, customerRef: sh.doc_no, saleType: 'cash', salesmanId: p.userId, counter: true,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+      // a counter sale waits for no rule, but it cannot use a customer or an item that nobody has approved yet
+      await requireApproved(tx, p.companyId, 'invoice', [inv.id])
       if (priced.lines.some(l => l.stock)) await deliverInvoice(tx, p, inv.id, { date, vehicle: 'Counter' }, req.ip)
       if (b.card.gt(0)) await receiveWithInvoice(tx, p, { date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: sh.branch_id,
         payment: { bankAccount: await acct(tx, p.companyId, 'bank'), amount: b.card, reference: `Card ${b.cardRef}` } })
