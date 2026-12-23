@@ -81,7 +81,9 @@ test('Warehouse, HR and Finance do not get it; the Owner approves once; Sales go
 
 test('an order of a service counts too, and another customer is not held', async ({ page }) => {
   await signIn(page, 'aisha'); const third = await api(page, 'post', '/sales-orders', { customerId: cust, wh: 'WH-DXB-MAIN', lines: [{ sku: SERVICE, qty: 1, unitPrice: '300' }] }); await openOrder(page, third.docNo); await expect(page.getByTestId('proc-box')).toContainText('3 documents, this one included')
-  const other = await api(page, 'post', '/sales-orders', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'MCB-32', qty: 1, unitPrice: '100' }] }); await openOrder(page, other.docNo); await expect(page.getByTestId('so-submit')).toBeVisible(); await none(page, 'proc-box')
+  // a customer of its own: the credit of a shared one may be used up by the scripts before this one
+  const otherCust = (await api(page, 'post', '/customers', { name: CUST, phone: '+971501234567', emirate: 'Dubai', creditLimit: '100000', creditDays: 30 })).id
+  const other = await api(page, 'post', '/sales-orders', { customerId: otherCust, wh: 'WH-DXB-MAIN', lines: [{ sku: 'MCB-32', qty: 1, unitPrice: '100' }] }); await openOrder(page, other.docNo); await expect(page.getByTestId('so-submit')).toBeVisible(); await none(page, 'proc-box')
 })
 
 test('Finance: several small supplier bills; the one over the limit waits as a draft and is posted once after approval', async ({ page }) => {
