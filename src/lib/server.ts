@@ -622,7 +622,9 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.journals = [...byJv.values()]
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
-  if (extra.length) d.units = [...DEFAULT_UNITS, ...extra.map(u => ({ code: u.code, name: u.name, whole: u.decimals === 0 }))]
+  // the starter units the company still has: one deleted, or cleared by a factory reset, is not offered (23 Dec); all of them if the list could not be read
+  const starters = uoms.length ? DEFAULT_UNITS.filter(x => uoms.some(u => u.code === x.code)) : DEFAULT_UNITS
+  if (extra.length || starters.length < DEFAULT_UNITS.length) d.units = [...starters, ...extra.map(u => ({ code: u.code, name: u.name, whole: u.decimals === 0 }))]
   // BRD BR-11: each unit's UQC (and a standard unit's own description) as kept on the server
   const srvUnit = new Map(uoms.map(u => [u.code, u]))
   if (uoms.some(u => u.uqc)) d.units = (d.units ?? DEFAULT_UNITS).map(u => { const s = srvUnit.get(u.code); return s?.uqc ? { ...u, uqc: s.uqc } : u })

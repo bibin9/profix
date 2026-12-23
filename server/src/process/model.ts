@@ -115,11 +115,16 @@ export const LevelZ = z.object({
   escalateAfterHours: z.number().min(0.01).max(24 * 60).optional(),
   escalateToRole: z.string().min(1).optional(),
   escalateToUser: z.string().min(1).optional(),
+  /** a first reminder to those who must approve after this many hours, and again every so many hours until it is decided */
+  remindAfterHours: z.number().min(0.01).max(24 * 60).optional(),
+  remindEveryHours: z.number().min(0.01).max(24 * 60).optional(),
   /** asked at the same time as the level before it; the document goes on when every one of them has approved */
   with: z.literal(true).optional(),
 }).strict().refine(l => l.roles.length + l.users.length + (l.positions?.length ?? 0) + (l.groups?.length ?? 0) > 0, 'Choose at least one approver (a position, a role, a group or a user).')
   .refine(l => l.need !== 'min' || !!l.min, 'Say how many people must approve.')
   .refine(l => !l.escalateAfterHours || !!(l.escalateToRole || l.escalateToUser), 'Choose who the approval escalates to.')
+  .refine(l => !l.remindEveryHours || !!l.remindAfterHours, 'Say when the first reminder is sent.')
+  .refine(l => !l.remindAfterHours || !l.escalateAfterHours || l.remindAfterHours < l.escalateAfterHours, 'The first reminder must come before the approval escalates.')
 export type Level = z.infer<typeof LevelZ>
 
 export const ApprovalRuleZ = z.object({
@@ -148,6 +153,7 @@ export const EVENTS = [
   { id: 'approval.approved', label: 'Approved', group: 'Approvals' },
   { id: 'approval.rejected', label: 'Rejected', group: 'Approvals' },
   { id: 'approval.sent_back', label: 'Sent back for revision', group: 'Approvals' },
+  { id: 'approval.reminder', label: 'Reminder (still waiting for approval)', group: 'Approvals' },
   { id: 'approval.escalated', label: 'Escalated (not decided in time)', group: 'Approvals' },
   { id: 'quotation.accepted', label: 'Quotation accepted', group: 'Steps', flow: 'sales' },
   { id: 'sales_order.confirmed', label: 'Sales order confirmed', group: 'Steps', flow: 'sales' },
