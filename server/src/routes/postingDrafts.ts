@@ -165,7 +165,7 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
 function sourcesOf(path: string, payload: unknown): string[] {
   const b = (payload ?? {}) as Record<string, unknown>
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
-  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
+  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.deliveryId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
   for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId, x?.docId)
   return [...new Set(ids.filter((x): x is string => typeof x === 'string' && !!x))]
 }

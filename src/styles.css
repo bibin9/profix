@@ -4208,4 +4208,5 @@ html:has(.cv-full) .topnav { z-index: 1; }
 /* client list 23 Dec: brand, part number and description under an item on a line; taking a deposit's allocation back */
 .item-facts { display: block; margin-top: 2px; line-height: 1.35; overflow-wrap: anywhere; }
 .item-facts-desc { display: block; }
+.item-facts > span + span:not(.item-facts-desc) { margin-inline-start: 10px; }
 .release-form { margin: 10px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }

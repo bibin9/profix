@@ -77,8 +77,10 @@ export function DeliveryNotesPage() {
 export function DNView({ id }: { id: string }) {
   const { idx, openDrawer, refreshTick, can } = useApp()
   const [inv, setInv] = useState(false)
-  const waiting = useDraftsFrom(id)
   const [d, setD] = useState<DNDetail | null>(null)
+  const orderIds = (d?.orders ?? []).map(o => o.id)
+  // drafts made from this note, and an invoice draft of its whole order (it bills this note too); not one made from another note
+  const waiting = useDraftsFrom([id, ...orderIds]).filter(w => w.sourceIds?.includes(id) || (w.docType === 'invoice' && w.sourceIds?.every(x => orderIds.includes(x))))
   const [err, setErr] = useState('')
   useEffect(() => {
     let live = true
