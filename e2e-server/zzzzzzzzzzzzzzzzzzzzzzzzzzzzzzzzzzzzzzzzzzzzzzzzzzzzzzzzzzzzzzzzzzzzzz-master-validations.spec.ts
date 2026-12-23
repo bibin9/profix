@@ -68,7 +68,7 @@ test('customer saved long ago with a bad phone: it opens with a warning and save
   expect(made.ok(), await made.text()).toBe(true)
   const { id } = await made.json() as { id: string }
   sql(`UPDATE party SET phone='12345678901234' WHERE company_id='marwa' AND id='${id}'`)
-  const edit = async () => { await page.goto('/'); await page.goto('/#/masters/customers'); await page.getByPlaceholder(/search/i).last().fill(`Old Phone LLC ${n}`); await page.getByRole('row', { name: new RegExp(`Old Phone LLC ${n}`) }).first().click(); await page.getByTestId('party-edit').first().click() }
+  const edit = async () => { await page.goto('/'); await page.goto('/#/masters/customers'); await page.getByPlaceholder(/search/i).last().fill(`Old Phone LLC ${n}`); await page.getByRole('row', { name: new RegExp(`Old Phone LLC ${n}`) }).first().click(); await page.getByRole('button', { name: 'Edit details' }).last().click() }
   await edit()
   const dr = page.locator('.drawer').last(), phone = dr.getByTestId('party-phone')
   await expect(dr.getByTestId('party-phone-check')).toContainText('9 digits'); await shot(page, 'old-record-warning')
