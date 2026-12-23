@@ -5,7 +5,8 @@ import { conflict, HttpError, type Principal } from '../access.js'
 import { audit } from '../audit.js'
 import { D } from '../money.js'
 import { GATES, STAFF_DOCS, canonical, type ApprovalRule, type Level, type PostingDoc } from './model.js'
-import { VALUE_HIDDEN, noValue, createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
+import { heldBy, requireApproved } from './hold.js'
+import { heldView, VALUE_HIDDEN, noValue, createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
 
 /* Workflow Studio 1B (22 Dec): approval before posting, for the documents saved as posting drafts.
 
@@ -36,7 +37,7 @@ function postingOf(tx: Tx, p: Principal): Posting {
   if (!x) {
     const mine: Posting = x = { docs: [], exempt: false }
     postings.set(c, mine)
-    c.checks.push(async () => { if (!mine.exempt) await check(tx, p, mine.docs) })
+    c.checks.push(async () => { await usable(tx, p, mine.docs); if (!mine.exempt) await check(tx, p, mine.docs) })
   }
   return x
 }
@@ -116,6 +117,12 @@ function together(hits: { type: PostingDoc; rule: ApprovalRule; reasons: string[
     ...(rules.some(r => r.separate) ? { separate: true } : {}), ...(rules.some(r => r.ownerSelf === false) ? { ownerSelf: false } : {}) } }
 }
 
+/** Nothing is posted with a customer, supplier or item that is not approved yet, a counter sale included. */
+async function usable(tx: Tx, p: Principal, docs: { type: PostingDoc; id: string }[]) {
+  if ((await loadCtx(tx, p.companyId)).plain) return
+  for (const type of new Set(docs.map(d => d.type))) await requireApproved(tx, p.companyId, type, docs.filter(d => d.type === type).map(d => d.id))
+}
+
 async function check(tx: Tx, p: Principal, docs: { type: PostingDoc; id: string }[]) {
   if ((await loadCtx(tx, p.companyId)).plain) return
   const rows: { type: PostingDoc; d: DocRow }[] = []
@@ -184,6 +191,12 @@ export interface DraftState { approval?: ApprovalView; actions: string[]; canDec
 export async function draftStates(tx: Tx, p: Principal, rows: { id: string; doc_type: string; version: number; status: string }[], own: (id: string) => string[]): Promise<Map<string, DraftState>> {
   const out = new Map<string, DraftState>(rows.map(r => [r.id, { actions: own(r.id), canDecide: false, decided: false }]))
   if (!rows.length || (await loadCtx(tx, p.companyId)).plain) return out
+  const open = rows.filter(r => r.status === 'draft')
+  for (const [id, message] of await heldBy(tx, p.companyId, 'draft', open.map(r => r.id))) {
+    const st = out.get(id)!
+    st.actions = st.actions.filter(a => a !== 'submit')
+    st.approval = heldView(message)
+  }
   const live: Req[] = []
   for (const type of new Set(rows.map(r => r.doc_type))) if (type in GATES) {
     const reqs = await latestRequests(tx, p.companyId, type as PostingDoc, rows.filter(r => r.doc_type === type).map(r => r.id))

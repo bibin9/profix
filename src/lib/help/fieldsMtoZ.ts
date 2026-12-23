@@ -416,6 +416,9 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'with': 'The version to compare it with. Choose the draft to see what publishing would change.',
   'working-days-of-leave': 'How many working days the leave takes. Rests and holidays are not counted.',
   'type-of-leave': 'Annual, sick or unpaid. A rule can ask for approval of one type only.',
+  'price-changed-by': 'How far the selling price moves from the one in use, up or down, as a percentage.',
+  'selling-price': 'The selling price of the item for one stock unit, before VAT.',
+  'what-is-new-or-changed': 'A new record, or the part of it that is changed. A rule can ask for approval of one kind of change only.',
   // tidy test branches and users (report step 7, 21 Dec)
   'name-now': "The branch name as it is today.",
   'new-name': "Type a proper name for this branch, for example Sharjah Showroom. Leave it blank to keep the name. The code stays the same.",

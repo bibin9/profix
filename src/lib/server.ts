@@ -177,9 +177,9 @@ async function all<T>(path: string): Promise<T[]> {
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { unapproved?: boolean; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
+interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { unapproved?: boolean; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
@@ -216,7 +216,7 @@ export function soDeliveryStatus(so: Pick<SalesOrder, 'status' | 'serverFlow' | 
   return so.serverDeliveries?.length ? 'Partly delivered' : 'Confirmed'
 }
 
-export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel), ...(i.stdCost === null ? { costHidden: true } : {}),
+export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel), ...(i.stdCost === null ? { costHidden: true } : {}), ...(i.unapproved ? { unapproved: true } : {}),
   ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.taxCode ? { taxCode: i.taxCode } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}),
   ...(i.brand ? { brand: i.brand } : {}), ...(i.division ? { division: i.division } : {}), ...(i.department ? { department: i.department } : {}), ...(i.itemType ? { itemType: i.itemType } : {}),
   ...(i.oldCode ? { oldCode: i.oldCode } : {}), ...(i.partNumber ? { partNumber: i.partNumber } : {}), ...(i.description ? { description: i.description } : {}), ...(i.hasExpiry ? { hasExpiry: true } : {}),
@@ -229,7 +229,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   // BR-59: the item's own picture, and its family's (shown when a variant has none of its own)
   ...(i.pictureId ? { pictureId: i.pictureId } : {}), ...(i.familyPictureId ? { familyPictureId: i.familyPictureId } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
-export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays,
+export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays, ...(p.unapproved ? { unapproved: true } : {}),
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
@@ -241,6 +241,16 @@ export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p
   // BRD BR-02/03/10: a company is the default, so only an individual says so
   ...Object.fromEntries(PARTY_PROFILE_KEYS.filter(k => p[k] && !(k === 'partyType' && p[k] === 'company')).map(k => [k, p[k]])) })
 
+/** Worked out by the form where the record has none. */
+const FORM_OWN = ['phoneCode', 'vatStatus', 'country', 'state']
+/** What was entered for a record and not approved, over the form's own values. What this role is never shown (cost, bank) stays as the form has it. */
+const over = <T extends object>(form: T, was: object, mine: string[]): T => {
+  const out = { ...form } as Record<string, unknown>, x = was as Record<string, unknown>
+  for (const k of new Set([...Object.keys(out), ...Object.keys(x)])) if (!mine.includes(k) && !(x[k] === undefined && FORM_OWN.includes(k))) out[k] = x[k]
+  return out as T
+}
+export const keptItem = (form: Item, row: Record<string, unknown>): Item => over(form, mapItem(row as unknown as SItem), ['sku', 'reserved', 'unapproved', 'inactive', 'pictureId', 'familyPictureId', ...('stdCost' in row ? [] : ['cost', 'costHidden'])])
+export const keptParty = <T extends Omit<Party, 'id' | 'code'>>(form: T, row: Record<string, unknown>): T => over(form, mapParty(row as unknown as SParty), ['id', 'code', 'counterpartId', 'unapproved', 'onStop', ...(['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'].filter(k => !(k in row)))])
 /** UAT 14 Dec: how a saved line was entered, as the screens keep it: mixed units, or a pack bigger than the stock unit; nothing for the stock unit. */
 export const unitIn = (l: { uom?: string | null; uomFactor?: string | number | null; uomMix?: boolean | null }) =>
   (l.uomMix ? { mix: true } : l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom } : {})
@@ -1816,9 +1826,9 @@ export interface SSettlementQuote { years: string; gratuityDays: string; gratuit
 export interface SPayLine { empId: string; empNo: string; name: string; designation: string; branchName: string; payMethod: string; basic: string; housing: string; transport: string; other: string; overtime: string; commission: string; unpaidDays: string; absenceDeduction: string; advanceDeduction: string; gross: string; net: string; gratuityAccrual: string }
 export interface SPayrollRun {
   id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; bankAccount: string | null
-  lines: SPayLine[]; totals: { gross: string; net: string; overtime: string; commission: string; deductions: string; gratuity: string; employees: number }; journals: { docNo: string; type: string }[]; actions: string[]
+  lines: SPayLine[]; totals: { gross: string; net: string; overtime: string; commission: string; deductions: string; gratuity: string; employees: number }; journals: { docNo: string; type: string }[]; actions: string[]; /** where a rule of Workflow Studio holds it, and what this user may do about that */ approval?: ApprovalView; approvalActions?: string[]
 }
-export interface SPayrollRow { id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; gross: string; net: string; employees: number; actions: string[] }
+export interface SPayrollRow { id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; gross: string; net: string; employees: number; actions: string[]; /** where a rule of Workflow Studio holds it, and what this user may do about that */ approval?: ApprovalView; approvalActions?: string[] }
 export interface SAttendanceRow { empId: string; empNo: string; name: string; branchName: string; absent: number; late: number; otHours: number; leave: number; present: number }
 export interface SGratuityRow { empId: string; empNo: string; name: string; branchName: string; joinDate: string; basic: string; service: string; years: string; days: string; amount: string; accrued: string; actions: string[] }
 export const employeesOnServer = (status: 'Active' | 'Left' | 'all' = 'Active', within = 60) => api<{ rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[] }>('GET', `/employees?status=${status}&within=${within}`)

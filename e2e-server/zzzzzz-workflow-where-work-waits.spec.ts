@@ -83,14 +83,17 @@ test('branch, period and flow; an empty choice says so in plain words', async ({
   await expect(page.getByTestId('wt')).toHaveAttribute('aria-busy', 'false'); await expect(page.getByTestId(`wt-tip-reminder`)).toHaveCount(0)
   await page.getByTestId('wt-branch').selectOption(''); await page.getByTestId('wt-period').selectOption('365'); await expect(page.getByTestId('wt-tip-reminder')).toBeVisible()
   await page.getByTestId('wt-flow-purchase').click(); await expect(page.getByTestId('wt-goods_receipt')).toContainText('Supplier'); await shot(page, '08-purchase')
-  await page.getByTestId('wt-flow-transfer').click(); await expect(page.getByTestId('wt-head')).toContainText('Nothing to show for this choice yet'); await expect(page.getByTestId('wt-dispatch')).toHaveCount(0); await page.getByTestId('wt-flow-books').click(); await expect(page.getByTestId('wt-head')).toBeVisible(); await expect(page.getByTestId('wt-steps')).toHaveCount(0); await shot(page, '09-accounts')
+  await page.getByTestId('wt-flow-transfer').click(); // other scripts may have left transfers in this database: then their steps are listed, and nothing else
+  if (Number(sql('SELECT count(*) FROM transfer'))) await expect(page.getByTestId('wt-head')).toContainText(/No step of your team stands out|longest wait|Nothing to show/); else { await expect(page.getByTestId('wt-head')).toContainText('Nothing to show for this choice yet'); await expect(page.getByTestId('wt-dispatch')).toHaveCount(0) }
+  await page.getByTestId('wt-flow-books').click(); await expect(page.getByTestId('wt-head')).toBeVisible(); await expect(page.getByTestId('wt-steps')).toHaveCount(0); await shot(page, '09-accounts')
 })
 
 test('before and after a new version', async ({ page }) => {
   await signIn(page, 'layla')
   const at = (from: number, to: number, ids: string[]) => sql(...ids.map(id => `UPDATE approval_request SET requested_at=${ago(from)}, decided_at=${ago(to)} WHERE id='${id}'`))
   const reqs = sql(`SELECT id FROM approval_request WHERE rule->>'id'='r-wait' ORDER BY id`).split('\n'), v = sql(`SELECT id FROM process_version WHERE template_id='pt-sales' AND status='published'`)
-  sql(`UPDATE process_version SET published_at=${ago(90)} WHERE id='${v}'`); at(170, 140, reqs.slice(0, 3)); at(60, 56, reqs.slice(3))
+  // versions other scripts published before this one stay before it
+  sql(`UPDATE process_version SET published_at=published_at - interval '200 hours' WHERE template_id='pt-sales' AND id<>'${v}' AND published_at IS NOT NULL`, `UPDATE process_version SET published_at=${ago(90)} WHERE id='${v}'`); at(170, 140, reqs.slice(0, 3)); at(60, 56, reqs.slice(3))
   await open(page); await page.getByTestId('wt-period').selectOption(`v:${v}`); await expect(page.getByTestId('wt-change-r-wait')).toHaveText(/26 hours faster than before/); await page.getByTestId('wt-r-wait').scrollIntoViewIfNeeded(); await shot(page, '10-before-and-after')
   at(100, 86, reqs)
 })
