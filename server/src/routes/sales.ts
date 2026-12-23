@@ -351,7 +351,7 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
   return out
 }
 
-function soActions(p: Principal, o: SODoc) {
+export function soActions(p: Principal, o: SODoc) {
   const a: string[] = []
   if (!canBranch(p, o.branchId)) return a
   const sell = canSell(p)

@@ -255,7 +255,7 @@ function docOf(j: unknown, docType?: string, part = false): { id: string | null;
 
 type SaveIn = z.infer<typeof SaveZ>
 /** Keep a document as a draft. */
-async function saveDraft(tx: Tx, p: Principal, b: SaveIn, branchId: string | null): Promise<Row> {
+export async function saveDraft(tx: Tx, p: Principal, b: SaveIn, branchId: string | null): Promise<Row> {
   const id = `pd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   const year = new Date().getUTCFullYear()
   const seq = await tx.query<{ n: number }>(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ($1,'posting_draft',$2,'DRF',2)
