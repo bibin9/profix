@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { ZodError } from 'zod'
 import type { Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { badRequest, conflict, HttpError, notFound, permsCan, type Perms } from '../access.js'
-import { applyOverride, defaultDef, parseOverride, testsOf, type FieldId, type Flow, type Override } from './model.js'
+import { applyOverride, canonical, defaultDef, parseOverride, testsOf, type FieldId, type Flow, type Override } from './model.js'
 import { forget } from './engine.js'
 import { dubai } from './calendar.js'
 
@@ -57,6 +58,24 @@ export function parseDef(flow: Flow, raw: unknown): Override {
     if (e instanceof ZodError) throw badRequest(e.issues.map(i => i.message).join(' '))
     throw badRequest((e as Error).message)
   }
+}
+
+/**
+ * What a setup holds now, as a short mark: its draft, or what is live when nobody has a draft. The screen sends the mark of what
+ * it opened, so that a save over someone else's changes is stopped instead of losing them (test report 23 Dec, VER-11).
+ */
+export const draftRev = (vers: Pick<VerRow, 'status' | 'definition'>[]) => {
+  const v = vers.find(x => x.status === 'draft') ?? vers.find(x => x.status === 'published')
+  return createHash('sha256').update(canonical(v?.definition ?? {})).digest('hex').slice(0, 16)
+}
+/** Refuse when the setup is no longer what the person had open. Without a mark nothing is compared. The caller holds the lock. */
+export async function requireSame(tx: Tx, p: { companyId: string; userId: string }, templateId: string, rev: string | undefined) {
+  if (rev === undefined) return
+  const rows = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status IN ('draft','published')`, [p.companyId, templateId])).rows
+  if (draftRev(rows) === rev) return
+  const v = rows.find(x => x.status === 'draft') ?? rows.find(x => x.status === 'published'), by = v?.status === 'draft' ? v.created_by : v?.published_by
+  const who = !by ? 'Someone' : by === p.userId ? 'You' : (await tx.query<{ name: string }>('SELECT name FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, by])).rows[0]?.name ?? 'Someone'
+  throw new HttpError(409, `${who} changed this setup${who === 'You' ? ' in another window' : ''} after it was opened here. Nothing was saved.`, 'setup_changed')
 }
 
 /** What a draft that waits for its time says when someone tries to change it. */

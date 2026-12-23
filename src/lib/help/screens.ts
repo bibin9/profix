@@ -1272,11 +1272,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an approval rule', clicks: [
       { do: 'In the side panel click Add rule. Give it a name, set when it applies (amount from and to, discount above, margin below, over the credit limit, item category, branch) and who approves at each level, by role or by named user.', see: 'Levels run one after the other. Under "When is it asked?" a level can instead be asked at the same time as the one before it: both are told at once, and the document goes on when both have approved. Inside a level choose whether one approver is enough or all must approve.' },
+      { do: 'On Supplier bill you can also ask for approval when the price is above the purchase order, when something is billed before it is received, or when a line is not on an order. On Supplier bill and Journal entry you can use Budget used with this document. Click Ready-made for these, or build them with "Add “any of” or grouped conditions".', see: 'The approver sees by how much the price or the budget is exceeded.' },
       { do: 'To send a reminder, enter the hours to wait under Remind after, and under Then remind every how often it is repeated.', see: 'Everyone who still has to approve is reminded in the bell, and by email where the approval itself is sent by email. At most 10 reminders are sent.' },
       { do: 'To escalate, enter the hours to wait and who it goes to after that.' },
     ] },
     { title: 'Set working hours and holidays', clicks: [
       { do: 'Click Working hours at the top and tick Count only working hours. Set the days and hours, tick a branch that works other hours, and add the holidays.', see: 'Reminders and late approvals are then counted only while the branch of the document is at work. This also counts for approvals that are waiting now.' },
+    ] },
+    { title: 'See where work waits', clicks: [
+      { do: 'Click Where work waits at the top. Choose the flow, the branch and the period.', see: 'How long documents usually wait at each step, how many wait now, and your team’s longest wait. Click a line to see the documents.' },
+      { do: 'Read What you could change, and click its button to open the setting.', see: 'The rule or step it is about. Nothing changes until you change it and publish.' },
+      { do: 'After you publish a new version, choose it under Period.', see: 'Whether each step is faster or slower than before that version.' },
     ] },
     { title: 'Set the business rules and notifications', clicks: [
       { do: 'On the right choose what happens over the credit limit, whether part delivery, part invoicing or part receipt is allowed, and whether document numbers run per company or per branch.' },
@@ -1285,6 +1291,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Test, then publish', clicks: [
       { do: 'Click Test a document, enter a sample amount and branch.', see: 'Which rule would hold it and who would approve, before anyone is affected.' },
       { do: 'To test with a real document, type its number under Use a saved document.', see: 'Every step in order, with who can do it, who approves and by when, what it moves in stock and in the books, and a warning where nobody could act. The document is not changed.' },
+      { do: 'If a message says someone changed this setup while you were working, read what they changed and click Keep both, or Use theirs.', see: 'Nothing is saved over the other person. Keep both puts your changes on top of theirs on the screen, for you to check and save.' },
       { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
     ] },
     { title: 'See what changed between two versions', clicks: [
@@ -1303,6 +1310,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Approve, reject or send back', clicks: [
       { do: 'Approvers open Transactions › My Tasks or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
+      { do: 'To approve several at once, tick them and click Approve together. Only documents whose rule allows it have a box.', see: 'A list with the total to check first. Afterwards it says what happened to each document.' },
       { do: 'Going on leave? Under Out of office on the My Tasks screen click Add delegate.' },
     ] },
   ], terms: ['Approval'] },

@@ -4,7 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
-import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
+import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
 import { calendars, workedMs, workedUntil, calendarFor, dubai, type Calendars } from './calendar.js'
 
 /* Process Setup engine: the one service that decides what a company's setup allows on a document.
@@ -155,12 +155,13 @@ function factValue(id: FieldId, f: Facts): number | boolean | string[] | null {
 }
 const YES: Partial<Record<FieldId, [string, string]>> = {
   overCreditLimit: ['the customer is over their credit limit', 'the customer is within their credit'], newParty: ['new customer or supplier', 'nothing new about the customer or supplier'],
+  billAhead: ['billed before the goods are received', 'everything billed was received'], billOffOrder: ['has a line that is not on a purchase order', 'every line is on a purchase order'],
   serviceOnly: ['services only', 'includes stock items'], warrantyCase: ['warranty case', 'not a warranty case'],
 }
 function testHolds(t: Test, f: Facts, name: (id: string) => string): string | null {
   const field = FIELDS.find(x => x.id === t.field)!
   const v = factValue(t.field, f)
-  const lab = t.field === 'amount' ? 'total' : t.field === 'discountPct' ? 'discount' : t.field === 'marginPct' ? 'margin' : t.field === 'creditDays' ? 'payment terms' : field.label.toLowerCase()
+  const lab = t.field === 'amount' ? 'total' : t.field === 'discountPct' ? 'discount' : t.field === 'marginPct' ? 'margin' : t.field === 'creditDays' ? 'payment terms' : t.field === 'billPriceOver' ? 'price over the purchase order by' : t.field === 'budgetUsed' ? 'budget used' : field.label.toLowerCase()
   if (t.op === 'empty') return v === null || (Array.isArray(v) && !v.length) ? `${lab} is not known` : null
   if (v === null) return null
   if (typeof v === 'boolean') return t.op === 'yes' ? (v ? YES[t.field]?.[0] ?? lab : null) : t.op === 'no' ? (v ? null : YES[t.field]?.[1] ?? `not ${lab}`) : null
@@ -424,11 +425,54 @@ async function moreFacts(tx: Tx, companyId: string, docType: DocType, d: DocRow,
     more.warehouse = x?.wh ? [x.wh] : []; if (x?.wh) labels[x.wh] = x.name ?? x.wh
     more.currency = x?.currency ? [x.currency] : ['AED']
   }
+  if (docType === 'bill' && want('billPriceOver', 'billAhead', 'billOffOrder')) Object.assign(more, await billMatch(tx, companyId, d.id))
+  if ((docType === 'bill' || docType === 'journal') && want('budgetUsed')) more.budgetUsed = await budgetUsed(tx, companyId, docType, d.id)
   if (want('department', 'makerRole') && makerId) {
     const u = (await tx.query<{ department: string; role_id: string; role: string }>('SELECT u.department, u.role_id, r.name AS role FROM app_user u JOIN role r ON r.company_id=u.company_id AND r.id=u.role_id WHERE u.company_id=$1 AND u.id=$2', [companyId, makerId])).rows[0]
     more.department = u?.department ? [u.department] : []; more.makerRole = u ? [u.role_id] : []; if (u) labels[u.role_id] = u.role
   }
   f.more = more; f.labels = labels
+}
+
+/** A posted supplier bill against its purchase order and its goods receipts. */
+async function billMatch(tx: Tx, companyId: string, billId: string): Promise<Pick<NonNullable<Facts['more']>, 'billPriceOver' | 'billAhead' | 'billOffOrder'>> {
+  const lines = (await tx.query<{ qty: string; net: string; po_qty: string | null; po_net: string | null; ahead: boolean | null }>(
+    `SELECT l.qty, l.net, o.qty AS po_qty, o.net AS po_net, o.billed_qty > o.received_qty - o.return_unbilled_qty AS ahead
+       FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id
+       LEFT JOIN purchase_order_line o ON o.company_id=l.company_id AND o.po_id=COALESCE(l.po_id, b.po_id) AND o.line_no=l.po_line_no
+      WHERE l.company_id=$1 AND l.bill_id=$2`, [companyId, billId])).rows
+  const ordered = lines.filter(l => l.po_qty !== null)
+  let over: number | null = ordered.length ? 0 : null
+  for (const l of ordered) {
+    const should = D(l.po_net!).mul(l.qty).div(l.po_qty!), more = D(l.net).minus(should)
+    // the order keeps its unit price to four decimals, so a few fils on a large quantity are rounding and not a higher price
+    if (more.lte(D(l.qty).mul('0.00005').plus('0.01'))) continue
+    over = Math.max(over!, should.isZero() ? 100 : more.div(should).mul(100).toNumber())
+  }
+  return { billPriceOver: over, billAhead: ordered.some(l => !!l.ahead), billOffOrder: lines.some(l => l.po_qty === null) }
+}
+
+/**
+ * How much of the year's budget is used once this document is in, in percent: the highest over the expense accounts it adds to,
+ * for the whole company and for each cost centre that has a budget of its own. Null when none of them has a budget.
+ */
+async function budgetUsed(tx: Tx, companyId: string, docType: 'bill' | 'journal', id: string): Promise<number | null> {
+  // a budget is set on a cost centre or on a branch; a line without a cost centre belongs to its branch
+  const CC = `(b.cc = l.cost_centre OR (l.cost_centre IS NULL AND b.cc = l.branch_id) OR EXISTS (SELECT 1 FROM branch r WHERE r.company_id=b.company_id AND r.id=b.cc AND upper(r.code)=l.cost_centre))`
+  const r = (await tx.query<{ used: string | null }>(
+    `WITH doc AS (SELECT j.id, to_char(j.journal_date, 'YYYY') AS year FROM journal j WHERE j.company_id=$1 AND ${docType === 'journal' ? 'j.id' : 'j.source_id'}=$2),
+      mine AS (SELECT d.year, l.account, l.cost_centre, l.branch_id, l.debit - l.credit AS net FROM doc d JOIN journal_line l ON l.company_id=$1 AND l.journal_id=d.id
+                 JOIN account a ON a.company_id=l.company_id AND a.code=l.account AND a.type='Expense'),
+      spent AS (SELECT to_char(j.journal_date, 'YYYY') AS year, l.account, l.cost_centre, l.branch_id, sum(l.debit - l.credit) AS net FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id
+                 WHERE j.company_id=$1 AND j.journal_date >= (SELECT min(year) || '-01-01' FROM doc)::date AND j.journal_date <= (SELECT max(year) || '-12-31' FROM doc)::date
+                   AND l.account IN (SELECT account FROM mine) GROUP BY 1, 2, 3, 4),
+      whole AS (SELECT m.year, m.account, (SELECT sum(b.amount) FROM budget b WHERE b.company_id=$1 AND b.year=m.year AND b.account=m.account) AS budget,
+                  (SELECT sum(l.net) FROM spent l WHERE l.year=m.year AND l.account=m.account) AS spent
+                 FROM mine m GROUP BY m.year, m.account HAVING sum(m.net) > 0),
+      part AS (SELECT b.amount AS budget, (SELECT sum(l.net) FROM spent l WHERE l.year=b.year AND l.account=b.account AND ${CC}) AS spent
+                 FROM budget b WHERE b.company_id=$1 AND b.cc <> 'all' AND (SELECT sum(l.net) FROM mine l WHERE l.year=b.year AND l.account=b.account AND ${CC}) > 0)
+      SELECT max(spent * 100 / budget)::text AS used FROM (SELECT budget, spent FROM whole UNION ALL SELECT budget, spent FROM part) x WHERE budget > 0`, [companyId, id])).rows[0]
+  return r?.used == null ? null : Number(r.used)
 }
 
 /* ---- who fills which place on a level -------------------------------------------------------------------- */
@@ -912,6 +956,16 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
 }
 
 /** Take back a request that is still waiting. Only the person who sent it; the document can then be changed or sent again. */
+const bulkOk = (r: Pick<Req, 'rule' | 'doc_type'>) => !!r.rule.bulk && BULK_DOCS.includes(r.doc_type)
+
+/** One of many approvals given at once: only where the rule the document was sent under allows it. Decided like any other. */
+export async function approveOneOfMany(tx: Tx, p: Principal, requestId: string, ip?: string): Promise<{ docNo: string; status: string; waitingFor?: string; changed?: string }> {
+  const r = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
+  if (!r || !canBranch(p, r.branch_id)) throw notFound('Approval request')
+  if (!bulkOk(r)) throw conflict(`${r.doc_no} is approved on its own, not together with others.`)
+  return { docNo: r.doc_no, ...await decide(tx, p, requestId, 'approved', '', ip) }
+}
+
 export async function withdraw(tx: Tx, p: Principal, requestId: string, ip?: string) {
   const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
   if (!req || !canBranch(p, req.branch_id)) throw notFound('Approval request')
@@ -1046,6 +1100,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
       waitingFor: v.waitingFor ?? null, dueAt: v.dueAt ?? null, actingFor: acting ? n.users.get(acting)?.name ?? null : null,
       message: v.message,
       steps: steps.filter(s => s.request_id === r.id).map(s => ({ level: stageOf(r.rule, s.level_no).no, side: stageOf(r.rule, s.level_no).levels.length > 1 ? levelName(r.rule.levels[s.level_no - 1]!, n, { branch_id: r.branch_id, requested_by: r.requested_by }) : null, by: n.users.get(s.approver_id)?.name ?? '', actingFor: s.acting_for ? n.users.get(s.acting_for)?.name ?? null : null, decision: s.decision, reason: s.reason, at: s.at.toISOString() })),
+      /** may be approved together with others */ bulk: canDecide && bulkOk(r),
       reassigned: sidesOf(r).some(s => !!s.reassigned_to),
       actions: [...(canDecide ? ['approve', 'reject', 'send_back'] : []), ...(r.status === 'pending' && r.requested_by === p.userId ? ['withdraw'] : []), ...(r.status === 'pending' && can(p, 'settings', 'create') && canBranch(p, r.branch_id) ? ['reassign'] : [])],
     })
