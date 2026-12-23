@@ -110,7 +110,7 @@ export function FieldHelpHost() {
       if (th) { e.preventDefault(); e.stopImmediatePropagation(); showHeading(th, true) }
     }
     // column headings: point with the mouse, or press and hold on a touch screen (a tap still sorts)
-    let hover = 0, hold = 0, held = false
+    let hover = 0, hold = 0, heldT = 0, held = false
     const over = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return
       const th = (e.target as HTMLElement).closest?.<HTMLElement>(MARKED)
@@ -120,13 +120,19 @@ export function FieldHelpHost() {
       hover = window.setTimeout(() => { if (!tip?.pinned) showHeading(th, false) }, 600)
     }
     const press = (e: PointerEvent) => {
+      // every new press starts clean, wherever it lands, so a hold that gave no click never takes the next tap (23 Dec)
+      held = false; window.clearTimeout(heldT)
       if (e.pointerType === 'mouse') return
       const th = (e.target as HTMLElement).closest?.<HTMLElement>(MARKED)
       if (!th) return
-      held = false; window.clearTimeout(hold)
+      window.clearTimeout(hold)
       hold = window.setTimeout(() => { held = true; showHeading(th, true) }, 500)
     }
-    const lift = () => window.clearTimeout(hold)
+    const lift = (e: PointerEvent) => {
+      window.clearTimeout(hold)
+      if (e.type === 'pointercancel') held = false
+      else if (held) { window.clearTimeout(heldT); heldT = window.setTimeout(() => { held = false }, 400) }
+    }
     // after a long press the tap that follows must not sort the column
     const click = (e: MouseEvent) => {
       if (held) { held = false; e.preventDefault(); e.stopPropagation(); return }
@@ -150,7 +156,7 @@ export function FieldHelpHost() {
       document.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true)
       document.removeEventListener('pointerover', over); document.removeEventListener('pointerdown', press)
       document.removeEventListener('pointerup', lift); document.removeEventListener('pointercancel', lift)
-      document.removeEventListener('click', click, true); mo.disconnect(); cancelAnimationFrame(queued)
+      document.removeEventListener('click', click, true); window.clearTimeout(hold); window.clearTimeout(heldT); mo.disconnect(); cancelAnimationFrame(queued)
     }
   }, [])
 

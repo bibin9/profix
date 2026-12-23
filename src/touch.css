@@ -36,6 +36,20 @@
   /* nothing on a touch screen waits for a mouse to point at it: a row's Open and ⋯ buttons show at full strength
      (the ⋯ button already pins the other actions open on a tap) */
   .dt .row-key-act, .dt .row-more { opacity: 1; }
+
+  /* 23 Dec (client: "sometimes touch is not working"): two quick taps on a control (+ on a quantity) are two taps, never
+     the browser's double-tap zoom, which takes them. Pinching to zoom still works. */
+  a, button, input, select, textarea, summary, label, [role="button"], [role="option"], [role="tab"], tr.clickable, .deal { touch-action: manipulation; }
+
+  /* a pipeline card's Move buttons showed only when pointed at: on an iPhone the first tap brought them up and did not open
+     the card. They show all the time here, on their own line of the card. */
+  .deal .deal-move { display: flex; position: static; justify-content: flex-end; background: none; }
+}
+
+/* phone lists shown as cards: a row's other actions sit in that row's own card. They used to float at the top of the list,
+   over Scan and the buttons there, and could take a tap meant for those (23 Dec) */
+@media (max-width: 600px) {
+  .dt-cardable:not(.dt-rowcards) .dt tbody tr td.acts-cell { position: relative !important; }
 }
 
 /* Phones: the top bar slides up while the page scrolls down and comes back on the first scroll up (see Topbar) */

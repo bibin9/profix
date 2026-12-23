@@ -12,7 +12,9 @@ export type ThemeId = 'auto' | 'teal' | 'violet' | 'blue' | 'navy' | 'amber'
 export type WidgetKind = 'trend' | 'branch' | 'category' | 'channel' | 'customers' | 'products' | 'ar-age' | 'inventory' | 'stock-flow' | 'attention' | 'classic'
   // four charts (12 Dec)
   | 'margin-6m' | 'ageing-both'
-export type Need = 'sales' | 'finance' | 'stockValue' | 'stock' | 'reports' | 'none'
+  // dashboard ideas (23 Dec)
+  | 'daily-sales' | 'quotes' | 'collected' | 'cheques' | 'data-checks' | 'slow-stock' | 'supplier-time'
+export type Need = 'sales' | 'finance' | 'stockValue' | 'stock' | 'purchase' | 'checks' | 'reports' | 'none'
 export interface KindDef { kind: WidgetKind; title: string; what: string; viz: Viz[]; size: Size; need: Need; measure?: boolean; dims?: string[]; panel: 'lavender' | 'teal' | 'blue' }
 export const KINDS: KindDef[] = [
   { kind: 'trend', title: 'Sales and gross profit trend', what: 'Net sales and gross profit by month, with the margin, for the last twelve months.', viz: ['combo', 'line', 'table'], size: 'l', need: 'sales', panel: 'blue' },
@@ -29,6 +31,14 @@ export const KINDS: KindDef[] = [
   { kind: 'margin-6m', title: 'Sales and gross margin, last 6 months', what: 'Net sales by month as columns, with the gross margin % for each month under them.', viz: ['combo', 'table'], size: 'm', need: 'sales', panel: 'blue' },
   // four charts (12 Dec): what customers owe and what is owed to suppliers, side by side in the same bands of days past due
   { kind: 'ageing-both', title: 'Receivables and payables by age', what: 'What customers owe and what you owe suppliers today, side by side by days past the due date.', viz: ['bar', 'table'], size: 'm', need: 'finance', panel: 'lavender' },
+  // dashboard ideas (23 Dec): on their own tabs, and available here for anyone who wants one on the Overview
+  { kind: 'daily-sales', title: 'Daily sales against target', what: 'Each salesperson day by day against the target for a working day, with holidays and days off.', viz: ['table'], size: 'xl', need: 'sales', panel: 'blue' },
+  { kind: 'quotes', title: 'Quotations won and lost', what: 'What became of the quotations in the period, and the share that became an order.', viz: ['bar', 'table'], size: 's', need: 'sales', panel: 'lavender' },
+  { kind: 'collected', title: 'Collected against due', what: 'Invoices that fell due each month beside the money that came in.', viz: ['bar', 'table'], size: 'm', need: 'finance', panel: 'teal' },
+  { kind: 'cheques', title: 'Post-dated cheques', what: 'Cheques received and issued by when they fall due, with those that bounced.', viz: ['bar', 'table'], size: 'm', need: 'finance', panel: 'blue' },
+  { kind: 'data-checks', title: 'Data checks', what: 'Totals compared with the ledger, and entries that look doubled, unmatched or without VAT.', viz: ['list'], size: 'xl', need: 'checks', panel: 'blue' },
+  { kind: 'slow-stock', title: 'Slow-moving stock', what: 'Stock with no sale or issue in the last 90 days, at average cost.', viz: ['bar', 'table'], size: 'm', need: 'stockValue', panel: 'teal' },
+  { kind: 'supplier-time', title: 'Suppliers delivering on time', what: 'Purchase orders received in full by their expected date, by supplier.', viz: ['bar', 'table'], size: 'm', need: 'purchase', panel: 'blue' },
   { kind: 'classic', title: 'Your figures', what: 'The role dashboard that was on Home before, with its own charts and actions.', viz: ['list'], size: 'xl', need: 'reports', panel: 'blue' },
 ]
 export const kindDef = (k: string) => KINDS.find(x => x.kind === k)
@@ -61,6 +71,12 @@ export const STARTER_WIDGETS: Record<Starter, WidgetCfg[]> = {
   sales: [w('trend'), w('attention'), w('margin-6m'), w('category'), w('branch', { viz: 'donut' }), w('customers'), w('products'), w('classic')],
   warehouse: [w('inventory', { size: 'l' }), w('attention'), w('stock-flow'), w('inventory', { id: 'inventory-cat', dim: 'category', viz: 'donut' }), w('classic')],
   hr: [w('attention', { size: 'm' }), w('classic')],
+}
+/** The other Home tabs (dashboard ideas, 23 Dec): the same for everyone who may see them; only the Overview is personal. */
+export const TAB_WIDGETS: Record<'sales' | 'cash' | 'stock', WidgetCfg[]> = {
+  sales: [w('trend'), w('quotes'), w('daily-sales'), w('category'), w('branch'), w('channel'), w('customers'), w('products')],
+  cash: [w('collected'), w('cheques'), w('ar-age', { size: 'm' }), w('ageing-both'), w('data-checks')],
+  stock: [w('inventory'), w('inventory', { id: 'inventory-cat', dim: 'category', viz: 'donut' }), w('stock-flow'), w('slow-stock'), w('supplier-time')],
 }
 export function starterLayout(st: Starter): HomeLayout {
   return { v: 1, starter: st, period: '30d', kpis: KPI_ORDER[st].map(id => ({ id })), widgets: STARTER_WIDGETS[st].map(x => ({ ...x })) }

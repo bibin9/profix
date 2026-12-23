@@ -10,7 +10,9 @@ import { asDraft, isDraftSaved, stockCountOnServer, type DraftEdit } from '../li
 import { Drawer } from '../components/ui'
 import { Btn, Actions } from './common'
 import { cx, fmtAED, round2, today } from '../lib/util'
-import { tf } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
+import { hasWords, searchWords } from '../lib/rowSearch'
+import { usePages } from '../components/PagedRows'
 import { draftTitle } from '../lib/draftTitle'
 
 /** What is counted: the warehouse, the quantities typed, and the differences they make. */
@@ -29,7 +31,9 @@ export function useCount(draft?: DraftEdit) {
   const entered = sheet.filter(s => read(s.sku) !== null)
   const diffs = entered.map(s => ({ ...s, counted: read(s.sku)!, diff: read(s.sku)! - s.book })).filter(s => s.diff !== 0)
   const value = round2(diffs.reduce((s, x) => s + x.diff * x.cost, 0))
-  const shown = sheet.filter(s => !q || s.sku.toLowerCase().includes(q.toLowerCase()) || s.name.toLowerCase().includes(q.toLowerCase()) || idx.items.get(s.sku)?.barcode === q)
+  // every word typed, in any order, in the SKU or name; or the whole barcode, as a scanner gives it
+  const words = searchWords(q)
+  const shown = sheet.filter(s => !words.length || hasWords(`${s.sku} ${s.name}`, words) || idx.items.get(s.sku)?.barcode === q.trim() || !!idx.items.get(s.sku)?.uoms?.some(u => u.barcode === q.trim()))
   const pickWh = (v: string) => { setWh(v); setCounts({}) }
   // one Save (22 Dec): kept as a draft, with what the system showed for each item so a later movement can be pointed out
   const save = () => {
@@ -48,6 +52,8 @@ export function useCount(draft?: DraftEdit) {
 
 export function CountSheet({ c: { whs, wh, pickWh, counts, setCounts, blind, setBlind, q, setQ, sheet, read, diffs, value, shown } }: { c: ReturnType<typeof useCount> }) {
   const { idx } = useApp()
+  // the quantities typed are kept by item, so turning the page or searching loses none of them
+  const pages = usePages(shown, 'Stock Count', `${wh}|${q}`)
   return <>
       <div className="toolbar slim">
         <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={pickWh} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
@@ -57,13 +63,14 @@ export function CountSheet({ c: { whs, wh, pickWh, counts, setCounts, blind, set
         <div className={cx('ob-check', diffs.length ? 'warn' : 'ok')} data-testid="count-summary"><span>{diffs.length} differences</span><b>{fmtAED(value)}</b></div>
       </div>
       <div className="card table-card"><table className="dt line-table"><thead><tr><th>SKU</th><th>Item</th><th>Unit</th>{!blind && <th className="num">System</th>}<th className="num">Counted</th>{!blind && <th className="num">Difference</th>}{!blind && <th className="num">Value</th>}</tr></thead><tbody>
-        {shown.map(s => { const c = counts[s.sku]; const it = idx.items.get(s.sku); const packed = !!it?.uoms?.length; const n = read(s.sku); const diff = n === null ? null : n - s.book; const bad = c !== undefined && c !== '' && n === null
+        {!shown.length && <tr><td colSpan={7} className="empty-cell">{t('No records match these filters.')}</td></tr>}
+        {pages.rows.map(s => { const c = counts[s.sku]; const it = idx.items.get(s.sku); const packed = !!it?.uoms?.length; const n = read(s.sku); const diff = n === null ? null : n - s.book; const bad = c !== undefined && c !== '' && n === null
           return <tr key={s.sku} className={diff ? 'row-warn' : undefined}><td><b>{s.sku}</b></td><td>{s.name}</td><td>{s.uom}{packed && <div className="muted small">{it!.uoms!.map(u => `${u.uom} ${u.factor}`).join(' · ')}</div>}</td>{!blind && <td className="num">{s.book}{packed && compoundHint(it, s.book) && <div className="muted small">{compoundHint(it, s.book)}</div>}</td>}
             <td className="num">{packed
               ? <><span className="qty-mix-wrap"><input className={cx('amt qty-mix', bad && 'input-bad')} value={c ?? ''} placeholder={`e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} title={qtyTip(it, n ?? 0, { mix: true })} style={growChars(c ?? '', `e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`)} onFocus={growOnFocus} /></span>{n !== null && /[a-z]/i.test(c ?? '') && <div className="muted small" data-testid={`count-eq-${s.sku}`}>= {n} {it!.uom}</div>}</>
               : <input type="number" min={0} className="amt" value={c ?? ''} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} />}</td>
             {!blind && <td className={cx('num', !!diff && diff < 0 && 'bad-text')}>{diff === null ? '' : diff > 0 ? `+${diff}` : diff}</td>}{!blind && <td className="num">{diff ? fmtAED(diff * s.cost) : ''}</td>}</tr> })}
-      </tbody></table></div>
+      </tbody></table>{pages.pager}</div>
   </>
 }
 

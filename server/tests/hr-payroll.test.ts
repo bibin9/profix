@@ -31,7 +31,7 @@ const jSum = async (sourceId: string, code: string) => {
 const weekdays = (count: number) => { const out: string[] = []; for (let d = new Date(`${M}-01T00:00:00Z`); out.length < count; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6) out.push(d.toISOString().slice(0, 10)); return out }
 
 const NEW_EMP = { name: 'Fatima Noor', nationality: 'Pakistani', department: 'Finance', designation: 'Accountant', branchId: 'BR-AUH', joinDate: `${M}-01`, basic: '4500', housing: '1500', transport: '500',
-  visaExpiry: '2027-10-01', eidNo: '784-1990-7654321-1', eidExpiry: '2027-10-01', passportNo: 'P9911', passportExpiry: '2030-01-01', laborCardNo: '10000000000099', payMethod: 'bank', bankName: 'ADCB', iban: 'AE070030000000123456789', routingCode: '600310101', leaveBalance: 0 }
+  visaExpiry: '2027-10-01', eidNo: '784-1990-7654321-1', eidExpiry: '2027-10-01', passportNo: 'P9911', passportExpiry: '2030-01-01', laborCardNo: '10000000000099', payMethod: 'bank', bankName: 'ADCB', iban: 'AE020030000000123456789', routingCode: '600310101', leaveBalance: 0 }
 
 test('the gratuity rule: nothing under a year; 21 days of basic a year for five years, 30 after; capped at two years of basic', () => {
   assert.equal(gratuityOf('3000', '2026-01-10', '2026-12-31').amount.toFixed(2), '0.00')

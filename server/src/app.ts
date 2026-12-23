@@ -80,6 +80,7 @@ import { recruitmentRoutes } from './routes/recruitment.js'
 import { estimateRoutes } from './routes/estimates.js'
 import { crmPlusRoutes } from './routes/crmplus.js'
 import { homeRoutes } from './routes/home.js'
+import { homeFigureRoutes } from './routes/homeFigures.js'
 import { bankFeedRoutes } from './routes/bankfeed.js'
 import { reportRoutes } from './routes/reports.js'
 import { companyRoutes } from './routes/company.js'
@@ -288,6 +289,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(estimateRoutes, { prefix: '/api' })
   await app.register(crmPlusRoutes, { prefix: '/api' })
   await app.register(homeRoutes, { prefix: '/api' })
+  await app.register(homeFigureRoutes, { prefix: '/api' })
   await app.register(bankFeedRoutes, { prefix: '/api' })
   await app.register(attachmentRoutes, { prefix: '/api' })
   await app.register(pictureRoutes, { prefix: '/api' })

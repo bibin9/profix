@@ -6,6 +6,7 @@ import { forbidden, notFound, conflict, can, type Principal } from '../access.js
 import { canAddTo } from '../lists.js'
 import { me } from '../app.js'
 import { payableAccountOk } from './purchase.js'
+import { checkFields } from '../masterFields.js'
 
 /* Landed cost charge types (client, 21 Dec: "Landed cost charge can be configurable and account mapping?"). The types
    are the landed_charge value list (Freight, Customs duty…); each may also name the account it is owed on, for a charge
@@ -47,6 +48,7 @@ export async function landedChargeRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!canAddTo(p, 'landed_charge')) throw forbidden('Your role cannot add landed cost charge types.')
     const b = TypeIn.parse(req.body ?? {})
+    checkFields(b, null, { name: 'name' })
     return withCompany(db, p.companyId, async tx => {
       const account = b.payableAccount ? (await payableAccountOk(tx, p.companyId, b.payableAccount)).code : null
       const dup = await tx.query(`SELECT 1 FROM list_value WHERE company_id=$1 AND list='landed_charge' AND (lower(code)=lower($2) OR lower(name)=lower($2))`, [p.companyId, b.name])
@@ -68,6 +70,7 @@ export async function landedChargeRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = (await readTypes(tx, p.companyId, code))[0]
       if (!before) throw notFound('Charge type')
+      checkFields(b, before, { name: 'name' })
       const account = b.payableAccount ? (await payableAccountOk(tx, p.companyId, b.payableAccount)).code : null
       const dup = await tx.query(`SELECT 1 FROM list_value WHERE company_id=$1 AND list='landed_charge' AND lower(name)=lower($2) AND code<>$3`, [p.companyId, b.name, code])
       if (dup.rowCount) throw conflict(`${b.name} is already a landed cost charge type.`)

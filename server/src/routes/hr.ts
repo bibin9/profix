@@ -11,6 +11,7 @@ import { postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { gatePosting } from '../process/posting.js'
+import { checkFields } from '../masterFields.js'
 
 /* Functionality list item 7: HR and payroll. Employees with their visa, Emirates ID and passport dates; monthly
    attendance; leave; the monthly payroll (prepared by HR, approved and paid by Finance) with its WPS salary file;
@@ -241,6 +242,7 @@ const EmpIn = z.object({
   payMethod: z.enum(['bank', 'card', 'cash']).default('bank'), bankName: z.string().trim().max(60).default(''), iban: z.string().trim().toUpperCase().max(34).default(''), routingCode: z.string().trim().max(20).default(''),
   leaveBalance: z.number().min(0).max(365).default(0), userId: z.string().trim().max(60).nullable().optional(),
 })
+const EMP_TEXT = { name: 'person', nationality: 'person', email: 'email', phone: 'phone', eidNo: 'eid', passportNo: 'passport', laborCardNo: 'labourCard', iban: 'iban', routingCode: 'routing', bankName: 'name' } as const
 function checkEmp(b: z.infer<typeof EmpIn>) {
   if (b.joinDate > today()) throw badRequest('The joining date cannot be in the future.')
   if (b.payMethod === 'bank' && !/^AE\d{21}$/.test(b.iban.replace(/\s/g, ''))) throw badRequest('Enter the UAE IBAN for salary by bank: AE and 21 digits.')
@@ -357,6 +359,7 @@ export async function hrRoutes(app: FastifyInstance) {
     const b = EmpIn.parse(req.body)
     requireBranch(p, b.branchId)
     checkEmp(b)
+    checkFields({ ...b, iban: b.iban.replace(/\s/g, '') }, null, EMP_TEXT)
     return withCompany(db, p.companyId, async tx => {
       if (b.userId && (await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND user_id=$2', [p.companyId, b.userId])).rowCount) throw conflict('That user is already linked to another employee.')
       const id = randomUUID()
@@ -382,6 +385,7 @@ export async function hrRoutes(app: FastifyInstance) {
       if (e.status !== 'Active') throw conflict(`${e.name} has left the company.`)
       const cur = b.doc === 'Visa' ? e.visaExpiry : b.doc === 'Emirates ID' ? e.eidExpiry : e.passportExpiry
       if (b.expiry <= today()) throw badRequest('The new expiry must be after today.')
+      if (b.doc !== 'Visa') checkFields({ number: b.number }, null, { number: b.doc === 'Emirates ID' ? 'eid' : 'passport' })
       if (cur && b.expiry <= cur) throw badRequest(`The new expiry must be after the current one, ${cur}.`)
       const [col, noCol] = b.doc === 'Visa' ? ['visa_expiry', null] : b.doc === 'Emirates ID' ? ['eid_expiry', 'eid_no'] : ['passport_expiry', 'passport_no']
       await tx.query(`UPDATE employee SET ${col}=$3${noCol && b.number ? `, ${noCol}=$4` : ''}, version=version+1 WHERE company_id=$1 AND id=$2`, noCol && b.number ? [p.companyId, id, b.expiry, b.number] : [p.companyId, id, b.expiry])
@@ -400,6 +404,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const e = await readEmp(tx, p, id, true)
       if (e.status === 'Left') throw conflict(`${e.name} has left. The record is closed.`)
       if (e.version !== b.version) throw conflict('Someone else changed this employee. Reload and try again.')
+      checkFields({ ...b, iban: b.iban.replace(/\s/g, '') }, e, EMP_TEXT)
       if (b.joinDate !== e.joinDate && (await tx.query('SELECT 1 FROM payroll_line WHERE company_id=$1 AND emp_id=$2', [p.companyId, id])).rowCount) throw conflict('The joining date cannot change once the employee has been on a payroll.')
       if (b.userId && b.userId !== e.userId && (await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND user_id=$2', [p.companyId, b.userId])).rowCount) throw conflict('That user is already linked to another employee.')
       await tx.query(`UPDATE employee SET name=$3, nationality=$4, department=$5, designation=$6, branch_id=$7, join_date=$8, email=$9, phone=$10, basic=$11, housing=$12, transport=$13, other=$14, visa_type=$15, visa_expiry=$16,

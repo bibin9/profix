@@ -254,7 +254,7 @@ html.dark .hd-sec-head.has-sel { background: rgba(14, 22, 38, .96); }
   .hw { padding: 12px; }
   .hw-head { flex-wrap: wrap; }
   .hw-tools { width: 100%; justify-content: flex-end; }
-  .hw-donut { grid-template-columns: 1fr; }
+  .hw-donut, .hw-m .hw-donut, .hw-l .hw-donut, .hw-xl .hw-donut { grid-template-columns: 1fr; }
   .hw-donut-chart { height: 190px; }
   .hk-value { font-size: 1.42em; }
   .hk { padding: 12px; }
@@ -486,3 +486,58 @@ html.dark .hd .att-icon { background: color-mix(in srgb, var(--att) 24%, var(--c
 .hd-more-list button:hover, .hd-more-list button:focus-visible { background: var(--teal-hover, #f3f9f8); }
 .hd-more-list .muted { font-weight: 400; }
 @media (max-width: 640px) { .hd-qmore { flex: 1 1 calc(50% - 8px); } .hd-more-btn { width: 100%; justify-content: center; } .hd-more-list { min-width: min(300px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: 60vh; } }
+
+/* ---------- Home tabs (dashboard ideas, 23 Dec) ---------- */
+.hd-tabs { margin: 0 0 var(--sp-4); max-width: 100%; }
+.hd-tabs .seg-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.hd-hint { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: .88em; }
+.hd-month { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: .86em; }
+@media (max-width: 640px) {
+  .hd .hd-tabs { order: 2 !important; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; }
+  .hd .hd-tabs .seg-btn { min-height: 44px; justify-content: center; white-space: normal; line-height: 1.2; text-align: center; }
+}
+
+/* daily sales against target: one row per salesperson, one cell per day; a colour and a sign for each outcome */
+.dg-met { --dg: #1E7F4F; } .dg-near { --dg: #A56A00; } .dg-below { --dg: #B42318; } .dg-holiday { --dg: #6A4BD4; } .dg-off, .dg-future, .dg-none { --dg: #7A879B; } .dg-open { --dg: #2F6EC4; }
+html.dark :is(.dg-met) { --dg: #5BC48E; } html.dark .dg-near { --dg: #E0AC4A; } html.dark .dg-below { --dg: #FF9C8F; } html.dark .dg-holiday { --dg: #B7A8F0; } html.dark :is(.dg-off, .dg-future, .dg-none) { --dg: #93A1B8; } html.dark .dg-open { --dg: #8DB7EE; }
+.dg-wrap { max-height: 460px; }
+.hd .dg { border-collapse: separate; border-spacing: 0; }
+.hd .dg :is(th, td) { padding: 5px 7px; border-bottom: 1px solid var(--line); }
+.hd .dg th:first-child { position: sticky; inset-inline-start: 0; z-index: 2; background: var(--card); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.hd .dg thead th:first-child { z-index: 3; background: var(--th-bg, var(--surface-2)); }
+.hd .dg .dg-day { text-align: center; padding-inline: 2px; min-width: 32px; line-height: 1.15; }
+.dg-day span { display: block; font-size: .8em; font-weight: 500; opacity: .85; }
+.hd .dg .dg-today { box-shadow: inset 0 -3px 0 var(--select); }
+.hd .dg .dg-cell { padding: 2px 1px; text-align: center; background: var(--card); }
+.dg-cell button { width: 100%; min-width: 32px; min-height: 36px; padding: 2px; border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: .84em; font-weight: 600; cursor: pointer; color: var(--dg); background: color-mix(in srgb, var(--dg) 13%, var(--card)); line-height: 1.1; }
+.dg-cell button i { display: block; font-style: normal; font-size: .86em; }
+.dg-cell button:hover:not(:disabled), .dg-cell button:focus-visible { border-color: var(--dg); }
+.dg-cell button:disabled { cursor: default; }
+.dg-off button { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, var(--surface-3) 4px 8px); }
+.dg-future button { background: transparent; border: 1px dashed var(--line); }
+.dg-open button { background: transparent; border: 1px solid var(--dg); }
+.hw-legend i.dg-key { width: 16px; height: 16px; border-radius: 4px; display: inline-grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 700; color: var(--dg); background: color-mix(in srgb, var(--dg) 16%, var(--card)); vertical-align: -4px; }
+.hw-legend i.dg-off { background: repeating-linear-gradient(135deg, var(--surface-2) 0 3px, var(--line-strong) 3px 5px); }
+.hw-legend i.dg-future { background: transparent; border: 1px dashed var(--line-strong); }
+.hd .dg-ok { color: #1E7F4F; font-weight: 700; } .hd .dg-low { color: #B42318; font-weight: 700; }
+html.dark .hd .dg-ok { color: #5BC48E; } html.dark .hd .dg-low { color: #FF9C8F; }
+.hd .dg .dg-total :is(th, td) { font-weight: 700; border-top: 2px solid var(--line-strong); }
+
+/* suppliers on time: a meter per supplier */
+.hd-meters { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.hd-meters button { width: 100%; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) 44px; gap: 2px 10px; align-items: center; text-align: start; padding: 6px 8px; min-height: 40px; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.hd-meters button:hover:not(:disabled) { background: var(--surface-2); } .hd-meters button:disabled { cursor: default; }
+.hd-meters .muted { grid-column: 1 / -1; }
+.hd-meter { height: 10px; border-radius: 5px; background: var(--surface-3); overflow: hidden; } .hd-meter i { display: block; height: 100%; background: #087F83; border-radius: 5px; }
+html.dark .hd-meter i { background: #3DB5AD; }
+
+/* data checks: one line each, in order or to look at */
+.hd-checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px; }
+.hd-checks li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; }
+.hd-checks li > svg { flex: none; margin-top: 2px; color: #1E7F4F; } .hd-checks li.bad > svg { color: #B57616; }
+html.dark .hd-checks li > svg { color: #5BC48E; } html.dark .hd-checks li.bad > svg { color: #E0AC4A; }
+.hd-checks li.bad { border-color: #D19A3A; }
+.hd-checks div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: .92em; } .hd-checks div span { color: var(--text-2); }
+.hd-list .fc-table-wrap { max-height: none; }
+/* the list is mostly names, dates and words: only the amount, last, stays on the figures' side */
+.hd-list .fc-table th:not(:last-child), .hd-list .fc-table td:not(:last-child) { text-align: start; }

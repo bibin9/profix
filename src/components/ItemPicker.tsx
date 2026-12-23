@@ -9,6 +9,7 @@ import { fmtFx } from '../lib/currency'
 import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
 import { RecordInfo, RecordSummary } from './RecordPreview'
 import { ItemInsight, type InsightMode } from './ItemInsight'
+import { mouseOver } from '../lib/mouseOver'
 import './ItemPicker.css'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
@@ -280,7 +281,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                 const u = b?.uom ?? defUnit(it), rate = rateOf?.(it.sku, u)
                 const lacks = ctx === 'sell' && av != null && (b ? b.qty * factor(b) : 1) + (here ?? 0) > av
                 return <div key={it.sku} data-row role="option" aria-selected={!!b} aria-disabled={!!why || undefined} tabIndex={active === i ? 0 : -1}
-                  className={`ip-row${b ? ' on' : ''}${why ? ' off' : ''}${it.exact ? ' exact' : ''}`} onKeyDown={e => onRowKey(e, i, it)} onFocus={() => { setActive(i); setPeek(it.sku) }} onMouseEnter={() => setPeek(it.sku)} data-testid={`ip-row-${it.sku}`}>
+                  className={`ip-row${b ? ' on' : ''}${why ? ' off' : ''}${it.exact ? ' exact' : ''}`} onKeyDown={e => onRowKey(e, i, it)} onFocus={() => { setActive(i); setPeek(it.sku) }} {...mouseOver(() => setPeek(it.sku))} data-testid={`ip-row-${it.sku}`}>
                   <label className="ip-tick"><input type="checkbox" checked={!!b} disabled={!!why && !b} onChange={() => toggle(it)} aria-label={`${t('Select')} ${it.sku}`} data-testid={`ip-tick-${it.sku}`} tabIndex={-1} /></label>
                   <div className="ip-what" onClick={() => toggle(it)}>
                     <b>{it.name}{!wide && <> <RecordInfo kind="item" id={it.sku} name={it.name} testid={`ip-info-${it.sku}`} /></>}</b>
@@ -459,7 +460,7 @@ function CatTable({ rows, inBasket, refused, toggle, setB, avail, seesBuying, an
       </tr></thead>
       <tbody>{rows.map(it => {
         const b = inBasket(it.sku), why = refused(it.sku), c = costOf(it.sku), av = avail(it)
-        return <tr key={it.sku} className={b ? 'on' : undefined} onMouseEnter={() => onPeek(it.sku)} data-testid={`ip-ct-row-${it.sku}`}>
+        return <tr key={it.sku} className={b ? 'on' : undefined} {...mouseOver(() => onPeek(it.sku))} data-testid={`ip-ct-row-${it.sku}`}>
           <td className="ip-ct-tick"><input type="checkbox" checked={!!b} disabled={!!why && !b} onChange={() => toggle(it)} aria-label={`${t('Select')} ${it.sku}`} data-testid={`ip-ct-tick-${it.sku}`} /></td>
           <td className="ip-ct-item" onClick={() => !why && toggle(it)}><b>{it.name}</b><span className="muted small"> {it.sku}{it.brand ? ` · ${it.brand}` : ''}</span>{why && <span className="ip-why small"> {why}</span>}</td>
           {attrKeys.map(k => <td key={k} className="ip-ct-attr" data-label={k}>{it.attrs[k] ?? ''}</td>)}

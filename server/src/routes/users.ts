@@ -8,6 +8,7 @@ import type { Tx } from '../db.js'
 import { hashPassword, chosenPasswordProblem, sha256 } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
 import { me } from '../app.js'
+import { checkFields } from '../masterFields.js'
 
 const UserIn = z.object({
   // an email, a username or both (16 Dec): someone without a work email signs in with a short username alone
@@ -58,6 +59,7 @@ export async function userRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'settings', 'create')
     const body = UserIn.parse(req.body)
+    checkFields(body, null, { name: 'person', email: 'email' })
     const email = body.email ? body.email.toLowerCase() : null, username = body.username ? body.username : null
     const id = randomUUID()
     return withCompany(db, p.companyId, async tx => {
