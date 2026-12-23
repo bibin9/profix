@@ -27,7 +27,9 @@ import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
-import { VAT_RATE, customerDiscount, priceFor } from '../lib/engine'
+import { VAT_RATE, customerDiscount, key, priceFor } from '../lib/engine'
+import { mayDeliverShort, numbered, shortForDelivery } from '../lib/noStock'
+import { ShortStockNote } from '../components/ShortStock'
 import { unbilledReceipts } from '../lib/accounting'
 import { deliversAlone, receivesAlone } from '../lib/docOrder'
 import { RecordDetails } from '../components/RecordDetails'
@@ -431,7 +433,11 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
   const stockLines = lines.filter(l => l.sku && l.qty > 0 && !idx.items.get(l.sku)?.kind)
   // Workflow Studio 2A: a branch that invoices first sends no goods on a note of their own
   const alone = deliversAlone(idx.data, idx.whs.get(wh)?.branchId)
-  const ready = !!cust && !!wh && stockLines.length > 0 && alone
+  // client list 23 Dec (DN-03, DN-04): what the store does not hold is said here, before saving; it stops the delivery unless this
+  // user may deliver without stock
+  const free = (sku: string) => (idx.balance.get(key(sku, wh)) ?? 0) - (idx.reserved.get(key(sku, wh)) ?? 0)
+  const short = wh ? shortForDelivery(stockLines.map(l => ({ sku: l.sku, qty: l.qty, avail: free(l.sku) })), mayDeliverShort(idx.data, idx.whs.get(wh)?.branchId), sku => numbered(idx.items.get(sku))) : []
+  const ready = !!cust && !!wh && stockLines.length > 0 && alone && !short.some(x => x.stops)
   // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit sends the goods out
   const save = () => void serverAct(() => asDraft({ docType: 'delivery', form: { ...(quote ? { fromQuote: quote.id } : {}), cust, wh, date, vehicle, ref, lines }, summary: { party: idx.data.customers.find(x => x.id === cust)?.name ?? '', amount: net, date, text: [quote?.no, vehicle.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
     () => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, tax: l.tax })) })),
@@ -440,7 +446,7 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
     .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer(draft?.amend ? { kind: 'dn', id: r.id } : { kind: 'so', id: r.soId }, true) } })
   return (
     <Drawer wide title={draftTitle(draft, 'delivery note', quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order')} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
-      footer={<Actions><Btn perm={draft?.amend ? undefined : ['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
+      footer={<Actions><Btn perm={draft?.amend ? undefined : ['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} title={short.some(x => x.stops) ? tx('Not enough stock') : undefined} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
@@ -453,7 +459,10 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
       {cust && alone && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
         {quote && <p className="info-note" data-testid="dn-from-quote">{tf('From quotation {no}: change any quantity, deliver part of it, or remove lines. Services on the quotation are not delivered; invoice them from the order.', { no: quote.no })}</p>}
-        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }} />
+        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }}
+          info={sku => { const it = idx.items.get(sku), x = short.find(y => y.sku === sku); if (!wh || !it || it.kind) return null
+            return <span className={x ? (x.stops ? 'neg' : 'warn-text') : 'muted'} data-testid={`dn-avail-${sku}`}>{tf('{n} available', { n: fmtQty(Math.max(0, free(sku))) })}{x ? <> · <b>{tf('short by {n}', { n: fmtQty(x.need - x.avail) })}</b></> : null}</span> }} />
+        <ShortStockNote short={short} wh={idx.whs.get(wh)?.name ?? wh} />
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>To invoice {fmtAED(net * (1 + VAT_RATE))}</b></div>
       </Section>
       {att.picker}

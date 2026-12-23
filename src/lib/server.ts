@@ -183,14 +183,14 @@ interface SBranch { id: string; code: string; name: string; city: string; active
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean; payFirst?: boolean }
-interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
+interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
 interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
 interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; branchId?: string | null; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
-interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
-interface SSO { saleOrder?: SaleOrderId[]; creditHeld?: boolean; customerRef?: string; salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; toInvoiceAhead?: string; onInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
+interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
+interface SSO { saleOrder?: SaleOrderId[]; creditHeld?: boolean; customerRef?: string; salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; vat?: string; invoiced?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; toInvoiceAhead?: string; onInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 interface SPO { buyOrder?: BuyOrderId[]; approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string; taxCode?: string
     discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; transitQty?: string; transitValue?: string }[]
@@ -266,7 +266,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; docOrders?: BranchOrders; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
+export interface SCompany { noStockAt?: string[]; id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; docOrders?: BranchOrders; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -470,7 +470,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.docOrders ? { docOrders: co.docOrders } : {}), ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
+    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.docOrders ? { docOrders: co.docOrders } : {}), noStockAt: co.noStockAt, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
       printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}), itemPicturesInReports: !!co.itemPicturesInReports }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
@@ -486,7 +486,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(a.purpose ? { purpose: a.purpose } : {}) }))
-  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}) }))
+  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}), ...(r.deliverNoStock ? { deliverNoStock: true } : {}) }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
   // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from
   // the session, so the screens follow that role's own rights and screens and never fall back to another role's
@@ -555,7 +555,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   if (rdata) {
     d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i), ...(i.termsId ? { termsId: i.termsId } : {}), ...issued(i.deliveries),
-      ...soIdsOf(i.soId, i.lines), lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...(l.soId ? { soId: l.soId } : {}), ...unitIn(l) })) }))
+      ...soIdsOf(i.soId, i.lines), lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...lineTotals(l), ...(l.soId ? { soId: l.soId } : {}), ...unitIn(l) })) }))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
@@ -568,19 +568,19 @@ export async function loadServerData(me: Me): Promise<Data> {
     const f = full[k]
     return { ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: f?.branchId ?? d.branches[0]?.id ?? '', net: n(f?.subtotal ?? i.total), vat: n(f?.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(f?.soId ? { soId: f.soId } : {}), ...(f ? fxOf(f) : {}), ...issued(f?.deliveries),
-      ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...unitIn(l) })) } : {}) }
+      ...(f ? { lines: f.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...lineTotals(l), ...unitIn(l) })) } : {}) }
   })
   }
   // orders with their warehouse and lines (the lists have neither)
   // (the lists come with ?full=1, so each order already has its warehouse and lines: one request per list, not per order)
   const wh0 = d.warehouses[0]?.id ?? ''
-  d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: s.status === 'draft' && s.approval ? (s.approval.status === 'pending' ? 'Awaiting approval' : 'Draft') : s.status === 'draft' && s.creditHeld === false ? 'Draft' : SO_STATUS[s.status] ?? 'Confirmed', ...procOf(s), lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...(l.net != null ? { lineNet: n(l.net) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...soLineBackOrder(l), ...unitIn(l) })), ...fxOf(s),
+  d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: s.status === 'draft' && s.approval ? (s.approval.status === 'pending' ? 'Awaiting approval' : 'Draft') : s.status === 'draft' && s.creditHeld === false ? 'Draft' : SO_STATUS[s.status] ?? 'Confirmed', ...procOf(s), lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...(l.net != null ? { lineNet: n(l.net) } : {}), ...lineTotals(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...soLineBackOrder(l), ...unitIn(l) })), ...fxOf(s),
     // round 8: the salesman saved on the order (none: Not tagged)
     ...(s.salesmanId ? { salesmanId: s.salesmanId } : {}),
     // client feedback 16 Dec (5b): the customer's LPO number
     ...(s.customerRef ? { customerRef: s.customerRef } : {}),
-    ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) + n(l.toInvoiceAhead), ...(n(l.toInvoiceAhead) > 0 ? { ahead: n(l.toInvoiceAhead) } : {}), ...(n(l.onInvoice) > 0 ? { onInvoice: n(l.onInvoice) } : {}) })) } } : {}),
-    ...(s.saleOrder ? { saleOrder: s.saleOrder } : {}),
+    ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) + n(l.toInvoiceAhead), ...(l.invoiced != null ? { invoiced: n(l.invoiced) } : {}), ...(n(l.toInvoiceAhead) > 0 ? { ahead: n(l.toInvoiceAhead) } : {}), ...(n(l.onInvoice) > 0 ? { onInvoice: n(l.onInvoice) } : {}) })) } } : {}),
+    ...(s.saleOrder ? { saleOrder: s.saleOrder } : {}), ...(s.status === 'closed' ? { closedShort: true as const } : {}),
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
   // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
@@ -886,7 +886,7 @@ export const patchUserOnServer = (id: string, patch: { roleId?: string; active?:
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',
   perms: { ...Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])),
     ...Object.fromEntries(Object.entries(r.perms).filter(([k, v]) => k.includes(':') && (SERVER_MODULES as readonly string[]).includes(k.split(':')[0]!) && (v ?? []).length > 0)) },
-  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}) })
+  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}), ...(r.deliverNoStock !== undefined ? { deliverNoStock: r.deliverNoStock } : {}) })
 /** A customer's lead stage. */
 export async function partyStageOnServer(id: string, stage: NonNullable<Party['stage']>) {
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/customers/${id}`)
@@ -917,7 +917,7 @@ const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?:
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
   return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
-    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...netLine(l), ...(l.net != null && l.vat != null ? { lineNet: n(l.net), lineVat: n(l.vat) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.vat != null ? { vat: n(q.vat) } : {}), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
+    lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...netLine(l), ...lineTotals(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.vat != null ? { vat: n(q.vat) } : {}), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
     ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}),
     ...(q.declines?.length ? { declines: q.declines.map(x => ({ lineNo: x.lineNo, sku: x.sku, qty: n(x.qty), value: n(x.value), reason: x.reason, ...(x.at ? { on: String(x.at).slice(0, 10) } : {}) })) } : {}) }
 }
@@ -1194,6 +1194,8 @@ function netLine(l: { qty: string; unitPrice: string; discount: string }) {
   if (!dsc || !q) return { price: up }
   return { price: (q * up - dsc) / q, list: up, disc: Math.round(dsc / (q * up) * 1e6) / 1e4 }
 }
+/** The server's own net and VAT of a line, where it sends them (client list 23 Dec, QT-04). */
+const lineTotals = (l: { net?: string; vat?: string }) => (l.net != null && l.vat != null ? { lineNet: n(l.net), lineVat: n(l.vat) } : {})
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
 const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})

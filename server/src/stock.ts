@@ -2,8 +2,10 @@ import type { Tx } from './db.js'
 import { D, r2, r4, Decimal, QTY_MAX, qtyTooLarge } from './money.js'
 import { badRequest, conflict, notFound } from './access.js'
 import { fillBackOrders } from './backorders.js'
+import { postJournal } from './ledger.js'
 
-/** The stock engine: one ledger, company-wide moving average cost, no negative stock. */
+/** The stock engine: one ledger, company-wide moving average cost, no negative stock (unless a delivery is allowed to go
+ *  out without it: client list 23 Dec, DN-04). */
 
 /** Today's date in the UAE (YYYY-MM-DD). */
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
@@ -238,9 +240,11 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   const value = f.value ?? r2(f.qty.mul(f.unitCost))
   // new stock is debited to Inventory at this value, so the item's book value rises with it (in the same update);
   // a transfer receipt only moves it from transit, which is still the company's
+  // goods already delivered before they were received (DN-04): this receipt covers them first
+  const owed = f.newStock && D(cost.qty).lt(0) ? D(cost.qty).neg() : D(0)
   if (f.newStock && v.method === 'fifo') {
-    await tx.query('INSERT INTO cost_layer (company_id, sku, in_date, qty_in, qty_left, unit_cost, source) VALUES ($1,$2,$3,$4,$4,$5,$6)',
-      [d.companyId, f.sku, d.date, f.qty.toFixed(4), f.unitCost.toFixed(6), `${d.docType} ${d.docNo}`])
+    await tx.query('INSERT INTO cost_layer (company_id, sku, in_date, qty_in, qty_left, unit_cost, source) VALUES ($1,$2,$3,$4,$7,$5,$6)',
+      [d.companyId, f.sku, d.date, f.qty.toFixed(4), f.unitCost.toFixed(6), `${d.docType} ${d.docNo}`, Decimal.max(f.qty.minus(owed), 0).toFixed(4)])
     await tx.query('UPDATE item_cost SET qty = qty + $3, book_value = book_value + $4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2)])
     await refreshFifoAverage(tx, d.companyId, f.sku)
   } else if (f.newStock) {
@@ -248,6 +252,7 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
     const avg = q0.lte(0) ? r4(f.unitCost) : r4(q0.mul(a0).plus(f.qty.mul(f.unitCost)).div(q1))
     await tx.query('UPDATE item_cost SET qty=$3, avg_cost=$4, book_value = book_value + $5 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, q1.toFixed(4), avg.toFixed(4), value.toFixed(2)])
   }
+  if (owed.gt(0)) await settleShortfall(tx, d, f, { owed, book: D(cost.book_value).plus(value), qty: D(cost.qty).plus(f.qty), lastCost: D(cost.avg_cost) })
   if (bi.serial) await serialsIn(tx, d, f, bi.prefix)
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const onHand = D(bal.on_hand).plus(f.qty)
@@ -271,6 +276,21 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
   return { value }
 }
 
+/** Goods delivered before they were received left at the last cost. Once they come in, what they really cost is known: the
+ *  difference moves between Inventory and cost of sales, and Inventory holds exactly what is left at its own cost. */
+async function settleShortfall(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; unitCost: Decimal }, s: { owed: Decimal; book: Decimal; qty: Decimal; lastCost: Decimal }) {
+  // still short after this receipt: what remains owed stays at the last cost until it comes in too
+  const amount = s.book.minus(r2(s.qty.mul(s.qty.gt(0) ? f.unitCost : s.lastCost)))
+  if (amount.isZero()) return
+  const w = await warehouse(tx, d.companyId, f.wh)
+  await tx.query('UPDATE item_cost SET book_value = book_value - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, amount.toFixed(2)])
+  await tx.query('INSERT INTO stock_shortfall_cost (company_id, sku, doc_id, doc_no, qty, amount) VALUES ($1,$2,$3,$4,$5,$6)',
+    [d.companyId, f.sku, d.docId, d.docNo, Decimal.min(s.owed, f.qty).toFixed(4), amount.toFixed(2)])
+  await postJournal(tx, { companyId: d.companyId, userId: d.userId, date: d.date, branchId: w.branchId, sourceType: 'stock_shortfall', sourceId: d.docId,
+    narration: `${f.sku}: cost of goods delivered before ${d.docNo} received them`,
+    lines: amount.gt(0) ? [{ purpose: 'cogs', debit: amount }, { purpose: 'inventory', credit: amount }] : [{ purpose: 'inventory', debit: amount.neg() }, { purpose: 'cogs', credit: amount.neg() }] })
+}
+
 /**
  * Stock out at the current average cost. Only available stock (on hand less reserved) can leave,
  * unless fromReserved (a delivery against its own reservation). Stock leaving the company
@@ -279,7 +299,9 @@ export async function stockIn(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; 
  * are skipped and refused unless allowExpired (write-off of expired goods).
  */
 export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string; qty: Decimal; kind: string; leavesCompany: boolean; fromReserved?: boolean; whName?: string;
-  batches?: BatchOut[]; allowExpired?: boolean; asOf?: string }) {
+  batches?: BatchOut[]; allowExpired?: boolean; asOf?: string;
+  /** DN-04: a delivery the company and the user's role allow to go out without stock; the balance goes below zero until the receipt. */
+  mayMinus?: boolean }) {
   const bi = await batchInfo(tx, d.companyId, f.sku)
   if (!bi.tracked && f.batches?.length) throw badRequest(`${f.sku} is not tracked by batch.`)
   if (f.batches?.length) checkBatchSum(f.sku, f.qty, f.batches)
@@ -289,7 +311,11 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   let unit = D(cost.qty).gt(0) || D(cost.avg_cost).gt(0) ? D(cost.avg_cost) : await currentCost(tx, d.companyId, f.sku)
   const bal = await lockBalance(tx, d.companyId, f.sku, f.wh)
   const available = f.fromReserved ? D(bal.reserved) : D(bal.on_hand).minus(bal.reserved)
-  if (available.lt(f.qty))
+  // stock held for an order may have gone out with a delivery that needed none: it is short all the same
+  const short = available.lt(f.qty) || (f.fromReserved && D(bal.on_hand).lt(f.qty))
+  if (short && f.mayMinus && (bi.tracked || bi.serial))
+    throw conflict(`Not enough stock of ${f.sku} in ${f.whName ?? f.wh}: ${Decimal.max(available, 0).toString()} available, ${f.qty.toString()} needed. An item with ${bi.tracked ? 'batches' : 'serial numbers'} cannot go out before it is received.`)
+  if (short && !f.mayMinus)
     throw conflict(`Not enough stock of ${f.sku} in ${f.whName ?? f.wh}: ${Decimal.max(available, 0).toString()} available, ${f.qty.toString()} needed.`)
   // Pick batches before anything changes.
   let picked: { batchNo: string; qty: Decimal; expiryDate: string | null }[] = []
@@ -338,11 +364,11 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   }
   if (bi.serial) await serialsOut(tx, d, f)
   if (f.leavesCompany)
-    await tx.query('UPDATE item_cost SET qty = qty - $3, book_value = book_value - $4 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2)])
+    await tx.query('UPDATE item_cost SET qty = qty - $3, book_value = book_value - $4, may_minus = may_minus OR $5 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, f.qty.toFixed(4), value.toFixed(2), short])
   if (fifoTotal) await refreshFifoAverage(tx, d.companyId, f.sku)
   const onHand = D(bal.on_hand).minus(f.qty)
-  await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now() WHERE company_id=$1 AND sku=$2 AND wh=$3',
-    [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0'])
+  await tx.query('UPDATE stock_balance SET on_hand=$4, reserved = reserved - $5, last_move_at=now(), may_minus = may_minus OR $6 WHERE company_id=$1 AND sku=$2 AND wh=$3',
+    [d.companyId, f.sku, f.wh, onHand.toFixed(4), f.fromReserved ? f.qty.toFixed(4) : '0', short])
   if (!picked.length) {
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: f.qty, unitCost: unit, value, balance: onHand })
     return { value, unitCost: unit, batches: [] as { batchNo: string; qty: Decimal; expiryDate: string | null }[] }

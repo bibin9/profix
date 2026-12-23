@@ -244,6 +244,20 @@ export async function ruleOf<K extends keyof Def['rules']>(tx: Tx, p: Principal,
   return (def ?? defaultDef(flow)).rules[rule]
 }
 
+/** Client list 23 Dec (DN-04): may this user send a delivery out without stock at a branch? The setup in force there allows it
+ *  and so does their role (the Owner always has the right). Off everywhere until a company switches it on. */
+export async function deliversNoStock(tx: Tx, p: Principal, branchId: string | null): Promise<boolean> {
+  if (!(await currentDef(tx, p, 'sales', branchId))?.rules.deliverNoStock) return false
+  return p.roleId === 'owner' || !!(await tx.query<{ ok: boolean }>('SELECT deliver_no_stock AS ok FROM role WHERE company_id=$1 AND id=$2', [p.companyId, p.roleId])).rows[0]?.ok
+}
+/** The branches where they may, for the screens (null: nowhere). */
+export async function noStockBranches(tx: Tx, p: Principal): Promise<string[] | null> {
+  if ((await loadCtx(tx, p.companyId)).plain) return null
+  const out: string[] = []
+  for (const { id } of (await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1', [p.companyId])).rows) if (await deliversNoStock(tx, p, id)) out.push(id)
+  return out.length ? out : null
+}
+
 /** The orders of documents a sales order follows: those of the setup it started with (`so`), or in force now at a branch. */
 export async function saleOrder(tx: Tx, p: Pick<Principal, 'companyId' | 'userId'>, at: { so: string } | { branchId: string | null }): Promise<SaleOrder[]> {
   const def = 'so' in at ? await docDef(tx, p.companyId, 'sales_order', at.so) : await currentDef(tx, p, 'sales', at.branchId)

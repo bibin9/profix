@@ -546,9 +546,11 @@ export function buildIndex(data: Data): Index {
     const st = state.get(m.sku) ?? { qty: 0, avg: items.get(m.sku)?.cost ?? 0, layers: [] }
     if (m.kind === 'OPENING' || m.kind === 'RECEIPT' || m.kind === 'RETURN_IN' || m.kind === 'ADJUST_IN') {
       const c = (m.unitCost ?? st.avg) + (landed.get(m.id) ?? 0)
+      // goods delivered before they were received (DN-04): this receipt covers them first
+      const kept = m.qty + Math.min(st.qty, 0)
       st.avg = st.qty <= 0 ? c : (st.qty * st.avg + m.qty * c) / (st.qty + m.qty)
       st.qty += m.qty
-      st.layers.push({ qty: m.qty, cost: c })
+      if (kept > 0) st.layers.push({ qty: kept, cost: c })
       movCost.set(m.id, c)
     } else if (m.kind === 'RETURN_OUT') {
       // goods sent back to the supplier leave at their purchase cost

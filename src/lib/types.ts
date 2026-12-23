@@ -219,11 +219,15 @@ export interface LineDisc { list?: number; disc?: number }
 /** A purchase order or transfer raised for a back-ordered sales order line, and when the goods are expected. */
 export interface BackOrderSource { type?: 'po' | 'transfer'; id?: string; no?: string; expected?: string }
 export interface SalesOrder {
+  /** Server mode: closed with something still undelivered, which was given up. */
+  closedShort?: true
   id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
   proc?: import('./process').ProcState
   lines: ({ sku: string; qty: number; price: number; /** Server mode: the order line number. */ lineNo?: number
     /** Server mode: what the line sells for after its own and the order's discount, before VAT (line margin, 15 Dec). */
     lineNet?: number
+    /** Server mode: the line's VAT at its own tax code. */
+    lineVat?: number
     /** Server mode: stock held for the line (allocated) and still waiting for stock (back-ordered), with how it is being sourced. */
     allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc & LineTax)[]
   /** Demo: how each back-ordered item on the order is being sourced (by SKU). */
@@ -240,7 +244,7 @@ export interface SalesOrder {
   serverDeliveries?: SODelivery[]
   /** Server mode (9 Dec flow: order → delivery note → invoice): the next steps the server offers this user, and per line what has
    *  gone out, what is still to go out and what went out but is not invoiced yet. */
-  serverFlow?: { actions: string[]; lines: { lineNo: number; sku: string; kind: string; delivered: number; toDeliver: number; toInvoice: number
+  serverFlow?: { actions: string[]; lines: { lineNo: number; sku: string; kind: string; delivered: number; toDeliver: number; toInvoice: number; /** billed so far (client list 23 Dec, SO-04) */ invoiced?: number
     /** Workflow Studio 2A: of toInvoice, goods still in the store, where the invoice comes before the delivery note */ ahead?: number; /** invoiced ahead and still to go out from the invoice */ onInvoice?: number }[] }
   /** Workflow Studio 2A (server): the orders of documents this order may follow, the standard first; absent: the usual one */
   saleOrder?: import('./docOrder').SaleOrderId[]
@@ -286,7 +290,7 @@ export interface Invoice {
   id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string
   soId?: string; posShiftId?: string; net: number; vat: number; total: number; paid: number
   /** Lines invoiced (from the delivery). Older invoices take them from the sales order. */
-  lines?: ({ sku: string; qty: number; price: number; /** D14: the order this line bills, on an invoice of several orders */ soId?: string } & LineDisc & LineUnit)[]; deliveryNo?: string
+  lines?: ({ sku: string; qty: number; price: number; /** D14: the order this line bills, on an invoice of several orders */ soId?: string; /** Server mode: the line before and its VAT */ lineNet?: number; lineVat?: number } & LineDisc & LineUnit)[]; deliveryNo?: string
   /** D14: the other sales orders this invoice bills (several orders of one customer on one invoice) */
   soIds?: string[]
   /** Raised from the sales order before the goods leave (order → invoice → delivery note). deliveryNo is set once the delivery note goes out. */
@@ -696,6 +700,8 @@ export interface CompanyProfile {
   batchTracking?: boolean
   /** Workflow Studio 2A: the branches that chose their own order of documents */
   docOrders?: import('./docOrder').BranchOrders
+  /** Client list 23 Dec (DN-04): the branches where this user may deliver goods the store does not hold yet */
+  noStockAt?: string[]
   /** Days a cash sale may stay unpaid before it shows as late on Cash Sales Collection (default 1). */
   cashCollectDays?: number
   /** Country pack: tax, payroll and compliance rules (default UAE). */
@@ -733,7 +739,9 @@ export type PermAction = typeof ACTIONS[number]
 export type Perms = Partial<Record<ModuleId, PermAction[]>> & { [screen: `${string}:${string}`]: PermAction[] | undefined }
 export interface Role { id: string; name: string; description: string; locked?: boolean; perms: Perms
   /** Sees only the sales invoices and purchase bills posted by users with this same role (16 Dec). */
-  roleDocsOnly?: boolean }
+  roleDocsOnly?: boolean
+  /** May send goods out on a delivery note before the store holds them, where Workflow Studio allows it (client list 23 Dec, DN-04). */
+  deliverNoStock?: boolean }
 export interface AppUser { id: string; name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; active: boolean }
 
 /** A folder for saved reports (20 Dec): for everyone, or for the person who made it. */

@@ -22,7 +22,7 @@ export async function reportDataRoutes(app: FastifyInstance) {
     const r = await cq(db, p.companyId,
       `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", v.branch_id AS "branchId", v.wh,
               v.so_id AS "soId", v.subtotal, v.vat, v.total, v.paid, v.credited, v.opening, v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate", v.fx_total AS "fxTotal", v.terms_id AS "termsId",
-              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'discount', l.discount, 'net', l.net, 'soId', l.so_id, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no)
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'discount', l.discount, 'net', l.net, 'vat', l.vat, 'soId', l.so_id, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no)
                           FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), '[]'::json) AS lines,
               -- the delivery notes that took this invoice's goods out: their stock issue carries the cost of these lines
               COALESCE((SELECT json_agg(json_build_object('id', n.id, 'docNo', n.doc_no) ORDER BY n.doc_no)

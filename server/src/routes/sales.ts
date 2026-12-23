@@ -649,6 +649,7 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
   gatePosting(tx, p, 'delivery', did)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: v.customerId }
   const w = await warehouse(tx, p.companyId, v.wh)
+  const mayMinus = await proc.deliversNoStock(tx, p, v.branchId)
   let total = D(0)
   const cogsBySku: { sku: string; value: Decimal }[] = []
   for (const l of rows) {
@@ -666,13 +667,13 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
     }
     const [resBatches, freeBatches] = splitBatches(l.batches, fromRes)
     if (fromRes.gt(0)) {
-      const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name, batches: resBatches })
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, mayMinus, whName: w.name, batches: resBatches })
       await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, lso, l.soLineNo, fromRes.toFixed(4)])
       value = value.plus(out.value); qty = qty.plus(fromRes); unitCost = out.unitCost
     }
     const rest = l.take.minus(fromRes)
     if (rest.gt(0)) {
-      const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: v.wh, qty: rest, kind: 'issue', leavesCompany: true, mayMinus, whName: w.name, batches: freeBatches })
       value = value.plus(out.value); qty = qty.plus(rest); unitCost = out.unitCost
       // delivered from free stock: that much of the order no longer waits
       if (lso && l.soLineNo) await reduceBackOrder(tx, p.companyId, lso, l.soLineNo, rest)
@@ -733,6 +734,7 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
   gatePosting(tx, p, 'delivery', did)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: o.customerId }
   const w = await warehouse(tx, p.companyId, o.wh)
+  const mayMinus = await proc.deliversNoStock(tx, p, o.branchId)
   let total = D(0)
   const cogsBySku: { sku: string; value: Decimal }[] = []
   for (const l of rows) {
@@ -745,13 +747,13 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
     const [resBatches, freeBatches] = splitBatches(l.batches, fromRes)
     let value = D(0)
     if (fromRes.gt(0)) {
-      const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name, batches: resBatches })
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, mayMinus, whName: w.name, batches: resBatches })
       await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, fromRes.toFixed(4)])
       value = value.plus(out.value)
     }
     const rest = l.take.minus(fromRes)
     if (rest.gt(0)) {
-      const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
+      const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: rest, kind: 'issue', leavesCompany: true, mayMinus, whName: w.name, batches: freeBatches })
       value = value.plus(out.value)
       await reduceBackOrder(tx, p.companyId, id, l.lineNo, rest)
     }
@@ -937,6 +939,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
   gatePosting(tx, p, 'delivery', did)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'DN', docId: did, docNo, partyId: base.customerId }
   const w = await warehouse(tx, p.companyId, base.wh)
+  const mayMinus = await proc.deliversNoStock(tx, p, base.branchId)
   let total = D(0)
   const cogsBySku: { sku: string; value: Decimal }[] = []
   for (const { o, rows } of plan) {
@@ -950,13 +953,13 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
       const [resBatches, freeBatches] = splitBatches(l.batches, fromRes)
       let value = D(0)
       if (fromRes.gt(0)) {
-        const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, whName: w.name, batches: resBatches })
+        const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: fromRes, kind: 'issue', leavesCompany: true, fromReserved: true, mayMinus, whName: w.name, batches: resBatches })
         await tx.query(`UPDATE sales_line SET reserved_qty = reserved_qty - $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, o.id, l.lineNo, fromRes.toFixed(4)])
         value = value.plus(out.value)
       }
       const rest = l.take.minus(fromRes)
       if (rest.gt(0)) {
-        const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: rest, kind: 'issue', leavesCompany: true, whName: w.name, batches: freeBatches })
+        const out = await stockOut(tx, doc, { sku: l.sku, wh: o.wh, qty: rest, kind: 'issue', leavesCompany: true, mayMinus, whName: w.name, batches: freeBatches })
         value = value.plus(out.value)
         await reduceBackOrder(tx, p.companyId, o.id, l.lineNo, rest)
       }

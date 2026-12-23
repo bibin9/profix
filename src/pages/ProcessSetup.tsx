@@ -227,12 +227,14 @@ export function ProcessSetupPage() {
               {([['partialDelivery', 'Part delivery of an order'], ['partialInvoice', 'Part invoicing of an order'], ['partialReceipt', 'Part receipt of a purchase order']] as const).filter(([k]) => cat.rules.includes(k)).map(([k, label]) =>
                 <Field key={k} label={label} hint={shown.rules[k] ? 'Allowed: part now, the rest later.' : 'Not allowed: everything left goes in one go.'}>
                   <select value={shown.rules[k] ? 'yes' : 'no'} disabled={ro} onChange={e => setRule(k, e.target.value === 'yes')} data-testid={`ps-rule-${k}`}><option value="yes">Allowed</option><option value="no">Not allowed</option></select></Field>)}
+              {cat.rules.includes('deliverNoStock') && tpl.scopeKind !== 'department' && <Field label="Delivery without stock" hint={shown.rules.deliverNoStock ? 'Allowed for the Owner and the roles given the right in Settings > Users & Permissions. Stock goes below zero until the goods are received, at the last cost; the receipt corrects the cost.' : 'Not allowed: only goods in stock go out.'}>
+                <select value={shown.rules.deliverNoStock ? 'yes' : 'no'} disabled={ro} onChange={e => setRule('deliverNoStock', e.target.value === 'yes')} data-testid="ps-rule-deliverNoStock"><option value="no">Not allowed</option><option value="yes">Allowed</option></select></Field>}
               {cat.rules.includes('numbering') && <Field label="Document numbers" hint={shown.rules.numbering === 'branch' ? 'Each branch has its own series with its code in the number, such as SO-DXB-2026-0001.' : 'One series for the whole company (as today).'}>
                 <select value={shown.rules.numbering} disabled={ro} onChange={e => setRule('numbering', e.target.value as Rules['numbering'])} data-testid="ps-rule-numbering"><option value="company">One series for the company</option><option value="branch">A series per branch</option></select></Field>}
               {cat.rules.includes('saleOrder') && tpl.scopeKind !== 'department' && <OrderOfDocs sale choices={setup.catalog.saleOrders} value={shown.rules.saleOrder ?? SALE_USUAL} ro={ro} testid="ps-order-sale" onChange={v => setRule('saleOrder', v)} />}
               {cat.rules.includes('buyOrder') && tpl.scopeKind !== 'department' && <OrderOfDocs sale={false} choices={setup.catalog.buyOrders} value={shown.rules.buyOrder ?? BUY_USUAL} ro={ro} testid="ps-order-buy" onChange={v => setRule('buyOrder', v)} />}
             </div>
-            <p className="small muted">Selling below zero stock is always refused; it is not a setting.</p>
+            {!cat.rules.includes('deliverNoStock') && <p className="small muted">Selling below zero stock is always refused; it is not a setting.</p>}
           </Section>
           <NotifySection shown={shown} parent={parent} own={work.notifications !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} onChange={list => list === null ? unset('notifications') : set({ notifications: list })} />
         </div>
@@ -415,6 +417,7 @@ function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names, 
   const R = o.rules ?? {}
   if (R.creditLimit) out.push(`Credit limit: ${{ block: 'stop the order', approval: 'send for approval', off: 'no check' }[R.creditLimit]}`)
   if (R.partialDelivery !== undefined) out.push(`Part delivery ${R.partialDelivery ? 'allowed' : 'not allowed'}`)
+  if (R.deliverNoStock !== undefined) out.push(`Delivery without stock ${R.deliverNoStock ? 'allowed' : 'not allowed'}`)
   if (R.partialInvoice !== undefined) out.push(`Part invoicing ${R.partialInvoice ? 'allowed' : 'not allowed'}`)
   if (R.partialReceipt !== undefined) out.push(`Part receipt ${R.partialReceipt ? 'allowed' : 'not allowed'}`)
   if (R.saleOrder) out.push(tf('Order of sales documents: {list}', { list: orderWords(R.saleOrder, orders.sale) }))

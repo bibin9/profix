@@ -1,6 +1,6 @@
 // BR-36: the purchase order as the supplier receives it, on the same A4 letterhead as the sales documents. Printed
 // through the browser's print dialog, where "Save as PDF" gives the PDF. Sending it by email waits for a mail provider (D7).
-import { STYLE, header, esc, aed, dmy, printHtml } from './printDoc'
+import { STYLE, factsPrint, header, esc, aed, dmy, printHtml } from './printDoc'
 import { compound, factorOf } from './units'
 import type { Data, PurchaseOrder } from './types'
 import type { SPOPrint } from './server'
@@ -43,7 +43,7 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
     : `${esc(l.qty)} ${esc(l.uom)}`
   // client feedback 16 Dec (3a): on a foreign-currency order each amount also in that currency, under the AED amount
   const fxu = (v: number) => fx && fx.rate > 0 ? `<br><span class="m" data-print="fx">${esc(fx.currency)} ${aed(Math.round(v / fx.rate * 100) / 100)}</span>` : ''
-  const rows = lines.map((l, i) => `<tr data-line="${esc(l.sku)}"><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(l.name)}</span>${l.description && l.description !== l.name ? `<br><span class="m">${esc(l.description)}</span>` : ''}</td>
+  const rows = lines.map((l, i) => `<tr data-line="${esc(l.sku)}"><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(l.name)}</span>${factsPrint(d.items.find(i => i.sku === l.sku), l.description && l.description !== l.name ? l.description : undefined)}</td>
     <td class="n">${qtyCell(l)}</td><td class="n">${aed(l.price)}${fxu(l.price)}${l.factor !== 1 && l.uom !== l.stockUom ? `<br><span class="m">${aed(l.price * l.factor)} per ${esc(l.uom)}</span>` : ''}</td>
     ${anyDisc ? `<td class="n">${l.discount > 0 ? `${l.discPct ? `${esc(l.discPct)}%<br>` : ''}−${aed(l.discount)}` : ''}</td>` : ''}
     <td class="n">${aed(l.net)}${fxu(l.net)}</td><td class="n">${Math.round(l.rate * 10000) / 100}%</td><td class="n">${aed(l.vat)}${fxu(l.vat)}</td><td class="n">${aed(l.net + l.vat)}${fxu(l.net + l.vat)}</td></tr>`).join('')

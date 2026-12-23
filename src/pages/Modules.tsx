@@ -26,6 +26,7 @@ import { transitLeft } from '../lib/moneyfigures'
 import { quoteWinRate } from '../lib/winRate'
 import { costRestricted } from '../lib/costAccess'
 import { soPanelStatus } from '../lib/chain'
+import { soProgress } from '../lib/soProgress'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { useMedia } from '../Shell'
@@ -522,9 +523,11 @@ function SalesOrders() {
   // round 10 (UAT retest): the list says what went out, as the order's panel does (soPanelStatus): an order with part of its
   // goods delivered on a delivery note alone read Confirmed here while its panel said Partly delivered
   const shownStatus = (s: typeof idx.data.salesOrders[number]) => soPanelStatus(s.status, server ? s.serverFlow : undefined).status
+  // client list 23 Dec (SO-04): the order's status from what was delivered and what was billed
+  const progressOf = (s: typeof idx.data.salesOrders[number]) => server ? soProgress(s, s.serverFlow) : null
   const rows: Row[] = [...idx.data.salesOrders].reverse().filter(s => scope.has(s.wh) && (tab === 'All' || shownStatus(s) === tab)).map(s => ({
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: lastDeliveryDate(s), value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
-    shipped: soShippedShare(s),
+    shipped: soShippedShare(s), billed: progressOf(s)?.billedShare ?? null, saleStatus: progressOf(s)?.status ?? shownStatus(s),
   }))
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
@@ -534,7 +537,7 @@ function SalesOrders() {
       {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}
       {server && twoOpen && (can('sales', 'create') || can('finance', 'create')) && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'invoice' })} data-testid="so-multi-invoice">Invoice several orders</Btn>}
       <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
-    cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'shipped', label: 'Delivered so far', render: r => <ShareBar v={r.shipped as number | null} testid={`so-bar-${r.no}`} /> }, { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'shipped', label: 'Delivered so far', render: r => <ShareBar v={r.shipped as number | null} testid={`so-bar-${r.no}`} /> }, ...(server ? [{ key: 'billed', label: 'Billed so far', render: (r: Row) => <ShareBar v={r.billed as number | null} testid={`so-billed-${r.no}`} /> }] : []), { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, ...(server ? [{ key: 'saleStatus', label: 'Status', render: (r: Row) => <span data-testid={`so-status-${r.no}`}><StatusBadge status={String(r.saleStatus)} /></span> }] : []), { key: 'status', label: server ? 'Stage' : 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 // UAT check 11 Dec: the invoices list had no status tabs, and its total (with VAT) read against Home's net sales with no label
 const INV_TABS: Record<string, (status: string) => boolean> = {

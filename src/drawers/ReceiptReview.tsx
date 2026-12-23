@@ -1,3 +1,5 @@
+import { mayDeliverShort, numbered, shortForDelivery } from '../lib/noStock'
+import { ShortStockNote } from '../components/ShortStock'
 import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { useEffect, useState } from 'react'
@@ -14,6 +16,9 @@ import { landedChargeTypesOnServer, type LandedChargeType } from '../lib/server'
 
 /** One line of the review: what the order has, what is left, and what this receipt or delivery takes. */
 export interface ReviewLine {
+  /** a delivery: what the store can give this line (held for its order, and free) */
+  avail?: number
+ 
   key: string; sku: string; ordered: number; done: number; left: number; qty: number
   /** the order's cost or price for one unit (AED) */
   price: number
@@ -44,7 +49,7 @@ export interface ReviewResult { qty: Record<string, number>; cost: Record<string
  * it as a draft (22 Dec) to submit; with the draft switched off in Process Setup it is posted. The user never leaves the order. On a goods receipt an Admin may also change the cost (2.3, answered
  * 15 Dec 4.9: "Admin with full power"); everyone else sees the order's cost.
  */
-export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial }: {
+export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial, from }: {
   kind: 'receipt' | 'delivery'; title: string; intro: string; lines: ReviewLine[]
   /** the cost column is an input (an Admin on a goods receipt) */
   costEditable?: boolean
@@ -55,6 +60,8 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
   landedOk?: boolean
   /** a saved draft opened again: what was typed */
   initial?: ReviewResult
+  /** a delivery: the store the goods leave, so a shortage is said before saving */
+  from?: string
 }) {
   const { idx, busy, server } = useApp()
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(lines.map(l => [l.key, initial ? initial.qty[l.key] ?? 0 : l.qty])))
@@ -77,6 +84,8 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
   const badCost = lines.find(l => cost[l.key] !== undefined && cost[l.key] !== '' && !(Number(cost[l.key]) >= 0))
   const total = round2(lines.reduce((s, l) => s + q(l) * c(l), 0))
   const any = lines.some(l => q(l) > 0)
+  // client list 23 Dec (DN-03, DN-04): a delivery says what the store does not hold before it is saved
+  const short = from ? shortForDelivery(lines.filter(l => l.avail != null).map(l => ({ sku: l.sku, qty: q(l), avail: l.avail! })), mayDeliverShort(idx.data, idx.whs.get(from)?.branchId), sku => numbered(idx.items.get(sku))) : []
   const receipt = kind === 'receipt'
   const typed = charges.filter(x => Number(x.amount) > 0)
   const chargeTotal = round2(typed.reduce((a, x) => a + Number(x.amount), 0))
@@ -94,7 +103,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
     } finally { setPosting(false) }
   }
   return <Modal wide title={title} onClose={onClose} testid={receipt ? 'grn-review' : 'dn-review'}
-    actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!chargeGap} title={chargeGap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
+    actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!chargeGap || short.some(x => x.stops)} title={chargeGap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
       <Btn onClick={onClose} data-testid="review-back">Cancel</Btn></>}>
     <p className="muted small" data-testid="review-intro">{intro}</p>
     <table data-qcols="2 3 4 5" className="dt dt-stack" data-testid="review-lines">
@@ -112,6 +121,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
         <td className="num" data-line-amount data-testid={`review-value-${l.sku}`}>{fmtAED(round2(q(l) * c(l)))}</td>
       </tr>)}</tbody>
     </table>
+    {from && <ShortStockNote short={short} wh={idx.whs.get(from)?.name ?? from} />}
     <div className="totals"><b data-testid="review-total">{tx('Total')} {fmtAED(total)}</b></div>
     {receipt && <div className="form-grid">
       <Field label="Supplier delivery note"><input value={note} maxLength={60} onChange={e => setNote(e.target.value)} placeholder={tx('Optional')} data-testid="review-dn" /></Field>
