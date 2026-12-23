@@ -7,6 +7,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { checkListValue, ensureListValue } from '../lists.js'
 import { me } from '../app.js'
 import { fileItem } from '../catalogue.js'
+import { changeMaster, newMaster } from '../process/masters.js'
 
 /* Functionality list item 6: item variants. A template item (an LED slim panel) has attributes such as Wattage and
    Colour; each combination is its own item, with its own SKU, barcode, stock and price. The template itself is kept
@@ -128,7 +129,8 @@ async function familyWithChosen(tx: Tx, p: Principal, b: { sku: string; name: st
     made.push(v.sku)
   }
   await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs, brand: b.brand, catId: b.catId ?? null, made }, ip)
-  return { ...(await readTemplate(tx, p, b.sku)), made }
+  const waiting = await newMaster(tx, p, 'item', b.sku, { variants: [b.sku, ...made], ip })
+  return { ...(await readTemplate(tx, p, b.sku)), made, ...(waiting ? { waiting } : {}) }
 }
 
 export async function variantRoutes(app: FastifyInstance) {
@@ -193,8 +195,8 @@ export async function variantRoutes(app: FastifyInstance) {
                       VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9)`,
         [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs)])
       await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs }, req.ip)
-      const made = await makeVariants(tx, p, b.sku, b.reorderLevel ?? D(0))
-      return { ...(await readTemplate(tx, p, b.sku)), made }
+      const made = await makeVariants(tx, p, b.sku, b.reorderLevel ?? D(0)), waiting = await newMaster(tx, p, 'item', b.sku, { variants: [b.sku, ...made], ip: req.ip })
+      return { ...(await readTemplate(tx, p, b.sku)), made, ...(waiting ? { waiting } : {}) }
     })
   })
 
@@ -203,7 +205,12 @@ export async function variantRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
     const sku = (req.params as { sku: string }).sku.toUpperCase()
-    return withCompany(db, p.companyId, async tx => ({ ...(await readTemplate(tx, p, sku)), made: await makeVariants(tx, p, sku, D(0)) }))
+    return withCompany(db, p.companyId, async tx => {
+      const read = await readTemplate(tx, p, sku), made = await makeVariants(tx, p, sku, D(0))
+      // only the ones added now wait; with a family that still waits itself they join its approval
+      const waiting = await newMaster(tx, p, 'item', sku, { variants: made, ip: req.ip })
+      return { ...read, made, ...(waiting ? { waiting } : {}) }
+    })
   })
 
   /** A new base price for every variant, keeping each value's surcharge. */
@@ -216,11 +223,11 @@ export async function variantRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const t = await template(tx, p.companyId, sku)
       const price = r2(b.price)
-      await tx.query('UPDATE item SET sale_price=$3, version=version+1 WHERE company_id=$1 AND sku=$2', [p.companyId, sku, price.toFixed(4)])
+      await changeMaster(tx, p, 'item', sku, { ip: req.ip }, () => tx.query('UPDATE item SET sale_price=$3, version=version+1 WHERE company_id=$1 AND sku=$2', [p.companyId, sku, price.toFixed(4)]))
       const vs = (await tx.query<{ sku: string; values: Record<string, string>; sale_price: string }>('SELECT sku, variant_values AS values, sale_price FROM item WHERE company_id=$1 AND variant_of=$2', [p.companyId, sku])).rows
       for (const v of vs) {
         const delta = t.attrs.reduce((s, a) => s.plus(a.values.find(x => x.value === v.values[a.name])?.priceDelta ?? 0), D(0))
-        await tx.query('UPDATE item SET sale_price=$3, version=version+1 WHERE company_id=$1 AND sku=$2', [p.companyId, v.sku, r2(price.plus(delta)).toFixed(4)])
+        await changeMaster(tx, p, 'item', v.sku, { ip: req.ip }, () => tx.query('UPDATE item SET sale_price=$3, version=version+1 WHERE company_id=$1 AND sku=$2', [p.companyId, v.sku, r2(price.plus(delta)).toFixed(4)]))
       }
       await audit(tx, p, 'reprice', 'item_template', sku, { price: t.sale_price }, { price: price.toFixed(2), variants: vs.length }, req.ip)
       return readTemplate(tx, p, sku)

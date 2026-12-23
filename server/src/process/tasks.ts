@@ -8,6 +8,8 @@ import { claimActions } from '../routes/claims.js'
 import { leaveActions, runActions, payrollHolds } from '../routes/hr.js'
 import { sheetActions } from '../routes/hrtime.js'
 import { estimateActions, MIN_MARGIN } from '../routes/estimates.js'
+import { GATES, isMaster, type MasterKind } from './model.js'
+import { changeView, loadChange } from './masters.js'
 
 /* My Tasks: one list of everything that waits for a decision. It joins the approvals of Workflow Studio (the engine's
    requests) with the documents that carry an approval step of their own: material requests, stock transfer requests,
@@ -188,7 +190,7 @@ async function returned(tx: Tx, p: Principal): Promise<TaskRow[]> {
     `SELECT DISTINCT ON (doc_type, doc_id) id, status FROM approval_request WHERE company_id=$1 AND (doc_type, doc_id) IN (SELECT doc_type, doc_id FROM approval_request WHERE company_id=$1 AND requested_by=$2 AND status IN ('sent_back','rejected'))
       ORDER BY doc_type, doc_id, requested_at DESC, id`, [p.companyId, p.userId])).rows.filter(r => r.status === 'sent_back' || r.status === 'rejected').map(r => r.id))
   if (!last.size) return []
-  const rows = (await proc.inbox(tx, p, 'sent')).filter(r => last.has(r.id) && canBranch(p, r.branchId))
+  const rows = (await proc.inbox(tx, p, 'sent')).filter(r => last.has(r.id) && (isMaster(r.docType) || canBranch(p, r.branchId)))
   const open = new Set<string>()
   for (const type of new Set(rows.map(r => r.docType))) for (const d of (await proc.docRows(tx, p.companyId, type, rows.filter(r => r.docType === type).map(r => r.docId))).values()) if (proc.isDraft(d.status, type)) open.add(`${type}:${d.id}`)
   return rows.filter(r => open.has(`${r.docType}:${r.docId}`)).map(fromEngine)
@@ -226,6 +228,16 @@ async function payrollTask(tx: Tx, p: Principal, id: string, seen: Raw | undefin
   if (!raw) return null
   const d = await payrollFigures(tx, p.companyId, id, raw)
   return { row: fromEngine(row), ...d, ...(seen ? {} : { cols: [], lines: [] }) }
+}
+
+/** A new or changed customer, supplier or item, for whoever is asked or sent it: each field as it is now and as it is to be. */
+export async function masterTask(tx: Tx, p: Principal, type: MasterKind, id: string): Promise<TaskDetail> {
+  const find = async (box: 'mine' | 'done' | 'sent' | 'all') => (await proc.inbox(tx, p, box)).find(r => r.docType === type && r.docId === id)
+  const row = await find('mine') ?? await find('done') ?? await find('sent') ?? await find('all'), c = row && await loadChange(tx, p.companyId, id)
+  if (!row || !c) throw notFound(GATES[type].doc)
+  const v = await changeView(tx, p, c), change = c.action === 'change'
+  return { row: fromEngine(row), facts: [{ label: 'What it is', value: change ? `A change to ${c.name}` : `A new ${type}` }, { label: 'Code', value: c.doc_no }, { label: 'Entered by', value: v.by }],
+    cols: [{ key: 'label', label: 'Field' }, ...(change ? [{ key: 'from', label: 'Now' }] : []), { key: 'to', label: change ? 'New' : 'Value' }], lines: v.lines.map(l => ({ ...l, from: l.from || 'Empty', to: l.to || 'Empty' })) }
 }
 
 /** What the approver needs to see before deciding a document that has no panel of its own. */

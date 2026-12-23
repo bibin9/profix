@@ -1,4 +1,4 @@
-import type { ApprovalRule, Cond, Flow, Level, Position, ProcDocType, Setup } from './process'
+import { isMaster, wholeCompany, type ApprovalRule, type Cond, type Flow, type Level, type Position, type ProcDocType, type Setup } from './process'
 import { freeName } from './flowChart'
 
 /* Workflow Studio 2B: ready-made approvals. Each asks one or two amounts and who approves, and makes ordinary rules the
@@ -7,7 +7,7 @@ import { freeName } from './flowChart'
 export type Who = `p:${Position}` | `r:${string}` | `u:${string}` | `g:${string}`
 export interface Ask { id: string; label: string; kind: 'number' | 'who' | 'branch'; unit?: 'AED' | '%' | 'hours' | 'days'; start?: number; /** the first of these that exists */ who?: Who[]; /** may be left empty */ optional?: boolean; min?: number; max?: number }
 export type Answers = Record<string, string>
-export interface Ready { id: string; group: 'Common' | 'Sales' | 'Purchase' | 'Stock and accounts' | 'Staff' | 'Whole process'; name: string; help: string; docs: ProcDocType[] | 'all'; /** a whole process: offered on any document of its flow */ flow?: Flow; asks: Ask[]
+export interface Ready { id: string; group: 'Common' | 'Sales' | 'Purchase' | 'Stock and accounts' | 'Staff' | 'New and changed records' | 'Whole process'; name: string; help: string; docs: ProcDocType[] | 'all'; /** a whole process: offered on any document of its flow */ flow?: Flow; asks: Ask[]
   make: (a: Answers, docType: ProcDocType) => Made[]; /** it needs the credit limit rule set to "Send for approval" */ creditApproval?: boolean }
 interface Made { doc: ProcDocType; name: string; conditions?: Cond; when?: ApprovalRule['when']; levels: Level[] }
 
@@ -20,6 +20,7 @@ const aed = (s: string | undefined) => Number(s).toLocaleString('en-US')
 const M: Who[] = ['p:branch_manager'], F: Who[] = ['r:finance', 'r:owner'], O: Who[] = ['r:owner'], B: Who[] = ['p:reporting_manager']
 const who = (id: string, label: string, list: Who[]): Ask => ({ id, label, kind: 'who', who: list })
 const HOURS: Ask = { id: 'hours', label: 'Ask the Owner too if nobody decides within', kind: 'number', unit: 'hours', optional: true, min: 0.5, max: 1440 }
+const what = (...values: string[]): ApprovalRule['when'] => ({ join: 'all', items: [{ field: 'masterWhat', op: 'in', values }] })
 const yes = (field: string): ApprovalRule['when'] => ({ join: 'all', items: [{ field, op: 'yes' }] })
 
 export const READY: Ready[] = [
@@ -63,6 +64,14 @@ export const READY: Ready[] = [
     make: (a, doc) => [{ doc, name: 'Payroll', levels: [late(level(a.w1!), a)] }] },
   { id: 'request', group: 'Purchase', name: 'Purchase request', help: 'A large request needs the manager first. Then it goes to the buyers as always.', docs: ['material_request'], asks: [{ id: 'from', label: 'Requests worth more than', kind: 'number', unit: 'AED', start: 5000 }, who('w1', 'Who approves', M), HOURS],
     make: (a, doc) => [{ doc, name: `Requests above AED ${aed(a.from)}`, conditions: { amountFrom: Number(a.from) }, levels: [late(level(a.w1!), a)] }] },
+  { id: 'newrecord', group: 'New and changed records', name: 'New ones only', help: 'A new one waits for one person before documents can use it. Later changes go ahead.', docs: ['customer', 'supplier', 'item'], asks: [who('w1', 'Who approves', F), HOURS],
+    make: (a, doc) => [{ doc, name: `New ${doc}`, when: what('new'), levels: [late(level(a.w1!), a)] }] },
+  { id: 'limit', group: 'New and changed records', name: 'High credit limit', help: 'A credit limit above your amount, or no limit at all, waits for approval. The old limit stays in use until then.', docs: ['customer'], asks: [{ id: 'from', label: 'Credit limit above', kind: 'number', unit: 'AED', start: 50000 }, who('w1', 'Who approves', F), HOURS],
+    make: (a, doc) => [{ doc, name: `Credit limit above AED ${aed(a.from)}`, when: { join: 'all', items: [{ field: 'masterWhat', op: 'in', values: ['new', 'credit'] }, { join: 'any', items: [{ field: 'creditLimit', op: 'gt', value: Number(a.from) }, { field: 'noCreditLimit', op: 'yes' }] }] }, levels: [late(level(a.w1!), a)] }] },
+  { id: 'bank', group: 'New and changed records', name: 'Supplier bank details', help: 'New or changed bank details wait for approval, so no payment goes to an account nobody checked.', docs: ['supplier'], asks: [who('w1', 'Who approves', F), HOURS],
+    make: (a, doc) => [{ doc, name: 'Supplier bank details', when: what('new', 'bank'), levels: [late(level(a.w1!), a)] }] },
+  { id: 'price', group: 'New and changed records', name: 'Large price change', help: 'A selling price moved up or down by more than your limit waits for approval. The old price stays in use until then.', docs: ['item'], asks: [{ id: 'pct', label: 'Price changed by more than', kind: 'number', unit: '%', start: 10, max: 1000 }, who('w1', 'Who approves', F), HOURS],
+    make: (a, doc) => [{ doc, name: `Price changed by more than ${a.pct}%`, when: { join: 'all', items: [{ field: 'priceChange', op: 'gt', value: Number(a.pct) }] }, levels: [late(level(a.w1!), a)] }] },
   { id: 'p2p', group: 'Whole process', name: 'Purchase to payment', help: 'Large purchase orders and supplier payments wait for approval.', docs: 'all', flow: 'purchase',
     asks: [{ id: 'po', label: 'Purchase orders above', kind: 'number', unit: 'AED', start: 10000 }, who('w1', 'Who approves the order', M), { id: 'pay', label: 'Payments above', kind: 'number', unit: 'AED', start: 5000 }, who('w2', 'Who approves the payment', O), HOURS],
     make: a => [{ doc: 'purchase_order', name: `Purchase orders above AED ${aed(a.po)}`, conditions: { amountFrom: Number(a.po) }, levels: [late(level(a.w1!), a)] },
@@ -74,7 +83,7 @@ export const READY: Ready[] = [
 ]
 
 /** The ready-made approvals that suit a document. */
-export const readyFor = (docType: ProcDocType, flow: Flow) => READY.filter(r => (r.id === 'amount' && docType === 'leave') || (r.id === 'branch' && docType === 'payroll') ? false : r.flow ? r.flow === flow : r.docs === 'all' || r.docs.includes(docType))
+export const readyFor = (docType: ProcDocType, flow: Flow) => READY.filter(r => (r.id === 'amount' && (docType === 'leave' || isMaster(docType))) || (r.id === 'branch' && wholeCompany(docType)) ? false : r.flow ? r.flow === flow : r.docs === 'all' || r.docs.includes(docType))
 
 /** What the form starts with. */
 export function startAnswers(r: Ready, s: Pick<Setup, 'roles' | 'branches'>, docType?: ProcDocType): Answers {
@@ -82,8 +91,8 @@ export function startAnswers(r: Ready, s: Pick<Setup, 'roles' | 'branches'>, doc
   for (const q of r.asks) {
     if (q.kind === 'number') a[q.id] = q.start === undefined ? '' : String(q.start)
     else if (q.kind === 'branch') a[q.id] = s.branches[0]?.id ?? ''
-    // payroll has no branch, so nobody is its branch manager: the Owner instead
-    else a[q.id] = (docType === 'payroll' && q.who === M ? O : q.who)?.find(w => w[0] === 'p' || s.roles.some(x => x.id === w.slice(2))) ?? ''
+    // payroll, customers, suppliers and items have no branch, so nobody is its branch manager: the Owner instead
+    else a[q.id] = (docType && wholeCompany(docType) && q.who === M ? O : q.who)?.find(w => w[0] === 'p' || s.roles.some(x => x.id === w.slice(2))) ?? ''
   }
   return a
 }

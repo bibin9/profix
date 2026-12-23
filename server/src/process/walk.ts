@@ -16,6 +16,7 @@ const RIGHTS: Record<Flow, Record<string, Right[]>> = {
     payment: [['finance', 'post']], purchase_return: [['procurement', 'post']], purchase_return_request: [['procurement', 'post']] },
   transfer: { transfer: [['inventory', 'create']], dispatch: [['inventory', 'post']], receive: [['inventory', 'post']] },
   books: { journal: [['finance', 'post']], pdc: [['finance', 'post']], stock_entry: [['inventory', 'post']], landed_cost: [['procurement', 'post'], ['procurement', 'create']], stock_count: [['inventory', 'post']], expense_claim: [['hr', 'create']], leave: [['hr', 'create']], payroll: [['hr', 'create']] },
+  masters: { customer: [['crm', 'create'], ['sales', 'create']], supplier: [['crm', 'create'], ['procurement', 'create']], item: [['inventory', 'create']] },
 }
 /** What a step moves in stock and in the books, in words. */
 const MOVES: Record<Flow, Record<string, string>> = {
@@ -23,10 +24,11 @@ const MOVES: Record<Flow, Record<string, string>> = {
   purchase: { material_request: 'The buyers approve it, then ask for prices or move stock from another store.', goods_receipt: 'The goods come into stock at cost.', bill: 'The purchase and the VAT are booked, and the supplier is owed the amount.', payment: 'The money is booked and the supplier is owed less.', purchase_return: 'The goods leave stock and a debit note is booked.' },
   transfer: { dispatch: 'The goods leave the first store and are in transit.', receive: 'The goods are in the second store.' },
   books: { journal: 'The journal is booked.', pdc: 'The cheque is recorded, and cleared on its date.', stock_entry: 'Stock moves and its cost is booked.', landed_cost: 'The charges are added to the cost of the goods.', stock_count: 'The differences are booked.', expense_claim: 'Finance approves it: the expense is booked and the employee is owed the amount.', leave: 'HR approves it: the days are taken off the balance and payroll counts them.', payroll: 'Finance approves it: the salaries are booked in each branch, then paid.' },
+  masters: { customer: 'It can be used on documents, with its limit, terms and prices.', supplier: 'It can be used on documents, with its terms and bank details.', item: 'It can be bought, stocked and sold at its prices.' },
 }
 const EVENT: Record<Flow, Record<string, EventId>> = {
   sales: { quotation: 'quotation.accepted', sales_order: 'sales_order.confirmed', delivery_note: 'delivery.posted', invoice: 'invoice.posted' },
-  purchase: { purchase_order: 'purchase_order.confirmed', goods_receipt: 'goods_receipt.posted' }, transfer: { dispatch: 'transfer.dispatched', receive: 'transfer.received' }, books: {},
+  purchase: { purchase_order: 'purchase_order.confirmed', goods_receipt: 'goods_receipt.posted' }, transfer: { dispatch: 'transfer.dispatched', receive: 'transfer.received' }, books: {}, masters: {},
 }
 /** Steps beside the way: only where something comes back. */
 const ASIDE = new Set(['sales_return', 'sales_return_request', 'purchase_return', 'purchase_return_request'])
@@ -54,10 +56,12 @@ export function walk(q: { flow: Flow; def: Def; facts: Facts; n: Names; branchId
   const orders: string[] = flow === 'sales' ? def.rules.saleOrder ?? SALE_DEFAULT : flow === 'purchase' ? def.rules.buyOrder ?? BUY_DEFAULT : []
   const order = (q.order && orders.includes(q.order) ? q.order : orders[0] ?? null) as SaleOrder | BuyOrder | null
   const here = [...n.users].filter(([, u]) => u.active && (u.allBranches || u.branches.includes(branchId)))
+  // payroll, customers, suppliers and items belong to the whole company, not to one branch
+  const everyone = [...n.users].filter(([, u]) => u.active)
   const services = flow === 'sales' && q.facts.serviceOnly
   const steps = inOrder(flow, order).map((id): WalkStep => {
     const s = cat.steps.find(x => x.id === id)!, mode = def.steps[id] ?? 'optional', hold = q.holds.find(h => h.step === id)
-    const doers = here.filter(([, u]) => (RIGHTS[flow][id] ?? []).some(([m, a]) => permsCan(n.roles.get(u.roleId)?.perms ?? {}, m, a))).map(([uid, u]) => ({ uid, name: u.name }))
+    const doers = (s.gate && WHOLE_COMPANY.includes(s.gate) ? everyone : here).filter(([, u]) => (RIGHTS[flow][id] ?? []).some(([m, a]) => permsCan(n.roles.get(u.roleId)?.perms ?? {}, m, a))).map(([uid, u]) => ({ uid, name: u.name }))
     const state = mode === 'disabled' ? 'off' : services && id === 'delivery_note' ? 'not_needed' : ASIDE.has(id) ? 'aside' : q.skipped.has(id) ? 'skipped' : mode === 'mandatory' ? 'runs' : 'optional'
     const live = state !== 'off' && state !== 'not_needed', problems: string[] = []
     if (live && !doers.length) problems.push(`Nobody in ${n.branches.get(branchId) ?? 'this branch'} can do this step. Give someone the right to do it, or access to the branch.`)

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Btn, Field, Modal } from '../../components/ui'
 import { t as tx } from '../../lib/i18n'
-import { BULK_GATES, positionsFor, wholeCompany } from '../../lib/process'
+import { BULK_GATES, isMaster, positionsFor, wholeCompany } from '../../lib/process'
 import type { ApprovalRule, Cond, Level, Setup } from '../../lib/process'
 import { WhenEditor, newGroup, whenProblem } from './Conditions'
 import { GroupPop } from './Approvers'
@@ -116,12 +116,13 @@ export function LevelFields({ l, no, setup, docType, onChange, onNewGroup }: { d
 export function RuleWhen({ r, docType, setup, onChange }: { r: ApprovalRule; docType: string; setup: Setup; onChange: (r: ApprovalRule) => void }) {
   const sales = docType === 'quotation' || docType === 'sales_order' || docType === 'invoice'
   // money documents hold no items; goods received and stock entries are valued at cost
-  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave', 'payroll'].includes(docType)
+  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave', 'payroll'].includes(docType) || isMaster(docType)
   const at = docType === 'grn' ? 'before VAT' : docType === 'payroll' ? 'net to pay' : docType === 'stock_entry' || docType === 'material_request' ? 'at cost' : money && docType !== 'landed_cost' && docType !== 'expense_claim' ? '' : undefined
   const ret = docType === 'sales_return' || docType === 'purchase_return'
   const fields = setup.catalog.fields.filter(f => f.docs.includes(docType))
   return <>
-    <CondFields c={r.conditions} onChange={c => onChange({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} noAmount={docType === 'leave'} noBranch={wholeCompany(docType)} at={at} />
+    {isMaster(docType) && <p className="small muted" data-testid="ps-master-note">{tx('With no condition, every new one waits, and every change that matters: limits, terms, bank details, prices, name, tax and active or not. A change of only the phone, address or contact goes ahead, unless you choose it below.')}</p>}
+    <CondFields c={r.conditions} onChange={c => onChange({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} noAmount={docType === 'leave' || isMaster(docType)} noBranch={wholeCompany(docType)} at={at} />
     {r.when ? <><p className="small muted">{Object.keys(r.conditions).length ? 'And also:' : 'It applies when:'}</p>
       <WhenEditor w={r.when} onChange={w => onChange({ ...r, when: w })} onRemove={() => { const n = { ...r }; delete n.when; onChange(n) }} fields={fields} setup={setup} docType={docType} /></>
       : <Btn size="sm" icon={<Plus size={14} />} onClick={() => onChange({ ...r, when: newGroup(fields) })} data-testid="ps-when-start">Add “any of” or grouped conditions</Btn>}

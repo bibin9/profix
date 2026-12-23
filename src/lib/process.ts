@@ -3,12 +3,15 @@ import type { BuyOrderId, SaleOrderId } from './docOrder'
 
 /* Process Setup on the screens (server build): the shapes the server answers with, and the calls. */
 
-export type Flow = 'sales' | 'purchase' | 'transfer' | 'books'
+export type Flow = 'sales' | 'purchase' | 'transfer' | 'books' | 'masters'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** The documents held where they are posted (Workflow Studio 1B): what waits for approval is their draft. */
 export type ProcPostingType = 'delivery' | 'invoice' | 'receipt' | 'grn' | 'bill' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost' | 'expense_claim' | 'leave'
 /** The documents held on their own record before their next step. */
-export type ProcRecordType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll'
+export type ProcRecordType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | MasterKind
+/** New and changed records: the change itself waits, beside the record. */
+export type MasterKind = 'customer' | 'supplier' | 'item'
+export const isMaster = (docType: string): docType is MasterKind => docType === 'customer' || docType === 'supplier' || docType === 'item'
 export type ProcDocType = ProcRecordType | ProcPostingType
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
 export type FieldId = string
@@ -16,7 +19,7 @@ export type TestOp = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'empty' | 'yes' |
 export interface Test { field: FieldId; op: TestOp; value?: number; to?: number; values?: string[] }
 /** Grouped conditions: tests and groups joined by all of or any of. */
 export interface When { join: 'all' | 'any'; items: (Test | When)[] }
-export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role' | 'leaveType'; docs: string[] }
+export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role' | 'leaveType' | 'masterWhat'; docs: string[] }
 export type Position = 'reporting_manager' | 'branch_manager' | 'department_head'
 export interface ApproverGroup { id: string; name: string; active: boolean; members: string[] }
 export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** remind those who must approve after this many hours, then again every so many */ remindAfterHours?: number; remindEveryHours?: number; /** asked at the same time as the level before it */ with?: true }
@@ -43,7 +46,7 @@ export interface WorkCalendar { active: boolean; version: number; hours: DayHour
 export interface Setup {
   calendar: WorkCalendar
   canEdit: boolean
-  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[] }
+  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[]; masterWhat: { id: string; label: string }[] }
   roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
   heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
@@ -113,18 +116,23 @@ export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_clai
 export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean; /** may be approved together with others */ bulk?: boolean }
 export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
 export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
-export const taskDetailOnServer = (type: ModuleTask, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
+export const taskDetailOnServer = (type: ModuleTask | MasterKind, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number; waitingFor?: string; /** what a claim, leave or purchase request did next by itself */ next?: string }>('POST', `/approvals/${id}/${what}`, { reason })
 /** The steps whose approvals may be given many at once (the server's BULK_DOCS): these post nothing by themselves. */
-export const BULK_GATES = ['quotation.convert', 'sales_order.confirm', 'purchase_order.confirm', 'transfer.dispatch', 'material_request.submit', 'leave.submit']
+export const BULK_GATES = ['quotation.convert', 'sales_order.confirm', 'purchase_order.confirm', 'transfer.dispatch', 'material_request.submit', 'leave.submit', 'customer.save', 'supplier.save', 'item.save']
 /** Documents of the whole company: they have no branch, so no branch manager and no condition on a branch. */
-export const wholeCompany = (docType: string) => docType === 'payroll'
+export const wholeCompany = (docType: string) => docType === 'payroll' || isMaster(docType)
 export const positionsFor = (setup: Pick<Setup, 'catalog'>, docType: string) => setup.catalog.positions.filter(p => !wholeCompany(docType) || p.id !== 'branch_manager')
 /** What staff ask for: once approved it goes on by itself to the approval its module always asks for. */
 export const ASKED_BY_STAFF: ProcDocType[] = ['material_request', 'expense_claim', 'leave']
 export interface ManyResult { approved: number; results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; next?: string | null; problem: string | null }[] }
 export const approveManyOnServer = (ids: string[]) => api<ManyResult>('POST', '/approvals/approve-many', { ids })
+/** What waits for approval on one customer, supplier or item. */
+export interface MasterChange { id: string; kind: MasterKind; action: 'new' | 'change'; docNo: string; name: string; recordId: string; status: 'pending' | 'approved' | 'rejected' | 'sent_back' | 'not_sent'; message: string; by: string; requestId: string | null
+  lines: { label: string; from: string; to: string }[]; actions: string[]; /** what was entered and not approved, for the form */ proposed?: Record<string, unknown> }
+export const masterChangeOnServer = (kind: MasterKind, key: string) => api<{ change: MasterChange | null }>('GET', `/master-approvals/${kind}/${encodeURIComponent(key)}`).then(r => r.change)
+export const masterActOnServer = (kind: MasterKind, key: string, act: 'send' | 'use' | 'drop') => api<{ message: string }>('POST', `/master-approvals/${kind}/${encodeURIComponent(key)}/${act}`, {})
 export const withdrawApprovalOnServer = (id: string) => api<{ status: string }>('POST', `/approvals/${id}/withdraw`, {})
 export const reassignApprovalOnServer = (id: string, userId: string, reason: string, level?: number) => api<{ waitingFor: string }>('POST', `/approvals/${id}/reassign`, { userId, reason, level })
 export const delegatesOnServer = () => api<{ rows: Delegate[]; users: { id: string; name: string; roleId: string }[]; canSetForOthers: boolean; me: string }>('GET', '/approvals/delegates')

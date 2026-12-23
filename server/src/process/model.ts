@@ -3,14 +3,18 @@ import { z } from 'zod'
 /* Process Setup: the shape of a process definition, the shipped default (the flows exactly as they worked before
    Process Setup), and the catalogue the setup screen is drawn from. Nothing here reads the database. */
 
-export const FLOWS = ['sales', 'purchase', 'transfer', 'books'] as const
+export const FLOWS = ['sales', 'purchase', 'transfer', 'books', 'masters'] as const
 export type Flow = typeof FLOWS[number]
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** Workflow Studio 1B: documents that post to stock or the books. Each waits as its posting draft (posting_draft.doc_type). */
 export const POSTING_DOCS = ['delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'journal', 'pdc', 'stock_entry', 'landed_cost', 'expense_claim', 'leave'] as const
 export type PostingDoc = typeof POSTING_DOCS[number]
-export type DocType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | PostingDoc
-export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'payroll', ...POSTING_DOCS]
+/** Workflow Studio 3C: a new customer, supplier or item, or a change to one. Each waits as its master_change (process/masters.ts). */
+export const MASTERS = ['customer', 'supplier', 'item'] as const
+export type MasterKind = typeof MASTERS[number]
+export const isMaster = (t: string): t is MasterKind => (MASTERS as readonly string[]).includes(t)
+export type DocType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | MasterKind | PostingDoc
+export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'payroll', ...MASTERS, ...POSTING_DOCS]
 export const isPostingDoc = (t: string): t is PostingDoc => (POSTING_DOCS as readonly string[]).includes(t)
 
 /** Where each document stops for approval: the action that waits, and what it is called on the screens. */
@@ -38,17 +42,26 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   expense_claim: { gate: 'expense_claim.submit', flow: 'books', action: 'submit', label: 'Send expense claim to Finance', doc: 'Expense claim', table: 'posting_draft' },
   leave: { gate: 'leave.submit', flow: 'books', action: 'submit', label: 'Send leave request to HR', doc: 'Leave request', table: 'posting_draft' },
   payroll: { gate: 'payroll.submit', flow: 'books', action: 'submit', label: 'Finance approves payroll (net to pay)', doc: 'Payroll', table: 'payroll_run' },
+  customer: { gate: 'customer.save', flow: 'masters', action: 'save', label: 'Add or change a customer', doc: 'Customer', table: 'master_change' },
+  supplier: { gate: 'supplier.save', flow: 'masters', action: 'save', label: 'Add or change a supplier', doc: 'Supplier', table: 'master_change' },
+  item: { gate: 'item.save', flow: 'masters', action: 'save', label: 'Add or change an item', doc: 'Item', table: 'master_change' },
 }
 /** Documents about one employee: the positions of a rule (reporting manager, department head) are that employee's. */
 export const STAFF_DOCS: DocType[] = ['expense_claim', 'leave']
 /** Documents with no amount of their own. */
-export const NO_AMOUNT: DocType[] = ['leave']
-/** Documents of the whole company, with no branch of their own: only someone with every branch may approve them. */
-export const WHOLE_COMPANY: DocType[] = ['payroll']
+export const NO_AMOUNT: DocType[] = ['leave', ...MASTERS]
+/** Documents of the whole company, with no branch of their own: only someone with every branch may approve them, except customers,
+    suppliers and items, which every branch works with (isMaster). */
+export const WHOLE_COMPANY: DocType[] = ['payroll', ...MASTERS]
+/** What a rule for customers, suppliers and items can look at: what is new or changed. Anything not named here is "other". */
+export const MASTER_WHAT = [
+  { id: 'new', label: 'A new record' }, { id: 'credit', label: 'Credit limit or payment terms' }, { id: 'bank', label: 'Bank details' }, { id: 'price', label: 'Prices or discount' },
+  { id: 'tax', label: 'Name, TRN, VAT or unit' }, { id: 'active', label: 'Made active or inactive' }, { id: 'other', label: 'Anything else (contact, address, notes)' },
+] as const
 export const LEAVE_TYPES = ['Annual', 'Sick', 'Unpaid'] as const
 /** Documents whose waiting approvals may be given many at once, when their rule allows it. Only those that by themselves move
     no money and no stock: approving one lets its maker go on. Everything that posts, and returns, is looked at one by one. */
-export const BULK_DOCS: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'material_request', 'leave']
+export const BULK_DOCS: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer', 'material_request', 'leave', ...MASTERS]
 export const gateDocType = (gate: string) => DOC_TYPES.find(t => GATES[t].gate === gate)
 
 /** Conditions of an approval rule or an allowed skip. Every condition given must hold. */
@@ -75,7 +88,12 @@ export const FIELDS = [
   { id: 'amount', label: 'Total (AED, incl. VAT)', type: 'number', unit: 'AED', docs: DOC_TYPES.filter(t => !NO_AMOUNT.includes(t)) },
   { id: 'discountPct', label: 'Highest line discount', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'marginPct', label: 'Lowest margin on a stock line', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
-  { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
+  { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost', 'customer', 'supplier'] },
+  { id: 'masterWhat', label: 'What is new or changed', type: 'choice', of: 'masterWhat', docs: MASTERS },
+  { id: 'creditLimit', label: 'Credit limit', type: 'number', unit: 'AED', docs: ['customer'] },
+  { id: 'noCreditLimit', label: 'No credit limit is set', type: 'yesno', docs: ['customer'] },
+  { id: 'salePrice', label: 'Selling price', type: 'number', unit: 'AED', docs: ['item'] },
+  { id: 'priceChange', label: 'Selling price goes up or down by', type: 'number', unit: '%', docs: ['item'] },
   { id: 'overCreditLimit', label: 'Customer is over their credit limit', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'newParty', label: 'New customer or supplier (nothing invoiced yet)', type: 'yesno', docs: ['quotation', 'sales_order', 'purchase_order', 'delivery', 'invoice', 'grn', 'bill', 'supplier_payment'] },
   // a supplier bill against its purchase order and what was received
@@ -85,11 +103,11 @@ export const FIELDS = [
   { id: 'budgetUsed', label: 'Budget used with this document', type: 'number', unit: '%', docs: ['bill', 'journal'] },
   { id: 'serviceOnly', label: 'Services only', type: 'yesno', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'warrantyCase', label: 'Warranty case', type: 'yesno', docs: ['sales_return', 'purchase_return'] },
-  { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'grn', 'bill', 'stock_entry'] },
+  { id: 'category', label: 'Item category', type: 'choice', of: 'category', docs: ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'grn', 'bill', 'stock_entry', 'item'] },
   { id: 'branch', label: 'Branch', type: 'choice', of: 'branch', docs: DOC_TYPES.filter(t => !WHOLE_COMPANY.includes(t)) },
   { id: 'warehouse', label: 'Warehouse', type: 'choice', of: 'warehouse', docs: ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'delivery', 'invoice', 'grn', 'stock_entry', 'landed_cost'] },
   { id: 'party', label: 'Customer or supplier', type: 'choice', of: 'party', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost'] },
-  { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return', 'delivery', 'invoice', 'receipt'] },
+  { id: 'partyGroup', label: 'Customer group', type: 'choice', of: 'partyGroup', docs: ['quotation', 'sales_order', 'sales_return', 'delivery', 'invoice', 'receipt', 'customer'] },
   { id: 'currency', label: 'Currency', type: 'choice', of: 'currency', docs: ['quotation', 'sales_order', 'purchase_order', 'invoice', 'receipt', 'bill', 'supplier_payment', 'journal'] },
   { id: 'department', label: 'Department of the person sending it', type: 'choice', of: 'department', docs: DOC_TYPES },
   { id: 'leaveDays', label: 'Working days of leave', type: 'number', unit: 'days', docs: ['leave'] },
@@ -320,6 +338,16 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'payroll', label: 'Payroll', modes: ['mandatory'], gate: 'payroll', locked: 'Built in: HR prepares the month, and Finance approves it and pays the salaries.', help: {} },
     ],
   },
+  // Workflow Studio 3C (23 Dec): the records every document is made with. Saved as always; a rule can hold a new one, or a change, until it is approved
+  masters: {
+    label: 'Customers, suppliers and items',
+    rules: [],
+    steps: [
+      { id: 'customer', label: 'Customer', modes: ['mandatory'], gate: 'customer', locked: 'Built in: saved from the customer form, or while making a document. A rule can ask for approval first.', help: {} },
+      { id: 'supplier', label: 'Supplier', modes: ['mandatory'], gate: 'supplier', locked: 'Built in: saved from the supplier form, or while making a document. A rule can ask for approval first.', help: {} },
+      { id: 'item', label: 'Item', modes: ['mandatory'], gate: 'item', locked: 'Built in: saved from the item form, or while making a document. A rule can ask for approval first.', help: {} },
+    ],
+  },
 }
 
 const APPROVAL_NOTIFY: Notify[] = [
@@ -417,10 +445,10 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     const c = r.conditions
     if (c.amountFrom !== undefined && c.amountTo !== undefined && c.amountTo < c.amountFrom) bad(`${r.name}: the amount range ends before it starts.`)
     const doc = gateDocType(r.gate)
-    if (doc && NO_AMOUNT.includes(doc) && (c.amountFrom !== undefined || c.amountTo !== undefined)) bad(`${r.name}: a ${GATES[doc].doc.toLowerCase()} has no amount.`)
+    if (doc && NO_AMOUNT.includes(doc) && (c.amountFrom !== undefined || c.amountTo !== undefined)) bad(`${r.name}: ${doc === 'item' ? 'an' : 'a'} ${GATES[doc].doc.toLowerCase()} has no amount.`)
     if (doc && WHOLE_COMPANY.includes(doc)) {
-      if (c.branchIds?.length) bad(`${r.name}: a ${GATES[doc].doc.toLowerCase()} covers every branch.`)
-      if (r.levels.some(l => l.positions?.includes('branch_manager'))) bad(`${r.name}: a ${GATES[doc].doc.toLowerCase()} covers every branch, so it has no branch manager. Choose someone else.`)
+      if (c.branchIds?.length) bad(`${r.name}: ${doc === 'item' ? 'an' : 'a'} ${GATES[doc].doc.toLowerCase()} covers every branch.`)
+      if (r.levels.some(l => l.positions?.includes('branch_manager'))) bad(`${r.name}: ${doc === 'item' ? 'an' : 'a'} ${GATES[doc].doc.toLowerCase()} covers every branch, so it has no branch manager. Choose someone else.`)
     }
     for (const t of testsOf(r.when)) {
       const f = FIELDS.find(x => x.id === t.field)!
@@ -428,6 +456,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
       if (!(OPS[f.type] as readonly string[]).includes(t.op)) bad(`${r.name}: “${f.label}” cannot be compared that way.`)
       if (f.type === 'number' && t.op !== 'empty' && t.value === undefined) bad(`${r.name}: enter a number for “${f.label}”.`)
       if (t.op === 'between' && (t.to === undefined || t.to < t.value!)) bad(`${r.name}: the range for “${f.label}” ends before it starts.`)
+      if (t.field === 'masterWhat' && t.values?.some(v => !MASTER_WHAT.some(w => w.id === v))) bad(`${r.name}: “${f.label}” names something PROfix does not know.`)
       if ((t.op === 'in' || t.op === 'notIn') && !t.values?.length) bad(`${r.name}: choose at least one value for “${f.label}”.`)
     }
   }

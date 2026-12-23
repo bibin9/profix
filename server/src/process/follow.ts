@@ -4,6 +4,8 @@ import { audit } from '../audit.js'
 import { can, canBranch, HttpError, isScreenBased, screenOfPath, type Perms, type Principal } from '../access.js'
 import type { Req } from './engine.js'
 import { submitting } from './posting.js'
+import { isMaster } from './model.js'
+import { apply, loadChange, PATH as MASTER_PATH } from './masters.js'
 
 /* Workflow Studio 3B (23 Dec): what a purchase request, an expense claim or a leave request does once the approvals of Process
    Setup are given. Nobody has to press Submit a second time: it goes on by itself, as the person who sent it and with their
@@ -46,9 +48,22 @@ async function payrollNext(tx: Tx, approver: Principal, req: Req, ip?: string): 
   return 'no' in done ? `${waits} ${done.no}.` : `Payroll ${req.doc_no} is now fully approved.`
 }
 
+/** A new customer, supplier or item can now be used; a change is saved as the person who made it. */
+async function masterNext(tx: Tx, companyId: string, req: Req, ip?: string): Promise<string> {
+  const c = await loadChange(tx, companyId, req.doc_id)
+  if (!c || c.status !== 'draft') return `${req.doc_no} has nothing left to change.`
+  const maker = await sender(tx, companyId, req.requested_by, MASTER_PATH[c.kind])
+  // letting documents use a new record asks for nobody's rights but the approver's
+  const done = c.action === 'change' && !maker ? { no: 'the person who sent it can no longer sign in' } : await attempt(tx, () => apply(tx, maker ?? { companyId, userId: req.requested_by, name: '', email: '', roleId: '', perms: {}, branches: [] }, c, ip))
+  if ('ok' in done) return c.action === 'new' ? `${c.name} can now be used on documents.` : `The change to ${c.name} is now in use.`
+  await tx.query('UPDATE master_change SET last_error=$3 WHERE company_id=$1 AND id=$2', [companyId, c.id, done.no.slice(0, 400)])
+  return `The change to ${c.name} could not be put to use by itself: ${done.no}. Open the record to try again.`
+}
+
 /** Carry an approved request on. Answers with what happened, for the approver and for the person who sent it. */
 export async function follow(tx: Tx, approver: Principal, req: Req, ip?: string): Promise<string> {
   if (req.doc_type === 'payroll') return payrollNext(tx, approver, req, ip)
+  if (isMaster(req.doc_type)) return masterNext(tx, approver.companyId, req, ip)
   const kind = req.doc_type as Kind
   const maker = await sender(tx, approver.companyId, req.requested_by, PATH[kind])
   const sent = !maker ? { no: 'the person who sent it can no longer sign in' } : await attempt(tx, () => kind === 'material_request' ? sendRequest(tx, maker, req, ip) : makeFromDraft(tx, maker, req, kind, ip))

@@ -5,10 +5,11 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireSame, type TplRow, type VerRow } from '../process/versions.js'
-import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
+import { changeAct, changeOn } from '../process/masters.js'
+import { BOXES, masterTask, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, dubai, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
 import { SAVED_DOCS, walk } from '../process/walk.js'
 import { PROGRESS_TYPES, progress } from '../process/progress.js'
@@ -28,7 +29,7 @@ const RevZ = z.string().max(64).optional()
 
 /** A saved document to test with, by its number, and what the rules would look at on it. Only one this person may open. */
 async function savedDoc(tx: Tx, p: Principal, flow: Flow, docNo: string) {
-  const module = ({ sales: 'sales', purchase: 'procurement', transfer: 'inventory', books: 'finance' } as const)[flow]
+  const module = ({ sales: 'sales', purchase: 'procurement', transfer: 'inventory', books: 'finance', masters: 'finance' } as const)[flow]
   if (can(p, module, 'view') || can(p, 'finance', 'view')) for (const type of SAVED_DOCS[flow] ?? []) {
     const kind = type === 'sales_return' ? ` AND kind='sales'` : type === 'purchase_return' ? ` AND kind='purchase'` : ''
     const id = (await tx.query<{ id: string }>(`SELECT id FROM ${GATES[type].table} WHERE company_id=$1 AND lower(doc_no)=lower($2)${kind} LIMIT 1`, [p.companyId, docNo])).rows[0]?.id
@@ -95,7 +96,7 @@ export async function processRoutes(app: FastifyInstance) {
       const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, publishAt: v.publish_at?.toISOString() ?? null, publishFor: uname(v.publish_by), problem: v.publish_problem } : null
       return {
         canEdit: canEdit(p),
-        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS },
+        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT },
         roles, branches, heads, groups, calendar, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
@@ -235,6 +236,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     const b = z.object({ flow: z.enum(FLOWS), scopeKind: z.enum(['branch', 'department']), branchId: z.string().min(1).optional(), department: z.string().trim().min(1).max(80).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       if (b.scopeKind === 'branch') {
+        if (b.flow === 'masters') throw badRequest('Customers, suppliers and items are shared by every branch, so they have one setup for the whole company.')
         if (!b.branchId) throw badRequest('Choose the branch.')
         if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2 AND active', [p.companyId, b.branchId])).rowCount) throw notFound('Branch')
       } else if (!b.department) throw badRequest('Choose or type the department.')
@@ -431,6 +433,8 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
       billPriceOver: z.number().min(0).max(100000).nullable().optional(), billAhead: z.boolean().optional(), billOffOrder: z.boolean().optional(), budgetUsed: z.number().min(0).max(100000).nullable().optional(),
       leaveDays: z.number().min(0).max(366).nullable().optional(), leaveType: z.string().max(20).optional(), empDepartment: z.string().max(80).optional(),
+      /** a new or changed customer, supplier or item */ masterWhat: z.enum(MASTER_WHAT.map(w => w.id) as [string, ...string[]]).optional(), creditLimit: z.number().min(0).max(1e12).nullable().optional(), noCreditLimit: z.boolean().optional(),
+      salePrice: z.number().min(0).max(1e12).nullable().optional(), priceChange: z.number().min(0).max(100000).nullable().optional(),
       /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
       /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
@@ -458,7 +462,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       const labels: Record<string, string> = {}
       for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
       const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
-        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, leaveDays: b.leaveDays ?? null, leaveType: b.leaveType ? [b.leaveType] : null, empDepartment: b.empDepartment ? [b.empDepartment] : null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
+        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, leaveDays: b.leaveDays ?? null, leaveType: b.leaveType ? [b.leaveType] : null, masterWhat: b.masterWhat ? [b.masterWhat] : null, creditLimit: b.creditLimit ?? null, noCreditLimit: b.noCreditLimit ?? false, salePrice: b.salePrice ?? null, priceChange: b.priceChange ?? null, empDepartment: b.empDepartment ? [b.empDepartment] : null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
       const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
@@ -470,7 +474,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
         holds.push({ step: s.id, rule: hit?.r ?? (creditOnly ? proc.creditRule(n) : null) })
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
-          reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
+          reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : [isMaster(s.gate!) ? `every new or changed ${s.gate} needs approval` : 'every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
           levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at && STAFF_DOCS.includes(s.gate!) ? { ...at, about } : at && WHOLE_COMPANY.includes(s.gate!) ? { ...at, branch_id: '' } : at),
             reminder: l.remindAfterHours ? `after ${l.remindAfterHours} ${unit}${l.remindEveryHours ? `, then every ${l.remindEveryHours} ${unit}` : ''}` : null,
             escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} ${unit} to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], reminder: null, escalation: null }] : [] }
@@ -492,6 +496,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     docType === 'quotation' || docType === 'sales_order' ? can(p, 'sales', 'create')
       : docType === 'purchase_order' ? can(p, 'procurement', 'create')
       : docType === 'payroll' ? can(p, 'hr', 'create') && p.branches === 'all'
+      : isMaster(docType) ? false // sent by their own save, and again from their own panel
       : docType === 'material_request' ? can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
       : docType === 'sales_return' ? can(p, 'finance', 'create') : docType === 'purchase_return' ? can(p, 'procurement', 'post') : can(p, 'inventory', 'post')
 
@@ -528,8 +533,19 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
   })
   app.get('/approvals/tasks/:type/:id', async req => {
     const p = me(req)
-    const { type, id } = z.object({ type: z.enum(MODULE_TASKS), id: z.string().min(1).max(80) }).parse(req.params)
-    return withCompany(db, p.companyId, tx => taskDetail(tx, p, type, id))
+    const { type, id } = z.object({ type: z.enum([...MODULE_TASKS, ...MASTERS]), id: z.string().min(1).max(80) }).parse(req.params)
+    return withCompany(db, p.companyId, tx => isMaster(type) ? masterTask(tx, p, type, id) : taskDetail(tx, p, type, id))
+  })
+
+  /* What waits for approval on one customer, supplier or item, for its own panel (process/masters.ts); null when nothing does. */
+  const MasterZ = z.object({ kind: z.enum(MASTERS), key: z.string().min(1).max(80) })
+  app.get('/master-approvals/:kind/:key', async req => {
+    const p = me(req), { kind, key } = MasterZ.parse(req.params)
+    return { change: await withCompany(db, p.companyId, tx => changeOn(tx, p, kind, key)) }
+  })
+  app.post('/master-approvals/:kind/:key/:act', async req => {
+    const p = me(req), { kind, key, act } = MasterZ.extend({ act: z.enum(['send', 'use', 'drop']) }).parse(req.params)
+    return withCompany(db, p.companyId, tx => changeAct(tx, p, kind, key, act, req.ip))
   })
 
   app.post('/approvals', async req => {
