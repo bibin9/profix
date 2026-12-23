@@ -45,6 +45,8 @@ export interface Item {
   brand?: string; division?: string; department?: string; itemType?: string; color?: string; finish?: string; size?: string
   /** Switched off (server mode): out of lists and new documents. */
   inactive?: boolean
+  /** New and not approved yet (server mode): it can be chosen, and the document waits for it. */
+  unapproved?: boolean
   /** Maker's or supplier's part number, and a longer description than the name (printed on documents when set). */
   partNumber?: string; description?: string
   /** The code it had in the old system (Tally), still found by search. */
@@ -90,6 +92,8 @@ export interface Party {
   vatTreatment?: 'standard' | 'zero' | 'overseas'; country?: string
   /** Switched off (server mode): out of lists and new documents; payments of open balances still go through. */
   inactive?: boolean
+  /** New and not approved yet (server mode): it can be chosen, and the document waits for it. */
+  unapproved?: boolean
   /** A company of the same group (inter-company customer / supplier). */
   internal?: string
   /** Billing currency for this party (blank = AED). */
