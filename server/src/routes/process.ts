@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
 import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
@@ -508,6 +508,26 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     const b = z.object({ docType: z.enum(DOC_TYPES as [DocType, ...DocType[]]), docId: z.string().min(1), note: z.string().trim().max(300).default('') }).parse(req.body)
     return withCompany(db, p.companyId, tx => proc.submit(tx, p, b.docType, b.docId, mayAct(p, b.docType), b.note, req.ip))
+  })
+
+  /**
+   * Approve many at once. Each document is checked and decided on its own, under its own lock, exactly as if it were the only
+   * one: one that has changed, was decided by someone else or is not allowed here does not stop the others.
+   */
+  app.post('/approvals/approve-many', async req => {
+    const p = me(req)
+    const { ids } = z.object({ ids: z.array(z.string().min(1).max(80)).min(1, 'Choose at least one document.').max(50, 'Choose at most 50 documents at a time.') }).parse(req.body)
+    const results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; problem: string | null }[] = []
+    for (const id of new Set(ids)) {
+      try {
+        const r = await withCompany(db, p.companyId, tx => proc.approveOneOfMany(tx, p, id, req.ip))
+        results.push({ id, docNo: r.docNo, ok: !r.changed, status: r.status, waitingFor: r.waitingFor ?? null, problem: r.changed ?? null })
+      } catch (e) {
+        if (!(e instanceof HttpError)) req.log.error(e)
+        results.push({ id, docNo: null, ok: false, status: null, waitingFor: null, problem: e instanceof HttpError ? e.message : 'It could not be approved. Try it on its own.' })
+      }
+    }
+    return { approved: results.filter(r => r.ok).length, results }
   })
 
   for (const [path, decision] of [['approve', 'approved'], ['reject', 'rejected'], ['send-back', 'sent_back']] as const) {

@@ -24,7 +24,7 @@ const POSTED = { owner_finance: 'Owner and Finance may amend or delete', owner: 
 const allowed = (v: boolean | undefined) => t(v === false ? 'not allowed' : 'allowed')
 
 function ruleText(r: ApprovalRule, w: Words): string {
-  return [`${w.rule(r)} → ${w.stages(r.levels).join(', then ')}`, r.active ? '' : t('switched off'), r.separate ? t('a different person at each level') : '', r.ownerSelf === false ? t('an Owner may not approve their own document') : ''].filter(Boolean).join(' · ')
+  return [`${w.rule(r)} → ${w.stages(r.levels).join(', then ')}`, r.active ? '' : t('switched off'), r.separate ? t('a different person at each level') : '', r.ownerSelf === false ? t('an Owner may not approve their own document') : '', r.bulk ? t('may be approved together with others') : ''].filter(Boolean).join(' · ')
 }
 const noticeText = (n: Notify, w: Words) => tf('Tell {who}', { who: [n.maker ? t('the maker') : '', n.approvers ? t('the approvers') : '', ...n.roles.map(w.role), ...n.users.map(w.user)].filter(Boolean).join(', ') })
   + ` · ${n.channels.map(c => t(c === 'inapp' ? 'in the app' : 'by email')).join(', ')}`

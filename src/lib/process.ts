@@ -20,7 +20,7 @@ export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno
 export type Position = 'reporting_manager' | 'branch_manager' | 'department_head'
 export interface ApproverGroup { id: string; name: string; active: boolean; members: string[] }
 export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** remind those who must approve after this many hours, then again every so many */ remindAfterHours?: number; remindEveryHours?: number; /** asked at the same time as the level before it */ with?: true }
-export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; levels: Level[] }
+export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; /** may be approved together with others in My Tasks */ bulk?: true; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
 export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
@@ -110,12 +110,16 @@ export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRo
 /** My Tasks: every approval in one list, the company's rules (workflow) and the modules' own approvals (module). */
 export type TaskBox = 'mine' | 'sent' | 'returned' | 'done' | 'all'
 export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_claim' | 'leave' | 'payroll' | 'muster' | 'estimate'
-export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean }
+export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean; /** may be approved together with others */ bulk?: boolean }
 export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
 export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
 export const taskDetailOnServer = (type: ModuleTask, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number; waitingFor?: string }>('POST', `/approvals/${id}/${what}`, { reason })
+/** The steps whose approvals may be given many at once (the server's BULK_DOCS): these post nothing by themselves. */
+export const BULK_GATES = ['quotation.convert', 'sales_order.confirm', 'purchase_order.confirm', 'transfer.dispatch']
+export interface ManyResult { approved: number; results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; problem: string | null }[] }
+export const approveManyOnServer = (ids: string[]) => api<ManyResult>('POST', '/approvals/approve-many', { ids })
 export const withdrawApprovalOnServer = (id: string) => api<{ status: string }>('POST', `/approvals/${id}/withdraw`, {})
 export const reassignApprovalOnServer = (id: string, userId: string, reason: string, level?: number) => api<{ waitingFor: string }>('POST', `/approvals/${id}/reassign`, { userId, reason, level })
 export const delegatesOnServer = () => api<{ rows: Delegate[]; users: { id: string; name: string; roleId: string }[]; canSetForOthers: boolean; me: string }>('GET', '/approvals/delegates')

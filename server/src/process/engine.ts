@@ -4,7 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
-import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
+import { SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc } from './model.js'
 import { calendars, workedMs, workedUntil, calendarFor, dubai, type Calendars } from './calendar.js'
 
 /* Process Setup engine: the one service that decides what a company's setup allows on a document.
@@ -898,6 +898,16 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
 }
 
 /** Take back a request that is still waiting. Only the person who sent it; the document can then be changed or sent again. */
+const bulkOk = (r: Pick<Req, 'rule' | 'doc_type'>) => !!r.rule.bulk && BULK_DOCS.includes(r.doc_type)
+
+/** One of many approvals given at once: only where the rule the document was sent under allows it. Decided like any other. */
+export async function approveOneOfMany(tx: Tx, p: Principal, requestId: string, ip?: string): Promise<{ docNo: string; status: string; waitingFor?: string; changed?: string }> {
+  const r = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
+  if (!r || !canBranch(p, r.branch_id)) throw notFound('Approval request')
+  if (!bulkOk(r)) throw conflict(`${r.doc_no} is approved on its own, not together with others.`)
+  return { docNo: r.doc_no, ...await decide(tx, p, requestId, 'approved', '', ip) }
+}
+
 export async function withdraw(tx: Tx, p: Principal, requestId: string, ip?: string) {
   const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
   if (!req || !canBranch(p, req.branch_id)) throw notFound('Approval request')
@@ -1032,6 +1042,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
       waitingFor: v.waitingFor ?? null, dueAt: v.dueAt ?? null, actingFor: acting ? n.users.get(acting)?.name ?? null : null,
       message: v.message,
       steps: steps.filter(s => s.request_id === r.id).map(s => ({ level: stageOf(r.rule, s.level_no).no, side: stageOf(r.rule, s.level_no).levels.length > 1 ? levelName(r.rule.levels[s.level_no - 1]!, n, { branch_id: r.branch_id, requested_by: r.requested_by }) : null, by: n.users.get(s.approver_id)?.name ?? '', actingFor: s.acting_for ? n.users.get(s.acting_for)?.name ?? null : null, decision: s.decision, reason: s.reason, at: s.at.toISOString() })),
+      /** may be approved together with others */ bulk: canDecide && bulkOk(r),
       reassigned: sidesOf(r).some(s => !!s.reassigned_to),
       actions: [...(canDecide ? ['approve', 'reject', 'send_back'] : []), ...(r.status === 'pending' && r.requested_by === p.userId ? ['withdraw'] : []), ...(r.status === 'pending' && can(p, 'settings', 'create') && canBranch(p, r.branch_id) ? ['reassign'] : [])],
     })

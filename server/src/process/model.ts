@@ -34,6 +34,9 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   stock_entry: { gate: 'stock_entry.post', flow: 'books', action: 'submit', label: 'Post stock entry or damage (at cost)', doc: 'Stock entry', table: 'posting_draft' },
   landed_cost: { gate: 'landed_cost.post', flow: 'books', action: 'submit', label: 'Post landed cost', doc: 'Landed cost', table: 'posting_draft' },
 }
+/** Documents whose waiting approvals may be given many at once, when their rule allows it. Only those that by themselves move
+    no money and no stock: approving one lets its maker go on. Everything that posts, and returns, is looked at one by one. */
+export const BULK_DOCS: DocType[] = ['quotation', 'sales_order', 'purchase_order', 'transfer']
 export const gateDocType = (gate: string) => DOC_TYPES.find(t => GATES[t].gate === gate)
 
 /** Conditions of an approval rule or an allowed skip. Every condition given must hold. */
@@ -139,6 +142,8 @@ export const ApprovalRuleZ = z.object({
   separate: z.boolean().optional(),
   /** false: an Owner may not approve a document they sent themselves, while another approver exists */
   ownerSelf: z.boolean().optional(),
+  /** its documents may be approved together with others in My Tasks (only BULK_DOCS) */
+  bulk: z.literal(true).optional(),
   levels: z.array(LevelZ).min(1, 'Add at least one approval level.').max(5).refine(l => !l[0]?.with, 'The first approval of a rule has none before it, so it cannot be asked at the same time as one.'),
 }).strict()
 export type ApprovalRule = z.infer<typeof ApprovalRuleZ>
@@ -382,6 +387,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     if (!gates.has(r.gate)) bad(`${r.name}: choose which step this rule holds for approval.`)
     if (ids.has(r.id)) bad(`${r.name}: two rules have the same id.`)
     ids.add(r.id)
+    if (r.bulk && !BULK_DOCS.includes(gateDocType(r.gate)!)) bad(`${r.name}: these documents are approved one by one.`)
     const c = r.conditions
     if (c.amountFrom !== undefined && c.amountTo !== undefined && c.amountTo < c.amountFrom) bad(`${r.name}: the amount range ends before it starts.`)
     const doc = gateDocType(r.gate)
