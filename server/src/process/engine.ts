@@ -444,13 +444,15 @@ async function postedFacts(tx: Tx, companyId: string, docType: DocType, d: DocRo
 /** Documents that went ahead, by party and by when that was: confirmed for an order, posted or made for the rest. Not by the date typed
  *  on them, so another date does not take one out. */
 const WENT = (entity: string) => `(SELECT max(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='${entity}' AND a.entity_id=x.id AND a.action='confirm')`
+/** A payment that was reversed (typed wrong, bounced) was never made; money a supplier holds from a return (no bank account on it) is not a payment either. */
+const NOT_REVERSED = ` AND NOT EXISTS (SELECT 1 FROM settlement_reversal r WHERE r.company_id=x.company_id AND r.source_id=x.id)`
 const RECENT: Partial<Record<DocType, string>> = {
   sales_order: `SELECT x.id, x.total AS amount, COALESCE(${WENT('sales_order')}, x.doc_date) AS at FROM sales_order x WHERE x.company_id=$1 AND x.customer_id=$2 AND x.status NOT IN ('draft','cancelled')`,
   purchase_order: `SELECT x.id, x.total AS amount, COALESCE(${WENT('purchase_order')}, x.created_at) AS at FROM purchase_order x WHERE x.company_id=$1 AND x.supplier_id=$2 AND x.status NOT IN ('draft','cancelled')`,
   invoice: `SELECT x.id, x.total AS amount, x.posted_at AS at FROM sales_invoice x WHERE x.company_id=$1 AND x.customer_id=$2 AND NOT x.opening`,
   bill: `SELECT x.id, x.total AS amount, x.posted_at AS at FROM purchase_bill x WHERE x.company_id=$1 AND x.supplier_id=$2 AND NOT x.opening`,
-  supplier_payment: `SELECT x.id, x.amount, x.posted_at AS at FROM supplier_payment x WHERE x.company_id=$1 AND x.supplier_id=$2
-      UNION ALL SELECT x.id, x.amount, x.posted_at FROM party_advance x WHERE x.company_id=$1 AND x.party_id=$2 AND x.kind='supplier'`,
+  supplier_payment: `SELECT x.id, x.amount, x.posted_at AS at FROM supplier_payment x WHERE x.company_id=$1 AND x.supplier_id=$2${NOT_REVERSED}
+      UNION ALL SELECT x.id, x.amount, x.posted_at FROM party_advance x WHERE x.company_id=$1 AND x.party_id=$2 AND x.kind='supplier' AND x.bank_account <> ''${NOT_REVERSED}`,
   expense_claim: `SELECT x.id, x.total AS amount, x.created_at AS at FROM expense_claim x WHERE x.company_id=$1 AND x.emp_id=$2 AND lower(x.status) NOT IN ('draft','rejected','cancelled')`,
 }
 /** Over which numbers of days these rules look back. */

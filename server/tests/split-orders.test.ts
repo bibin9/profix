@@ -88,7 +88,12 @@ test('purchase orders, supplier bills and payments: the same for a supplier; a b
   const first = await ok(bill('A1', '400')), n = (await owner.query('SELECT 1 FROM purchase_bill')).rowCount
   await no(bill('A2', '200'), 409, /total over 7 days/); assert.equal((await owner.query('SELECT 1 FROM purchase_bill')).rowCount, n)
   const pay = (amount: string) => req('POST', '/supplier-payments', 'arjun', { supplierId: s, date: T, bankAccount: '1110', amount, allocations: [{ billId: first.id, amount }] })
-  await ok(pay('200')); await no(pay('150'), 409, /total over 7 days/); await ok(pay('100'))
+  await ok(pay('200')); await no(pay('150'), 409, /total over 7 days/); const wrong = await ok(pay('100')); await no(pay('100'), 409, /total over 7 days/)
+  // typed wrong and reversed: it was never paid, so it does not count
+  await ok(req('POST', `/settlements/supplier-payments/${wrong.id}/reverse`, 'arjun', { reason: 'Typed twice' }))
+  // an advance is a payment too; what a supplier holds from a return is not
+  const adv = async (id: string, bank: string, amount: number) => owner.query(`INSERT INTO party_advance (company_id, id, doc_no, kind, doc_date, party_id, branch_id, amount, bank_account, recovery_pct, ref, note, posted_by) SELECT company_id, $1, $1, 'supplier', doc_date, supplier_id, branch_id, $3, $2, 100, '', '', posted_by FROM supplier_payment WHERE id=$4`, [id, bank, amount, wrong.id])
+  await adv('HELD-1', '', 900); await ok(pay('60')); await adv('ADV-1', '1110', 40); await no(pay('10'), 409, /total over 7 days \(4 documents/)
 })
 
 test('invoices: an opening balance is not counted; a draft that is submitted is sent for approval', async () => {
