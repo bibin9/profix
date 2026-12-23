@@ -30,7 +30,7 @@ import { findItem } from './drawers/common'
 import { t, tRole } from './lib/i18n'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
 import { RecentButton, useRecordRecent } from './components/Recent'
-import { LogoMark, Wordmark } from './components/Art'
+import { LogoMark, Tagline, Wordmark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
 import { InstallAppItem, InstallSteps } from './components/InstallApp'
@@ -530,7 +530,7 @@ export function Logo({ small }: { small?: boolean }) {
     <span className="logo" aria-label="PROfix">
       <LogoMark size={30} />
       {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={26} /></span>}
-      {!small && <span className="logo-text"><Wordmark height={22} /><span className="logo-org">{data.company.name}</span></span>}
+      {!small && <span className="logo-text"><Wordmark height={22} /><Tagline /><span className="logo-org">{data.company.name}</span></span>}
     </span>
   )
 }
@@ -915,7 +915,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
   return (
     <header ref={headRef} className={cx('topbar', slid && 'tb-slid')} onFocusCapture={slid ? () => setSlid(false) : undefined}>
       {onMenu && <button className="btn btn-ghost layout-toggle mob-menu-btn" onClick={onMenu} aria-label={t('Menu')} data-testid="mobile-menu"><Menu size={20} /></button>}
-      {onMenu && <span className="mob-logo">{/* the full name, not the square mark, which read as a cut-off logo on phones (design review 11 Dec, D15) */}<Wordmark height={18} /></span>}
+      {onMenu && <span className="mob-logo">{/* the full name, not the square mark, which read as a cut-off logo on phones (design review 11 Dec, D15). No tagline here: it would push the buttons onto a second row; the menu this bar opens shows it */}<Wordmark height={18} /></span>}
       <div className="ctx" aria-label="Active location">
         {cos.length > 1 && <label className="ctx-sel ctx-company"><span>{t('Company')}</span>
           <select value={cos.find(c => c.current)?.id ?? ''} disabled={busy} onChange={e => void switchCompany(e.target.value)} data-testid="company-select" aria-label={t('Company')}>
@@ -1019,8 +1019,12 @@ function useBarFit(ref: React.RefObject<HTMLElement | null>) {
       return !kids.length || Math.max(...kids.map(r => r.right)) - Math.min(...kids.map(r => r.left)) <= box.width
     }
     const steps: number[] = []
-    nav.dataset.fit = ''
-    while (!fits() && steps.length < FIT_STEPS) { steps.push(steps.length + 1); nav.dataset.fit = steps.join(' ') }
+    nav.dataset.fit = ''; delete nav.dataset.tag
+    while (!fits() && steps.length < FIT_STEPS) {
+      // the tagline under the logo gives up its room before any word in the bar does
+      if (steps.length === 2 && !nav.dataset.tag) { nav.dataset.tag = 'off'; if (fits()) break }
+      steps.push(steps.length + 1); nav.dataset.fit = steps.join(' ')
+    }
   })
   useLayoutEffect(() => { fit.current() })
   useEffect(() => {

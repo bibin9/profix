@@ -5,7 +5,7 @@ import { conflict, HttpError, type Principal } from '../access.js'
 import { audit } from '../audit.js'
 import { D } from '../money.js'
 import { GATES, canonical, type ApprovalRule, type Level, type PostingDoc } from './model.js'
-import { approvers, createRequest, currentDef, delegations, latestRequests, levelName, loadCtx, names, pin, ruleFor, stillOpen, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
+import { createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
 
 /* Workflow Studio 1B (22 Dec): approval before posting, for the documents saved as posting drafts.
 
@@ -100,7 +100,9 @@ function together(hits: { type: PostingDoc; rule: ApprovalRule; reasons: string[
   const reasons = [...new Set(hits.flatMap(say))]
   const rules = [...new Map(hits.map(h => [`${h.rule.gate}|${h.rule.id}`, h.rule])).values()]
   if (rules.length === 1) return { rule: rules[0]!, reasons }
-  const levels: Level[] = [...new Map(rules.flatMap(r => r.levels).map(l => [canonical(l), l])).values()]
+  // the first of two alike stays where it is, so the first level is never one that is asked beside another
+  const seen = new Set<string>()
+  const levels: Level[] = rules.flatMap(r => r.levels).filter(l => { const k = canonical({ ...l, with: undefined }); return !seen.has(k) && !!seen.add(k) })
   return { reasons, rule: { ...rules[0]!, id: rules.map(r => r.id).join('+').slice(0, 60), name: rules.map(r => r.name).join(' + '), levels,
     // the stricter of them holds for the whole request
     ...(rules.some(r => r.separate) ? { separate: true } : {}), ...(rules.some(r => r.ownerSelf === false) ? { ownerSelf: false } : {}) } }
@@ -128,7 +130,7 @@ async function check(tx: Tx, p: Principal, docs: { type: PostingDoc; id: string 
   const s = submitting.getStore()
   if (s?.approved && s.approved.hash === hash) return
   const one = together(hits), first = hits[0]!
-  const who = levelName(one.rule.levels[0]!, n!, { branch_id: first.d.branchId, requested_by: p.userId })
+  const who = firstWho(one.rule, n!, { branch_id: first.d.branchId, requested_by: p.userId })
   const message = `Needs ${who} approval – ${one.reasons.join('; ')}`
   if (s) {
     const main = hits.filter(h => h.type === first.type)
@@ -183,9 +185,8 @@ export async function draftStates(tx: Tx, p: Principal, rows: { id: string; doc_
   const steps = (await tx.query<Step>('SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2)', [p.companyId, live.map(r => r.id)])).rows
   for (const q of live) {
     const st = out.get(q.doc_id)!
-    const mine = q.status === 'pending' ? approvers(q, n, dels, steps).get(p.userId) : undefined
     st.decided = steps.some(s => s.request_id === q.id && s.approver_id === p.userId)
-    st.canDecide = !!mine && !steps.some(s => s.request_id === q.id && s.level_no === q.current_level && s.approver_id === p.userId) && stillOpen(q, n, dels, mine.slots, steps)
+    st.canDecide = mine(q, n, dels, steps, p.userId).length > 0
     // a posted draft shows only what it is: its approval stays in the history
     if (rows.find(r => r.id === q.doc_id)!.status !== 'draft') continue
     st.approval = view(q, n, steps, st.canDecide)
