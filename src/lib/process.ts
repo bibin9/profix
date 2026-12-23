@@ -20,7 +20,7 @@ export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno
 export type Position = 'reporting_manager' | 'branch_manager' | 'department_head'
 export interface ApproverGroup { id: string; name: string; active: boolean; members: string[] }
 export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** remind those who must approve after this many hours, then again every so many */ remindAfterHours?: number; remindEveryHours?: number; /** asked at the same time as the level before it */ with?: true }
-export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; levels: Level[] }
+export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; /** may be approved together with others in My Tasks */ bulk?: true; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
 export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
@@ -33,7 +33,7 @@ export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules
 export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean; posted?: boolean }
 export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null
   /** a draft set to be published at a time, by whom, and why the last set time did not publish it */ publishAt?: string | null; publishFor?: string | null; problem?: string }
-export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version
+export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version; /** what the draft (or the live version) holds, as a mark: sent back so that nobody's changes are lost */ rev: string
   versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
 /** One day's working hours; null: a day off. A week has seven, Sunday first. */
 export type DayHours = { from: string; to: string } | null
@@ -86,36 +86,40 @@ export function applyOverride(base: Def, o?: Override | null): Def {
 
 export const processSetupOnServer = () => api<Setup>('GET', '/process/setup')
 export const newTemplateOnServer = (b: { flow: Flow; scopeKind: 'branch' | 'department'; branchId?: string; department?: string }) => api<{ id: string }>('POST', '/process/templates', b)
-export const saveDraftOnServer = (id: string, definition: Override) => api<{ ok: true }>('PUT', `/process/templates/${id}/draft`, { definition })
-export const discardDraftOnServer = (id: string) => api('DELETE', `/process/templates/${id}/draft`, {})
-export const publishOnServer = (id: string, note: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note })
+export const saveDraftOnServer = (id: string, definition: Override, rev: string) => api<{ ok: true; rev: string }>('PUT', `/process/templates/${id}/draft`, { definition, rev })
+export const discardDraftOnServer = (id: string, rev: string) => api('DELETE', `/process/templates/${id}/draft`, { rev })
+export const publishOnServer = (id: string, note: string, rev?: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note, rev })
 /** What an earlier version set. */
 export const versionOnServer = (id: string, versionId: string) => api<{ id: string; definition: Override }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}`)
 /** Publish the draft at a set time; the draft is held until then. */
-export const scheduleOnServer = (id: string, note: string, at: string) => api<{ versionNo: number; publishAt: string }>('POST', `/process/templates/${id}/schedule`, { note, at })
+export const scheduleOnServer = (id: string, note: string, at: string, rev?: string) => api<{ versionNo: number; publishAt: string }>('POST', `/process/templates/${id}/schedule`, { note, at, rev })
 export const unscheduleOnServer = (id: string) => api('DELETE', `/process/templates/${id}/schedule`, {})
 export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup'
 /** A workflow file read for one setup: the setup when everything in it was found here, else what has to be chosen. */
 export interface FileRead { definition: Override | null; missing: { kind: FileKind; id: string; name: string; where: string[]; suggest: string | null }[]; matched: { kind: FileKind; name: string }[]; notes: string[]; from: { versionNo: number; exportedAt: string } }
 export const versionFileOnServer = (id: string, versionId: string) => api<{ versionNo: number }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}/file`)
 export const readFileOnServer = (id: string, file: unknown, choose: Record<string, string>) => api<FileRead>('POST', `/process/templates/${id}/read-file`, { file, choose })
-export const restoreVersionOnServer = (id: string, versionId: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId })
+export const restoreVersionOnServer = (id: string, versionId: string, rev: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId, rev })
 export const retireTemplateOnServer = (id: string) => api('POST', `/process/templates/${id}/retire`, {})
 export const saveCalendarOnServer = (b: WorkCalendar) => api<WorkCalendar>('PUT', '/process/calendar', b)
 export const savePeopleOnServer = (b: { branches: { id: string; managerId: string | null }[]; heads: { department: string; userId: string | null }[]; users: { id: string; department: string; managerId: string | null }[] }) => api<{ changed: number }>('PUT', '/process/people', b)
-export const saveGroupOnServer = (b: { id?: string; name: string; members: string[]; active: boolean }) => api<{ id: string }>('PUT', '/process/groups', b)
+export const saveGroupOnServer = (b: { id?: string; name: string; members: string[]; active: boolean; /** as it was opened */ was?: { name: string; members: string[]; active: boolean } }) => api<{ id: string }>('PUT', '/process/groups', b)
 export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/simulate', b)
 
 export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRow[]>('GET', `/approvals?scope=${scope}`)
 /** My Tasks: every approval in one list, the company's rules (workflow) and the modules' own approvals (module). */
 export type TaskBox = 'mine' | 'sent' | 'returned' | 'done' | 'all'
 export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_claim' | 'leave' | 'payroll' | 'muster' | 'estimate'
-export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean }
+export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean; /** may be approved together with others */ bulk?: boolean }
 export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
 export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
 export const taskDetailOnServer = (type: ModuleTask, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
 export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number; waitingFor?: string }>('POST', `/approvals/${id}/${what}`, { reason })
+/** The steps whose approvals may be given many at once (the server's BULK_DOCS): these post nothing by themselves. */
+export const BULK_GATES = ['quotation.convert', 'sales_order.confirm', 'purchase_order.confirm', 'transfer.dispatch']
+export interface ManyResult { approved: number; results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; problem: string | null }[] }
+export const approveManyOnServer = (ids: string[]) => api<ManyResult>('POST', '/approvals/approve-many', { ids })
 export const withdrawApprovalOnServer = (id: string) => api<{ status: string }>('POST', `/approvals/${id}/withdraw`, {})
 export const reassignApprovalOnServer = (id: string, userId: string, reason: string, level?: number) => api<{ waitingFor: string }>('POST', `/approvals/${id}/reassign`, { userId, reason, level })
 export const delegatesOnServer = () => api<{ rows: Delegate[]; users: { id: string; name: string; roleId: string }[]; canSetForOthers: boolean; me: string }>('GET', '/approvals/delegates')
@@ -176,3 +180,12 @@ export interface PathStep { id: string; label: string; state: 'done' | 'part' | 
   left: { what: 'deliver' | 'invoice' | 'receive' | 'bill'; qty: string } | null; who: string[]; more: number; approvals: PathApproval[]; expects: { rule: string; who: string[] } | null; moves: string | null }
 export interface DocPath { docNo: string; flow: Flow; order: string | null; setup: { scope: string; versionNo: number }[]; stopped: boolean; finished: boolean; steps: PathStep[] }
 export const progressOnServer = (type: PathDocType, id: string) => api<DocPath>('GET', `/process/progress/${type}/${encodeURIComponent(id)}`)
+
+/* ---------------- where work waits: real times per step and per approval ---------------- */
+export interface WaitFigure { count: number; usual: number | null; longest: number | null }
+export interface WaitDoc { type: string; id: string; no: string; party: string; hours: number }
+export interface WaitStep extends WaitFigure { id: string; what: string; whose: 'team' | 'customer' | 'supplier' | 'terms'; step: string; day: number; before: WaitFigure; now: { count: number; oldest: number | null; docs: WaitDoc[]; hidden: number }; slow: WaitDoc[] }
+export interface WaitApproval extends WaitFigure { ruleId: string; name: string; step: string; doc: string; day: number; before: WaitFigure; approved: number; sentBack: number; rejected: number; now: { count: number; oldest: number | null }; people: { name: string; count: number; usual: number }[] }
+export interface WaitTip { kind: 'reminder' | 'limit' | 'returned' | 'together' | 'old'; step: string; name: string; count: number; of: number; hours: number; day: number }
+export interface WaitTimes { flow: Flow; from: string; to: string; working: boolean; slowest: string | null; steps: WaitStep[]; approvals: WaitApproval[]; tips: WaitTip[]; versions: { id: string; versionNo: number; branch: string | null; publishedAt: string }[] }
+export const waitTimesOnServer = (q: { flow: Flow; branchId: string; days: number; since: string }) => api<WaitTimes>('GET', `/process/times?${new URLSearchParams({ flow: q.flow, days: String(q.days), ...(q.branchId ? { branchId: q.branchId } : {}), ...(q.since ? { since: q.since } : {}) })}`)

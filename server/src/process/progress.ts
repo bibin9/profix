@@ -42,7 +42,7 @@ const OPEN: Record<Type, { modules: ModuleId[]; path: string }> = {
   purchase_bill: { modules: ['finance'], path: 'purchase-bills' }, supplier_payment: { modules: ['finance'], path: 'supplier-payments' }, purchase_return: { modules: ['procurement'], path: 'purchase-returns' },
   transfer: { modules: ['inventory'], path: 'transfers' },
 }
-function mayOpen(p: Principal, type: Type): boolean {
+export function mayOpen(p: Principal, type: Type): boolean {
   const o = OPEN[type], screen = SCREEN_PATHS[o.path]?.screen
   if (isScreenBased(p.perms) && screen) return screenCan(p.perms, screen, 'view')
   return o.modules.some(m => can(p, m, 'view'))
