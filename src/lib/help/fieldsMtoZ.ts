@@ -410,4 +410,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'why-it-is-needed': 'Why your branch needs this stock, for example a customer order. The sending branch sees it when they approve.',
   'why-less': 'Why you approve less than was asked on this line. The requesting branch sees it.',
   'then-set-it-against': 'Another open invoice or bill of the same party to move the amount to. Leave it empty to keep the amount free on the deposit.',
+  'publish-on': 'The day the draft goes live. Until then the live version stays.',
+  'publish-at': 'The time of day it goes live, in UAE time. Documents started from then on follow it.',
+  'with': 'The version to compare it with. Choose the draft to see what publishing would change.',
 }

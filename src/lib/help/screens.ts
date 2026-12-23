@@ -1287,6 +1287,20 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To test with a real document, type its number under Use a saved document.', see: 'Every step in order, with who can do it, who approves and by when, what it moves in stock and in the books, and a warning where nobody could act. The document is not changed.' },
       { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
     ] },
+    { title: 'See what changed between two versions', clicks: [
+      { do: 'Click Versions, then Compare on a version.', see: 'Every difference, with how it was before and how it is after: steps, approval rules, business rules and notifications.' },
+      { do: 'Choose other versions under Compare and With. Before you publish, compare the live version with your draft.', see: 'The list says what publishing would change.' },
+    ] },
+    { title: 'Publish at a set time', clicks: [
+      { do: 'Click Publish, write a short note and choose At a set time. Pick the day and the time (UAE time), then click Set the time.', see: 'A line on the screen says when the draft goes live and who set it. Until then nothing changes and the draft cannot be edited.' },
+      { do: 'To change your mind, click Change the time, Publish now or Cancel the time on that line.', see: 'Cancel the time keeps the draft, to edit or publish later.' },
+      { do: 'At the set time PROfix checks the setup again and publishes it.', see: 'The bell tells you it is live. If it could not be published, the bell and the screen say why, and the live version stays.' },
+    ] },
+    { title: 'Copy a workflow with a file', clicks: [
+      { do: 'Click Versions, then Export on a version.', see: 'A file is saved on your computer. It holds the rules and the names they use, and no documents.' },
+      { do: 'Open the company, branch or department to copy it to. Click Versions, then Import from a file, and choose the file.', see: 'Roles, people and branches are matched by name. For any that are not in this company, choose what to use instead.' },
+      { do: 'Click Show it on the screen.', see: 'Every difference with the live version is listed. Nothing is saved until you click Save draft or Publish.' },
+    ] },
     { title: 'Approve, reject or send back', clicks: [
       { do: 'Approvers open Transactions › My Tasks or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
       { do: 'Going on leave? Under Out of office on the My Tasks screen click Add delegate.' },
