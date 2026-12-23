@@ -120,3 +120,11 @@ test('only for whoever may open the document: role, branch, sign-in; nothing is 
   const count = async () => (await owner.query('SELECT (SELECT count(*) FROM audit_log) AS a, (SELECT count(*) FROM notification) AS n, (SELECT count(*) FROM process_snapshot) AS s')).rows[0], was = await count()
   await path('sales_order', o.id, SAL2); await path('sales_order', o.id, FIN2); assert.deepEqual(await count(), was); assert.ok(!/"(amount|total)"/.test(JSON.stringify(await path('sales_order', o.id))))
 })
+
+test('a purchase request waits for a buyer of its branch, not for whoever asked; then supplier quotes and the order', async () => {
+  const m = await ok(send('/api/material-requests', { wh: 'WH-SHJ', neededBy: '2027-12-31', purpose: 'Site stock', lines: [{ sku: 'LED-12', qty: 5 }] }, WH)); let w = await path('material_request', m.id, WH), s = step(w, 'material_request')
+  assert.equal(s.state, 'waiting'); assert.equal(s.approvals[0].status, 'pending'); assert.ok(!s.approvals[0].levels[0].who.includes('Yousuf')); assert.ok(s.approvals[0].levels[0].who.includes('Layla')); assert.deepEqual(s.docs[0].by, 'Yousuf Rahman')
+  await ok(send(`/api/material-requests/${m.id}/approve`, { note: 'Fine' }, OWN)); w = await path('material_request', m.id, WH); s = step(w, 'material_request'); assert.equal(s.state, 'done'); assert.equal(s.approvals[0].levels[0].by[0].name, 'Layla Haddad'); assert.equal(s.approvals[0].levels[0].by[0].reason, 'Fine'); assert.equal(st(w).purchase_order, 'now')
+  const q = (await ok(send(`/api/material-requests/${m.id}/rfq`, { supplierIds: ['s1', 's2'] }, OWN))).rfq as Row; w = await path('rfq', q.id); assert.equal(st(w).rfq, 'now'); assert.equal(st(w).material_request, 'done'); assert.equal(w.steps[0].docs[0].no, m.docNo)
+  const no = await ok(send('/api/material-requests', { wh: 'WH-SHJ', neededBy: '2027-12-31', purpose: 'Extra', lines: [{ sku: 'LED-12', qty: 5 }] }, WH)); await ok(send(`/api/material-requests/${no.id}/reject`, { note: 'Not needed now' }, OWN)); w = await path('material_request', no.id, WH); assert.equal(st(w).material_request, 'stopped'); assert.equal(step(w, 'material_request').approvals[0].levels[0].by[0].reason, 'Not needed now'); assert.equal(w.stopped, true)
+})

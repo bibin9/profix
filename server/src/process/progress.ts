@@ -1,5 +1,5 @@
 import type { Tx } from '../db.js'
-import { can, canBranch, docVisible, isScreenBased, notFound, forbidden, screenCan, SCREEN_PATHS, type ModuleId, type Principal } from '../access.js'
+import { can, canBranch, docVisible, isScreenBased, notFound, forbidden, permsCan, screenCan, SCREEN_PATHS, type ModuleId, type Principal } from '../access.js'
 import { D, Decimal } from '../money.js'
 import { CHILDREN, PARENTS, loadDoc, type DocType as ChainType } from '../routes/chaindelete.js'
 import { POSTING_TYPES, mayViewDraft, sourcesOf } from '../routes/postingDrafts.js'
@@ -155,6 +155,22 @@ async function trail(tx: Tx, companyId: string, ids: string[], n: proc.Names): P
   return out
 }
 
+/** A purchase request has an approval of its own, outside the rules: anyone who buys for its branch, and never the person who asked (the Owner may). */
+async function requestTrail(tx: Tx, companyId: string, ids: string[], n: proc.Names, out: Map<string, PathApproval[]>): Promise<void> {
+  if (!ids.length) return
+  const rows = (await tx.query<{ id: string; doc_no: string; status: string; branch_id: string; requested_by: string; decided_by: string | null; decided_at: Date | null; decide_note: string | null; sent_at: Date }>(
+    `SELECT x.id, x.doc_no, x.status, x.branch_id, x.requested_by, x.decided_by, x.decided_at, x.decide_note, COALESCE((SELECT max(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='material_request' AND a.entity_id=x.id AND a.action='submit'), x.created_at) AS sent_at
+       FROM material_request x WHERE x.company_id=$1 AND x.id = ANY($2) AND x.status IN ('Awaiting approval','Approved','Rejected','Partly fulfilled','Fulfilled')`, [companyId, ids])).rows
+  for (const r of rows) {
+    const waits = r.status === 'Awaiting approval', no = r.status === 'Rejected'
+    if (!waits && !r.decided_by) continue
+    const may = [...n.users].filter(([id, u]) => u.active && (u.allBranches || u.branches.includes(r.branch_id)) && permsCan(n.roles.get(u.roleId)?.perms ?? {}, 'procurement', 'create') && (id !== r.requested_by || u.roleId === 'owner')).map(([, u]) => u.name)
+    const name = (id: string | null) => (id && n.users.get(id)?.name) || '', sentAt = new Date(r.sent_at).toISOString()
+    out.set(r.id, [{ docNo: r.doc_no, rule: '', reasons: [], status: waits ? 'pending' : no ? 'rejected' : 'approved', sentBy: name(r.requested_by), sentAt, levels: [{ level: 1, who: waits ? may.slice(0, 4).join(', ') : name(r.decided_by), state: waits ? 'waiting' : no ? 'stopped' : 'done',
+      by: waits ? [] : [{ name: name(r.decided_by), actingFor: '', decision: no ? 'rejected' : 'approved', reason: r.decide_note ?? '', at: new Date(r.decided_at ?? r.sent_at).toISOString() }], since: waits ? sentAt : null, dueAt: null, escalated: false, together: false }] }])
+  }
+}
+
 interface DraftRow { id: string; doc_type: string; draft_no: string; path: string; payload: unknown; status: string; branch_id: string | null; created_by: string | null; created_at: Date; doc_date: string | null; submitted_doc_id: string | null }
 /** Drafts made from these documents and not posted yet, and the drafts the posted ones came from (their approval hangs on those). */
 async function drafts(tx: Tx, companyId: string, ids: string[]): Promise<DraftRow[]> {
@@ -207,6 +223,7 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
   const own = await drafts(tx, p.companyId, nodes.map(d => d.id)), openIds = nodes.filter(d => d.open).map(d => d.id)
   const seen = own.filter(d => d.submitted_doc_id ? openIds.includes(d.submitted_doc_id) : POSTING_TYPES[d.doc_type] && mayViewDraft(p, d) && (!d.branch_id || canBranch(p, d.branch_id)))
   const asked = await trail(tx, p.companyId, [...openIds, ...seen.map(d => d.id)], n)
+  await requestTrail(tx, p.companyId, nodes.filter(d => d.type === 'material_request' && d.open).map(d => d.id), n, asked)
   const pendingHidden = new Set((await tx.query<{ doc_id: string }>(`SELECT doc_id FROM approval_request WHERE company_id=$1 AND status='pending' AND doc_id = ANY($2)`, [p.companyId, [...nodes.map(d => d.id), ...own.map(d => d.id)]])).rows.map(r => r.doc_id))
   const events = t ? (await tx.query<{ action: string; user_id: string | null; at: Date }>(`SELECT action, user_id, at FROM audit_log WHERE company_id=$1 AND entity='transfer' AND entity_id=$2 ORDER BY id`, [p.companyId, id])).rows : []
 
@@ -225,7 +242,7 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
       done = w.id === 'transfer' ? !left.now.has('transfer') && !CANCELLED.includes(t.status) : w.id === 'dispatch' ? sent : t.status === 'received' || t.status === 'partly_received'
     }
     if (w.state === 'aside' && !docs.length && !hidden) return null
-    const ids = [...mineNodes.map(d => d.id), ...waiting.map(d => d.id), ...(t && w.id === 'transfer' ? [id] : [])], wait = ids.some(x => pendingHidden.has(x))
+    const ids = [...mineNodes.map(d => d.id), ...waiting.map(d => d.id), ...(t && w.id === 'transfer' ? [id] : [])], wait = ids.some(x => pendingHidden.has(x)) || mineNodes.some(d => d.type === 'material_request' && d.status === 'Awaiting approval')
     const from = own.filter(d => d.submitted_doc_id && mineNodes.some(m => m.id === d.submitted_doc_id)).map(d => d.id)
     const approvals = [...ids, ...from].flatMap(x => asked.get(x) ?? []).sort((a, b) => a.sentAt.localeCompare(b.sentAt))
     const lft = left.left[w.id], now = left.now.has(w.id) || waiting.length > 0

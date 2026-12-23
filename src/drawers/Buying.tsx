@@ -14,10 +14,9 @@ import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'luc
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { useApp, type RfqPreset } from '../lib/store'
-import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Badge } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, FootActions, type EditLine } from './common'
 import { PartyBlock } from './Docs'
-import { ChainBox } from './Chain'
 import { ApprovalBox, History } from '../components/Approvals'
 import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
 import { userName } from '../lib/approvals'
@@ -72,12 +71,12 @@ export function MRView({ id }: { id: string }) {
   const rfqs = idx.data.rfqs.filter(r => mr.rfqIds.includes(r.id))
   return (
     <Drawer wide del={{ type: 'material_request', id: mr.id }} title={<>{mr.no} <StatusBadge status={mr.status} /></>} subtitle={<>{mr.purpose} · for {idx.whs.get(mr.wh)?.name} · needed by {fmtDate(mr.neededBy)}</>}
-      head={<ChainBox steps={[
+      head={<DocStepper steps={[
         { label: 'Requested', sub: `${userName(idx.data, mr.requestedBy)} · ${fmtDate(mr.date)}`, state: 'done' },
         { label: 'Approved', sub: mr.status === 'Awaiting approval' ? 'Waiting' : mr.status === 'Rejected' ? 'Rejected' : 'Done', state: mr.status === 'Awaiting approval' ? 'current' : mr.status === 'Rejected' ? 'todo' : 'done' },
         { label: 'Transfer or buy', sub: trfs.length || rfqs.length ? [...trfs.map(t => t.no), ...rfqs.map(r => r.no)].join(', ') : 'Next', state: mr.status === 'Fulfilled' ? 'done' : actionable ? 'current' : 'todo' },
         { label: 'Fulfilled', sub: mr.status === 'Fulfilled' ? 'All lines covered' : '', state: mr.status === 'Fulfilled' ? 'done' : 'todo' },
-      ]} testid="mr-steps" progress={{ type: 'material_request', id: mr.id }} />}
+      ]} />}
       aside={<AsideBlock title="Request"><AsideRow label="Needed at">{idx.whs.get(mr.wh)?.name}</AsideRow><AsideRow label="Needed by">{fmtDate(mr.neededBy)}</AsideRow><AsideRow label="Requested by">{userName(idx.data, mr.requestedBy)}</AsideRow>
         {trfs.map(t => <AsideRow key={t.id} label="Transfer"><button className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })}>{t.no}</button> <StatusBadge status={t.status} /></AsideRow>)}
         {rfqs.map(r => <AsideRow key={r.id} label="Quotes"><button className="link" onClick={() => openDrawer({ kind: 'rfq', id: r.id })}>{r.no}</button> <StatusBadge status={r.status} /></AsideRow>)}</AsideBlock>}
@@ -177,13 +176,13 @@ export function RFQView({ id }: { id: string }) {
   const mail = () => { openMail(`mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}`) }
   return (
     <Drawer wide del={{ type: 'rfq', id: rfq.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="rfq-print">Print</Btn>} title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
-      head={<ChainBox steps={[
+      head={<DocStepper steps={[
         ...(mr ? [{ label: 'Material request', sub: mr.no, state: 'done' as const }] : []),
         { label: 'Quotes requested', sub: fmtDate(rfq.date), state: 'done' },
         { label: 'Quotes in', sub: `${new Set(rfq.offers.map(o => o.supplierId)).size} of ${rfq.supplierIds.length}`, state: rfq.status === 'Open' ? 'current' : 'done' },
         { label: 'Awarded', sub: rfq.award ? idx.suppliers.get(rfq.award.supplierId)?.name ?? '' : '', state: rfq.status === 'Awarded' ? 'done' : 'todo' },
         { label: 'Purchase order', sub: po ? po.no : '', state: po ? 'done' : 'todo' },
-      ]} testid="rfq-steps" progress={{ type: 'rfq', id: rfq.id }} />}
+      ]} />}
       aside={<AsideBlock title="Comparison">
         {c.best && <AsideRow label="Lowest complete"><ProfileLink type="suppliers" id={c.best} /></AsideRow>}
         {c.saving > 0 && <AsideRow label="Saving vs highest">{fmtAED(c.saving)}</AsideRow>}

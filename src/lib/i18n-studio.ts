@@ -361,4 +361,7 @@ export const STUDIO_AR: Record<string, string> = {
   "Will need approval: {rule}": "سيحتاج إلى موافقة: {rule}",
   "This document follows: {setup}": "يتبع هذا المستند: {setup}",
   "{scope}, version {n}": "{scope}، الإصدار {n}",
+  "See where a document stands": "اعرف أين وصل المستند",
+  "Open the progress": "افتح التقدم",
+  "Read a step": "اقرأ الخطوة",
 }
