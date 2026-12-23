@@ -55,6 +55,7 @@ export const NOT_A_FIELD: Record<string, string> = {
   'changed': 'A column heading in the list of a customer\'s special rates (when and by whom a rate was last set), not a field.',
   'days-overdue': 'A column heading in the outstanding statement on a customer or supplier profile, not a field; the reports explain it.',
   'outstanding': 'A column heading in the outstanding statement on a customer or supplier profile, not a field; the reports explain it.',
+  'what': 'A column heading in the list of what a deposit was used for, not a field.',
   'left': 'A column heading in the list of advances held (party Finance block), not a field.',
   'template-added': 'A confirmation message, not a field.',
   'template-sent-to-meta-for-review-it-is-usually-approved-within-minutes': 'A confirmation message, not a field.',

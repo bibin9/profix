@@ -23,7 +23,7 @@ export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; /** may be approved together with others in My Tasks */ bulk?: true; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
-export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
+export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
   /** Workflow Studio 2A: the order of documents, the standard first and the others also allowed (company or branch) */ saleOrder?: SaleOrderId[]; buyOrder?: BuyOrderId[] }
 /** One order of documents to choose from. */
 export interface OrderChoice<T extends string = string> { id: T; label: string; help: string }

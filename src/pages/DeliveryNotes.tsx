@@ -1,9 +1,11 @@
+import { RelatedDocs } from '../drawers/Related'
+import { ItemFacts } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Printer } from 'lucide-react'
+import { FileText, Plus, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { anyBranch, deliversAlone } from '../lib/docOrder'
-import { useDraftTab } from '../drawers/PostingDraft'
+import { DraftsFrom, useDraftTab, useDraftsFrom } from '../drawers/PostingDraft'
 import { api } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Drawer, EmptyState, KV, PageHeader, Section, StatusBadge } from '../components/ui'
@@ -14,7 +16,7 @@ import { printDocument, printedHtml } from '../lib/printDoc'
 import { EmailButton } from '../components/EmailDoc'
 import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
-import { ServerPostings } from '../drawers/AnyStage'
+import { ServerPostings, SOInvoiceEdit, type InvEditForm } from '../drawers/AnyStage'
 import { fmtDate, fmtQty } from '../lib/util'
 import { whInScope } from '../lib/engine'
 import { t, tCount } from '../lib/i18n'
@@ -27,7 +29,7 @@ type Ref = { id: string; docNo: string }
 export interface DNRow { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string
   vehicle: string; orders: Ref[] | null; invoices: Ref[] | null; qty: string; lines: number; status: 'To invoice' | 'Partly invoiced' | 'Invoiced'; packed: boolean }
 export interface DNDetail extends Omit<DNRow, 'qty' | 'lines' | 'packed'> { packages: Ref[] | null; postedBy: string | null; postedAt: string
-  lines: { sku: string; name: string; qty: string; soNo: string | null; ordered: string | null; delivered: string | null; remaining: string | null }[] }
+  lines: { sku: string; name: string; qty: string; soNo: string | null; soId: string | null; soLineNo: number | null; /** on this note and not yet invoiced */ toInvoice: string; ordered: string | null; delivered: string | null; remaining: string | null }[] }
 
 const DN_TABS = ['All', 'To invoice', 'Partly invoiced', 'Invoiced'] as const
 const nos = (r: Ref[] | null) => (r ?? []).map(x => x.docNo).join(', ')
@@ -73,8 +75,12 @@ export function DeliveryNotesPage() {
 
 /** A delivery note's own panel: lines against their order, the order, invoice and package it belongs to, and Print. */
 export function DNView({ id }: { id: string }) {
-  const { idx, openDrawer, refreshTick } = useApp()
+  const { idx, openDrawer, refreshTick, can } = useApp()
+  const [inv, setInv] = useState(false)
   const [d, setD] = useState<DNDetail | null>(null)
+  const orderIds = (d?.orders ?? []).map(o => o.id)
+  // drafts made from this note, and an invoice draft of its whole order (it bills this note too); not one made from another note
+  const waiting = useDraftsFrom([id, ...orderIds]).filter(w => w.sourceIds?.includes(id) || (w.docType === 'invoice' && w.sourceIds?.every(x => orderIds.includes(x))))
   const [err, setErr] = useState('')
   useEffect(() => {
     let live = true
@@ -85,23 +91,39 @@ export function DNView({ id }: { id: string }) {
   if (!d) return <Drawer title={t('Delivery note')}><p className="muted">{t('Loading…')}</p></Drawer>
   const print = () => printDocument(idx.data, { kind: 'delivery-note', no: d.docNo, date: d.date, customerId: d.customerId, lines: d.lines.map(l => ({ sku: l.sku, qty: Number(l.qty) })),
     meta: [...(d.orders?.length ? [['Sales order', nos(d.orders)] as [string, string]] : []), ...(d.invoices?.length ? [['Tax invoice', nos(d.invoices)] as [string, string]] : []), ['From', d.whName]] })
+  // client list 23 Dec (SI-03): what this note delivered and is not yet invoiced goes on an invoice from here, saved as a draft
+  // first. It shows only while something is left, the order allows it and no invoice draft waits already.
+  const open = d.lines.filter(l => l.soId && l.soLineNo && Number(l.toInvoice) > 0)
+  const soIds = [...new Set(open.map(l => l.soId!))]
+  const orders = soIds.map(x => idx.data.salesOrders.find(s => s.id === x))
+  const mayInvoice = open.length > 0 && can('sales', 'create') && orders.every(o => o?.serverFlow?.actions.includes('invoice')) && !waiting.some(w => w.docType === 'invoice')
+  const dn = { id: d.id, no: d.docNo }
+  const fromNote = (soId: string) => new Map(open.filter(l => l.soId === soId).map(l => [l.soLineNo!, Number(l.toInvoice)]))
+  const start = (): InvEditForm => { const mine = fromNote(soIds[0]!), ls = (orders[0]?.serverFlow?.lines ?? []).filter(l => l.toInvoice > 0)
+    return { dn, qty: Object.fromEntries(ls.filter(l => mine.has(l.lineNo)).map(l => [l.lineNo, String(Math.min(mine.get(l.lineNo)!, l.toInvoice))])), gone: Object.fromEntries(ls.filter(l => !mine.has(l.lineNo)).map(l => [l.lineNo, true])) } }
+  const createInvoice = () => soIds.length === 1 ? setInv(true)
+    : openDrawer({ kind: 'so-multi', mode: 'invoice', customerId: d.customerId, start: { cust: d.customerId, picked: soIds, dn, qty: Object.fromEntries(open.map(l => [`${l.soId}:${l.soLineNo}`, l.toInvoice])),
+        offLines: orders.flatMap(o => (o?.serverFlow?.lines ?? []).filter(l => l.toInvoice > 0 && !fromNote(o!.id).has(l.lineNo)).map(l => `${o!.id}:${l.lineNo}`)) } })
   const link = (r: Ref[] | null, kind: 'so' | 'invoice', testid: string) => r?.length ? <span data-testid={testid}>{r.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={() => openDrawer({ kind, id: x.id })}>{x.docNo}</button></span>)}</span> : <span className="muted">{t(kind === 'invoice' ? 'Not invoiced yet' : 'Not on an order')}</span>
   return (
     <Drawer wide del={{ type: 'delivery_note', id: d.id }} title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /> · {t('from')} {d.whName} · {fmtDate(d.date)}</>}
-      footer={<Actions><Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn>
+      footer={<Actions>{mayInvoice && !inv && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} onClick={createInvoice} data-testid="dn-invoice">{t('Create invoice')}</Btn>}<Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn>
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
         <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
           draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} /></Actions>}>
+      <DraftsFrom rows={waiting} />
+      {inv && mayInvoice && <SOInvoiceEdit soId={soIds[0]!} start={start()} onDone={() => setInv(false)} />}
       <KV items={[['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],
         ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} />
       <Section title="Lines">
         <div className="dt-scroll"><table className="dt dt-stack" data-testid="dn-lines"><thead><tr><th>{t('Item')}</th><th>{t('Sales order')}</th><th className="num">{t('On this note')}</th><th className="num">{t('Ordered')}</th><th className="num">{t('Delivered so far')}</th><th className="num">{t('Left to deliver')}</th></tr></thead>
-          <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span></span></td><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
+          <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></span></td><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
             <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}>{fmtQty(Number(l.qty))}</td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
             <td className="num" data-stack-label={t('Delivered so far')}>{l.delivered == null ? '' : fmtQty(Number(l.delivered))}</td><td className="num" data-stack-label={t('Left to deliver')} data-testid={`dn-left-${i}`}>{l.remaining == null ? '' : fmtQty(Number(l.remaining))}</td></tr>)}</tbody></table></div>
       </Section>
       {/* the note's stock posting, and the history of the order or invoice it was delivered from (deliveries are recorded there) */}
+      <RelatedDocs type="dn" id={d.id} />
       <RecordDetails><Section title="Finance posting"><ServerPostings sourceId={d.id} /></Section>
         {d.orders?.[0] ? <History docId={d.orders[0].id} kind="sales_order" /> : d.invoices?.[0] ? <History docId={d.invoices[0].id} kind="sales_invoice" /> : <History docId={d.id} />}</RecordDetails>
     </Drawer>

@@ -213,6 +213,11 @@ export interface Rules {
   creditLimit?: 'block' | 'approval' | 'off'
   partialDelivery?: boolean
   partialInvoice?: boolean
+  /** Client list 23 Dec (DN-04): goods may go out on a delivery note before the store holds them, by a role with that right.
+   *  Off (the default): a delivery without stock is refused. */
+  deliverNoStock?: boolean
+  /** Client list 23 Dec (DA-02): deposits set against an invoice as it is posted: never, its own order's, or the customer's general ones too. */
+  depositAuto?: 'off' | 'order' | 'all'
   partialReceipt?: boolean
   /** company = one series per document type; branch = a series per branch, with the branch code in the number */
   numbering?: 'company' | 'branch'
@@ -240,7 +245,7 @@ interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: stri
 export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (keyof Rules)[] }> = {
   sales: {
     label: 'Sales',
-    rules: ['creditLimit', 'partialDelivery', 'partialInvoice', 'numbering', 'saleOrder'],
+    rules: ['creditLimit', 'partialDelivery', 'partialInvoice', 'deliverNoStock', 'depositAuto', 'numbering', 'saleOrder'],
     steps: [
       { id: 'enquiry', label: 'Enquiry', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Enquiries can be recorded and quoted.', disabled: 'New enquiries are switched off.' } },
       { id: 'quotation', label: 'Quotation', modes: ['optional', 'mandatory', 'disabled'], gate: 'quotation', skippable: true, draft: true,
@@ -315,7 +320,7 @@ export function defaultDef(flow: Flow): Def {
   for (const s of CATALOG[flow].steps) steps[s.id] = s.locked ? 'mandatory' : 'optional'
   return {
     steps, skips: [],
-    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, numbering: 'company', mandatoryFields: {}, draft: {}, posted: {}, saleOrder: [...SALE_DEFAULT], buyOrder: [...BUY_DEFAULT] },
+    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, deliverNoStock: false, depositAuto: 'off', numbering: 'company', mandatoryFields: {}, draft: {}, posted: {}, saleOrder: [...SALE_DEFAULT], buyOrder: [...BUY_DEFAULT] },
     approvals: [], notifications: APPROVAL_NOTIFY.map(n => ({ ...n })),
   }
 }
@@ -349,7 +354,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     skips: z.array(SkipZ).max(20).optional(),
     rules: z.object({
       creditLimit: z.enum(['block', 'approval', 'off']).optional(),
-      partialDelivery: z.boolean().optional(), partialInvoice: z.boolean().optional(), partialReceipt: z.boolean().optional(),
+      partialDelivery: z.boolean().optional(), partialInvoice: z.boolean().optional(), partialReceipt: z.boolean().optional(), deliverNoStock: z.boolean().optional(), depositAuto: z.enum(['off', 'order', 'all']).optional(),
       numbering: z.enum(['company', 'branch']).optional(),
       mandatoryFields: z.record(z.string(), z.array(z.string()).max(10)).optional(),
       draft: z.record(z.string(), z.boolean()).optional(),

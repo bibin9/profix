@@ -17,9 +17,9 @@ const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoic
 
 /** fromForm (14 Dec, combine pending documents): opened from a new invoice or delivery note form after its customer was
  *  chosen; once posted, the form closes too and the new document opens. */
-interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean }
-export function SalesMulti({ mode, customerId, soId, fromForm, draft }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean; draft?: DraftEdit }) {
-  const df = (draft?.form ?? {}) as MultiForm
+export interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean; dn?: { id: string; no: string } }
+export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean; draft?: DraftEdit; /** client list 23 Dec (SI-03): what a delivery note of several orders still has to invoice */ start?: MultiForm }) {
+  const df = (draft?.form ?? pre ?? {}) as MultiForm
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick } = useApp()
   const start = soId ? idx.data.salesOrders.find(s => s.id === soId) : undefined
   const [cust, setCust] = useState(df.cust ?? start?.customerId ?? customerId ?? '')
@@ -65,12 +65,12 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft }: { mode: 
   const body = () => sendingOrders.map(id => ({ soId: id, lines: sending.filter(r => r.soId === id).map(r => ({ lineNo: r.lineNo, qty: q(r) })) }))
   const nos = () => sendingOrders.map(id => orders.find(o => o.soId === id)?.docNo).join(', ')
   // PROfix save concept (BR-104 stage 3): Save keeps the document as a draft; Submit posts it
-  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods },
+  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods, ...(df.dn ? { dn: df.dn } : {}) },
     summary: { party: idx.data.customers.find(c => c.id === cust)?.name ?? '', amount: value, date, text: nos() }, edit: draft, closeForm: fromForm }, fn)
   const save = () => mode === 'deliver'
     ? void serverAct(() => keep(() => deliverManyOnServer({ date, vehicle, orders: body() })), r => tf('Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.', { dn: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'so', id: sendingOrders[0]! }, !fromForm) } })
-    : void serverAct(() => keep(() => invoiceManyOnServer({ date, orders: body(), ...(withGoods ? { deliver: true, vehicle } : {}) })),
+    : void serverAct(() => keep(() => invoiceManyOnServer({ date, orders: body(), ...(df.dn ? { deliveryId: df.dn.id } : {}), ...(withGoods ? { deliver: true, vehicle } : {}) })),
       r => r.delivery ? tf('Tax invoice {inv} raised for orders {nos}; the goods went out on {dn}.', { inv: r.docNo, nos: nos(), dn: r.delivery.docNo }) : tf('Tax invoice {inv} raised for orders {nos}.', { inv: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'invoice', id: r.id }, !fromForm) } })
   const deliver = mode === 'deliver'

@@ -1,4 +1,5 @@
 // Printable documents (tax invoice, proforma, credit note, delivery note, statement of account) as a clean bilingual A4 page.
+import { itemFactsOf } from './itemFacts'
 import { PRINT_TAGLINE } from './brand'
 import { compound, factorOf } from './units'
 // Printed through a hidden frame so it works offline and without pop-ups; "Save as PDF" in the print dialog gives the PDF.
@@ -27,7 +28,7 @@ const AR: Record<string, string> = {
 const bi = (en: string) => `${esc(en)}${AR[en] ? `<span class="ar" dir="rtl">${AR[en]}</span>` : ''}`
 export interface PrintSpec {
   kind: DocKind; no: string; date: string; customerId: string
-  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[]; note?: string
+  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number }[]; note?: string
   /** VAT rate on the document: 0 for a zero-rated export. Defaults to the standard 5%. */
   rate?: number
   /** Billed in a foreign currency: the total is also shown in that currency at the document's rate (VAT stays in AED). */
@@ -79,15 +80,25 @@ function qtyPrint(it: Item | undefined, l: { qty: number; uom?: string; mix?: bo
   const main = !l.mix && l.qty % f === 0 ? `${l.qty / f} ${l.uom}` : compound(it, l.qty)
   return `${esc(main)}<br><span class="m">${l.qty} ${esc(it.uom)}</span>`
 }
+/** Client list 23 Dec (CR-07): brand, part number and description under the item name. */
+export function factsPrint(it: Item | undefined, description?: string) {
+  const f = itemFactsOf(it), d = description ?? f.description
+  const top = [f.brand && `Brand: ${esc(f.brand)}`, f.part && `Part no.: ${esc(f.part)}`].filter(Boolean).join(' · ')
+  return `${top ? `<br><span class="m" data-print="facts">${top}</span>` : ''}${d ? `<br><span class="m">${esc(d)}</span>` : ''}`
+}
 export function docHtml(d: Data, p: PrintSpec): string {
   const c = d.company, cust = d.customers.find(x => x.id === p.customerId)
   const priced = p.kind !== 'delivery-note'
   const rate = p.rate ?? VAT_RATE
   const rows = p.lines.map((l, i) => {
-    const it = d.items.find(x => x.sku === l.sku); const net = l.qty * (l.price ?? 0); const vat = net * rate
-    return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(it?.name)}</span>${it?.hsCode || it?.origin ? `<br><span class="m">${it?.hsCode ? 'HS ' + esc(it.hsCode) : ''}${it?.hsCode && it?.origin ? ' · ' : ''}${it?.origin ? 'Origin ' + esc(it.origin) : ''}</span>` : ''}</td><td class="n">${qtyPrint(it, l)}</td>${priced ? `<td class="n">${aed(l.price ?? 0)}</td><td class="n">${aed(net)}</td><td class="n">${rate ? `${Math.round(rate * 100)}%` : '0%'}</td><td class="n">${aed(vat)}</td><td class="n">${aed(net + vat)}</td>` : ''}</tr>`
+    const it = d.items.find(x => x.sku === l.sku); const net = l.lineNet ?? l.qty * (l.price ?? 0); const vat = l.lineVat ?? net * rate, r = l.lineVat != null && net ? Math.round(vat / net * 200) / 200 : rate
+    return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(it?.name)}</span>${factsPrint(it)}${it?.hsCode || it?.origin ? `<br><span class="m">${it?.hsCode ? 'HS ' + esc(it.hsCode) : ''}${it?.hsCode && it?.origin ? ' · ' : ''}${it?.origin ? 'Origin ' + esc(it.origin) : ''}</span>` : ''}</td><td class="n">${qtyPrint(it, l)}</td>${priced ? `<td class="n">${aed(l.price ?? 0)}</td><td class="n">${aed(net)}</td><td class="n">${r ? `${Math.round(r * 1000) / 10}%` : '0%'}</td><td class="n">${aed(vat)}</td><td class="n">${aed(net + vat)}</td>` : ''}</tr>`
   }).join('')
-  const net = Math.round(p.lines.reduce((s, l) => s + l.qty * (l.price ?? 0), 0) * 100) / 100, vat = Math.round(net * rate * 100) / 100
+  // the document's own lines carry their net and VAT, so the total is their sum; else one rate over the whole document
+  const own = p.lines.length > 0 && p.lines.every(l => l.lineVat != null && l.lineNet != null)
+  const net = Math.round(p.lines.reduce((s, l) => s + (own ? l.lineNet! : l.qty * (l.price ?? 0)), 0) * 100) / 100
+  const vat = own ? Math.round(p.lines.reduce((s, l) => s + l.lineVat!, 0) * 100) / 100 : Math.round(net * rate * 100) / 100
+  const oneRate = !own || p.lines.every(l => Math.abs(l.lineVat! - l.lineNet! * rate) < 0.011)
   const sign = p.kind === 'credit-note' ? '−' : ''
   const qr = p.kind === 'tax-invoice' || p.kind === 'credit-note'
     ? `<div class="qr" data-qr="${esc(invoiceQrPayload(c.legalName, c.trn, p.date, net + vat, vat))}">${qrSvg(invoiceQrPayload(c.legalName, c.trn, p.date, net + vat, vat))}<br>Scan: seller, TRN, date, total, VAT</div>` : '<div></div>'
@@ -96,7 +107,7 @@ export function docHtml(d: Data, p: PrintSpec): string {
   <div class="grid"><div class="box"><h3>${bi(p.kind === 'delivery-note' ? 'Deliver to' : p.kind === 'enquiry' || p.kind === 'quotation' ? 'Customer' : 'Bill to')}</h3><b>${esc(partyShownName(cust))}</b><br>${esc(cust?.contact)} · ${esc(phoneShown(cust?.phone, cust?.phoneCode))}<br>${esc(cust?.city)}${cust?.trn ? `<br>TRN ${esc(cust.trn)}` : ''}${!rate && priced ? `<br><b>${bi('Zero rated (export)')}</b>` : ''}</div>
   <div class="box"><h3>${bi('Document')}</h3><table>${[['Number', p.no], ['Date', dmy(p.date)], ...p.meta].map(([k, v]) => `<tr><td class="m" style="border:0;padding:1px 0">${esc(k)}${AR[k] ? ` <span dir="rtl">${AR[k]}</span>` : ''}</td><td style="border:0;padding:1px 0"><b>${esc(v)}</b></td></tr>`).join('')}</table></div></div>
   <table><thead><tr><th>#</th><th>${bi('Item')}</th><th class="n">${bi('Qty')}</th>${priced ? `<th class="n">${bi('Unit price')}</th><th class="n">${bi('Taxable amount')}</th><th class="n">${bi('VAT rate')}</th><th class="n">${bi('VAT')}</th><th class="n">${bi('Total')} (AED)</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
-  ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')} ${rate ? Math.round(rate * 100) : 0}%</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>${p.fx ? `<div class="fxp" data-fx="${esc(p.fx.currency)}" style="text-align:right;margin-top:4px">Total in ${esc(p.fx.currency)}: <b>${sign}${esc(p.fx.currency)} ${aed(Math.round((net + vat) / p.fx.rate * 100) / 100)}</b> <span class="m">· 1 ${esc(p.fx.currency)} = AED ${p.fx.rate}</span></div>` : ''}` : ''}
+  ${priced ? `<div class="end">${qr}<table class="tot"><tr><td>${bi('Total excluding VAT')}</td><td class="n">${sign}AED ${aed(net)}</td></tr><tr><td>${bi('VAT')}${oneRate ? ` ${rate ? Math.round(rate * 100) : 0}%` : ''}</td><td class="n">${sign}AED ${aed(vat)}</td></tr><tr><td>${bi('Total including VAT')}</td><td class="n">${sign}AED ${aed(net + vat)}</td></tr></table></div>${p.fx ? `<div class="fxp" data-fx="${esc(p.fx.currency)}" style="text-align:right;margin-top:4px">Total in ${esc(p.fx.currency)}: <b>${sign}${esc(p.fx.currency)} ${aed(Math.round((net + vat) / p.fx.rate * 100) / 100)}</b> <span class="m">· 1 ${esc(p.fx.currency)} = AED ${p.fx.rate}</span></div>` : ''}` : ''}
   ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
   ${priced && p.kind !== 'credit-note' && p.kind !== 'enquiry' && c.printBank?.trim() ? `<div class="note bank" data-print="bank"><b>${bi('Bank details')}</b><br>${esc(c.printBank.trim()).replace(/\n/g, '<br>')}</div>` : ''}
   ${c.printNotes?.trim() ? `<div class="note" data-print="notes">${esc(c.printNotes.trim()).replace(/\n/g, '<br>')}</div>` : ''}
