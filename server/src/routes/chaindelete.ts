@@ -592,6 +592,6 @@ export async function chainDeleteRoutes(app: FastifyInstance) {
     if (p.roleId !== 'owner' && !can(p, 'finance', 'view')) throw forbidden('Only the Owner and Finance see deleted documents.')
     return withCompany(db, p.companyId, async tx => ({ rows: (await tx.query(
       `SELECT d.id, d.doc_no AS "docNo", d.deleted_at AS "deletedAt", u.name AS "deletedBy", d.reason, d.docs, d.impact
-         FROM chain_deletion d LEFT JOIN app_user u ON u.company_id=d.company_id AND u.id=d.deleted_by WHERE d.company_id=$1 ORDER BY d.deleted_at DESC LIMIT 500`, [p.companyId])).rows }))
+         FROM chain_deletion d LEFT JOIN app_user u ON u.company_id=d.company_id AND u.id=d.deleted_by WHERE d.company_id=$1 ORDER BY d.deleted_at DESC LIMIT 5000`, [p.companyId])).rows }))
   })
 }

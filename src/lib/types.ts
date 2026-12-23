@@ -567,6 +567,8 @@ export interface PDC {
   id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string
   chequeDate: string; receivedOn: string; amount: number; bankAccount: string; status: PDCStatus
   allocations: { docId: string; amount: number }[]
+  /** Server: the branch the cheque belongs to. */
+  branchId?: string
   depositedOn?: string; clearedOn?: string; bouncedOn?: string; cancelledOn?: string; reason?: string
   history: { date: string; status: PDCStatus; by: string; note?: string }[]
 }

@@ -1,3 +1,4 @@
+import { FindTicks, useFindPages } from '../../components/PagedRows'
 import { useState } from 'react'
 import { Pencil, Plus, Users } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -29,7 +30,7 @@ export function GroupPop({ group, setup, onClose, onSaved }: { group?: ApproverG
           <Field label="Group name" required><input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="e.g. Big deals committee" data-testid="ps-group-name" /></Field>
           {group && <Field label="Group is"><select value={active ? 'on' : 'off'} onChange={e => setActive(e.target.value === 'on')} data-testid="ps-group-active"><option value="on">On</option><option value="off">Off (kept, not used)</option></select></Field>}
         </div>
-        <Field label="Members" required wide><div className="ps-checks">{setup.users.map(u => <label key={u.id} className="ps-check"><input type="checkbox" checked={members.includes(u.id)} onChange={() => setMembers(members.includes(u.id) ? members.filter(x => x !== u.id) : [...members, u.id])} data-testid={`ps-group-user-${u.name}`} /> {u.name} <span className="muted small">({setup.roles.find(r => r.id === u.roleId)?.name})</span></label>)}</div></Field>
+        <Field label="Members" required wide><div className="ps-checks"><FindTicks items={setup.users} text={u => `${u.name} ${setup.roles.find(r => r.id === u.roleId)?.name ?? ''}`} ticked={u => members.includes(u.id)} label="Members" testid="ps-group-user" row={u => <label key={u.id} className="ps-check"><input type="checkbox" checked={members.includes(u.id)} onChange={() => setMembers(members.includes(u.id) ? members.filter(x => x !== u.id) : [...members, u.id])} data-testid={`ps-group-user-${u.name}`} /> {u.name} <span className="muted small">({setup.roles.find(r => r.id === u.roleId)?.name})</span></label>} /></div></Field>
       </div>
     </Modal>
   )
@@ -50,6 +51,8 @@ export function ApproversBody({ setup, onSaved }: { setup: Setup; onSaved: () =>
     heads: departments.filter(d => (f.heads[d] ?? '') !== (was.heads[d] ?? '')).map(d => ({ department: d, userId: f.heads[d] || null })),
     users: setup.users.filter(u => f.users[u.id] && (f.users[u.id]!.department.trim() !== u.department || f.users[u.id]!.managerId !== (u.managerId ?? ''))).map(u => ({ id: u.id, department: f.users[u.id]!.department.trim(), managerId: f.users[u.id]!.managerId || null })),
   }
+  // what is typed is kept by user, so a search or another page loses none of it
+  const people = useFindPages(setup.users, u => `${u.name} ${setup.roles.find(r => r.id === u.roleId)?.name ?? ''} ${f.users[u.id]?.department ?? ''} ${setup.users.find(m => m.id === f.users[u.id]?.managerId)?.name ?? ''}`, 'Users', 'ps-people')
   const dirty = changed.branches.length + changed.heads.length + changed.users.length > 0
   const save = async () => {
     setBusy(true)
@@ -63,10 +66,12 @@ export function ApproversBody({ setup, onSaved }: { setup: Setup; onSaved: () =>
       : <div className="form-grid" data-testid="ps-heads">{departments.map(d => <Field key={d} label={d}>{person(f.heads[d] ?? '', v => setF({ ...f, heads: { ...f.heads, [d]: v } }), `Head of ${d}`, `ps-head-${d}`)}</Field>)}</div>}</Section>
     <Section title="Users: department and reporting manager">
       <datalist id="ps-people-depts">{departments.map(d => <option key={d} value={d} />)}</datalist>
-      <div className="table-scroll"><table className="dt" data-testid="ps-people"><thead><tr><th>User</th><th>Department</th><th>Reports to</th></tr></thead><tbody>{setup.users.map(u => <tr key={u.id}>
+      {setup.users.length > 12 && people.box}{people.none}
+      {!people.none && <div className="table-scroll"><table className="dt" data-testid="ps-people"><thead><tr><th>User</th><th>Department</th><th>Reports to</th></tr></thead><tbody>{people.rows.map(u => <tr key={u.id}>
         <td>{u.name}<div className="small muted">{setup.roles.find(r => r.id === u.roleId)?.name}</div></td>
         <td><input list="ps-people-depts" value={f.users[u.id]?.department ?? ''} disabled={ro} maxLength={80} aria-label={`Department of ${u.name}`} onChange={e => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, department: e.target.value } } })} data-testid={`ps-dept-${u.name}`} /></td>
-        <td>{person(f.users[u.id]?.managerId ?? '', v => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, managerId: v } } }), `${u.name} reports to`, `ps-mgr-${u.name}`, u.id)}</td></tr>)}</tbody></table></div>
+        <td>{person(f.users[u.id]?.managerId ?? '', v => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, managerId: v } } }), `${u.name} reports to`, `ps-mgr-${u.name}`, u.id)}</td></tr>)}</tbody></table></div>}
+      {people.pager}
     </Section>
     {!ro && <div className="inline-form ps-people-save"><Btn variant="primary" disabled={busy || !dirty} onClick={() => void save()} data-testid="ps-people-save">Save approvers</Btn>{dirty && <Btn variant="ghost" onClick={() => setF(start())}>Undo changes</Btn>}</div>}
     <Section title={<><Users size={15} aria-hidden /> Approver groups</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setPop('new')} data-testid="ps-group-new">New group</Btn>}>

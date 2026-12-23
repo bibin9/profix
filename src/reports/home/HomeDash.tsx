@@ -35,23 +35,25 @@ import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
 import { ageingBoth } from '../charts/ageing'
 import { LINE_H, mostLines, WrapTick } from '../charts/WrapTick'
 import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
+import { CheckW, ChequeW, CollectW, DailyW, QuoteW, SlowW, SupplierW, billList, invoiceList, useList } from './TabWidgets'
+import { ageingBills, ageingInvoices, bucketIndex } from './tabFigures'
 
 /* ---------- formatting ---------- */
-const money = (v: number) => (v < -0.004 ? `−${fmtAED(-v)}` : fmtAED(v))
-const short = (v: number) => (v < -0.004 ? `−${fmtAEDShort(-v)}` : fmtAEDShort(v))
-const pct = (v: number | null | undefined, dp = 1) => (v == null || !Number.isFinite(v) ? '–' : `${(v * 100).toFixed(dp)}%`)
-const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
+export const money = (v: number) => (v < -0.004 ? `−${fmtAED(-v)}` : fmtAED(v))
+export const short = (v: number) => (v < -0.004 ? `−${fmtAEDShort(-v)}` : fmtAEDShort(v))
+export const pct = (v: number | null | undefined, dp = 1) => (v == null || !Number.isFinite(v) ? '–' : `${(v * 100).toFixed(dp)}%`)
+export const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
 /** Bar-end labels: short and without the currency, which the widget names once in its subtitle. */
-const compact = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${sg}${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
+export const compact = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${sg}${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
 const clip = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const change = (cur: number, prev: number | null) => (prev == null || Math.abs(prev) < 0.005 ? null : (cur - prev) / Math.abs(prev))
 /** Metric colours: the same on every chart (sales blue, gross profit teal, cost violet, comparison amber). */
-const C = { net: '#3275CC', gp: '#087F83', cost: '#7054D6', prior: '#B57616', navy: '#22345C', grid: 'var(--hd-grid)', axis: 'var(--hd-axis)', late: ['#087F83', '#D19A3A', '#B57616', '#9A4A1E', '#B42318'] }
-const axisTick = { fontSize: 12, fill: 'var(--hd-axis)' }
+export const C = { net: '#3275CC', gp: '#087F83', cost: '#7054D6', prior: '#B57616', navy: '#22345C', grid: 'var(--hd-grid)', axis: 'var(--hd-axis)', late: ['#087F83', '#D19A3A', '#B57616', '#9A4A1E', '#B42318'] }
+export const axisTick = { fontSize: 12, fill: 'var(--hd-axis)' }
 
 /* ---------- the frame every widget sits in ---------- */
 export interface EditCtl { on: boolean; index: number; count: number; move: (by: number) => void; resize: (s: Size) => void; hide: () => void; dragStart: () => void; dragOver: () => void; drop: () => void; configure: () => void }
-function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid, few, compact }: {
+export function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, edit, testid, few, compact }: {
   cfg: WidgetCfg; title: string; meta: string; basis: 'period' | 'balance' | 'list'; tools?: ReactNode; applied?: Applied; sel: Selection | null; children: ReactNode; foot?: ReactNode; edit?: EditCtl; testid: string
   /** One or two bars: the card keeps the height of its chart instead of stretching to the tallest card in the row (round 3). */
   few?: boolean
@@ -92,26 +94,26 @@ function Frame({ cfg, title, meta, basis, tools, applied, sel, children, foot, e
     </section>
   )
 }
-function ViewToggle({ table, set, testid }: { table: boolean; set: (v: boolean) => void; testid: string }) {
+export function ViewToggle({ table, set, testid }: { table: boolean; set: (v: boolean) => void; testid: string }) {
   return <button type="button" className="hw-tool" aria-pressed={table} onClick={() => set(!table)} data-testid={`${testid}-table`} title={tr(table ? 'Show the chart' : 'Show as a table')}>
     {table ? <BarChart3 size={15} aria-hidden /> : <Table2 size={15} aria-hidden />}<span>{tr(table ? 'Chart' : 'Table')}</span></button>
 }
-function OpenLink({ label, go, testid }: { label: string; go: () => void; testid: string }) {
+export function OpenLink({ label, go, testid }: { label: string; go: () => void; testid: string }) {
   // Home is view only for a role given screens one by one (16 Dec): no way out to report screens it cannot open
   const { role } = useApp()
   if (isScreenBased(role.perms)) return null
   return <button type="button" className="hw-tool" onClick={go} data-testid={`${testid}-open`} title={tr(label)}><ExternalLink size={15} aria-hidden /><span>{tr('Report')}</span></button>
 }
-function Empty({ children, kind = 'none' }: { children: ReactNode; kind?: 'none' | 'zero' | 'denied' }) {
+export function Empty({ children, kind = 'none' }: { children: ReactNode; kind?: 'none' | 'zero' | 'denied' }) {
   return <div className={`hw-empty hw-empty-${kind}`} role="status"><span className="hw-empty-art" aria-hidden /><p>{children}</p></div>
 }
 
 /* ---------- tooltips ---------- */
 interface TipRow { label: string; value: string; tone?: string }
-function TipBox({ title, rows, hint }: { title: string; rows: TipRow[]; hint?: string }) {
+export function TipBox({ title, rows, hint }: { title: string; rows: TipRow[]; hint?: string }) {
   return <div className="hd-tip" role="status"><b>{title}</b>{rows.map(r => <div key={r.label} className="hd-tip-row"><span>{r.tone && <i style={{ background: r.tone }} aria-hidden />}{r.label}</span><span className="num">{r.value}</span></div>)}{hint && <em>{hint}</em>}</div>
 }
-type TipProps = { active?: boolean; payload?: readonly { payload?: unknown }[] }
+export type TipProps = { active?: boolean; payload?: readonly { payload?: unknown }[] }
 
 /* ---------- widgets ---------- */
 export interface DashProps {
@@ -147,13 +149,20 @@ function Widget(p: Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?
     case 'attention': return <AttentionW {...p} />
     case 'margin-6m': return <MarginW {...p} />
     case 'ageing-both': return <AgeBothW {...p} />
+    case 'daily-sales': return <DailyW {...p} />
+    case 'quotes': return <QuoteW {...p} />
+    case 'collected': return <CollectW {...p} />
+    case 'cheques': return <ChequeW {...p} />
+    case 'data-checks': return <CheckW {...p} />
+    case 'slow-stock': return <SlowW {...p} />
+    case 'supplier-time': return <SupplierW {...p} />
     case 'classic': return <Frame cfg={p.cfg} title="Your figures" meta={tr('Your role dashboard')} basis="list" sel={null} edit={p.edit} testid="home-dash">{p.classic}</Frame>
   }
 }
-type WP = Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?: EditCtl }
-const toggleSel = (p: WP, dim: SelDim, value: string, label: string) => p.setSel(p.sel?.dim === dim && p.sel.value === value ? null : { dim, value, label, from: p.cfg.id })
-const isSel = (p: WP, dim: SelDim, value: string) => p.sel?.dim === dim && p.sel.value === value
-const dimmed = (p: WP, dim: SelDim, value: string) => p.sel?.dim === dim && p.sel.value !== value
+export type WP = Omit<DashProps, 'edit' | 'widgets'> & { cfg: WidgetCfg; edit?: EditCtl }
+export const toggleSel = (p: WP, dim: SelDim, value: string, label: string) => p.setSel(p.sel?.dim === dim && p.sel.value === value ? null : { dim, value, label, from: p.cfg.id })
+export const isSel = (p: WP, dim: SelDim, value: string) => p.sel?.dim === dim && p.sel.value === value
+export const dimmed = (p: WP, dim: SelDim, value: string) => p.sel?.dim === dim && p.sel.value !== value
 const misWhere = (s: Selection | null) => {
   if (!s) return []
   const field = s.dim === 'category' ? 'category' : s.dim === 'customer' ? 'customerId' : s.dim === 'item' ? 'sku' : s.dim === 'channel' ? 'channel' : null
@@ -274,7 +283,7 @@ function SalesBreakW(p: WP) {
 }
 
 /** Horizontal bars, largest first, with the value written at the end of each bar. */
-function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: { rows: Slice[]; color: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; dim: (s: Slice) => boolean; open?: (s: Slice) => void; testid: string; small?: boolean }) {
+export function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: { rows: Slice[]; color: string; tip: (x: TipProps) => ReactNode; pick: (s: Slice) => void; isSel: (s: Slice) => boolean; dim: (s: Slice) => boolean; open?: (s: Slice) => void; testid: string; small?: boolean }) {
   // 20 Dec: each name in full, on as many lines as it needs; the chart grows so the lines never overlap
   const axisW = small ? 96 : 150
   const lines = mostLines(rows.map(s => s.name), axisW - 6)
@@ -285,7 +294,7 @@ function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, small }: {
     <div className="hw-rank">
       <div className="hw-chart" style={{ height: h }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 52, bottom: 4, left: 4 }} accessibilityLayer>
+          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: isRtl() ? 4 : 52, bottom: 4, left: isRtl() ? 52 : 4 }} accessibilityLayer>
             <CartesianGrid horizontal={false} stroke={C.grid} />
             <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
             <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={t => <WrapTick {...t} axis="y" px={axisW} {...axisTick} />} width={axisW} interval={0} axisLine={false} tickLine={false} />
@@ -354,19 +363,22 @@ function AgeW(p: WP) {
   const slices = useMemo(() => r.rows.filter(d => d.value > 0.004).map((d): Slice => ({ key: d.name, name: tr(d.name), value: d.value, net: d.value, gp: 0, margin: null, share: d.share, prev: null, count: d.count })), [r, getLang()]) // eslint-disable-line react-hooks/exhaustive-deps
   const lateColor = (name: string) => C.late[AGE_BUCKETS.indexOf(name as typeof AGE_BUCKETS[number])] ?? '#9AA8BC'
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
+  // a bar or slice lists the invoices in it, beside the chart (dashboard ideas, 23 Dec); the report keeps its own button
+  const [panel, show] = useList(), { openDrawer } = useApp()
+  const list = (name: string) => show(invoiceList(ageingInvoices(p.scope, p.sel, bucketIndex(name)), `${tr('Receivables')}: ${tr(name)}`, openDrawer))
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
-    return d ? <TipBox title={tr(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }
+    return d ? <TipBox title={tr(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to list the invoices')} /> : null }
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(r.rows)
   return (
     <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}${listComma()}${currencyCode()} · ${money(r.total)} ${tr('open')}${listComma()}${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
       {r.total <= 0.004 ? <Empty kind="zero">{tr('Nothing is owed by customers today. Every invoice in this scope is paid.')}</Empty> : table
-        ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [tr(d.name), money(d.value), pct(d.share), String(d.count)] }))} />
+        ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [tr(d.name), money(d.value), pct(d.share), String(d.count)], on: d.count ? () => list(d.name) : undefined }))} />
         : p.cfg.viz === 'donut'
         ? <Donut rows={slices} total={r.total} label={tr('Owed')} tip={({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as Slice | undefined : undefined
-            return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to open Receivables Ageing')} /> : null }}
-            pick={go} isSel={() => false} anySel={false} testid="hw-ar-age" colors={slices.map(x => lateColor(x.key))} />
+            return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to list the invoices')} /> : null }}
+            pick={s => list(s.key)} isSel={() => false} anySel={false} testid="hw-ar-age" colors={slices.map(x => lateColor(x.key))} />
         : <div className="hw-chart" style={{ height: 210 }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
@@ -374,13 +386,15 @@ function AgeW(p: WP) {
               <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => isRtl() ? tr(v) : v.replace(' days', 'd')} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={go} {...anim}>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={(d: { payload?: { name: string } }) => d.payload && list(d.payload.name)} {...anim}>
                 {r.rows.map((d, i) => <Cell key={d.name} fill={C.late[i]} />)}
                 <LabelList dataKey="value" position="top" formatter={(v: unknown) => (Number(v) ? compact(Number(v)) : '')} className="hw-barlabel" />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          <ul className="hw-srlist" aria-label={tr('Select a bar')}>{r.rows.filter(d => d.count).map(d => <li key={d.name}><button type="button" onClick={() => list(d.name)} data-testid={`hw-ar-age-pick-${bucketIndex(d.name)}`}>{tr(d.name)}: {money(d.value)}</button></li>)}</ul>
         </div>}
+      {panel}
     </Frame>
   )
 }
@@ -539,7 +553,7 @@ function AttentionW(p: WP) {
 }
 
 /** The readable table behind a chart. A row's first cell selects it, like clicking its bar. */
-function DataTable({ caption, cols, rows, testid }: { caption: string; cols: string[]; rows: { key: string; cells: string[]; on?: () => void; sel?: boolean; open?: () => void }[]; testid: string }) {
+export function DataTable({ caption, cols, rows, testid }: { caption: string; cols: string[]; rows: { key: string; cells: string[]; on?: () => void; sel?: boolean; open?: () => void }[]; testid: string }) {
   return (
     <div className="hw-table-wrap"><table className="hw-table" data-testid={testid}>
       <caption className="sr-only">{caption}</caption>
@@ -640,6 +654,10 @@ function AgeBothW(p: WP) {
   const empty = a.receivable < 0.005 && a.payable < 0.005
   const goReport = useGoReport()
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
+  const [panel, show] = useList(), { openDrawer } = useApp()
+  const pick = (band: number, side: 'receivable' | 'payable') => show(side === 'receivable'
+    ? invoiceList(ageingInvoices(p.scope, byBranch ? p.sel : null, band), `${tr('Customers owe us')}: ${tr(a.rows[band].band)}`, openDrawer)
+    : billList(ageingBills(p.scope, byBranch, band), `${tr('We owe suppliers')}: ${tr(a.rows[band].band)}`, openDrawer))
   return (
     <Frame cfg={p.cfg} title="Receivables and payables by age" basis="balance" applied={applied} sel={p.sel} edit={p.edit} testid="hw-ageing-both"
       meta={`${tr('days past the due date')}${listComma()}${currencyCode()} ${tr('incl. VAT')}`}
@@ -647,8 +665,9 @@ function AgeBothW(p: WP) {
       foot={!empty && <span className="hw-legend fc-vars fc-legend"><AgeingLegend /></span>}>
       {empty ? <Empty>{tr('Nothing is owed either way: every invoice and bill is settled.')}</Empty> : <>
         <AgeingStats a={a} />
-        {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} showSmall />}
+        {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" onPick={pick} /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} showSmall onPick={pick} />}
       </>}
+      {panel}
     </Frame>
   )
 }

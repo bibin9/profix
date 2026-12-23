@@ -10,6 +10,7 @@ import { postJournal } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { baseCurrency } from '../fx.js'
+import { checkFields } from '../masterFields.js'
 
 /** IBAN check (ISO 13616): country, check digits, then mod 97 of the rearranged number is 1. UAE IBANs are 23 characters. */
 export function ibanOk(iban: string) {
@@ -53,6 +54,7 @@ async function check(tx: Tx, companyId: string, b: z.infer<typeof BankIn>, id: s
   if (!b.currency) b.currency = before?.currency ?? await baseCurrency(tx, companyId)
   if (b.iban && !ibanOk(b.iban)) throw badRequest(`${b.iban} is not a valid IBAN. A UAE IBAN is AE, two check digits and 19 digits (23 characters).`)
   if (b.swift && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(b.swift)) throw badRequest('A SWIFT (BIC) code is 8 or 11 letters and digits, such as EBILAEAD.')
+  checkFields(b, before, { bankName: 'name', accountName: 'name', accountNo: 'accountNo' })
   if (b.iban) {
     const d = (await tx.query('SELECT bank_name FROM bank_account WHERE company_id=$1 AND iban=$2 AND id IS DISTINCT FROM $3', [companyId, b.iban, id])).rows[0]
     if (d) throw conflict(`This IBAN is already on ${d.bank_name}.`)

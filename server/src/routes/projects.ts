@@ -11,6 +11,7 @@ import { today } from '../stock.js'
 import { autoDeposits } from './advances.js'
 import { me } from '../app.js'
 import { customer, priceLines, postInvoice, checkCredit } from './sales.js'
+import { checkFields } from '../masterFields.js'
 
 /* Projects on the server (full test 9 Dec): projects for customers, their tasks, the hours people log against them,
    and billing: time and materials bills every unbilled billable hour at the project rate; fixed price bills a stage
@@ -134,6 +135,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'projects', 'create')
     const b = ProjectIn.parse(req.body)
+    checkFields(b, null, { name: 'name' })
     requireBranch(p, b.branchId)
     const rate = parseDecIn(b.rate, 'Rate', { min: 0, dp: 2 }), value = parseDecIn(b.contractValue, 'Contract value', { min: 0, dp: 2 }), budget = parseDecIn(b.budgetCost, 'Cost budget', { min: 0, dp: 2 })
     if (b.end < b.start) throw badRequest('The end date is before the start.')

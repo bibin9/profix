@@ -107,7 +107,7 @@ export function RecordPreviewHost() {
 
 
   useEffect(() => {
-    let showT = 0, hideT = 0, tipT = 0, holdT = 0, held = false, keyboard = false
+    let showT = 0, hideT = 0, tipT = 0, holdT = 0, heldT = 0, held = false, keyboard = false
     let pending: HTMLElement | null = null
     let tipFor: HTMLElement | null = null
     const inOverlay = (el: Element | null) => !!el?.closest('.rp-card, .rp-panel, .rp-tip')
@@ -190,18 +190,26 @@ export function RecordPreviewHost() {
     let start: { x: number; y: number } | null = null
     const down = (e: PointerEvent) => {
       const el = e.target as HTMLElement
+      // a new press starts clean: a hold that ended in a scroll, or that the phone gave no click for, must not take this tap
+      // (client, 23 Dec: "sometimes touch is not working" - the first tap after a hold did nothing)
+      held = false; window.clearTimeout(heldT)
       // a click or tap outside a pinned card (or anywhere, for a card shown by pointing) closes it
       { const c = getCard(); if (c && !inOverlay(el) && !c.anchor.contains(el)) hidePreview() }
       setTip(null)
       if (e.pointerType === 'mouse' || !(el instanceof HTMLElement)) return
       const r = recOf(el)
       if (!r || el.closest('.rp-info')) return
-      held = false; start = { x: e.clientX, y: e.clientY }
+      start = { x: e.clientX, y: e.clientY }
       window.clearTimeout(holdT)
       holdT = window.setTimeout(() => { if (allowed(r.kind, r.id)) { held = true; showPreview(r.anchor, r.kind, r.id, true) } }, HOLD_MS)
     }
     const move = (e: PointerEvent) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) { window.clearTimeout(holdT); start = null } }
-    const up = () => { window.clearTimeout(holdT); start = null }
+    // the click of a hold comes with the lift or not at all; after a scroll (pointercancel) there is none
+    const up = (e: PointerEvent) => {
+      window.clearTimeout(holdT); start = null
+      if (e.type === 'pointercancel') held = false
+      else if (held) { window.clearTimeout(heldT); heldT = window.setTimeout(() => { held = false }, 400) }
+    }
     const click = (e: MouseEvent) => { if (held) { held = false; e.preventDefault(); e.stopPropagation() } }
     const menu = (e: Event) => { if (held || (start && getCard()?.pinned)) e.preventDefault() }
 
@@ -249,7 +257,7 @@ export function RecordPreviewHost() {
     window.addEventListener('keydown', keyMark, true)
     window.addEventListener('keydown', key, true)
     return () => {
-      window.clearTimeout(showT); window.clearTimeout(hideT); window.clearTimeout(tipT); window.clearTimeout(holdT)
+      window.clearTimeout(showT); window.clearTimeout(hideT); window.clearTimeout(tipT); window.clearTimeout(holdT); window.clearTimeout(heldT)
       document.removeEventListener('pointerover', over); document.removeEventListener('pointerdown', touchMark, true); document.removeEventListener('pointerout', out)
       document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointerdown', pointerMark, true)
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up)

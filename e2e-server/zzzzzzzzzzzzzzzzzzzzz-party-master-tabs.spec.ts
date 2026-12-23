@@ -47,10 +47,10 @@ test('Owner: a new UAE company customer, VAT registered: four segments on one pa
   await expect(dr(page).locator('.field-invalid')).toHaveCount(4)
   await shot(page, 'pt-02-customer-required-marked')
   await dr(page).getByTestId('party-name').fill(`Harbour Fitout LLC ${n}`)
-  await dr(page).getByTestId('party-phone').fill('050 123 45')
-  await expect(dr(page).getByTestId('party-phone-check')).toContainText('9 digits for a mobile')
+  await dr(page).getByTestId('party-phone').fill('050 123 45'); await dr(page).getByTestId('party-phone').blur()
+  await expect(dr(page).getByTestId('field-limit-error')).toContainText('9 digits for a mobile')
   await dr(page).getByTestId('party-phone').fill('050 123 4567')
-  await expect(dr(page).getByTestId('party-phone-check')).toHaveCount(0)
+  await expect(dr(page).getByTestId('field-limit-error')).toHaveCount(0)
   // picking Sharjah fills the emirate
   await dr(page).getByTestId('party-city').selectOption('Sharjah')
   await expect(dr(page).getByTestId('party-state')).toHaveValue('Sharjah')

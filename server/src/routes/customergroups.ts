@@ -7,6 +7,7 @@ import { can, forbidden, notFound, conflict, badRequest, type Principal } from '
 import { me } from '../app.js'
 import { parseDec } from '../money.js'
 import { changeMany } from '../process/masters.js'
+import { checkFields } from '../masterFields.js'
 
 /*
  * Customer groups for pricing (22 Dec). A group has a discount % and a price list; every customer in it gets them on new
@@ -74,6 +75,7 @@ export async function customerGroupRoutes(app: FastifyInstance) {
     const p = me(req)
     editOnly(p)
     const b = GroupIn.parse(req.body)
+    checkFields(b, null, { name: 'name' })
     return withCompany(db, p.companyId, async tx => {
       await nameFree(tx, p, b.name)
       await checkList(tx, p, b.priceListId)
@@ -94,6 +96,7 @@ export async function customerGroupRoutes(app: FastifyInstance) {
       const cur = (await tx.query<{ name: string; note: string; discount: string; priceListId: string | null; version: number }>(`SELECT ${COLS} FROM customer_group WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0]
       if (!cur) throw notFound('Customer group')
       if (cur.version !== b.version) throw conflict('Someone else changed this customer group. Reload and try again.')
+      checkFields(b, cur, { name: 'name' })
       await nameFree(tx, p, b.name, id)
       await checkList(tx, p, b.priceListId, cur.priceListId)
       await tx.query('UPDATE customer_group SET name=$3, note=$4, discount=$5, price_list_id=$6, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.note, b.discount, b.priceListId])

@@ -211,7 +211,7 @@ test('customers and suppliers as the Owner: Save and add another keeps a blank f
   // BRD BR-09: the supplier keeps its bank details
   await ds.getByTestId('party-bank-name').fill('Emirates NBD')
   await ds.getByTestId('party-bank-acno').fill('1012345678901')
-  await ds.getByTestId('party-iban').fill('AE460260001015555555501')
+  await ds.getByTestId('party-iban').fill('AE970260001015555555501')
   await ds.getByTestId('party-swift').fill('ebilaead')
   await shot(page, 'uat-08b-supplier-bank-details')
   await ds.getByTestId('party-save-again').click()
@@ -224,9 +224,11 @@ test('customers and suppliers as the Owner: Save and add another keeps a blank f
   await partyTab(ds, 'finance')
   await ds.getByTestId('party-iban').fill('12345')
   await ds.getByTestId('party-save').click()
-  await expect(page.locator('.toast-err')).toContainText('IBAN')
-  await ds.getByTestId('party-iban').fill('AE460260001015555555502')
-  await expect(page.locator('.toast-err')).toHaveCount(0)
+  // 23 Dec: told under the box, and Save is held until it is corrected
+  await expect(ds.getByTestId('field-limit-error')).toContainText('IBAN')
+  await ds.getByTestId('party-iban').fill('AE700260001015555555502')
+  await ds.getByTestId('party-iban').blur()
+  await expect(ds.getByTestId('field-limit-error')).toHaveCount(0)
   await ds.getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New supplier created: Dune Cables Two ${n}.`)
   await expect(toast(page)).not.toContainText('Enter the next supplier.')
@@ -236,7 +238,7 @@ test('customers and suppliers as the Owner: Save and add another keeps a blank f
   await expect(page.locator('tr[data-new]')).toContainText(`Dune Cables Two ${n}`)
   await shot(page, 'uat-12-supplier-saved')
   const sr = await apiGet<{ rows: { name: string; bankName: string; iban: string; swift: string; bankAccountNo: string }[] }>(page, '/suppliers?active=all')
-  expect(sr.rows.find(x => x.name === `Dune Cables FZE ${n}`)).toMatchObject({ bankName: 'Emirates NBD', iban: 'AE460260001015555555501', swift: 'EBILAEAD', bankAccountNo: '1012345678901' })
+  expect(sr.rows.find(x => x.name === `Dune Cables FZE ${n}`)).toMatchObject({ bankName: 'Emirates NBD', iban: 'AE970260001015555555501', swift: 'EBILAEAD', bankAccountNo: '1012345678901' })
   await closeAll(page)
 })
 
