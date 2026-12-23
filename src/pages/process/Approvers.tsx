@@ -19,7 +19,7 @@ export function GroupPop({ group, setup, onClose, onSaved }: { group?: ApproverG
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    try { const r = await saveGroupOnServer({ ...(group ? { id: group.id } : {}), name: name.trim(), members, active }); toast('ok', `Group ${name.trim()} saved.`); await onSaved(r.id) } catch (e) { toast('err', say(e)) } finally { setBusy(false) }
+    try { const r = await saveGroupOnServer({ ...(group ? { id: group.id, was: { name: group.name, members: group.members, active: group.active } } : {}), name: name.trim(), members, active }); toast('ok', `Group ${name.trim()} saved.`); await onSaved(r.id) } catch (e) { toast('err', say(e)) } finally { setBusy(false) }
   }
   return (
     <Modal title={group ? `Approver group: ${group.name}` : 'New approver group'} onClose={onClose} actions={<>

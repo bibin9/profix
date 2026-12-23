@@ -45,3 +45,7 @@ test('a branch: a setting it lets go of is compared as it applies, from the comp
   const company = applyOverride(base, { rules: { numbering: 'branch' } }), c = compareSetups(applyOverride(company, { rules: { numbering: 'company' } }), applyOverride(company, {}), w)
   assert.deepEqual([c.length, c[0]!.after], [1, 'A series per branch'])
 })
+test('every business rule of every flow is compared: a new one may not be left out', () => {
+  const other: Record<string, unknown> = { creditLimit: 'off', partialDelivery: false, partialInvoice: false, partialReceipt: false, deliverNoStock: true, depositAuto: 'all', numbering: 'branch', saleOrder: ['invoice_first'], buyOrder: ['bill_first'] }
+  for (const id of new Set(Object.values(CATALOG).flatMap(f => f.rules as readonly string[]))) { assert.ok(id in other, `add ${id} to setupDiff and here`); assert.equal(diff({}, { rules: { [id]: other[id] } as never }).length, 1, id) }
+})

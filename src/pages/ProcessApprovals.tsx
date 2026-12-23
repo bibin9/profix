@@ -8,7 +8,7 @@ import { companyWhen } from '../lib/when'
 import { t as tx, tf } from '../lib/i18n'
 import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateStepOnServer, musterStepOnServer, payrollStepOnServer } from '../lib/server'
 import { SidePanel } from './ProcessSetup'
-import { tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type Delegate, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
+import { approveManyOnServer, tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, type Delegate, type ManyResult, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
 
 const DRAWER: Partial<Record<TaskRow['docType'], (id: string) => DrawerSpec>> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
   sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }), transfer_request: id => ({ kind: 'transfer', id }), expense_claim: id => ({ kind: 'claim', id }) }
@@ -58,6 +58,9 @@ export function ServerApprovals() {
   const [move, setMove] = useState<TaskRow | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [review, setReview] = useState<TaskRow | null>(null)
+  // approving many at once: only rows whose rule allows it have a box; a row that is gone or filtered out is not counted
+  const [picked, setPicked] = useState<string[]>([])
+  const [many, setMany] = useState<{ rows: TaskRow[]; done: ManyResult | null } | null>(null)
   const [find, setFind] = useState('')
   const [doc, setDoc] = useState('')
   const [branch, setBranch] = useState('')
@@ -73,6 +76,9 @@ export function ServerApprovals() {
   const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const shown = (rows ?? []).filter(r => (!docOn || r.doc === docOn) && (!branchOn || r.branchId === branchOn) && (!late || r.overdue)
     && (!words.length || (hay => words.every(w => hay.includes(w)))([r.docNo, r.doc, r.party, r.requestedBy, r.rule ?? '', ...r.reasons].join(' ').toLowerCase())))
+  const together = tab === 'mine' ? shown.filter(r => r.bulk) : [], chosen = together.filter(r => picked.includes(r.id)).slice(0, 50)
+  const pick = (r: TaskRow) => setPicked(picked.includes(r.id) ? picked.filter(x => x !== r.id) : [...picked, r.id])
+  const approveMany = (rows: TaskRow[]) => void serverAct(() => approveManyOnServer(rows.map(r => r.id))).then(done => { if (done) { setMany({ rows, done }); setPicked([]) } })
   const filtered = !!(words.length || docOn || branchOn || late)
   const clear = () => { setFind(''); setDoc(''); setBranch(''); setLate(false) }
   const said = (row: TaskRow, what: Decision, status: string, left?: string) => {
@@ -96,6 +102,9 @@ export function ServerApprovals() {
         <select value={branchOn} onChange={e => setBranch(e.target.value)} aria-label={tx('Branch')} data-testid="pa-branch"><option value="">{tx('All branches')}</option>{branches.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
         <label className="ps-check"><input type="checkbox" checked={late} onChange={e => setLate(e.target.checked)} data-testid="pa-late" /> {tx('Overdue only')}</label>
       </div>
+      {together.length > 1 && <div className="pa-many" data-testid="pa-many">
+        <label className="ps-check"><input type="checkbox" checked={chosen.length === Math.min(together.length, 50)} onChange={e => setPicked(e.target.checked ? together.slice(0, 50).map(r => r.id) : [])} data-testid="pa-many-all" /> {tf('Choose all that can be approved together ({n})', { n: Math.min(together.length, 50) })}</label>
+        {chosen.length > 0 && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => setMany({ rows: chosen, done: null })} data-testid="pa-many-open">{tf('Approve {n} together…', { n: chosen.length })}</Btn>}</div>}
       <div className="card table-card pa-stack">
         {!rows ? <p className="small muted" style={{ padding: 14 }}>{tx('Loading…')}</p>
           : !rows.length ? <EmptyState title={EMPTY[tab][0]}>{tx(EMPTY[tab][1])}</EmptyState>
@@ -103,7 +112,7 @@ export function ServerApprovals() {
           <table className="dt dt-stack" data-testid="pa-table"><thead><tr><th>{tx('Document')}</th><th>{tx('For')}</th><th className="num">{tx('Value')}</th><th>{tx('Why it needs approval')}</th><th>{tx('Sent by')}</th><th>{tx('Status')}</th><th className="sticky-r" /></tr></thead>
             <tbody>{shown.map(r => <Fragment key={`${r.source}-${r.id}`}>
               <tr data-testid={`pa-row-${r.docNo}`}>
-                <td><button className="link" onClick={() => show(r)} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{tx(r.doc)} · {tx(r.branchName)}</div></td>
+                <td>{together.length > 1 && r.bulk && <input type="checkbox" className="pa-pick" checked={chosen.some(x => x.id === r.id)} onChange={() => pick(r)} aria-label={tf('Choose {no}', { no: r.docNo })} data-testid={`pa-pick-${r.docNo}`} />}<button className="link" onClick={() => show(r)} data-testid={`pa-open-${r.docNo}`}><b>{r.docNo}</b></button><div className="small muted">{tx(r.doc)} · {tx(r.branchName)}</div></td>
                 <td data-stack-label={tx('For')}>{r.party || '–'}</td><td className="num" data-stack-label={tx('Value')}>{r.amount == null ? '–' : fmtAED(Number(r.amount))}</td>
                 <td data-stack-label={tx('Why it needs approval')}><div>{r.reasons.join('; ')}{(r.rule || r.note) && <div className="small muted">{r.rule ? tf('Rule: {rule}', { rule: r.rule }) : ''}{r.levels > 1 ? ` · ${tf('level {level} of {levels}', { level: r.level, levels: r.levels })}` : ''}{r.note ? ` · ${tf('note: {note}', { note: r.note })}` : ''}</div>}</div></td>
                 <td data-stack-label={tx('Sent by')}><div>{r.requestedBy || '–'}<div className="small muted">{when(r.requestedAt)}</div></div></td>
@@ -124,6 +133,7 @@ export function ServerApprovals() {
             </Fragment>)}</tbody></table>)}
       </div>
       <Delegates />
+      {many && <Many rows={many.rows} done={many.done} busy={busy} onClose={() => setMany(null)} onApprove={() => approveMany(many.rows)} />}
       {review && <Review row={review} busy={busy} onClose={() => setReview(null)} onApprove={() => decide(review, 'approve')} onReject={() => askWhy(review, 'reject')} />}
       {move && <Reassign row={move} onClose={() => setMove(null)} />}
       {ask && <Modal title={tf(ask.what === 'reject' ? 'Reject {no}' : 'Send {no} back for revision', { no: ask.row.docNo })} onClose={() => setAsk(null)} actions={<>
@@ -135,6 +145,21 @@ export function ServerApprovals() {
       </Modal>}
     </div>
   )
+}
+
+/** What is about to be approved together, and after that what happened to each document. */
+function Many({ rows, done, busy, onClose, onApprove }: { rows: TaskRow[]; done: ManyResult | null; busy: boolean; onClose: () => void; onApprove: () => void }) {
+  const of = (r: TaskRow) => done?.results.find(x => x.id === r.id)
+  const total = rows.every(r => r.amount != null) ? rows.reduce((n, r) => n + Number(r.amount), 0) : null
+  return <Modal title={done ? tf('{n} of {all} approved', { n: done.approved, all: rows.length }) : tf('Approve {n} documents together?', { n: rows.length })} onClose={onClose} actions={done ? <Btn variant="primary" onClick={onClose} data-testid="pa-many-close">Close</Btn>
+    : <><Btn variant="primary" disabled={busy} onClick={onApprove} data-testid="pa-many-save">{tf('Approve {n}', { n: rows.length })}</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
+    <div data-testid="pa-many-pop">
+      {!done && <p className="small muted">{tx('Each document is checked again on its own. To reject or send one back, use its own buttons.')}</p>}
+      <ul className="ps-list pa-many-list">{rows.map(r => { const x = of(r); return <li key={r.id} data-testid={`pa-many-${r.docNo}`}><div><b>{r.docNo}</b> <span className="small muted">{tx(r.doc)} · {tx(r.branchName)}</span><div className="small">{r.party}{r.reasons.length > 0 ? ` · ${r.reasons.join('; ')}` : ''}</div>
+        {x && (x.ok ? <div className="small">{x.status === 'approved' ? tx('Approved. The person who sent it has been told.') : x.waitingFor ? tf('Approved by you. It still waits for {left}.', { left: x.waitingFor }) : tx('Approved at your level. It now waits for the next level.')}</div> : <div className="small ps-problems">{tx(x.problem ?? '')}</div>)}</div>
+        <span className="pa-many-v">{r.amount == null ? '–' : fmtAED(Number(r.amount))}{x && <Badge tone={x.ok ? 'green' : 'red'}>{tx(x.ok ? 'Approved' : 'Not approved')}</Badge>}</span></li> })}</ul>
+      {!done && total != null && <p className="pa-many-total"><b>{tx('Total')}</b> <b>{fmtAED(total)}</b></p>}
+    </div></Modal>
 }
 
 /** A document without a panel of its own (leave, payroll, material request, muster, estimate): its facts and lines, and the decision. */

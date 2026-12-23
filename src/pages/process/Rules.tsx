@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { Btn, Field, Modal } from '../../components/ui'
 import { t as tx } from '../../lib/i18n'
+import { BULK_GATES } from '../../lib/process'
 import type { ApprovalRule, Cond, Level, Setup } from '../../lib/process'
 import { WhenEditor, newGroup, whenProblem } from './Conditions'
 import { GroupPop } from './Approvers'
@@ -133,6 +134,7 @@ export function RuleFlags({ r, onChange }: { r: ApprovalRule; onChange: (r: Appr
     <div className="ps-checks">
       <label className="ps-check"><input type="checkbox" checked={!!r.separate} onChange={e => { const n: ApprovalRule = { ...r, separate: true }; if (!e.target.checked) delete n.separate; onChange(n) }} data-testid="ps-rule-separate" /> A different person at each level</label>
       <label className="ps-check"><input type="checkbox" checked={r.ownerSelf === false} onChange={e => { const n: ApprovalRule = { ...r, ownerSelf: false }; if (!e.target.checked) delete n.ownerSelf; onChange(n) }} data-testid="ps-rule-ownerself" /> An Owner may not approve their own document (unless there is no other Owner)</label>
+      {BULK_GATES.includes(r.gate) && <label className="ps-check"><input type="checkbox" checked={!!r.bulk} onChange={e => { const n: ApprovalRule = { ...r, bulk: true }; if (!e.target.checked) delete n.bulk; onChange(n) }} data-testid="ps-rule-bulk" /> {tx('Can be approved together with others in My Tasks. Use it for small, everyday documents.')}</label>}
     </div>
   </>
 }
