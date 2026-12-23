@@ -80,7 +80,7 @@ function ActionPop({ first, isNew, triggers, setup, flow, names, party, isCompan
   const save = () => { const { due, amountFrom, branchIds, partyIds, email, stays, ...rest } = a
     onSave({ ...rest, title: a.title.trim(), days: late ? a.days : 0, ...(due === undefined ? {} : { due }), ...(amountFrom === undefined ? {} : { amountFrom }), ...(branchIds?.length ? { branchIds } : {}), ...(partyIds?.length ? { partyIds } : {}), ...(email ? { email } : {}), ...(stays ? { stays } : {}) }) }
   const problem = a.title.trim().length < 3 ? tx('Say what is to be done.') : nobody ? tx('Choose who gets it.') : late && !a.days ? tx('Enter after how many days.') : ''
-  const more = !!(a.amountFrom !== undefined || a.branchIds?.length || a.partyIds?.length || a.email || a.stays || a.groups.length || a.users.length)
+  const [more] = useState(() => { const a = first; return !!(a.amountFrom !== undefined || a.branchIds?.length || a.partyIds?.length || a.email || a.stays || a.groups.length || a.users.length) })
   const check = (on: boolean, label: React.ReactNode, act: () => void, testid: string, key?: string) => <label key={key ?? testid} className="ps-check"><input type="checkbox" checked={on} onChange={act} data-testid={testid} /> {label}</label>
   return (
     <Modal title={tx(isNew ? 'New automatic task' : 'Automatic task')} onClose={onClose} actions={<><Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={save} data-testid="ps-auto-save">Save</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
@@ -97,7 +97,7 @@ function ActionPop({ first, isNew, triggers, setup, flow, names, party, isCompan
         <Field label="Who gets it" required wide hint={tx('Any one of them can do it. Only people who work in the document’s branch are asked.')}><div className="ps-checks">
           {check(a.maker, tx('The person who made the document'), () => who({ maker: !a.maker }), 'ps-auto-maker')}
           {setup.roles.map(r => check(a.roles.includes(r.id), r.name, () => who({ roles: tog(a.roles, r.id) }), `ps-auto-role-${r.id}`))}
-          {setup.catalog.positions.map(x => check(a.positions.includes(x.id), tx(x.label), () => who({ positions: tog(a.positions, x.id) }), `ps-auto-pos-${x.id}`))}</div></Field>
+          {setup.catalog.positions.map(x => check(a.positions.includes(x.id), <>{tx(x.label)} <span className="muted small">({tx(x.help)})</span></>, () => who({ positions: tog(a.positions, x.id) }), `ps-auto-pos-${x.id}`))}</div></Field>
         <Field label="Finish within (days)" hint={tx('Leave empty for no date. It then shows as overdue once the date has passed.')}><input type="number" min={0} max={365} value={a.due ?? ''} onChange={e => set({ due: whole(e.target.value) })} data-testid="ps-auto-due" /></Field>
         <details open={more || undefined} data-testid="ps-auto-more"><summary>{tx('More choices')}</summary>
           <Field label="Or by group" wide><div className="ps-checks">{setup.groups.filter(g => g.active || a.groups.includes(g.id)).map(g => check(a.groups.includes(g.id), <>{g.name} <span className="muted small">({g.members.length})</span></>, () => who({ groups: tog(a.groups, g.id) }), `ps-auto-group-${g.name}`, g.id))}
