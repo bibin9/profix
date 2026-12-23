@@ -160,7 +160,7 @@ test.describe('customer advance on the server', () => {
     await expect(page.getByTestId(`cadv-amt-${invNo}`)).toHaveValue('210')
     await page.getByTestId(`cadv-apply-${invNo}`).click()
     await okToast(page, 'Advance applied')
-    await expect(page.getByTestId('cadv-detail')).toContainText(`Invoice ${invNo}`)
+    await expect(page.getByTestId('cadv-detail')).toContainText(`Set against ${invNo}`)
     await expect(page.getByTestId(`cadv-apply-${invNo}`)).toHaveCount(0)
     await shot(page, 'srv-cadv-02-applied')
     await page.getByTestId('cadv-refund').click()

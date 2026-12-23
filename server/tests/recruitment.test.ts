@@ -77,7 +77,7 @@ test('on hold, reopen, close; reject needs a reason; filled only when everyone i
   const j = await ok(send('/api/job-openings', { title: 'Storekeeper', department: 'Warehouse', branchId: 'BR-SHJ', positions: 2, payMin: '3000', payMax: '4500' }, OWN))
   assert.equal((await send(`/api/job-openings/${j.id}/status`, { status: 'Filled' }, HR)).statusCode, 400)
   assert.equal((await ok(send(`/api/job-openings/${j.id}/status`, { status: 'On hold' }, HR))).status, 'On hold')
-  assert.equal((await send(`/api/job-openings/${j.id}/applicants`, { name: 'A', phone: '1' }, HR)).statusCode, 409)
+  assert.equal((await send(`/api/job-openings/${j.id}/applicants`, { name: 'A', phone: '0501234567' }, HR)).statusCode, 409)
   assert.equal((await ok(send(`/api/job-openings/${j.id}/status`, { status: 'Open' }, HR))).status, 'Open')
   const a = await ok(send(`/api/job-openings/${j.id}/applicants`, { name: 'Ali', phone: '+971500000001', source: 'Walk-in' }, HR))
   assert.equal((await send(`/api/applicants/${a.id}/reject`, { reason: '' }, HR)).statusCode, 400)

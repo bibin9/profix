@@ -9,6 +9,7 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { lockedMonth, monthEnd } from './hr.js'
 import { parsePunchLog, type Punch } from '../punchlog.js'
+import { checkFields } from '../masterFields.js'
 
 /* HR time on the server (full test 9 Dec): Check-in, Site Muster and Punching Machines.
    - A check-in is one person's day: time in, time out, the source (device, mobile, HR by hand) and, on a site, the project.
@@ -597,7 +598,7 @@ export async function hrTimeRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
     const b = DeviceIn.parse(req.body)
-    if (b.ip && !/^(\d{1,3}\.){3}\d{1,3}$/.test(b.ip)) throw badRequest('Enter the IP address as four numbers, for example 192.168.1.201.')
+    checkFields(b, null, { name: 'name', ip: 'ip' })
     return withCompany(db, p.companyId, async tx => {
       const w = await where(tx, p, b)
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`punch-device:${p.companyId}`])

@@ -4,6 +4,7 @@ import { withCompany } from '../db.js'
 import { audit } from '../audit.js'
 import { can, requirePerm, canBranch, badRequest, notFound } from '../access.js'
 import { me } from '../app.js'
+import { checkFields } from '../masterFields.js'
 
 /* Masters > Departments on the server (full test 9 Dec): the departments and job titles of people still working, with
    headcount (and monthly pay for HR). Renaming one moves everyone in it, in every branch. */
@@ -26,6 +27,7 @@ export async function departmentRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
     const b = z.object({ kind: z.enum(['department', 'designation']), from: z.string().min(1).max(80), to: z.string().trim().min(1, 'Enter the new name.').max(80) }).parse(req.body)
+    checkFields(b, null, { to: 'name' })
     if (b.from === b.to) throw badRequest('The new name is the same as the old one.')
     return withCompany(db, p.companyId, async tx => {
       const r = await tx.query(`UPDATE employee SET ${b.kind}=$3, version=version+1 WHERE company_id=$1 AND ${b.kind}=$2 AND status='Active'`, [p.companyId, b.from, b.to])
