@@ -39,6 +39,12 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Under Who approves, tick a role or named people. Add a second level if two people must agree one after the other. Click Add rule.' },
         { do: 'Click Done, then Publish, and write a short note.', see: 'The new version is live. Documents already in progress keep the setup they started with.' },
       ] },
+      { title: 'Or draw it on the Canvas', screen: 'settings:process', clicks: [
+        { do: 'Click Canvas next to Simple, then pick a document in the Documents list.', see: 'The same rules as a chart: rules from top to bottom, approvals from left to right.' },
+        { do: 'Click Ready-made and pick one, for example Approval by amount. Set the amounts and who approves, then click Add to the draft.' },
+        { do: 'Drag Rule or Approval onto a + to add a step, or drag a step to move it. Click a step to change it on the right.', see: 'Undo and Redo are above the chart. A red mark shows what still has to be finished.' },
+        { do: 'Click Save draft, then Publish, as in the Simple view.' },
+      ] },
       { title: 'Test it', screen: 'settings:process', clicks: [
         { do: 'Click Test a document, enter an amount and a branch.', see: 'It says which rule catches it and who would approve.' },
       ] },
@@ -276,6 +282,7 @@ export const DEC22_TERMS: Term[] = [
   { term: 'Draft number (DRF)', meaning: 'The temporary number of a saved draft. The document gets its own number, such as INV or GRN, when it is posted.' },
   { term: 'Amend', meaning: 'Correct a posted document with a reason. It keeps its number and date; the old posting is replaced by the new one.' },
   { term: 'Workflow Studio', meaning: 'The screen where the Owner decides which steps are used, what needs approval and by whom.' },
+  { term: 'Canvas', meaning: 'The chart view in Workflow Studio. It shows and changes the same approval rules as the Simple view.' },
   { term: 'Delegate', meaning: 'The person who decides approvals for someone who is away.' },
   { term: 'Part approved', meaning: 'A stock request where the other branch agreed to send less than was asked, with the reason.' },
   { term: 'Landed cost', meaning: 'The full cost of goods once freight, duty and clearing are added to the supplier\'s price.' },
