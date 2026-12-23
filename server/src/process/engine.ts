@@ -329,7 +329,7 @@ export async function docRows(tx: Tx, companyId: string, docType: DocType, ids: 
 }
 
 /** What the rules can look at on a document: its total, discounts, margin, item categories and the customer's credit. */
-async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, wantCredit: boolean, uses: Set<FieldId> = new Set(), makerId?: string): Promise<Facts> {
+export async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, wantCredit: boolean, uses: Set<FieldId> = new Set(), makerId?: string): Promise<Facts> {
   const f: Facts = { amount: Number(d.amount), maxDiscountPct: 0, minMarginPct: null, overCreditLimit: false, categories: [], branchId: d.branchId, serviceOnly: false, cashSale: false }
   if (d.posted) {
     await postedFacts(tx, companyId, docType, d, d.posted, wantCredit, f)
@@ -474,7 +474,7 @@ export async function names(tx: Tx, companyId: string): Promise<Names> {
 }
 
 /** Who approves when the credit limit is set to "send for approval" and no rule of the company's own covers it: roles that post in Finance. */
-function creditRule(n: Names): ApprovalRule {
+export function creditRule(n: Names): ApprovalRule {
   const roles = [...n.roles].filter(([, r]) => r.perms.finance?.includes('post')).map(([id]) => id)
   return { id: 'credit-limit', name: 'Customer over credit limit', gate: GATES.sales_order.gate, active: true, conditions: { overCreditLimit: true }, levels: [{ name: 'Finance', need: 'any', roles: roles.length ? roles : ['owner'], users: [] }] }
 }

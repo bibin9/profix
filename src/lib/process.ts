@@ -47,7 +47,12 @@ export interface Setup {
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
   heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
 }
+/** One step of a whole process walked through. */
+export interface WalkStep { id: string; label: string; state: 'runs' | 'optional' | 'skipped' | 'off' | 'aside' | 'not_needed'; joined: boolean; why: string | null; who: string[]; more: number; draft: boolean; fields: string[]; moves: string | null; told: string[]
+  levels: { level: number; people: string[]; remindAt: string | null; lateAt: string | null }[]; problems: string[] }
 export interface SimResult {
+  walk: { order: string | null; orders: string[]; steps: WalkStep[]; approvals: number; problems: number }
+  doc: { docNo: string; doc: string; party: string; amount: string | null; branch: string; maker: string | null } | null
   steps: { id: string; label: string; mode: StepMode; locked: boolean; skipped: boolean; skipReason: string | null }[]
   gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; with?: true; need: string; min?: number; approvers: string[]; reminder: string | null; escalation: string | null }[] }[]
   rules: Required<Rules>; sources: { scope: string; versionNo: number; label: string }[]

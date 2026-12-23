@@ -1284,6 +1284,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Test, then publish', clicks: [
       { do: 'Click Test a document, enter a sample amount and branch.', see: 'Which rule would hold it and who would approve, before anyone is affected.' },
+      { do: 'To test with a real document, type its number under Use a saved document.', see: 'Every step in order, with who can do it, who approves and by when, what it moves in stock and in the books, and a warning where nobody could act. The document is not changed.' },
       { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
     ] },
     { title: 'Approve, reject or send back', clicks: [

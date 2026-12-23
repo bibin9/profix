@@ -1,8 +1,10 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'order-of-documents': 'Which document comes first in this test, for example the invoice before the delivery. Only the orders your setup allows are listed.',
   'order-of-purchase-documents': 'Which comes first when you buy: the goods receipt or the supplier bill. The first choice is what the screens lead with; tick the other to allow it too.',
   'order-of-sales-documents': 'Which comes first when you sell: the delivery note, the invoice or the payment. The first choice is what the screens lead with; tick others to allow them too.',
   'still-to-invoice': 'What can go on this invoice now. Where the invoice comes first, this includes goods still in the store.',
+  'use-a-saved-document': 'The number of a document already saved. The test then uses its own amount, lines, branch and sender. The document itself is not changed.',
   'why-is-it-moved': 'The reason the approval goes to someone else, such as leave. It is kept in the audit log.',
   'when-is-it-asked': 'After the approval before it, or at the same time. Those asked at the same time are told together, and the document goes on when all of them have approved.',
   'which-approval-is-moved': 'The document waits for more than one approval now. Only the one you choose goes to the other person.',

@@ -3,12 +3,13 @@ import { z, ZodError } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
+import { SAVED_DOCS, walk } from '../process/walk.js'
 import { mailSettings, mailReady } from '../mail.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
@@ -17,6 +18,20 @@ import { mailSettings, mailReady } from '../mail.js'
 const canView = (p: Principal) => can(p, 'settings', 'view') || can(p, 'finance', 'view')
 const canEdit = (p: Principal) => can(p, 'settings', 'create')
 const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the Workflow Studio setup.') }
+
+/** A saved document to test with, by its number, and what the rules would look at on it. Only one this person may open. */
+async function savedDoc(tx: Tx, p: Principal, flow: Flow, docNo: string) {
+  const module = ({ sales: 'sales', purchase: 'procurement', transfer: 'inventory', books: 'finance' } as const)[flow]
+  if (can(p, module, 'view') || can(p, 'finance', 'view')) for (const type of SAVED_DOCS[flow] ?? []) {
+    const kind = type === 'sales_return' ? ` AND kind='sales'` : type === 'purchase_return' ? ` AND kind='purchase'` : ''
+    const id = (await tx.query<{ id: string }>(`SELECT id FROM ${GATES[type].table} WHERE company_id=$1 AND lower(doc_no)=lower($2)${kind} LIMIT 1`, [p.companyId, docNo])).rows[0]?.id
+    const d = id ? (await proc.docRows(tx, p.companyId, type, [id])).get(id) : undefined
+    if (!d || !canBranch(p, d.branchId)) continue
+    const facts = await proc.factsOf(tx, p.companyId, type, d, true, new Set(FIELDS.map(f => f.id)))
+    return { type, d, facts, department: d.createdBy ? (await tx.query<{ department: string }>('SELECT department FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, d.createdBy])).rows[0]?.department || null : null }
+  }
+  throw notFound(`Document ${docNo}`)
+}
 
 /** Working hours and holidays as the screen shows and saves them; the usual hours, switched off, until they are set. */
 async function calendarSetup(tx: Tx, companyId: string) {
@@ -379,9 +394,13 @@ export async function processRoutes(app: FastifyInstance) {
       overCreditLimit: z.boolean().default(false), category: z.string().max(80).default(''), serviceOnly: z.boolean().default(false), cashSale: z.boolean().default(false),
       makerId: z.string().max(80).optional(), warehouse: z.string().max(80).optional(), currency: z.string().max(10).optional(), partyId: z.string().max(80).optional(), partyGroup: z.string().max(80).optional(),
       creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
+      /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
+      /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       await ensureTemplates(tx, p.companyId)
+      const saved = b.docNo ? await savedDoc(tx, p, b.flow, b.docNo) : null
+      if (saved) { b.branchId = saved.d.branchId; b.makerId = saved.d.createdBy ?? undefined; b.department = undefined }
       proc.forget(tx, p.companyId)
       const ctx = await proc.loadCtx(tx, p.companyId)
       let tpls = ctx.tpls
@@ -391,7 +410,7 @@ export async function processRoutes(app: FastifyInstance) {
         if (d) tpls = [...tpls.filter(x => !(x.flow === t.flow && x.scope === t.scope_kind && x.branchId === t.branch_id && x.department === t.department)),
           { flow: t.flow, scope: t.scope_kind, branchId: t.branch_id, department: t.department, versionId: d.id, versionNo: d.version_no, def: d.definition }]
       }
-      const { def, sources } = proc.effective({ ...ctx, tpls }, b.flow, b.branchId, b.department || null)
+      const { def, sources } = proc.effective({ ...ctx, tpls }, b.flow, b.branchId, b.department || saved?.department || null)
       const roles = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const users = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM app_user WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const branches = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM branch WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
@@ -399,15 +418,17 @@ export async function processRoutes(app: FastifyInstance) {
       const at = b.makerId ? { branch_id: b.branchId, requested_by: b.makerId } : undefined
       const labels: Record<string, string> = {}
       for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
-      const facts = { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
+      const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
         more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
+      const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
       const gates = CATALOG[b.flow].steps.filter(s => s.gate).map(s => {
         const g = GATES[s.gate!]
         const rules = def.approvals.filter(r => r.active && r.gate === g.gate)
         let hit = rules.map(r => ({ r, m: proc.ruleHolds(r, facts, id => roles.get(id) ?? bn(id)) })).find(x => x.m.ok)
-        const creditOnly = !hit && s.gate === 'sales_order' && def.rules.creditLimit === 'approval' && b.overCreditLimit
+        const creditOnly = !hit && s.gate === 'sales_order' && def.rules.creditLimit === 'approval' && facts.overCreditLimit
+        holds.push({ step: s.id, rule: hit?.r ?? (creditOnly ? proc.creditRule(n) : null) })
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
           reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
@@ -420,7 +441,9 @@ export async function processRoutes(app: FastifyInstance) {
         const skip = mode === 'mandatory' && !s.locked ? def.skips.filter(k => k.step === s.id).find(k => proc.matches(k.conditions, facts, bn).ok) : undefined
         return { id: s.id, label: s.label, mode, locked: !!s.locked, skipped: !!skip, skipReason: skip ? (skip.name || proc.matches(skip.conditions, facts, bn).reasons.join(', ')) : null }
       })
-      return { steps, gates, rules: def.rules, sources: sources.map(s => ({ ...s, label: s.scope === 'company' ? 'Company' : s.scope.startsWith('branch:') ? `Branch ${bn(s.scope.slice(7))}` : `Department ${s.scope.slice(11)}` })) }
+      const skipped = new Map(steps.filter(s => s.skipped).map(s => [s.id, s.skipReason]))
+      const whole = walk({ flow: b.flow, def, facts, n, branchId: b.branchId, ...(b.makerId ? { makerId: b.makerId } : {}), ...(b.order ? { order: b.order } : {}), holds, skipped })
+      return { walk: whole, doc: saved ? { docNo: saved.d.docNo, doc: GATES[saved.type].doc, party: saved.d.partyName, amount: saved.type === 'transfer' && !seesStockCost(p) ? null : saved.d.amount, branch: bn(b.branchId), maker: users.get(b.makerId ?? '') ?? null } : null, steps, gates, rules: def.rules, sources: sources.map(s => ({ ...s, label: s.scope === 'company' ? 'Company' : s.scope.startsWith('branch:') ? `Branch ${bn(s.scope.slice(7))}` : `Department ${s.scope.slice(11)}` })) }
     })
   })
 

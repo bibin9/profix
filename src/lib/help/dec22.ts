@@ -47,6 +47,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Test it', screen: 'settings:process', clicks: [
         { do: 'Click Test a document, enter an amount and a branch.', see: 'It says which rule catches it and who would approve.' },
+        { do: 'Or type the number of a saved quotation, order or transfer under Use a saved document.', see: 'The whole process from the first document to the last: who can do each step, who approves and by when, what moves in stock and in the books, and a warning where a step would get stuck. Nothing is saved.' },
       ] },
       { title: 'When someone is away', screen: 'reports:approvals', clicks: [
         { do: 'The approver clicks Add delegate under Out of office and picks who decides for them and until when.' },

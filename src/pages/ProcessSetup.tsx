@@ -1,7 +1,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { ArrowDown, Bell, CalendarClock, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, LayoutTemplate, List, Workflow } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
@@ -19,6 +19,7 @@ import type { Tested } from './process/Canvas'
 import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../lib/flowChart'
 import { StudioDocs } from './process/StudioDocs'
 import { t as tx, tf } from '../lib/i18n'
+import { fmtAED } from '../lib/util'
 import { BUY_USUAL, SALE_USUAL, chooseStandard, toggleAlso } from '../lib/docOrder'
 
 /* Settings › Workflow Studio (server build; Process Setup until 22 Dec): one screen where an administrator sets how sales, purchase and stock
@@ -449,24 +450,31 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, onClose, onRestore }
 function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResult, onClose }: { /** the answer, and whether it is for the setup as it stands on the screen */ onResult: (r: SimResult, draft: boolean) => void; setup: Setup; flow: Flow; tpl: Template; work: Override; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
   const { toast, idx } = useApp()
   const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft,
-    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false })
+    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, docNo: '' })
   const [res, setRes] = useState<SimResult | null>(null)
   // the extra questions appear only where a rule of this flow (live or being edited) asks about them
   const uses = (id: string) => JSON.stringify(setup.templates.filter(t => t.flow === flow).map(t => [t.live?.definition, t.draft?.definition])).includes(`"field":"${id}"`) || JSON.stringify(work).includes(`"field":"${id}"`)
   const sales = flow === 'sales'
-  const go = async () => {
+  // the latest saved documents, offered while a number is typed; the server looks any other one up
+  const d = idx.data
+  const savedDocs = (flow === 'sales' ? [...d.quotations, ...d.salesOrders].map(x => ({ no: x.no, name: idx.customers.get(x.customerId)?.name ?? '' }))
+    : flow === 'purchase' ? [...d.pos, ...d.purchaseReturns].map(x => ({ no: x.no, name: idx.suppliers.get(x.supplierId)?.name ?? '' }))
+      : flow === 'transfer' ? d.transfers.map(x => ({ no: x.no, name: `${idx.whs.get(x.fromWh)?.name ?? ''}, ${idx.whs.get(x.toWh)?.name ?? ''}` })) : []).slice(-150).reverse()
+  const go = async (order?: string) => {
     try {
       if (f.useDraft && dirty && !(await saveDraft())) return
       const r = await simulateOnServer({ flow, branchId: f.branchId, ...(f.department ? { department: f.department } : {}), ...(f.useDraft ? { draftTemplateId: tpl.id } : {}), amount: Number(f.amount) || 0, discountPct: Number(f.discountPct) || 0, marginPct: f.marginPct.trim() === '' ? null : Number(f.marginPct),
         overCreditLimit: f.overCreditLimit, category: f.category, serviceOnly: f.serviceOnly, cashSale: f.cashSale, newParty: f.newParty, warrantyCase: f.warrantyCase, currency: f.currency, creditDays: f.creditDays.trim() === '' ? null : Number(f.creditDays),
-        ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}) })
+        ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}), ...(order ? { order } : {}), ...(f.docNo.trim() ? { docNo: f.docNo.trim() } : {}) })
       setRes(r); onResult(r, f.useDraft)
     } catch (e) { toast('err', (e as Error).message) }
   }
   return (
     <SidePanel title="Test a document" onClose={onClose} testid="ps-test-panel">
       <p className="small muted">Describe a document and see which steps it goes through and who would have to approve it. Nothing is saved.</p>
-      <div className="form-grid">
+      {flow !== 'books' && <Field label="Use a saved document" wide hint={tx('Type its number to test with its own amount, lines, branch and sender. Leave empty to describe one below.')}><input list="ps-t-docs" value={f.docNo} maxLength={60} placeholder={tx(flow === 'sales' ? 'e.g. a quotation or sales order number' : flow === 'purchase' ? 'e.g. a purchase order number' : 'e.g. a transfer number')} onChange={e => { setF({ ...f, docNo: e.target.value }); setRes(null) }} data-testid="ps-t-doc" /></Field>}
+      {flow !== 'books' && <datalist id="ps-t-docs">{savedDocs.map(x => <option key={x.no} value={x.no}>{x.name}</option>)}</datalist>}
+      {!f.docNo.trim() && <><div className="form-grid">
         <Field label="Branch" required><MasterSelect kind="branch" noOpen value={f.branchId} onChange={v => { setF({ ...f, branchId: v }); setRes(null) }} testid="ps-t-branch">{setup.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
         <Field label="Sent by" hint="Names the managers who would approve"><select value={f.makerId} onChange={e => setF({ ...f, makerId: e.target.value })} data-testid="ps-t-maker"><option value="">Anyone</option>{setup.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
         {setup.departments.length > 0 && <Field label="Maker's department"><select value={f.department} onChange={e => setF({ ...f, department: e.target.value })} data-testid="ps-t-dept"><option value="">Any</option>{setup.departments.map(d => <option key={d} value={d}>{d}</option>)}</select></Field>}
@@ -486,16 +494,28 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         {sales && <label className="ps-check"><input type="checkbox" checked={f.overCreditLimit} onChange={e => setF({ ...f, overCreditLimit: e.target.checked })} data-testid="ps-t-credit" /> Customer over credit limit</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.serviceOnly} onChange={e => setF({ ...f, serviceOnly: e.target.checked })} data-testid="ps-t-service" /> Services only</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.cashSale} onChange={e => setF({ ...f, cashSale: e.target.checked })} data-testid="ps-t-cash" /> Cash sale</label>}
+      </div></>}
+      <div className="ps-checks">
         {hasDraft && <label className="ps-check"><input type="checkbox" checked={f.useDraft} onChange={e => setF({ ...f, useDraft: e.target.checked })} data-testid="ps-t-draft" /> Try my unpublished changes</label>}
       </div>
       <div className="inline-form"><Btn variant="primary" icon={<FlaskConical size={15} />} onClick={() => void go()} data-testid="ps-t-run">Show what happens</Btn></div>
       {res && <div data-testid="ps-t-result">
         <p className="small muted">Setup used: {res.sources.length ? res.sources.map(s => `${s.label} v${s.versionNo}`).join(' + ') : 'the standard flow'}{f.useDraft ? ' (with your draft)' : ''}</p>
-        <ol className="ps-sim">{res.steps.map(s => { const g = res.gates.find(x => x.step === s.id); return <li key={s.id} className={s.mode === 'disabled' ? 'off' : ''} data-testid={`ps-t-step-${s.id}`}>
-          <b>{s.label}</b> <Badge tone={s.mode === 'disabled' ? 'neutral' : s.skipped ? 'blue' : s.mode === 'mandatory' ? 'teal' : 'neutral'}>{s.mode === 'disabled' ? 'Off' : s.skipped ? 'May be skipped' : MODE_LABEL[s.mode]}</Badge>
+        {res.doc && <p className="small" data-testid="ps-t-saved"><b>{tx(res.doc.doc)} {res.doc.docNo}</b> · {res.doc.party}{res.doc.amount === null ? '' : ` · ${fmtAED(Number(res.doc.amount))}`} · {res.doc.branch}{res.doc.maker ? ` · ${tf('sent by {who}', { who: res.doc.maker })}` : ''}</p>}
+        <p className={`small ps-walk-sum${res.walk.problems ? ' warn' : ''}`} data-testid="ps-t-sum">{res.walk.approvals === 0 ? tx('No approval on the way.') : res.walk.approvals === 1 ? tx('One document waits for approval.') : tf('{n} documents wait for approval.', { n: res.walk.approvals })} {res.walk.problems > 0 && <b>{res.walk.problems === 1 ? tx('One thing to look at.') : tf('{n} things to look at.', { n: res.walk.problems })}</b>}</p>
+        {res.walk.orders.length > 1 && <Field label="Order of documents"><select value={res.walk.order ?? ''} onChange={e => void go(e.target.value)} data-testid="ps-t-order">{res.walk.orders.map(o => <option key={o} value={o}>{tx([...setup.catalog.saleOrders, ...setup.catalog.buyOrders].find(x => x.id === o)?.label ?? o)}</option>)}</select></Field>}
+        <ol className="ps-sim">{res.walk.steps.map(w => { const s = res.steps.find(x => x.id === w.id)!, g = res.gates.find(x => x.step === s.id); return <li key={s.id} className={s.mode === 'disabled' ? 'off' : ''} data-testid={`ps-t-step-${s.id}`}>
+          <b>{s.label}</b> {w.joined && <Badge tone="blue">{tx('Together with the step before')}</Badge>} {w.state === 'not_needed' ? <Badge tone="neutral">{tx('Not needed for services')}</Badge> : w.state === 'aside' ? <Badge tone="neutral">{tx('Only if something comes back')}</Badge> : <Badge tone={s.mode === 'disabled' ? 'neutral' : s.skipped ? 'blue' : s.mode === 'mandatory' ? 'teal' : 'neutral'}>{s.mode === 'disabled' ? 'Off' : s.skipped ? 'May be skipped' : MODE_LABEL[s.mode]}</Badge>}
+          {w.who.length > 0 && <div className="small" data-testid={`ps-t-who-${s.id}`}>{tf('Done by {who}', { who: w.who.join(', ') })}{w.more > 0 ? ` ${tf('and {n} more', { n: w.more })}` : ''}{w.draft ? ` · ${tx('saved as a draft first')}` : ''}</div>}
+          {w.fields.length > 0 && <div className="small">{tf('Must be filled: {list}', { list: w.fields.join(', ') })}</div>}
           {s.skipped && <div className="small muted">{s.skipReason}</div>}
           {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{stagesOf(g.levels).map(s => <li key={s[0]}>{s.length > 1 ? `${tx('At the same time')}: ` : ''}{s.map(i => g.levels[i]!).map((l, k) => <Fragment key={l.level}>{k ? ' + ' : ''}{l.need === 'min' ? `at least ${l.min} of ${l.approvers.join(', ')}` : l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.reminder ? ` · reminder ${l.reminder}` : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</Fragment>)}</li>)}</ol></div>
-            : <div className="small muted" data-testid={`ps-t-gate-${s.id}`}>No approval needed.</div>)}
+            : w.state !== 'off' && w.state !== 'not_needed' && <div className="small muted" data-testid={`ps-t-gate-${s.id}`}>No approval needed.</div>)}
+          {w.levels.some(l => l.lateAt || l.remindAt) && <div className="small muted" data-testid={`ps-t-when-${s.id}`}>{tx('If it is sent now:')} {w.levels.filter(l => l.lateAt || l.remindAt).map(l => [l.remindAt ? tf('reminder on {date}', { date: companyWhen(l.remindAt, { year: false }) }) : '', l.lateAt ? tf('late on {date}', { date: companyWhen(l.lateAt, { year: false }) }) : ''].filter(Boolean).join(', ')).join(' + ')}</div>}
+          {f.makerId || res.doc?.maker ? w.levels.length > 0 && <div className="small" data-testid={`ps-t-people-${s.id}`}>{tf('Can approve: {list}', { list: w.levels.map(l => l.people.join(', ')).join(' → ') })}</div> : null}
+          {w.moves && <div className="small muted">{tx(w.moves)}</div>}
+          {w.told.length > 0 && <div className="small muted">{tf('Told: {list}', { list: w.told.join(', ') })}</div>}
+          {w.problems.map(x => <div key={x} className="small ps-walk-warn" data-testid={`ps-t-warn-${s.id}`}><AlertTriangle size={13} aria-hidden /> {x}</div>)}
         </li> })}</ol>
       </div>}
     </SidePanel>
