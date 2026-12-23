@@ -11,7 +11,7 @@ export function tipHome(tip: WaitTip, templates: Template[], flow: string, branc
   return t && now && !t.draft?.publishAt && changed(tip, now) ? t : undefined
 }
 /** After how long a first reminder: half the usual time, in whole hours, and before the approval escalates. */
-const remindAt = (hours: number, escalate?: number) => Math.min(Math.max(1, Math.round(hours / 2)), escalate ? Math.max(0.5, escalate / 2) : Infinity)
+const remindAt = (hours: number, escalate?: number) => Math.min(Math.max(1, Math.round(hours / 2)), escalate ? escalate / 2 : Infinity)
 
 function changed(tip: WaitTip, r: ApprovalRule): ApprovalRule | null {
   if (tip.kind === 'reminder') return r.levels.some(l => !l.remindAfterHours) ? { ...r, levels: r.levels.map(l => l.remindAfterHours ? l : { ...l, remindAfterHours: remindAt(tip.hours, l.escalateAfterHours) }) } : null
