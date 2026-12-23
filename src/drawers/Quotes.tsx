@@ -1,3 +1,4 @@
+import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
@@ -99,6 +100,7 @@ export function EnquiryView({ id }: { id: string }) {
       <Section title="Requested items (list prices)"><Lines lines={e.lines} /></Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the enquiry too (the customer's request, drawings, an LPO) */}
       <Attachments docType="enquiry" docId={e.id} canAdd={can('sales', 'create')} />
+      <RelatedDocs type="enquiry" id={e.id} />
       <RecordDetails ledger={false}><History docId={e.id} kind="enquiry" /></RecordDetails>
     </Drawer>
   )
@@ -351,6 +353,7 @@ export function QuoteView({ id }: { id: string }) {
           <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span><ItemFacts sku={x.sku} /></td>
             <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
+      <RelatedDocs type="quote" id={q.id} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">{tx('This quotation has passed its validity date.')}</p>}
     </Drawer>

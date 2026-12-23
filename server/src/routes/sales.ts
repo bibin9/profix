@@ -482,7 +482,22 @@ async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc 
     const toReceive = x.stock ? Decimal.max(D(x.delivered).minus(x.returned).minus(x.received), 0) : D(0)
     return { ...x, toDeliver: Decimal.max(toDeliver, 0).toFixed(4), toCredit: D(x.qty).minus(x.credited).toFixed(4), toReceive: toReceive.toFixed(4) }
   })
-  return { ...r.rows[0], lines }
+  // client list 23 Dec (SI-05): the payments, deposits and credits set against it, each with its own document
+  const settled = (await tx.query<{ kind: string; id: string; docNo: string; date: string; amount: string; useId: string | null; auto: boolean | null }>(
+    `SELECT * FROM (
+       SELECT 'receipt' AS kind, x.id, x.doc_no AS "docNo", to_char(x.doc_date,'YYYY-MM-DD') AS date, a.amount, NULL::text AS "useId", NULL::boolean AS auto
+         FROM customer_receipt_allocation a JOIN customer_receipt x ON x.company_id=a.company_id AND x.id=a.receipt_id
+        WHERE a.company_id=$1 AND a.invoice_id=$2 AND NOT EXISTS (SELECT 1 FROM settlement_reversal r WHERE r.company_id=x.company_id AND r.source_id=x.id)
+       UNION ALL
+       SELECT 'deposit', x.id, x.doc_no, to_char(u.doc_date,'YYYY-MM-DD'), u.amount, u.id, u.auto
+         FROM party_advance_use u JOIN party_advance x ON x.company_id=u.company_id AND x.id=u.advance_id
+        WHERE u.company_id=$1 AND u.doc_id=$2 AND u.kind='apply' AND NOT EXISTS (SELECT 1 FROM party_advance_use r WHERE r.company_id=u.company_id AND r.reverses=u.id)
+       UNION ALL
+       SELECT 'credit', x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD'), x.applied, NULL, NULL FROM credit_note x WHERE x.company_id=$1 AND x.invoice_id=$2 AND x.applied > 0
+       UNION ALL
+       SELECT 'contra', x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD'), a.amount, NULL, NULL FROM contra_invoice a JOIN contra x ON x.company_id=a.company_id AND x.id=a.contra_id WHERE a.company_id=$1 AND a.invoice_id=$2
+     ) s ORDER BY date, "docNo"`, [companyId, id])).rows
+  return { ...r.rows[0], lines, settled }
 }
 
 function invoiceActions(p: Principal, v: IDoc) {

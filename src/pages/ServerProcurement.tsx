@@ -1,3 +1,4 @@
+import { RelatedDocs } from '../drawers/Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { tStatus, t as tx } from '../lib/i18n'
@@ -91,6 +92,7 @@ export function ServerMaterialRequestsPage() {
             {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
             {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
           </div>}
+          <RelatedDocs type="mr" id={mr.id} />
           <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
         </div>
       </Section>}
@@ -177,6 +179,7 @@ export function ServerSupplierQuotesPage() {
             <Btn variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen || (notBest && reason.trim().length < 3)} onClick={award} data-testid="rfq-award">Award and raise PO</Btn>
             {rfq.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => cancelRfqOnServer(rfq.id), `${rfq.docNo} cancelled.`).then(r => { if (r) void reload() })} data-testid="rfq-cancel">Cancel RFQ</Btn>}
           </div>}
+          <RelatedDocs type="rfq" id={rfq.id} />
           <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
         </div>
       </Section>}

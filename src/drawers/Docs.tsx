@@ -1,3 +1,5 @@
+import { InvoiceSettled } from './InvoiceSettled'
+import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tCount, tf, tStatus } from '../lib/i18n'
 import { draftTitle, keptDate } from '../lib/draftTitle'
@@ -477,6 +479,7 @@ export function TransferView({ id }: { id: string }) {
         {t.status === 'Requested' && <p className="muted small" data-testid="trq-waiting">{tf('Waiting for {wh} to approve. Nothing moves until it is approved and dispatched.', { wh: from.name })}</p>}
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
+      <RelatedDocs type="transfer" id={t.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={tx(t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')} />
         : server ? <p className="muted small" data-testid="postings-where">{tx(t.dispatch ? (t.status === 'In Transit' ? 'Its dispatch is posted to the ledger: the value moved from stock to goods in transit. The receipt posts when the goods arrive. The ledger itself is open to Finance.' : 'Its dispatch and receipt are posted to the ledger under this transfer\'s number. The ledger itself is open to Finance.') : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')}</p>
         : <Postings sourceId={t.id} empty={t.dispatch ? undefined : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} />}</Section>
@@ -771,6 +774,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
       </Section>
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
+      <RelatedDocs type="po" id={po.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{(() => {
         // UAT 11 Dec (5c): the order posts nothing itself; its goods receipts, bills and the payments of those bills do
         const poBills = idx.data.bills.filter(b => b.poId === po.id || !!b.poIds?.includes(po.id))
@@ -1367,6 +1371,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       <Attachments docType="sales_order" docId={so.id} canAdd={can('sales', 'create')} />
       {/* BRD v1.3, BR-79: the signed delivery note and other papers, on each delivery note of the order */}
       {server && <DeliveryNoteDocs notes={dels.map(x => ({ id: x.event.id, no: x.event.no }))} />}
+      <RelatedDocs type="so" id={so.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{(() => {
         // UAT 11 Dec (5c): the order posts nothing itself; its delivery notes, invoices and the receipts against them do
         const docs = chainPostingDocs({ deliveries: dels.map(x => ({ id: x.event.id, no: x.event.no })), invoices: invs, payments: idx.data.payments.filter(x => x.kind === 'receipt') }).map(linkOpen)
@@ -1475,6 +1480,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
           <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc & import('../lib/types').LineUnit & { lineNet?: number; lineVat?: number })[]).map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} {...unitShown(l)} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td><td className="num" data-testid={`inv-incl-${l.sku}`}>{fmtAED(l.lineVat != null && l.lineNet != null ? round2(l.lineNet + l.lineVat) : lineInclVat(l.qty * l.price, undefined))}</td></tr>)}</tbody></table>
         {invDisc && (() => { const x = discountSummary(lines as ({ qty: number; price: number } & import('../lib/types').LineDisc)[]); return <div className="totals" data-testid="inv-discounts"><span>{tx('Gross')} {fmtAED(x.gross)}</span><span>Discount −{fmtAED(round2(x.gross - x.net))}</span><span>{tx('Net')} {fmtAED(x.net)}</span></div> })()}
       </Section>}
+      {server && <InvoiceSettled inv={inv} bal={bal} />}
       {returns.length > 0 && <Section title="Returns and credit notes">
         <table className="dt"><tbody>{returns.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'srn', id: r.id })}><td className="link">{r.creditNoteNo}</td><td>{fmtDate(r.date)}</td><td>{r.reason}</td><td className="num">{fmtAED(r.total)}</td></tr>)}</tbody></table>
       </Section>}
@@ -1497,6 +1503,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
       <Attachments docType="sales_invoice" docId={inv.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       {/* BR-79: the invoice's own delivery notes (an invoice with goods to follow has no order to show them on) */}
       {server && detail && <DeliveryNoteDocs notes={detail.deliveries.map(x => ({ id: x.id, no: x.docNo }))} />}
+      <RelatedDocs type="invoice" id={inv.id} />
       {/* 17 Dec: the invoice shows its own ledger entries too, as every posted document does (16 Dec, 7.1); for a user who may see the ledger */}
       {(() => { const ledger = !server || can('finance', 'view'); return <RecordDetails ledger={ledger}>{ledger && <Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={inv.id} /> : <Postings sourceId={inv.id} />}</Section>}
         <History docId={inv.id} kind="sales_invoice" /></RecordDetails> })()}

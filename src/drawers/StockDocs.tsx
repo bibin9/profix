@@ -1,3 +1,4 @@
+import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf } from '../lib/i18n'
 import { draftTitle } from '../lib/draftTitle'
@@ -112,6 +113,7 @@ export function LCVView({ id }: { id: string }) {
         <tbody>{l.alloc.map((a, i) => { const m = idx.data.movements.find(x => x.id === a.movementId), was = a.unitCost ?? m?.unitCost ?? 0; return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><td className="num">{fmtQty(a.qty)}</td><td className="num">{fmtRate(was)}</td><td className="num" data-testid={`lcv-added-${a.sku}`}>{fmtAED(added[i]!)}</td><td className="num">+{fmtRate(a.perUnit)}</td><td className="num"><b>{fmtRate(was + a.perUnit)}</b></td></tr> })}</tbody>
         <tfoot><tr><td><b>{tx('Total')}</b></td><td /><td /><td className="num"><b data-testid="lcv-added-total">{fmtAED(round2(added.reduce((s, x) => s + x, 0)))}</b></td><td /><td /></tr></tfoot></table></Section>
       {/* 17 Dec: a landed cost posts (the charges onto stock), so it shows its ledger entries like every posted document */}
+      <RelatedDocs type="landed" id={l.id} />
       <RecordDetails ledger={!server || can('finance', 'view')}>{(!server || can('finance', 'view')) && <Section title="Finance posting">{server ? <ServerPostings sourceId={l.id} /> : <Postings sourceId={l.id} />}</Section>}
         <History docId={l.id} /></RecordDetails>
     </Drawer>

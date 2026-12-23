@@ -28,6 +28,7 @@ import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { ReturnRequestView } from './ReturnRequest'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
+import { DepositView } from './Deposit'
 import { OrderAdvanceNew } from './OrderAdvance'
 import { PostingDraftView, DraftLoader } from './PostingDraft'
 import { CountEdit } from './StockCount'
@@ -182,6 +183,7 @@ function one(d: DrawerSpec, k: string) {
     case 'count-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <CountEdit draft={x} />}</DraftLoader> : null
     case 'payroll': return <PayrollView key={k} id={d.id} />
     case 'payslip': return <Payslip key={k} runId={d.runId} empId={d.empId} />
+    case 'deposit': return <DepositView key={k} side={d.side} id={d.id} />
     case 'order-advance': return <OrderAdvanceNew key={k} side={d.side} id={d.id} />
   }
 }

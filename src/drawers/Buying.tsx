@@ -1,3 +1,4 @@
+import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
@@ -95,6 +96,7 @@ export function MRView({ id }: { id: string }) {
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
         <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
       </Section>}
+      <RelatedDocs type="mr" id={mr.id} />
       <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
     </Drawer>
   )
@@ -213,6 +215,7 @@ export function RFQView({ id }: { id: string }) {
         </table></div>
         {rfq.status === 'Open' && <p className="muted small">Type each supplier's price and lead time as their quote comes in. The lowest price per item is marked; the highlighted column is the lowest complete offer.</p>}
       </Section>
+      <RelatedDocs type="rfq" id={rfq.id} />
       <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
     </Drawer>
   )
@@ -278,6 +281,7 @@ export function PRNView({ id }: { id: string }) {
       </Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
       <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />
+      <RelatedDocs type="return" id={r.id} />
       <RecordDetails><Section title="Finance posting">{SERVER ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.poId} />}</Section>
       <History docId={r.id} kind="purchase_return" /></RecordDetails>
     </Drawer>

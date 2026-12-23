@@ -1,3 +1,4 @@
+import { RelatedDocs } from '../drawers/Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
@@ -103,6 +104,7 @@ export function DNView({ id }: { id: string }) {
             <td className="num" data-stack-label={t('Delivered so far')}>{l.delivered == null ? '' : fmtQty(Number(l.delivered))}</td><td className="num" data-stack-label={t('Left to deliver')} data-testid={`dn-left-${i}`}>{l.remaining == null ? '' : fmtQty(Number(l.remaining))}</td></tr>)}</tbody></table></div>
       </Section>
       {/* the note's stock posting, and the history of the order or invoice it was delivered from (deliveries are recorded there) */}
+      <RelatedDocs type="dn" id={d.id} />
       <RecordDetails><Section title="Finance posting"><ServerPostings sourceId={d.id} /></Section>
         {d.orders?.[0] ? <History docId={d.orders[0].id} kind="sales_order" /> : d.invoices?.[0] ? <History docId={d.invoices[0].id} kind="sales_invoice" /> : <History docId={d.id} />}</RecordDetails>
     </Drawer>

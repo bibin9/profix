@@ -9,6 +9,7 @@ import { seesStockCostPerms, serverWithheldCost } from './costAccess'
 import { pathRefused, permsCan } from './screens'
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost, CustomerPrice } from './types'
 import type { PosTerminal, PosShift, PosSale } from './pos'
+import { mapUses } from './deposits'
 import type { SupplierAdvance } from './terms'
 import type { CustomerAdvance, RecurringProfile, RecurKind, Frequency, RecurInput, BankRule, RuleDirection } from './books'
 import type { FeedLine, Suggestion } from './cashai'
@@ -792,12 +793,12 @@ export const skipRecurringOnServer = (id: string) => api<SRecurring>('POST', `/r
 
 /* ---------------- supplier and customer advances ---------------- */
 export interface SAdvance { id: string; docNo: string; kind: 'customer' | 'supplier'; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null
-  ref: string; note: string; postedBy: string | null; left: string; vat?: string; vatLeft?: string; uses: { id: string; kind: 'apply' | 'refund'; docId: string | null; docNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }[] }
+  ref: string; note: string; postedBy: string | null; left: string; vat?: string; vatLeft?: string; uses: { id: string; kind: 'apply' | 'refund' | 'release'; reverses?: string | null; auto?: boolean; docId: string | null; docNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }[] }
 export const mapSupplierAdvance = (a: SAdvance): SupplierAdvance => ({ id: a.id, no: a.docNo, date: a.date, supplierId: a.partyId, ...(a.orderId ? { poId: a.orderId } : {}), amount: n(a.amount), bankAccount: a.bankAccount,
-  recoveryPct: n(a.recoveryPct ?? 100), note: a.note, by: a.postedBy ?? '', recoveries: a.uses.filter(u => u.kind === 'apply').map(u => ({ id: u.id, billId: u.docId ?? '', date: u.date, amount: n(u.amount) })) })
+  recoveryPct: n(a.recoveryPct ?? 100), note: a.note, by: a.postedBy ?? '', uses: mapUses(a.uses), recoveries: a.uses.filter(u => u.kind !== 'refund').map(u => ({ id: u.id, billId: u.docId ?? '', date: u.date, amount: n(u.amount) })) })
 export const mapCustomerAdvance = (a: SAdvance): CustomerAdvance => ({ id: a.id, no: a.docNo, date: a.date, customerId: a.partyId, amount: n(a.amount), bankAccount: a.bankAccount, ref: a.ref, note: a.note, by: a.postedBy ?? '',
   ...(n(a.vat ?? 0) > 0 ? { vat: n(a.vat) } : {}),
-  ...(a.orderId ? { soId: a.orderId } : {}), applied: a.uses.filter(u => u.kind === 'apply').map(u => ({ id: u.id, invoiceId: u.docId ?? '', date: u.date, amount: n(u.amount) })),
+  ...(a.orderId ? { soId: a.orderId } : {}), uses: mapUses(a.uses), applied: a.uses.filter(u => u.kind !== 'refund').map(u => ({ id: u.id, invoiceId: u.docId ?? '', date: u.date, amount: n(u.amount) })),
   refunds: a.uses.filter(u => u.kind === 'refund').map(u => ({ id: u.id, date: u.date, amount: n(u.amount), bankAccount: u.bankAccount ?? '', reason: u.reason })) })
 /** Pay an advance to a supplier, or receive one from a customer. Against an order it takes the order's branch. */
 export const partyAdvanceOnServer = (kind: 'supplier' | 'customer', b: { partyId: string; amount: number; bankAccount: string; branchId?: string; orderId?: string; recoveryPct?: number; ref?: string; note?: string; withVat?: boolean }) =>
@@ -805,6 +806,9 @@ export const partyAdvanceOnServer = (kind: 'supplier' | 'customer', b: { partyId
     ...(kind === 'supplier' ? { recoveryPct: b.recoveryPct ?? 100 } : {}), ...(kind === 'customer' && b.withVat ? { withVat: true } : {}), ref: (b.ref ?? '').trim(), note: (b.note ?? '').trim() })
 /** Set part of an advance against one of the party's open bills (supplier) or invoices (customer). */
 export const applyPartyAdvanceOnServer = (kind: 'supplier' | 'customer', id: string, docId: string, amount: number) => api<SAdvance>('POST', `/${kind}-advances/${id}/apply`, { docId, amount: dec(amount, 2) })
+/** Client list 23 Dec (DA-03): take an allocation back, or move it to another open document at once. */
+export const releaseAdvanceOnServer = (kind: 'supplier' | 'customer', id: string, b: { useId: string; reason: string; toDocId?: string }) =>
+  api<SAdvance & { movedAmount: string | null }>('POST', `/${kind}-advances/${id}/release`, { useId: b.useId, reason: b.reason.trim(), ...(b.toDocId ? { toDocId: b.toDocId } : {}) })
 export const refundCustomerAdvanceOnServer = (id: string, b: { amount: number; bankAccount: string; reason: string }) => api<SAdvance>('POST', `/customer-advances/${id}/refund`, { amount: dec(b.amount, 2), bankAccount: b.bankAccount, reason: b.reason.trim() })
 
 /* ---------------- landed cost vouchers ---------------- */
@@ -1313,7 +1317,9 @@ export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: 
     ...(b.quotationId ? { quotationId: b.quotationId } : {}),
     lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })) })
 /** One invoice as the server has it, with what each line delivered and what the customer has signed for. */
-export interface SInvDetail { id: string; docNo: string; date: string; soId: string | null; actions: string[]
+/** Client list 23 Dec (SI-05): what was set against the invoice, each with its document (useId: an allocation of a deposit that still stands). */
+export interface SInvSettled { kind: 'receipt' | 'deposit' | 'credit' | 'contra'; id: string; docNo: string; date: string; amount: string; useId?: string | null; auto?: boolean | null }
+export interface SInvDetail { settled?: SInvSettled[]; id: string; docNo: string; date: string; soId: string | null; actions: string[]
   lines: { lineNo: number; sku: string; name: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
   deliveries: { id: string; docNo: string; date: string; fromOrder: boolean }[]; receipts: { id: string; docNo: string; date: string; receivedBy: string; note: string; lines: { sku: string; qty: string }[] }[] }
 export const invoiceDetailOnServer = (id: string) => api<SInvDetail>('GET', `/sales-invoices/${id}`)

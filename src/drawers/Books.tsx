@@ -1,3 +1,4 @@
+import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
 import { draftTitle, keptDate } from '../lib/draftTitle'
@@ -103,6 +104,7 @@ export function BillView({ id }: { id: string }) {
       {pays.length > 0 && <Section title="Payments">{pays.map(p => <div key={p.id} className="wh-row"><span><button className="link" onClick={() => openDrawer({ kind: 'payment', id: p.id })} data-testid={`bill-payment-${p.no}`}>{p.no}</button> · {fmtDate(p.date)}</span><span>{fmtAED(p.allocations.find(a => a.docId === b.id)?.amount ?? 0)}</span></div>)}</Section>}
       {/* UAT retest (4): the bill's own journal and the journals of the payments made against it */}
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
+      <RelatedDocs type="bill" id={b.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={b.id} sourceIds={pays.map(p => p.id)} /></Section>
       <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} /></RecordDetails>
     </Drawer>
@@ -428,6 +430,7 @@ export function PaymentView({ id }: { id: string }) {
       })()}
       {p.kind === 'payroll' && <p><button className="link" onClick={() => openDrawer({ kind: 'payroll', id: p.partyId })}>{tx('Open payroll run')}</button></p>}
       {(p.kind === 'receipt' || p.kind === 'supplier') && <Attachments docType={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} docId={p.id} canAdd={can('finance', 'create')} />}
+      {(p.kind === 'receipt' || p.kind === 'supplier') && <RelatedDocs type={p.kind === 'receipt' ? 'receipt' : 'payment'} id={p.id} />}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={p.id} /></Section>
       {(p.kind === 'receipt' || p.kind === 'supplier') && <History docId={p.id} kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} />}</RecordDetails>
     </Drawer>

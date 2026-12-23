@@ -1,3 +1,4 @@
+import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { compound } from '../lib/units'
 import { draftTitle, keptDate } from '../lib/draftTitle'
@@ -293,6 +294,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
       {/* BRD v1.3, BR-79: the documents dropbox on the goods receipt (the supplier's delivery note, photos) */}
       <Attachments docType="goods_receipt" docId={g.id} canAdd={can('procurement', 'post') || can('procurement', 'create') || can('inventory', 'create')} />
       {/* 17 Dec: the receipt's system information (who received it, when) beside its ledger entries */}
+      <RelatedDocs type="grn" id={g.id} />
       <RecordDetails><Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section><History docId={g.id} kind="goods_receipt" /></RecordDetails>
     </Drawer>
   )
