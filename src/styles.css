@@ -4207,3 +4207,13 @@ html:has(.cv-full) .topnav { z-index: 1; }
 
 /* the + of a line stays over the line of a picked step, and over a step being dragged to it */
 .cv-chart .react-flow__edgelabel-renderer { z-index: 1002; }
+
+/* The tagline under the PROfix logo (owner request 23 Dec): one small quiet line, never larger than the logo. In the top bar it
+   gives up its room before any word in the bar does (data-tag, see useBarFit in Shell.tsx). */
+.topnav[data-tag="off"] .brand-tag { display: none; }
+.brand-tag { display: block; font-size: 9.5px; line-height: 1.2; font-weight: 500; letter-spacing: .01em; white-space: nowrap; color: #a9b8cc; text-align: start; }
+.logo-text .brand-tag { margin-top: 1px; }
+.logo-tagged { flex-direction: column; align-items: flex-start; gap: 3px !important; }
+.blocked-card .logo-tagged { align-items: center; }
+.sb-mobile .brand-tag, .blocked-card .brand-tag { color: var(--muted); }
+.logo-text:has(> .brand-tag) > .wordmark { align-self: flex-start; }
