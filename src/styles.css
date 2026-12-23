@@ -3054,6 +3054,12 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-auto-days input { width: 76px; }
 .ps-auto-pop details { margin: 6px 0; border-top: 1px solid var(--line-2); padding-top: 8px; }
 .ps-auto-pop summary { cursor: pointer; color: var(--teal-2); font-weight: 600; margin-bottom: 8px; }
+.ps-auto-links { display: inline-flex; flex-wrap: wrap; gap: 6px 18px; }
+.ps-link-pick { display: flex; gap: 8px; align-items: center; }
+.ps-link-pick select { flex: 1; min-width: 0; }
+.ps-link-key { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; background: var(--teal-soft); border: 1px solid var(--teal-line); border-radius: 8px; padding: 8px 10px; }
+.ps-link-key .field { flex: 1 1 220px; min-width: 0; }
+.ps-link-ok { color: var(--teal-2); font-weight: 600; }
 .ps-auto-says { background: var(--teal-soft); border: 1px solid var(--teal-line); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
 .pa-todo-seg { margin-bottom: 10px; }
 .ps-pop h4 { margin: 14px 0 4px; }

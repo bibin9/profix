@@ -8,7 +8,7 @@ import { checkRefs, parseDef, type TplRow } from './versions.js'
    people, branches and so on), so another company, or this one later, can match them. Reading a file saves nothing: the
    screen shows it as changes, for someone to check, save and publish like any other. */
 
-export const KINDS = ['role', 'user', 'group', 'branch', 'warehouse', 'party', 'partyGroup'] as const
+export const KINDS = ['role', 'user', 'group', 'branch', 'warehouse', 'party', 'partyGroup', 'link'] as const
 export type Kind = typeof KINDS[number]
 const LIST: Record<Kind, string> = {
   role: 'SELECT id, name FROM role WHERE company_id=$1',
@@ -18,6 +18,8 @@ const LIST: Record<Kind, string> = {
   warehouse: 'SELECT id, name FROM warehouse WHERE company_id=$1',
   party: 'SELECT id, name FROM party WHERE company_id=$1',
   partyGroup: 'SELECT id, name FROM customer_group WHERE company_id=$1',
+  // only the name goes into a file: never the address or the key
+  link: 'SELECT id, name FROM outside_link WHERE company_id=$1',
 }
 /** The people and approver groups a rule may still be given to. */
 const USABLE: Partial<Record<Kind, string>> = { user: ' AND active', group: ' AND active' }
@@ -37,8 +39,8 @@ export function mapRefs(o: Override, to: (kind: Kind, id: string, where: string)
       return { ...rest, roles: list('role', l.roles, r.name), users: list('user', l.users, r.name), ...(l.groups ? { groups: list('group', l.groups, r.name) } : {}), ...(role ? { escalateToRole: role } : {}), ...(user ? { escalateToUser: user } : {}) }
     }) })) } : {}),
     ...(o.skips ? { skips: o.skips.map(s => ({ ...s, conditions: cond(s.conditions, s.name || 'Allowed skip') })) } : {}),
-    ...(o.automations ? { automations: o.automations.map(x => ({ ...x, roles: list('role', x.roles, x.title), users: list('user', x.users, x.title), groups: list('group', x.groups, x.title),
-      ...(x.branchIds ? { branchIds: list('branch', x.branchIds, x.title) } : {}), ...(x.partyIds ? { partyIds: list('party', x.partyIds, x.title) } : {}) })) } : {}),
+    ...(o.automations ? { automations: o.automations.flatMap(x => { const link = x.link ? to('link', x.link, x.title) : undefined; return link === null ? [] : [{ ...x, ...(link ? { link } : {}), roles: list('role', x.roles, x.title), users: list('user', x.users, x.title), groups: list('group', x.groups, x.title),
+      ...(x.branchIds ? { branchIds: list('branch', x.branchIds, x.title) } : {}), ...(x.partyIds ? { partyIds: list('party', x.partyIds, x.title) } : {}) }] }) } : {}),
     ...(o.notifications ? { notifications: o.notifications.map(n => ({ ...n, roles: list('role', n.roles, 'Notifications'), users: list('user', n.users, 'Notifications') })) } : {}),
   }
 }

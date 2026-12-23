@@ -15,6 +15,7 @@ import { SAVED_DOCS, walk } from '../process/walk.js'
 import { PROGRESS_TYPES, progress } from '../process/progress.js'
 import { times } from '../process/times.js'
 import { finish, retry, runs, todos } from '../process/actions.js'
+import { links, removeLink, saveLink, testLink } from '../process/links.js'
 import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
 import { D } from '../money.js'
@@ -99,6 +100,7 @@ export async function processRoutes(app: FastifyInstance) {
       return {
         canEdit: canEdit(p),
         catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT, triggers: TRIGGERS },
+        links: await links(tx, p.companyId),
         roles, branches, heads, groups, calendar, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
@@ -555,6 +557,24 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     const p = me(req)
     requireEdit(p)
     return withCompany(db, p.companyId, tx => retry(tx, p, (req.params as { id: string }).id, req.ip))
+  })
+  /* Links to outside systems (process/links.ts): only those who may change the setup save, test or remove one. */
+  app.put('/process/links', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const b = z.object({ id: z.string().min(1).max(80).optional(), name: z.string().trim().min(2, 'Give the outside system a name.').max(60), /** empty keeps the one saved */ url: z.string().trim().max(1000).default(''),
+      details: z.boolean().default(false), active: z.boolean().default(true), newKey: z.boolean().default(false) }).strict().parse(req.body)
+    return withCompany(db, p.companyId, tx => saveLink(tx, p, b, req.ip))
+  })
+  app.delete('/process/links/:id', async req => {
+    const p = me(req)
+    requireEdit(p)
+    return withCompany(db, p.companyId, tx => removeLink(tx, p, (req.params as { id: string }).id, req.ip))
+  })
+  app.post('/process/links/:id/test', async req => {
+    const p = me(req)
+    requireEdit(p)
+    return testLink(db, p, (req.params as { id: string }).id, req.ip)
   })
   app.get('/approvals/tasks/:type/:id', async req => {
     const p = me(req)

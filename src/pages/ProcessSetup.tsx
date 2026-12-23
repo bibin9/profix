@@ -105,7 +105,7 @@ export function ProcessSetupPage() {
 
   const cat = setup.catalog.flows.find(f => f.id === flow)!
   const names: Names = { role: id => setup.roles.find(r => r.id === id)?.name ?? id, user: id => setup.users.find(u => u.id === id)?.name ?? 'a former user', branch: id => setup.branches.find(b => b.id === id)?.name ?? id,
-    group: id => setup.groups.find(g => g.id === id)?.name ?? 'a former group', position: id => setup.catalog.positions.find(p => p.id === id)?.label ?? id,
+    group: id => setup.groups.find(g => g.id === id)?.name ?? 'a former group', link: id => setup.links.find(l => l.id === id)?.name ?? tx('a former outside system'), position: id => setup.catalog.positions.find(p => p.id === id)?.label ?? id,
     when: r => r.when ? whenWords(r.when, setup, id => setup.parties.find(p => p.id === id)?.name ?? [...idx.data.customers, ...idx.data.suppliers].find(p => p.id === id)?.name ?? id) : '' }
   const company = tpls.find(t => t.scopeKind === 'company')
   const isCompany = tpl.scopeKind === 'company'

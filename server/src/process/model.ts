@@ -215,27 +215,28 @@ export type EventId = typeof EVENTS[number]['id']
 
 /* ---- what PROfix does by itself (Workflow Studio, Phase 3 step 4) -------------------------------------------
    One sentence each: when a document waits at a step (at once, or for so many days), make a task for someone, or prepare the
-   next document as a draft with its task. Chosen from these fixed lists. Nothing here posts, approves, pays or sends anything. */
+   next document as a draft with its task, or tell an outside system (process/links.ts). Chosen from these fixed lists. Nothing here
+   posts, approves or pays anything. */
 export const TRIGGERS = [
-  { flow: 'sales', id: 'quotation', step: 'quotation', label: 'Quotation sent, customer has not ordered yet', kind: 'quotation', amount: true, party: true },
-  { flow: 'sales', id: 'sales_order', step: 'sales_order', label: 'Sales order made, not confirmed yet', kind: 'sales_order', amount: true, party: true },
-  { flow: 'sales', id: 'delivery_note', step: 'delivery_note', label: 'Sales order confirmed, goods not delivered yet', kind: 'sales_order', amount: true, party: true, draft: 'delivery' },
-  { flow: 'sales', id: 'invoice', step: 'invoice', label: 'Goods delivered, not invoiced yet', kind: 'delivery_note', amount: false, party: true, draft: 'invoice' },
-  { flow: 'sales', id: 'invoice_first', step: 'invoice', label: 'Order of services confirmed, not invoiced yet', kind: 'sales_order', amount: true, party: true, draft: 'invoice' },
-  { flow: 'sales', id: 'payment', step: 'payment', label: 'Sales invoice posted, not paid yet', kind: 'sales_invoice', amount: true, party: true },
-  { flow: 'purchase', id: 'material_request', step: 'material_request', label: 'Purchase request sent, not decided yet', kind: 'material_request', amount: false, party: false },
-  { flow: 'purchase', id: 'rfq', step: 'rfq', label: 'Supplier quotes asked, no order yet', kind: 'rfq', amount: false, party: false },
-  { flow: 'purchase', id: 'purchase_order', step: 'purchase_order', label: 'Purchase order made, not confirmed yet', kind: 'purchase_order', amount: true, party: true },
-  { flow: 'purchase', id: 'goods_receipt', step: 'goods_receipt', label: 'Purchase order confirmed, goods not received yet', kind: 'purchase_order', amount: true, party: true },
-  { flow: 'purchase', id: 'bill', step: 'bill', label: 'Goods received, no supplier bill yet', kind: 'goods_receipt', amount: false, party: true },
-  { flow: 'purchase', id: 'payment', step: 'payment', label: 'Supplier bill posted, not paid yet', kind: 'purchase_bill', amount: true, party: true },
-  { flow: 'transfer', id: 'dispatch', step: 'dispatch', label: 'Transfer made, goods not sent yet', kind: 'transfer', amount: false, party: false },
-  { flow: 'transfer', id: 'receive', step: 'receive', label: 'Transfer sent, goods not received yet', kind: 'transfer', amount: false, party: false },
-  { flow: 'books', id: 'expense_claim', step: 'expense_claim', label: 'Expense claim sent, not decided yet', kind: 'expense_claim', amount: true, party: false },
-  { flow: 'books', id: 'expense_paid', step: 'expense_claim', label: 'Expense claim approved, not paid yet', kind: 'expense_claim', amount: true, party: false },
-  { flow: 'books', id: 'leave', step: 'leave', label: 'Leave request sent, not decided yet', kind: 'leave', amount: false, party: false },
-] as const satisfies readonly { flow: Flow; id: string; step: string; label: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }[]
-export type Trigger = { flow: Flow; id: string; step: string; label: string; kind: typeof TRIGGERS[number]['kind']; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
+  { flow: 'sales', id: 'quotation', step: 'quotation', label: 'Quotation sent, customer has not ordered yet', event: 'quotation.sent', said: 'Quotation sent', kind: 'quotation', amount: true, party: true },
+  { flow: 'sales', id: 'sales_order', step: 'sales_order', label: 'Sales order made, not confirmed yet', event: 'sales_order.created', said: 'Sales order made', kind: 'sales_order', amount: true, party: true },
+  { flow: 'sales', id: 'delivery_note', step: 'delivery_note', label: 'Sales order confirmed, goods not delivered yet', event: 'sales_order.confirmed', said: 'Sales order confirmed', kind: 'sales_order', amount: true, party: true, draft: 'delivery' },
+  { flow: 'sales', id: 'invoice', step: 'invoice', label: 'Goods delivered, not invoiced yet', event: 'delivery.posted', said: 'Goods delivered', kind: 'delivery_note', amount: false, party: true, draft: 'invoice' },
+  { flow: 'sales', id: 'invoice_first', step: 'invoice', label: 'Order of services confirmed, not invoiced yet', event: 'service_order.confirmed', said: 'Order of services confirmed', kind: 'sales_order', amount: true, party: true, draft: 'invoice' },
+  { flow: 'sales', id: 'payment', step: 'payment', label: 'Sales invoice posted, not paid yet', event: 'invoice.posted', said: 'Sales invoice posted', kind: 'sales_invoice', amount: true, party: true },
+  { flow: 'purchase', id: 'material_request', step: 'material_request', label: 'Purchase request sent, not decided yet', event: 'purchase_request.sent', said: 'Purchase request sent', kind: 'material_request', amount: false, party: false },
+  { flow: 'purchase', id: 'rfq', step: 'rfq', label: 'Supplier quotes asked, no order yet', event: 'rfq.sent', said: 'Supplier quotes asked', kind: 'rfq', amount: false, party: false },
+  { flow: 'purchase', id: 'purchase_order', step: 'purchase_order', label: 'Purchase order made, not confirmed yet', event: 'purchase_order.created', said: 'Purchase order made', kind: 'purchase_order', amount: true, party: true },
+  { flow: 'purchase', id: 'goods_receipt', step: 'goods_receipt', label: 'Purchase order confirmed, goods not received yet', event: 'purchase_order.confirmed', said: 'Purchase order confirmed', kind: 'purchase_order', amount: true, party: true },
+  { flow: 'purchase', id: 'bill', step: 'bill', label: 'Goods received, no supplier bill yet', event: 'goods_receipt.posted', said: 'Goods received', kind: 'goods_receipt', amount: false, party: true },
+  { flow: 'purchase', id: 'payment', step: 'payment', label: 'Supplier bill posted, not paid yet', event: 'bill.posted', said: 'Supplier bill posted', kind: 'purchase_bill', amount: true, party: true },
+  { flow: 'transfer', id: 'dispatch', step: 'dispatch', label: 'Transfer made, goods not sent yet', event: 'transfer.created', said: 'Transfer made', kind: 'transfer', amount: false, party: false },
+  { flow: 'transfer', id: 'receive', step: 'receive', label: 'Transfer sent, goods not received yet', event: 'transfer.sent', said: 'Transfer sent', kind: 'transfer', amount: false, party: false },
+  { flow: 'books', id: 'expense_claim', step: 'expense_claim', label: 'Expense claim sent, not decided yet', event: 'expense_claim.sent', said: 'Expense claim sent', kind: 'expense_claim', amount: true, party: false },
+  { flow: 'books', id: 'expense_paid', step: 'expense_claim', label: 'Expense claim approved, not paid yet', event: 'expense_claim.approved', said: 'Expense claim approved', kind: 'expense_claim', amount: true, party: false },
+  { flow: 'books', id: 'leave', step: 'leave', label: 'Leave request sent, not decided yet', event: 'leave.sent', said: 'Leave request sent', kind: 'leave', amount: false, party: false },
+] as const satisfies readonly { flow: Flow; id: string; step: string; label: string; event: string; said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }[]
+export type Trigger = { flow: Flow; id: string; step: string; label: string; /** its name in a message to an outside system: never changed, others build on it */ event: string; /** the moment itself, for a message sent at once */ said: string; kind: typeof TRIGGERS[number]['kind']; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
 export const triggerOf = (flow: Flow, id: string): Trigger | undefined => TRIGGERS.find(t => t.flow === flow && t.id === id)
 export const AutomationZ = z.object({
   id: z.string().min(1).max(60),
@@ -244,7 +245,9 @@ export const AutomationZ = z.object({
   on: z.string(),
   /** 0: as soon as it happens; else once the document has waited this many days */
   days: z.number().int().min(0).max(365).default(0),
-  act: z.enum(['task', 'draft']).default('task'),
+  act: z.enum(['task', 'draft', 'send']).default('task'),
+  /** send: the outside system that is told */
+  link: z.string().min(1).max(80).optional(),
   title: z.string().trim().min(3, 'Say what is to be done (at least 3 characters).').max(120),
   /** who gets it: the person who made the document, and anyone named as on an approval */
   maker: z.boolean().default(false),
@@ -261,7 +264,7 @@ export const AutomationZ = z.object({
   amountFrom: z.number().min(0).max(1e12).optional(),
   branchIds: z.array(z.string().min(1)).max(100).optional(),
   partyIds: z.array(z.string().min(1)).max(100).optional(),
-}).strict().refine(a => a.maker || a.roles.length + a.users.length + a.positions.length + a.groups.length > 0, 'Choose who gets the task.')
+}).strict().refine(a => a.act === 'send' ? !!a.link : !a.link, 'Choose the outside system.').refine(a => a.act === 'send' || a.maker || a.roles.length + a.users.length + a.positions.length + a.groups.length > 0, 'Choose who gets the task.')
 export type Automation = z.infer<typeof AutomationZ>
 
 export const NotifyZ = z.object({
