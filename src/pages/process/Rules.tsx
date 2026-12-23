@@ -49,17 +49,17 @@ export function MoveBtns({ at, count, what, testid, onMove }: { at: number; coun
 }
 
 /* ---------------- condition fields shared by rules and skips ---------------- */
-export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, money, at = 'incl. VAT' }: { /** a document without items */ money?: boolean; /** what the total is */ at?: string; c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
+export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, money, noAmount, at = 'incl. VAT' }: { /** a document with no amount (leave) */ noAmount?: boolean; /** a document without items */ money?: boolean; /** what the total is */ at?: string; c: Cond; onChange: (c: Cond) => void; setup: Setup; sales: boolean; forSkip?: boolean; cash?: boolean; ret?: boolean }) {
   const totalIs = (edge: string) => at ? `Total ${edge} (AED, ${at})` : `Total ${edge} (AED)`
   const put = (patch: Cond) => { const n = { ...c, ...patch }; for (const k of Object.keys(n) as (keyof Cond)[]) { const v = n[k]; if (v === undefined || v === false || (Array.isArray(v) && !v.length)) delete n[k] } onChange(n) }
   const toggle = (list: string[] | undefined, v: string) => (list ?? []).includes(v) ? (list ?? []).filter(x => x !== v) : [...(list ?? []), v]
   return <>
-    <div className="form-grid">
+    {!noAmount && <div className="form-grid">
       {!forSkip && <Field label={at === 'incl. VAT' ? 'Total above (AED, incl. VAT)' : totalIs('above')} helpId="total-above" hint="Leave empty for any amount"><input inputMode="decimal" value={c.amountFrom ?? ''} onChange={e => put({ amountFrom: num(e.target.value) })} data-testid="ps-c-amountFrom" /></Field>}
       <Field label={at === 'incl. VAT' ? 'Total up to (AED, incl. VAT)' : totalIs('up to')} helpId="total-up-to" hint="Leave empty for no upper limit"><input inputMode="decimal" value={c.amountTo ?? ''} onChange={e => put({ amountTo: num(e.target.value) })} data-testid="ps-c-amountTo" /></Field>
       {sales && !forSkip && <Field label="Line discount above (%)"><input inputMode="decimal" value={c.discountPctAbove ?? ''} onChange={e => put({ discountPctAbove: num(e.target.value) })} data-testid="ps-c-discount" /></Field>}
       {sales && !forSkip && <Field label="Margin below (%)" hint="On any stock line, against its cost"><input inputMode="decimal" value={c.marginPctBelow ?? ''} onChange={e => put({ marginPctBelow: num(e.target.value) })} data-testid="ps-c-margin" /></Field>}
-    </div>
+    </div>}
     <div className="ps-checks">
       {sales && !forSkip && <label className="ps-check"><input type="checkbox" checked={!!c.overCreditLimit} onChange={e => put({ overCreditLimit: e.target.checked })} data-testid="ps-c-credit" /> Customer is over their credit limit</label>}
       {sales && forSkip && <label className="ps-check"><input type="checkbox" checked={!!c.serviceOnly} onChange={e => put({ serviceOnly: e.target.checked })} data-testid="ps-c-service" /> Services only (no stock items)</label>}
@@ -116,12 +116,12 @@ export function LevelFields({ l, no, setup, onChange, onNewGroup }: { l: Level; 
 export function RuleWhen({ r, docType, setup, onChange }: { r: ApprovalRule; docType: string; setup: Setup; onChange: (r: ApprovalRule) => void }) {
   const sales = docType === 'quotation' || docType === 'sales_order' || docType === 'invoice'
   // money documents hold no items; goods received and stock entries are valued at cost
-  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost'].includes(docType)
-  const at = docType === 'grn' ? 'before VAT' : docType === 'stock_entry' ? 'at cost' : money && docType !== 'landed_cost' ? '' : undefined
+  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave'].includes(docType)
+  const at = docType === 'grn' ? 'before VAT' : docType === 'stock_entry' || docType === 'material_request' ? 'at cost' : money && docType !== 'landed_cost' && docType !== 'expense_claim' ? '' : undefined
   const ret = docType === 'sales_return' || docType === 'purchase_return'
   const fields = setup.catalog.fields.filter(f => f.docs.includes(docType))
   return <>
-    <CondFields c={r.conditions} onChange={c => onChange({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} at={at} />
+    <CondFields c={r.conditions} onChange={c => onChange({ ...r, conditions: c })} setup={setup} sales={sales} ret={ret} money={money} noAmount={docType === 'leave'} at={at} />
     {r.when ? <><p className="small muted">{Object.keys(r.conditions).length ? 'And also:' : 'It applies when:'}</p>
       <WhenEditor w={r.when} onChange={w => onChange({ ...r, when: w })} onRemove={() => { const n = { ...r }; delete n.when; onChange(n) }} fields={fields} setup={setup} docType={docType} /></>
       : <Btn size="sm" icon={<Plus size={14} />} onClick={() => onChange({ ...r, when: newGroup(fields) })} data-testid="ps-when-start">Add “any of” or grouped conditions</Btn>}

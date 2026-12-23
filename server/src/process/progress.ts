@@ -166,7 +166,8 @@ async function requestTrail(tx: Tx, companyId: string, ids: string[], n: proc.Na
     if (!waits && !r.decided_by) continue
     const may = [...n.users].filter(([id, u]) => u.active && (u.allBranches || u.branches.includes(r.branch_id)) && permsCan(n.roles.get(u.roleId)?.perms ?? {}, 'procurement', 'create') && (id !== r.requested_by || u.roleId === 'owner')).map(([, u]) => u.name)
     const name = (id: string | null) => (id && n.users.get(id)?.name) || '', sentAt = new Date(r.sent_at).toISOString()
-    out.set(r.id, [{ docNo: r.doc_no, rule: '', reasons: [], status: waits ? 'pending' : no ? 'rejected' : 'approved', sentBy: name(r.requested_by), sentAt, levels: [{ level: 1, who: waits ? may.slice(0, 4).join(', ') : name(r.decided_by), state: waits ? 'waiting' : no ? 'stopped' : 'done',
+    // after the approvals of the rules, when it had any
+    out.set(r.id, [...out.get(r.id) ?? [], { docNo: r.doc_no, rule: '', reasons: [], status: waits ? 'pending' : no ? 'rejected' : 'approved', sentBy: name(r.requested_by), sentAt, levels: [{ level: 1, who: waits ? may.slice(0, 4).join(', ') : name(r.decided_by), state: waits ? 'waiting' : no ? 'stopped' : 'done',
       by: waits ? [] : [{ name: name(r.decided_by), actingFor: '', decision: no ? 'rejected' : 'approved', reason: r.decide_note ?? '', at: new Date(r.decided_at ?? r.sent_at).toISOString() }], since: waits ? sentAt : null, dueAt: null, escalated: false, together: false }] }])
   }
 }

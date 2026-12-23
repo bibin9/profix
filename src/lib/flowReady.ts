@@ -7,7 +7,7 @@ import { freeName } from './flowChart'
 export type Who = `p:${Position}` | `r:${string}` | `u:${string}` | `g:${string}`
 export interface Ask { id: string; label: string; kind: 'number' | 'who' | 'branch'; unit?: 'AED' | '%' | 'hours' | 'days'; start?: number; /** the first of these that exists */ who?: Who[]; /** may be left empty */ optional?: boolean; min?: number; max?: number }
 export type Answers = Record<string, string>
-export interface Ready { id: string; group: 'Common' | 'Sales' | 'Purchase' | 'Stock and accounts' | 'Whole process'; name: string; help: string; docs: ProcDocType[] | 'all'; /** a whole process: offered on any document of its flow */ flow?: Flow; asks: Ask[]
+export interface Ready { id: string; group: 'Common' | 'Sales' | 'Purchase' | 'Stock and accounts' | 'Staff' | 'Whole process'; name: string; help: string; docs: ProcDocType[] | 'all'; /** a whole process: offered on any document of its flow */ flow?: Flow; asks: Ask[]
   make: (a: Answers, docType: ProcDocType) => Made[]; /** it needs the credit limit rule set to "Send for approval" */ creditApproval?: boolean }
 interface Made { doc: ProcDocType; name: string; conditions?: Cond; when?: ApprovalRule['when']; levels: Level[] }
 
@@ -17,7 +17,7 @@ const level = (who: string, name = ''): Level => {
 }
 const late = (l: Level, a: Answers): Level => Number(a.hours) > 0 ? { ...l, escalateAfterHours: Number(a.hours), escalateToRole: 'owner' } : l
 const aed = (s: string | undefined) => Number(s).toLocaleString('en-US')
-const M: Who[] = ['p:branch_manager'], F: Who[] = ['r:finance', 'r:owner'], O: Who[] = ['r:owner']
+const M: Who[] = ['p:branch_manager'], F: Who[] = ['r:finance', 'r:owner'], O: Who[] = ['r:owner'], B: Who[] = ['p:reporting_manager']
 const who = (id: string, label: string, list: Who[]): Ask => ({ id, label, kind: 'who', who: list })
 const HOURS: Ask = { id: 'hours', label: 'Ask the Owner too if nobody decides within', kind: 'number', unit: 'hours', optional: true, min: 0.5, max: 1440 }
 const yes = (field: string): ApprovalRule['when'] => ({ join: 'all', items: [{ field, op: 'yes' }] })
@@ -55,6 +55,12 @@ export const READY: Ready[] = [
     make: (a, doc) => [{ doc, name: 'Stock entries', levels: [late(level(a.w1!), a), late(level(a.w2!), a)] }] },
   { id: 'journal', group: 'Stock and accounts', name: 'Journal entry', help: 'One person prepares the journal and another approves it.', docs: ['journal'], asks: [who('w1', 'Who approves', O), HOURS],
     make: (a, doc) => [{ doc, name: 'Journal entries', levels: [late(level(a.w1!), a)] }] },
+  { id: 'claim', group: 'Staff', name: 'Expense claim', help: 'The employee’s manager approves the claim first. Then it goes to Finance as always.', docs: ['expense_claim'], asks: [{ id: 'from', label: 'Claims above', kind: 'number', unit: 'AED', start: 500 }, who('w1', 'Who approves', B), HOURS],
+    make: (a, doc) => [{ doc, name: `Claims above AED ${aed(a.from)}`, conditions: { amountFrom: Number(a.from) }, levels: [late(level(a.w1!), a)] }] },
+  { id: 'longleave', group: 'Staff', name: 'Long leave', help: 'Leave longer than your limit needs the employee’s manager first. Then it goes to HR as always.', docs: ['leave'], asks: [{ id: 'days', label: 'Leave longer than', kind: 'number', unit: 'days', start: 5, max: 366 }, who('w1', 'Who approves', B), HOURS],
+    make: (a, doc) => [{ doc, name: `Leave over ${a.days} days`, when: { join: 'all', items: [{ field: 'leaveDays', op: 'gt', value: Number(a.days) }] }, levels: [late(level(a.w1!), a)] }] },
+  { id: 'request', group: 'Purchase', name: 'Purchase request', help: 'A large request needs the manager first. Then it goes to the buyers as always.', docs: ['material_request'], asks: [{ id: 'from', label: 'Requests worth more than', kind: 'number', unit: 'AED', start: 5000 }, who('w1', 'Who approves', M), HOURS],
+    make: (a, doc) => [{ doc, name: `Requests above AED ${aed(a.from)}`, conditions: { amountFrom: Number(a.from) }, levels: [late(level(a.w1!), a)] }] },
   { id: 'p2p', group: 'Whole process', name: 'Purchase to payment', help: 'Large purchase orders and supplier payments wait for approval.', docs: 'all', flow: 'purchase',
     asks: [{ id: 'po', label: 'Purchase orders above', kind: 'number', unit: 'AED', start: 10000 }, who('w1', 'Who approves the order', M), { id: 'pay', label: 'Payments above', kind: 'number', unit: 'AED', start: 5000 }, who('w2', 'Who approves the payment', O), HOURS],
     make: a => [{ doc: 'purchase_order', name: `Purchase orders above AED ${aed(a.po)}`, conditions: { amountFrom: Number(a.po) }, levels: [late(level(a.w1!), a)] },
@@ -66,7 +72,7 @@ export const READY: Ready[] = [
 ]
 
 /** The ready-made approvals that suit a document. */
-export const readyFor = (docType: ProcDocType, flow: Flow) => READY.filter(r => r.flow ? r.flow === flow : r.docs === 'all' || r.docs.includes(docType))
+export const readyFor = (docType: ProcDocType, flow: Flow) => READY.filter(r => r.id === 'amount' && docType === 'leave' ? false : r.flow ? r.flow === flow : r.docs === 'all' || r.docs.includes(docType))
 
 /** What the form starts with. */
 export function startAnswers(r: Ready, s: Pick<Setup, 'roles' | 'branches'>): Answers {
