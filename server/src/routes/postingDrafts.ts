@@ -173,11 +173,17 @@ export function sourcesOf(path: string, payload: unknown): string[] {
 
 /** Kept from another screen (a recurring entry, a project's billing…): it has no form of its own here to change it in. */
 const noForm = (r: Pick<Row, 'form'>) => !!(r.form as { held?: boolean } | null)?.held
+/** Phase 5: a bill filled in from its file keeps the points still to check; it is not submitted while one is open. */
+interface AiRead { file?: string; open?: unknown[]; checked?: unknown[]; changed?: unknown }
+const aiReadOf = (form: unknown) => (form as { aiRead?: AiRead } | null)?.aiRead
+const toCheck = (form: unknown) => { const o = aiReadOf(form)?.open; return Array.isArray(o) ? o.length : 0 }
+/** What the audit trail keeps of it: the file, and what the user ticked and changed. */
+const aiTrail = (form: unknown) => { const a = aiReadOf(form); return a ? { aiRead: { file: a.file, open: a.open, checked: a.checked, changed: a.changed } } : {} }
 function actionsFor(p: Principal, r: Row): string[] {
   if (r.status !== 'draft') return []
   const out: string[] = []
   if (mayChange(p, r) && !noForm(r)) out.push('edit')
-  if (maySubmit(p, r)) out.push('submit')
+  if (maySubmit(p, r) && !toCheck(r.form)) out.push('submit')
   if (mayChange(p, r)) out.push('delete')
   return out
 }
@@ -203,7 +209,7 @@ function out(p: Principal, r: Row, who: Map<string, string>, full: boolean, st?:
     updatedAt: r.updated_at.toISOString(), updatedByName: r.updated_by ? who.get(r.updated_by) ?? '' : '',
     submittedDocId: r.submitted_doc_id, submittedDocNo: r.submitted_doc_no, submittedAt: r.submitted_at?.toISOString() ?? null,
     ageDays: Math.floor((Date.now() - r.created_at.getTime()) / 86400000),
-    actions: st?.actions ?? actionsFor(p, r), ...(st?.approval ? { approval: st.approval } : {}), sourceIds: sourcesOf(r.path, r.payload), delivers: (r.payload as { deliver?: boolean } | null)?.deliver === true,
+    actions: st?.actions ?? actionsFor(p, r), ...(st?.approval ? { approval: st.approval } : {}), ...(toCheck(r.form) ? { toCheck: toCheck(r.form) } : {}), sourceIds: sourcesOf(r.path, r.payload), delivers: (r.payload as { deliver?: boolean } | null)?.deliver === true,
     ...(full ? { path: r.path, payload: noCost ? withoutCost(r.payload) : r.payload, form: noCost ? {} : r.form } : {}),
   }
 }
@@ -264,7 +270,7 @@ export async function saveDraft(tx: Tx, p: Principal, b: SaveIn, branchId: strin
   await tx.query(`INSERT INTO posting_draft (company_id, id, doc_type, draft_no, branch_id, path, payload, form, party_name, amount, doc_date, summary, created_by, updated_by)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
     [p.companyId, id, b.docType, draftNo, branchId, b.path, JSON.stringify(b.payload), JSON.stringify(b.form), b.summary.party, amountOf(b.summary.amount), b.summary.date ?? null, b.summary.text, p.userId])
-  await audit(tx, p, 'draft.save', 'posting_draft', id, null, { docType: b.docType, draftNo, path: b.path, payload: b.payload })
+  await audit(tx, p, 'draft.save', 'posting_draft', id, null, { docType: b.docType, draftNo, path: b.path, payload: b.payload, ...aiTrail(b.form) })
   return (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]!
 }
 
@@ -350,7 +356,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     if (branchId && !canBranch(p, branchId)) throw forbidden('That branch is not one you work in.')
     // Process Setup: the draft switched off for this step at this branch: post it now, as the screen did before
     const s: Submitting = {}
-    if (await draftOff(app, req, t.flow, t.step, branchId)) {
+    if (!toCheck(b.form) && await draftOff(app, req, t.flow, t.step, branchId)) {
       const r = await submitting.run(s, () => post(req, b.path, b.payload, typeof req.headers['idempotency-key'] === 'string' ? `pd-now-${req.headers['idempotency-key']}`.slice(0, 100) : undefined))
       // held for approval (Workflow Studio 1B): it is kept as a draft after all, and sent
       if (!r.ok && !s.held) { const e = r.body as { message?: string; error?: string; code?: string } | null; throw Object.assign(badRequest(e?.message ?? 'It could not be posted.'), { status: r.status, code: e?.error ?? e?.code ?? 'error' }) }
@@ -381,7 +387,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE posting_draft SET path=$3, payload=$4, form=$5, party_name=$6, amount=$7, doc_date=$8, summary=$9, branch_id=$10, version=version+1,
         updated_by=$11, updated_at=now(), last_error=NULL WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, b.path, JSON.stringify(b.payload), JSON.stringify(b.form), b.summary.party, amountOf(b.summary.amount), b.summary.date ?? null, b.summary.text, branchId, p.userId])
-      await audit(tx, p, 'draft.edit', 'posting_draft', id, { path: r.path, payload: r.payload }, { path: b.path, payload: b.payload })
+      await audit(tx, p, 'draft.edit', 'posting_draft', id, { path: r.path, payload: r.payload }, { path: b.path, payload: b.payload, ...aiTrail(b.form) })
       await dropDraftRequest(tx, p, r.doc_type, id, 'the draft was changed', req.ip)
       const n = await load(tx, p, id)
       return out(p, n, await names(tx, p.companyId, [n.created_by, n.updated_by]), true, (await states(tx, p, [n])).get(n.id))
@@ -414,6 +420,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const stuck = r.status === 'submitting' && Date.now() - r.updated_at.getTime() > 5 * 60000
       if (r.status === 'submitted') throw conflict(`This draft was already submitted as ${r.submitted_doc_no ?? 'a posted document'}.`)
       if (r.status === 'submitting' && !stuck) throw conflict('This draft is being submitted now. Check the list in a moment.')
+      if (toCheck(r.form)) throw conflict('Points read from the bill\'s file are still to check. Open the draft with Edit, tick or correct each one, and save it.')
       // where it stands with its approval: waiting is waiting, whoever presses; approved lets this version post what was approved
       const q = await draftRequest(tx, p.companyId, r.doc_type, id, r.version)
       if (q?.status === 'pending') throw Object.assign(conflict((await states(tx, p, [{ ...r, status: 'draft' }])).get(id)?.approval?.message ?? `${r.draft_no} waits for approval.`), { code: 'approval_required' })

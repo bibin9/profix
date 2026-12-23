@@ -4292,3 +4292,28 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .sg-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; } .sg-examples .chip-lite { white-space: normal; text-align: start; }
 .sg-was { margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line); }
 .sg-box:focus { outline: none; }
+
+/* Phase 5 (23 Dec): the New purchase bill form filled from the supplier's file, the paper beside it */
+.bfile-start { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.bfile-start .callout { flex-basis: 100%; margin: 0; }
+.bfile-start .is-busy { opacity: .7; pointer-events: none; }
+.bfile-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 18px; align-items: start; }
+.bfile-split > * { min-width: 0; }
+.bfile-split [data-testid='bill-po-lines'], .bfile-split [data-testid='bill-items'] { overflow-x: auto; }
+.bfile-split table.dt :is(th, td) { padding-inline: 6px; }
+.bfile-paper { position: sticky; top: 0; margin: 0; }
+.bfile-pages { margin-top: 6px; max-height: calc(100vh - 230px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.bfile-pages img, .bfile-pages canvas { display: block; width: 100%; height: auto; }
+.bfile-points { border: 1px solid #f59e0b; background: color-mix(in srgb, #f59e0b 8%, var(--surface, #fff)); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.bfile-points.bfile-done { border-color: var(--line); background: none; }
+.bfile-head { display: flex; align-items: center; gap: 8px; }
+.bfile-points ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.bfile-points li { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.bfile-points li .check { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.bfile-points li .check input { flex: none; }
+.bfile-points li.done span { color: var(--muted); }
+@media (max-width: 1000px) {
+  .bfile-split { grid-template-columns: minmax(0, 1fr); }
+  .bfile-paper { position: static; }
+  .bfile-pages { max-height: 45vh; }
+}
