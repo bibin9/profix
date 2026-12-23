@@ -3,6 +3,7 @@
    Reading the sheet, matching its columns, checking every row and posting the good ones all happen here, with no browser
    needed, so the same steps run in the tests. A Tally export is turned into the same rows in tally.ts. */
 import type { Data, Employee, EmpStatus, Item, ModuleId, Party, PermAction } from './types'
+import { textProblem } from './fieldRules'
 import { addItem, addParty, fail, nextNo, updateItem, updateParty } from './engine'
 import { postOpeningStock, type OpeningLine } from './trade'
 import { postOpeningBalances } from './tax'
@@ -365,6 +366,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       if (cust && (v.ctNo ?? '').trim().length > 15) c.errors.push('The CT registration number is at most 15 characters.')
       if (cust && (v.tradeLicenceExpiry ?? '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(v.tradeLicenceExpiry.trim())) c.errors.push('Trade licence expiry must be a date, as YYYY-MM-DD.')
       if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) c.errors.push(`Email “${v.email}” does not look right.`)
+      const bad = textProblem('phone', v.phone, { code: v.phoneCode }); if (bad) c.errors.push(bad)
       if (v.currency && v.currency.toUpperCase() !== currencyCode() && !CURRENCIES.some(x => x.code === v.currency.toUpperCase())) c.errors.push(`Currency ${v.currency} is not set up.`)
       num(c, 'creditDays', 'Credit days', { int: true }); if (cust) num(c, 'creditLimit', 'Credit limit')
       const ob = parseNum(v.openingBalance)
@@ -397,6 +399,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       for (const [f, l] of [['joinDate', 'Joining date'], ['eidExpiry', 'Emirates ID expiry'], ['visaExpiry', 'Visa expiry'], ['passportExpiry', 'Passport expiry']] as const) date(c, f, l)
       const iban = (v.iban ?? '').replace(/\s/g, '').toUpperCase()
       if (iban.startsWith('AE') && !/^AE\d{21}$/.test(iban)) c.errors.push('A UAE IBAN is AE followed by 21 digits.')
+      for (const [f, k] of [['phone', 'phone'], ['email', 'email'], ['passportNo', 'passport'], ['laborCardNo', 'labourCard'], ['routingCode', 'routing']] as const) { const bad = textProblem(k, v[f]); if (bad) c.errors.push(bad) }
       if (v.eidNo && !/^784-?\d{4}-?\d{7}-?\d$/.test(v.eidNo.trim())) c.errors.push('Emirates ID number should look like 784-1990-1234567-1.')
       if (v.status && !['active', 'on leave', 'left'].includes(lc(v.status))) c.errors.push('Status must be Active, On leave or Left.')
       const vis = parseDate(v.visaExpiry); if (vis && vis < today()) c.notes.push(`Visa expired on ${vis}: shows in Visas & Documents.`)

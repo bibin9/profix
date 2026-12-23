@@ -150,7 +150,7 @@ function onScreen(p: Principal, path: string): Principal | null {
   return { ...p, screen }
 }
 
-const LIMIT = 300
+const LIMIT = 5000
 async function moduleRows(tx: Tx, p: Principal, type: ModuleTask, box: Box, id?: string): Promise<{ row: TaskRow; raw: Raw }[]> {
   // a rejection by a module is final there (a new document is raised), so nothing of theirs comes back to be revised
   if (box === 'returned') return []

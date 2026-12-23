@@ -8,6 +8,7 @@ import { nextDocNo, nextCode } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { newMaster, type Waiting } from '../process/masters.js'
+import { checkFields } from '../masterFields.js'
 
 /* CRM on the server (same rules as the screens, src/lib/crm.ts): contacts at customers and suppliers, campaigns sent to
    the contacts who agreed to marketing, leads kept apart from customers until converted (conversion makes the customer,
@@ -104,6 +105,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     if (!b.name) throw badRequest('Enter the contact\'s name.')
     if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number.')
     if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    checkFields(b, null, { name: 'person', email: 'email', phone: 'phone' })
     return withCompany(db, p.companyId, async tx => {
       if (!(await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.partyId])).rowCount) throw badRequest('Choose the company they work for.')
       const id = await insertContact(tx, p, b)
@@ -210,6 +212,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     if (!b.name) throw badRequest('Enter the person\'s name.')
     if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number, so the lead can be reached.')
     if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    checkFields(b, id ? await leadById(tx, p.companyId, id) : null, { name: 'person', company: 'name', email: 'email', phone: 'phone' })
     if (b.email) {
       const dup = (await tx.query<{ no: string; name: string }>(`SELECT doc_no AS no, name FROM crm_lead WHERE company_id=$1 AND lower(email)=lower($2) AND status <> 'Converted' AND id <> coalesce($3, '')`, [p.companyId, b.email, id ?? null])).rows[0]
       if (dup) throw conflict(`${b.email} is already lead ${dup.no} (${dup.name}).`)

@@ -7,6 +7,7 @@ import { audit } from '../audit.js'
 import { D, r2, parseDec } from '../money.js'
 import { me } from '../app.js'
 import { changeMaster } from '../process/masters.js'
+import { checkFields } from '../masterFields.js'
 
 /*
  * Price lists and payment terms (functionality list, item 1).
@@ -89,6 +90,7 @@ export async function pricingRoutes(app: FastifyInstance) {
     editPrices(p)
     const b = z.object({ name: z.string().trim().min(1, 'Give the price list a name.').max(60), note: z.string().trim().max(200).default(''), fromList: z.string().nullish(),
       pct: z.union([z.string(), z.number()]).default('0').transform(v => String(v).trim() || '0') }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     let pct
     try { pct = parseDec(b.pct, 'Adjustment', { min: -90, max: 500, dp: 2 }) } catch { throw badRequest('Adjust prices by a percentage between -90 and 500.') }
     return withCompany(db, p.companyId, async tx => {
@@ -121,6 +123,7 @@ export async function pricingRoutes(app: FastifyInstance) {
       const cur = (await tx.query('SELECT name, note, active, version FROM price_list WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (!cur) throw notFound('Price list')
       if (cur.version !== b.version) throw conflict('Someone else changed this price list. Reload and try again.')
+      checkFields(b, cur, { name: 'name' })
       if ((await tx.query('SELECT 1 FROM price_list WHERE company_id=$1 AND lower(name)=lower($2) AND id<>$3', [p.companyId, b.name, id])).rowCount) throw conflict(`A price list called ${b.name} already exists.`)
       if (!b.active) {
         const used = (await tx.query<{ name: string }>('SELECT name FROM party WHERE company_id=$1 AND price_list_id=$2 AND active ORDER BY name LIMIT 3', [p.companyId, id])).rows
@@ -178,6 +181,7 @@ export async function pricingRoutes(app: FastifyInstance) {
     const p = me(req)
     editTerms(p)
     const b = z.object({ name: z.string().trim().min(1, 'Name the payment terms.').max(60), lines: termLines }).parse(req.body)
+    checkFields(b, null, { name: 'name' })
     const lines = checkTermLines(b.lines)
     return withCompany(db, p.companyId, async tx => {
       if ((await tx.query('SELECT 1 FROM payment_terms WHERE company_id=$1 AND lower(name)=lower($2)', [p.companyId, b.name])).rowCount) throw conflict(`"${b.name}" already exists.`)
@@ -199,6 +203,7 @@ export async function pricingRoutes(app: FastifyInstance) {
       const cur = (await tx.query('SELECT name, lines, version FROM payment_terms WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (!cur) throw notFound('Payment terms')
       if (cur.version !== b.version) throw conflict('Someone else changed these terms. Reload and try again.')
+      checkFields(b, cur, { name: 'name' })
       if ((await tx.query('SELECT 1 FROM payment_terms WHERE company_id=$1 AND lower(name)=lower($2) AND id<>$3', [p.companyId, b.name, id])).rowCount) throw conflict(`"${b.name}" already exists.`)
       await tx.query('UPDATE payment_terms SET name=$3, lines=$4, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, JSON.stringify(lines)])
       await audit(tx, p, 'update', 'payment_terms', id, { name: cur.name, lines: cur.lines }, { name: b.name, lines }, req.ip)

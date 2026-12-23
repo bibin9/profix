@@ -1077,7 +1077,7 @@ export async function cancelPending(tx: Tx, p: Principal, docType: DocType, id: 
 export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all' | 'done') {
   await sweep(tx, p.companyId)
   const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status NOT IN ('cancelled','withdrawn') AND ($2 <> 'mine' OR status='pending') AND ($2 <> 'sent' OR requested_by=$3)
-    AND ($2 <> 'done' OR EXISTS (SELECT 1 FROM approval_step s WHERE s.company_id=approval_request.company_id AND s.request_id=approval_request.id AND s.approver_id=$3)) ORDER BY (status='pending') DESC, requested_at DESC LIMIT 300`, [p.companyId, scope, p.userId])).rows
+    AND ($2 <> 'done' OR EXISTS (SELECT 1 FROM approval_step s WHERE s.company_id=approval_request.company_id AND s.request_id=approval_request.id AND s.approver_id=$3)) ORDER BY (status='pending') DESC, requested_at DESC LIMIT 5000`, [p.companyId, scope, p.userId])).rows
   if (!reqs.length) return []
   const n = await names(tx, p.companyId), dels = await delegations(tx, p.companyId)
   const steps = (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2) ORDER BY at`, [p.companyId, reqs.map(r => r.id)])).rows
