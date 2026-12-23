@@ -426,6 +426,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'what-is-to-be-done': 'The words the person sees in the To do list. Say it as you would ask a colleague.',
   'what-profix-does': 'Only ask someone, or also prepare the next document as a draft. A draft moves no stock and no money until someone submits it.',
   'who-gets-it': 'The people asked. The task leaves everyone’s list once one of them has done it.',
+  'others-in-the-same-days': 'The total of the other documents of the same customer, supplier or employee in the days your rule looks at. Leave it empty to test the document on its own.',
+  'name-of-the-other-system': 'What you call the other system. It is shown in the automatic task and in What PROfix did.',
+  'outside-system': 'The other system that is told when the document reaches this step.',
+  'signing-key': 'A secret both sides know. The other system uses it to check that a message is really from PROfix.',
   // tidy test branches and users (report step 7, 21 Dec)
   'name-now': "The branch name as it is today.",
   'new-name': "Type a proper name for this branch, for example Sharjah Showroom. Leave it blank to keep the name. The code stays the same.",

@@ -6,7 +6,7 @@ import { audit } from '../audit.js'
 import { D } from '../money.js'
 import { GATES, STAFF_DOCS, canonical, type ApprovalRule, type Level, type PostingDoc } from './model.js'
 import { heldBy, requireApproved } from './hold.js'
-import { heldView, VALUE_HIDDEN, noValue, createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
+import { heldView, VALUE_HIDDEN, noValue, createRequest, currentDef, delegations, firstWho, latestRequests, loadCtx, mine, names, oneByOne, pin, ruleFor, view, type ApprovalView, type DocRow, type Req, type Step } from './engine.js'
 
 /* Workflow Studio 1B (22 Dec): approval before posting, for the documents saved as posting drafts.
 
@@ -134,6 +134,7 @@ async function check(tx: Tx, p: Principal, docs: { type: PostingDoc; id: string 
     const def = await currentDef(tx, p, g.flow, d.branchId)
     if (!def?.approvals.some(r => r.active && r.gate === g.gate)) continue
     n ??= await names(tx, p.companyId)
+    await oneByOne(tx, p.companyId, type, d, def)
     const hit = await ruleFor(tx, p.companyId, type, d, def, n, p.userId)
     if (hit) hits.push({ type, rule: hit.rule, d,
       // the cost of stock is not told to a role that does not see it
