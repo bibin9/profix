@@ -1,5 +1,5 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
 import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -12,10 +12,10 @@ import {
 } from '../lib/process'
 import { whenWords } from './process/Conditions'
 import { ApproversBody } from './process/Approvers'
-import { CondFields, MoveBtns, RulePop, cleanRule, condWords, levelWords, newId, ruleProblems, ruleWords, type Names } from './process/Rules'
+import { CondFields, MoveBtns, RulePop, cleanRule, condWords, newId, ruleProblems, ruleWords, stageWords, type Names } from './process/Rules'
 import { ReadyPop } from './process/Ready'
 import type { Tested } from './process/Canvas'
-import { did, redo, startPast, undo, withGate, type Past } from '../lib/flowChart'
+import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../lib/flowChart'
 import { StudioDocs } from './process/StudioDocs'
 import { t as tx, tf } from '../lib/i18n'
 import { BUY_USUAL, SALE_USUAL, chooseStandard, toggleAlso } from '../lib/docOrder'
@@ -317,7 +317,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
         {inherited(ownRules, 'approvals', 'approval rules')}
         {!rules.length ? <p className="small muted" data-testid="ps-rules-empty">No approval: the user takes this step directly.</p> : <ul className="ps-list" data-testid="ps-rule-list">{rules.map((r, i) => <li key={r.id} className={r.active ? '' : 'off'} data-testid={`ps-rule-${r.name}`}>
           <div><b>{r.name}</b> {!r.active && <Badge tone="neutral">Off</Badge>}<div className="small">When: {ruleWords(r, names)}</div>
-            <ol className="small ps-levels">{r.levels.map((l, i) => <li key={i}>{levelWords(l, names)}</li>)}</ol></div>
+            <ol className="small ps-levels">{stageWords(r.levels, names).map((w, i) => <li key={i}>{w.replace(/^at the same/, 'At the same')}</li>)}</ol></div>
           {!ro && <span className="ps-row-acts"><MoveBtns at={i} count={rules.length} what={r.name} testid={`ps-rule-${r.name}`} onMove={by => moveRule(i, by)} />
             <button className="btn btn-ghost" aria-label={`Edit ${r.name}`} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
             <button className="btn btn-ghost" aria-label={`Remove ${r.name}`} onClick={() => set({ approvals: shown.approvals.filter(x => x.id !== r.id) })} data-testid={`ps-rule-del-${r.name}`}><Trash2 size={15} /></button></span>}
@@ -414,7 +414,7 @@ function NotifyPop({ n, events, setup, onClose, onSave }: { n: Notify; events: S
 function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names, orders: { sale: OrderChoice[]; buy: OrderChoice[] }): string[] {
   const out: string[] = []
   for (const [id, m] of Object.entries(o.steps ?? {})) out.push(`${cat.steps.find(s => s.id === id)?.label ?? id}: ${MODE_LABEL[m]}`)
-  for (const r of o.approvals ?? []) out.push(`Approval “${r.name}”${r.active ? '' : ' (off)'}: ${ruleWords(r, n)} → ${r.levels.map(l => levelWords(l, n)).join(', then ')}`)
+  for (const r of o.approvals ?? []) out.push(`Approval “${r.name}”${r.active ? '' : ' (off)'}: ${ruleWords(r, n)} → ${stageWords(r.levels, n).join(', then ')}`)
   for (const k of o.skips ?? []) out.push(`${cat.steps.find(s => s.id === k.step)?.label ?? k.step} may be skipped: ${condWords(k.conditions, n)}`)
   const R = o.rules ?? {}
   if (R.creditLimit) out.push(`Credit limit: ${{ block: 'stop the order', approval: 'send for approval', off: 'no check' }[R.creditLimit]}`)
@@ -497,7 +497,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         <ol className="ps-sim">{res.steps.map(s => { const g = res.gates.find(x => x.step === s.id); return <li key={s.id} className={s.mode === 'disabled' ? 'off' : ''} data-testid={`ps-t-step-${s.id}`}>
           <b>{s.label}</b> <Badge tone={s.mode === 'disabled' ? 'neutral' : s.skipped ? 'blue' : s.mode === 'mandatory' ? 'teal' : 'neutral'}>{s.mode === 'disabled' ? 'Off' : s.skipped ? 'May be skipped' : MODE_LABEL[s.mode]}</Badge>
           {s.skipped && <div className="small muted">{s.skipReason}</div>}
-          {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{g.levels.map(l => <li key={l.level}>{l.need === 'min' ? `at least ${l.min} of ${l.approvers.join(', ')}` : l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</li>)}</ol></div>
+          {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{stagesOf(g.levels).map(s => <li key={s[0]}>{s.length > 1 ? `${tx('At the same time')}: ` : ''}{s.map(i => g.levels[i]!).map((l, k) => <Fragment key={l.level}>{k ? ' + ' : ''}{l.need === 'min' ? `at least ${l.min} of ${l.approvers.join(', ')}` : l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</Fragment>)}</li>)}</ol></div>
             : <div className="small muted" data-testid={`ps-t-gate-${s.id}`}>No approval needed.</div>)}
         </li> })}</ol>
       </div>}

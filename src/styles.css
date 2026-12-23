@@ -4193,6 +4193,9 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .cv-plus:hover, .cv-plus:focus-visible { background: var(--teal); color: #fff; border-color: var(--teal); }
 .cv-plus.takes { width: 38px; height: 38px; background: var(--teal-soft); color: var(--teal-2); border: 2px dashed var(--teal); }
 .cv .react-flow__controls { box-shadow: var(--shadow); border-radius: 8px; overflow: hidden; } .cv .react-flow__controls-button { width: 30px; height: 30px; background: var(--card); border: 0; border-bottom: 1px solid var(--line-2); fill: var(--text-2); color: var(--text-2); display: flex; align-items: center; justify-content: center; cursor: pointer; } .cv .react-flow__controls-button svg { max-width: 13px; max-height: 13px; }
+.cv-join { padding: 0; width: 34px; height: 34px; justify-content: center; border-width: 2px; color: var(--blue); } .cv-join.path { color: var(--teal-2); }
+.cv-card { position: relative; } .cv-beside { bottom: -31px; left: calc(50% - 12px); } .cv-beside.takes { bottom: -39px; left: calc(50% - 19px); }
+.proc-sides { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; } .proc-sides li { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-2); background: var(--card); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; } .proc-sides li.done { background: var(--green-soft); color: var(--green); border-color: transparent; } .proc-sides li.done .muted { color: inherit; }
 .cv .react-flow__minimap { background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; } .cv .react-flow__minimap-node { fill: var(--teal-line); } .cv .cv-mini-level { fill: var(--blue-soft); stroke: var(--blue); } .cv .cv-mini-go, .cv .cv-mini-free { fill: var(--green-soft); }
 .cv .react-flow__attribution { background: transparent; font-size: 10px; } .cv .react-flow__attribution a { color: var(--muted); }
 @media (max-width: 1100px) { .cv-body { grid-template-columns: minmax(0, 1fr); } .cv-side { max-height: none; } }
@@ -4210,3 +4213,12 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .item-facts-desc { display: block; }
 .item-facts > span + span:not(.item-facts-desc) { margin-inline-start: 10px; }
 .release-form { margin: 10px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+/* The tagline under the PROfix logo (owner request 23 Dec): one small quiet line, never larger than the logo. In the top bar it
+   gives up its room before any word in the bar does (data-tag, see useBarFit in Shell.tsx). */
+.topnav[data-tag="off"] .brand-tag { display: none; }
+.brand-tag { display: block; font-size: 9.5px; line-height: 1.2; font-weight: 500; letter-spacing: .01em; white-space: nowrap; color: #a9b8cc; text-align: start; }
+.logo-text .brand-tag { margin-top: 1px; }
+.logo-tagged { flex-direction: column; align-items: flex-start; gap: 3px !important; }
+.blocked-card .logo-tagged { align-items: center; }
+.sb-mobile .brand-tag, .blocked-card .brand-tag { color: var(--muted); }
+.logo-text:has(> .brand-tag) > .wordmark { align-self: flex-start; }

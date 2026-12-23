@@ -19,7 +19,7 @@ export interface When { join: 'all' | 'any'; items: (Test | When)[] }
 export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role'; docs: string[] }
 export type Position = 'reporting_manager' | 'branch_manager' | 'department_head'
 export interface ApproverGroup { id: string; name: string; active: boolean; members: string[] }
-export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string }
+export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** asked at the same time as the level before it */ with?: true }
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
@@ -43,12 +43,14 @@ export interface Setup {
 }
 export interface SimResult {
   steps: { id: string; label: string; mode: StepMode; locked: boolean; skipped: boolean; skipReason: string | null }[]
-  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; need: string; min?: number; approvers: string[]; escalation: string | null }[] }[]
+  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; with?: true; need: string; min?: number; approvers: string[]; escalation: string | null }[] }[]
   rules: Required<Rules>; sources: { scope: string; versionNo: number; label: string }[]
 }
 /** The approval state of one document, as the server sends it with the document. */
 export interface ApprovalView { status: 'required' | 'pending' | 'approved' | 'rejected' | 'sent_back'; message: string; rule: string; reasons: string[]; requestId: string | null
-  level?: number; levels?: number; waitingFor?: string; since?: string; escalated?: boolean; canDecide?: boolean; decidedBy?: string; decisionReason?: string }
+  level?: number; levels?: number; waitingFor?: string; since?: string; escalated?: boolean; canDecide?: boolean; decidedBy?: string; decisionReason?: string; sides?: SideView[] }
+/** One of the approvals asked at the same time. */
+export interface SideView { level: number; who: string; done: boolean; by: string; escalated: boolean; since: string }
 /** What Process Setup adds to a document on the screens: its approval state and the approval steps this user may take now. */
 export interface ProcState { approval: ApprovalView; actions: string[] }
 export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { proc: ProcState } | Record<string, never> => d.approval ? { proc: { approval: d.approval, actions: d.actions ?? [] } } : {}
@@ -57,7 +59,8 @@ export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { pr
 export const heldForApproval = (proc: ProcState | undefined, step: string) => !!proc && proc.approval.status !== 'approved' && !proc.actions.includes(step)
 export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; /** null: the cost of stock, for a role that does not see cost */ amount: string | null; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
   level: number; levels: number; note: string; escalated: boolean; requestedBy: string; requestedAt: string; decidedAt: string | null; waitingFor: string | null; actingFor: string | null; message: string
-  steps: { level: number; by: string; actingFor: string | null; decision: string; reason: string; at: string }[]; actions: string[] }
+  /** approvals asked at the same time now; null where one is asked at a time */ sides: SideView[] | null
+  steps: { level: number; side: string | null; by: string; actingFor: string | null; decision: string; reason: string; at: string }[]; actions: string[] }
 export interface Delegate { id: string; userId: string; userName: string; delegateId: string; delegateName: string; from: string; to: string; note: string; active: boolean; inForce: boolean }
 export interface Note { id: string; event: string; docType: string | null; docId: string | null; docNo: string | null; title: string; body: string; read: boolean; at: string }
 
@@ -89,9 +92,9 @@ export interface TaskDetail { row: TaskRow; facts: { label: string; value: strin
 export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
 export const taskDetailOnServer = (type: ModuleTask, id: string) => api<TaskDetail>('GET', `/approvals/tasks/${type}/${encodeURIComponent(id)}`)
 export const sendForApprovalOnServer = (docType: ProcDocType, docId: string, note = '') => api<{ requestId: string }>('POST', '/approvals', { docType, docId, note })
-export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number }>('POST', `/approvals/${id}/${what}`, { reason })
+export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 'send-back', reason = '') => api<{ status: string; level: number; waitingFor?: string }>('POST', `/approvals/${id}/${what}`, { reason })
 export const withdrawApprovalOnServer = (id: string) => api<{ status: string }>('POST', `/approvals/${id}/withdraw`, {})
-export const reassignApprovalOnServer = (id: string, userId: string, reason: string) => api<{ waitingFor: string }>('POST', `/approvals/${id}/reassign`, { userId, reason })
+export const reassignApprovalOnServer = (id: string, userId: string, reason: string, level?: number) => api<{ waitingFor: string }>('POST', `/approvals/${id}/reassign`, { userId, reason, level })
 export const delegatesOnServer = () => api<{ rows: Delegate[]; users: { id: string; name: string; roleId: string }[]; canSetForOthers: boolean; me: string }>('GET', '/approvals/delegates')
 export const addDelegateOnServer = (b: { userId?: string; delegateId: string; from: string; to: string; note: string }) => api<{ id: string }>('POST', '/approvals/delegates', b)
 export const endDelegateOnServer = (id: string) => api('POST', `/approvals/delegates/${id}/end`, {})

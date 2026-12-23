@@ -1,6 +1,11 @@
 /* PROfix brand: the product name and its mark, as plain strings for printed pages, the manual and the favicon.
    The mark is the "ix" of the user's wordmark on a navy square (9 Dec; it replaced the old "P" mark everywhere on 10 Dec). */
 export const BRAND = 'PROfix'
+/** The one tagline, in its two halves (the sign-in page colours the second). Change it here and it changes everywhere the logo is. */
+export const TAGLINE = { en: ['Your business,', 'professionally fixed.'], ar: ['أعمالك،', 'مُنجزة باحتراف.'] } as const
+export const tagline = (lang: 'en' | 'ar' = 'en') => TAGLINE[lang].join(' ')
+/** The small line that ends the footer of a printed page. It names PROfix, so it is never read as the client's own slogan. */
+export const PRINT_TAGLINE = `<div data-print="tagline" style="margin-top:2px;font-size:.9em">PROfix: ${tagline()}</div>`
 /** The PROfix wordmark for printed pages (the user's logo, 9 Dec), in place of the old bold-PRO text. */
 export const BRAND_HTML = wordmarkSvg(26)
 export function wordmarkSvg(height = 26, text = '#101f3d', accent = '#2f8383') {

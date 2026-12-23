@@ -3,6 +3,7 @@
 // click a group to see its items and an item to see the invoices, credit notes and stock behind its figures; a document
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
+import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useState } from 'react'
 import { BarChart3, Boxes, ChevronRight, Layers, Printer, TrendingUp, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -145,7 +146,7 @@ export function ServerCatalogueReportsPage() {
       <table><thead><tr>${cols.map(c => `<th${num(c) ? ' class="n"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
       ${tbl.rows.map(x => `<tr>${cols.map(c => `<td${num(c) ? ' class="n"' : ''}>${esc(c.type === 'aed' ? aed(n(x[c.key])) : c.type === 'rate' ? fmtRate(n(x[c.key])) : c.type === 'date' ? fmtDate(String(x[c.key] ?? '')) : cell(c, x))}</td>`).join('')}</tr>`).join('')}
       <tr class="grand">${cols.map((c, i) => `<td${num(c) ? ' class="n"' : ''}>${i === 0 ? 'Total' : esc(tot(c))}</td>`).join('')}</tr></tbody></table>
-      ${r ? `<p class="note">${esc(r.notes.join(' '))}</p>` : ''}<div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${fmtDate(today())}</div></body></html>`, 'report')
+      ${r ? `<p class="note">${esc(r.notes.join(' '))}</p>` : ''}<div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${fmtDate(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
   }
   const exportOk = can('reports', 'export')
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML

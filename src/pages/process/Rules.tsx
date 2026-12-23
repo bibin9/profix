@@ -5,6 +5,7 @@ import { t as tx } from '../../lib/i18n'
 import type { ApprovalRule, Cond, Level, Setup } from '../../lib/process'
 import { WhenEditor, newGroup, whenProblem } from './Conditions'
 import { GroupPop } from './Approvers'
+import { MOST_LEVELS, addLevel, changeLevel, levelNo, newLevel, removeLevel, shiftLevel, stagesOf } from '../../lib/flowChart'
 
 /* Workflow Studio: one approval rule. Its words, its checks and its form parts, shared by the Simple view (the popup) and
    the Canvas view (the settings beside the chart), so both say and allow the same. */
@@ -34,6 +35,9 @@ export const ruleWords = (r: ApprovalRule, n: Names) => !r.when ? condWords(r.co
 export const levelPeople = (l: Level, n: Names) => [...(l.positions ?? []).map(n.position), ...l.roles.map(n.role), ...(l.groups ?? []).map(n.group), ...l.users.map(n.user)]
 export const levelWords = (l: Level, n: Names) => (l.name ? `${l.name}: ` : '') + (l.need === 'min' ? `at least ${l.min} of ${levelPeople(l, n).join(', ')}` : levelPeople(l, n).join(l.need === 'all' ? ' and ' : ' or ')) + (l.need === 'all' && levelPeople(l, n).length > 1 ? ' (all must approve)' : '')
   + (l.escalateAfterHours ? `, escalates after ${l.escalateAfterHours} h to ${l.escalateToRole ? n.role(l.escalateToRole) : n.user(l.escalateToUser ?? '')}` : '')
+
+/** The approvals of a rule in words, one text for each step; those asked at the same time are one step. */
+export const stageWords = (levels: Level[], n: Names) => stagesOf(levels).map(s => s.length > 1 ? `at the same time: ${s.map(i => levelWords(levels[i]!, n)).join(' + ')}` : levelWords(levels[s[0]!]!, n))
 
 /** Move up and Move down, for the order of approval rules and levels. Only the moves that are possible are shown. */
 export function MoveBtns({ at, count, what, testid, onMove }: { at: number; count: number; what: string; testid: string; onMove: (by: -1 | 1) => void }) {
@@ -70,21 +74,22 @@ export function CondFields({ c, onChange, setup, sales, forSkip, cash, ret, mone
 
 /** What still has to be filled in before a rule can be used, in words. `taken`: the other rules' names, in small letters. */
 export function ruleProblems(r: ApprovalRule, taken: string[]): string[] {
-  const problems: string[] = []
+  const problems: string[] = [], no = (i: number) => levelNo(r.levels, i)
   if (!r.name.trim()) problems.push('Give the rule a name.')
   else if (taken.includes(r.name.trim().toLowerCase())) problems.push('Another rule already has this name.')
   if (r.conditions.amountFrom !== undefined && r.conditions.amountTo !== undefined && r.conditions.amountTo < r.conditions.amountFrom) problems.push('The amount range ends before it starts.')
-  r.levels.forEach((l, i) => { if (!l.roles.length && !l.users.length && !l.positions?.length && !l.groups?.length) problems.push(`Level ${i + 1}: choose at least one approver.`); if (l.need === 'min' && !(Number.isInteger(l.min) && l.min! >= 2 && l.min! <= 10)) problems.push(`Level ${i + 1}: say how many people must approve (2 to 10).`); if (l.escalateAfterHours && !l.escalateToRole && !l.escalateToUser) problems.push(`Level ${i + 1}: choose who it escalates to.`) })
+  r.levels.forEach((l, i) => { if (!l.roles.length && !l.users.length && !l.positions?.length && !l.groups?.length) problems.push(`Level ${no(i)}: choose at least one approver.`); if (l.need === 'min' && !(Number.isInteger(l.min) && l.min! >= 2 && l.min! <= 10)) problems.push(`Level ${no(i)}: say how many people must approve (2 to 10).`); if (l.escalateAfterHours && !l.escalateToRole && !l.escalateToUser) problems.push(`Level ${no(i)}: choose who it escalates to.`) })
   if (whenProblem(r.when)) problems.push(whenProblem(r.when))
   return problems
 }
 /** A rule as it is kept: names trimmed, nothing left over from choices taken back. */
-export const cleanRule = (r: ApprovalRule): ApprovalRule => ({ ...r, name: r.name.trim(), levels: r.levels.map(l => { const n: Level = { name: l.name.trim(), need: l.need, roles: l.roles, users: l.users }; if (l.need === 'min') n.min = l.min; if (l.positions?.length) n.positions = l.positions; if (l.groups?.length) n.groups = l.groups; if (l.escalateAfterHours) { n.escalateAfterHours = l.escalateAfterHours; if (l.escalateToRole) n.escalateToRole = l.escalateToRole; else if (l.escalateToUser) n.escalateToUser = l.escalateToUser } return n }) })
+export const cleanRule = (r: ApprovalRule): ApprovalRule => ({ ...r, name: r.name.trim(), levels: r.levels.map((l, i) => { const n: Level = { name: l.name.trim(), need: l.need, roles: l.roles, users: l.users }; if (l.need === 'min') n.min = l.min; if (l.positions?.length) n.positions = l.positions; if (l.groups?.length) n.groups = l.groups; if (l.escalateAfterHours) { n.escalateAfterHours = l.escalateAfterHours; if (l.escalateToRole) n.escalateToRole = l.escalateToRole; else if (l.escalateToUser) n.escalateToUser = l.escalateToUser } if (l.with && i) n.with = true; return n }) })
 
 /** Who approves at one level, how many of them, and what happens when nobody decides in time. */
 export function LevelFields({ l, no, setup, onChange, onNewGroup }: { l: Level; no: number; setup: Setup; onChange: (patch: Partial<Level>) => void; onNewGroup: () => void }) {
   const tog = (list: string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v]
   return <>
+      {no > 1 && <Field label="When is it asked?" wide hint={l.with ? tx('The document goes on when all of those asked at the same time have approved.') : undefined}><select value={l.with ? 'with' : 'after'} onChange={e => onChange({ with: e.target.value === 'with' ? true : undefined })} data-testid={`ps-level-with-${no}`}><option value="after">{tx('After the approval before it')}</option><option value="with">{tx('At the same time as the approval before it')}</option></select></Field>}
       <div className="form-grid">
         <Field label="Shown as" hint="Optional, e.g. Finance Manager"><input value={l.name} onChange={e => onChange({ name: e.target.value })} maxLength={60} data-testid={`ps-level-name-${no}`} /></Field>
         <Field label="Needed"><select value={l.need} onChange={e => onChange({ need: e.target.value as Level['need'] })} data-testid={`ps-level-need-${no}`}><option value="any">Any one of them</option><option value="min">At least a number of them</option><option value="all">All of them</option></select></Field>
@@ -131,9 +136,11 @@ export function RuleFlags({ r, onChange }: { r: ApprovalRule; onChange: (r: Appr
 
 export function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, taken }: { reload: () => Promise<unknown>; rule: ApprovalRule; isNew: boolean; docType: string; setup: Setup; onClose: () => void; onSave: (r: ApprovalRule) => void; taken: string[] }) {
   const [r, setR] = useState<ApprovalRule>(rule)
-  const setLevel = (i: number, patch: Partial<Level>) => setR(x => ({ ...x, levels: x.levels.map((l, j) => j === i ? { ...l, ...patch } : l) }))
+  const setLevel = (i: number, patch: Partial<Level>) => setR(x => changeLevel([x], x.id, i, patch)[0]!)
   const [groupFor, setGroupFor] = useState<number | null>(null)
   const problems = ruleProblems(r, taken)
+  // which of Move up and Move down are possible, as a place in a list
+  const ends = (i: number) => { const up = shiftLevel([r], r.id, i, -1) ? 1 : 0; return { at: up, count: up + (shiftLevel([r], r.id, i, 1) ? 2 : 1) } }
   return (
     <Modal title={isNew ? 'New approval rule' : `Approval rule: ${rule.name}`} onClose={onClose} actions={<>
       <Btn variant="primary" disabled={problems.length > 0} onClick={() => onSave(cleanRule(r))} data-testid="ps-rule-save">{isNew ? 'Add rule' : 'Save rule'}</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
@@ -146,13 +153,13 @@ export function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, 
         <p className="small muted">Every condition you fill in must hold. Leave all empty to send every document for approval.</p>
         <RuleWhen r={r} docType={docType} setup={setup} onChange={setR} />
         <h4>Who approves?</h4>
-        <p className="small muted">Levels run one after the other. Inside a level, choose whether one approver is enough, a number of them, or all.</p>
+        <p className="small muted">Levels run one after the other, or at the same time where you choose so. Inside a level, choose whether one approver is enough, a number of them, or all.</p>
         {r.levels.map((l, i) => <div key={i} className="ps-level" data-testid={`ps-level-${i + 1}`}>
-          <div className="ps-level-head"><b>Level {i + 1}</b>{r.levels.length > 1 && <span className="ps-row-acts"><MoveBtns at={i} count={r.levels.length} what={`Level ${i + 1}`} testid={`ps-level-${i + 1}`} onMove={by => setR(x => ({ ...x, levels: x.levels.map((l, j) => j === i ? x.levels[i + by]! : j === i + by ? x.levels[i]! : l) }))} />
-            <button className="link small" onClick={() => setR({ ...r, levels: r.levels.filter((_, j) => j !== i) })} data-testid={`ps-level-del-${i + 1}`}>Remove level</button></span>}</div>
+          <div className="ps-level-head"><b>Level {levelNo(r.levels, i)}</b>{r.levels.length > 1 && <span className="ps-row-acts"><MoveBtns {...ends(i)} what={`Level ${levelNo(r.levels, i)}`} testid={`ps-level-${i + 1}`} onMove={by => setR(x => shiftLevel([x], x.id, i, by)?.rules[0] ?? x)} />
+            <button className="link small" onClick={() => setR(removeLevel([r], r.id, i)[0]!)} data-testid={`ps-level-del-${i + 1}`}>Remove level</button></span>}</div>
           <LevelFields l={l} no={i + 1} setup={setup} onChange={patch => setLevel(i, patch)} onNewGroup={() => setGroupFor(i)} />
         </div>)}
-        {r.levels.length < 5 && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setR({ ...r, levels: [...r.levels, { name: '', need: 'any', roles: [], users: [] }] })} data-testid="ps-level-add">Add another level</Btn>}
+        {r.levels.length < MOST_LEVELS && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setR(addLevel([r], r.id, r.levels.length, newLevel())[0]!)} data-testid="ps-level-add">Add another level</Btn>}
         <RuleFlags r={r} onChange={setR} />
         {problems.length > 0 && <p className="small ps-problems" data-testid="ps-rule-problems">{problems.join(' ')}</p>}
         {groupFor !== null && <GroupPop setup={setup} onClose={() => setGroupFor(null)} onSaved={async id => { await reload(); setLevel(groupFor, { groups: [...(r.levels[groupFor]?.groups ?? []), id] }); setGroupFor(null) }} />}
