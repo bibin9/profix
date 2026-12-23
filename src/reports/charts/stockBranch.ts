@@ -1,8 +1,8 @@
 /* Stock by branch with the items below reorder level (four charts, 12 Dec). Quantity on hand is stockAsOf, its value
- * moving-average cost (avgCostAsOf), as Stock on Hand & Valuation and the Home inventory card use, and "below reorder
+ * moving-average cost (stockLineValue), as Stock on Hand & Valuation and the Home inventory card use, and "below reorder
  * level" is exactly the engine's lowStock list for the same warehouses. */
 import type { Index } from '../../lib/engine'
-import { avgCostAsOf, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
+import { key, lowStock, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
 import { round2 } from '../../lib/util'
 import { tCount, tf } from '../../lib/i18n'
 import { inBranch, type BranchScope } from './scope'
@@ -30,8 +30,6 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
   const lowKey = new Set(low.map(r => key(r.sku, r.wh)))
   const st = stockAsOf(idx, asOf)
   const items = sku ? idx.data.items.filter(i => i.sku === sku) : idx.data.items
-  const avg = new Map<string, number>()
-  const cost = (k: string) => { let v = avg.get(k); if (v == null) { v = avgCostAsOf(idx, k, asOf); avg.set(k, v) } return v }
   const out = new Map<string, BranchStock & { _items: Set<string>; _low: Set<string>; _lowWh: Set<string> }>()
   for (const w of whs) {
     const b = out.get(w.branchId) ?? { branchId: w.branchId, name: idx.branches.get(w.branchId)?.name ?? w.branchId, qty: 0, reserved: 0, available: 0, value: 0, lowValue: 0, items: 0, lowItems: 0, okItems: 0, lowWhs: [], _items: new Set(), _low: new Set(), _lowWh: new Set() }
@@ -40,7 +38,7 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
       const k = key(it.sku, w.id), q = st.get(k) ?? 0, res = idx.reserved.get(k) ?? 0, isLow = lowKey.has(k)
       if (isLow) { b._low.add(it.sku); b._lowWh.add(w.name) }
       if (!q && !res) continue
-      const v = q * cost(it.sku)
+      const v = stockLineValue(idx, it.sku, q, asOf)
       b.qty += q; b.reserved += res; b.value += v
       if (isLow) b.lowValue += v
       if (q > 0) b._items.add(it.sku)

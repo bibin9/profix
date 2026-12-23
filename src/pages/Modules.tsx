@@ -31,7 +31,7 @@ import { soProgress } from '../lib/soProgress'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { useMedia } from '../Shell'
-import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, stockLineValue, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { billBalance } from '../lib/accounting'
 import { quoteApprovalOf, quoteStatus } from '../drawers/Quotes'
@@ -639,7 +639,7 @@ function Locations() {
               {!whs.length && <EmptyState title="No warehouses yet" action={<Btn size="sm" onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
               {whs.map(w => {
                 let value = 0, skus = 0
-                for (const i of idx.data.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += q * avgCostAsOf(idx, i.sku, today()) } }
+                for (const i of idx.data.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += stockLineValue(idx, i.sku, q, today()) } }
                 return (
                   <div key={w.id} className={cx('wh-row', fresh === w.id && 'row-new')} data-new={fresh === w.id || undefined}>
                     <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
