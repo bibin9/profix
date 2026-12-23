@@ -1,16 +1,16 @@
-import type { ApprovalRule, Cond, Def, Level, Notify, OrderChoice, StepInfo, StepMode } from './process'
+import type { ApprovalRule, Automation, Cond, Def, Level, Notify, OrderChoice, StepInfo, StepMode } from './process'
 import { t, tf } from './i18n'
 
 /* Workflow Studio, comparing two versions (23 Dec): what is different between two setups of one flow, in the words of the
    screen. It compares what applies, so a branch's version is laid over the company's setup first. It only reads. */
 
 export type ChangeKind = 'added' | 'removed' | 'changed'
-export interface Change { area: 'steps' | 'approvals' | 'rules' | 'notifications'; kind: ChangeKind; what: string; before: string; after: string }
+export interface Change { area: 'steps' | 'approvals' | 'rules' | 'notifications' | 'automations'; kind: ChangeKind; what: string; before: string; after: string }
 /** How the screen says things: the same words as everywhere else in Workflow Studio. */
 export interface Words {
   steps: StepInfo[]; events: { id: string; label: string }[]; saleOrders: OrderChoice[]; buyOrders: OrderChoice[]
   rule: (r: ApprovalRule) => string; cond: (c: Cond) => string; stages: (l: Level[]) => string[]
-  role: (id: string) => string; user: (id: string) => string
+  role: (id: string) => string; user: (id: string) => string; action: (a: Automation) => string
 }
 
 /** A stable text of a value, whatever order its keys were saved in; what is empty or not set reads the same. */
@@ -82,5 +82,8 @@ export function compareSetups(a: Def, b: Def, w: Words): Change[] {
 
   const noteKeys = new Map([...numbered(a.notifications, x => x.event), ...numbered(b.notifications, x => x.event)])
   matched(a.notifications, b.notifications, n => noteKeys.get(n)!, (kind, x, y) => { const before = x ? noticeText(x, w) : '', after = y ? noticeText(y, w) : ''; if (before !== after) out.push({ area: 'notifications', kind, what: t(w.events.find(e => e.id === (y ?? x)!.event)?.label ?? (y ?? x)!.event), before, after }) })
+  matched(a.automations ?? [], b.automations ?? [], x => x.id, (kind, x, y) => { let before = x ? w.action(x) : '', after = y ? w.action(y) : ''
+    if (x && y && x.title !== y.title) { before = `“${x.title}” ${before}`; after = `“${y.title}” ${after}` }
+    if (before !== after) out.push({ area: 'automations', kind, what: (y ?? x)!.title, before, after }) })
   return out
 }

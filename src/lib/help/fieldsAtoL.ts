@@ -399,6 +399,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'expiry-date': 'The last day the quotation can be accepted. After it the quotation shows as Expired until a later date is set.',
   'left-to-pay': 'What is still owed on the invoice or bill after payments, deposits and credit notes.',
   'employee-s-department': 'The department of the employee the claim or leave is for. The test then finds the head of that department.',
+  'finish-within': 'How many days the person has. The date counts from the day the task is made.',
+  'how-soon': 'Whether the task is made at once, or only when the document still waits after a number of days.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'a-purchase-s-value-is-measured': "Whether a purchase's value is counted with its VAT or without it when it is held against the limits. With VAT warns earlier. FTA guidance is still to settle which is right.",
   'applies-to-supplies-from': 'The first date of supply the cash limits apply to. The announced date is 1 Jan 2027.',

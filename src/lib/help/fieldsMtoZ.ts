@@ -419,6 +419,13 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'price-changed-by': 'How far the selling price moves from the one in use, up or down, as a percentage.',
   'selling-price': 'The selling price of the item for one stock unit, before VAT.',
   'what-is-new-or-changed': 'A new record, or the part of it that is changed. A rule can ask for approval of one kind of change only.',
+  'only-for-these-customers': 'The task is made only for documents of these customers. Leave it empty for all of them.',
+  'only-for-these-suppliers': 'The task is made only for documents of these suppliers. Leave it empty for all of them.',
+  'only-from-a-total-of': 'Documents with a smaller total, VAT included, get no task.',
+  'only-in-these-branches': 'The task is made only for documents of these branches. Leave it empty for all of them.',
+  'what-is-to-be-done': 'The words the person sees in the To do list. Say it as you would ask a colleague.',
+  'what-profix-does': 'Only ask someone, or also prepare the next document as a draft. A draft moves no stock and no money until someone submits it.',
+  'who-gets-it': 'The people asked. The task leaves everyone’s list once one of them has done it.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'needs-a-look': 'Why this bill needs a look: over a cash limit, part paid in cash, several cash bills just under the limit, or a way of paying not known.',
   'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',

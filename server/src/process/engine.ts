@@ -513,7 +513,7 @@ async function budgetUsed(tx: Tx, companyId: string, docType: 'bill' | 'journal'
 /** Where a request is, who sent it and, for a claim or a leave request, the employee it is about. */
 export type At = Pick<Req, 'branch_id' | 'requested_by'> & Partial<Pick<Req, 'about'>>
 /** The person in a position for this request, or null when nobody is set. */
-function inPosition(pos: Position, req: At, n: Names): string | null {
+export function inPosition(pos: Position, req: At, n: Names): string | null {
   const maker = n.users.get(req.requested_by)
   if (pos === 'branch_manager') return n.branchManagers.get(req.branch_id) ?? null
   if (req.about) {

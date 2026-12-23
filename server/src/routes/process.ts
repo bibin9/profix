@@ -5,15 +5,16 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, TRIGGERS, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
-import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireSame, type TplRow, type VerRow } from '../process/versions.js'
+import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireNoDeptActions, requireSame, startActions, type TplRow, type VerRow } from '../process/versions.js'
 import { changeAct, changeOn } from '../process/masters.js'
 import { BOXES, masterTask, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, dubai, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
 import { SAVED_DOCS, walk } from '../process/walk.js'
 import { PROGRESS_TYPES, progress } from '../process/progress.js'
 import { times } from '../process/times.js'
+import { finish, retry, runs, todos } from '../process/actions.js'
 import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
 
@@ -91,12 +92,12 @@ export async function processRoutes(app: FastifyInstance) {
       const partyGroups = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM customer_group WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
       const currencies = [...new Set(['AED', ...(await tx.query<{ c: string }>(`SELECT DISTINCT currency AS c FROM party WHERE company_id=$1 AND currency <> ''`, [p.companyId])).rows.map(x => x.c)])].sort()
       // customers and suppliers a rule already names, so the screen can show their names
-      const named = [...new Set(vers.flatMap(v => (v.definition?.approvals ?? []).flatMap(a => testsOf(a.when).filter(t => t.field === 'party').flatMap(t => t.values ?? []))))]
+      const named = [...new Set(vers.flatMap(v => (v.definition?.approvals ?? []).flatMap(a => testsOf(a.when).filter(t => t.field === 'party').flatMap(t => t.values ?? [])).concat((v.definition?.automations ?? []).flatMap(a => a.partyIds ?? []))))]
       const parties = named.length ? (await tx.query<{ id: string; name: string }>('SELECT id, name FROM party WHERE company_id=$1 AND id = ANY($2)', [p.companyId, named])).rows : []
       const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, publishAt: v.publish_at?.toISOString() ?? null, publishFor: uname(v.publish_by), problem: v.publish_problem } : null
       return {
         canEdit: canEdit(p),
-        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT },
+        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT, triggers: TRIGGERS },
         roles, branches, heads, groups, calendar, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
@@ -263,6 +264,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       const def = parseDef(t.flow, b.definition)
       // Workflow Studio 2A: a sale or purchase belongs to a branch, whoever enters it, so the order of its documents does too
       if (t.scope_kind === 'department' && (def.rules?.saleOrder || def.rules?.buyOrder)) throw badRequest('The order of documents is set for the company or a branch, not for a department.')
+      requireNoDeptActions(t, def)
       await checkRefs(tx, p.companyId, t.flow, def)
       const draft = (await tx.query<{ id: string; publish_at: Date | null }>(`SELECT id, publish_at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (draft?.publish_at) throw conflict(heldBySchedule(draft.publish_at))
@@ -416,6 +418,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       if (!live) throw conflict('This setup is not in use.')
       await tx.query(`UPDATE process_version SET status='retired' WHERE company_id=$1 AND id=$2`, [p.companyId, live.id])
       await audit(tx, p, 'retire', 'process_version', live.id, { version: live.version_no, definition: live.definition }, { flow: t.flow, scope: t.scope_kind, branchId: t.branch_id, department: t.department, inUse: false }, req.ip)
+      await startActions(tx, p.companyId, id, [])
       proc.forget(tx, p.companyId)
       return { ok: true }
     })
@@ -530,6 +533,25 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       const rows = await tasks(tx, p, box)
       return { rows, counts: { mine: box === 'mine' ? rows.length : (await tasks(tx, p, 'mine')).length, returned: box === 'returned' ? rows.length : (await tasks(tx, p, 'returned')).length } }
     })
+  })
+  /* To do (Workflow Studio 3D): what PROfix asked this person to do, and what it did (process/actions.ts). */
+  app.get('/approvals/todo', async req => {
+    const p = me(req), { box } = z.object({ box: z.enum(['open', 'closed']).default('open') }).parse(req.query)
+    return withCompany(db, p.companyId, tx => todos(tx, p, box))
+  })
+  app.post('/approvals/todo/:id/done', async req => {
+    const p = me(req), { note } = z.object({ note: z.string().trim().max(500).default('') }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, tx => finish(tx, p, (req.params as { id: string }).id, note, canEdit(p), req.ip))
+  })
+  app.get('/process/actions', async req => {
+    const p = me(req), { flow } = z.object({ flow: z.enum(FLOWS) }).parse(req.query)
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
+    return withCompany(db, p.companyId, tx => runs(tx, p, flow))
+  })
+  app.post('/process/actions/:id/retry', async req => {
+    const p = me(req)
+    requireEdit(p)
+    return withCompany(db, p.companyId, tx => retry(tx, p, (req.params as { id: string }).id, req.ip))
   })
   app.get('/approvals/tasks/:type/:id', async req => {
     const p = me(req)
