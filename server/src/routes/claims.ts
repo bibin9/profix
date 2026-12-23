@@ -9,6 +9,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { gatePosting } from '../process/posting.js'
 import { bankAcc, payLines } from './hr.js'
 
 /* Expense claims (HR > Expense Claims). HR submits a claim for an employee, one line per receipt; Finance approves it
@@ -42,6 +43,62 @@ function mayView(p: Principal) {
   if (!can(p, 'hr', 'view') && !can(p, 'finance', 'view')) throw forbidden()
 }
 
+/** Raise a claim for an employee. Called by the screen, and by an approved draft that goes on by itself (process/follow.ts). */
+export async function createClaim(tx: Tx, p: Principal, body: unknown, ip?: string) {
+  if (!can(p, 'hr', 'create')) throw forbidden()
+  const b = z.object({
+    empId: z.string().min(1, 'Choose the employee.'),
+    lines: z.array(z.object({ account: z.string().min(1, 'Choose an expense account.'), description: z.string().trim().max(200), amount: z.union([z.string(), z.number()]), withVat: z.boolean().default(false) })).max(50),
+  }).parse(body)
+  const lines = b.lines.filter(l => l.description || Number(l.amount))
+  if (!lines.length) throw badRequest('Add at least one expense.')
+  const parsed = lines.map(l => {
+    if (!l.description) throw badRequest('Describe each expense.')
+    const amount = parseDec(l.amount, `Amount for "${l.description}"`, { min: 0, dp: 2, max: '9999999' })
+    if (!amount.gt(0)) throw badRequest(`Enter the amount for "${l.description}".`)
+    return { account: l.account, description: l.description, amount, vat: l.withVat ? r2(amount.times(VAT)) : D(0) }
+  })
+  const e = (await tx.query<{ name: string; branch_id: string; status: string }>('SELECT name, branch_id, status FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, b.empId])).rows[0]
+  if (!e) throw notFound('Employee')
+  requireBranch(p, e.branch_id)
+  if (e.status !== 'Active') throw badRequest(`${e.name} has left: a claim can only be made for a current employee.`)
+  for (const l of parsed) {
+    const a = (await tx.query<{ type: string; active: boolean; system: boolean; purpose: string | null }>('SELECT type, active, system, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, l.account])).rows[0]
+    if (!a || a.type !== 'Expense' || !a.active || a.system || a.purpose) throw badRequest(`Choose an expense account for "${l.description}".`)
+  }
+  const subtotal = parsed.reduce((s, l) => s.plus(l.amount), D(0)), vat = parsed.reduce((s, l) => s.plus(l.vat), D(0))
+  const id = randomUUID(), date = today()
+  const no = await nextDocNo(tx, p.companyId, 'EXC', date)
+  await tx.query(`INSERT INTO expense_claim (company_id, id, doc_no, emp_id, branch_id, claim_date, subtotal, vat, total, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [p.companyId, id, no, b.empId, e.branch_id, date, subtotal.toFixed(2), vat.toFixed(2), subtotal.plus(vat).toFixed(2), p.userId])
+  let n = 0
+  for (const l of parsed) await tx.query('INSERT INTO expense_claim_line (company_id, claim_id, line_no, account, description, amount, vat) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    [p.companyId, id, ++n, l.account, l.description, l.amount.toFixed(2), l.vat.toFixed(2)])
+  gatePosting(tx, p, 'expense_claim', id)
+  await audit(tx, p, 'submit', 'expense_claim', id, null, { docNo: no, empId: b.empId, total: subtotal.plus(vat).toFixed(2) }, ip)
+  return (await read(tx, p.companyId, id))[0]!
+}
+
+/** Finance's decision on a claim. */
+export async function decideClaim(tx: Tx, p: Principal, id: string, approve: boolean, note: string, ip?: string) {
+  const c = (await read(tx, p.companyId, id))[0]
+  if (!c) throw notFound('Claim')
+  requireBranch(p, c.branchId)
+  const date = today()
+  const moved = await tx.query(`UPDATE expense_claim SET status=$3, decided_by=$4, decided_on=$5, note=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Submitted'`,
+    [p.companyId, id, approve ? 'Approved' : 'Rejected', p.userId, date, note])
+  if (!moved.rowCount) throw conflict(`${c.no} is already ${c.status.toLowerCase()}.`)
+  if (approve) {
+    const lines: PostLine[] = c.lines.map(l => ({ account: l.account, debit: l.amount, branchId: c.branchId, narration: l.description }))
+    if (D(c.vat).gt(0)) lines.push({ purpose: 'vat_in', debit: c.vat, branchId: c.branchId })
+    lines.push({ purpose: 'claims_payable', credit: c.total, branchId: c.branchId })
+    const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: c.branchId, sourceType: 'expense_claim', sourceId: id, narration: `Expense claim ${c.no} · ${c.empName}`, lines })
+    await tx.query('UPDATE expense_claim SET journal_no=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, j?.docNo ?? null])
+  }
+  await audit(tx, p, approve ? 'approve' : 'reject', 'expense_claim', id, { status: 'Submitted' }, { status: approve ? 'Approved' : 'Rejected', note }, ip)
+  return (await read(tx, p.companyId, id))[0]!
+}
+
 export async function claimRoutes(app: FastifyInstance) {
   const db = app.db
 
@@ -62,38 +119,7 @@ export async function claimRoutes(app: FastifyInstance) {
   app.post('/expense-claims', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
-    const b = z.object({
-      empId: z.string().min(1, 'Choose the employee.'),
-      lines: z.array(z.object({ account: z.string().min(1, 'Choose an expense account.'), description: z.string().trim().max(200), amount: z.union([z.string(), z.number()]), withVat: z.boolean().default(false) })).max(50),
-    }).parse(req.body)
-    const lines = b.lines.filter(l => l.description || Number(l.amount))
-    if (!lines.length) throw badRequest('Add at least one expense.')
-    const parsed = lines.map(l => {
-      if (!l.description) throw badRequest('Describe each expense.')
-      const amount = parseDec(l.amount, `Amount for "${l.description}"`, { min: 0, dp: 2, max: '9999999' })
-      if (!amount.gt(0)) throw badRequest(`Enter the amount for "${l.description}".`)
-      return { account: l.account, description: l.description, amount, vat: l.withVat ? r2(amount.times(VAT)) : D(0) }
-    })
-    return withCompany(db, p.companyId, async tx => {
-      const e = (await tx.query<{ name: string; branch_id: string; status: string }>('SELECT name, branch_id, status FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, b.empId])).rows[0]
-      if (!e) throw notFound('Employee')
-      requireBranch(p, e.branch_id)
-      if (e.status !== 'Active') throw badRequest(`${e.name} has left: a claim can only be made for a current employee.`)
-      for (const l of parsed) {
-        const a = (await tx.query<{ type: string; active: boolean; system: boolean; purpose: string | null }>('SELECT type, active, system, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, l.account])).rows[0]
-        if (!a || a.type !== 'Expense' || !a.active || a.system || a.purpose) throw badRequest(`Choose an expense account for "${l.description}".`)
-      }
-      const subtotal = parsed.reduce((s, l) => s.plus(l.amount), D(0)), vat = parsed.reduce((s, l) => s.plus(l.vat), D(0))
-      const id = randomUUID(), date = today()
-      const no = await nextDocNo(tx, p.companyId, 'EXC', date)
-      await tx.query(`INSERT INTO expense_claim (company_id, id, doc_no, emp_id, branch_id, claim_date, subtotal, vat, total, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [p.companyId, id, no, b.empId, e.branch_id, date, subtotal.toFixed(2), vat.toFixed(2), subtotal.plus(vat).toFixed(2), p.userId])
-      let n = 0
-      for (const l of parsed) await tx.query('INSERT INTO expense_claim_line (company_id, claim_id, line_no, account, description, amount, vat) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [p.companyId, id, ++n, l.account, l.description, l.amount.toFixed(2), l.vat.toFixed(2)])
-      await audit(tx, p, 'submit', 'expense_claim', id, null, { docNo: no, empId: b.empId, total: subtotal.plus(vat).toFixed(2) }, req.ip)
-      return (await read(tx, p.companyId, id))[0]
-    })
+    return withCompany(db, p.companyId, tx => createClaim(tx, p, req.body, req.ip))
   })
 
   const decide = (approve: boolean) => async (req: import('fastify').FastifyRequest) => {
@@ -102,24 +128,7 @@ export async function claimRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string }
     const b = z.object({ note: z.string().trim().max(300).default('') }).parse(req.body ?? {})
     if (!approve && !b.note) throw badRequest('Say why the claim is rejected.')
-    return withCompany(db, p.companyId, async tx => {
-      const c = (await read(tx, p.companyId, id))[0]
-      if (!c) throw notFound('Claim')
-      requireBranch(p, c.branchId)
-      const date = today()
-      const moved = await tx.query(`UPDATE expense_claim SET status=$3, decided_by=$4, decided_on=$5, note=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Submitted'`,
-        [p.companyId, id, approve ? 'Approved' : 'Rejected', p.userId, date, b.note])
-      if (!moved.rowCount) throw conflict(`${c.no} is already ${c.status.toLowerCase()}.`)
-      if (approve) {
-        const lines: PostLine[] = c.lines.map(l => ({ account: l.account, debit: l.amount, branchId: c.branchId, narration: l.description }))
-        if (D(c.vat).gt(0)) lines.push({ purpose: 'vat_in', debit: c.vat, branchId: c.branchId })
-        lines.push({ purpose: 'claims_payable', credit: c.total, branchId: c.branchId })
-        const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: c.branchId, sourceType: 'expense_claim', sourceId: id, narration: `Expense claim ${c.no} · ${c.empName}`, lines })
-        await tx.query('UPDATE expense_claim SET journal_no=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, j?.docNo ?? null])
-      }
-      await audit(tx, p, approve ? 'approve' : 'reject', 'expense_claim', id, { status: 'Submitted' }, { status: approve ? 'Approved' : 'Rejected', note: b.note }, req.ip)
-      return (await read(tx, p.companyId, id))[0]
-    })
+    return withCompany(db, p.companyId, tx => decideClaim(tx, p, id, approve, b.note, req.ip))
   }
   app.post('/expense-claims/:id/approve', decide(true))
   app.post('/expense-claims/:id/reject', decide(false))

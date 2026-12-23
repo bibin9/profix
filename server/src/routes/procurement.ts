@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { requirePerm, requireBranch, canBranch, can, HttpError, notFound, badRequest, conflict, forbidden, isScreenBased, screenCan, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
@@ -115,15 +115,56 @@ async function mrRefresh(tx: Tx, companyId: string, id: string) {
       ELSE 'Approved' END, version = version + 1
     WHERE company_id=$1 AND id=$2 AND status IN ('Approved','Partly fulfilled','Fulfilled')`, [companyId, id])
 }
-async function mrOut(tx: Tx, p: Principal, id: string) {
+async function mrBase(tx: Tx, p: Principal, id: string) {
   const mr = (await readMR(tx, p.companyId, id))!
   const plan = ['Approved', 'Partly fulfilled'].includes(mr.status) ? await mrPlan(tx, p.companyId, mr) : []
   return { ...mr, plan, actions: mrActions(p, mr, plan) }
 }
+/** With where they stand with the approvals of Workflow Studio. Submit stays one button: it sends a request that needs approval for it. */
+async function withApprovals<T extends { id: string; actions: string[] }>(tx: Tx, p: Principal, rows: T[]) {
+  return (await proc.decorate(tx, p, 'material_request', rows)).map(r => ({ ...r, actions: r.actions.map(a => a === 'submit_approval' ? 'submit' : a) }))
+}
+const mrOut = async (tx: Tx, p: Principal, id: string) => (await withApprovals(tx, p, [await mrBase(tx, p, id)]))[0]!
 async function loadMR(tx: Tx, p: Principal, id: string, lock = true) {
   const r = (await tx.query<{ branch_id: string }>(`SELECT branch_id FROM material_request WHERE company_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [p.companyId, id])).rows[0]
   if (!r || !canBranch(p, r.branch_id)) throw notFound('Material request')
   return (await readMR(tx, p.companyId, id))!
+}
+/** Submit a draft request. Where a rule of Workflow Studio holds it, it is sent for approval first and stays a draft until then. */
+export async function sendMR(tx: Tx, p: Principal, id: string, ip?: string) {
+  if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
+  const mr = await loadMR(tx, p, id)
+  if (mr.status !== 'Draft') throw conflict(`${mr.docNo} is already ${mr.status.toLowerCase()}.`)
+  if (mr.neededBy < today()) throw badRequest('The needed-by date has passed. Change it before submitting.')
+  if (await holdMR(tx, p, id, ip)) return mrOut(tx, p, id)
+  await tx.query(`UPDATE material_request SET status='Awaiting approval', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+  await audit(tx, p, 'submit', 'material_request', id, { status: 'Draft' }, { status: 'Awaiting approval' }, ip)
+  return mrOut(tx, p, id)
+}
+/** Send a request for the approval a rule asks for. False when nothing holds it. */
+async function holdMR(tx: Tx, p: Principal, id: string, ip?: string): Promise<boolean> {
+  const { needs } = await proc.gateState(tx, p, 'material_request', id)
+  if (!needs) return false
+  if (needs.status === 'pending') throw new HttpError(409, needs.message, 'approval_required')
+  await proc.submit(tx, p, 'material_request', id, true, '', ip)
+  return true
+}
+/** A request made without a draft: held as a draft where a rule asks for approval first, else with the buyers as always. */
+export async function startMR(tx: Tx, p: Principal, id: string, branchId: string, ip?: string) {
+  await proc.pin(tx, p, 'material_request', id, branchId)
+  if (!(await proc.gateState(tx, p, 'material_request', id)).needs) return
+  await tx.query(`UPDATE material_request SET status='Draft' WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+  await holdMR(tx, p, id, ip)
+}
+/** The buyers' decision on a request. Nobody approves their own (the Owner may). */
+export async function decideMR(tx: Tx, p: Principal, id: string, decision: 'approve' | 'reject', note: string, ip?: string) {
+  const mr = await loadMR(tx, p, id)
+  if (mr.status !== 'Awaiting approval') throw conflict(`${mr.docNo} is already ${mr.status.toLowerCase()}.`)
+  if (mr.requestedBy === p.userId && !isOwner(p)) throw forbidden('Someone else must approve your own request.')
+  const to = decision === 'approve' ? 'Approved' : 'Rejected'
+  await tx.query(`UPDATE material_request SET status=$3, decided_by=$4, decided_at=now(), decide_note=$5, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, to, p.userId, note])
+  await audit(tx, p, decision, 'material_request', id, { status: mr.status }, { status: to, note }, ip)
+  return mrOut(tx, p, id)
 }
 const assertActionable = (mr: MR) => {
   if (mr.status === 'Awaiting approval') throw conflict(`${mr.docNo} is waiting for approval.`)
@@ -240,8 +281,22 @@ export async function procurementRoutes(app: FastifyInstance) {
       const ids = (await tx.query<{ id: string }>(`SELECT id FROM material_request WHERE company_id=$1 AND ($2::text[] IS NULL OR branch_id = ANY($2)) ORDER BY doc_date DESC, doc_no DESC LIMIT 300`,
         [p.companyId, branchesOf(p)])).rows
       const out = []
-      for (const r of ids) out.push(await mrOut(tx, p, r.id))
-      return { rows: out, canCreate: canRaiseMR(p) }
+      for (const r of ids) out.push(await mrBase(tx, p, r.id))
+      return { rows: await withApprovals(tx, p, out), canCreate: canRaiseMR(p) }
+    })
+  })
+
+  /** One request, for whoever may see requests and for whoever decides or decided it under a rule of Workflow Studio. */
+  app.get('/approvals/purchase-requests/:id', async req => {
+    const p = me(req), id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      await loadMR(tx, p, id, false)
+      const r = await mrOut(tx, p, id)
+      const decided = async () => !!(await tx.query(`SELECT 1 FROM approval_step s JOIN approval_request q ON q.company_id=s.company_id AND q.id=s.request_id
+        WHERE s.company_id=$1 AND s.approver_id=$2 AND q.doc_type='material_request' AND q.doc_id=$3 LIMIT 1`, [p.companyId, p.userId, id])).rowCount
+      const list = isScreenBased(p.perms) ? screenCan(p.perms, 'procurement:requests', 'view') : can(p, 'procurement', 'view') || can(p, 'inventory', 'view')
+      if (!list && !r.approval?.canDecide && !(await decided())) throw forbidden('Your role cannot see material requests.')
+      return r
     })
   })
 
@@ -264,6 +319,8 @@ export async function procurementRoutes(app: FastifyInstance) {
       let n = 0
       for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
       await audit(tx, p, 'create', 'material_request', id, null, { docNo, wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
+      if (b.draft) await proc.pin(tx, p, 'material_request', id, w.branchId)
+      else await startMR(tx, p, id, w.branchId, req.ip)
       return mrOut(tx, p, id)
     })
     return !b.draft ? saved : afterDraftSave(app, req, { flow: 'purchase', step: 'material_request', branchId: await branchOfWh(db, p.companyId, b.wh), saved, submit: `/api/material-requests/${saved.id}/submit` })
@@ -286,6 +343,12 @@ export async function procurementRoutes(app: FastifyInstance) {
       const r = await tx.query(`UPDATE material_request SET needed_by=$3, wh=$4, branch_id=$5, purpose=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Draft' AND version=$7`,
         [p.companyId, id, b.neededBy, w.id, w.branchId, b.purpose, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this request after you opened it. Reload and try again.')
+      await proc.cancelPending(tx, p, 'material_request', id, 'changed', req.ip)
+      if (w.branchId !== mr.branchId) {
+        // another branch may have its own setup: the request follows the one of the branch it is now for
+        await tx.query('UPDATE material_request SET process_snapshot_id=NULL WHERE company_id=$1 AND id=$2', [p.companyId, id])
+        await proc.pin(tx, p, 'material_request', id, w.branchId)
+      }
       await tx.query('DELETE FROM material_request_line WHERE company_id=$1 AND mr_id=$2', [p.companyId, id])
       let n = 0
       for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
@@ -298,14 +361,7 @@ export async function procurementRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
     const id = (req.params as { id: string }).id
-    return withCompany(db, p.companyId, async tx => {
-      const mr = await loadMR(tx, p, id)
-      if (mr.status !== 'Draft') throw conflict(`${mr.docNo} is already ${mr.status.toLowerCase()}.`)
-      if (mr.neededBy < today()) throw badRequest('The needed-by date has passed. Change it before submitting.')
-      await tx.query(`UPDATE material_request SET status='Awaiting approval', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
-      await audit(tx, p, 'submit', 'material_request', id, { status: 'Draft' }, { status: 'Awaiting approval' }, req.ip)
-      return mrOut(tx, p, id)
-    })
+    return withCompany(db, p.companyId, tx => sendMR(tx, p, id, req.ip))
   })
 
   /** A manager approves or rejects. Nobody approves their own request (the Owner may). */
@@ -316,15 +372,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       const id = (req.params as { id: string }).id
       const b = z.object({ note: z.string().trim().max(300).default('') }).parse(req.body ?? {})
       if (decision === 'reject' && b.note.length < 3) throw badRequest('Say why the request is rejected.')
-      return withCompany(db, p.companyId, async tx => {
-        const mr = await loadMR(tx, p, id)
-        if (mr.status !== 'Awaiting approval') throw conflict(`${mr.docNo} is already ${mr.status.toLowerCase()}.`)
-        if (mr.requestedBy === p.userId && !isOwner(p)) throw forbidden('Someone else must approve your own request.')
-        const to = decision === 'approve' ? 'Approved' : 'Rejected'
-        await tx.query(`UPDATE material_request SET status=$3, decided_by=$4, decided_at=now(), decide_note=$5, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, to, p.userId, b.note])
-        await audit(tx, p, decision, 'material_request', id, { status: mr.status }, { status: to, note: b.note }, req.ip)
-        return mrOut(tx, p, id)
-      })
+      return withCompany(db, p.companyId, tx => decideMR(tx, p, id, decision, b.note, req.ip))
     })
   }
 
