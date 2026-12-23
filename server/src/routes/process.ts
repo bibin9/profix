@@ -721,8 +721,9 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     const p = me(req)
     return withCompany(db, p.companyId, async tx => {
       const rows = (await tx.query(
+        // ordered by the numeric column: a bare "id" is the text sent back, which puts 97 before 107 and hides the newest (PFQA-001)
         `SELECT id::text, event, doc_type AS "docType", doc_id AS "docId", doc_no AS "docNo", title, body, read_at IS NOT NULL AS read, created_at AS at
-           FROM notification WHERE company_id=$1 AND user_id=$2 ORDER BY id DESC LIMIT 50`, [p.companyId, p.userId])).rows
+           FROM notification WHERE company_id=$1 AND user_id=$2 ORDER BY notification.id DESC LIMIT 50`, [p.companyId, p.userId])).rows
       const unread = (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM notification WHERE company_id=$1 AND user_id=$2 AND read_at IS NULL', [p.companyId, p.userId])).rows[0]!.n
       return { unread, rows }
     })
