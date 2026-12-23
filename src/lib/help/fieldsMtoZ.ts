@@ -1,8 +1,10 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'order-of-documents': 'Which document comes first in this test, for example the invoice before the delivery. Only the orders your setup allows are listed.',
   'order-of-purchase-documents': 'Which comes first when you buy: the goods receipt or the supplier bill. The first choice is what the screens lead with; tick the other to allow it too.',
   'order-of-sales-documents': 'Which comes first when you sell: the delivery note, the invoice or the payment. The first choice is what the screens lead with; tick others to allow them too.',
   'still-to-invoice': 'What can go on this invoice now. Where the invoice comes first, this includes goods still in the store.',
+  'use-a-saved-document': 'The number of a document already saved. The test then uses its own amount, lines, branch and sender. The document itself is not changed.',
   'why-is-it-moved': 'The reason the approval goes to someone else, such as leave. It is kept in the audit log.',
   'when-is-it-asked': 'After the approval before it, or at the same time. Those asked at the same time are told together, and the document goes on when all of them have approved.',
   'which-approval-is-moved': 'The document waits for more than one approval now. Only the one you choose goes to the other person.',
@@ -180,6 +182,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'send-from': 'The address emails from PROfix come from. Most providers allow only the mail account\'s own address.',
   'sender-name': 'The name the customer sees as who the email is from, usually the company name.',
   'to-deliver': 'Ordered, less what has already gone out on delivery notes: what the warehouse still has to send.',
+  'remind-after': 'If nobody has decided after this many hours, those who must approve are reminded. Leave empty for no reminder.',
   'remaining': 'The quantity still to deliver, receive or bill.',
   'reorder-level': 'When free stock falls to this level, the item shows on the low stock list and a purchase is suggested.',
   'reorder-level-per-variant': 'The reorder level each variant starts with.',
@@ -296,6 +299,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'template': 'The message template to use.',
   'template-code': 'The code of the product family. Variant codes start with it.',
   'template-sku': 'The code of the product family. Variant codes start with it.',
+  'then-remind-every': 'How many hours between one reminder and the next, until somebody decides. Leave empty to remind once.',
   'the-rate-on-the-opening-date': 'The exchange rate on your opening date.',
   'their-charge-per-unit': 'What the subcontractor charges for each unit made.',
   'their-invoice-no': 'The number on the supplier\'s invoice.',
@@ -405,6 +409,9 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'why-is-it-refused': 'Why your branch will not take this transfer. The goods go back to the sender, who sees this reason.',
   'why-it-is-needed': 'Why your branch needs this stock, for example a customer order. The sending branch sees it when they approve.',
   'why-less': 'Why you approve less than was asked on this line. The requesting branch sees it.',
+  'publish-on': 'The day the draft goes live. Until then the live version stays.',
+  'publish-at': 'The time of day it goes live, in UAE time. Documents started from then on follow it.',
+  'with': 'The version to compare it with. Choose the draft to see what publishing would change.',
   // WhatsApp PR 1 (22 Dec), the server version
   'mobile-number-for-whatsapp': 'The mobile number the customer agreed to get WhatsApp messages on, with the country code. A landline has no WhatsApp.',
   'provider': 'Who carries your WhatsApp messages. Only the test connection is available so far; it never leaves PROfix.',

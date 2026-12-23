@@ -403,6 +403,11 @@ test('setup changed while documents are in progress: a document keeps the versio
   const tpl = ((await get('/api/process/setup', OWN)).json() as Row).templates.find((t: Row) => t.id === 'pt-sales')
   assert.ok(tpl.versions.length >= 10); assert.equal(tpl.versions[0].status, 'published'); assert.equal(tpl.versions[0].publishedBy, 'Layla Haddad'); assert.equal(tpl.versions[0].note, 'v: above 10,000, Owner approves')
   await assert.rejects(owner.query(`UPDATE process_version SET definition='{}'::jsonb WHERE id=$1`, [tpl.live.id]), /published/i)
+  // an earlier version can be read, to compare it: by whoever may open the setup, of this template only, and nothing is written
+  const prev = tpl.versions.find((v: Row) => v.note === 'v: above 50,000'), at = `/api/process/templates/pt-sales/versions/${prev.id}`, audits = async () => (await owner.query('SELECT count(*)::int AS n FROM audit_log')).rows[0].n, was = await audits()
+  assert.equal(((await get(at, OWN)).json() as Row).definition.approvals[0].conditions.amountFrom, 50000); assert.equal((await get(at, FIN)).statusCode, 200)
+  for (const c of [SAL, WH, HR]) assert.equal((await get(at, c)).statusCode, 403)
+  assert.equal((await get(`/api/process/templates/pt-purchase/versions/${prev.id}`, OWN)).statusCode, 404); assert.equal((await get('/api/process/templates/pt-sales/versions/nope', OWN)).statusCode, 404); assert.equal(await audits(), was)
   // restore version 1 (the default) into the draft and publish it
   const v1 = tpl.versions.find((v: Row) => v.versionNo === 1)
   await ok(send('/api/process/templates/pt-sales/restore', { versionId: v1.id }, OWN))

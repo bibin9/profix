@@ -10,8 +10,8 @@ import { SESSION_COOKIE } from '../session.js'
 
 /**
  * Factory reset: an Owner clears every transaction of their company and the masters that go with them (customers,
- * suppliers, items and their categories, employees, price lists, projects and so on), for testing. Users, roles, branches, warehouses,
- * the chart of accounts, tax codes, units, lists and company settings stay. A full backup of the company is kept
+ * suppliers, items and their categories, brands, units, lists, employees, price lists, projects and so on), for testing. Users, roles, branches, warehouses,
+ * the chart of accounts, tax codes, currencies, the unit PCS, the list values a new company starts with and company settings stay. A full backup of the company is kept
  * first and can be downloaded.
  *
  * Offered only where it is switched on:
@@ -30,6 +30,7 @@ export function factoryResetEnabled(env: NodeJS.ProcessEnv = process.env): boole
 const AREAS: [string, RegExp][] = [
   ['Customers and suppliers', /^(party|party_address|party_advance|party_advance_use|portal_access|price_list|price_list_price|customer_price|customer_group|payment_terms|salesman_)/],
   ['Item categories', /^item_cat(_attr|egory_list)?$/],
+  ['Brands, units and lists', /^(uom|uom_compound|list_def|list_value)$/],
   ['Items and stock', /^(item|stock_|cost_layer|transfer|landed_|pick_list|package|qc_|ncr)/],
   ['Sales', /^(enquiry|quotation|sales_|delivery_note|credit_note|customer_receipt|deal|estimate|pos_|commission_|payment_reminder|crm_)/],
   ['Purchases', /^(purchase_|goods_receipt|supplier_payment|material_request|rfq|letter_of_credit|trust_receipt)/],
@@ -72,7 +73,7 @@ export async function factoryResetRoutes(app: FastifyInstance) {
         areas: Object.entries(areas).map(([area, rows]) => ({ area, rows })).sort((a, b) => b.rows - a.rows),
         tables: counts,
         keeps: ['Company profile and settings', 'Branches and warehouses', 'Users, roles and sign-ins', 'Chart of accounts and bank accounts',
-          'Tax codes, units, brands and other list values', 'E-invoicing, corporate tax and Tally settings', 'The audit trail'],
+          'Tax codes, currencies and the unit PCS', 'Standard countries, cities, titles and landed cost charges, and cost centres of the branches', 'E-invoicing, corporate tax and Tally settings', 'The audit trail'],
         backups: backups.map(b => ({ id: b.id, takenAt: b.taken_at, by: b.by_name ?? b.taken_by ?? '', rows: Number(b.rows) })),
       }
     })

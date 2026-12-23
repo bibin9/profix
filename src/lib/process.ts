@@ -19,7 +19,7 @@ export interface When { join: 'all' | 'any'; items: (Test | When)[] }
 export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role'; docs: string[] }
 export type Position = 'reporting_manager' | 'branch_manager' | 'department_head'
 export interface ApproverGroup { id: string; name: string; active: boolean; members: string[] }
-export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** asked at the same time as the level before it */ with?: true }
+export interface Level { name: string; need: 'any' | 'all' | 'min'; min?: number; roles: string[]; users: string[]; positions?: Position[]; groups?: string[]; escalateAfterHours?: number; escalateToRole?: string; escalateToUser?: string; /** remind those who must approve after this many hours, then again every so many */ remindAfterHours?: number; remindEveryHours?: number; /** asked at the same time as the level before it */ with?: true }
 export interface ApprovalRule { id: string; name: string; gate: string; active: boolean; conditions: Cond; when?: When; separate?: boolean; ownerSelf?: boolean; levels: Level[] }
 export interface Skip { step: string; name: string; conditions: Cond }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
@@ -31,26 +31,38 @@ export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Re
 export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules?: Rules; approvals?: ApprovalRule[]; notifications?: Notify[] }
 
 export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean; posted?: boolean }
-export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null }
+export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null
+  /** a draft set to be published at a time, by whom, and why the last set time did not publish it */ publishAt?: string | null; publishFor?: string | null; problem?: string }
 export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version
   versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
+/** One day's working hours; null: a day off. A week has seven, Sunday first. */
+export type DayHours = { from: string; to: string } | null
+export interface Holiday { id?: string; name: string; from: string; to: string; branchId: string | null }
+/** Working hours and holidays: how the hours of reminders and late approvals are counted. */
+export interface WorkCalendar { active: boolean; version: number; hours: DayHours[]; branches: { branchId: string; hours: DayHours[] }[]; holidays: Holiday[] }
 export interface Setup {
+  calendar: WorkCalendar
   canEdit: boolean
   catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[] }
   roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
   heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
 }
+/** One step of a whole process walked through. */
+export interface WalkStep { id: string; label: string; state: 'runs' | 'optional' | 'skipped' | 'off' | 'aside' | 'not_needed'; joined: boolean; why: string | null; who: string[]; more: number; draft: boolean; fields: string[]; moves: string | null; told: string[]
+  levels: { level: number; people: string[]; remindAt: string | null; lateAt: string | null }[]; problems: string[] }
 export interface SimResult {
+  walk: { order: string | null; orders: string[]; steps: WalkStep[]; approvals: number; problems: number }
+  doc: { docNo: string; doc: string; party: string; amount: string | null; branch: string; maker: string | null } | null
   steps: { id: string; label: string; mode: StepMode; locked: boolean; skipped: boolean; skipReason: string | null }[]
-  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; with?: true; need: string; min?: number; approvers: string[]; escalation: string | null }[] }[]
+  gates: { step: string; label: string; needsApproval: boolean; rule: string | null; reasons: string[]; levels: { level: number; with?: true; need: string; min?: number; approvers: string[]; reminder: string | null; escalation: string | null }[] }[]
   rules: Required<Rules>; sources: { scope: string; versionNo: number; label: string }[]
 }
 /** The approval state of one document, as the server sends it with the document. */
 export interface ApprovalView { status: 'required' | 'pending' | 'approved' | 'rejected' | 'sent_back'; message: string; rule: string; reasons: string[]; requestId: string | null
-  level?: number; levels?: number; waitingFor?: string; since?: string; escalated?: boolean; canDecide?: boolean; decidedBy?: string; decisionReason?: string; sides?: SideView[] }
+  level?: number; levels?: number; waitingFor?: string; since?: string; escalated?: boolean; canDecide?: boolean; decidedBy?: string; decisionReason?: string; /** when it is late, while it waits */ dueAt?: string; sides?: SideView[] }
 /** One of the approvals asked at the same time. */
-export interface SideView { level: number; who: string; done: boolean; by: string; escalated: boolean; since: string }
+export interface SideView { level: number; who: string; done: boolean; by: string; escalated: boolean; since: string; dueAt?: string }
 /** What Process Setup adds to a document on the screens: its approval state and the approval steps this user may take now. */
 export interface ProcState { approval: ApprovalView; actions: string[] }
 export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { proc: ProcState } | Record<string, never> => d.approval ? { proc: { approval: d.approval, actions: d.actions ?? [] } } : {}
@@ -58,7 +70,7 @@ export const procOf = (d: { approval?: ApprovalView; actions?: string[] }): { pr
 /** True when Process Setup holds the document's next step (confirm, accept, dispatch) for approval: the screen leaves that button out. */
 export const heldForApproval = (proc: ProcState | undefined, step: string) => !!proc && proc.approval.status !== 'approved' && !proc.actions.includes(step)
 export interface InboxRow { id: string; docType: ProcDocType; docId: string; docNo: string; doc: string; party: string; /** null: the cost of stock, for a role that does not see cost */ amount: string | null; branchId: string; branchName: string; rule: string; reasons: string[]; status: string
-  level: number; levels: number; note: string; escalated: boolean; requestedBy: string; requestedAt: string; decidedAt: string | null; waitingFor: string | null; actingFor: string | null; message: string
+  level: number; levels: number; note: string; escalated: boolean; requestedBy: string; requestedAt: string; decidedAt: string | null; waitingFor: string | null; dueAt: string | null; actingFor: string | null; message: string
   /** approvals asked at the same time now; null where one is asked at a time */ sides: SideView[] | null
   steps: { level: number; side: string | null; by: string; actingFor: string | null; decision: string; reason: string; at: string }[]; actions: string[] }
 export interface Delegate { id: string; userId: string; userName: string; delegateId: string; delegateName: string; from: string; to: string; note: string; active: boolean; inForce: boolean }
@@ -77,8 +89,19 @@ export const newTemplateOnServer = (b: { flow: Flow; scopeKind: 'branch' | 'depa
 export const saveDraftOnServer = (id: string, definition: Override) => api<{ ok: true }>('PUT', `/process/templates/${id}/draft`, { definition })
 export const discardDraftOnServer = (id: string) => api('DELETE', `/process/templates/${id}/draft`, {})
 export const publishOnServer = (id: string, note: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note })
+/** What an earlier version set. */
+export const versionOnServer = (id: string, versionId: string) => api<{ id: string; definition: Override }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}`)
+/** Publish the draft at a set time; the draft is held until then. */
+export const scheduleOnServer = (id: string, note: string, at: string) => api<{ versionNo: number; publishAt: string }>('POST', `/process/templates/${id}/schedule`, { note, at })
+export const unscheduleOnServer = (id: string) => api('DELETE', `/process/templates/${id}/schedule`, {})
+export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup'
+/** A workflow file read for one setup: the setup when everything in it was found here, else what has to be chosen. */
+export interface FileRead { definition: Override | null; missing: { kind: FileKind; id: string; name: string; where: string[]; suggest: string | null }[]; matched: { kind: FileKind; name: string }[]; notes: string[]; from: { versionNo: number; exportedAt: string } }
+export const versionFileOnServer = (id: string, versionId: string) => api<{ versionNo: number }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}/file`)
+export const readFileOnServer = (id: string, file: unknown, choose: Record<string, string>) => api<FileRead>('POST', `/process/templates/${id}/read-file`, { file, choose })
 export const restoreVersionOnServer = (id: string, versionId: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId })
 export const retireTemplateOnServer = (id: string) => api('POST', `/process/templates/${id}/retire`, {})
+export const saveCalendarOnServer = (b: WorkCalendar) => api<WorkCalendar>('PUT', '/process/calendar', b)
 export const savePeopleOnServer = (b: { branches: { id: string; managerId: string | null }[]; heads: { department: string; userId: string | null }[]; users: { id: string; department: string; managerId: string | null }[] }) => api<{ changed: number }>('PUT', '/process/people', b)
 export const saveGroupOnServer = (b: { id?: string; name: string; members: string[]; active: boolean }) => api<{ id: string }>('PUT', '/process/groups', b)
 export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/simulate', b)
@@ -143,3 +166,13 @@ export async function withFields<T>(call: (extra: Record<string, string>) => Pro
     }
   }
 }
+
+/* ---------------- live path: where one document stands in its process ---------------- */
+export type PathDocType = 'enquiry' | 'quotation' | 'sales_order' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer'
+export interface PathDoc { type: string; draftType?: string; id: string; no: string; date: string | null; status: string; by: string; at: string | null; here: boolean }
+export interface PathLevel { level: number; who: string; state: 'done' | 'waiting' | 'later' | 'stopped'; by: { name: string; actingFor: string; decision: string; reason: string; at: string }[]; since: string | null; dueAt: string | null; escalated: boolean; together: boolean }
+export interface PathApproval { docNo: string; rule: string; reasons: string[]; status: string; sentBy: string; sentAt: string; levels: PathLevel[] }
+export interface PathStep { id: string; label: string; state: 'done' | 'part' | 'now' | 'waiting' | 'later' | 'passed' | 'off' | 'not_needed' | 'stopped'; optional: boolean; docs: PathDoc[]; /** documents this user may not open */ hidden: number
+  left: { what: 'deliver' | 'invoice' | 'receive' | 'bill'; qty: string } | null; who: string[]; more: number; approvals: PathApproval[]; expects: { rule: string; who: string[] } | null; moves: string | null }
+export interface DocPath { docNo: string; flow: Flow; order: string | null; setup: { scope: string; versionNo: number }[]; stopped: boolean; finished: boolean; steps: PathStep[] }
+export const progressOnServer = (type: PathDocType, id: string) => api<DocPath>('GET', `/process/progress/${type}/${encodeURIComponent(id)}`)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { setup, login, PW } from './helpers.js'
 import type { Db } from '../src/db.js'
+import { DEFAULT_LIST_VALUES } from '../src/lists.js'
 import { factoryResetEnabled } from '../src/routes/factoryreset.js'
 
 let app: FastifyInstance, teardown: () => Promise<void>, owner: Db
@@ -43,6 +44,9 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.equal((await post('/api/process/templates/pt-sales/publish', { note: 'before the reset' }, o)).statusCode, 200)
   const setupOf = async () => { const x = (await get('/api/process/setup', o)).json(); return { live: x.templates.map((t: { id: string; live?: { versionNo: number; definition: object } }) => [t.id, t.live?.versionNo, t.live?.definition]), heads: x.heads, groups: x.groups, managers: x.branches.map((b: { id: string; managerId: string | null }) => [b.id, b.managerId]), reports: x.users.map((u: { id: string; managerId: string | null }) => [u.id, u.managerId]) } }
   const setupBefore = await setupOf()
+  // working hours and holidays (Workflow Studio 2D) are setup too, the company's own and a branch's
+  await owner.query(`INSERT INTO work_calendar (company_id, branch_id, active, hours) VALUES ('marwa','',true,'[null,{"from":"09:00","to":"18:00"},null,null,null,null,null]'), ('marwa','BR-SHJ',true,'[null,null,null,null,null,null,null]')`)
+  await owner.query(`INSERT INTO work_holiday (company_id, id, name, from_date, to_date) VALUES ('marwa','wh-reset','National Day','2026-12-02','2026-12-03')`)
   await owner.query(`UPDATE company SET books_closed_through = current_date - 400 WHERE id='marwa'`)
 
   // item categories (22 Dec): the sample's, and one made on the tree with a subcategory; the sister company has its own of the same name
@@ -51,7 +55,18 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   await owner.query(`INSERT INTO list_value (company_id, list, code, name) VALUES ('marwa-sister-co','item_category','Reset Fasteners','Reset Fasteners')`)
   const CATS = `list IN ('item_category','item_group')`
   assert.ok(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND ${CATS}`) >= 4)
-  const otherLists = await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND NOT ${CATS}`)
+  // brands, units and lists (23 Dec): a brand, an added city, country and cost centre, an own list with a value, a unit and a compound unit
+  const okPost = async (url: string, body: object) => { const x = await post(url, body, o); assert.equal(x.statusCode, 200, `${url} ${x.body}`); return x.json() }
+  await okPost('/api/lists/brand', { name: 'Reset Brand' }); await okPost('/api/lists/city', { name: 'Reset City', parent: 'AE' })
+  await okPost('/api/lists/country', { code: 'ZW', name: 'Zimbabwe' }); await okPost('/api/lists/cost_centre', { code: 'EXTRA', name: 'Extra' })
+  const own = await okPost('/api/list-defs', { label: 'Reset Finish', appliesTo: ['item'] })
+  await okPost(`/api/lists/${own.list}`, { name: 'Matt' })
+  await okPost('/api/uoms', { code: 'RSTU', name: 'Reset unit', decimals: 0 })
+  await owner.query(`INSERT INTO uom_compound (company_id, code, first, factor, second) VALUES ('marwa','RSTU of 5 PCS','RSTU',5,'PCS') ON CONFLICT DO NOTHING`)
+  await owner.query(`INSERT INTO list_value (company_id, list, code, name) VALUES ('marwa-sister-co','brand','Reset Brand','Reset Brand')`)
+  const sisterUnits = await n(`SELECT count(*) n FROM uom WHERE company_id='marwa-sister-co'`)
+  const codes = async (list: string) => (await owner.query(`SELECT code FROM list_value WHERE company_id='marwa' AND list=$1 ORDER BY code`, [list])).rows.map(x => String(x.code))
+  const currencies = await codes('currency')
 
   const before = {
     users: await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), roles: await n(`SELECT count(*) n FROM role WHERE company_id='marwa'`),
@@ -73,6 +88,7 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   // each category is counted once, though the first two levels are on the lists and in the tree
   const catRows = pv.areas.find((a: { area: string }) => a.area === 'Item categories').rows
   assert.equal(catRows, await n(`SELECT count(*) n FROM item_cat WHERE company_id='marwa'`) + await n(`SELECT count(*) n FROM item_cat_attr WHERE company_id='marwa'`))
+  assert.ok(pv.areas.find((a: { area: string }) => a.area === 'Brands, units and lists').rows >= 8)
   assert.ok(pv.tables.party > 0 && pv.tables.item > 0 && pv.tables.employee > 0 && pv.tables.sales_invoice > 0)
   assert.equal(pv.tables.app_user, undefined); assert.equal(pv.tables.account, undefined)
 
@@ -89,15 +105,27 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.ok(r.json().rows >= pv.total)
 
   // cleared: every table the preview counted
-  for (const t of Object.keys(pv.tables).filter(x => x !== 'item_category_list')) assert.equal(await n(`SELECT count(*) n FROM ${t} WHERE company_id='marwa'`), 0, t)
+  for (const t of Object.keys(pv.tables).filter(x => !['item_category_list', 'list_value', 'uom'].includes(x))) assert.equal(await n(`SELECT count(*) n FROM ${t} WHERE company_id='marwa'`), 0, t)
   assert.equal((await get('/api/company/factory-reset', o)).json().total, 0)
   // categories and subcategories are gone and do not come back when the tree is opened; brands and every other list stay
   assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND ${CATS}`), 0)
   assert.deepEqual((await get('/api/item-categories', o)).json().nodes, [])
   assert.equal(await n(`SELECT count(*) n FROM item_cat WHERE company_id='marwa'`), 0)
-  assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa' AND NOT ${CATS}`), otherLists)
+  // brands, units and own lists are gone; the standard values, the currencies and what the branches use stay
+  assert.deepEqual(await codes('brand'), []); assert.deepEqual(await codes(own.list), [])
+  assert.equal(await n(`SELECT count(*) n FROM list_def WHERE company_id='marwa'`), 0)
+  assert.deepEqual((await get('/api/uoms', o)).json().map((u: { code: string }) => u.code), ['PCS'])
+  assert.equal(await n(`SELECT count(*) n FROM uom_compound WHERE company_id='marwa'`), 0)
+  assert.deepEqual(await codes('currency'), currencies)
+  assert.deepEqual(await codes('cost_centre'), ['HO', ...(await owner.query(`SELECT upper(code) c FROM branch WHERE company_id='marwa'`)).rows.map(x => String(x.c)).filter(c => c !== 'HO')].sort())
+  for (const [list, code, value] of DEFAULT_LIST_VALUES) assert.ok((await codes(list)).includes(code), `${list} ${value}`)
+  assert.ok(!(await codes('city')).includes('Reset City')); assert.ok(!(await codes('country')).includes('ZW'))
+  assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa-sister-co' AND list='brand'`), 1)
+  assert.equal(await n(`SELECT count(*) n FROM uom WHERE company_id='marwa-sister-co'`), sisterUnits)
   assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa-sister-co' AND ${CATS}`), 1)
   assert.deepEqual(await setupOf(), setupBefore, 'Process Setup, groups and managers are kept')
+  assert.equal(await n(`SELECT count(*) n FROM work_calendar WHERE company_id='marwa' AND active`), 2, 'working hours are kept')
+  assert.equal(await n(`SELECT count(*) n FROM work_holiday WHERE company_id='marwa'`), 1, 'holidays are kept')
   // kept: users, roles, accounts, warehouses; the Owner stays signed in; the closed period is reopened
   assert.equal(await n(`SELECT count(*) n FROM app_user WHERE company_id='marwa'`), before.users)
   assert.equal(await n(`SELECT count(*) n FROM role WHERE company_id='marwa'`), before.roles)
@@ -126,6 +154,7 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.equal(bk.data.company[0].name, 'Marwa Coast Trading LLC')
 
   assert.ok(bk.data.list_value.some((v: { list: string; code: string }) => v.list === 'item_category' && v.code === 'Reset Fasteners'), 'the backup holds the categories')
+  assert.ok(bk.data.list_value.some((v: { list: string; code: string }) => v.list === 'brand' && v.code === 'Reset Brand') && bk.data.uom.some((u: { code: string }) => u.code === 'RSTU'), 'and the brands and units')
   // a company reset before this change (items gone, categories still on the lists) can be reset again to clear them
   await owner.query(`INSERT INTO list_value (company_id, list, code, name, parent) VALUES ('marwa','item_category','Left Over','Left Over',NULL), ('marwa','item_group','Left Sub','Left Sub','Left Over')`)
   const again = (await get('/api/company/factory-reset', o)).json()
