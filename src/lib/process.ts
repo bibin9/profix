@@ -109,6 +109,10 @@ export const unscheduleOnServer = (id: string) => api('DELETE', `/process/templa
 export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'link'
 /** A workflow file read for one setup: the setup when everything in it was found here, else what has to be chosen. */
 export interface FileRead { definition: Override | null; missing: { kind: FileKind; id: string; name: string; where: string[]; suggest: string | null }[]; matched: { kind: FileKind; name: string }[]; notes: string[]; from: { versionNo: number; exportedAt: string } }
+/** Phase 4: changes prepared from plain words. `next` holds only the parts that differ, each one whole. */
+export interface Suggestion { status: 'ok' | 'question' | 'capped' | 'refused' | 'failed'; understood: string; question: string; cannot: string[]
+  next: { approvals?: ApprovalRule[]; automations?: Automation[]; steps?: Record<string, StepMode>; rules?: { creditLimit: 'approval' } }; changes: { kind: 'approval' | 'task' | 'step'; id: string; how: 'new' | 'changed' }[] }
+export const suggestOnServer = (id: string, text: string, definition: Override) => api<Suggestion>('POST', `/process/templates/${id}/suggest`, { text, definition })
 export const versionFileOnServer = (id: string, versionId: string) => api<{ versionNo: number }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}/file`)
 export const readFileOnServer = (id: string, file: unknown, choose: Record<string, string>) => api<FileRead>('POST', `/process/templates/${id}/read-file`, { file, choose })
 export const restoreVersionOnServer = (id: string, versionId: string, rev: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId, rev })
@@ -220,6 +224,6 @@ export interface WaitFigure { count: number; usual: number | null; longest: numb
 export interface WaitDoc { type: string; id: string; no: string; party: string; hours: number }
 export interface WaitStep extends WaitFigure { id: string; what: string; whose: 'team' | 'customer' | 'supplier' | 'terms'; step: string; day: number; before: WaitFigure; now: { count: number; oldest: number | null; docs: WaitDoc[]; hidden: number }; slow: WaitDoc[] }
 export interface WaitApproval extends WaitFigure { ruleId: string; name: string; step: string; doc: string; day: number; before: WaitFigure; approved: number; sentBack: number; rejected: number; now: { count: number; oldest: number | null }; people: { name: string; count: number; usual: number }[] }
-export interface WaitTip { kind: 'reminder' | 'limit' | 'returned' | 'together' | 'old'; step: string; name: string; count: number; of: number; hours: number; day: number }
+export interface WaitTip { kind: 'reminder' | 'limit' | 'returned' | 'together' | 'old'; step: string; name: string; count: number; of: number; hours: number; day: number; ruleId?: string; /** a higher amount to ask from, and how many would then not have waited */ limit?: { from: number; to: number; saved: number } }
 export interface WaitTimes { flow: Flow; from: string; to: string; working: boolean; slowest: string | null; steps: WaitStep[]; approvals: WaitApproval[]; tips: WaitTip[]; versions: { id: string; versionNo: number; branch: string | null; publishedAt: string }[] }
 export const waitTimesOnServer = (q: { flow: Flow; branchId: string; days: number; since: string }) => api<WaitTimes>('GET', `/process/times?${new URLSearchParams({ flow: q.flow, days: String(q.days), ...(q.branchId ? { branchId: q.branchId } : {}), ...(q.since ? { since: q.since } : {}) })}`)

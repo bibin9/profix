@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import * as core from '../workflow-core/index.js'
 
 /* Process Setup: the shape of a process definition, the shipped default (the flows exactly as they worked before
    Process Setup), and the catalogue the setup screen is drawn from. Nothing here reads the database. */
@@ -129,15 +130,15 @@ export const TestZ = z.object({
   values: z.array(z.string().min(1).max(120)).max(100).optional(),
 }).strict()
 export type Test = z.infer<typeof TestZ>
-export interface Group { join: 'all' | 'any'; items: (Test | Group)[] }
+export type Group = core.Group<Test>
 export type When = Group
-export const isGroup = (x: Test | Group): x is Group => 'join' in x
+export const isGroup = (x: Test | Group): x is Group => core.isGroup(x)
 const groupZ = (depth: number): z.ZodType<Group> => z.object({
   join: z.enum(['all', 'any']),
   items: z.array(depth > 1 ? z.union([TestZ, groupZ(depth - 1)]) : TestZ).min(1, 'A group of conditions is empty: add a condition or remove the group.').max(20),
 }).strict() as unknown as z.ZodType<Group>
 export const WhenZ = groupZ(3)
-export const testsOf = (g: Group | undefined): Test[] => !g ? [] : g.items.flatMap(x => isGroup(x) ? testsOf(x) : [x])
+export const testsOf = (g: Group | undefined): Test[] => core.testsOf<Test>(g)
 
 /** Approvers by position, worked out for each document when it is sent. */
 export const POSITIONS = [
@@ -190,7 +191,7 @@ export const ApprovalRuleZ = z.object({
 }).strict()
 export type ApprovalRule = z.infer<typeof ApprovalRuleZ>
 /** The steps of a rule's approvals: level numbers (from 1), those asked at the same time together. */
-export const stagesOf = (levels: Level[]): number[][] => levels.reduce<number[][]>((out, l, i) => { if (l.with && out.length) out.at(-1)!.push(i + 1); else out.push([i + 1]); return out }, [])
+export { stagesOf } from '../workflow-core/index.js'
 
 export const SkipZ = z.object({ step: z.string(), name: z.string().trim().max(80).default(''), conditions: CondZ }).strict()
 export type Skip = z.infer<typeof SkipZ>
