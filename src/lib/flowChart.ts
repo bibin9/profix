@@ -4,40 +4,56 @@ import type { ApprovalRule, Cond, Level, Setup, Test, When } from './process'
    the rules and every change on it changes the rules, so the Simple view and the Canvas view are always the same thing
    and nothing can be drawn that the approvals would not do. No screen code here. */
 
-export const COL = 290, ROW = 168, CARD_W = 236, CARD_H = 96
+export const COL = 290, ROW = 168, CARD_W = 236, CARD_H = 96, SIDE = 134, JOIN_W = 44
 export const MOST_LEVELS = 5, MOST_RULES = 30
 
-export type StepKind = 'start' | 'rule' | 'level' | 'go' | 'free' | 'credit'
-export interface ChartNode { id: string; kind: StepKind; x: number; y: number; rule?: ApprovalRule; ruleAt?: number; level?: Level; levelAt?: number; off?: boolean }
+export type StepKind = 'start' | 'rule' | 'level' | 'join' | 'go' | 'free' | 'credit'
+export interface ChartNode { id: string; kind: StepKind; x: number; y: number; rule?: ApprovalRule; ruleAt?: number; level?: Level; levelAt?: number; off?: boolean; /** where an approval asked at the same time as this one goes */ beside?: Slot }
 /** Where a + on a line puts a new step. */
-export type Slot = { kind: 'rule'; at: number } | { kind: 'level'; rule: string; at: number }
+export type Slot = { kind: 'rule'; at: number } | { kind: 'level'; rule: string; at: number; beside?: true }
 export interface ChartEdge { id: string; from: string; to: string; way: 'down' | 'across'; label: '' | 'yes' | 'no' | 'off'; off?: boolean; slot?: Slot }
 export interface Chart { nodes: ChartNode[]; edges: ChartEdge[] }
 
 export const ruleKey = (id: string) => `rule:${id}`
 export const levelKey = (rule: string, at: number) => `level:${rule}:${at}`
 
+/** The places of a rule's approvals (from 0), those asked at the same time together. */
+export const stagesOf = (levels: Pick<Level, 'with'>[]): number[][] => levels.reduce<number[][]>((out, l, i) => { if (l.with && out.length) out.at(-1)!.push(i); else out.push([i]); return out }, [])
+/** What an approval is called: 2, or 2a and 2b where two are asked at the same time. */
+export function levelNo(levels: Pick<Level, 'with'>[], at: number): string {
+  const all = stagesOf(levels), k = all.findIndex(s => s.includes(at)), s = all[k] ?? [at]
+  return `${k + 1}${s.length > 1 ? 'abcde'[s.indexOf(at)] : ''}`
+}
+
 /** The chart of a document: from the top, each rule asks its question; yes goes across through its levels, no goes down to the next. */
 export function chartOf(rules: ApprovalRule[], creditAsks = false): Chart {
   const nodes: ChartNode[] = [{ id: 'start', kind: 'start', x: 0, y: 0 }], edges: ChartEdge[] = []
-  let above = 'start', label: ChartEdge['label'] = '', above_off = false
+  let y = ROW, above = 'start', label: ChartEdge['label'] = '', above_off = false
   rules.forEach((r, i) => {
-    const id = ruleKey(r.id), y = (i + 1) * ROW, off = !r.active
+    const id = ruleKey(r.id), off = !r.active
     nodes.push({ id, kind: 'rule', x: 0, y, rule: r, ruleAt: i, off })
     edges.push({ id: `${above}>${id}`, from: above, to: id, way: 'down', label, off: above_off, slot: { kind: 'rule', at: i } })
-    let left = id
-    r.levels.forEach((l, k) => {
-      const lid = levelKey(r.id, k)
-      nodes.push({ id: lid, kind: 'level', x: (k + 1) * COL, y, rule: r, ruleAt: i, level: l, levelAt: k, off })
-      edges.push({ id: `${left}>${lid}`, from: left, to: lid, way: 'across', label: k ? '' : 'yes', off, slot: { kind: 'level', rule: r.id, at: k } })
-      left = lid
+    let left = id, x = COL, deep = 1
+    stagesOf(r.levels).forEach((stage, k) => {
+      stage.forEach((at, j) => {
+        const lid = levelKey(r.id, at)
+        nodes.push({ id: lid, kind: 'level', x, y: y + j * SIDE, rule: r, ruleAt: i, level: r.levels[at]!, levelAt: at, off, ...(j === stage.length - 1 && r.levels.length < MOST_LEVELS ? { beside: { kind: 'level' as const, rule: r.id, at: at + 1, beside: true as const } } : {}) })
+        edges.push({ id: `${left}>${lid}`, from: left, to: lid, way: 'across', label: k || j ? '' : 'yes', off, ...(j ? {} : { slot: { kind: 'level' as const, rule: r.id, at } }) })
+      })
+      left = levelKey(r.id, stage[0]!); x += COL; deep = Math.max(deep, stage.length)
+      if (stage.length > 1) {
+        // they come together again: the document goes on when each of them has approved
+        const join = `join:${r.id}:${stage[0]}`
+        nodes.push({ id: join, kind: 'join', x, y, rule: r, ruleAt: i, off })
+        for (const at of stage) edges.push({ id: `${levelKey(r.id, at)}>${join}`, from: levelKey(r.id, at), to: join, way: 'across', label: '', off })
+        left = join; x += JOIN_W + COL - CARD_W
+      }
     })
     const go = `go:${r.id}`
-    nodes.push({ id: go, kind: 'go', x: (r.levels.length + 1) * COL, y, rule: r, ruleAt: i, off })
+    nodes.push({ id: go, kind: 'go', x, y, rule: r, ruleAt: i, off })
     edges.push({ id: `${left}>${go}`, from: left, to: go, way: 'across', label: r.levels.length ? '' : 'yes', off, slot: { kind: 'level', rule: r.id, at: r.levels.length } })
-    above = id; label = off ? 'off' : 'no'; above_off = off
+    above = id; label = off ? 'off' : 'no'; above_off = off; y += ROW + (deep - 1) * SIDE
   })
-  let y = (rules.length + 1) * ROW
   if (creditAsks) {
     nodes.push({ id: 'credit', kind: 'credit', x: 0, y }, { id: 'go:credit', kind: 'go', x: COL, y })
     edges.push({ id: `${above}>credit`, from: above, to: 'credit', way: 'down', label, off: above_off, slot: { kind: 'rule', at: rules.length } }, { id: 'credit>go', from: 'credit', to: 'go:credit', way: 'across', label: 'yes' })
@@ -50,14 +66,12 @@ export function chartOf(rules: ApprovalRule[], creditAsks = false): Chart {
 
 /** The steps and lines a tested document takes: down to the rule that fits and across it, or down to the end. */
 export function pathOf(c: Chart, hit: string | null): Set<string> {
-  const out = new Set<string>(['start'])
-  let at = 'start'
-  for (let k = 0; k < c.nodes.length + 1; k++) {
-    const node = c.nodes.find(n => n.id === at)!
-    const across = node.kind === 'level' || (node.kind === 'rule' && node.rule!.id === hit) || (node.kind === 'credit' && hit === 'credit')
-    const e = c.edges.find(x => x.from === at && x.way === (across ? 'across' : 'down'))
-    if (!e) break
-    out.add(e.id); out.add(e.to); at = e.to
+  const out = new Set<string>(['start']), next = ['start']
+  while (next.length) {
+    const at = next.shift()!, node = c.nodes.find(n => n.id === at)!
+    const across = node.kind === 'level' || node.kind === 'join' || (node.kind === 'rule' && node.rule!.id === hit) || (node.kind === 'credit' && hit === 'credit')
+    // approvals asked at the same time are all on the way
+    for (const e of c.edges.filter(x => x.from === at && x.way === (across ? 'across' : 'down'))) { out.add(e.id); if (!out.has(e.to)) { out.add(e.to); next.push(e.to) } }
   }
   return out
 }
@@ -85,20 +99,40 @@ export function moveRule(rules: ApprovalRule[], id: string, at: number): Approva
   return put(rest, Math.max(0, Math.min(rest.length, at)), rules[from]!)
 }
 export const newLevel = (): Level => ({ name: '', need: 'any', roles: [], users: [] })
-export const addLevel = (rules: ApprovalRule[], rule: string, at: number, l: Level) => rules.map(r => r.id === rule && r.levels.length < MOST_LEVELS ? { ...r, levels: put(r.levels, at, l) } : r)
-export const changeLevel = (rules: ApprovalRule[], rule: string, at: number, patch: Partial<Level>) => rules.map(r => r.id === rule ? { ...r, levels: r.levels.map((l, i) => i === at ? { ...l, ...patch } : l) } : r)
+const alone = (l: Level): Level => { const n = { ...l }; delete n.with; return n }
+/** Where a new approval lands: beside the ones asked at the same time, otherwise never in the middle of them but after. */
+export function placeFor(levels: Level[], at: number, beside = false): number {
+  let to = Math.max(0, Math.min(levels.length, at))
+  if (!beside) while (levels[to]?.with) to++
+  return to
+}
+export const addLevel = (rules: ApprovalRule[], rule: string, at: number, l: Level, beside = false) => rules.map(r => {
+  if (r.id !== rule || r.levels.length >= MOST_LEVELS) return r
+  const to = placeFor(r.levels, at, beside)
+  return { ...r, levels: put(r.levels, to, beside && to > 0 ? { ...l, with: true as const } : alone(l)) }
+})
+export const changeLevel = (rules: ApprovalRule[], rule: string, at: number, patch: Partial<Level>) => rules.map(r => r.id === rule ? { ...r, levels: r.levels.map((l, i) => { if (i !== at) return l; const n = { ...l, ...patch }; return n.with && at ? n : alone(n) }) } : r)
+/** Taken out of a list; when it was the first of those asked at the same time, the next of them is the first now. */
+const without = (levels: Level[], at: number) => levels.filter((_, i) => i !== at).map((l, i) => i === at && l.with && !levels[at]!.with ? alone(l) : l)
 /** The last level of a rule stays: a rule without an approver would hold nothing. */
-export const removeLevel = (rules: ApprovalRule[], rule: string, at: number) => rules.map(r => r.id === rule && r.levels.length > 1 ? { ...r, levels: r.levels.filter((_, i) => i !== at) } : r)
-/** A level to another place in its rule, or into another rule; null when it cannot go there. */
-export function moveLevel(rules: ApprovalRule[], from: { rule: string; at: number }, to: { rule: string; at: number }): ApprovalRule[] | null {
+export const removeLevel = (rules: ApprovalRule[], rule: string, at: number) => rules.map(r => r.id === rule && r.levels.length > 1 ? { ...r, levels: without(r.levels, at) } : r)
+/** A level to another place in its rule, or into another rule; null when it cannot go there. `to.at` counts without the level itself. */
+export function moveLevel(rules: ApprovalRule[], from: { rule: string; at: number }, to: { rule: string; at: number; beside?: boolean }): ApprovalRule[] | null {
   const a = rules.find(r => r.id === from.rule), b = rules.find(r => r.id === to.rule), l = a?.levels[from.at]
   if (!a || !b || !l) return null
-  if (a === b) {
-    const rest = a.levels.filter((_, i) => i !== from.at)
-    return changeRule(rules, { ...a, levels: put(rest, Math.max(0, Math.min(rest.length, to.at)), l) })
-  }
-  if (a.levels.length < 2 || b.levels.length >= MOST_LEVELS) return null
-  return addLevel(removeLevel(rules, a.id, from.at), b.id, Math.min(b.levels.length, to.at), l)
+  if (a !== b && (a.levels.length < 2 || b.levels.length >= MOST_LEVELS)) return null
+  const less = changeRule(rules, { ...a, levels: without(a.levels, from.at) })
+  return addLevel(less, b.id, to.at, l, to.beside)
+}
+/** One step earlier or later: an approval on its own passes the step next to it; one of several asked at the same time leaves them. Null when there is no such step. */
+export function shiftLevel(rules: ApprovalRule[], rule: string, at: number, by: -1 | 1): { rules: ApprovalRule[]; at: number } | null {
+  const r = rules.find(x => x.id === rule), all = stagesOf(r?.levels ?? []), k = all.findIndex(s => s.includes(at)), s = all[k]
+  if (!r || !s) return null
+  if (s.length > 1) { const to = by < 0 ? s[0]! : s.at(-1)!; return { rules: moveLevel(rules, { rule, at }, { rule, at: to })!, at: to } }
+  const other = all[k + by]
+  if (!other) return null
+  const to = by < 0 ? other[0]! : other.at(-1)!
+  return { rules: moveLevel(rules, { rule, at }, { rule, at: to })!, at: to }
 }
 /** A name no other rule has: "Orders above 50,000 (2)". */
 export function freeName(name: string, taken: string[]): string {

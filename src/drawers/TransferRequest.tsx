@@ -3,6 +3,7 @@
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
+import { PRINT_TAGLINE } from '../lib/brand'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -123,7 +124,7 @@ export function printTransferNote(t: Transfer, names: { from: string; to: string
     <div class="box"><h3>Vehicle and driver</h3>${esc(t.vehicle || '—')}<br>${esc(t.driver || '—')}</div></div>
     <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty sent</th><th>Qty received / remarks</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="grid" style="margin-top:28px"><div class="box"><h3>Dispatched by (name, signature)</h3><br><br></div><div class="box"><h3>Received by (name, signature, date)</h3><br><br></div></div>
-    <div class="foot">Prepared in PROfix · no prices are shown on a dispatch note</div></body></html>`
+    <div class="foot">Prepared in PROfix · no prices are shown on a dispatch note${PRINT_TAGLINE}</div></body></html>`
   printHtml(html, 'transfer-note')
 }
 

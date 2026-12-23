@@ -3,6 +3,7 @@
 // tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -187,7 +188,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
     </tbody></table>
     ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net</th><th class="n">VAT</th><th class="n">Total</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
       return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td><td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
-    <div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}</div></body></html>`, 'report')
+    <div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
   const exportCsv = () => {
     if (!r) return
     const use = (detail ? lineCols : cols).filter(c => c.label)
