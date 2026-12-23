@@ -1,7 +1,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { ArrowDown, Bell, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, LayoutTemplate, List, Workflow } from 'lucide-react'
+import { ArrowDown, Bell, CalendarClock, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
@@ -12,6 +12,7 @@ import {
 } from '../lib/process'
 import { whenWords } from './process/Conditions'
 import { ApproversBody } from './process/Approvers'
+import { CalendarBody } from './process/Calendar'
 import { CondFields, MoveBtns, RulePop, cleanRule, condWords, newId, ruleProblems, ruleWords, stageWords, type Names } from './process/Rules'
 import { ReadyPop } from './process/Ready'
 import type { Tested } from './process/Canvas'
@@ -45,7 +46,7 @@ export function ProcessSetupPage() {
   const setWork = (next: Override | ((w: Override) => Override), key = '') => setPast(p => { const n = typeof next === 'function' ? next(p.now) : next; return same(n, p.now) ? p : did(p, n, key) })
   const [saved, setSaved] = useState<Override>({})
   const [busy, setBusy] = useState(false)
-  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions' } | { kind: 'test' } | { kind: 'approvers' } | null>(null)
+  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions' } | { kind: 'test' } | { kind: 'approvers' } | { kind: 'calendar' } | null>(null)
   const [pop, setPop] = useState<'publish' | 'scope' | null>(null)
   const [view, setView] = useState<'simple' | 'canvas'>('simple')
   const [chartStep, setChartStep] = useState('')
@@ -144,6 +145,7 @@ export function ProcessSetupPage() {
         actions={<>
           <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
           <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
+          <Btn icon={<CalendarClock size={15} />} onClick={() => setPanel({ kind: 'calendar' })} data-testid="ps-calendar">{tx('Working hours')}</Btn>
           <Btn icon={<History size={15} />} onClick={() => setPanel({ kind: 'versions' })} data-testid="ps-versions">Versions ({tpl.versions.filter(v => v.status !== 'draft').length})</Btn>
         </>} />
       <div className="toolbar slim ps-bar">
@@ -243,6 +245,7 @@ export function ProcessSetupPage() {
         onClose={() => setPanel(null)} set={set} unset={unset}
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
       {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
+      {panel?.kind === 'calendar' && <SidePanel title={tx('Working hours and holidays')} onClose={() => setPanel(null)} testid="ps-calendar-panel"><CalendarBody key={setup.calendar.version} setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'versions' && <VersionsPanel tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPanel(null); void load() } })} />}
       {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={() => saveDraft(true)} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}
@@ -491,7 +494,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         <ol className="ps-sim">{res.steps.map(s => { const g = res.gates.find(x => x.step === s.id); return <li key={s.id} className={s.mode === 'disabled' ? 'off' : ''} data-testid={`ps-t-step-${s.id}`}>
           <b>{s.label}</b> <Badge tone={s.mode === 'disabled' ? 'neutral' : s.skipped ? 'blue' : s.mode === 'mandatory' ? 'teal' : 'neutral'}>{s.mode === 'disabled' ? 'Off' : s.skipped ? 'May be skipped' : MODE_LABEL[s.mode]}</Badge>
           {s.skipped && <div className="small muted">{s.skipReason}</div>}
-          {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{stagesOf(g.levels).map(s => <li key={s[0]}>{s.length > 1 ? `${tx('At the same time')}: ` : ''}{s.map(i => g.levels[i]!).map((l, k) => <Fragment key={l.level}>{k ? ' + ' : ''}{l.need === 'min' ? `at least ${l.min} of ${l.approvers.join(', ')}` : l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</Fragment>)}</li>)}</ol></div>
+          {g && (g.needsApproval ? <div className="small ps-need" data-testid={`ps-t-gate-${s.id}`}><ShieldCheck size={13} aria-hidden /> Needs approval ({g.rule}): {g.reasons.join('; ')}<ol>{stagesOf(g.levels).map(s => <li key={s[0]}>{s.length > 1 ? `${tx('At the same time')}: ` : ''}{s.map(i => g.levels[i]!).map((l, k) => <Fragment key={l.level}>{k ? ' + ' : ''}{l.need === 'min' ? `at least ${l.min} of ${l.approvers.join(', ')}` : l.approvers.join(l.need === 'all' ? ' and ' : ' or ')}{l.need === 'all' && l.approvers.length > 1 ? ' (all)' : ''}{l.reminder ? ` · reminder ${l.reminder}` : ''}{l.escalation ? ` · escalates ${l.escalation}` : ''}</Fragment>)}</li>)}</ol></div>
             : <div className="small muted" data-testid={`ps-t-gate-${s.id}`}>No approval needed.</div>)}
         </li> })}</ol>
       </div>}

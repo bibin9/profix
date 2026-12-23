@@ -1272,7 +1272,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an approval rule', clicks: [
       { do: 'In the side panel click Add rule. Give it a name, set when it applies (amount from and to, discount above, margin below, over the credit limit, item category, branch) and who approves at each level, by role or by named user.', see: 'Levels run one after the other. Under "When is it asked?" a level can instead be asked at the same time as the one before it: both are told at once, and the document goes on when both have approved. Inside a level choose whether one approver is enough or all must approve.' },
+      { do: 'To send a reminder, enter the hours to wait under Remind after, and under Then remind every how often it is repeated.', see: 'Everyone who still has to approve is reminded in the bell, and by email where the approval itself is sent by email. At most 10 reminders are sent.' },
       { do: 'To escalate, enter the hours to wait and who it goes to after that.' },
+    ] },
+    { title: 'Set working hours and holidays', clicks: [
+      { do: 'Click Working hours at the top and tick Count only working hours. Set the days and hours, tick a branch that works other hours, and add the holidays.', see: 'Reminders and late approvals are then counted only while the branch of the document is at work. This also counts for approvals that are waiting now.' },
     ] },
     { title: 'Set the business rules and notifications', clicks: [
       { do: 'On the right choose what happens over the credit limit, whether part delivery, part invoicing or part receipt is allowed, and whether document numbers run per company or per branch.' },
