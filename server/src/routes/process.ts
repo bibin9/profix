@@ -3,15 +3,16 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
-import { checkRefs, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, type TplRow, type VerRow } from '../process/versions.js'
+import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireSame, type TplRow, type VerRow } from '../process/versions.js'
 import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, dubai, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
 import { SAVED_DOCS, walk } from '../process/walk.js'
 import { PROGRESS_TYPES, progress } from '../process/progress.js'
+import { times } from '../process/times.js'
 import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
 
@@ -21,6 +22,9 @@ import { mailSettings, mailReady } from '../mail.js'
 const canView = (p: Principal) => can(p, 'settings', 'view') || can(p, 'finance', 'view')
 const canEdit = (p: Principal) => can(p, 'settings', 'create')
 const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the Workflow Studio setup.') }
+
+/** The mark of the setup as this person's screen opened it (see draftRev). */
+const RevZ = z.string().max(64).optional()
 
 /** A saved document to test with, by its number, and what the rules would look at on it. Only one this person may open. */
 async function savedDoc(tx: Tx, p: Principal, flow: Flow, docNo: string) {
@@ -98,7 +102,7 @@ export async function processRoutes(app: FastifyInstance) {
           const mine = vers.filter(v => v.template_id === t.id)
           return { id: t.id, flow: t.flow, scopeKind: t.scope_kind, branchId: t.branch_id, department: t.department,
             live: ver(mine.find(v => v.status === 'published')), draft: ver(mine.find(v => v.status === 'draft')),
-            versions: mine.map(v => ({ id: v.id, versionNo: v.version_no, status: v.status, note: v.note, publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString() })) }
+            rev: draftRev(mine), versions: mine.map(v => ({ id: v.id, versionNo: v.version_no, status: v.status, note: v.note, publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString() })) }
         }),
       }
     })
@@ -197,7 +201,8 @@ export async function processRoutes(app: FastifyInstance) {
   app.put('/process/groups', async req => {
     const p = me(req)
     requireEdit(p)
-    const b = z.object({ id: z.string().min(1).optional(), name: z.string().trim().min(1, 'Give the group a name.').max(60), members: z.array(z.string().min(1)).min(1, 'Choose at least one person.').max(100), active: z.boolean().default(true) }).parse(req.body)
+    const b = z.object({ id: z.string().min(1).optional(), name: z.string().trim().min(1, 'Give the group a name.').max(60), members: z.array(z.string().min(1)).min(1, 'Choose at least one person.').max(100), active: z.boolean().default(true),
+      /** the group as the person opened it, so that a change made since is not lost */ was: z.object({ name: z.string(), active: z.boolean(), members: z.array(z.string()).max(200) }).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const members = [...new Set(b.members)]
       if ((await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id = ANY($2) AND active', [p.companyId, members])).rowCount !== members.length) throw badRequest('Choose active users only.')
@@ -211,7 +216,9 @@ export async function processRoutes(app: FastifyInstance) {
           const used = (await tx.query<{ definition: Override }>(`SELECT definition FROM process_version WHERE company_id=$1 AND status IN ('published','draft')`, [p.companyId])).rows.flatMap(v => v.definition?.approvals ?? []).find(r => r.levels.some(l => l.groups?.includes(id)))
           if (used) throw conflict(`The rule “${used.name}” uses this group. Change the rule first.`)
         }
-        old = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_id FROM approver_group_member WHERE company_id=$1 AND group_id=$2', [p.companyId, id])).rows.map(x => x.user_id) }
+const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_id FROM approver_group_member WHERE company_id=$1 AND group_id=$2', [p.companyId, id])).rows.map(x => x.user_id) }
+        old = now
+        if (b.was && canonical({ ...b.was, members: [...b.was.members].sort() }) !== canonical({ ...now, members: [...now.members].sort() })) throw conflict('Someone else has changed this group since you opened it. Close it and open it again.')
         await tx.query('UPDATE approver_group SET name=$3, active=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.active])
         await tx.query('DELETE FROM approver_group_member WHERE company_id=$1 AND group_id=$2', [p.companyId, id])
       } else await tx.query('INSERT INTO approver_group (company_id, id, name, active, created_by) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, b.name, b.active, p.userId])
@@ -248,7 +255,7 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     requireEdit(p)
     const id = (req.params as { id: string }).id
-    const b = z.object({ definition: z.unknown() }).parse(req.body)
+    const b = z.object({ definition: z.unknown(), rev: RevZ }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const t = await loadTemplate(tx, p.companyId, id, true)
       const def = parseDef(t.flow, b.definition)
@@ -257,12 +264,13 @@ export async function processRoutes(app: FastifyInstance) {
       await checkRefs(tx, p.companyId, t.flow, def)
       const draft = (await tx.query<{ id: string; publish_at: Date | null }>(`SELECT id, publish_at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (draft?.publish_at) throw conflict(heldBySchedule(draft.publish_at))
+      await requireSame(tx, p, id, b.rev)
       if (draft) await tx.query(`UPDATE process_version SET definition=$3, created_by=$4, created_at=now(), publish_problem='' WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id, JSON.stringify(def), p.userId])
       else {
         const next = (await tx.query<{ n: number }>('SELECT COALESCE(max(version_no),0)+1 AS n FROM process_version WHERE company_id=$1 AND template_id=$2', [p.companyId, id])).rows[0]!.n
         await tx.query(`INSERT INTO process_version (company_id, id, template_id, version_no, status, definition, created_by) VALUES ($1,$2,$3,$4,'draft',$5,$6)`, [p.companyId, randomUUID(), id, next, JSON.stringify(def), p.userId])
       }
-      return { ok: true, definition: def }
+      return { ok: true, definition: def, rev: draftRev([{ status: 'draft', definition: def }]) }
     })
   })
 
@@ -270,10 +278,12 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     requireEdit(p)
     const id = (req.params as { id: string }).id
+    const b = z.object({ rev: RevZ }).parse(req.body ?? {})
     return withCompany(db, p.companyId, async tx => {
       await loadTemplate(tx, p.companyId, id, true)
       const held = (await tx.query<{ at: Date | null }>(`SELECT publish_at AS at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]?.at
       if (held) throw conflict(heldBySchedule(held))
+      await requireSame(tx, p, id, b.rev)
       const r = await tx.query(`DELETE FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])
       if (!r.rowCount) throw conflict('There is no draft to discard.')
       return { ok: true }
@@ -285,9 +295,10 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     requireEdit(p)
     const id = (req.params as { id: string }).id
-    const b = z.object({ note: z.string().trim().min(3, 'Say in a few words what changed (at least 3 characters).').max(300) }).parse(req.body)
+    const b = z.object({ note: z.string().trim().min(3, 'Say in a few words what changed (at least 3 characters).').max(300), rev: RevZ }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const t = await loadTemplate(tx, p.companyId, id, true)
+      await requireSame(tx, p, id, b.rev)
       const draft = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (!draft) throw conflict('There is nothing to publish: no changes are waiting.')
       await publishDraft(tx, p.companyId, t, draft, p, b.note, req.ip)
@@ -300,12 +311,13 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     requireEdit(p)
     const id = (req.params as { id: string }).id
-    const b = z.object({ note: z.string().trim().min(3, 'Say in a few words what changed (at least 3 characters).').max(300), at: z.iso.datetime({ offset: true, message: 'Give the date and the time.' }) }).parse(req.body)
+    const b = z.object({ note: z.string().trim().min(3, 'Say in a few words what changed (at least 3 characters).').max(300), at: z.iso.datetime({ offset: true, message: 'Give the date and the time.' }), rev: RevZ }).parse(req.body)
     const at = new Date(b.at)
     if (at.getTime() < Date.now() + 60_000) throw badRequest('Choose a time that is still to come.')
     if (at.getTime() > Date.now() + 366 * 86_400_000) throw badRequest('Choose a time within the next year.')
     return withCompany(db, p.companyId, async tx => {
       const t = await loadTemplate(tx, p.companyId, id, true)
+      await requireSame(tx, p, id, b.rev)
       const draft = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (!draft) throw conflict('There is nothing to publish: no changes are waiting.')
       await checkRefs(tx, p.companyId, t.flow, parseDef(t.flow, draft.definition))
@@ -372,7 +384,7 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     requireEdit(p)
     const id = (req.params as { id: string }).id
-    const b = z.object({ versionId: z.string().min(1) }).parse(req.body)
+    const b = z.object({ versionId: z.string().min(1), rev: RevZ }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const t = await loadTemplate(tx, p.companyId, id, true)
       const v = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND template_id=$2 AND id=$3`, [p.companyId, id, b.versionId])).rows[0]
@@ -380,6 +392,7 @@ export async function processRoutes(app: FastifyInstance) {
       const def = parseDef(t.flow, v.definition)
       const draft = (await tx.query<{ id: string; publish_at: Date | null }>(`SELECT id, publish_at FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (draft?.publish_at) throw conflict(heldBySchedule(draft.publish_at))
+      await requireSame(tx, p, id, b.rev)
       if (draft) await tx.query(`UPDATE process_version SET definition=$3, created_by=$4, created_at=now(), publish_problem='' WHERE company_id=$1 AND id=$2`, [p.companyId, draft.id, JSON.stringify(def), p.userId])
       else {
         const next = (await tx.query<{ n: number }>('SELECT COALESCE(max(version_no),0)+1 AS n FROM process_version WHERE company_id=$1 AND template_id=$2', [p.companyId, id])).rows[0]!.n
@@ -416,6 +429,7 @@ export async function processRoutes(app: FastifyInstance) {
       overCreditLimit: z.boolean().default(false), category: z.string().max(80).default(''), serviceOnly: z.boolean().default(false), cashSale: z.boolean().default(false),
       makerId: z.string().max(80).optional(), warehouse: z.string().max(80).optional(), currency: z.string().max(10).optional(), partyId: z.string().max(80).optional(), partyGroup: z.string().max(80).optional(),
       creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
+      billPriceOver: z.number().min(0).max(100000).nullable().optional(), billAhead: z.boolean().optional(), billOffOrder: z.boolean().optional(), budgetUsed: z.number().min(0).max(100000).nullable().optional(),
       /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
       /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
@@ -441,7 +455,7 @@ export async function processRoutes(app: FastifyInstance) {
       const labels: Record<string, string> = {}
       for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
       const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
-        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
+        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
       const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
@@ -489,6 +503,15 @@ export async function processRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, tx => progress(tx, p, type, id))
   })
 
+  /** Where work waits: how long documents wait at each step and approval, for those who may open Workflow Studio. It only reads. */
+  app.get('/process/times', async req => {
+    const p = me(req)
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
+    const q = z.object({ flow: z.enum(FLOWS), branchId: z.string().min(1).max(80).optional(), days: z.coerce.number().int().refine(d => [30, 90, 365].includes(d), 'Choose 30, 90 or 365 days.').default(90), since: z.string().min(1).max(80).optional() }).parse(req.query)
+    if (q.branchId && !canBranch(p, q.branchId)) throw forbidden('You do not work in this branch.')
+    return withCompany(db, p.companyId, tx => times(tx, p, q))
+  })
+
   /* My Tasks: every approval in one list, those of the setup above and those the modules carry themselves (process/tasks.ts). */
   app.get('/approvals/tasks', async req => {
     const p = me(req)
@@ -508,6 +531,26 @@ export async function processRoutes(app: FastifyInstance) {
     const p = me(req)
     const b = z.object({ docType: z.enum(DOC_TYPES as [DocType, ...DocType[]]), docId: z.string().min(1), note: z.string().trim().max(300).default('') }).parse(req.body)
     return withCompany(db, p.companyId, tx => proc.submit(tx, p, b.docType, b.docId, mayAct(p, b.docType), b.note, req.ip))
+  })
+
+  /**
+   * Approve many at once. Each document is checked and decided on its own, under its own lock, exactly as if it were the only
+   * one: one that has changed, was decided by someone else or is not allowed here does not stop the others.
+   */
+  app.post('/approvals/approve-many', async req => {
+    const p = me(req)
+    const { ids } = z.object({ ids: z.array(z.string().min(1).max(80)).min(1, 'Choose at least one document.').max(50, 'Choose at most 50 documents at a time.') }).parse(req.body)
+    const results: { id: string; docNo: string | null; ok: boolean; status: string | null; waitingFor: string | null; problem: string | null }[] = []
+    for (const id of new Set(ids)) {
+      try {
+        const r = await withCompany(db, p.companyId, tx => proc.approveOneOfMany(tx, p, id, req.ip))
+        results.push({ id, docNo: r.docNo, ok: !r.changed, status: r.status, waitingFor: r.waitingFor ?? null, problem: r.changed ?? null })
+      } catch (e) {
+        if (!(e instanceof HttpError)) req.log.error(e)
+        results.push({ id, docNo: null, ok: false, status: null, waitingFor: null, problem: e instanceof HttpError ? e.message : 'It could not be approved. Try it on its own.' })
+      }
+    }
+    return { approved: results.filter(r => r.ok).length, results }
   })
 
   for (const [path, decision] of [['approve', 'approved'], ['reject', 'rejected'], ['send-back', 'sent_back']] as const) {

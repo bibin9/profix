@@ -11,6 +11,7 @@ import { invoiceStatus } from '../lib/selling'
 import { poStatusOf } from '../lib/docFacts'
 import { cx, fmtDate, fmtQty, today } from '../lib/util'
 import type { Data } from '../lib/types'
+import { opens } from '../lib/openDoc'
 
 /*
  * Workflow Studio, live path (23 Dec): from any document of a sale, a purchase or a stock transfer, where it stands in its
@@ -30,25 +31,6 @@ const when = (at: string) => companyWhen(at, { year: false })
 const list = (xs: string[]) => xs.join(', ')
 const NAMED: Record<string, string> = { dispatch: 'Dispatched', receive: 'Received', ready: 'Ready to send', submitting: 'Draft' }
 const statusOf = (s: string) => { const x = NAMED[s] ?? s.replace(/_/g, ' '); return tStatus(x.charAt(0).toUpperCase() + x.slice(1)) }
-
-/** The panel that opens this document, where the user's screens have it. Purchase requests and supplier quotes open on their own list. */
-function opens(d: Data, x: PathDoc): DrawerSpec | null {
-  const has = (rows: { id: string }[] | undefined) => !!rows?.some(r => r.id === x.id)
-  switch (x.type) {
-    case 'enquiry': return has(d.enquiries) ? { kind: 'enquiry', id: x.id } : null
-    case 'quotation': return has(d.quotations) ? { kind: 'quote', id: x.id } : null
-    case 'sales_order': return has(d.salesOrders) ? { kind: 'so', id: x.id } : null
-    case 'sales_invoice': return has(d.invoices) ? { kind: 'invoice', id: x.id } : null
-    case 'credit_note': return has(d.salesReturns) ? { kind: 'srn', id: x.id } : null
-    case 'purchase_order': return has(d.pos) ? { kind: 'po', id: x.id } : null
-    case 'goods_receipt': return has(d.grns) ? { kind: 'grn', id: x.id } : null
-    case 'purchase_bill': return has(d.bills) ? { kind: 'bill', id: x.id } : null
-    case 'purchase_return': return has(d.purchaseReturns) ? { kind: 'prn', id: x.id } : null
-    case 'customer_receipt': case 'supplier_payment': return has(d.payments) ? { kind: 'payment', id: x.id } : null
-    case 'draft': return { kind: 'posting-draft', id: x.id }
-    default: return null
-  }
-}
 
 /** The state in the same words as the document's own heading, where the books on the screen have it. */
 function stateOf(d: Data, x: PathDoc): string {

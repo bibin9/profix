@@ -21,10 +21,11 @@ export const sameSetup = (a: unknown, b: unknown) => plain(a) === plain(b)
 const MODE: Record<StepMode, string> = { mandatory: 'Mandatory', optional: 'Optional', disabled: 'Off' }
 const CREDIT = { block: 'stop the order', approval: 'send for approval', off: 'no check' } as const
 const POSTED = { owner_finance: 'Owner and Finance may amend or delete', owner: 'only the Owner may amend or delete', off: 'no amend or delete' } as const
+const DEPOSIT = { off: 'Set against it by hand', order: "Use the order's own deposits automatically", all: 'Use every open deposit automatically' } as const
 const allowed = (v: boolean | undefined) => t(v === false ? 'not allowed' : 'allowed')
 
 function ruleText(r: ApprovalRule, w: Words): string {
-  return [`${w.rule(r)} → ${w.stages(r.levels).join(', then ')}`, r.active ? '' : t('switched off'), r.separate ? t('a different person at each level') : '', r.ownerSelf === false ? t('an Owner may not approve their own document') : ''].filter(Boolean).join(' · ')
+  return [`${w.rule(r)} → ${w.stages(r.levels).join(', then ')}`, r.active ? '' : t('switched off'), r.separate ? t('a different person at each level') : '', r.ownerSelf === false ? t('an Owner may not approve their own document') : '', r.bulk ? t('may be approved together with others') : ''].filter(Boolean).join(' · ')
 }
 const noticeText = (n: Notify, w: Words) => tf('Tell {who}', { who: [n.maker ? t('the maker') : '', n.approvers ? t('the approvers') : '', ...n.roles.map(w.role), ...n.users.map(w.user)].filter(Boolean).join(', ') })
   + ` · ${n.channels.map(c => t(c === 'inapp' ? 'in the app' : 'by email')).join(', ')}`
@@ -74,6 +75,7 @@ export function compareSetups(a: Def, b: Def, w: Words): Change[] {
   diff('rules', t('Customer over credit limit'), t(CREDIT[A.creditLimit ?? 'block']), t(CREDIT[B.creditLimit ?? 'block']))
   diff('rules', t('Part delivery of an order'), allowed(A.partialDelivery), allowed(B.partialDelivery)); diff('rules', t('Part invoicing of an order'), allowed(A.partialInvoice), allowed(B.partialInvoice)); diff('rules', t('Part receipt of a purchase order'), allowed(A.partialReceipt), allowed(B.partialReceipt))
   const series = (v: string | undefined) => t(v === 'branch' ? 'A series per branch' : 'One series for the company')
+  diff('rules', t('Delivery without stock'), allowed(!!A.deliverNoStock), allowed(!!B.deliverNoStock)); diff('rules', t('Customer deposits on a new invoice'), t(DEPOSIT[A.depositAuto ?? 'off']), t(DEPOSIT[B.depositAuto ?? 'off']))
   diff('rules', t('Document numbers'), series(A.numbering), series(B.numbering))
   diff('rules', t('Order of sales documents'), orderText(A.saleOrder, w.saleOrders), orderText(B.saleOrder, w.saleOrders))
   diff('rules', t('Order of purchase documents'), orderText(A.buyOrder, w.buyOrders), orderText(B.buyOrder, w.buyOrders))
