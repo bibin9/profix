@@ -5,7 +5,9 @@ import { CalendarClock, HandCoins, Receipt, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { advances, advLeft, advRecovered, applyTermsTo, assignTerms, openInstalments, payAdvance, recoverAdvance, recoverableBills, saveTerms, schedule, suggestedRecovery, termsList, type TermLine } from '../lib/terms'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Field, FormCtl, StatusBadge } from '../components/ui'
+import { DepositUses } from '../drawers/Deposit'
+import { depositStatus } from '../lib/deposits'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { docTermsOnServer, partyTermsOnServer, termsOnServer, partyAdvanceOnServer, applyPartyAdvanceOnServer } from '../lib/server'
@@ -67,8 +69,8 @@ export function SupplierAdvancesPage() {
       {a && <Section title={<>{a.no} · {sup(a.supplierId)} <Badge tone={advLeft(a) > 0 ? 'amber' : 'green'}>{advLeft(a) > 0 ? `${fmtAED(advLeft(a))} to recover` : 'Recovered'}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
         <div data-testid="adv-detail">
           <p className="small muted">Paid {fmtDate(a.date)} · {fmtAED(a.amount)}{a.poId ? ` against ${d.pos.find(p => p.id === a.poId)?.no}` : ''} · recovered at {a.recoveryPct}% of each bill{a.note ? ` · ${a.note}` : ''}</p>
-          <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'bill', label: 'Bill' }, { key: 'amount', label: 'Recovered', type: 'aed', total: true }]}
-            rows={a.recoveries.map(r => ({ _id: r.id, date: r.date, bill: d.bills.find(b => b.id === r.billId)?.no ?? '', amount: r.amount }))} empty="Nothing recovered yet." />
+          {server && a.uses ? <DepositUses side="supplier" id={a.id} uses={a.uses} /> : <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'bill', label: 'Bill' }, { key: 'amount', label: 'Recovered', type: 'aed', total: true }]}
+            rows={a.recoveries.map(r => ({ _id: r.id, date: r.date, bill: d.bills.find(b => b.id === r.billId)?.no ?? '', amount: r.amount }))} empty="Nothing recovered yet." />}
           {advLeft(a) > 0 && <>
             <h4>Their open bills</h4>
             <DataTable compact cols={[
@@ -86,8 +88,8 @@ export function SupplierAdvancesPage() {
         <div data-testid="adv-list"><DataTable compact cols={[
           { key: 'no', label: 'Advance' }, { key: 'date', label: 'Paid', type: 'date' }, { key: 'sup', label: 'Supplier' }, { key: 'po', label: 'Order' },
           { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'rec', label: 'Recovered', type: 'aed', total: true }, { key: 'left', label: 'To recover', type: 'aed', total: true },
-          { key: 'pct', label: 'Per bill' },
-        ]} rows={list.map(x => ({ _id: x.id, no: x.no, date: x.date, sup: sup(x.supplierId), po: d.pos.find(p => p.id === x.poId)?.no ?? '—', amount: x.amount, rec: advRecovered(x), left: advLeft(x), pct: `${x.recoveryPct}%` }))} onRowClick={r => setSel(String(r._id))} empty="No advances paid." /></div>
+          { key: 'pct', label: 'Per bill' }, { key: 'status', label: 'Status', render: r => <span data-testid={`adv-status-${r.no}`}><StatusBadge status={String(r.status)} /></span> },
+        ]} rows={list.map(x => ({ _id: x.id, status: depositStatus(x.amount, advRecovered(x)), no: x.no, date: x.date, sup: sup(x.supplierId), po: d.pos.find(p => p.id === x.poId)?.no ?? '—', amount: x.amount, rec: advRecovered(x), left: advLeft(x), pct: `${x.recoveryPct}%` }))} onRowClick={r => setSel(String(r._id))} empty="No advances paid." /></div>
       </Section>
     </div>
   )

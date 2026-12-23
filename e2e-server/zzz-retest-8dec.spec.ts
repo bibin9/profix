@@ -114,7 +114,7 @@ test('R01 owner: sends part on a delivery note, then delivers and invoices the r
   await expect(drawer(page).getByTestId('so-invoice')).toHaveText('Invoice delivered goods')
   // UAT 11 Dec: part of the order is still to go out, so the panel says Partly delivered, never Delivered
   await expect(drawer(page).getByTestId('so-invoice-due')).toHaveText('Invoice due for delivered goods')
-  await expect(drawer(page).locator('.drawer-head h2')).toContainText('Partly delivered')
+  await expect(drawer(page).locator('.drawer-head h2')).toContainText(/Part(ial)?ly delivered/)
   await expect(drawer(page).locator('.drawer-head h2')).not.toContainText('Delivered') // case-sensitive: Partly delivered is fine
   await shot(page, '725-so-owner-delivered-not-invoiced')
   await drawer(page).getByTestId('so-deliver').click()

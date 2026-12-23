@@ -142,7 +142,7 @@ export async function vatReturnData(tx: Tx, companyId: string, from: string, to:
        UNION ALL
        -- ... and its share comes off again when the deposit is set against the invoice (which charges VAT in full) or refunded
        SELECT a.branch_id, 'SR', -(u.amount - u.vat), -u.vat FROM party_advance_use u JOIN party_advance a ON a.company_id=u.company_id AND a.id=u.advance_id
-        WHERE u.company_id=$1 AND u.vat > 0 AND u.doc_date BETWEEN $2 AND $3) x
+        WHERE u.company_id=$1 AND u.vat <> 0 AND u.doc_date BETWEEN $2 AND $3) x
        JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code
      GROUP BY b.id, b.name, b.city, t.kind ORDER BY b.name`, [companyId, from, to])).rows
   const buys = (await tx.query<{ kind: string; net: string; vat: string }>(

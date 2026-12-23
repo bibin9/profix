@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { useCallback, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -73,7 +74,7 @@ export function ReturnRequestView({ id }: { id: string }) {
       <Section title={sales ? 'Goods coming back' : 'Goods going back'}>
         {!lines.length ? <EmptyState title="No lines">This request has no item lines.</EmptyState> :
           <table className="dt" data-testid="rr-lines"><thead><tr><th>Item</th>{!!r.summary.refs?.length && <th>{sales ? 'Invoice' : 'Order'}</th>}<th className="num">{sales ? 'Credit' : 'Return'}</th>{sales && <th className="num">Back into stock</th>}</tr></thead>
-            <tbody>{lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td>{!!r.summary.refs?.length && <td>{l.ref ?? ''}</td>}<td className="num">{Number(l.qty)}</td>{sales && <td className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
+            <tbody>{lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td>{!!r.summary.refs?.length && <td>{l.ref ?? ''}</td>}<td className="num">{Number(l.qty)}</td>{sales && <td className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
       </Section>
       <Attachments docType="return_request" docId={r.id} canAdd={mayPost(can, r.kind) || r.createdBy !== null} />
       <RecordDetails ledger={false}><History docId={r.id} kind="return_request" /></RecordDetails>
