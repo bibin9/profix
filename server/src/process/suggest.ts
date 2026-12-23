@@ -278,5 +278,6 @@ export async function suggest(opts: { withTx: <T>(fn: (tx: Tx) => Promise<T>) =>
     } else last = read.error.issues.slice(0, 8).map(x => `${x.path.join('.')}: ${x.message}`)
     messages.push({ role: 'assistant', content: res.content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, is_error: true, content: `Nothing was shown to the user yet. Put these right and call propose again, or ask the user in \`question\`:\n- ${last.join('\n- ')}` }] })
   }
-  return none('failed', '', last)
+  // the person reads only what they can act on: a name PROfix does not know, not the notes meant for the AI
+  return none('failed', '', [...new Set(last.filter(x => /^(There is no|Two) /.test(x)).map(x => x.split(/(?<=\.) /)[0]!))])
 }

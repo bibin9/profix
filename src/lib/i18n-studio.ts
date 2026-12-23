@@ -843,4 +843,9 @@ export const STUDIO_AR: Record<string, string> = {
   "Leave of more than 5 days needs the Department head": "الإجازة لأكثر من 5 أيام تحتاج رئيس القسم",
   "A new supplier needs Finance before it can be used": "المورد الجديد يحتاج المالية قبل استخدامه",
   "A change of bank details needs the Owner": "تغيير بيانات البنك يحتاج المالك",
+  "See the change": "عرض التغيير",
+  "A suggested change": "تغيير مقترح",
+  "What stood in the way": "ما الذي منع ذلك",
+  "From AED {to} instead of {from}, {n} of them would not have waited for it.": "من {to} درهم بدلاً من {from}، كان {n} منها لن ينتظرها.",
+  "Documents up to AED {to} would no longer be asked about by this rule. Only you can decide if that is right.": "المستندات حتى {to} درهم لن تحتاج بعد ذلك إلى هذه الموافقة. أنت وحدك تقرر إن كان ذلك مناسباً.",
 }
