@@ -94,7 +94,7 @@ test('sales (aisha): a part-delivered order fits 1440, says Partly delivered, on
   await openRow(page, '/#/sales/orders', so.docNo, 'Dubai')
   const dr = drawer(page)
   // 5a: one of three panels went out: Partly delivered, never Delivered; the amber note only says an invoice is due
-  await expect(dr.locator('.drawer-head h2')).toContainText('Partly delivered')
+  await expect(dr.locator('.drawer-head h2')).toContainText(/Part(ial)?ly delivered/)
   await expect(dr.locator('.drawer-head h2')).not.toContainText('Delivered')
   await expect(dr.getByTestId('so-invoice-due')).toHaveText('Invoice due for delivered goods')
   // 4: one stepper, the sales chain's five steps

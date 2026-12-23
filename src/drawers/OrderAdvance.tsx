@@ -96,12 +96,13 @@ export function OrderAdvanceNew({ side, id }: { side: 'po' | 'so'; id: string })
 
 /** On the order: the advances paid or deposits received against it, what is used and what is left. */
 export function OrderAdvancesSection({ side, id }: { side: 'po' | 'so'; id: string }) {
+  const { openDrawer, server, can } = useApp()
   const a = useOrderAdvances(side, id)
   if (!a.list.length) return null
   const anyVat = a.list.some(x => x.vat > 0)
   return <Section title={side === 'po' ? tf('Advances paid ({n})', { n: a.list.length }) : tf('Deposits received ({n})', { n: a.list.length })}>
     <table className="dt dt-stack" data-testid={`${side}-advances`}><thead><tr><th>{tx(side === 'po' ? 'Advance' : 'Deposit')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th>{anyVat && <th className="num">{tx('VAT inside')}</th>}<th className="num">{tx(side === 'po' ? 'Recovered' : 'Used or refunded')}</th><th className="num">{tx('Left')}</th><th>{tx('Note')}</th></tr></thead>
-      <tbody>{a.list.map(x => <tr key={x.id} data-testid={`${side}-advance-${x.no}`}><td><b>{x.no}</b></td><td>{fmtDate(x.date)}</td><td className="num">{fmtAED(x.amount)}</td>{anyVat && <td className="num">{x.vat > 0 ? fmtAED(x.vat) : '-'}</td>}<td className="num">{fmtAED(x.used)}</td><td className="num"><b>{fmtAED(x.left)}</b></td><td>{x.note || <span className="muted">-</span>}</td></tr>)}</tbody></table>
+      <tbody>{a.list.map(x => <tr key={x.id} data-testid={`${side}-advance-${x.no}`}><td>{server && can('finance', 'view') ? <button type="button" className="link" onClick={() => openDrawer({ kind: 'deposit', side: side === 'po' ? 'supplier' : 'customer', id: x.id, keep: true })}><b>{x.no}</b></button> : <b>{x.no}</b>}</td><td>{fmtDate(x.date)}</td><td className="num">{fmtAED(x.amount)}</td>{anyVat && <td className="num">{x.vat > 0 ? fmtAED(x.vat) : '-'}</td>}<td className="num">{fmtAED(x.used)}</td><td className="num"><b>{fmtAED(x.left)}</b></td><td>{x.note || <span className="muted">-</span>}</td></tr>)}</tbody></table>
     <p className="muted small">{tx(side === 'po' ? 'Recover what is left from the supplier\'s bill for this order (on the bill, or under Supplier Advances).' : 'Set what is left against the customer\'s invoice for this order (Apply advance on the invoice, or under Customer Advances).')}</p>
   </Section>
 }
