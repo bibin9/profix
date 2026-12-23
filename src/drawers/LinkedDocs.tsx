@@ -68,7 +68,7 @@ export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: Sales
   const invIds = new Set(x.invs.map(i => i.id))
   const pays = d.payments.filter(p => p.kind === 'receipt' && p.allocations.some(a => invIds.has(a.docId)))
   const rets = (d.salesReturns ?? []).filter(r => invIds.has(r.invoiceId))
-  const leftOf = (o: SalesOrder) => o.serverFlow ? o.serverFlow.lines.reduce((s, l) => s + (l.kind === 'stock' ? l.toDeliver : 0), 0) : undefined
+  const leftOf = (o: SalesOrder) => o.serverFlow ? o.serverFlow.lines.reduce((s, l) => s + (l.kind === 'stock' ? l.toDeliver + (l.onInvoice ?? 0) : 0), 0) : undefined
   const groups: LinkedGroup[] = []
   if (x.e) groups.push({ stage: 'Enquiry', rows: [{ key: x.e.id, no: x.e.no, what: 'Enquiry', date: x.e.date, status: x.e.status, here: x.here === 'enquiry', open: can('crm', 'view') || sales ? { kind: 'enquiry', id: x.e.id } : undefined }] })
   groups.push({ stage: 'Quotation', none: so || x.invs.length ? 'Direct sale, no quotation' : 'Not quoted yet', rows: x.q ? [{ key: x.q.id, no: x.q.no, what: 'Quotation', date: x.q.date, status: x.q.status, here: x.here === 'quote', open: sales ? { kind: 'quote', id: x.q.id } : undefined,

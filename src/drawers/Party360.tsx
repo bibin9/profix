@@ -7,7 +7,8 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { Section, StatusBadge } from '../components/ui'
 import { Btn } from './common'
 import { t as tx, tf, tfParts, tCount } from '../lib/i18n'
-import { awaitingDelivery, docValue, invoiceBalance, soToInvoice, VAT_RATE, billsOrder } from '../lib/engine'
+import { invoicesFirst } from '../lib/docOrder'
+import { awaitingDelivery, heldForPayment, docValue, invoiceBalance, soToInvoice, VAT_RATE, billsOrder } from '../lib/engine'
 import { billBalance, billStatus, unbilledReceipts } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from './Quotes'
@@ -49,14 +50,14 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
           step: next === 'make-order' && server ? { kind: 'so-new', fromQuote: q.id } : { kind: 'quote', id: q.id } })
       }
       for (const so of d.salesOrders.filter(x => x.customerId === id)) {
-        const flow = server && so.serverFlow ? { deliver: so.serverFlow.actions.includes('deliver'), invoice: so.serverFlow.actions.includes('invoice') } : undefined
-        const f = { status: so.status, pendingDelivery: invs.some(i => billsOrder(i, so.id) && awaitingDelivery(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow }
+        const flow = server && so.serverFlow ? { deliver: so.serverFlow.actions.includes('deliver') || so.serverFlow.actions.includes('deliver_invoice'), ...(so.saleOrder ? { invoiceFirst: invoicesFirst({ saleOrder: so.saleOrder.slice(0, 1) }) } : {}), invoice: so.serverFlow.actions.includes('invoice') } : undefined
+        const f = { status: so.status, pendingDelivery: invs.some(i => billsOrder(i, so.id) && awaitingDelivery(i) && !heldForPayment(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow }
         if (!soOpen(f)) continue
         const next = soNext(f, { deliver: can('sales', 'post'), invoice: server ? can('sales', 'create') || can('finance', 'create') : can('sales', 'post') })
         docs.push({ key: rowKey('Sales order', so.no), kind: 'Sales order', no: so.no, date: so.date, amount: round2(so.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: so.status, next, open: { kind: 'so', id: so.id }, step: { kind: 'so', id: so.id } })
       }
       for (const i of invs) {
-        const f = { awaitingDelivery: awaitingDelivery(i), balance: invoiceBalance(i), foreignCurrency: !!i.fx }
+        const f = { awaitingDelivery: awaitingDelivery(i), payHold: heldForPayment(i), balance: invoiceBalance(i), foreignCurrency: !!i.fx }
         if (!invoiceOpen(f)) continue
         const next = invoiceNext(f, { deliver: can('sales', 'post'), pay: can('finance', 'post') })
         docs.push({ key: rowKey('Invoice', i.no), kind: 'Invoice', no: i.no, date: i.date, amount: Math.max(0, f.balance), status: invoiceStatus(i, asOf), next, open: { kind: 'invoice', id: i.id },

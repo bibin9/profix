@@ -166,6 +166,28 @@ export const NotifyZ = z.object({
 }).strict()
 export type Notify = z.infer<typeof NotifyZ>
 
+/**
+ * Workflow Studio 2A (23 Dec): the order the documents of a sale or a purchase come in. A fixed list, each one built and
+ * tested, so stock, cost and the books stay right in every one of them. The first one chosen is the standard.
+ */
+export const SALE_ORDERS = [
+  { id: 'delivery_first', label: 'Delivery note, then invoice', help: 'The goods go out on a delivery note. The invoice bills what went out.' },
+  { id: 'together', label: 'Delivery note and invoice together', help: 'One step sends the goods and raises their invoice.' },
+  { id: 'invoice_first', label: 'Invoice, then delivery note', help: 'The invoice is raised first and the income is booked with it. The goods stay reserved; stock and cost move when they go out.' },
+  { id: 'pay_first', label: 'Invoice, payment, then delivery note', help: 'As the invoice first, and the goods go out only once the invoice is fully paid. It cannot be mixed with the others.' },
+] as const
+export type SaleOrder = typeof SALE_ORDERS[number]['id']
+export const BUY_ORDERS = [
+  { id: 'receipt_first', label: 'Goods receipt, then bill', help: 'The goods come in first. The bill follows for what was received. An overseas supplier may still be billed first, as always.' },
+  { id: 'bill_first', label: 'Bill, then goods receipt', help: 'The supplier bill comes first and its value waits in Goods in Transit. The goods receipt moves it into stock.' },
+] as const
+export type BuyOrder = typeof BUY_ORDERS[number]['id']
+/** What every company follows until it chooses: exactly how PROfix worked before the choice. */
+export const SALE_DEFAULT: SaleOrder[] = ['delivery_first', 'together']
+export const BUY_DEFAULT: BuyOrder[] = ['receipt_first']
+/** May an order's goods be invoiced before they go out? */
+export const invoicesAhead = (o: readonly SaleOrder[]) => o.includes('invoice_first') || o.includes('pay_first')
+
 export interface Rules {
   /** sales: block = stop over the limit (Finance can release), approval = send for approval instead, off = no limit check */
   creditLimit?: 'block' | 'approval' | 'off'
@@ -182,6 +204,10 @@ export interface Rules {
   /** 22 Dec (client): who may delete or amend a posted document of this step (BR-105). Steps left out: the Owner and Finance.
    *  { invoice: 'owner' } lets only the Owner; 'off' lets no one (reverse it with its return or a journal instead). */
   posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
+  /** Workflow Studio 2A: the orders of documents a sale from a sales order may follow, the standard one first */
+  saleOrder?: SaleOrder[]
+  /** Workflow Studio 2A: the same for a purchase from a purchase order */
+  buyOrder?: BuyOrder[]
 }
 export interface Def { steps: Record<string, StepMode>; skips: Skip[]; rules: Required<Rules>; approvals: ApprovalRule[]; notifications: Notify[] }
 /** What one scope (company, branch, department) sets itself; anything left out comes from the scope above. */
@@ -194,7 +220,7 @@ interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: stri
 export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (keyof Rules)[] }> = {
   sales: {
     label: 'Sales',
-    rules: ['creditLimit', 'partialDelivery', 'partialInvoice', 'numbering'],
+    rules: ['creditLimit', 'partialDelivery', 'partialInvoice', 'numbering', 'saleOrder'],
     steps: [
       { id: 'enquiry', label: 'Enquiry', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Enquiries can be recorded and quoted.', disabled: 'New enquiries are switched off.' } },
       { id: 'quotation', label: 'Quotation', modes: ['optional', 'mandatory', 'disabled'], gate: 'quotation', skippable: true, draft: true,
@@ -203,7 +229,7 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'sales_order', label: 'Sales order', modes: ['optional', 'mandatory'], gate: 'sales_order', skippable: true, draft: true,
         fields: [{ id: 'customerRef', label: 'Customer PO / reference' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'An invoice or delivery note may be raised without a sales order.', mandatory: 'No invoice or delivery note without a sales order.' } },
-      { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], gate: 'delivery', draft: true, posted: true, locked: 'Built in: stock items on an order go out on a delivery note before they are invoiced. Services have no delivery.', help: {} },
+      { id: 'delivery_note', label: 'Delivery note', modes: ['mandatory'], gate: 'delivery', draft: true, posted: true, locked: 'Built in: stock items go out on a delivery note. The order of documents says if it comes before or after the invoice. Services have no delivery.', help: {} },
       { id: 'invoice', label: 'Tax invoice', modes: ['mandatory'], gate: 'invoice', draft: true, posted: true, locked: 'Built in: every sale ends in a tax invoice.', help: {} },
       { id: 'delivery_receipt', label: 'Customer delivery receipt', modes: ['optional', 'disabled'], help: { optional: 'The customer\'s signed receipt can be recorded on the invoice.', disabled: 'Delivery receipts are not recorded.' } },
       { id: 'payment', label: 'Customer payment', modes: ['mandatory'], gate: 'receipt', draft: true, posted: true, locked: 'Built in: Finance records the receipt against the invoice.', help: {} },
@@ -214,7 +240,7 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
   },
   purchase: {
     label: 'Purchase',
-    rules: ['partialReceipt', 'numbering'],
+    rules: ['partialReceipt', 'numbering', 'buyOrder'],
     steps: [
       { id: 'material_request', label: 'Purchase request', modes: ['optional', 'mandatory', 'disabled'], draft: true, help: { optional: 'Buying may start with a request or straight at the order.', mandatory: 'Supplier quotes and purchase orders must come from an approved request.', disabled: 'New purchase requests are switched off.' } },
       { id: 'rfq', label: 'Supplier quotes (RFQ)', modes: ['optional', 'mandatory', 'disabled'], skippable: true, draft: true, help: { optional: 'Quotes can be compared before ordering.', mandatory: 'Every purchase order must come from an awarded request for quotation.', disabled: 'Requests for quotation are switched off.' } },
@@ -222,7 +248,7 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
         fields: [{ id: 'supplierRef', label: 'Supplier reference' }, { id: 'expectedDate', label: 'Expected date' }, { id: 'notes', label: 'Notes' }],
         help: { optional: 'Goods may be received without a purchase order.', mandatory: 'No goods receipt without a purchase order.' } },
       { id: 'goods_receipt', label: 'Goods receipt (GRN)', modes: ['mandatory'], gate: 'grn', draft: true, posted: true, locked: 'Built in: stock comes in on a goods receipt.', help: {} },
-      { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], gate: 'bill', draft: true, posted: true, locked: 'Built in: Finance enters the supplier\'s invoice against what was received.', help: {} },
+      { id: 'bill', label: 'Supplier bill', modes: ['mandatory'], gate: 'bill', draft: true, posted: true, locked: 'Built in: Finance enters the supplier\'s invoice. The order of documents says if it comes after or before the goods.', help: {} },
       { id: 'payment', label: 'Supplier payment', modes: ['mandatory'], gate: 'supplier_payment', draft: true, posted: true, locked: 'Built in: Finance pays against the bill.', help: {} },
       { id: 'purchase_return', label: 'Purchase return', modes: ['optional', 'disabled'], draft: true, help: { optional: 'Goods can be sent back to the supplier.', disabled: 'Purchase returns are switched off.' } },
       { id: 'purchase_return_request', label: 'Purchase return request (approve before posting)', modes: ['optional', 'mandatory'], gate: 'purchase_return',
@@ -269,7 +295,7 @@ export function defaultDef(flow: Flow): Def {
   for (const s of CATALOG[flow].steps) steps[s.id] = s.locked ? 'mandatory' : 'optional'
   return {
     steps, skips: [],
-    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, numbering: 'company', mandatoryFields: {}, draft: {}, posted: {} },
+    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, numbering: 'company', mandatoryFields: {}, draft: {}, posted: {}, saleOrder: [...SALE_DEFAULT], buyOrder: [...BUY_DEFAULT] },
     approvals: [], notifications: APPROVAL_NOTIFY.map(n => ({ ...n })),
   }
 }
@@ -308,6 +334,8 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
       mandatoryFields: z.record(z.string(), z.array(z.string()).max(10)).optional(),
       draft: z.record(z.string(), z.boolean()).optional(),
       posted: z.record(z.string(), z.enum(['owner_finance', 'owner', 'off'])).optional(),
+      saleOrder: z.array(z.enum(['delivery_first', 'together', 'invoice_first', 'pay_first'])).min(1, 'Choose the standard order of the sales documents.').max(4).optional(),
+      buyOrder: z.array(z.enum(['receipt_first', 'bill_first'])).min(1, 'Choose the standard order of the purchase documents.').max(2).optional(),
     }).strict().optional(),
     approvals: z.array(ApprovalRuleZ).max(30).optional(),
     notifications: z.array(NotifyZ).max(40).optional(),
@@ -320,6 +348,8 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     if (!s.modes.includes(mode)) bad(`${s.label} cannot be set to ${mode}.`)
   }
   for (const k of Object.keys(o.rules ?? {})) if (k !== 'mandatoryFields' && k !== 'draft' && k !== 'posted' && !cat.rules.includes(k as keyof Rules)) bad(`${k} is not a rule of the ${cat.label} flow.`)
+  for (const list of [o.rules?.saleOrder, o.rules?.buyOrder]) if (list && new Set<string>(list).size !== list.length) bad('An order of documents is chosen twice.')
+  if (o.rules?.saleOrder?.includes('pay_first') && o.rules.saleOrder.length > 1) bad('Payment before delivery cannot be mixed with another order: the goods could then go out unpaid.')
   for (const [step, fields] of Object.entries(o.rules?.mandatoryFields ?? {})) {
     const s = cat.steps.find(x => x.id === step) ?? bad(`${step} is not a step of the ${cat.label} flow.`)
     for (const f of fields) if (!s.fields?.some(x => x.id === f)) bad(`${f} cannot be made mandatory on ${s.label}.`)
