@@ -283,7 +283,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
                   <p className="small muted">{tx('Every condition you fill in must hold. Leave all empty to send every document for approval.')}</p>
                   <RuleWhen r={node.rule!} docType={docType} setup={setup} onChange={r => onRules(changeRule(rules, r), `when:${node.id}`)} />
                   <RuleFlags r={node.rule!} onChange={r => onRules(changeRule(rules, r))} /></div>
-                : node.kind === 'level' ? <div className="cv-form" key={node.id}><LevelFields l={node.level!} no={node.levelAt! + 1} setup={setup} onChange={p => onRules(changeLevel(rules, node.rule!.id, node.levelAt!, p), 'name' in p || 'min' in p || 'escalateAfterHours' in p ? `level:${node.id}:${Object.keys(p)[0]}` : '')} onNewGroup={() => setGroupFor({ rule: node.rule!.id, at: node.levelAt! })} /></div>
+                : node.kind === 'level' ? <div className="cv-form" key={node.id}><LevelFields docType={docType} l={node.level!} no={node.levelAt! + 1} setup={setup} onChange={p => onRules(changeLevel(rules, node.rule!.id, node.levelAt!, p), 'name' in p || 'min' in p || 'escalateAfterHours' in p ? `level:${node.id}:${Object.keys(p)[0]}` : '')} onNewGroup={() => setGroupFor({ rule: node.rule!.id, at: node.levelAt! })} /></div>
                 : <Words node={node} names={names} />}</>}
         </aside>}
       </div>

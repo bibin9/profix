@@ -9,6 +9,7 @@ import {
   payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer,
   type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
 } from '../lib/server'
+import { ProcessBox } from '../components/ProcessBox'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState } from '../components/ui'
@@ -383,6 +384,7 @@ export function ServerPayrollPage() {
             cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'branch', label: 'Branch' }, { key: 'fixed', label: 'Pay and allowances', type: 'aed', total: true }, { key: 'ot', label: 'Overtime', type: 'aed', total: true },
               { key: 'comm', label: 'Commission', type: 'aed', total: true }, { key: 'unpaid', label: 'Unpaid days', type: 'num' }, { key: 'ded', label: 'Deductions', type: 'aed', total: true }, { key: 'gross', label: 'Gross', type: 'aed', total: true },
               { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'grat', label: 'Gratuity accrued', type: 'aed', total: true }, { key: 'by', label: 'Paid by' }]} /></div>
+          {run.approval && <ProcessBox docType="payroll" id={run.id} no={run.docNo} proc={{ approval: run.approval, actions: run.approvalActions ?? [] }} />}
           {run.actions.length > 0 && <div className="inline-form">
             {run.actions.includes('recalc') && <Btn icon={<RefreshCw size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'recalc'), `${run.docNo} recalculated from attendance, leave and pay as they are now.`).then(step)} data-testid="pr-recalc">Recalculate</Btn>}
             {run.actions.includes('discard') && <Btn variant="ghost" icon={<Trash2 size={15} />} disabled={busy} onClick={() => void serverAct(() => discardPayrollOnServer(run.id), `${run.docNo} discarded.`).then(r => { if (r) { setOpen(null); void reload() } })} data-testid="pr-discard">Discard draft</Btn>}
@@ -391,7 +393,7 @@ export function ServerPayrollPage() {
               <Btn variant="primary" icon={<Banknote size={15} />} disabled={busy || !bank} onClick={() => void serverAct(() => payPayrollOnServer(run.id, bank), `${run.docNo} paid: ${fmtAED(n(run.totals.net))} by WPS.`).then(step)} data-testid="pr-pay">Pay salaries by WPS</Btn></>}
             {run.actions.includes('sif') && <Btn icon={<Download size={15} />} disabled={busy} onClick={() => { downloadSif(run.id).then(name => toast('ok', `Salary file ${name} downloaded.`), (e: Error) => toast('err', e.message)) }} data-testid="pr-sif">Download WPS salary file</Btn>}
           </div>}
-          {run.status === 'Draft' && !run.actions.includes('approve') && run.actions.length > 0 && <p className="small muted" data-testid="pr-waiting">Finance checks and approves this payroll.</p>}
+          {run.status === 'Draft' && !run.actions.includes('approve') && run.actions.length > 0 && (!run.approval || run.approval.status === 'approved') && <p className="small muted" data-testid="pr-waiting">Finance checks and approves this payroll.</p>}
           <RecordDetails ledger={false}><History docId={run.id} kind="payroll_run" /></RecordDetails>
         </div>
       </Section>}

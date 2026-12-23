@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import * as proc from '../process/engine.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
@@ -180,6 +181,55 @@ async function readRun(tx: Tx, p: Principal, id: string, lock = false) {
   const journals = (await tx.query<{ docNo: string; type: string }>(`SELECT doc_no AS "docNo", source_type AS type FROM journal WHERE company_id=$1 AND source_id=$2 ORDER BY doc_no`, [p.companyId, id])).rows
   return { ...r, lines, totals: { gross: sum('gross'), net: sum('net'), overtime: sum('overtime'), commission: sum('commission'), deductions: D(sum('absenceDeduction')).plus(sum('advanceDeduction')).toFixed(2), gratuity: sum('gratuityAccrual'), employees: lines.length },
     journals, actions: runActions(p, r) }
+}
+
+/* Workflow Studio 3B (23 Dec): a rule may ask for approvals before Finance approves a run. The run stays a draft meanwhile. */
+/** Where these runs stand with the rules. `held`: Finance cannot approve it yet. */
+export async function payrollHolds(tx: Tx, p: Principal, ids: string[]) {
+  const got = await proc.decorate(tx, p, 'payroll', ids.map(id => ({ id, actions: ['submit'] })))
+  return new Map(got.map(g => [g.id, { held: !g.actions.includes('submit'), approval: g.approval, steps: g.actions.filter(a => a !== 'submit' && (a !== 'submit_approval' || (can(p, 'hr', 'create') && p.branches === 'all'))) }]))
+}
+/** A run with its approval and what this user may do about it (`approvalActions`); its own steps stay in `actions`. */
+async function withRules<T extends { id: string; actions: string[] }>(tx: Tx, p: Principal, rows: T[]) {
+  const by = await payrollHolds(tx, p, rows.map(r => r.id))
+  return rows.map(r => { const h = by.get(r.id); return !h?.approval ? r : { ...r, actions: h.held ? r.actions.filter(a => a !== 'approve') : r.actions, approval: h.approval, approvalActions: h.steps } })
+}
+const runOut = async (tx: Tx, p: Principal, id: string) => (await withRules(tx, p, [await readRun(tx, p, id)]))[0]!
+export const mayApprovePayroll = async (tx: Tx, p: Principal, id: string) => can(p, 'hr', 'post') && p.branches === 'all' && (await readRun(tx, p, id)).actions.includes('approve')
+
+/** The figures of a draft against attendance, leave, pay and commissions as they are now. */
+function linesDiffer(lines: Record<string, string>[], fresh: Awaited<ReturnType<typeof computeLines>>) {
+  const saved = new Map(lines.map(l => [l.empId, l]))
+  return fresh.length !== lines.length || fresh.some(f => { const s = saved.get(f.empId); return !s || LINE_KEYS.some(k => !D(s[k]!).eq(f[k])) })
+}
+/** Finance approves: salaries are booked by each employee's branch, advances recovered, commissions paid and gratuity accrued. */
+export async function approvePayroll(tx: Tx, p: Principal, id: string, ip?: string) {
+  const r = await readRun(tx, p, id, true)
+  if (r.status !== 'Draft') throw conflict(`${r.docNo} is already ${r.status.toLowerCase()}.`)
+  if (!r.actions.includes('approve')) throw forbidden('You prepared this payroll. Someone else approves it.')
+  // a rule of Workflow Studio may ask for other approvals first
+  await proc.assertGate(tx, p, 'payroll', id)
+  const prev = (await tx.query<{ doc_no: string; month: string }>(`SELECT doc_no, month FROM payroll_run WHERE company_id=$1 AND month < $2 AND status='Draft' ORDER BY month LIMIT 1`, [p.companyId, r.month])).rows[0]
+  if (prev) throw conflict(`Approve ${prev.doc_no} for ${prev.month} first.`)
+  // the draft must still match attendance, leave, pay and commissions as they are now
+  const fresh = await computeLines(tx, p.companyId, r.month)
+  if (linesDiffer(r.lines, fresh)) throw conflict('Attendance, leave, pay or commissions changed since this draft was made. Recalculate it, check it, then approve.')
+  const t = today(), me_ = monthEnd(r.month)
+  const date = t < me_ ? t : me_
+  const lines: PostLine[] = []
+  for (const f of fresh) {
+    const br = f.branchId
+    lines.push({ purpose: 'salaries_expense', debit: f.gross.minus(f.commission), branchId: br }, { purpose: 'commission_payable', debit: f.commission, branchId: br },
+      { purpose: 'salaries_payable', credit: f.net, branchId: br }, { purpose: 'staff_advance', credit: f.advanceDeduction, branchId: br },
+      { purpose: 'gratuity_expense', debit: f.gratuityAccrual, branchId: br }, { purpose: 'eosb_provision', credit: f.gratuityAccrual, branchId: br })
+    if (f.advanceDeduction.gt(0)) await tx.query('UPDATE employee SET advance = advance - $3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, f.empId, f.advanceDeduction.toFixed(2)])
+    for (const c of f.commissionLines) await tx.query('UPDATE commission_run_line SET paid_run_id=$4 WHERE company_id=$1 AND run_id=$2 AND user_id=$3', [p.companyId, c.runId, c.userId, id])
+  }
+  const branch = fresh[0]!.branchId
+  const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: branch, sourceType: 'payroll', sourceId: id, narration: `Payroll ${r.docNo} for ${r.month}: ${fresh.length} employees`, lines })
+  await tx.query(`UPDATE payroll_run SET status='Approved', approved_by=$3, approved_on=$4 WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, date])
+  await audit(tx, p, 'approve', 'payroll_run', id, { status: 'Draft' }, { status: 'Approved', journal: j?.docNo, net: r.totals.net }, ip)
+  return runOut(tx, p, id)
 }
 
 const EmpIn = z.object({
@@ -519,14 +569,14 @@ export async function hrRoutes(app: FastifyInstance) {
       }
       const cur = today().slice(0, 7)
       const next = runs.length ? (runs[0]!.month < cur ? addDays(monthEnd(runs[0]!.month), 1).slice(0, 7) : null) : cur
-      return { rows: out, next, canCreate: can(p, 'hr', 'create') && p.branches === 'all' }
+      return { rows: await withRules(tx, p, out), next, canCreate: can(p, 'hr', 'create') && p.branches === 'all' }
     })
   })
   app.get('/payroll/:id', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'view')
     wholeCompany(p)
-    return withCompany(db, p.companyId, tx => readRun(tx, p, (req.params as { id: string }).id))
+    return withCompany(db, p.companyId, tx => runOut(tx, p, (req.params as { id: string }).id))
   })
   app.post('/payroll', async req => {
     const p = me(req)
@@ -543,8 +593,9 @@ export async function hrRoutes(app: FastifyInstance) {
       const docNo = await nextDocNo(tx, p.companyId, 'PR', monthEnd(b.month))
       await tx.query('INSERT INTO payroll_run (company_id, id, doc_no, month, created_by) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, docNo, b.month, p.userId])
       await saveLines(tx, p.companyId, id, lines)
+      await proc.pin(tx, p, 'payroll', id, '')
       await audit(tx, p, 'create', 'payroll_run', id, null, { docNo, month: b.month, employees: lines.length }, req.ip)
-      return readRun(tx, p, id)
+      return runOut(tx, p, id)
     })
   })
   app.post('/payroll/:id/recalc', async req => {
@@ -555,9 +606,16 @@ export async function hrRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const r = await readRun(tx, p, id, true)
       if (r.status !== 'Draft') throw conflict(`${r.docNo} is ${r.status.toLowerCase()}; only a draft is recalculated.`)
-      await saveLines(tx, p.companyId, id, await computeLines(tx, p.companyId, r.month))
+      const fresh = await computeLines(tx, p.companyId, r.month)
+      const changed = linesDiffer(r.lines, fresh)
+      await saveLines(tx, p.companyId, id, fresh)
+      // other figures are another payroll: an approval given or asked for the old ones no longer counts
+      if (changed) {
+        await tx.query('UPDATE payroll_run SET version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id])
+        await proc.cancelPending(tx, p, 'payroll', id, 'changed', req.ip)
+      }
       await audit(tx, p, 'recalc', 'payroll_run', id, null, { docNo: r.docNo }, req.ip)
-      return readRun(tx, p, id)
+      return runOut(tx, p, id)
     })
   })
   app.post('/payroll/:id/discard', async req => {
@@ -568,46 +626,19 @@ export async function hrRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const r = await readRun(tx, p, id, true)
       if (r.status !== 'Draft') throw conflict(`${r.docNo} is ${r.status.toLowerCase()}; only a draft is discarded.`)
+      await proc.cancelPending(tx, p, 'payroll', id, 'discarded', req.ip)
       await tx.query('DELETE FROM payroll_run WHERE company_id=$1 AND id=$2', [p.companyId, id])
       await audit(tx, p, 'discard', 'payroll_run', id, { docNo: r.docNo, month: r.month }, null, req.ip)
       return { ok: true }
     })
   })
 
-  /** Finance approves: salaries are booked by each employee's branch, advances recovered, commissions paid and gratuity accrued. */
+  /** Finance approves (approvePayroll). */
   app.post('/payroll/:id/approve', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'post')
     wholeCompany(p)
-    const id = (req.params as { id: string }).id
-    return withCompany(db, p.companyId, async tx => {
-      const r = await readRun(tx, p, id, true)
-      if (r.status !== 'Draft') throw conflict(`${r.docNo} is already ${r.status.toLowerCase()}.`)
-      if (!r.actions.includes('approve')) throw forbidden('You prepared this payroll. Someone else approves it.')
-      const prev = (await tx.query<{ doc_no: string; month: string }>(`SELECT doc_no, month FROM payroll_run WHERE company_id=$1 AND month < $2 AND status='Draft' ORDER BY month LIMIT 1`, [p.companyId, r.month])).rows[0]
-      if (prev) throw conflict(`Approve ${prev.doc_no} for ${prev.month} first.`)
-      // the draft must still match attendance, leave, pay and commissions as they are now
-      const fresh = await computeLines(tx, p.companyId, r.month)
-      const saved = new Map(r.lines.map(l => [l.empId, l]))
-      const stale = fresh.length !== r.lines.length || fresh.some(f => { const s = saved.get(f.empId); return !s || LINE_KEYS.some(k => !D(s[k]!).eq(f[k])) })
-      if (stale) throw conflict('Attendance, leave, pay or commissions changed since this draft was made. Recalculate it, check it, then approve.')
-      const t = today(), me_ = monthEnd(r.month)
-      const date = t < me_ ? t : me_
-      const lines: PostLine[] = []
-      for (const f of fresh) {
-        const br = f.branchId
-        lines.push({ purpose: 'salaries_expense', debit: f.gross.minus(f.commission), branchId: br }, { purpose: 'commission_payable', debit: f.commission, branchId: br },
-          { purpose: 'salaries_payable', credit: f.net, branchId: br }, { purpose: 'staff_advance', credit: f.advanceDeduction, branchId: br },
-          { purpose: 'gratuity_expense', debit: f.gratuityAccrual, branchId: br }, { purpose: 'eosb_provision', credit: f.gratuityAccrual, branchId: br })
-        if (f.advanceDeduction.gt(0)) await tx.query('UPDATE employee SET advance = advance - $3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, f.empId, f.advanceDeduction.toFixed(2)])
-        for (const c of f.commissionLines) await tx.query('UPDATE commission_run_line SET paid_run_id=$4 WHERE company_id=$1 AND run_id=$2 AND user_id=$3', [p.companyId, c.runId, c.userId, id])
-      }
-      const branch = fresh[0]!.branchId
-      const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: branch, sourceType: 'payroll', sourceId: id, narration: `Payroll ${r.docNo} for ${r.month}: ${fresh.length} employees`, lines })
-      await tx.query(`UPDATE payroll_run SET status='Approved', approved_by=$3, approved_on=$4 WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, date])
-      await audit(tx, p, 'approve', 'payroll_run', id, { status: 'Draft' }, { status: 'Approved', journal: j?.docNo, net: r.totals.net }, req.ip)
-      return readRun(tx, p, id)
-    })
+    return withCompany(db, p.companyId, tx => approvePayroll(tx, p, (req.params as { id: string }).id, req.ip))
   })
 
   /** Salaries go out by WPS from the bank account; the bank's branch pays every branch's share. */
@@ -631,7 +662,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const j = shares.size ? await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: pl.payer, sourceType: 'payroll_payment', sourceId: id, narration: `Salaries ${r.docNo} for ${r.month} paid by WPS`, lines: pl.lines }) : null
       await tx.query(`UPDATE payroll_run SET status='Paid', paid_by=$3, paid_on=$4, bank_account=$5 WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, date, b.bankAccount])
       await audit(tx, p, 'pay', 'payroll_run', id, { status: 'Approved' }, { status: 'Paid', bankAccount: b.bankAccount, journal: j?.docNo, net: r.totals.net }, req.ip)
-      return readRun(tx, p, id)
+      return runOut(tx, p, id)
     })
   })
 

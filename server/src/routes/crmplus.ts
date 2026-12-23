@@ -7,6 +7,7 @@ import { can, requirePerm, requireBranch, notFound, badRequest, conflict, forbid
 import { nextDocNo, nextCode } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { newMaster, type Waiting } from '../process/masters.js'
 
 /* CRM on the server (same rules as the screens, src/lib/crm.ts): contacts at customers and suppliers, campaigns sent to
    the contacts who agreed to marketing, leads kept apart from customers until converted (conversion makes the customer,
@@ -303,7 +304,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
       if (l.status === 'Converted') throw conflict(`${l.no} was already converted on ${l.convertedOn}. A duplicate customer was blocked.`)
       if (l.status === 'Unqualified') throw conflict(`${l.no} is marked unqualified. Reopen it first.`)
       const t = today()
-      let customer: { id: string; name: string }
+      let customer: { id: string; name: string }, waiting: Waiting | null = null
       if (b.customerId) {
         const c = (await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])).rows[0]
         if (!c) throw badRequest('Choose the customer.')
@@ -317,6 +318,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified')`,
           [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai'])
         await audit(tx, p, 'create', 'customer', cid, null, { code, name, fromLead: l.no }, req.ip)
+        waiting = await newMaster(tx, p, 'customer', cid, { ip: req.ip })
         customer = { id: cid, name }
       }
       const known = l.email ? (await tx.query<{ id: string }>('SELECT id FROM crm_contact WHERE company_id=$1 AND lower(email)=lower($2)', [p.companyId, l.email])).rows[0] : undefined
@@ -341,7 +343,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         [p.companyId, id, t, customer.id, contactId, dealId])
       if (!r.rowCount) throw conflict(`${l.no} has moved on. Reload and try again.`)
       await audit(tx, p, 'convert', 'lead', id, { status: l.status }, { customerId: customer.id, dealNo }, req.ip)
-      return { lead: await leadById(tx, p.companyId, id), customerId: customer.id, contactId, dealId, dealNo }
+      return { lead: await leadById(tx, p.companyId, id), customerId: customer.id, contactId, dealId, dealNo, ...(waiting ? { waiting } : {}) }
     })
   })
 

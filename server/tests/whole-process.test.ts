@@ -46,7 +46,7 @@ test('the standard sale: every document in order, who can do it, what it moves; 
   assert.ok(step(walk, 'sales_order').who.includes('Aisha Karim')); assert.ok(!step(walk, 'sales_order').who.includes('Arjun Menon')); assert.ok(step(walk, 'payment').who.includes('Arjun Menon')); assert.ok(!step(walk, 'payment').who.includes('Aisha Karim'))
   assert.match(step(walk, 'delivery_note').moves, /leave stock/); assert.match(step(walk, 'invoice').moves, /income and the VAT/)
   assert.deepEqual(await count(), before)
-  for (const [flow, first, last] of [['purchase', 'material_request', 'purchase_return_request'], ['transfer', 'transfer', 'receive'], ['books', 'journal', 'leave']]) { const w = (await sim({ flow })).walk; assert.equal(w.steps[0].id, first); assert.equal(w.steps.at(-1).id, last); assert.equal(w.problems, 0, flow) }
+  for (const [flow, first, last] of [['purchase', 'material_request', 'purchase_return_request'], ['transfer', 'transfer', 'receive'], ['books', 'journal', 'payroll']]) { const w = (await sim({ flow })).walk; assert.equal(w.steps[0].id, first); assert.equal(w.steps.at(-1).id, last); assert.equal(w.problems, 0, flow) }
 })
 
 test('the order of documents changes the way: each of the six, and only those the setup allows', async () => {

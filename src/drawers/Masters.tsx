@@ -6,7 +6,8 @@ import { FieldLabel } from '../components/FieldHelp'
 import { customerRating } from '../lib/ratings'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
-import { salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
+import { KeptChange, MasterApproval } from '../components/MasterApproval'
+import { keptItem, keptParty, salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
 import { GradeChip } from './Docs'
@@ -342,6 +343,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
     <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick && !existing} title={existing ? `Edit ${existing.sku}` : 'New item'} subtitle={pick && !existing ? 'Fields marked * are required; the item is put on your line as soon as it is saved.' : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
       {/* the jump buttons keep the old tab test ids (item-form-tab-<segment>): pressing one brings its segment into view */}
       <FormJump segs={segs} testidPrefix="item-form-tab" />
+      {existing && server && <KeptChange kind="item" id={existing.sku} fill={r => setF(x => keptItem(x, r))} />}
       <FormSeg id="basic" title="Item information">
         <div className="form-grid">
           <Field label="SKU / Part Number" required hint="One code for the item. The maker's code and old code are search aliases under More"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
@@ -536,9 +538,9 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
         // round 8: no trunk 0 after the calling code
         const r = await savePartyOnServer(type, existing?.id, { ...f, phone: nationalPhone(f.phone, f.phoneCode), currency: f.currency || currencyCode() })
         // the opening balance goes in right after the party is saved, from the same form
-        const o = withOb ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
-        return { ...r, ob: o?.docNo }
-      }, r => `${existing ? tx('Saved.') : tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${r.ob ? ` ${tf('Opening balance posted ({doc}).', { doc: r.ob })}` : ''}${existing || pick || !again ? '' : nextLine(label)}`)
+        const o = withOb && !(r as { waiting?: unknown }).waiting ? await partyOpeningOnServer(type, r.id, { amount: ob.amount, date: ob.date, ref: ob.ref, dueDays: ob.dueDays, branchId: obBranch }) : undefined
+        return { ...r, ob: o?.docNo, obLater: withOb && !o }
+      }, r => `${existing ? tx('Saved.') : tf(`New ${label} created: {name}.`, { name: f.name.trim() })}${r.ob ? ` ${tf('Opening balance posted ({doc}).', { doc: r.ob })}` : r.obLater ? ` ${tx('The opening balance is not entered yet: enter it once this is approved.')}` : ''}${existing || pick || !again ? '' : nextLine(label)}`)
         .then(async r => { if (r) { if (!existing && !pick) await att.uploadTo(type === 'customers' ? 'customer' : 'supplier', r.id); after(r.id, again) } })
       return
     }
@@ -770,6 +772,7 @@ export function PartyForm({ type, id, pick, typed }: { type: 'customers' | 'supp
       <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
         <div className={cust ? 'party-one-page' : 'supp-form party-one-page'} data-testid={cust ? 'cust-form' : 'supp-form'}>
         <FormJump segs={segList.map(([k, l]) => [k, l, missOn(k) ? tf('{n} missing', { n: missOn(k) }) : undefined])} testidPrefix="party-jump" />
+        {existing && <KeptChange kind={cust ? 'customer' : 'supplier'} id={existing.id} fill={r => setF(x => keptParty(x, r))} />}
         <FormSeg id="basic" title={`${Noun} information`} testid="party-seg-basic">
           {oldGaps}
           <p className="small muted party-req-note" role="note" data-testid="party-req-note">{tx('Fields marked * are required. Which ones depends on the VAT status in Tax / E-Invoice.')} {tx(reqNote)}</p>
@@ -961,6 +964,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
+      {server && <MasterApproval kind={type === 'customers' ? 'customer' : 'supplier'} id={p.id} />}
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
       {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
       <LicenceWarning expiry={p.tradeLicenceExpiry} />
