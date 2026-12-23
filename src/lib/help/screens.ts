@@ -1287,6 +1287,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To test with a real document, type its number under Use a saved document.', see: 'Every step in order, with who can do it, who approves and by when, what it moves in stock and in the books, and a warning where nobody could act. The document is not changed.' },
       { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
     ] },
+    { title: 'See what changed between two versions', clicks: [
+      { do: 'Click Versions, then Compare on a version.', see: 'Every difference, with how it was before and how it is after: steps, approval rules, business rules and notifications.' },
+      { do: 'Choose other versions under Compare and With. Before you publish, compare the live version with your draft.', see: 'The list says what publishing would change.' },
+    ] },
     { title: 'Approve, reject or send back', clicks: [
       { do: 'Approvers open Transactions › My Tasks or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
       { do: 'Going on leave? Under Out of office on the My Tasks screen click Add delegate.' },

@@ -347,6 +347,19 @@ export async function processRoutes(app: FastifyInstance) {
     })
   })
 
+  /** What one version set, to compare it with another. The list of versions carries only who and when. */
+  app.get('/process/templates/:id/versions/:versionId', async req => {
+    const p = me(req)
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
+    const { id, versionId } = req.params as { id: string; versionId: string }
+    return withCompany(db, p.companyId, async tx => {
+      await loadTemplate(tx, p.companyId, id)
+      const v = (await tx.query<{ definition: Override }>('SELECT definition FROM process_version WHERE company_id=$1 AND template_id=$2 AND id=$3', [p.companyId, id, versionId])).rows[0]
+      if (!v) throw notFound('Version')
+      return { id: versionId, definition: v.definition }
+    })
+  })
+
   /** Copy an earlier version into the draft, to look at and publish again. */
   app.post('/process/templates/:id/restore', async req => {
     const p = me(req)

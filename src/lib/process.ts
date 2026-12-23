@@ -88,6 +88,8 @@ export const newTemplateOnServer = (b: { flow: Flow; scopeKind: 'branch' | 'depa
 export const saveDraftOnServer = (id: string, definition: Override) => api<{ ok: true }>('PUT', `/process/templates/${id}/draft`, { definition })
 export const discardDraftOnServer = (id: string) => api('DELETE', `/process/templates/${id}/draft`, {})
 export const publishOnServer = (id: string, note: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note })
+/** What an earlier version set. */
+export const versionOnServer = (id: string, versionId: string) => api<{ id: string; definition: Override }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}`)
 export const restoreVersionOnServer = (id: string, versionId: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId })
 export const retireTemplateOnServer = (id: string) => api('POST', `/process/templates/${id}/retire`, {})
 export const saveCalendarOnServer = (b: WorkCalendar) => api<WorkCalendar>('PUT', '/process/calendar', b)

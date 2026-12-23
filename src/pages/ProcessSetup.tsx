@@ -7,7 +7,7 @@ import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
 import { MasterSelect } from '../components/MasterSelect'
 import {
-  applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, restoreVersionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer, retryEmailOnServer,
+  applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, restoreVersionOnServer, versionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer, retryEmailOnServer,
   type OrderChoice, type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Skip, type Notify, type Rules, type SimResult,
 } from '../lib/process'
 import { whenWords } from './process/Conditions'
@@ -20,6 +20,7 @@ import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../li
 import { StudioDocs } from './process/StudioDocs'
 import { t as tx, tf } from '../lib/i18n'
 import { fmtAED } from '../lib/util'
+import { compareSetups, type Change } from '../lib/setupDiff'
 import { BUY_USUAL, SALE_USUAL, chooseStandard, toggleAlso } from '../lib/docOrder'
 
 /* Settings › Workflow Studio (server build; Process Setup until 22 Dec): one screen where an administrator sets how sales, purchase and stock
@@ -247,7 +248,7 @@ export function ProcessSetupPage() {
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
       {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'calendar' && <SidePanel title={tx('Working hours and holidays')} onClose={() => setPanel(null)} testid="ps-calendar-panel"><CalendarBody key={setup.calendar.version} setup={setup} onSaved={() => load()} /></SidePanel>}
-      {panel?.kind === 'versions' && <VersionsPanel tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
+      {panel?.kind === 'versions' && <VersionsPanel key={tpl.id} parent={parent} screen={dirty ? work : null} events={setup.catalog.events} tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
         onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPanel(null); void load() } })} />}
       {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={() => saveDraft(true)} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}
 
@@ -429,18 +430,58 @@ function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names, 
   if (o.notifications) out.push(`${o.notifications.length} notification${o.notifications.length === 1 ? '' : 's'} set`)
   return out
 }
-function VersionsPanel({ tpl, ro, busy, names, cat, orders, onClose, onRestore }: { orders: { sale: OrderChoice[]; buy: OrderChoice[] }; tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
-  // the definitions of older versions are read when the panel opens (the list itself carries only who and when)
+/** What is different between two versions, by part of the setup, each with what it was and what it is. */
+const AREAS: [Change['area'], string][] = [['steps', 'Steps'], ['approvals', 'Approval rules'], ['rules', 'Business rules'], ['notifications', 'Notifications']]
+function Changes({ list }: { list: Change[] }) {
+  if (!list.length) return <p className="small" data-testid="ps-cmp-same">{tx('No difference. Both work the same way.')}</p>
+  return <div data-testid="ps-cmp-list"><p className="small"><b data-testid="ps-cmp-count">{list.length === 1 ? tx('1 difference') : tf('{n} differences', { n: list.length })}</b></p>
+    {AREAS.filter(([a]) => list.some(c => c.area === a)).map(([a, label]) => <div key={a} data-testid={`ps-cmp-${a}`}><h3 className="ps-cmp-area">{tx(label)}</h3>
+      <ul className="ps-list">{list.filter(c => c.area === a).map((c, i) => <li key={i} className={`ps-cmp ps-cmp-${c.kind}`}><div>
+        <b dir="auto">{c.what}</b> <Badge tone={c.kind === 'added' ? 'green' : c.kind === 'removed' ? 'red' : 'amber'}>{tx(c.kind === 'added' ? 'Added' : c.kind === 'removed' ? 'Taken out' : 'Changed')}</Badge>
+        {c.before && <div className="small muted"><span className="ps-cmp-w">{tx('Before')}</span> <span dir="auto">{c.before}</span></div>}
+        {c.after && <div className="small"><span className="ps-cmp-w">{tx('After')}</span> <span dir="auto">{c.after}</span></div>}
+      </div></li>)}</ul></div>)}
+  </div>
+}
+/** The setup as it stands on the screen with changes not saved yet: it can be compared too. */
+const SCREEN = 'screen'
+function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, events, onClose, onRestore }: { /** what this scope inherits */ parent: Def; /** changes on the screen that are not saved */ screen: Override | null; events: Setup['catalog']['events']; orders: { sale: OrderChoice[]; buy: OrderChoice[] }; tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
+  // the live version and the draft come with the setup; an earlier one is read when it is compared
   const defs = useMemo(() => { const d: Record<string, Override> = {}; if (tpl.live) d[tpl.live.id] = tpl.live.definition; if (tpl.draft) d[tpl.draft.id] = tpl.draft.definition; return d }, [tpl])
+  const [read, setRead] = useState<Record<string, Override>>({}), [cmp, setCmp] = useState<{ from: string; to: string } | null>(null), [err, setErr] = useState('')
+  const def = (id: string) => id === SCREEN ? screen ?? undefined : defs[id] ?? read[id]
+  const missing = cmp ? [cmp.from, cmp.to].filter(id => !def(id)).join() : ''
+  useEffect(() => {
+    if (!missing) return
+    let live = true
+    Promise.all(missing.split(',').map(id => versionOnServer(tpl.id, id))).then(rows => { if (live) setRead(r => ({ ...r, ...Object.fromEntries(rows.map(x => [x.id, x.definition])) })) }, (e: Error) => { if (live) setErr(e.message) })
+    return () => { live = false }
+  }, [missing, tpl.id])
+  const choices = [...(screen ? [{ id: SCREEN, label: tx('On the screen now, not saved') }] : []), ...tpl.versions.map(v => ({ id: v.id, label: `${tf('Version {n}', { n: v.versionNo })} · ${tx(v.status === 'published' ? 'Live' : v.status === 'draft' ? 'Draft' : 'Earlier')}` }))]
+  // an earlier version is compared with the live one; the live one with what is being changed, or with the one before it
+  const start = (id: string) => { setErr(''); const next = screen ? SCREEN : tpl.draft?.id, liveId = tpl.live?.id, before = tpl.versions.find(v => v.status === 'retired')?.id
+    setCmp(id === liveId ? next ? { from: id, to: next } : { from: before ?? id, to: id } : id === tpl.draft?.id ? { from: liveId ?? before ?? id, to: id } : { from: id, to: liveId ?? next ?? id }) }
+  const a = cmp && def(cmp.from), b = cmp && def(cmp.to)
+  const changes = a && b ? compareSetups(applyOverride(parent, a), applyOverride(parent, b), { steps: cat.steps, events, saleOrders: orders.sale, buyOrders: orders.buy, rule: r => ruleWords(r, names), cond: c => condWords(c, names), stages: l => stageWords(l, names), role: names.role, user: names.user }) : null
   return (
     <SidePanel title="Versions" onClose={onClose} testid="ps-versions-panel">
       <p className="small muted">Every published version is kept. Documents in progress stay on the version they started with. Restoring copies an old version into the draft, for you to check and publish again.</p>
+      {cmp && <div className="ps-cmp-box" data-testid="ps-cmp">
+        <div className="form-grid">
+          <Field label="Compare"><select value={cmp.from} onChange={e => { setErr(''); setCmp({ ...cmp, from: e.target.value }) }} data-testid="ps-cmp-from">{choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+          <Field label="With"><select value={cmp.to} onChange={e => { setErr(''); setCmp({ ...cmp, to: e.target.value }) }} data-testid="ps-cmp-to">{choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Field>
+        </div>
+        {err ? <p className="small ps-problems" role="alert">{err}</p> : changes ? <Changes list={changes} /> : <p className="small muted" role="status">{tx('Loading…')}</p>}
+        {tpl.scopeKind !== 'company' && <p className="small muted">{tx('What a version does not set itself follows the company setup that is live now.')}</p>}
+        <Btn size="sm" onClick={() => setCmp(null)} data-testid="ps-cmp-close">{tx('Close comparison')}</Btn>
+      </div>}
       <ul className="ps-list ps-versions" data-testid="ps-version-list">{tpl.versions.map(v => { const lines = defs[v.id] ? summary(defs[v.id]!, cat, names, orders) : null; return <li key={v.id} data-testid={`ps-version-${v.versionNo}`}>
         <div><b>Version {v.versionNo}</b> <Badge tone={v.status === 'published' ? 'green' : v.status === 'draft' ? 'amber' : 'neutral'}>{v.status === 'published' ? 'Live' : v.status === 'draft' ? 'Draft' : 'Earlier'}</Badge>
           <div className="small">{v.status === 'draft' ? `Being edited by ${v.createdBy ?? 'someone'} since ${when(v.createdAt)}` : `Published by ${v.publishedBy ?? 'the system'} on ${when(v.publishedAt)}`}</div>
           {v.note && <div className="small muted">“{v.note}”</div>}
           {lines && (lines.length ? <ul className="small ps-sum">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : <div className="small muted">The standard flow, nothing changed.</div>)}</div>
-        {!ro && v.status === 'retired' && <Btn size="sm" disabled={busy} onClick={() => onRestore(v.id)} data-testid={`ps-restore-${v.versionNo}`}>Restore into draft</Btn>}
+        <span className="ps-row-acts ps-ver-acts">{choices.length > 1 && <Btn size="sm" onClick={e => { start(v.id); e.currentTarget.closest('.ps-panel-body')?.scrollTo({ top: 0 }) }} data-testid={`ps-compare-${v.versionNo}`}>{tx('Compare')}</Btn>}
+        {!ro && v.status === 'retired' && <Btn size="sm" disabled={busy} onClick={() => onRestore(v.id)} data-testid={`ps-restore-${v.versionNo}`}>Restore into draft</Btn>}</span>
       </li> })}</ul>
     </SidePanel>
   )
