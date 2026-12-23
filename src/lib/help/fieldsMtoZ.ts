@@ -430,6 +430,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'name-of-the-other-system': 'What you call the other system. It is shown in the automatic task and in What PROfix did.',
   'outside-system': 'The other system that is told when the document reaches this step.',
   'signing-key': 'A secret both sides know. The other system uses it to check that a message is really from PROfix.',
+  'what-should-happen': 'Say in your own words how the process should run, for example which documents wait for approval, above which amount, and who approves. You see the result before anything is added.',
+  'your-answer': 'What the AI still needs to know before it can prepare your request.',
   // Finance › Corporate Tax, report step 8 (21 Dec)
   'member-of-a-multinational-group': "Tick if the company belongs to a multinational group with consolidated revenue over AED 3.15 billion. Such members cannot take Small Business Relief.",
   'net-interest-expense': "Interest paid less interest received in the period. Over AED 12,000,000 the interest limit may apply; your accountant works it out.",

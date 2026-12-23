@@ -5,10 +5,11 @@ import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidd
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
 import { today } from '../stock.js'
-import { isMaster, SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc, STAFF_DOCS, NO_AMOUNT, WHOLE_COMPANY } from './model.js'
+import { isMaster, SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc, STAFF_DOCS, NO_AMOUNT, WHOLE_COMPANY } from './model.js'
 import { masterFacts, WHAT_WORDS, type MasterDiff } from './masterFacts.js'
 import { heldBy, requireApproved } from './hold.js'
-import { calendars, workedMs, workedUntil, calendarFor, dubai, type Calendars } from './calendar.js'
+import * as core from '../workflow-core/index.js'
+import { calendars, calendarFor, dubai, type Calendars } from './calendar.js'
 
 /* Process Setup engine: the one service that decides what a company's setup allows on a document.
 
@@ -168,36 +169,21 @@ const overDays = (days: number, f: Facts) => { const n = f.recent?.(days)?.count
 function testHolds(t: Test, f: Facts, name: (id: string) => string): string | null {
   const field = FIELDS.find(x => x.id === t.field)!
   const v = factValue(t, f)
-  const lab = t.field === 'recentTotal' ? overDays(t.days ?? 1, f) : t.field === 'amount' ? 'total' : t.field === 'discountPct' ? 'discount' : t.field === 'marginPct' ? 'margin' : t.field === 'creditDays' ? 'payment terms' : t.field === 'billPriceOver' ? 'price over the purchase order by' : t.field === 'budgetUsed' ? 'budget used' : t.field === 'priceChange' ? 'the selling price moves by' : field.label.toLowerCase()
-  if (t.op === 'empty') return v === null || (Array.isArray(v) && !v.length) ? `${lab} is not known` : null
-  if (v === null) return null
-  if (typeof v === 'boolean') return t.op === 'yes' ? (v ? YES[t.field]?.[0] ?? lab : null) : t.op === 'no' ? (v ? null : YES[t.field]?.[1] ?? `not ${lab}`) : null
-  if (Array.isArray(v)) {
-    if (!v.length) return null
-    const has = new Set((t.values ?? []).map(x => x.toLowerCase())), hit = v.filter(x => has.has(x.toLowerCase()))
-    if (t.field === 'masterWhat') return t.op === 'in' ? hit.map(x => WHAT_WORDS[x] ?? x).join(' and ') || null : hit.length ? null : v.map(x => WHAT_WORDS[x] ?? x).join(' and ')
-    if (t.op === 'in') return hit.length ? `${lab} ${hit.map(name).join(', ')}` : null
-    return t.op === 'notIn' && !hit.length ? `${lab} is not ${(t.values ?? []).map(name).join(' or ')}` : null
-  }
   // money is compared exactly; percentages allow for the last digit of a division
-  const d = D(t.field === 'amount' || t.field === 'recentTotal' || t.field === 'creditDays' ? v : v.toFixed(6)), a = t.value ?? 0
-  const show = (n: number) => 'unit' in field && field.unit === 'AED' ? money(n) : 'unit' in field && field.unit === '%' ? pct(n) : `${n} days`
-  switch (t.op) {
-    case 'gt': return d.gt(a) ? `${lab} ${show(v)} is above ${show(a)}` : null
-    case 'gte': return d.gte(a) ? `${lab} ${show(v)} is at least ${show(a)}` : null
-    case 'lt': return d.lt(a) ? `${lab} ${show(v)} is below ${show(a)}` : null
-    case 'lte': return d.lte(a) ? `${lab} ${show(v)} is up to ${show(a)}` : null
-    case 'between': return d.gte(a) && d.lte(t.to ?? a) ? `${lab} ${show(v)} is from ${show(a)} to ${show(t.to ?? a)}` : null
-    default: return null
+  if (!core.holds(t, v, t.field === 'amount' || t.field === 'recentTotal' || t.field === 'creditDays' ? undefined : 6)) return null
+  const lab = t.field === 'recentTotal' ? overDays(t.days ?? 1, f) : t.field === 'amount' ? 'total' : t.field === 'discountPct' ? 'discount' : t.field === 'marginPct' ? 'margin' : t.field === 'creditDays' ? 'payment terms' : t.field === 'billPriceOver' ? 'price over the purchase order by' : t.field === 'budgetUsed' ? 'budget used' : t.field === 'priceChange' ? 'the selling price moves by' : field.label.toLowerCase()
+  if (t.op === 'empty' || v === null) return `${lab} is not known`
+  if (typeof v === 'boolean') return t.op === 'yes' ? YES[t.field]?.[0] ?? lab : YES[t.field]?.[1] ?? `not ${lab}`
+  if (Array.isArray(v)) {
+    const hit = core.inList(v, t.values)
+    if (t.field === 'masterWhat') return (t.op === 'in' ? hit : v).map(x => WHAT_WORDS[x] ?? x).join(' and ')
+    return t.op === 'in' ? `${lab} ${hit.map(name).join(', ')}` : `${lab} is not ${(t.values ?? []).map(name).join(' or ')}`
   }
+  const a = t.value ?? 0, show = (n: number) => 'unit' in field && field.unit === 'AED' ? money(n) : 'unit' in field && field.unit === '%' ? pct(n) : `${n} days`
+  return t.op === 'between' ? `${lab} ${show(v)} is from ${show(a)} to ${show(t.to ?? a)}` : `${lab} ${show(v)} is ${{ gt: 'above', gte: 'at least', lt: 'below', lte: 'up to' }[t.op as 'gt']} ${show(a)}`
 }
 /** Do the grouped conditions hold? With the tests that held, in words. Every test is looked at, so the reasons are complete. */
-export function whenHolds(g: When | undefined, f: Facts, name: (id: string) => string = x => x): { ok: boolean; reasons: string[] } {
-  if (!g) return { ok: true, reasons: [] }
-  const got = g.items.map(x => { if (isGroup(x)) return whenHolds(x, f, name); const w = testHolds(x, f, name); return { ok: w !== null, reasons: w ? [w] : [] } })
-  const ok = g.join === 'all' ? got.every(x => x.ok) : got.some(x => x.ok)
-  return { ok, reasons: ok ? [...new Set(got.filter(x => x.ok).flatMap(x => x.reasons))] : [] }
-}
+export const whenHolds = (g: When | undefined, f: Facts, name: (id: string) => string = x => x): { ok: boolean; reasons: string[] } => core.groupHolds<Test>(g, t => testHolds(t, f, name))
 /** Does a rule hold: its simple conditions and its grouped ones. */
 export function ruleHolds(r: ApprovalRule, f: Facts, branchName?: (id: string) => string): { ok: boolean; reasons: string[] } {
   const a = matches(r.conditions, f, branchName)
@@ -562,39 +548,6 @@ export function inPosition(pos: Position, req: At, n: Names): string | null {
   if (pos === 'reporting_manager') return maker?.managerId ?? null
   return maker?.department ? n.heads.get(maker.department.toLowerCase()) ?? null : null
 }
-/** Every place a level names: role:finance, user:arjun, position:branch_manager, group:g1. */
-const placesOf = (l: Level) => [...l.roles.map(x => `role:${x}`), ...l.users.map(x => `user:${x}`), ...(l.positions ?? []).map(x => `position:${x}`), ...(l.groups ?? []).map(x => `group:${x}`)]
-/** The places of a level this user fills. */
-function placesFor(l: Level, req: At, n: Names, id: string): string[] {
-  const role = n.users.get(id)?.roleId
-  return placesOf(l).filter(x => { const [k, v] = [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)]
-    return k === 'role' ? role === v : k === 'user' ? id === v : k === 'group' ? !!n.groups.get(v)?.members.includes(id) : inPosition(v as Position, req, n) === id })
-}
-/** People who approved another level of this request, before this one or beside it (the one who pressed, and the one they acted for). */
-const earlier = (req: Req, steps: Step[]) => new Set(steps.filter(s => s.request_id === req.id && s.level_no !== req.current_level && s.decision === 'approved').flatMap(s => s.acting_for ? [s.approver_id, s.acting_for] : [s.approver_id]))
-/** One decision is enough for the whole level: an escalation, a reassignment, or an Owner standing in for a level nobody can decide. */
-const forAll = (slots: string[]) => slots.some(x => x === 'escalation' || x === 'owner' || x === 'reassigned')
-
-/** The places of an "all" level filled by the approvals so far. */
-function filledPlaces(req: Req, n: Names, dels: Delegation[], steps: Step[]): Set<string> {
-  const level = req.rule.levels[req.current_level - 1]!
-  const now = approvers(req, n, dels, steps)
-  const out = new Set<string>()
-  for (const s of steps) if (s.request_id === req.id && s.level_no === req.current_level && s.decision === 'approved') {
-    const id = s.acting_for ?? s.approver_id
-    for (const x of [...placesFor(level, req, n, id), ...(now.get(id)?.slots ?? [])]) out.add(x)
-  }
-  return out
-}
-
-/** On a level where everyone named must approve: is one of this user's places still open? (One Finance user approving fills the Finance place.) */
-export function stillOpen(req: Req, n: Names, dels: Delegation[], slots: string[], steps: Step[]): boolean {
-  const level = req.rule.levels[req.current_level - 1]
-  if (!level || level.need !== 'all' || forAll(slots)) return true
-  const filled = filledPlaces(req, n, dels, steps)
-  return slots.some(x => !filled.has(x))
-}
-
 export interface Names { roles: Map<string, { name: string; perms: Perms }>; users: Map<string, { name: string; email: string; roleId: string; active: boolean; allBranches: boolean; branches: string[]; managerId: string | null; department: string }>; branches: Map<string, string>
   branchManagers: Map<string, string>; heads: Map<string, string>; groups: Map<string, { name: string; members: string[] }>
   /** working hours and holidays, for late time and reminders */ calendars: Calendars }
@@ -664,27 +617,24 @@ export const levelWho = (l: Level, n: Names, at?: At) => [
 export interface Req { id: string; doc_type: DocType; doc_id: string; doc_no: string; doc_version: number; gate: string; branch_id: string; party_name: string; amount: string; rule: ApprovalRule; reasons: string[]; status: string; current_level: number
   level_started_at: Date; escalated: boolean; note: string; requested_by: string; requested_at: Date; decided_at: Date | null; reassigned_to: string | null; content_hash?: string | null
   /** the employee a claim or a leave request is about (their user, when they have one) */ about?: { userId: string | null; department: string } | null
-  /** Where approvals run at the same time: what each of them has reached, by level number (see sidesOf). */ sides?: Record<string, SideState>
+  /** Where approvals run at the same time: what each of them has reached, by level number (see sidesOf). */ sides?: Record<string, core.SideState>
   /** Reminders sent, by level number; a count is good only for the moment its approval started to wait. */ reminders?: Record<string, { n: number; since: string }> }
-interface SideState { done?: boolean; escalated?: boolean; reassigned?: string | null; since?: string }
 /** One of the approvals a request waits for now, as a request that waits for it alone. */
-export type Side = Req & { done?: boolean }
-
-/** The step a level belongs to: its place among the steps (from 1), the level numbers in it, and how many steps there are. */
-const stageOf = (rule: ApprovalRule, level: number) => { const all = stagesOf(rule.levels), at = Math.max(0, all.findIndex(s => s.includes(level))); return { no: at + 1, of: all.length, levels: all[at] ?? [level] } }
-/**
- * The approvals a request waits for now. One at a time is the request itself; where some are asked at the same time, each has
- * its own approvers, late time and reassignment, so everything below works on one of them as if it were the only one.
- */
-export function sidesOf(req: Req): Side[] {
-  const at = stageOf(req.rule, req.current_level)
-  if (at.levels.length < 2) return [req]
-  return at.levels.map(no => { const s = req.sides?.[no] ?? {}; return { ...req, current_level: no, done: !!s.done, escalated: !!s.escalated, reassigned_to: s.reassigned ?? null, level_started_at: s.since ? new Date(s.since) : req.level_started_at } })
-}
-const openSides = (req: Req) => sidesOf(req).filter(s => !s.done)
-const keepSide = async (tx: Tx, companyId: string, req: Req, no: number, patch: SideState) => {
+export type Side = core.Side<Req>
+const { stageOf } = core
+export const sidesOf = (req: Req): Side[] => core.sidesOf(req)
+const openSides = (req: Req): Side[] => core.openSides(req)
+const keepSide = async (tx: Tx, companyId: string, req: Req, no: number, patch: core.SideState) => {
   req.sides = { ...(req.sides ?? {}), [no]: { ...(req.sides?.[no] ?? {}), ...patch } }
   await tx.query('UPDATE approval_request SET sides=$3 WHERE company_id=$1 AND id=$2', [companyId, req.id, JSON.stringify(req.sides)])
+}
+/** The people of a company as the workflow core asks about them: who sees a document, and who holds a position for it. */
+const known = new WeakMap<Names, core.People<Req>>()
+function peopleOf(n: Names): core.People<Req> {
+  let p = known.get(n)
+  if (!p) known.set(n, p = { users: n.users, ownerRole: 'owner', members: g => n.groups.get(g)?.members ?? [], position: (x, r) => inPosition(x as Position, r, n), about: r => r.about?.userId ?? null,
+    reaches: (id, r) => { const u = n.users.get(id); return !!u && (isMaster(r.doc_type) || u.allBranches || u.branches.includes(r.branch_id)) } })
+  return p
 }
 /** Names joined in words; "and also" where a name itself holds an "or" or "and". */
 const together = (names: string[]) => names.join(names.some(x => / (or|and|of) /.test(x)) ? ' and also ' : ' and ')
@@ -692,19 +642,11 @@ const together = (names: string[]) => names.join(names.some(x => / (or|and|of) /
 export const firstWho = (rule: ApprovalRule, n: Names, at: At) => together(stagesOf(rule.levels)[0]!.map(no => levelName(rule.levels[no - 1]!, n, at)))
 const waitsFor = (req: Req, n: Names) => together(openSides(req).map(s => levelName(s.rule.levels[s.current_level - 1]!, n, s)))
 /** Everyone who may decide something this request waits for now. */
-export const allApprovers = (req: Req, n: Names, dels: Delegation[], steps: Step[] = []) => [...new Set(openSides(req).flatMap(s => [...approvers(s, n, dels, steps).keys()]))]
-/**
- * What this user may decide now. Where a different person is needed at each level, one decision counts for one approval only:
- * the one they are named on before one they only stand in for, and then the one with the fewest others.
- */
-export function mine(req: Req, n: Names, dels: Delegation[], steps: Step[], userId: string): { side: Side; slots: string[]; actingFor: string | null }[] {
-  if (req.status !== 'pending') return []
-  const out = openSides(req).map(side => { const all = approvers(side, n, dels, steps); return { side, all: all.size, me: all.get(userId) } })
-    .filter(x => x.me && !steps.some(s => s.request_id === req.id && s.level_no === x.side.current_level && s.approver_id === userId) && stillOpen(x.side, n, dels, x.me.slots, steps))
-    .map(x => ({ side: x.side, slots: x.me!.slots, actingFor: x.me!.actingFor, all: x.all }))
-  const stand = (x: { slots: string[]; actingFor: string | null }) => (x.slots.includes('owner') ? 2 : 0) + (x.actingFor ? 1 : 0)
-  return req.rule.separate ? out.sort((a, b) => stand(a) - stand(b) || a.all - b.all || a.side.current_level - b.side.current_level).slice(0, 1) : out
-}
+export const allApprovers = (req: Req, n: Names, dels: Delegation[], steps: Step[] = []) => core.allApprovers(req, peopleOf(n), dels, steps)
+/** What this user may decide now. */
+export const mine = (req: Req, n: Names, dels: Delegation[], steps: Step[], userId: string) => core.mine(req, peopleOf(n), dels, steps, userId)
+/** On a level where everyone named must approve: is one of this user's places still open? */
+export const stillOpen = (req: Req, n: Names, dels: Delegation[], slots: string[], steps: Step[]) => core.stillOpen(req, peopleOf(n), dels, slots, steps)
 export interface Step { request_id: string; level_no: number; approver_id: string; acting_for: string | null; decision: string; reason: string; at: Date }
 
 export async function latestRequests(tx: Tx, companyId: string, docType: DocType, ids: string[]): Promise<Map<string, Req>> {
@@ -713,52 +655,13 @@ export async function latestRequests(tx: Tx, companyId: string, docType: DocType
   for (const r of (await tx.query<Req>(`SELECT DISTINCT ON (doc_id) * FROM approval_request WHERE company_id=$1 AND doc_type=$2 AND doc_id = ANY($3) ORDER BY doc_id, requested_at DESC, id`, [companyId, docType, ids])).rows) out.set(r.doc_id, r)
   return out
 }
-interface Delegation { user_id: string; delegate_id: string }
+type Delegation = core.Delegation
 export async function delegations(tx: Tx, companyId: string): Promise<Delegation[]> {
   return (await tx.query<{ user_id: string; delegate_id: string }>(`SELECT user_id, delegate_id FROM approval_delegate WHERE company_id=$1 AND active AND from_date <= (now() AT TIME ZONE 'Asia/Dubai')::date AND to_date >= (now() AT TIME ZONE 'Asia/Dubai')::date`, [companyId])).rows
 }
 
-/**
- * Who may decide the current level of a request: users in the level's roles, groups or positions or named on it, who can
- * see the document's branch, never the person who raised it (unless the Owner, where the rule lets them); the person it
- * was reassigned to, alone; the escalation role or user once the level has escalated; and the delegate of any of them who
- * is away. A place nobody can fill goes to the Owners, and so does a level nobody can decide.
- */
-export function approvers(req: Req, n: Names, dels: Delegation[], steps: Step[] = []): Map<string, { slots: string[]; actingFor: string | null }> {
-  const level = req.rule.levels[req.current_level - 1]
-  const out = new Map<string, { slots: string[]; actingFor: string | null }>()
-  if (!level) return out
-  const before = req.rule.separate ? earlier(req, steps) : new Set<string>()
-  const isOwner = (id: string) => n.users.get(id)?.roleId === 'owner'
-  // whose own document it is: the person who sent it, and the employee it is about
-  const own = (id: string) => id === req.requested_by || (!!req.about?.userId && id === req.about.userId)
-  const okUser = (id: string) => { const u = n.users.get(id); return !!u && u.active && (isMaster(req.doc_type) || u.allBranches || u.branches.includes(req.branch_id)) && !before.has(id) && (!own(id) || (isOwner(id) && req.rule.ownerSelf !== false)) }
-  // Owners who can stand in: not the sender or an earlier approver where the rule keeps them apart, unless there is no other
-  const all = [...n.users].filter(([id, u]) => u.active && isOwner(id)).map(([id]) => id)
-  const apart = all.filter(id => !before.has(id) && (!own(id) || req.rule.ownerSelf !== false))
-  const owners = apart.length ? apart : all
-  const direct = new Map<string, string[]>()
-  const give = (id: string, slot: string) => { const had = direct.get(id) ?? []; if (!had.includes(slot)) direct.set(id, [...had, slot]) }
-  const moved = req.reassigned_to && okUser(req.reassigned_to) ? req.reassigned_to : null
-  if (moved) give(moved, 'reassigned')
-  else {
-    for (const id of n.users.keys()) if (okUser(id)) for (const x of placesFor(level, req, n, id)) give(id, x)
-    if (direct.size && level.need === 'all') for (const x of placesOf(level)) if (![...direct.values()].some(v => v.includes(x))) for (const o of owners) give(o, x)
-    if (direct.size && level.need === 'min' && direct.size < (level.min ?? 1)) for (const o of owners) give(o, 'extra')
-  }
-  if (req.escalated) {
-    for (const [id, u] of n.users) if (level.escalateToRole && u.roleId === level.escalateToRole && okUser(id)) give(id, 'escalation')
-    if (level.escalateToUser && okUser(level.escalateToUser)) give(level.escalateToUser, 'escalation')
-  }
-  if (!direct.size) for (const id of owners) direct.set(id, ['owner'])
-  for (const [id, slots] of direct) out.set(id, { slots, actingFor: null })
-  for (const d of dels) {
-    const forSlots = direct.get(d.user_id), del = n.users.get(d.delegate_id)
-    if (!forSlots || !del?.active || own(d.delegate_id) || before.has(d.delegate_id)) continue
-    if (!out.has(d.delegate_id)) out.set(d.delegate_id, { slots: forSlots, actingFor: d.user_id })
-  }
-  return out
-}
+/** Who may decide the current level of a request, and as what (workflow-core/approvals.ts has the rules). */
+export const approvers = (req: Req, n: Names, dels: Delegation[], steps: Step[] = []) => core.approvers(req, peopleOf(n), dels, steps)
 
 export interface ApprovalView {
   /** required: must be sent for approval. pending: waiting. approved / rejected / sent_back: the last decision. */
@@ -774,10 +677,7 @@ export interface ApprovalView {
 export const heldView = (message: string): ApprovalView => ({ status: 'required', rule: '', reasons: [], requestId: null, message, held: true })
 export interface SideView { level: number; who: string; done: boolean; by: string; escalated: boolean; since: string; dueAt?: string }
 /** The moment an approval is late, counted in the working hours of the document's branch. Null: no late time, or late already. */
-export function lateAt(side: Side, n: Names): Date | null {
-  const h = side.rule.levels[side.current_level - 1]?.escalateAfterHours
-  return h && !side.done && !side.escalated ? workedUntil(calendarFor(n.calendars, side.branch_id), side.level_started_at, h * 3600_000) : null
-}
+export const lateAt = (side: Side, n: Names): Date | null => core.lateAt(side, calendarFor(n.calendars, side.branch_id))
 /** The approvals asked at the same time as each other, for the screens; undefined where one is asked at a time. */
 function sideViews(req: Req, n: Names, steps: Step[]): SideView[] | undefined {
   const all = sidesOf(req)
@@ -1025,21 +925,10 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
   const after: Step[] = [...steps, ...given.map(g => ({ request_id: req.id, level_no: g.side.current_level, approver_id: p.userId, acting_for: g.actingFor, decision, reason, at: new Date() }))]
   let status = 'pending', next = req
   if (decision === 'approved') {
-    const done = given.filter(({ side, slots, actingFor }) => {
-      // "all": every place named on the level is filled; "min": enough different people (an escalation, a reassignment or an Owner standing in decides for the level)
-      const level = side.rule.levels[side.current_level - 1]!, prior = steps.filter(s => s.level_no === side.current_level)
-      const filled = filledPlaces(side, n, dels, steps)
-      slots.forEach(x => filled.add(x))
-      const people = new Set([...prior.filter(x => x.decision === 'approved').map(x => x.acting_for ?? x.approver_id), actingFor ?? p.userId])
-      const could = [...approvers(side, n, dels, steps).values()].filter(x => !x.actingFor).length
-      return forAll(slots) || level.need === 'any' || (level.need === 'min' ? people.size >= Math.max(1, Math.min(level.min ?? 1, could)) : placesOf(level).every(x => filled.has(x)))
-    })
-    // approvals asked at the same time come together here: the request goes on when the last of them is given
-    if (done.length === open.length) {
-      const to = at.levels.at(-1)! + 1
-      if (to > req.rule.levels.length) status = 'approved'
-      else next = { ...req, current_level: to, escalated: false, reassigned_to: null, sides: {}, level_started_at: new Date() }
-    } else for (const g of done) await keepSide(tx, p.companyId, req, g.side.current_level, { done: true })
+    const now = core.afterApproval(req, peopleOf(n), dels, steps, given, p.userId)
+    if (now.approved) status = 'approved'
+    else if (now.level) next = { ...req, current_level: now.level, escalated: false, reassigned_to: null, sides: {}, level_started_at: new Date() }
+    else if (at.levels.length > 1) for (const no of now.done) await keepSide(tx, p.companyId, req, no, { done: true })
   } else status = decision
   if (status !== 'pending') await tx.query(`UPDATE approval_request SET status=$3, decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, req.id, status])
   else if (next !== req) await tx.query(`UPDATE approval_request SET current_level=$3, level_started_at=now(), escalated=false, reassigned_to=NULL, sides='{}' WHERE company_id=$1 AND id=$2`, [p.companyId, req.id, next.current_level])
@@ -1100,7 +989,7 @@ export async function reassign(tx: Tx, p: Principal, requestId: string, userId: 
   if (level === undefined && open.length > 1) throw badRequest('It waits for more than one approval now. Choose which one to move.')
   const side = level === undefined ? open[0]! : open.find(s => s.current_level === level)
   if (!side) throw conflict('That approval is no longer waiting. Open the document again.')
-  if (steps.some(s => s.level_no === side.current_level && s.approver_id === userId) || (req.rule.separate && earlier(side, steps).has(userId))) throw badRequest(`${to.name} has already approved this document.`)
+  if (steps.some(s => s.level_no === side.current_level && s.approver_id === userId) || (req.rule.separate && core.earlier(side, steps).has(userId))) throw badRequest(`${to.name} has already approved this document.`)
   const was = levelName(req.rule.levels[side.current_level - 1]!, n, side)
   if (side === req) await tx.query('UPDATE approval_request SET reassigned_to=$3, level_started_at=now(), escalated=false WHERE company_id=$1 AND id=$2', [p.companyId, req.id, userId])
   else await keepSide(tx, p.companyId, req, side.current_level, { reassigned: userId, escalated: false, since: new Date().toISOString() })
@@ -1117,9 +1006,8 @@ export async function reassign(tx: Tx, p: Principal, requestId: string, userId: 
 async function escalateDue(tx: Tx, companyId: string, reqs: Req[], n: Names) {
   const now = new Set<string>()
   for (const req of reqs) for (const side of req.status === 'pending' ? openSides(req) : []) {
-    if (side.escalated) continue
-    const level = req.rule.levels[side.current_level - 1]
-    if (!level?.escalateAfterHours || workedMs(calendarFor(n.calendars, req.branch_id), side.level_started_at, new Date()) < level.escalateAfterHours * 3600_000) continue
+    if (!core.isLate(side, calendarFor(n.calendars, req.branch_id))) continue
+    const level = req.rule.levels[side.current_level - 1]!
     if (side === req) {
       const r = await tx.query(`UPDATE approval_request SET escalated=true WHERE company_id=$1 AND id=$2 AND status='pending' AND NOT escalated`, [companyId, req.id])
       if (!r.rowCount) continue
@@ -1148,10 +1036,8 @@ async function remindDue(tx: Tx, companyId: string, reqs: Req[], n: Names, justL
   let dels: Delegation[] | null = null
   for (const req of reqs) for (const side of req.status === 'pending' ? openSides(req) : []) {
     const level = req.rule.levels[side.current_level - 1]
-    if (!level?.remindAfterHours) continue
-    const cal = calendarFor(n.calendars, req.branch_id), hours = workedMs(cal, side.level_started_at, new Date()) / 3600_000
-    if (hours < level.remindAfterHours) continue
-    const due = Math.min(MOST_REMINDERS, 1 + (level.remindEveryHours ? Math.floor((hours - level.remindAfterHours) / level.remindEveryHours + 1e-9) : 0))
+    const due = core.remindersDue(side, calendarFor(n.calendars, req.branch_id), new Date(), MOST_REMINDERS)
+    if (!level || !due) continue
     const since = side.level_started_at.toISOString(), had = req.reminders?.[side.current_level]
     if (had?.since === since && had.n >= due) continue
     req.reminders = { ...(req.reminders ?? {}), [side.current_level]: { n: due, since } }
