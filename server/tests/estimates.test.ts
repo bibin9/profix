@@ -83,7 +83,15 @@ test('send, then revise: the new rev is a draft copy, the old one superseded; wi
   assert.equal(mr.length, 1); assert.equal(mr[0].sku, 'LED-12'); assert.equal(mr[0].status, 'Awaiting approval'); assert.equal(mr[0].br, 'BR-DXB')
   const onHand = Number((await owner.query(`SELECT coalesce(sum(on_hand),0) AS q FROM stock_balance WHERE company_id='marwa' AND sku='LED-12'`)).rows[0].q)
   assert.equal(mr[0].q, Math.max(0, 400 - onHand))
+  // the award creates the project: contract value from the price, budget from the cost, a task for each BOQ section, once
+  assert.match(w.projectNo, /^PRJ-/)
+  const t = totals(r)
+  const pr = (await owner.query(`SELECT doc_no AS no, name, billing, contract_value::float AS cv, budget_cost::float AS bc, branch_id AS br, customer_id AS c, status, to_char(start_date,'YYYY-MM-DD') AS s, to_char(end_date,'YYYY-MM-DD') AS e FROM project WHERE id=$1`, [w.projectId])).rows[0]
+  assert.deepEqual(pr, { no: w.projectNo, name: 'Warehouse lighting upgrade (LOA-5521)', billing: 'fixed', cv: t.sell, bc: t.cost, br: 'BR-DXB', c: 'c1', status: 'Open', s: '2027-01-10', e: '2027-03-10' })
+  const tasks = (await owner.query(`SELECT title, est_hours::float AS h, to_char(due_date,'YYYY-MM-DD') AS due FROM project_task WHERE project_id=$1`, [w.projectId])).rows
+  assert.deepEqual(tasks, [{ title: 'Electrical', h: 400, due: '2027-03-10' }]) // the subcontracted line adds no hours of ours
   assert.equal((await send(`/api/estimates/${r.id}/win`, { customerPo: 'X', start: '2027-01-10', end: '2027-03-10' }, SAL)).statusCode, 409)
+  assert.equal((await owner.query(`SELECT count(*)::int AS n FROM project WHERE name LIKE 'Warehouse lighting upgrade%'`)).rows[0].n, 1)
   assert.equal((await send(`/api/estimates/${r.id}/revise`, {}, SAL)).statusCode, 409) // won
 })
 

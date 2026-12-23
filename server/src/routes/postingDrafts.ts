@@ -7,7 +7,9 @@ import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, isFullAdmin, isScreenBased, requireScreenForPath, screenCan, screenOfPath, seesStockCost, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 import { draftOff } from '../draftSwitch.js'
+import { recurringDraftDeleted, recurringDraftPosted } from './recurring.js'
 import type { Flow } from '../process/model.js'
+import { submitting, sendDraft, draftRequest, draftStates, dropDraftRequest, requireNotWaiting, type DraftState, type Held, type Submitting } from '../process/posting.js'
 
 /*
  * BRD 20 Dec (BR-104), stage 3: Save then Submit on the screens that post to stock or the books.
@@ -24,6 +26,10 @@ import type { Flow } from '../process/model.js'
  *   DELETE /api/posting-drafts/:id             Delete a draft (maker or Owner); nothing was posted, so nothing is reversed
  *   POST   /api/posting-drafts/:id/submit      Submit: posts it once (a second press, or a second user, gets "already submitted")
  *
+ * Workflow Studio 1B (22 Dec): where a rule of Process Setup holds the posting for approval, Submit sends the draft for
+ * approval instead (nothing is posted). While it waits it can only be decided or taken back; once approved, Submit (Post on the
+ * screen) posts it. The gate itself is in the posting (process/posting.ts).
+ *
  * BR-105, amend a posted document (Owner and Finance), for one that was posted through Save then Submit:
  *   GET    /api/posted-amend/:type/:id         whether it can be amended now (and why not), and the draft that holds its form
  *   POST   /api/posted-amend/:type/:id         { reason, path, payload, form, summary }: in ONE transaction the old posting is
@@ -32,26 +38,37 @@ import type { Flow } from '../process/model.js'
  *                                              leaves the old document exactly as it was.
  */
 
-interface TypeInfo { label: string; flow: Flow; step: string; modules: ModuleId[]; paths: RegExp[]; view: string; attach?: string }
+interface TypeInfo { label: string; flow: Flow; step: string; modules: ModuleId[]; paths: RegExp[]; view: string; attach?: string
+  /** posted from another screen (a project's billing, a foreign payment…): kept as a draft only by holdDraft, to wait for approval */
+  held?: RegExp[] }
 const ID = '[A-Za-z0-9_.-]+'
 export const POSTING_TYPES: Record<string, TypeInfo> = {
   invoice: { attach: 'sales_invoice', label: 'Sales invoice', flow: 'sales', step: 'invoice', modules: ['sales', 'finance'], view: 'invoice',
-    paths: [/^\/sales-invoices$/, new RegExp(`^/sales-orders/${ID}/invoice$`), /^\/sales-orders\/invoice-many$/] },
+    paths: [/^\/sales-invoices$/, new RegExp(`^/sales-orders/${ID}/invoice$`), /^\/sales-orders\/invoice-many$/],
+    held: [new RegExp(`^/projects/${ID}/bill$`), new RegExp(`^/service-calls/${ID}/resolve$`)] },
   delivery: { attach: 'delivery_note', label: 'Delivery note', flow: 'sales', step: 'delivery_note', modules: ['sales'], view: 'delivery',
-    paths: [/^\/delivery-notes$/, new RegExp(`^/(sales-orders|sales-invoices)/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/] },
+    paths: [/^\/delivery-notes$/, new RegExp(`^/(sales-orders|sales-invoices)/${ID}/deliver$`), /^\/sales-orders\/deliver-many$/],
+    held: [new RegExp(`^/pick-lists/${ID}/deliver$`)] },
   credit_note: { attach: 'credit_note', label: 'Sales return', flow: 'sales', step: 'sales_return', modules: ['finance', 'sales'], view: 'srn',
     paths: [/^\/credit-notes$/, new RegExp(`^/sales-invoices/${ID}/credit-note$`), /^\/credit-notes\/many$/] },
-  receipt: { attach: 'customer_receipt', label: 'Customer receipt', flow: 'sales', step: 'payment', modules: ['finance'], view: 'receipt', paths: [/^\/customer-receipts$/] },
+  receipt: { attach: 'customer_receipt', label: 'Customer receipt', flow: 'sales', step: 'payment', modules: ['finance'], view: 'receipt', paths: [/^\/customer-receipts$/],
+    held: [/^\/customer-receipts\/foreign$/, /^\/fx-settlements$/, /^\/customer-advances$/] },
   grn: { attach: 'goods_receipt', label: 'Goods receipt', flow: 'purchase', step: 'goods_receipt', modules: ['procurement'], view: 'grn',
     paths: [/^\/goods-receipts$/, new RegExp(`^/purchase-orders/${ID}/receive$`)] },
   bill: { attach: 'purchase_bill', label: 'Supplier bill', flow: 'purchase', step: 'bill', modules: ['finance'], view: 'bill', paths: [/^\/purchase-bills$/] },
   purchase_return: { attach: 'purchase_return', label: 'Purchase return', flow: 'purchase', step: 'purchase_return', modules: ['procurement'], view: 'prn',
     paths: [/^\/purchase-returns$/, /^\/purchase-returns\/many$/] },
-  supplier_payment: { attach: 'supplier_payment', label: 'Supplier payment', flow: 'purchase', step: 'payment', modules: ['finance'], view: 'payment', paths: [/^\/supplier-payments$/] },
+  supplier_payment: { attach: 'supplier_payment', label: 'Supplier payment', flow: 'purchase', step: 'payment', modules: ['finance'], view: 'payment', paths: [/^\/supplier-payments$/],
+    held: [/^\/supplier-payments\/foreign$/, /^\/fx-settlements$/, /^\/supplier-advances$/] },
   journal: { attach: 'journal', label: 'Journal entry', flow: 'books', step: 'journal', modules: ['finance'], view: 'journal', paths: [/^\/journals$/] },
   pdc: { label: 'Post-dated cheque', flow: 'books', step: 'pdc', modules: ['finance'], view: 'pdc', paths: [/^\/pdcs\/(receive|issue)$/] },
-  stock_entry: { attach: 'adjustment', label: 'Stock entry', flow: 'books', step: 'stock_entry', modules: ['inventory'], view: 'ste', paths: [/^\/adjustments$/] },
+  stock_entry: { attach: 'adjustment', label: 'Stock entry', flow: 'books', step: 'stock_entry', modules: ['inventory'], view: 'ste', paths: [/^\/adjustments$/],
+    held: [new RegExp(`^/quality/ncrs/${ID}/decide$`)] },
   landed_cost: { label: 'Landed cost', flow: 'books', step: 'landed_cost', modules: ['procurement'], view: 'landed', paths: [/^\/landed-costs$/] },
+  // 22 Dec (gaps found writing the manual): counts, claims and leave follow the same Save, then Submit
+  stock_count: { attach: 'adjustment', label: 'Stock count', flow: 'books', step: 'stock_count', modules: ['inventory'], view: 'ste', paths: [/^\/stock-counts$/] },
+  expense_claim: { label: 'Expense claim', flow: 'books', step: 'expense_claim', modules: ['hr'], view: 'claim', paths: [/^\/expense-claims$/] },
+  leave: { label: 'Leave request', flow: 'books', step: 'leave', modules: ['hr'], view: 'leave', paths: [/^\/leaves$/] },
 }
 const TYPES = Object.keys(POSTING_TYPES) as [string, ...string[]]
 
@@ -83,7 +100,8 @@ const EditZ = SaveZ.extend({ version: z.number().int().min(1) })
 
 const isMaker = (p: Principal, r: Pick<Row, 'created_by'>) => r.created_by === p.userId
 const mayChange = (p: Principal, r: Pick<Row, 'created_by'>) => isMaker(p, r) || isFullAdmin(p)
-const mayCreate = (p: Principal, t: TypeInfo) => t.modules.some(m => can(p, m, 'create') || can(p, m, 'post'))
+/** Posting rights stand in for create on the documents that post; a claim or a leave request is raised with create only. */
+const mayCreate = (p: Principal, t: TypeInfo) => t.modules[0] === 'hr' ? can(p, 'hr', 'create') : t.modules.some(m => can(p, m, 'create') || can(p, m, 'post'))
 /** The user as the draft's own posting screen sees them: a role that gives rights screen by screen is read by that screen's ticks. */
 const onScreen = (p: Principal, path: string): Principal => isScreenBased(p.perms) ? { ...p, screen: screenOfPath('POST', `/api${path}`) } : p
 /** Who may open a draft: whoever may open the posted document (its own list's rule), never a wider circle. */
@@ -93,6 +111,7 @@ const mayView = (p: Principal, t: TypeInfo, path: string) => {
 }
 /** Who may submit a draft: whoever the posting itself lets post it, so Submit never shows to someone it would refuse. */
 const maySubmit = (p: Principal, r: Pick<Row, 'doc_type' | 'path' | 'payload'>) => {
+  if (/^\/pick-lists\//.test(r.path)) return can(p, 'inventory', 'post')
   const q = onScreen(p, r.path)
   // an invoice of an order that also delivers is refused to a role that cannot deliver; a direct one is posted without its delivery
   const deliver = (r.payload as { deliver?: boolean } | null)?.deliver === true
@@ -102,6 +121,7 @@ const maySubmit = (p: Principal, r: Pick<Row, 'doc_type' | 'path' | 'payload'>) 
     bill: () => can(q, 'finance', 'create'), purchase_return: () => can(q, 'procurement', 'post'), supplier_payment: () => can(q, 'finance', 'post'),
     journal: () => can(q, 'finance', 'post'), pdc: () => can(q, 'finance', 'post'), stock_entry: () => can(q, 'inventory', 'post'),
     landed_cost: () => can(q, 'procurement', 'post') || can(q, 'procurement', 'create'),
+    stock_count: () => can(q, 'inventory', 'post'), expense_claim: () => can(q, 'hr', 'create'), leave: () => can(q, 'hr', 'create'),
   }
   return ok[r.doc_type]?.() ?? false
 }
@@ -137,6 +157,7 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
     ?? await one('SELECT branch_id AS b FROM goods_receipt WHERE company_id=$1 AND id=$2', s(b.receiptId))
     ?? await one('SELECT branch_id AS b FROM sales_invoice WHERE company_id=$1 AND id=$2', s(invoices?.invoiceId) ?? first(b.invoiceIds))
     ?? await one('SELECT branch_id AS b FROM purchase_bill WHERE company_id=$1 AND id=$2', first(b.billIds))
+    ?? await one('SELECT branch_id AS b FROM employee WHERE company_id=$1 AND id=$2', s(b.empId))
     ?? (p.branches === 'all' ? null : p.branches[0] ?? null)
 }
 
@@ -144,15 +165,17 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
 function sourcesOf(path: string, payload: unknown): string[] {
   const b = (payload ?? {}) as Record<string, unknown>
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
-  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
-  for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId)
+  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
+  for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId, x?.docId)
   return [...new Set(ids.filter((x): x is string => typeof x === 'string' && !!x))]
 }
 
+/** Kept from another screen (a recurring entry, a project's billing…): it has no form of its own here to change it in. */
+const noForm = (r: Pick<Row, 'form'>) => !!(r.form as { held?: boolean } | null)?.held
 function actionsFor(p: Principal, r: Row): string[] {
   if (r.status !== 'draft') return []
   const out: string[] = []
-  if (mayChange(p, r)) out.push('edit')
+  if (mayChange(p, r) && !noForm(r)) out.push('edit')
   if (maySubmit(p, r)) out.push('submit')
   if (mayChange(p, r)) out.push('delete')
   return out
@@ -168,27 +191,31 @@ function withoutCost(payload: unknown): unknown {
   const o = (payload ?? {}) as { lines?: unknown }
   return Array.isArray(o.lines) ? { ...o, lines: o.lines.map(l => { const { unitCost: _c, ...rest } = l as Record<string, unknown>; return rest }) } : o
 }
-function out(p: Principal, r: Row, who: Map<string, string>, full: boolean) {
+function out(p: Principal, r: Row, who: Map<string, string>, full: boolean, st?: DraftState) {
   const t = POSTING_TYPES[r.doc_type]
   // a stock entry's cost is kept from the roles that do not see cost, as on the posted entry (security review B19)
   const noCost = r.doc_type === 'stock_entry' && !seesStockCost(p) && !isMaker(p, r)
   return {
-    id: r.id, docType: r.doc_type, typeLabel: t?.label ?? r.doc_type, view: t?.view ?? null, draftNo: r.draft_no, branchId: r.branch_id,
+    id: r.id, docType: r.doc_type, typeLabel: t?.label ?? r.doc_type, view: noForm(r) && !(r.form as { recurring?: unknown }).recurring ? null : t?.view ?? null, draftNo: r.draft_no, branchId: r.branch_id,
     party: r.party_name, amount: noCost ? null : r.amount, date: r.doc_date, summary: r.summary, status: r.status, version: r.version, lastError: r.last_error,
     createdBy: r.created_by, createdByName: r.created_by ? who.get(r.created_by) ?? '' : '', createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at.toISOString(), updatedByName: r.updated_by ? who.get(r.updated_by) ?? '' : '',
     submittedDocId: r.submitted_doc_id, submittedDocNo: r.submitted_doc_no, submittedAt: r.submitted_at?.toISOString() ?? null,
     ageDays: Math.floor((Date.now() - r.created_at.getTime()) / 86400000),
-    actions: actionsFor(p, r), sourceIds: sourcesOf(r.path, r.payload), delivers: (r.payload as { deliver?: boolean } | null)?.deliver === true,
+    actions: st?.actions ?? actionsFor(p, r), ...(st?.approval ? { approval: st.approval } : {}), sourceIds: sourcesOf(r.path, r.payload), delivers: (r.payload as { deliver?: boolean } | null)?.deliver === true,
     ...(full ? { path: r.path, payload: noCost ? withoutCost(r.payload) : r.payload, form: noCost ? {} : r.form } : {}),
   }
 }
+
+const states = (tx: Tx, p: Principal, rows: Row[]) => draftStates(tx, p, rows, id => actionsFor(p, rows.find(r => r.id === id)!))
 
 async function load(tx: Tx, p: Principal, id: string, lock = false): Promise<Row> {
   const r = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [p.companyId, id])).rows[0]
   if (!r) throw notFound('Draft')
   const t = POSTING_TYPES[r.doc_type]
-  if (!t || !mayView(p, t, r.path)) throw forbidden('Your role cannot open this draft.')
+  // whoever decides it can read what they decide, and whoever's work it was kept from can follow it
+  const deciding = async () => { const s = (await states(tx, p, [r])).get(id); return !!s && (s.canDecide || s.decided) }
+  if (!t || (!mayView(p, t, r.path) && !(noForm(r) && isMaker(p, r)) && !(await deciding()))) throw forbidden('Your role cannot open this draft.')
   if (r.branch_id && !canBranch(p, r.branch_id) && !isMaker(p, r)) throw forbidden('This draft is for a branch you do not work in.')
   return r
 }
@@ -205,7 +232,11 @@ function asUser(req: FastifyRequest, key?: string): Record<string, string> {
   return h
 }
 /** The posted document's id and number, as the posting route answered them (some answer a wrapper). */
-function docOf(j: unknown, docType?: string): { id: string | null; no: string | null } {
+function docOf(j: unknown, docType?: string, part = false): { id: string | null; no: string | null } {
+  const r = (j ?? {}) as Record<string, unknown>
+  // posted as part of another screen's work (a picked order, goods scrapped, a project's billing): the answer is that work, with the numbers inside it
+  const nos = Array.isArray(r.invoices) ? (r.invoices as { invoiceNo?: string; deliveryNo?: string }[]).flatMap(x => [x.deliveryNo, x.invoiceNo]).filter(Boolean).join(', ') : ''
+  if (part) for (const no of [nos, r.outDocNo, r.invoiceNo]) if (typeof no === 'string' && no) return { id: typeof r.invoiceId === 'string' ? r.invoiceId : null, no }
   const o = (j ?? {}) as Record<string, unknown>
   const pick = (x: Record<string, unknown> | undefined) => x ? { id: typeof x.id === 'string' ? x.id : null, no: typeof x.docNo === 'string' ? x.docNo : typeof x.no === 'string' ? x.no : null } : null
   // a return on an invoice, a delivery on an order and a receipt on a purchase order answer the invoice or the order, with the new document inside it
@@ -221,6 +252,54 @@ function docOf(j: unknown, docType?: string): { id: string | null; no: string | 
   return { id: direct?.id ?? null, no: null }
 }
 
+type SaveIn = z.infer<typeof SaveZ>
+/** Keep a document as a draft. */
+async function saveDraft(tx: Tx, p: Principal, b: SaveIn, branchId: string | null): Promise<Row> {
+  const id = `pd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const year = new Date().getUTCFullYear()
+  const seq = await tx.query<{ n: number }>(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ($1,'posting_draft',$2,'DRF',2)
+    ON CONFLICT (company_id, doc_type, year) DO UPDATE SET next_no = doc_series.next_no + 1 RETURNING next_no - 1 AS n`, [p.companyId, year])
+  const draftNo = `DRF-${year}-${String(seq.rows[0]!.n).padStart(5, '0')}`
+  await tx.query(`INSERT INTO posting_draft (company_id, id, doc_type, draft_no, branch_id, path, payload, form, party_name, amount, doc_date, summary, created_by, updated_by)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
+    [p.companyId, id, b.docType, draftNo, branchId, b.path, JSON.stringify(b.payload), JSON.stringify(b.form), b.summary.party, amountOf(b.summary.amount), b.summary.date ?? null, b.summary.text, p.userId])
+  await audit(tx, p, 'draft.save', 'posting_draft', id, null, { docType: b.docType, draftNo, path: b.path, payload: b.payload })
+  return (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]!
+}
+
+/** Keep what a posting would have posted as a draft that waits for approval. `form.held`: from a screen with no draft form. */
+export async function draftForApproval(tx: Tx, p: Principal, d: { docType: string; path: string; payload: Record<string, unknown>; text: string; form?: Record<string, unknown> }, held: Held, ip?: string) {
+  const date = typeof d.payload.date === 'string' ? d.payload.date : null
+  const r = await saveDraft(tx, p, { docType: d.docType as SaveIn['docType'], path: d.path, payload: d.payload, form: { ...d.form, held: true },
+    summary: { party: held.party, amount: held.amount, date, text: d.text } }, held.branchId)
+  const s = await sendDraft(tx, p, r, held, ip)
+  return { id: r.id, draftNo: r.draft_no, message: s.message }
+}
+
+/**
+ * For a screen that posts one of these documents as part of its own work and has no Save as draft (a project's billing, a
+ * foreign payment, a picked order…): where a rule holds the posting, the request is kept as a draft and sent for approval, and
+ * the answer says so. Once approved it is posted from that draft, by the same call.
+ */
+export async function orHold<T>(app: FastifyInstance, req: FastifyRequest, d: { docType: string; path: string; payload: unknown; text: string; /** the items it posts, where the request does not name them: the approver sees them on the draft */ shown?: (tx: Tx) => Promise<{ sku: string; qty: string }[]> }, fn: () => Promise<T>): Promise<T> {
+  // already inside the Submit of a draft: the draft waits, not another one
+  if (submitting.getStore()) return fn()
+  const p = me(req), s: Submitting = {}
+  try { return await submitting.run(s, fn) } catch (e) {
+    if (!s.held) throw e
+    const payload = (d.payload ?? {}) as Record<string, unknown>
+    const kept = await withCompany(app.db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`hold|${p.companyId}|${d.path}`])
+      // pressed again while it waits: the same work, not a second draft (a path without an id is told apart by what it posts)
+      const was = (await tx.query<{ draft_no: string }>(`SELECT draft_no FROM posting_draft WHERE company_id=$1 AND path=$2 AND status IN ('draft','submitting') AND ($3 OR payload=$4::jsonb) LIMIT 1`,
+        [p.companyId, d.path, d.path.split('/').length > 3, JSON.stringify(payload)])).rows[0]
+      if (was) throw conflict(`This is already kept as draft ${was.draft_no}. Post it from there once it is approved, or delete that draft first.`)
+      return draftForApproval(tx, p, { docType: d.docType, path: d.path, payload, text: d.text, form: d.shown ? { shown: await d.shown(tx) } : undefined }, s.held!, req.ip)
+    })
+    throw Object.assign(conflict(`${kept.message}. Nothing is posted yet: it is kept as draft ${kept.draftNo}. Post it from there once it is approved.`), { code: `held_for_approval:${kept.id}` })
+  }
+}
+
 export async function postingDraftRoutes(app: FastifyInstance) {
   const post = async (req: FastifyRequest, path: string, payload: unknown, key?: string) => {
     const r = await app.inject({ method: 'POST', url: `/api${path}`, headers: asUser(req, key), payload: JSON.stringify(payload) })
@@ -233,10 +312,10 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const p = me(req)
     const q = z.object({ type: z.enum(TYPES).optional(), mine: z.string().optional(), status: z.enum(['draft', 'submitted', 'all']).default('draft') }).parse(req.query)
     const types = Object.entries(POSTING_TYPES).filter(([k, t]) => (!q.type || q.type === k) && t.modules.some(m => can(p, m, 'view'))).map(([k]) => k)
-    if (!types.length) return { drafts: [] }
     return withCompany(app.db, p.companyId, async tx => {
-      const params: unknown[] = [p.companyId, types]
-      let where = 'company_id=$1 AND doc_type = ANY($2)'
+      const params: unknown[] = [p.companyId, types, p.userId, q.type ?? null]
+      // with their own work kept from another screen to wait for approval (a storekeeper's picked order), whatever modules they open
+      let where = `company_id=$1 AND (doc_type = ANY($2) OR (created_by=$3 AND form->>'held'='true' AND ($4::text IS NULL OR doc_type=$4)))`
       if (q.status !== 'all') { params.push(q.status === 'draft' ? ['draft', 'submitting'] : ['submitted']); where += ` AND status = ANY($${params.length})` }
       if (q.mine) { params.push(p.userId); where += ` AND created_by=$${params.length}` }
       if (p.branches !== 'all') { params.push(p.branches, p.userId); where += ` AND (branch_id IS NULL OR branch_id = ANY($${params.length - 1}) OR created_by=$${params.length})` }
@@ -244,7 +323,8 @@ export async function postingDraftRoutes(app: FastifyInstance) {
         // a role that gives rights screen by screen lists only the drafts it could open
         .filter(r => isMaker(p, r) || mayView(p, typeOf(r.doc_type), r.path))
       const who = await names(tx, p.companyId, rows.flatMap(r => [r.created_by, r.updated_by]))
-      return { drafts: rows.map(r => out(p, r, who, false)) }
+      const st = await states(tx, p, rows)
+      return { drafts: rows.map(r => out(p, r, who, false, st.get(r.id))) }
     })
   })
 
@@ -254,7 +334,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     return withCompany(app.db, p.companyId, async tx => {
       const r = await load(tx, p, id)
       const who = await names(tx, p.companyId, [r.created_by, r.updated_by])
-      return out(p, r, who, true)
+      return out(p, r, who, true, (await states(tx, p, [r])).get(r.id))
     })
   })
 
@@ -268,23 +348,17 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const branchId = await withCompany(app.db, p.companyId, tx => branchOf(tx, p, b.path, b.payload))
     if (branchId && !canBranch(p, branchId)) throw forbidden('That branch is not one you work in.')
     // Process Setup: the draft switched off for this step at this branch: post it now, as the screen did before
+    const s: Submitting = {}
     if (await draftOff(app, req, t.flow, t.step, branchId)) {
-      const r = await post(req, b.path, b.payload, typeof req.headers['idempotency-key'] === 'string' ? `pd-now-${req.headers['idempotency-key']}`.slice(0, 100) : undefined)
-      if (!r.ok) { const e = r.body as { message?: string; error?: string; code?: string } | null; throw Object.assign(badRequest(e?.message ?? 'It could not be posted.'), { status: r.status, code: e?.error ?? e?.code ?? 'error' }) }
-      return { posted: true, result: r.body }
+      const r = await submitting.run(s, () => post(req, b.path, b.payload, typeof req.headers['idempotency-key'] === 'string' ? `pd-now-${req.headers['idempotency-key']}`.slice(0, 100) : undefined))
+      // held for approval (Workflow Studio 1B): it is kept as a draft after all, and sent
+      if (!r.ok && !s.held) { const e = r.body as { message?: string; error?: string; code?: string } | null; throw Object.assign(badRequest(e?.message ?? 'It could not be posted.'), { status: r.status, code: e?.error ?? e?.code ?? 'error' }) }
+      if (r.ok) return { posted: true, result: r.body }
     }
     return withCompany(app.db, p.companyId, async tx => {
-      const id = `pd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-      const year = new Date().getUTCFullYear()
-      const seq = await tx.query<{ n: number }>(`INSERT INTO doc_series (company_id, doc_type, year, prefix, next_no) VALUES ($1,'posting_draft',$2,'DRF',2)
-        ON CONFLICT (company_id, doc_type, year) DO UPDATE SET next_no = doc_series.next_no + 1 RETURNING next_no - 1 AS n`, [p.companyId, year])
-      const draftNo = `DRF-${year}-${String(seq.rows[0]!.n).padStart(5, '0')}`
-      await tx.query(`INSERT INTO posting_draft (company_id, id, doc_type, draft_no, branch_id, path, payload, form, party_name, amount, doc_date, summary, created_by, updated_by)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
-        [p.companyId, id, b.docType, draftNo, branchId, b.path, JSON.stringify(b.payload), JSON.stringify(b.form), b.summary.party, amountOf(b.summary.amount), b.summary.date ?? null, b.summary.text, p.userId])
-      await audit(tx, p, 'draft.save', 'posting_draft', id, null, { docType: b.docType, draftNo, path: b.path, payload: b.payload })
-      const r = await load(tx, p, id)
-      return { draft: out(p, r, await names(tx, p.companyId, [p.userId]), false) }
+      const r = await saveDraft(tx, p, b, branchId)
+      const waiting = s.held ? (await sendDraft(tx, p, r, s.held, req.ip)).message : undefined
+      return { draft: out(p, r, await names(tx, p.companyId, [p.userId]), false, (await states(tx, p, [r])).get(r.id)), ...(waiting ? { waiting } : {}) }
     })
   })
 
@@ -300,14 +374,16 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       if (!mayChange(p, r)) throw forbidden('Only the person who made this draft, or the Owner, can change it.')
       if (r.doc_type !== b.docType) throw badRequest('A draft keeps its document type.')
       if (r.version !== b.version) throw conflict('Someone changed this draft since you opened it. Open it again to see the changes.')
+      requireNotWaiting(await draftRequest(tx, p.companyId, r.doc_type, id, r.version), r.draft_no, 'change')
       const branchId = await branchOf(tx, p, b.path, b.payload)
       if (branchId && !canBranch(p, branchId)) throw forbidden('That branch is not one you work in.')
       await tx.query(`UPDATE posting_draft SET path=$3, payload=$4, form=$5, party_name=$6, amount=$7, doc_date=$8, summary=$9, branch_id=$10, version=version+1,
         updated_by=$11, updated_at=now(), last_error=NULL WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, b.path, JSON.stringify(b.payload), JSON.stringify(b.form), b.summary.party, amountOf(b.summary.amount), b.summary.date ?? null, b.summary.text, branchId, p.userId])
       await audit(tx, p, 'draft.edit', 'posting_draft', id, { path: r.path, payload: r.payload }, { path: b.path, payload: b.payload })
+      await dropDraftRequest(tx, p, r.doc_type, id, 'the draft was changed', req.ip)
       const n = await load(tx, p, id)
-      return out(p, n, await names(tx, p.companyId, [n.created_by, n.updated_by]), true)
+      return out(p, n, await names(tx, p.companyId, [n.created_by, n.updated_by]), true, (await states(tx, p, [n])).get(n.id))
     })
   })
 
@@ -318,6 +394,9 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const r = await load(tx, p, id, true)
       if (r.status !== 'draft') throw conflict(r.status === 'submitted' ? `This draft was already submitted as ${r.submitted_doc_no ?? 'a posted document'}. Use that document's own steps.` : 'This draft is being submitted now.')
       if (!mayChange(p, r)) throw forbidden('Only the person who made this draft, or the Owner, can delete it.')
+      requireNotWaiting(await draftRequest(tx, p.companyId, r.doc_type, id, r.version), r.draft_no, 'delete')
+      await dropDraftRequest(tx, p, r.doc_type, id, 'the draft was deleted', req.ip)
+      await recurringDraftDeleted(tx, p, id, req.ip)
       await tx.query('DELETE FROM posting_draft WHERE company_id=$1 AND id=$2', [p.companyId, id])
       await audit(tx, p, 'draft.delete', 'posting_draft', id, { docType: r.doc_type, draftNo: r.draft_no, payload: r.payload }, null)
       return { ok: true, draftNo: r.draft_no }
@@ -328,19 +407,35 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const p = me(req)
     const { id } = req.params as { id: string }
     // claimed first, in its own transaction: a second press, or a second user, finds it no longer a draft
+    const s: Submitting = {}
     const claimed = await withCompany(app.db, p.companyId, async tx => {
       const r = await load(tx, p, id, true)
       const stuck = r.status === 'submitting' && Date.now() - r.updated_at.getTime() > 5 * 60000
       if (r.status === 'submitted') throw conflict(`This draft was already submitted as ${r.submitted_doc_no ?? 'a posted document'}.`)
       if (r.status === 'submitting' && !stuck) throw conflict('This draft is being submitted now. Check the list in a moment.')
+      // where it stands with its approval: waiting is waiting, whoever presses; approved lets this version post what was approved
+      const q = await draftRequest(tx, p.companyId, r.doc_type, id, r.version)
+      if (q?.status === 'pending') throw Object.assign(conflict((await states(tx, p, [{ ...r, status: 'draft' }])).get(id)?.approval?.message ?? `${r.draft_no} waits for approval.`), { code: 'approval_required' })
+      if (q?.status === 'approved') s.approved = { hash: q.content_hash ?? null }
       await tx.query(`UPDATE posting_draft SET status='submitting', updated_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, id])
       return r
     })
     const t = typeOf(claimed.doc_type)
-    checkPath(t, claimed.path)
+    if (!t.held?.some(re => re.test(claimed.path))) checkPath(t, claimed.path)
     // the same key for this version of the draft: if the posting went through but its answer was lost, a retry answers
     // with that posting rather than posting it again
-    const res = await post(req, claimed.path, claimed.payload, `pd-${claimed.id}-v${claimed.version}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100))
+    const res = await submitting.run(s, () => post(req, claimed.path, claimed.payload, `pd-${claimed.id}-v${claimed.version}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 100)))
+    // a rule of Process Setup holds it: nothing was posted, and the draft is sent for approval
+    if (!res.ok && s.held) {
+      const held = s.held
+      return withCompany(app.db, p.companyId, async tx => {
+        await tx.query(`UPDATE posting_draft SET status='draft', last_error=NULL, updated_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, id])
+        const q = await sendDraft(tx, p, claimed, held, req.ip)
+        const r = await load(tx, p, id)
+        return { submitted: false, waiting: q.message, docType: claimed.doc_type, view: t.view, docId: null, docNo: null, draftNo: claimed.draft_no, result: null,
+          draft: out(p, r, await names(tx, p.companyId, [r.created_by, r.updated_by]), true, (await states(tx, p, [r])).get(r.id)) }
+      })
+    }
     if (!res.ok) {
       const e = res.body as { message?: string; error?: string; code?: string } | null
       const msg = e?.message ?? `It could not be posted (${res.status}).`
@@ -352,15 +447,16 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       throw Object.assign(badRequest(`${msg} It stays a draft.`), { status: res.status >= 400 && res.status < 500 ? res.status : 400, code: e?.error ?? e?.code ?? 'error' })
     }
     return withCompany(app.db, p.companyId, async tx => {
-      const d = docOf(res.body, claimed.doc_type)
+      const d = docOf(res.body, claimed.doc_type, noForm(claimed) && !(claimed.form as { recurring?: unknown }).recurring)
       await tx.query(`UPDATE posting_draft SET status='submitted', submitted_by=$3, submitted_at=now(), submitted_doc_id=$4, submitted_doc_no=$5, last_error=NULL, updated_at=now()
         WHERE company_id=$1 AND id=$2`, [p.companyId, id, p.userId, d.id, d.no])
+      await recurringDraftPosted(tx, p, id, claimed, d, res.body)
       // the files attached to the draft go with it (a manual journal's files are kept by its source id, as on its screen)
       const t2 = POSTING_TYPES[claimed.doc_type]
       const target = claimed.doc_type === 'journal' ? ((res.body as { sourceId?: string } | null)?.sourceId ?? d.id) : d.id
       if (t2?.attach && target) await tx.query(`UPDATE attachment SET doc_type=$3, doc_id=$4 WHERE company_id=$1 AND doc_type='posting_draft' AND doc_id=$2 AND removed_at IS NULL`, [p.companyId, id, t2.attach, target])
       await audit(tx, p, 'draft.submit', 'posting_draft', id, { draftNo: claimed.draft_no }, { docType: claimed.doc_type, docId: d.id, docNo: d.no })
-      return { submitted: true, docType: claimed.doc_type, view: t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
+      return { submitted: true, docType: claimed.doc_type, view: noForm(claimed) && !d.id ? null : t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
     })
   })
   // ---- BR-105: amend a posted document ----

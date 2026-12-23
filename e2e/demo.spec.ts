@@ -759,6 +759,12 @@ test('mobile layout: bottom tabs and slide-out menu', async ({ page }, info) => 
   await expect(page.locator('.mob-sheet')).toHaveCount(0)
 })
 
+/** A form starts with no customer or supplier chosen: pick the first real one, past the blank and the "+ New" lines. */
+const pickFirst = async (page: Page, testid: string) => {
+  const v = await page.getByTestId(testid).locator('option').evaluateAll(os => os.find(o => (o as HTMLOptionElement).value && !/^\s*\+/.test(o.textContent ?? ''))!.getAttribute('value')!)
+  await page.getByTestId(testid).selectOption(v)
+}
+
 test('accounts: books balance, supplier payment lowers payables, bank reconciliation, journal and VAT', async ({ page }, info) => {
   await page.goto('/#/finance/trial-balance')
   await expect(page.getByTestId('tb-check')).toContainText('Debits equal credits')
@@ -773,6 +779,7 @@ test('accounts: books balance, supplier payment lowers payables, bank reconcilia
   const before = await page.getByTestId('ap-total').innerText()
   await page.goto('/#/finance/supplier-payments')
   await page.getByTestId('pay-new').click()
+  await pickFirst(page, 'pay-supplier')
   await page.getByTestId('pay-amount').fill('1000')
   await page.getByTestId('pay-save').click()
   await expect(page.getByRole('dialog')).toContainText('1,000.00')
@@ -1188,6 +1195,7 @@ test('UAE finance: post-dated cheque, statement of account, VAT 201 with reverse
   await page.goto('/#/finance/cheques')
   await expect(page.getByTestId('pdc-in-hand')).toBeVisible()
   await page.getByTestId('pdc-new-in').click()
+  await pickFirst(page, 'pdc-party')
   await page.getByTestId('pdc-no').fill('778812')
   await page.getByTestId('pdc-bank').fill('Mashreq')
   await page.getByTestId('pdc-amount').fill('1000')
@@ -1304,6 +1312,7 @@ test('stock depth: count with differences, material issue, batches and expiry, s
   // landed cost on an import receipt
   await page.goto('/#/procurement/landed-costs')
   await page.getByTestId('lcv-new').click()
+  await pickFirst(page, 'lcv-receipt'); await pickFirst(page, 'lcv-supplier')
   await page.getByTestId('lcv-ref').fill('GFC-9001')
   await page.getByTestId('lcv-amt-0').fill('1200')
   await page.getByTestId('lcv-amt-1').fill('800')
@@ -1952,8 +1961,8 @@ test('help: a Help button on every screen, and the user manual with workflows, s
   await page.goto('/#/sales/orders')
   await page.getByTestId('help-btn').click()
   const panel = page.getByTestId('help-panel')
-  await expect(panel).toContainText('Confirmed customer orders')
-  await expect(panel).toContainText('Confirm delivery')
+  await expect(panel).toContainText('Customer orders. A submitted order reserves stock')
+  await expect(panel).toContainText('click Create delivery note')
   await expect(panel).toContainText('Where this screen fits')
   await expect(panel).toContainText('Quote to cash')
   await shot(page, `167-help-panel-${info.project.name}`)
@@ -2227,6 +2236,7 @@ test('supplier advances and payment terms: pay an advance, recover it from a bil
   await expect(page.getByTestId('adv-list')).toContainText('ADV-')
   // a new advance with no order
   await page.getByTestId('adv-new').click()
+  await pickFirst(page, 'adv-supplier')
   await page.getByTestId('adv-amount').fill('5000')
   await page.getByTestId('adv-pct').selectOption('100')
   await page.getByTestId('adv-save').click()

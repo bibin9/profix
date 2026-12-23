@@ -1,22 +1,21 @@
-import { tStatus } from '../lib/i18n'
+import { tStatus, tf } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
-import { compoundHint, growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
-import { countSheet, postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
-import { stockCountOnServer, serialsOnServer, type SSerial } from '../lib/server'
+import { CountSheet, useCount } from '../drawers/StockCount'
+import { postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
+import { serialsOnServer, type SSerial } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { addDays, daysBetween, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
 
 /* ---------------- stock entries ---------------- */
 export function StockEntries() {
   const { idx, openDrawer } = useApp()
   // BR-104 stage 3: stock entries saved as drafts, under a Draft tab
-  const drafts = useDraftTab(['stock_entry'])
+  const drafts = useDraftTab(['stock_entry', 'stock_count'])
   const [tab, setTab] = useState('All')
   const rows: Row[] = (idx.data.stockEntries ?? []).filter(e => tab === 'All' || e.purpose === tab).map(e => {
     const value = round2(idx.sorted.filter(m => m.docId === e.id).reduce((s, m) => s + m.qty * (idx.movCost.get(m.id) ?? 0), 0))
@@ -36,45 +35,19 @@ export function StockEntries() {
 
 /* ---------------- physical count ---------------- */
 export function StockCountPage() {
-  const { idx, act, user, busy, openDrawer, server, serverAct, branchesAllowed } = useApp()
-  // on the server a store can be counted only in the user's own branches
-  const whs = server ? idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) : idx.data.warehouses
-  const [wh, setWh] = useState(whs[0]?.id ?? '')
-  const [counts, setCounts] = useState<Record<string, string>>({})
-  const [blind, setBlind] = useState(false)
-  const [q, setQ] = useState('')
-  const sheet = useMemo(() => countSheet(idx.data, wh), [idx, wh])
-  // a count can be typed in mixed units for packed items: "3 CTN 2 BOX 7"
-  const read = (sku: string): number | null => { const c = counts[sku]; if (c === undefined || c === '') return null; const it = idx.items.get(sku); try { return it?.uoms?.length ? parseQty(it, c) : Number.isFinite(Number(c)) ? Number(c) : null } catch { return null } }
-  const entered = sheet.filter(s => read(s.sku) !== null)
-  const diffs = entered.map(s => ({ ...s, counted: read(s.sku)!, diff: read(s.sku)! - s.book })).filter(s => s.diff !== 0)
-  const value = round2(diffs.reduce((s, x) => s + x.diff * x.cost, 0))
-  const shown = sheet.filter(s => !q || s.sku.toLowerCase().includes(q.toLowerCase()) || s.name.toLowerCase().includes(q.toLowerCase()) || idx.items.get(s.sku)?.barcode === q)
-  // on the server the differences are worked out there, against the book quantity at the moment of posting
-  const postOnServer = () => void serverAct(() => stockCountOnServer(wh, entered.map(s => ({ sku: s.sku, qty: read(s.sku)! }))),
-    r => r.differences ? `Count posted as ${r.docNo}. ${r.differences} difference${r.differences === 1 ? '' : 's'} booked to Stock Adjustments.` : `Count recorded: all ${r.counted} items match the books, nothing to post.`)
-    .then(r => { if (r) { setCounts({}); if (r.id) openDrawer({ kind: 'ste', id: r.id }) } })
+  const { idx, act, user, busy, openDrawer, server } = useApp()
+  const c = useCount()
+  const { wh, entered, diffs, counts, setCounts, read } = c
+  // 22 Dec: counts saved as drafts wait under a Draft tab until they are submitted
+  const drafts = useDraftTab(['stock_count'])
   const post = () => { let id = ''; if (act(d => { id = postStockCount(d, { wh, counts: Object.fromEntries(entered.map(s => [s.sku, read(s.sku)!])) }, user.id).id }, () => `Count posted. ${diffs.length} differences booked to Stock Adjustments.`)) { setCounts({}); openDrawer({ kind: 'ste', id }) } }
   const last = [...(idx.data.stockEntries ?? [])].reverse().find(e => e.purpose === 'Stock Count' && e.wh === wh)
   return (
     <div>
       <PageHeader title="Stock Count" subtitle={<span className="muted">Count what is on the shelves; the differences become gains or losses in one posting. {last ? `Last counted ${fmtDate(last.date)} (${last.no}).` : 'Not counted yet.'}</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} disabled={busy || !entered.length} onClick={server ? postOnServer : post} data-testid="count-post">Post count ({entered.length} counted)</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => setCounts({})} />}</>} />
-      <div className="toolbar slim">
-        <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => { setWh(v); setCounts({}) }} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="SKU, name or barcode" /></label>
-        <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} data-testid="count-blind" /> Blind count (hide system quantities)</label>
-        <Btn size="sm" onClick={() => setCounts(Object.fromEntries(sheet.map(s => [s.sku, String(s.book)])))} data-testid="count-fill">Fill with system quantities</Btn>
-        <div className={cx('ob-check', diffs.length ? 'warn' : 'ok')} data-testid="count-summary"><span>{diffs.length} differences</span><b>{fmtAED(value)}</b></div>
-      </div>
-      <div className="card table-card"><table className="dt line-table"><thead><tr><th>SKU</th><th>Item</th><th>Unit</th>{!blind && <th className="num">System</th>}<th className="num">Counted</th>{!blind && <th className="num">Difference</th>}{!blind && <th className="num">Value</th>}</tr></thead><tbody>
-        {shown.map(s => { const c = counts[s.sku]; const it = idx.items.get(s.sku); const packed = !!it?.uoms?.length; const n = read(s.sku); const diff = n === null ? null : n - s.book; const bad = c !== undefined && c !== '' && n === null
-          return <tr key={s.sku} className={diff ? 'row-warn' : undefined}><td><b>{s.sku}</b></td><td>{s.name}</td><td>{s.uom}{packed && <div className="muted small">{it!.uoms!.map(u => `${u.uom} ${u.factor}`).join(' · ')}</div>}</td>{!blind && <td className="num">{s.book}{packed && compoundHint(it, s.book) && <div className="muted small">{compoundHint(it, s.book)}</div>}</td>}
-            <td className="num">{packed
-              ? <><span className="qty-mix-wrap"><input className={cx('amt qty-mix', bad && 'input-bad')} value={c ?? ''} placeholder={`e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} title={qtyTip(it, n ?? 0, { mix: true })} style={growChars(c ?? '', `e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`)} onFocus={growOnFocus} /></span>{n !== null && /[a-z]/i.test(c ?? '') && <div className="muted small" data-testid={`count-eq-${s.sku}`}>= {n} {it!.uom}</div>}</>
-              : <input type="number" min={0} className="amt" value={c ?? ''} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} />}</td>
-            {!blind && <td className={cx('num', !!diff && diff < 0 && 'bad-text')}>{diff === null ? '' : diff > 0 ? `+${diff}` : diff}</td>}{!blind && <td className="num">{diff ? fmtAED(diff * s.cost) : ''}</td>}</tr> })}
-      </tbody></table></div>
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} disabled={busy || !entered.length} onClick={server ? c.save : post} data-testid="count-post">{server ? tf('Save ({n} counted)', { n: entered.length }) : <>Post count ({entered.length} counted)</>}</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => setCounts({})} />}</>} />
+      {drafts.bar}
+      {drafts.on ? drafts.table : <CountSheet c={c} />}
     </div>
   )
 }

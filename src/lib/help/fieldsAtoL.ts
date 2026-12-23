@@ -1,5 +1,8 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'how-many-people': 'How many different people of those named must approve before this step is passed.',
+  'group-is': 'Off keeps the group for old approvals but no rule can choose it any more.',
+  'by-position': 'The manager or head who approves, found for each document from the people set in Approvers. A position that is not set goes to the Owner.',
   'api-path-value': 'The value that goes into the address of this request, such as a document number or item code.',
   'about': 'A short note on who this lead or contact is and what they are interested in. For your team only; never printed.',
   'about-the-job': 'What the job involves, as candidates will read it on the job opening. Write the main duties and where the work is.',
@@ -104,7 +107,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'business-whatsapp-number': 'Your company\'s WhatsApp Business number, with the country code. Messages to customers come from it.',
   'buy-in': 'The unit purchase orders and requests start in, for example CTN. Stock is still counted in the stock unit.',
   'by-purchase': 'The quantity to buy from a supplier to meet this request.',
-  'by-role': 'The role whose users approve at this step. Anyone with the role may decide.',
   'by-transfer': 'The quantity to bring from another warehouse to meet this request, instead of buying.',
   'calling-code': 'The country dialling code of the phone number, such as +971. It follows the country; change it for a number from elsewhere.',
   'came-from': 'Where the candidate heard of the job or was found, for example a referral or a job site.',
@@ -189,7 +191,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'debit': 'The amount debited on this line. In a journal, total debits must equal total credits.',
   'decimal-places': 'How many decimals amounts in this currency are kept and printed with: 2 for most currencies, 3 for KWD, BHD and OMR, 0 for JPY.',
   'deductions': 'Amounts taken off pay this month, such as advances or fines.',
-  'default-discount-pct': 'The line discount this customer usually gets. It fills in on each new quotation, order and invoice line for them and can still be changed on the line. Discount approval rules in Process Setup still apply.',
+  'default-discount-pct': 'The line discount this customer usually gets. It fills in on each new quotation, order and invoice line for them and can still be changed on the line. Discount approval rules in Workflow Studio still apply.',
   'default-branch': 'The branch new documents open in. Users can still switch branch at the top of the screen.',
   'deliver-to': 'The warehouse the goods are delivered to or received into. Stock goes up in this warehouse.',
   'delivered': 'How much of this line has already been delivered to the customer.',
@@ -209,6 +211,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'digital-location-number-issuer': 'Who issued the customer\'s Digital Location Number.',
   'direction': 'Whether the call or message came in from the customer or went out from you.',
   'disc-pct': 'Discount on this line, as a percentage of the rate. The net is worked out for you.',
+  'difference': 'What was counted less what the system holds. A plus is a gain, a minus is a loss.',
   'discount': 'The discount given, taken off before VAT.',
   'price-for-group': 'Everyone in this group gets the price for the dates you set. A customer\'s own fixed price or their own price list comes first.',
   'discount-pct': 'The line discount for everyone in this customer group. It fills in on each new sales line, except where the customer has a discount of their own, and can still be changed on the line.',

@@ -110,7 +110,7 @@ const MASTERS: Record<string, MasterSpec> = {
 }
 /** List values (categories, brands, item groups, cost centres, areas and the company's own lists): where each list is used. */
 const LIST_COLS: Record<string, string[]> = {
-  category: ['category'], brand: ['brand'], item_group: ['item_group', 'group'], cost_centre: ['cost_centre'], area: ['area'], division: ['division'], department: ['department'],
+  category: ['category'], item_category: ['category', 'item_category'], brand: ['brand'], item_group: ['item_group', 'group'], cost_centre: ['cost_centre'], area: ['area'], division: ['division'], department: ['department'],
   item_type: ['item_type'], customer_category: ['category'], supplier_category: ['category'], customer_type: ['customer_type'], title: ['title', 'contact_title'], slab: ['slab'], city: ['city'], landed_charge: ['charge_type'],
 }
 
@@ -366,6 +366,8 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       if (ref.table === 'list_value') continue
       // the same column name holds different lists in different tables: party.category is the customer or supplier category
       if (list === 'category' && ref.table === 'party') continue
+      // a stock category is on items (22 Dec: one in use by items could be deleted, as only a column named item_category was looked at)
+      if (list === 'item_category' && ref.col === 'category' && ref.table !== 'item') continue
       if ((list === 'customer_category' || list === 'supplier_category') && ref.table !== 'party') continue
       blockers.push(...await blockersIn(tx, p.companyId, ref.table, ref.col, row.code))
       if (row.name !== row.code) blockers.push(...await blockersIn(tx, p.companyId, ref.table, ref.col, row.name))

@@ -8,7 +8,7 @@ type Add = Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
 
 export const DEC22_WORKFLOWS: Workflow[] = [
   { id: 'draft-submit', area: 'Setup', title: 'Save, Submit, Approve: how every document moves', who: 'Everyone',
-    intro: 'Every transaction works the same way. Save keeps a draft and changes nothing. Submit sends it on: straight to posted, or to an approver when Process Setup asks for one. Only then do stock and money change.',
+    intro: 'Every transaction works the same way. Save keeps a draft and changes nothing. Submit sends it on: straight to posted, or to an approver when Workflow Studio asks for one. Only then do stock and money change.',
     steps: [
       { title: 'Save a draft', screen: 'sales:orders', clicks: [
         { do: 'Fill in the document and click Save.', see: 'It is a Draft. Orders, quotations and requests keep their own number; deliveries, invoices, receipts, bills, payments, returns, cheques, journals and stock entries get a draft number (DRF) until they are posted.' },
@@ -23,15 +23,15 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'If the button says Send for approval, click it, with a note if you like.', see: 'The document shows Awaiting approval and nobody can use it yet.' },
       ] },
       { title: 'Approve', screen: 'reports:approvals', clicks: [
-        { do: 'The approver opens it from the bell or Reports › Approvals › Waiting for me and clicks Approve, Send back or Reject. A reason is needed to send back or reject.', see: 'The maker is told at once.' },
+        { do: 'The approver opens it from the bell or Transactions › My Tasks › To approve and clicks Approve, Send back or Reject. A reason is needed to send back or reject.', see: 'The maker is told at once.' },
       ] },
     ],
     mistakes: ['Thinking Save finished the job: goods have not left and nobody owes anything until Submit.', 'Leaving old drafts: the DRF number is not a document number, so do not give it to a customer or supplier.'] },
   { id: 'approval-setup', area: 'Setup', title: 'Decide what needs approval, and by whom', who: 'Owner',
-    intro: 'Quotations, sales orders, purchase orders, stock transfers and returns can each wait for approval. You set the rules once in Process Setup and publish them.',
+    intro: 'Quotations, sales orders, purchase orders, stock transfers and returns can each wait for approval. You set the rules once in Workflow Studio and publish them.',
     steps: [
       { title: 'Open the step', screen: 'settings:process', clicks: [
-        { do: 'Open Settings › Process Setup and click Sales, Purchase, Stock transfer or Accounts and stock entries.' },
+        { do: 'Open Settings › Workflow Studio and click Sales, Purchase, Stock transfer or Accounts, stock and staff entries.' },
         { do: 'Click Set up on the step, for example Sales order.', see: 'A side panel shows approval rules, allowed skips and mandatory fields.' },
       ] },
       { title: 'Add the rule', screen: 'settings:process', clicks: [
@@ -47,15 +47,34 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Saving a draft of the setup and forgetting to Publish: nothing changes for users until you publish.', 'Making the maker the only approver: nobody approves their own document.'] },
+  { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
+    intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
+    steps: [
+      { title: 'Choose the order', screen: 'settings:process', clicks: [
+        { do: 'Open Settings › Workflow Studio and click Sales or Purchase. Pick the company or a branch at the top.' },
+        { do: 'Under Business rules, choose the Order of sales documents or the Order of purchase documents.', see: 'The line below says what happens to stock and money.' },
+        { do: 'Tick any other order you also allow. Payment before delivery stands alone, so goods never leave unpaid.' },
+        { do: 'Click Publish and write a short note.', see: 'New orders follow it. Orders already started keep the order they started with.' },
+      ] },
+      { title: 'Sell with the invoice first', screen: 'sales:orders', clicks: [
+        { do: 'Submit the sales order, then raise the invoice from it.', see: 'The goods stay reserved in the store and the order says a delivery note is due.' },
+        { do: 'Open the invoice and send its delivery note. If payment comes first, receive the payment before that.', see: 'Stock leaves only now.' },
+      ] },
+      { title: 'Buy with the bill first', screen: 'procurement:orders', clicks: [
+        { do: 'Submit the purchase order, then enter the supplier bill from it.', see: 'The value waits in Goods in Transit.' },
+        { do: 'Receive the goods when they come.', see: 'You can receive only what is billed.' },
+      ] },
+    ],
+    mistakes: ['Saving the setup and forgetting to Publish: new orders still follow the old one.', 'Expecting an old order to change: it keeps the order of documents it started with.'] },
   { id: 'transfer-request', area: 'Stock', title: 'Ask another branch for stock: request, approve, dispatch, receive', who: 'The branch that needs it, then the branch that has it', industries: ['trading', 'retail', 'manufacturing', 'contracting'],
     intro: 'A branch that is short asks another branch. The other branch decides how much it can spare, sends it with a vehicle and driver, and the first branch counts it in. Each button shows only to the branch whose turn it is.',
     steps: [
       { title: 'Ask for the stock', screen: 'inventory:transfers', clicks: [
         { do: 'Click Request stock. Choose the warehouse to ask, your own warehouse, when it is needed and why.', see: 'Each line shows how many the other warehouse has available.' },
-        { do: 'Click Save, then Send request.', see: 'It shows Requested. You can still click Withdraw request.' },
+        { do: 'Click Save, then Submit.', see: 'It shows Requested. You can still click Withdraw request.' },
       ] },
       { title: 'Approve all or part', screen: 'inventory:transfers', clicks: [
-        { do: 'The other branch sees it on Home and in Reports › Approvals. They open it and click Approve.', see: 'A popup shows what was asked and what is available.' },
+        { do: 'The other branch sees it on Home and in Transactions › My Tasks. They open it and click Approve.', see: 'A popup shows what was asked and what is available.' },
         { do: 'Lower a quantity if you cannot send it all, and say why. Click Approve. Or click Reject with a reason.', see: 'It shows Approved or Part approved.' },
       ] },
       { title: 'Dispatch', screen: 'inventory:transfers', clicks: [
@@ -71,7 +90,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     ],
     mistakes: ['Receiving the full quantity when some is broken: report it on the line, or your stock will be wrong.', 'Using New transfer to ask for stock: that sends stock. Use Request stock to ask for it.'] },
   { id: 'amend-delete', area: 'Money', title: 'Correct a posted document: amend, delete or reverse', who: 'Owner and Finance',
-    intro: 'A mistake was found after posting. Amend keeps the number and date and replaces the posting. Delete removes it. A return or credit note reverses it and leaves both on record. Process Setup says who may amend or delete each kind of document.',
+    intro: 'A mistake was found after posting. Amend keeps the number and date and replaces the posting. Delete removes it. A return or credit note reverses it and leaves both on record. Workflow Studio says who may amend or delete each kind of document.',
     steps: [
       { title: 'Amend', screen: 'sales:invoices', clicks: [
         { do: 'Open the posted document and click Amend. Type the reason and click Open to amend.', see: 'The form opens with everything as it was. The date and number stay.' },
@@ -148,7 +167,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   'settings:process': { steps: [
     { title: 'Turn the draft step on or off', clicks: [
       { do: 'On a step such as Sales order or Delivery note, use Save as draft, then Submit.', see: 'On (the default): Save keeps a draft and Submit moves it on. Off: Save also submits, through the same approval rules.' },
-      { do: 'Accounts and stock entries holds the same switch for journals, post-dated cheques, stock entries and landed cost.' },
+      { do: 'Accounts, stock and staff entries holds the same switch for journals, post-dated cheques, stock entries, landed cost, stock counts, expense claims and leave requests.' },
     ] },
     { title: 'Say who may amend or delete after posting', clicks: [
       { do: 'On a delivery note, invoice, goods receipt, bill or payment, choose Owner and Finance, Owner only, or nobody.', see: 'Amend and Delete show on the posted document only to them.' },
@@ -163,7 +182,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   ], flows: ['draft-submit', 'approval-setup'] },
   'inventory:transfers': { steps: [
     { title: 'Ask another branch for stock', clicks: [
-      { do: 'Click Request stock, choose the warehouse to ask and your own, add the items and say why. Click Save, then Send request.', see: 'The other branch sees it on Home and in Approvals.' },
+      { do: 'Click Request stock, choose the warehouse to ask and your own, add the items and say why. Click Save, then Submit.', see: 'The other branch sees it on Home and in Approvals.' },
       { do: 'Awaiting my approval lists the requests other branches sent to you.' },
     ] },
     { title: 'Report short or damaged goods', clicks: [
@@ -195,7 +214,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   ] },
   'sales:returns': { steps: [
     { title: 'When returns are approved first', clicks: [
-      { do: 'If Process Setup asks for it, Save keeps a return request (SRR) and sends it for approval.', see: 'No stock moves and no credit note is made yet.' },
+      { do: 'If Workflow Studio asks for it, Save keeps a return request (SRR) and sends it for approval.', see: 'No stock moves and no credit note is made yet.' },
       { do: 'Once approved, open the request and click Post return and credit note.', see: 'The goods are back in stock and the credit note is issued.' },
     ] },
   ] },
@@ -253,10 +272,10 @@ export const SERVER_MASTER_HELP: Record<string, ScreenHelp> = {
 }
 
 export const DEC22_TERMS: Term[] = [
-  { term: 'Submit', meaning: 'The button that moves a draft on: to an approver if Process Setup asks for one, otherwise straight to posted.' },
+  { term: 'Submit', meaning: 'The button that moves a draft on: to an approver if Workflow Studio asks for one, otherwise straight to posted.' },
   { term: 'Draft number (DRF)', meaning: 'The temporary number of a saved draft. The document gets its own number, such as INV or GRN, when it is posted.' },
   { term: 'Amend', meaning: 'Correct a posted document with a reason. It keeps its number and date; the old posting is replaced by the new one.' },
-  { term: 'Process Setup', meaning: 'The screen where the Owner decides which steps are used, what needs approval and by whom.' },
+  { term: 'Workflow Studio', meaning: 'The screen where the Owner decides which steps are used, what needs approval and by whom.' },
   { term: 'Delegate', meaning: 'The person who decides approvals for someone who is away.' },
   { term: 'Part approved', meaning: 'A stock request where the other branch agreed to send less than was asked, with the reason.' },
   { term: 'Landed cost', meaning: 'The full cost of goods once freight, duty and clearing are added to the supplier\'s price.' },

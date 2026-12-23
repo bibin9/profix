@@ -27,6 +27,7 @@ import { quoteWinRate } from '../lib/winRate'
 import { costRestricted } from '../lib/costAccess'
 import { soPanelStatus } from '../lib/chain'
 import { useApp, moduleById, type Route } from '../lib/store'
+import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { useMedia } from '../Shell'
 import { key, invoiceBalance, avgCostAsOf, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
@@ -320,18 +321,19 @@ function Transfers() {
 
 /* ---------------- Procurement ---------------- */
 function PurchaseOrders() {
-  const { idx, openDrawer, user } = useApp()
+  const { idx, openDrawer, user, server } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useState('All')
   // BR-95: the status words follow receipt and billing (Pending Receipt, Partially Received, Pending Billing, Closed (Billed))
   const shown = new Map(idx.data.pos.map(p => [p.id, poStatusOf(idx.data, p)]))
   const rows: Row[] = [...idx.data.pos].reverse().filter(p => scope.has(p.wh) && (tab === 'All' || (!p.cancelled && shown.get(p.id) === tab))).map(p => ({
     _id: p.id, _by: p.createdBy ?? '', no: p.no, date: p.date, expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, status: shown.get(p.id)!,
-    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
-    overdue: !p.cancelled && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
+    value: p.lines.reduce((s, l) => s + l.qty * l.cost, 0), remaining: p.cancelled || p.draft ? 0 : p.lines.reduce((s, l) => s + (l.qty - l.received) * l.cost, 0),
+    overdue: !p.cancelled && !p.draft && p.status !== 'Received' && p.expected < today() ? daysBetween(p.expected, today()) : 0,
   }))
   // a short summary above the list (UX review 11 Dec, D8): what is still to come, what is late, what was ordered this month
-  const live = idx.data.pos.filter(p => scope.has(p.wh) && !p.cancelled)
+  // a draft is not ordered yet, so none of the three counts it (22 Dec)
+  const live = idx.data.pos.filter(p => scope.has(p.wh) && !p.cancelled && !p.draft)
   const openValue = live.reduce((s, p) => s + p.lines.reduce((x, l) => x + (l.qty - l.received) * l.cost, 0), 0)
   const late = live.filter(p => p.status !== 'Received' && p.expected < today()).length
   const month = today().slice(0, 7), spend = live.filter(p => p.date.startsWith(month)).reduce((s, p) => s + p.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0)
@@ -345,7 +347,7 @@ function PurchaseOrders() {
   return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
     mine={r => !!r._by && sameUser(String(r._by), user)}
-    tabs={{ value: tab, set: setTab, options: ['All', ...(idx.data.pos.some(p => !p.cancelled && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
+    tabs={{ value: tab, set: setTab, options: ['All', ...(server ? ['Draft'] : []), ...(idx.data.pos.some(p => !p.cancelled && !p.draft && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
       { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },
@@ -511,7 +513,7 @@ function ShareBar({ v, testid, label }: { v: number | null; testid?: string; lab
 }
 
 function SalesOrders() {
-  const { idx, openDrawer, server, can } = useApp()
+  const { idx, openDrawer, server, can, branchesAllowed } = useApp()
   const scope = useWhScope()
   const openBy = new Map<string, number>()
   for (const s of idx.data.salesOrders) if (scope.has(s.wh) && (s.status === 'Confirmed' || s.status === 'Partly delivered')) openBy.set(s.customerId, (openBy.get(s.customerId) ?? 0) + 1)
@@ -527,7 +529,7 @@ function SalesOrders() {
   return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
-    actions={<>{server && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
+    actions={<>{server && anyBranch(idx.data, branchesAllowed, deliversAlone) && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}
       {/* D14: shown only while a customer has two or more open orders here, the only time they can go together */}
       {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}
       {server && twoOpen && (can('sales', 'create') || can('finance', 'create')) && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'invoice' })} data-testid="so-multi-invoice">Invoice several orders</Btn>}

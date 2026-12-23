@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
@@ -8,7 +9,8 @@ import { nextDocNo } from '../numbering.js'
 import { D, Decimal } from '../money.js'
 import { warehouse, today } from '../stock.js'
 import { me } from '../app.js'
-import { invoiceOrder, deliverOrder, SO_LINE_LEFT } from './sales.js'
+import { invoiceOrder, deliverOrder, deliverInvoice, SO_LINE_LEFT } from './sales.js'
+import * as proc from '../process/engine.js'
 
 /* Pick lists (functionality list, item 3): the goods of several confirmed sales orders gathered in one walk round a
    warehouse. Lines are sorted by shelf; free stock is shared out oldest order first and what cannot be covered shows
@@ -56,7 +58,7 @@ async function readLists(tx: Tx, p: Principal, id?: string) {
 /** Confirmed orders in a warehouse with stock lines still to invoice and not on an open pick list. */
 async function readyOrders(tx: Tx, p: Principal, wh: string | null) {
   const branches = p.branches === 'all' ? null : p.branches
-  return (await tx.query<{ id: string; docNo: string; date: string; customer: string; wh: string; lines: { lineNo: number; sku: string; qty: string; value: string }[] }>(
+  const rows = (await tx.query<{ id: string; docNo: string; date: string; customer: string; wh: string; lines: { lineNo: number; sku: string; qty: string; value: string }[] }>(
     `SELECT o.id, o.doc_no AS "docNo", to_char(o.doc_date,'YYYY-MM-DD') AS date, c.name AS customer, o.wh,
             json_agg(json_build_object('lineNo', l.line_no, 'sku', l.sku, 'qty', ${SO_LINE_LEFT('l')}, 'value', round((l.net / l.qty) * ${SO_LINE_LEFT('l')}, 2)) ORDER BY l.line_no) AS lines
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id
@@ -66,6 +68,9 @@ async function readyOrders(tx: Tx, p: Principal, wh: string | null) {
         AND NOT EXISTS (SELECT 1 FROM pick_list_line x JOIN pick_list k ON k.company_id=x.company_id AND k.id=x.pick_id
                          WHERE x.company_id=o.company_id AND x.so_id=o.id AND k.status IN ('Open','Picked'))
       GROUP BY o.id, o.doc_no, o.doc_date, c.name, o.wh ORDER BY o.doc_date, o.doc_no`, [p.companyId, wh, branches])).rows
+  // Workflow Studio 2A: goods that wait for their payment go out from the paid invoice, not from a pick list
+  const chosen = await proc.chosenOrders(tx, p.companyId, 'sales_order', rows.map(r => r.id))
+  return rows.filter(r => !chosen.get(r.id)?.includes('pay_first'))
 }
 
 async function lockList(tx: Tx, p: Principal, id: string) {
@@ -182,20 +187,30 @@ export async function pickingRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     const id = (req.params as { id: string }).id
     const b = z.object({ date: docDate, vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
-    return withCompany(db, p.companyId, async tx => {
+    return orHold(app, req, { docType: 'delivery', path: `/pick-lists/${id}/deliver`, payload: req.body, text: 'Picked goods delivered and invoiced',
+      shown: async tx => (await tx.query<{ sku: string; qty: string }>('SELECT sku, sum(picked)::text AS qty FROM pick_list_line WHERE company_id=$1 AND pick_id=$2 AND picked > 0 GROUP BY sku ORDER BY sku', [p.companyId, id])).rows }, () => withCompany(db, p.companyId, async tx => {
       const k = await lockList(tx, p, id)
       if (k.status === 'Open') throw conflict('Confirm what was picked first.')
       if (k.status !== 'Picked') throw conflict(`${k.doc_no} is already ${k.status.toLowerCase()}.`)
       const rows = (await tx.query<{ so_id: string; so_line_no: number; picked: string }>(
         `SELECT l.so_id, l.so_line_no, l.picked FROM pick_list_line l JOIN sales_order o ON o.company_id=l.company_id AND o.id=l.so_id
           WHERE l.company_id=$1 AND l.pick_id=$2 AND l.picked > 0 ORDER BY o.doc_date, o.doc_no, l.so_line_no`, [p.companyId, id])).rows
-      const invoices: { invoiceNo: string; deliveryNo: string }[] = []
+      const invoices: { invoiceNo: string | null; deliveryNo: string }[] = []
       for (const soId of [...new Set(rows.map(r => r.so_id))]) {
         const mine = rows.filter(r => r.so_id === soId)
         // the order of the sale: the delivery note for what was picked, then the invoice for what it sent
         const picked = mine.map(r => ({ lineNo: r.so_line_no, qty: D(r.picked) }))
-        const dn = await deliverOrder(tx, p, soId, { date: b.date, vehicle: b.vehicle, lines: picked }, req.ip)
-        const inv = await invoiceOrder(tx, p, soId, { date: b.date, lines: picked }, req.ip)
+        // (Workflow Studio 2A: or in the order of documents this sales order follows)
+        const f = await proc.saleOrder(tx, p, { so: soId })
+        if (f.includes('pay_first')) throw proc.outOfTurn('This order is paid before its goods go out. Raise its invoice, receive the payment, then send the delivery note from the invoice.')
+        if (!f.includes('together') && f.includes('delivery_first')) {
+          const dn = await deliverOrder(tx, p, soId, { date: b.date, vehicle: b.vehicle, lines: picked }, req.ip)
+          invoices.push({ invoiceNo: null, deliveryNo: dn.docNo })
+          continue
+        }
+        const first = f.includes('together') ? await deliverOrder(tx, p, soId, { date: b.date, vehicle: b.vehicle, lines: picked }, req.ip, 'together') : null
+        const inv = await invoiceOrder(tx, p, soId, { date: b.date, lines: picked, delivered: !!first }, req.ip)
+        const dn = first ?? await deliverInvoice(tx, p, inv.id, { date: b.date, vehicle: b.vehicle }, req.ip)
         await tx.query('UPDATE pick_list_line SET invoice_id=$4 WHERE company_id=$1 AND pick_id=$2 AND so_id=$3', [p.companyId, id, soId, inv.id])
         invoices.push({ invoiceNo: inv.docNo, deliveryNo: dn.docNo })
       }
@@ -203,7 +218,7 @@ export async function pickingRoutes(app: FastifyInstance) {
       await audit(tx, p, 'deliver', 'pick_list', id, { status: 'Picked' }, { status: 'Delivered', invoices }, req.ip)
       const l = (await readLists(tx, p, id))[0]!
       return { ...l, actions: actions(p, l), invoices }
-    })
+    }))
   })
 
   app.post('/pick-lists/:id/cancel', async req => {

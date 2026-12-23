@@ -50,7 +50,7 @@ test('setup (owner): a storekeeper for Abu Dhabi only, and stock at Sharjah to a
   await call(page, '/adjustments', { wh: 'WH-SHJ', reason: 'found', lines: [{ sku: SKU, qty: 300, unitCost: 4 }] })
 })
 
-test('Abu Dhabi asks Sharjah for 100 from the Transfers list: Save makes a draft, Send request submits it', async ({ page }) => {
+test('Abu Dhabi asks Sharjah for 100 from the Transfers list: Save makes a draft, Submit sends it', async ({ page }) => {
   await signIn(page, AUH_EMAIL)
   await page.goto('/#/inventory/transfers'); await ready(page)
   await page.getByTestId('request-transfer').click()
@@ -64,7 +64,8 @@ test('Abu Dhabi asks Sharjah for 100 from the Transfers list: Save makes a draft
   await expect(d.getByTestId(`trq-avail-${SKU}`)).toContainText(/available/)
   // Save waits for the reason
   await expect(d.getByTestId('trq-save')).toBeDisabled()
-  await d.getByTestId('trq-reason').fill('Site order for Mussafah')
+  // typed within milliseconds of the popup opening, the text is sometimes dropped while the stock figures load: type until it stays
+  await expect(async () => { await d.getByTestId('trq-reason').fill('Site order for Mussafah'); await page.waitForTimeout(150); await expect(d.getByTestId('trq-reason')).toHaveValue('Site order for Mussafah', { timeout: 500 }) }).toPass()
   await shot(page, 'trq-01-request-form-abu-dhabi')
   await d.getByTestId('trq-save').click()
   await expect(toast(page)).toContainText(/saved as a draft/)
@@ -92,9 +93,9 @@ test('Sharjah sees it on Home and in Approvals, approves 80 of 100 with a reason
   await expect(page.getByTestId('home-trq-waiting')).toContainText(req.docNo)
   await shot(page, 'trq-04-home-waiting-sharjah')
   await page.goto('/#/reports/approvals'); await page.reload(); await ready(page)
-  await expect(page.getByTestId('appr-trq-waiting')).toContainText(req.docNo)
+  await expect(page.getByTestId(`pa-row-${req.docNo}`)).toContainText('100 × ' + SKU) // My Tasks: in the one list, 22 Dec
   await shot(page, 'trq-05-approvals-waiting-sharjah')
-  await page.getByTestId(`trq-open-${req.docNo}`).click()
+  await page.getByTestId(`pa-review-${req.docNo}`).click()
   const d = drawer(page)
   await expect(d).toContainText(req.docNo)
   // only the sending branch's steps: Approve and Reject; no Receive, no Withdraw

@@ -1,3 +1,4 @@
+import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useState } from 'react'
 import { ClipboardList, PackageCheck, PackageSearch, Truck, Printer } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -43,7 +44,7 @@ function DemoPickLists() {
 
   return (
     <div>
-      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers and invoices every order on it.</span>}
+      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
         actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />
@@ -105,6 +106,8 @@ function ServerPickLists() {
   const [picked, setPicked] = useState<Record<string, string>>({})
   useEffect(() => { if (wh) pickListsOnServer(wh).then(setData, () => setData({ lists: [], ready: [] })) }, [wh, idx.data])
   const lists = data?.lists ?? [], ready = data?.ready ?? []
+  // Workflow Studio 1B: its delivery kept as a draft that waits for approval takes the place of the buttons
+  const waits = useDraftsFrom(open ?? '')
   const sel = lists.find(p => p.id === open)
   const whName = (id: string) => d.warehouses.find(w => w.id === id)?.name ?? id
   const n = (x: string | null) => Number(x ?? 0)
@@ -126,12 +129,14 @@ function ServerPickLists() {
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
   const create = () => void serverAct(() => createPickListOnServer(wh, ticked), r => `Pick list ${r.docNo} created for ${ticked.length} order${ticked.length === 1 ? '' : 's'}.`).then(r => { if (r) { setTicked([]); setOpen(r.id); setPicked({}) } })
   const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
-  const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => `${x.invoiceNo} with ${x.deliveryNo}`).join(', ')}.`)
+  const deliver = (p: SPickList) => void serverAct(() => deliverPickListOnServer(p.id), r => `Delivered: ${r.invoices.map(x => x.invoiceNo ? `${x.invoiceNo} with ${x.deliveryNo}` : x.deliveryNo).join(', ')}.`)
   const cancel = (p: SPickList) => void serverAct(() => cancelPickListOnServer(p.id), 'Pick list cancelled. The orders are ready to pick again.')
+  // Workflow Studio 2A: an order whose invoice only follows its delivery note leaves on the note alone
+  const noteOnly = (p: SPickList) => p.lines.some(l => { const o = idx.data.salesOrders.find(s => s.id === l.soId)?.saleOrder; return !!o && o.includes('delivery_first') && !o.includes('together') })
   const invoices = (p: SPickList) => [...new Map(p.lines.filter(l => l.invoiceId).map(l => [l.invoiceId!, l.invoiceNo ?? ''])).entries()]
   return (
     <div>
-      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers and invoices every order on it.</span>}
+      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
         actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]); setOpen(null) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />
@@ -159,11 +164,12 @@ function ServerPickLists() {
             <td className="num">{sel.actions.includes('confirm') ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
             <td className="small">{l.orders.join(', ')}</td></tr>)}</tbody>
         </table></div>
+        <DraftsFrom rows={waits} />
         <div className="inline-form">
           {sel.actions.includes('confirm') && <Btn variant="primary" disabled={busy} onClick={() => confirm(sel)} data-testid="pick-confirm">Confirm picked</Btn>}
-          {sel.actions.includes('deliver') && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">Deliver and invoice</Btn>}
-          {sel.actions.includes('cancel') && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
-          {sel.status === 'Delivered' && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}
+          {sel.actions.includes('deliver') && !waits.length && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">{noteOnly(sel) ? 'Deliver' : 'Deliver and invoice'}</Btn>}
+          {sel.actions.includes('cancel') && !waits.length && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
+          {sel.status === 'Delivered' && invoices(sel).length > 0 && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}
         </div>
       </Section>}
 

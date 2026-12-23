@@ -1,3 +1,4 @@
+import { TaskCount } from './components/TaskCount'
 import { RefreshRound } from './components/ListTools'
 import { TallyKeys } from './components/TallyKeys'
 import { itemCatPath } from './lib/catalogue'
@@ -10,6 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, Building2, Settings, ChevronsLeft, ChevronsRight, Search, Plus, Presentation, Pin, Bookmark, ChevronDown, PanelLeft, PanelTop, Home, ChevronRight, Moon, Sun, Languages, Menu, ScanLine, Rows3, Rows4, LogOut, Compass, ArrowLeftRight, IdCard, Eye, EyeOff, PencilLine, FolderKanban, Factory, BookOpen, ReceiptText, X, ArrowLeft, CalendarDays, RotateCcw } from 'lucide-react'
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
+import { DEFAULT_FONT, FONTS, loadAllFonts } from './lib/fonts'
 import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, defaultPrefs, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
 import { cx, fmtDate, newLabel } from './lib/util'
@@ -82,7 +84,7 @@ const PAGE_BLURB: Record<string, string> = {
   'reports:sales-margin': 'Revenue, cost and gross margin by invoice line.', 'reports:stock-valuation': 'Quantity and value on hand at each location.',
   'finance:financial-statements': 'Trial balance, P&L, balance sheet, cash flow, cost centres and budget, as tabs.',
   'reports:receivables-aging': 'What customers owe, by how overdue it is.', 'reports:library': 'The full list of reports.', 'reports:low-stock': 'Locations below the reorder level.', 'reports:stock-status': 'On hand, committed, available, back order, in transit and on order per item.',
-  'reports:overview': 'Key figures and charts on one page.', 'reports:approvals': 'Documents waiting for your approval.', 'reports:help': 'How each screen works, step by step.',
+  'reports:overview': 'Key figures and charts on one page.', 'reports:approvals': 'Every approval in one list: yours to decide, sent, returned and done.', 'reports:help': 'How each screen works, step by step.',
   'reports:builder': 'Make your own report: rows, columns, totals and charts.', 'reports:assist': 'Ask a question about your books in plain words.',
   'reports:ledger': 'Every stock movement, with opening and closing quantity.', 'reports:in-transit': 'Transfers dispatched but not yet received, and imports billed but not yet received.',
   'reports:procurement-status': 'Orders, receipts and bills, and what is still open.', 'reports:stock-aging': 'How long stock has been sitting, by age band.',
@@ -482,8 +484,8 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
       {edit && <Eye_ hidden={off('transactions', 'home')} label="All Transactions" onClick={() => edit.togglePage('transactions', 'home')} testid="eye-transactions-home" />}
     </div>}
     {approvals && <div className={cx(row, off('reports', 'approvals') && 'menu-off')}>
-      <button className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} title={t('Documents waiting for your approval.')} data-testid="tnav-approvals">{t('Approvals')}</button>
-      {edit && <Eye_ hidden={off('reports', 'approvals')} label="Approvals" onClick={() => edit.togglePage('reports', 'approvals')} testid="eye-reports-approvals" />}
+      <button className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} title={t('Every approval in one list: yours to decide, sent, returned and done.')} data-testid="tnav-approvals">{t('My Tasks')}<TaskCount /></button>
+      {edit && <Eye_ hidden={off('reports', 'approvals')} label="My Tasks" onClick={() => edit.togglePage('reports', 'approvals')} testid="eye-reports-approvals" />}
     </div>}</>} groups={groups.map(g => {
       const o = isOpen(g.id)
       const mine = txs.filter(x => x.group === g.id)
@@ -823,6 +825,8 @@ function UserMenu() {
   const [open, setOpen] = useState(false)
   const close = useMemo(() => () => setOpen(false), [])
   const ref = useDismiss(open, close, JSON.stringify(route))
+  // each font's name is written in that font, so the list needs their files once it opens
+  useEffect(() => { if (open) loadAllFonts() }, [open])
   return (
     <div className="popover-anchor" ref={ref}>
       <InstallSteps />
@@ -853,12 +857,17 @@ function UserMenu() {
           </div>
           <div className="ts-pick" role="group" aria-label={t('Text size')} data-testid="text-size">
             <span className="small muted">{t('Text size')}</span>
-            {([['normal', 'A', 'Normal text'], ['large', 'A', 'Large text'], ['larger', 'A', 'Larger text']] as const).map(([id, a, name], i) => <button key={id} type="button" role="menuitemradio" aria-checked={(prefs.textSize ?? 'normal') === id} aria-label={t(name)} title={t(name)}
+            {([['smaller', 'A', 'Smaller text'], ['small', 'A', 'Small text'], ['normal', 'A', 'Normal text'], ['large', 'A', 'Large text'], ['larger', 'A', 'Larger text']] as const).map(([id, a, name], i) => <button key={id} type="button" role="menuitemradio" aria-checked={(prefs.textSize ?? 'normal') === id} aria-label={t(name)} title={t(name)}
               className={cx('ts-opt', `ts-opt-${i}`, (prefs.textSize ?? 'normal') === id && 'on')} onClick={() => setPrefs(p => ({ ...p, textSize: id === 'normal' ? undefined : id }))} data-testid={`text-size-${id}`}>{a}</button>)}
           </div>
+          <div className="font-pick" role="group" aria-label={t('Font')} data-testid="font-pick">
+            <span className="small muted">{t('Font')}</span>
+            {FONTS.map(f => <button key={f.id} type="button" role="menuitemradio" aria-checked={(prefs.font ?? DEFAULT_FONT) === f.id} className={cx('font-opt', `font-opt-${f.id}`, (prefs.font ?? DEFAULT_FONT) === f.id && 'on')}
+              onClick={() => setPrefs(p => ({ ...p, font: f.id === DEFAULT_FONT ? undefined : f.id }))} data-testid={`font-${f.id}`}>{t(f.name)}</button>)}
+          </div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, density: p.density === 'compact' ? 'comfortable' : 'compact' })) }} data-testid="density-menu">{prefs.density === 'compact' ? <Rows3 size={15} /> : <Rows4 size={15} />} {t(prefs.density === 'compact' ? 'Comfortable tables' : 'Compact tables')}</button>
-          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => { const d = defaultPrefs(); return { ...p, navLayout: d.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, textSize: undefined } }); toast('info', t('Display set back to the standard look.')) }}
-            title={t('Menu, colours, text size and table spacing go back to the standard look. Your data and reports are not changed.')} data-testid="display-reset"><RotateCcw size={15} /> {t('Reset display')}</button>
+          <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => { const d = defaultPrefs(); return { ...p, navLayout: d.navLayout, sidebarCollapsed: false, presentation: false, dark: undefined, look: undefined, density: undefined, font: undefined, textSize: undefined } }); toast('info', t('Display set back to the standard look.')) }}
+            title={t('Menu, colours, font, text size and table spacing go back to the standard look. Your data and reports are not changed.')} data-testid="display-reset"><RotateCcw size={15} /> {t('Reset display')}</button>
           <InstallAppItem onDone={close} />
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports', page: 'help' }) }} data-testid="menu-help"><BookOpen size={15} /> {t('Help & User Manual')}</button>
           <button role="menuitem" onClick={() => { setOpen(false); navigate({ module: 'reports' }); setTimeout(() => setTour(true), 250) }} data-testid="tour-start"><Compass size={15} /> {t('Take the product tour')}</button>

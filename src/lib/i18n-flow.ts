@@ -1,5 +1,11 @@
 /** Arabic for the continuous document workflow (BRD v1.2, BR-49 line flags, BR-52/53 price history, BR-54/55/57 linked documents and next steps). */
 export const FLOW_AR: Record<string, string> = {
+  'Withdrawn': 'مسحوب',
+  'Why is it moved?': 'لماذا يُنقل؟',
+  'Who should decide it': 'من يجب أن يقرر',
+  'Reassign': 'إعادة تعيين',
+  'Withdraw': 'سحب',
+  'Withdraw from approval': 'سحب من الاعتماد',
   // line flags (BR-49)
   'here': 'هنا', 'available': 'متاح', 'in': 'في', 'Last': 'الأخير', 'First from them': 'أول شراء منهم', 'First sale to them': 'أول بيع لهم', 'Bottom': 'الحد الأدنى',
   'On order': 'قيد الطلب', 'In other stores': 'في مخازن أخرى', 'Best supplier': 'أفضل مورد', 'Best': 'الأفضل', 'Go to the line': 'انتقل إلى السطر',

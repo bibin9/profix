@@ -48,7 +48,9 @@ export function poReceiptLine(po: { status: POStatus; cancelled?: boolean; lines
  * everything is in (or the order is closed) and some received units are not billed yet, it is the bill.
  */
 export type PoNextStep = 'receive' | 'bill'
-export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: number }): PoNextStep | undefined {
+/** Workflow Studio 2A (billFirst): where the bill comes before the goods, goods already billed come in first, then the next bill. */
+export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: number; billFirst?: { onTheWay: number } }): PoNextStep | undefined {
+  if (f.billFirst && f.billFirst.onTheWay < 0.0001 && f.unbilled > 0.0001) return 'bill'
   if (f.canReceive && f.toCome > 0.0001) return 'receive'
   if (f.unbilled > 0.0001) return 'bill'
   return undefined
@@ -61,13 +63,15 @@ export function poNextStep(f: { canReceive: boolean; toCome: number; unbilled: n
  *   some received, more to come:              Partially Received
  *   everything received (or closed short), some received goods not billed yet: Pending Billing
  *   everything received and billed:            Closed (Billed)
+ *   saved, not submitted yet (server):         Draft
  * Waiting for approval and Cancelled are as before.
  */
-export type PoShownStatus = 'Awaiting approval' | 'Pending Receipt' | 'Partially Received' | 'Pending Billing' | 'Closed (Billed)' | 'Cancelled'
+export type PoShownStatus = 'Draft' | 'Awaiting approval' | 'Pending Receipt' | 'Partially Received' | 'Pending Billing' | 'Closed (Billed)' | 'Cancelled'
 /** The filter tabs on the purchase order list, in the order an order moves through them. */
 export const PO_STATUS_TABS: PoShownStatus[] = ['Pending Receipt', 'Partially Received', 'Pending Billing', 'Closed (Billed)']
-export function poShownStatus(po: { status: POStatus; cancelled?: boolean }, unbilled: boolean): PoShownStatus {
+export function poShownStatus(po: { status: POStatus; cancelled?: boolean; draft?: boolean }, unbilled: boolean): PoShownStatus {
   if (po.cancelled) return 'Cancelled'
+  if (po.draft) return 'Draft'
   if (po.status === 'Open') return 'Pending Receipt'
   if (po.status === 'Received') return unbilled ? 'Pending Billing' : 'Closed (Billed)'
   return po.status

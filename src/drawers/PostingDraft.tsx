@@ -1,11 +1,11 @@
 /* BR-104 stage 3 (20 Dec BRD; PROfix save concept): a posting document saved as a draft.
- * Save on an invoice, delivery note, return, goods receipt, bill, receipt, payment, journal, cheque, stock entry or landed
- * cost keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
+ * Save on an invoice, delivery note, return, goods receipt, bill, receipt, payment, journal, cheque, stock entry, landed
+ * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Send, Pencil, Trash2, FileClock } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Send, Pencil, Trash2, FileClock, Check } from 'lucide-react'
 import { useApp, WithBooks, type DrawerSpec } from '../lib/store'
 import { asReversed } from '../lib/asReversed'
 import type { Data } from '../lib/types'
@@ -15,7 +15,10 @@ import { Btn, Actions } from './common'
 import { Attachments } from '../components/Attachments'
 import { RecordDetails } from '../components/RecordDetails'
 import { History } from '../components/Approvals'
-import { fmtAED, fmtDate, fmtQty } from '../lib/util'
+import { ProcessBox } from '../components/ProcessBox'
+import { procOf, type ProcDocType } from '../lib/process'
+import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
+import { countSheet } from '../lib/stock'
 import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
 
 /** The open drafts of one or more document types, read again whenever a draft is saved, submitted or deleted. */
@@ -48,7 +51,7 @@ export function DraftsFrom({ rows }: { rows: SPostingDraft[] }) {
   if (!rows.length) return null
   return <div className="callout" data-testid="drafts-from">
     {rows.map(d => <div key={d.id} className="wh-row drafts-from-row"><span><b>{tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })}</b>{d.amount != null ? ` · ${fmtAED(Number(d.amount))}` : ''}{d.createdByName ? ` · ${d.createdByName}` : ''} · <span className="muted">{tx('Not posted yet.')}</span></span>
-      <Btn size="sm" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`draft-from-${d.docType}`}>{d.actions.includes('submit') ? 'Open to submit' : 'Open draft'}</Btn></div>)}
+      <Btn size="sm" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`draft-from-${d.docType}`}>{d.approval?.status === 'approved' && d.actions.includes('submit') ? 'Open to post' : d.actions.includes('submit') ? 'Open to submit' : 'Open draft'}</Btn></div>)}
   </div>
 }
 
@@ -71,6 +74,9 @@ export function draftFormSpec(d: Pick<SPostingDraft, 'docType' | 'id'> & { form?
     case 'stock_entry': return { kind: 'ste-new', purpose: (f.purpose as 'Material Issue' | 'Material Receipt' | 'Damage') ?? 'Material Issue', ...of }
     case 'pdc': return { kind: 'pdc-new', direction: f.direction === 'out' ? 'out' : 'in', ...of }
     case 'landed_cost': return { kind: 'lcv-new', ...of }
+    case 'stock_count': return { kind: 'count-new', ...of }
+    case 'expense_claim': return { kind: 'claim-new', ...of }
+    case 'leave': return { kind: 'leave-new', ...of }
   }
   return null
 }
@@ -93,11 +99,46 @@ export function postedSpec(s: Pick<PostingSubmitted, 'view' | 'docId' | 'result'
     case 'pdc': return { kind: 'pdc', id }
     case 'ste': return { kind: 'ste', id }
     case 'landed': return { kind: 'lcv', id }
+    case 'claim': return { kind: 'claim', id }
   }
   return null
 }
 
+/** Who the document is for, in its own words: a count has a warehouse, a claim and a leave request an employee (22 Dec). */
+const PARTY_WORDS: Partial<Record<PostingDocType, string>> = { stock_count: 'Warehouse', expense_claim: 'Employee', leave: 'Employee' }
+/** A claim or a leave request is sent for a decision when it is submitted; nothing is posted by it yet. */
+const STAFF_DOCS: PostingDocType[] = ['expense_claim', 'leave']
+/** What Submit did, in the document's own words. */
+function submittedWords(d: SPostingDraft, r: PostingSubmitted): string {
+  if (!r.submitted) return tf('{no} sent for approval. {why}. Nothing is posted yet.', { no: r.draftNo, why: r.waiting ?? '' })
+  if (STAFF_DOCS.includes(d.docType)) return tf('{type} {no} submitted from draft {draft}. It now waits for approval.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo })
+  if (d.docType === 'stock_count' && !r.docNo) return tf('Count {draft} submitted: everything counted matches the stock, so there is nothing to post.', { draft: r.draftNo })
+  return tf('{type} {no} posted from draft {draft}.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo })
+}
+
+/** A count's lines: what was counted, what the system holds now, and the difference Submit would post. */
+function CountLines({ payload, system }: { payload: Record<string, unknown>; system: Record<string, number> }) {
+  const { idx } = useApp()
+  const wh = String(payload.wh ?? '')
+  const now = useMemo(() => new Map(countSheet(idx.data, wh).map(s => [s.sku, s.book])), [idx, wh])
+  const rows = (payload.counts as { sku: string; qty: string }[]).map(c => { const sys = now.get(c.sku) ?? 0; return { sku: c.sku, counted: Number(c.qty), sys, diff: Number(c.qty) - sys, moved: c.sku in system && Math.abs(system[c.sku]! - sys) > 0.0001 } })
+  const moved = rows.filter(r => r.moved).map(r => r.sku)
+  return <>
+    {moved.length > 0 && <div className="callout warn" data-testid="pdraft-count-moved">{tf('Stock of {skus} has moved since this count was saved. Count them again and edit the draft before you submit it, or the movement is undone by the count.', { skus: moved.join(', ') })}</div>}
+    <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('System')}</th><th className="num">{tx('Counted')}</th><th className="num">{tx('Difference')}</th></tr></thead>
+      <tbody>{rows.map(r => <tr key={r.sku} className={r.diff ? 'row-warn' : undefined}><td>{r.sku} · {idx.items.get(r.sku)?.name ?? ''}</td><td className="num">{fmtQty(r.sys)}</td><td className="num">{fmtQty(r.counted)}</td><td className="num">{r.diff > 0 ? '+' : ''}{fmtQty(r.diff)}</td></tr>)}</tbody></table></Section>
+  </>
+}
+
 const STATUS_WORDS: Record<SPostingDraft['status'], string> = { draft: 'Draft', submitting: 'Submitting', submitted: 'Submitted' }
+/** Workflow Studio 1B: where a draft stands with its approval, in one word. */
+const APPROVAL_WORDS: Record<string, [string, 'amber' | 'green' | 'red' | 'blue']> = { pending: ['Waiting for approval', 'blue'], approved: ['Approved, to post', 'green'], rejected: ['Rejected', 'red'], sent_back: ['Sent back', 'red'] }
+function DraftStatus({ d }: { d: SPostingDraft }) {
+  const a = d.status === 'draft' && d.approval ? APPROVAL_WORDS[d.approval.status] : undefined
+  if (d.lastError && d.status === 'draft' && d.approval?.status !== 'pending') return <Badge tone="red">{tx('Submit refused')}</Badge>
+  if (a) return <Badge tone={a[1]}>{tx(a[0])}</Badge>
+  return <Badge tone={d.status === 'submitted' ? 'green' : 'amber'}>{tx(STATUS_WORDS[d.status])}</Badge>
+}
 
 /** Loads a draft for Edit, then draws its form with it. */
 export function DraftLoader({ id, children, amend }: { id: string; children: (d: DraftEdit) => ReactNode; amend?: DraftEdit['amend'] }) {
@@ -143,6 +184,10 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
     return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Account')}</th><th>{tx('Narration')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.account)} · {idx.data.accounts.find(a => a.code === l.account)?.name ?? ''}</td><td>{String(l.narration ?? '')}</td><td className="num">{n(l.debit) ? fmtAED(n(l.debit)) : ''}</td><td className="num">{n(l.credit) ? fmtAED(n(l.credit)) : ''}</td></tr>)}</tbody></table></Section>
   }
+  if (lines.some(l => 'account' in l && 'description' in l && 'amount' in l && 'withVat' in l)) {
+    return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
+      <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.description)}</td><td>{String(l.account)} · {idx.data.accounts.find(a => a.code === l.account)?.name ?? ''}</td><td className="num">{fmtAED(n(l.amount))}</td><td className="num">{l.withVat ? fmtAED(round2(n(l.amount) * 0.05)) : '—'}</td></tr>)}</tbody></table></Section>
+  }
   if (lines.some(l => 'label' in l && 'amount' in l)) {
     return <Section title={tx('Charges')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Charge')}</th><th className="num">{tx('Amount')}</th></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.label)}</td><td className="num">{fmtAED(n(l.amount))}</td></tr>)}</tbody></table></Section>
@@ -168,17 +213,23 @@ export function PostingDraftView({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id])
   useOnRefresh(() => void load())
+  // decided or taken back here: read again, here and in the lists that show it
+  const seen = useRef(idx.data)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (seen.current === idx.data) return; seen.current = idx.data; void load(); window.dispatchEvent(new Event('profix-drafts')) }, [idx.data])
   if (!d) return <Drawer title={tx('Draft')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
   const may = (a: string) => d.actions.includes(a)
-  const submit = () => void serverAct(() => submitPostingDraftOnServer(d.id), r => tf('{type} {no} posted from draft {draft}.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo }))
-    .then(r => { window.dispatchEvent(new Event('profix-drafts')); if (!r) { void load(); return } const to = postedSpec(r); if (to) openDrawer(to, true); else closeDrawer() })
+  const staff = STAFF_DOCS.includes(d.docType)
+  const submit = () => void serverAct(() => submitPostingDraftOnServer(d.id), r => submittedWords(d, r))
+    .then(r => { window.dispatchEvent(new Event('profix-drafts')); if (!r || !r.submitted) { void load(); return } const to = postedSpec(r); if (to) openDrawer(to, true); else closeDrawer() })
   const del = () => void serverAct(() => deletePostingDraftOnServer(d.id), r => tf('Draft {no} deleted. Nothing had been posted.', { no: r.draftNo }))
     .then(r => { setAsk(false); if (r) { window.dispatchEvent(new Event('profix-drafts')); closeDrawer() } })
   const edit = () => { const to = draftFormSpec(d); if (to) openDrawer(to, true) }
   const branch = d.branchId ? idx.branches.get(d.branchId)?.name ?? d.branchId : ''
-  const status = <Badge tone={d.status === 'submitted' ? 'green' : 'amber'}>{tx(STATUS_WORDS[d.status])}</Badge>
+  const status = <DraftStatus d={d} />
+  const approved = d.approval?.status === 'approved'
   return (
-    <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx('Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
+    <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
       aside={<AsideBlock title="Draft">
         <AsideRow label="Saved by">{d.createdByName || '—'}</AsideRow>
@@ -186,23 +237,26 @@ export function PostingDraftView({ id }: { id: string }) {
         {d.updatedByName && d.updatedAt !== d.createdAt && <AsideRow label="Last changed by">{d.updatedByName}</AsideRow>}
         {branch && <AsideRow label="Branch">{branch}</AsideRow>}
         <AsideRow label="Age">{tf('{n} days', { n: d.ageDays })}</AsideRow>
-        {d.submittedDocNo && <AsideRow label="Posted as">{d.submittedDocNo}</AsideRow>}
+        {d.submittedDocNo && <AsideRow label={staff ? 'Submitted as' : 'Posted as'}>{d.submittedDocNo}</AsideRow>}
       </AsideBlock>}
       footer={<Actions>
         {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
-        {may('submit') && <Btn variant="primary" icon={<Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">Submit</Btn>}
+        {may('submit') && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved ? 'Post' : 'Submit'}</Btn>}
       </Actions>}>
       <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
+        {d.status === 'draft' && <ProcessBox docType={d.docType as ProcDocType} id={d.id} no={d.draftNo} {...procOf(d)} />}
         {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
         <div className="form-grid">
           <Field label="Document">{tx(d.typeLabel)}</Field>
-          {d.party && <Field label="Customer or supplier"><span data-testid="pdraft-party">{d.party}</span></Field>}
+          {d.party && <Field label={PARTY_WORDS[d.docType] ?? 'Customer or supplier'}><span data-testid="pdraft-party">{d.party}</span></Field>}
           {d.date && <Field label="Date">{fmtDate(d.date)}</Field>}
           {d.amount != null && <Field label="Amount"><b data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b></Field>}
           {d.summary && <Field label="Details" wide>{d.summary}</Field>}
         </div>
+        {d.docType === 'stock_count' && Array.isArray(d.payload?.counts) && <CountLines payload={d.payload} system={(d.form?.system ?? {}) as Record<string, number>} />}
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
-        <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />
+        {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}
+        {!staff && <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />}
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
         <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>
       </div>
@@ -218,15 +272,16 @@ export function PostingDraftView({ id }: { id: string }) {
 export function PostingDraftTable({ rows }: { rows: SPostingDraft[] | null }) {
   const { openDrawer } = useApp()
   if (!rows) return <p className="muted" style={{ padding: 14 }}>{tx('Loading drafts…')}</p>
+  const party = tx(rows.length && rows.every(d => PARTY_WORDS[d.docType] === PARTY_WORDS[rows[0]!.docType]) ? PARTY_WORDS[rows[0]!.docType] ?? 'Customer or supplier' : 'For')
   if (!rows.length) return <p className="muted" style={{ padding: 14 }} data-testid="pdraft-none">{tx('No drafts. Save keeps a document here until it is submitted.')}</p>
   return (
-    <table className="dt line-cards" data-testid="pdraft-table"><thead><tr><th>{tx('Draft')}</th><th>{tx('Date')}</th><th>{tx('Customer or supplier')}</th><th>{tx('Details')}</th><th className="num">{tx('Amount')}</th><th>{tx('Saved by')}</th><th>{tx('Age')}</th><th>{tx('Status')}</th></tr></thead>
+    <table className="dt line-cards" data-testid="pdraft-table"><thead><tr><th>{tx('Draft')}</th><th>{tx('Date')}</th><th>{party}</th><th>{tx('Details')}</th><th className="num">{tx('Amount')}</th><th>{tx('Saved by')}</th><th>{tx('Age')}</th><th>{tx('Status')}</th></tr></thead>
       <tbody>{rows.map(d => <tr key={d.id} className="clickable" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`pdraft-row-${d.draftNo}`}>
         <td data-label={tx('Draft')}><button type="button" className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'posting-draft', id: d.id }) }}><b>{d.draftNo}</b></button></td>
-        <td data-label={tx('Date')}>{d.date ? fmtDate(d.date) : ''}</td><td data-label={tx('Customer or supplier')}>{d.party}</td><td data-label={tx('Details')}>{d.summary}</td>
+        <td data-label={tx('Date')}>{d.date ? fmtDate(d.date) : ''}</td><td data-label={party}>{d.party}</td><td data-label={tx('Details')}>{d.summary}</td>
         <td className="num" data-label={tx('Amount')}>{d.amount != null ? fmtAED(Number(d.amount)) : ''}</td><td data-label={tx('Saved by')}>{d.createdByName}</td>
         <td data-label={tx('Age')}>{d.ageDays > 30 ? <Badge tone="red">{tf('{n} days', { n: d.ageDays })}</Badge> : tf('{n} days', { n: d.ageDays })}</td>
-        <td data-label={tx('Status')}>{d.lastError ? <Badge tone="red">{tx('Submit refused')}</Badge> : <Badge tone="amber">{tx(STATUS_WORDS[d.status])}</Badge>}</td>
+        <td data-label={tx('Status')}><DraftStatus d={d} /></td>
       </tr>)}</tbody></table>
   )
 }
@@ -238,13 +293,15 @@ export function MyPostingDrafts() {
   // all types: an empty list of types asks for every type (filtered below)
   if (!server || !rows || !rows.length) return null
   const old = rows.filter(d => d.ageDays > 30).length
+  // sent and waiting for someone else: not one of those still to submit
+  const waits = rows.filter(d => d.approval?.status === 'pending').length
   return (
     <div className="callout" style={{ margin: '12px 0' }} data-testid="home-my-drafts">
-      <b><FileClock size={15} aria-hidden /> {tf('My drafts: {n} not yet submitted', { n: rows.length })}</b>{old > 0 && <> <Badge tone="red">{tf('{n} older than 30 days', { n: old })}</Badge></>}
+      <b><FileClock size={15} aria-hidden /> {tf('My drafts: {n} not yet submitted', { n: rows.length - waits })}</b>{waits > 0 && <> <Badge tone="blue">{tf('{n} waiting for approval', { n: waits })}</Badge></>}{old > 0 && <> <Badge tone="red">{tf('{n} older than 30 days', { n: old })}</Badge></>}
       <ul className="small" style={{ margin: '6px 0 0', paddingInlineStart: 18 }}>
         {rows.slice(0, 5).map(d => <li key={d.id}>
           <button type="button" className="link" onClick={() => openDrawer({ kind: 'posting-draft', id: d.id })} data-testid={`home-draft-${d.draftNo}`}><b>{d.draftNo}</b></button>
-          {' · '}{tx(d.typeLabel)}{d.party ? ` · ${d.party}` : ''}{d.amount != null ? ` · ${fmtAED(Number(d.amount))}` : ''}{` · ${tf('{n} days', { n: d.ageDays })}`}{d.lastError ? ` · ${tx('Submit refused')}` : ''}
+          {' · '}{tx(d.typeLabel)}{d.party ? ` · ${d.party}` : ''}{d.amount != null ? ` · ${fmtAED(Number(d.amount))}` : ''}{` · ${tf('{n} days', { n: d.ageDays })}`}{d.approval && d.approval.status in APPROVAL_WORDS ? ` · ${tx(APPROVAL_WORDS[d.approval.status]![0])}` : d.lastError ? ` · ${tx('Submit refused')}` : ''}
         </li>)}
       </ul>
     </div>

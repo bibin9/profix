@@ -155,7 +155,7 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   await dr.getByRole('combobox').nth(1).selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await dr.locator('input[type=number]').first().fill('10')
-  await dr.getByRole('button', { name: 'Issue purchase order', exact: true }).click()
+  await dr.getByRole('button', { name: 'Save', exact: true }).click()
   // Dubai Main holds LED-12, so the order asks first (open-PO and stock-elsewhere warning); the buyer goes ahead
   await page.getByTestId('buy-confirm-issue').click()
   await expect(page.locator('.toast').last()).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
@@ -311,8 +311,9 @@ test('stock transfer on the server: owner sends Dubai to Sharjah; only the Sharj
   await page.getByTestId('transfer-to').selectOption('WH-SHJ')
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('10')
-  await page.getByRole('button', { name: 'Save and dispatch' }).click()
-  await expect(page.locator('.toast').last()).toContainText(/Transfer TRF-\S+ created and dispatched/)
+  await page.getByTestId('transfer-save-draft').click() // PROfix concept: Save makes a draft, Submit moves it on
+  await page.getByTestId('transfer-dispatch').click()
+  await expect(page.locator('.toast').last()).toContainText(/TRF-\S+ dispatched/)
   const view = page.locator('.drawer').last()
   await expect(view).toContainText(/In transit/i)
   // dispatched: the dispatch step is gone
@@ -1554,7 +1555,7 @@ test('opening stock page and goods receipt with batches on the server: several i
   expect(String(r2?.expiryDate)).toContain('2027-10-01')
 })
 
-test('menus on the server: Transactions opens by area like Masters, each area listing its entry screens; Approvals sits in Transactions, no longer in Reports', async ({ page }) => {
+test('menus on the server: Transactions opens by area like Masters, each area listing its entry screens; My Tasks (Approvals) sits in Transactions, no longer in Reports', async ({ page }) => {
   await signInMarwa(page, 'layla')
   await switchToFourMenus(page) // the areas are in the four-menu Transactions (every-module menus are the default since 13 Dec)
   await page.getByTestId('topnav-transactions').click()
@@ -1573,7 +1574,7 @@ test('menus on the server: Transactions opens by area like Masters, each area li
   // the Reports menu shows one area at a time (UAT review 11 Dec): Approvals is in none of them
   for (const a of await page.locator('.tn-menu [data-testid^="rarea-"]').all()) {
     await a.click()
-    await expect(page.locator('.tn-menu').getByRole('button', { name: 'Approvals', exact: true })).toHaveCount(0)
+    for (const name of ['Approvals', 'My Tasks']) await expect(page.locator('.tn-menu').getByRole('button', { name, exact: true })).toHaveCount(0)
   }
   await shot(page, 'srv-72-reports-menu-no-approvals')
 })

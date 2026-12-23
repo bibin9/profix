@@ -6,7 +6,7 @@
   --red: #991b1b; --red-soft: #fee2e2; --amber: #92400e; --amber-soft: #fef3c7; --blue: #1d4ed8; --blue-soft: #e8efff; --green: #166534; --green-soft: #dcfce7;
   --radius: 12px; --shadow: 0 1px 2px rgba(16, 24, 40, .03), 0 2px 8px rgba(16, 24, 40, .04); --field-line: #64748b;
   --fs: 15px; --sb-w: 240px; --top-h: 64px;
-  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
+  font-family: Calibri, 'Carlito', 'Plus Jakarta Sans', 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg);
   font-size: var(--fs); line-height: 1.45; -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 1;
 }
 html.presentation { --fs: 16.5px; --sb-w: 72px; --top-h: 66px; }
@@ -177,6 +177,8 @@ html.presentation .tf input, html.presentation .tf select { font-size: 16px; min
 
 /* ---------- tables ---------- */
 .table-card { overflow: hidden; }
+/* a table wider than its card scrolls sideways instead of losing its last columns (UAT 22 Dec: My Tasks buttons, Stock Count) */
+.table-card:has(> table.dt) { overflow-x: auto; overflow-y: hidden; }
 .table-wrap { overflow: auto; max-height: calc(100vh - 230px); }
 .report .table-wrap { max-height: calc(100vh - 160px); }
 .dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
@@ -411,7 +413,7 @@ button.pipe.on { border-color: var(--accent, #0f766e); box-shadow: inset 0 0 0 1
 @media (max-width: 1360px) {
   :root { --sb-w: 226px; }
   .dt td, .dt th { padding-inline-start: 10px; padding-inline-end: 10px; }
-  .tf select { max-width: 150px; }
+  .tf select, .tf .ms-pick > .ms-sel { max-width: 150px; }
   .tf input[type=date] { width: 136px; }
   .page-actions .btn { padding: 7px 10px; }
   .hide-sm { display: none; }
@@ -796,7 +798,7 @@ html[dir="rtl"] .login-user:hover .login-go { transform: scaleX(-1) translateX(3
 .lang-btn { gap: 4px; font-weight: 700; min-width: 0; }
 .lang-btn span { font-size: 13px; line-height: 1; }
 html[lang="ar"] { --ar-font: 'Segoe UI', Tahoma, 'Noto Sans Arabic', 'Geeza Pro', 'Arial', sans-serif; }
-html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select { font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', var(--ar-font); }
+html[lang="ar"] body, html[lang="ar"] button, html[lang="ar"] input, html[lang="ar"] select { font-family: Calibri, 'Carlito', 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', var(--ar-font); }
 html[dir="rtl"] .lucide-chevron-right, html[dir="rtl"] .lucide-chevron-left, html[dir="rtl"] .lucide-arrow-right, html[dir="rtl"] .lucide-arrow-left,
 html[dir="rtl"] .lucide-chevrons-left, html[dir="rtl"] .lucide-chevrons-right { transform: scaleX(-1); }
 .recharts-wrapper { direction: ltr; }
@@ -2948,6 +2950,14 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-live { margin: 6px 2px 12px; }
 .ps-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .ps-grid { grid-template-columns: minmax(0, 1fr); } }
+.ps-studio { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ps-docs { padding: 12px; } .ps-docs h3 { margin: 0; font-size: 1em; } .ps-docs > p { margin: 2px 0 6px; }
+.ps-docs-group { display: grid; gap: 2px; margin-top: 8px; }
+.ps-docs-group button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: start; border: 1px solid transparent; background: none; color: var(--text); border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; }
+.ps-docs-group button:hover:not(:disabled) { background: var(--surface-3); } .ps-docs-group button.on { background: var(--teal-soft); border-color: var(--teal-line); color: var(--teal-2); font-weight: 600; }
+.ps-docs-group button:disabled { opacity: .55; cursor: not-allowed; }
+.ps-docs-n { min-width: 22px; text-align: center; border-radius: 999px; font-size: .85em; color: var(--muted); } .ps-docs-n.has { background: var(--teal-soft); color: var(--teal-2); font-weight: 600; }
+@media (max-width: 1200px) { .ps-studio { grid-template-columns: minmax(0, 1fr); } .ps-docs { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; } .ps-docs > p { margin: 0; } .ps-docs-group { display: flex; flex-wrap: wrap; align-items: baseline; margin-top: 0; flex-basis: 100%; } }
 .ps-arrow { display: flex; justify-content: center; color: var(--muted); padding: 2px 0; }
 .ps-step { background: var(--card); border: 1px solid var(--line); border-inline-start: 4px solid var(--teal); border-radius: var(--radius); padding: 10px 12px; box-shadow: var(--shadow); }
 .ps-step.ps-optional { border-inline-start-color: var(--line-strong); }
@@ -2973,10 +2983,43 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 8px; }
 .ps-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
 .ps-check input { width: auto; }
+.ps-order { border-top: 1px solid var(--line-2); padding-top: 10px; }
+.ps-order p { margin: 6px 0 0; }
+.ps-also { border: 0; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.ps-also legend { padding: 0; margin-bottom: 2px; }
 .ps-level { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: var(--surface-2); }
 .ps-level-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.ps-when { border: 1px solid var(--teal-line); border-inline-start-width: 4px; border-radius: 10px; padding: 8px 10px; margin: 6px 0; display: grid; gap: 8px; background: var(--surface-2); min-width: 0; }
+.ps-when .ps-when { background: var(--card); }
+.ps-when-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ps-when-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.ps-when select, .ps-when input[type=number] { font-size: 14px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); max-width: 100%; }
+.ps-when-row > select:first-child { flex: 1 1 180px; min-width: 0; }
+.ps-when-num input[type=number] { width: 104px; }
+.ps-panel [data-testid=ps-people] { width: 100%; table-layout: fixed; }
+.ps-panel [data-testid=ps-people] select, .ps-panel [data-testid=ps-people] input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ps-when-row > .btn { margin-inline-start: auto; }
+.ps-when-vals { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0; }
+.dt[data-testid=pa-table] td:nth-child(2), .dt[data-testid=pa-table] td:nth-child(4), .dt[data-testid=pa-table] td:nth-child(6) { white-space: normal; }
+.pa-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; min-width: 190px; }
+.menu-n { margin-inline-start: 8px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--teal-soft); color: var(--teal-2); font-size: .82em; font-weight: 700; text-align: center; display: inline-block; }
+.pa-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pa-bar > .seg { max-width: 100%; overflow-x: auto; }
+.pa-bar > .pa-find, .pa-bar > select { font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); min-width: 0; max-width: 100%; }
+.pa-bar > .pa-find { flex: 1 1 200px; max-width: 320px; }
+.pa-stack.table-card { margin-bottom: 14px; }
+/* the buttons of a list wider than the window stay in view (UAT 22 Dec: they were cut off below about 1,100 px) */
+@media (min-width: 761px) { .pa-stack .dt tbody td.sticky-r { background: var(--card); } }
+@media (max-width: 760px) { .pa-stack .dt .sticky-r { position: static; box-shadow: none; } }
+.ps-panel:has(.pa-stack) { width: min(720px, 100vw); }
+/* the reason popup opens over the review panel, not behind it */
+.ps-panel-wrap ~ .modal-wrap { z-index: 61; }
+@media (max-width: 760px) { .pa-stack table.dt.dt-stack td:first-child { box-shadow: none !important; } .pa-stack table.dt.dt-stack td:last-child:has(.pa-acts) { justify-content: flex-start; padding-top: 8px !important; } .pa-stack.table-card { background: none; border: 0; box-shadow: none; } }
+.pa-review-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+@media (max-width: 640px) { .pa-acts { justify-content: flex-start; min-width: 0; } .pa-bar > .pa-find { max-width: none; flex-basis: 100%; } .pa-bar > select { flex: 1 1 130px; } }
+.ps-people-save { margin: 10px 0 16px; }
 .ps-pop { max-height: 68vh; overflow: auto; padding-inline-end: 4px; min-width: min(640px, 86vw); }
-@media (max-width: 640px) { .ps-pop { min-width: 0; } }
+@media (max-width: 640px) { .ps-pop { min-width: 0; } .ps-pop .btn { white-space: normal; text-align: start; } }
 .ps-pop h4 { margin: 14px 0 4px; }
 .ps-problems { color: var(--red); font-weight: 600; }
 .ps-panel-wrap { position: fixed; inset: 0; z-index: 60; }
@@ -3193,16 +3236,16 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
    line (item name and code, then each figure under its column's name) instead of scrolling sideways; the footer keeps its one
    row and gets a More button when its buttons run past the screen; the "Can't delete" note wraps inside the screen. */
 @media (max-width: 760px) {
-  .drawer table.dt.dt-stack, .drawer table.dt.dt-stack tbody, .drawer table.dt.dt-stack tfoot { display: block; max-width: 100%; overflow: visible; }
-  .drawer table.dt.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .drawer table.dt.dt-stack tbody tr, .drawer table.dt.dt-stack tfoot tr { display: block; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; padding: 6px 10px; background: var(--card); }
-  .drawer table.dt.dt-stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; min-width: 0; overflow-wrap: anywhere; position: static !important; }
-  .drawer table.dt.dt-stack td::before { content: attr(data-stack-label); color: var(--muted); font-weight: 500; text-align: start; flex: none; max-width: 45%; }
-  .drawer table.dt.dt-stack td:not([data-stack-label])::before { content: none; }
-  .drawer table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
-  .drawer table.dt.dt-stack tbody td:first-child::before { content: none; }
-  .drawer table.dt.dt-stack td:empty { display: none; }
-  .drawer table.dt.dt-stack td input { max-width: 140px; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack, :is(.drawer, .pa-stack) table.dt.dt-stack tbody, :is(.drawer, .pa-stack) table.dt.dt-stack tfoot { display: block; max-width: 100%; overflow: visible; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tbody tr, :is(.drawer, .pa-stack) table.dt.dt-stack tfoot tr { display: block; border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; padding: 6px 10px; background: var(--card); }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0 !important; border: 0; text-align: end; white-space: normal; min-width: 0; overflow-wrap: anywhere; position: static !important; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td::before { content: attr(data-stack-label); color: var(--muted); font-weight: 500; text-align: start; flex: none; max-width: 45%; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td:not([data-stack-label])::before { content: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child::before { content: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td:empty { display: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack td input { max-width: 140px; }
   .drawer .dt-scroll:has(> table.dt-stack) { overflow: visible; }
   /* footer: the blocked-delete note wraps to the screen's width instead of running off it */
   .drawer-foot .drawer-del:has(.del-blocked) { flex: 0 0 auto; max-width: calc(100vw - 24px); }
@@ -3902,6 +3945,10 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:
 .ms-pick > .ms-sel > select { width: 100%; min-width: 0; grid-area: 1 / 1; }
 .ms-pick > .ms-sel > .ms-sel-text { grid-area: 1 / 1; align-self: stretch; display: flex; align-items: center; pointer-events: none; white-space: normal; overflow-wrap: anywhere; color: var(--text); z-index: 1; min-width: 0; }
 .ms-pick > .ms-sel.ms-long > select { height: auto; align-self: stretch; }
+/* in a filter bar: the name over the box is not in capitals like the label, and wraps inside the box, which .tf caps.
+   The select itself keeps its width: the picker measures it, so changing it only while the name is long would loop. */
+.tf .ms-sel-text { text-transform: none; letter-spacing: 0; }
+.tf .ms-pick > .ms-sel { max-width: 180px; }
 .ms-pick > .ms-sel.ms-long > select option, .ms-pick > .ms-sel.ms-long > select optgroup { color: var(--text); }
 .lines > .scan-row > .ms-pick .ms-sel > select { width: 100%; }
 

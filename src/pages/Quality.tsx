@@ -1,3 +1,4 @@
+import { useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
 import { MasterSelect } from '../components/MasterSelect'
@@ -151,7 +152,7 @@ function DemoScorecardsPage() {
 /** The same screen on the server: what waits for inspection, the inspections and the NCRs are the server's, and each
     NCR shows only the step that comes next (decide, then close). */
 function ServerQualityPage() {
-  const { idx, busy, serverAct, branchesAllowed } = useApp()
+  const { idx, busy, serverAct, branchesAllowed, openDrawer } = useApp()
   const d = idx.data
   const [q, setQ] = useState<{ templates: SQcTemplate[]; waiting: SQcWaiting[]; inspections: SInspection[]; ncrs: SNcr[]; canInspect: boolean } | null>(null)
   useEffect(() => { qualityOnServer().then(setQ, () => setQ({ templates: [], waiting: [], inspections: [], ncrs: [], canInspect: false })) }, [idx.data])
@@ -185,6 +186,9 @@ function ServerQualityPage() {
       x => x.ncrNo ? `Inspection ${x.docNo} saved: ${x.ncrNo} is open for the rejected units.` : `Inspection ${x.docNo} saved: lot accepted.`)
       .then(x => { if (x) { setPick(''); setVals({}); setRej('0'); setNote(''); setOut({ ...out, qty: '', ref: '' }) } })
   }
+  // Workflow Studio 1B: goods to scrap kept as a draft that waits for approval: the report opens that draft instead of Decide
+  const waits = useDraftsFrom(ncrs.map(n => n.id))
+  useEffect(() => { const h = () => setDec(null); window.addEventListener('profix-held', h); return () => window.removeEventListener('profix-held', h) }, [])
   const decide = () => { if (dec) void serverAct(() => decideNcrOnServer(dec.id, dec), x => x.outDocNo ? `Decision saved: ${x.outDocNo} raised.` : 'Decision saved.').then(x => { if (x) setDec(null) }) }
   const close = () => { if (ver) void serverAct(() => closeNcrOnServer(ver.id, ver.text), 'Non-conformance closed.').then(x => { if (x) setVer(null) }) }
 
@@ -236,7 +240,7 @@ function ServerQualityPage() {
         </div>}
         <div data-testid="ncr-list"><DataTable compact cols={[
           { key: 'no', label: 'NCR' },
-          { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const n = ncrs.find(x => x.id === r._id); return n?.actions.includes('decide') ? <button className="link small" onClick={() => { setVer(null); setDec({ id: n.id, disposition: n.supplierId ? 'Return to supplier' : 'Scrap', rootCause: '', action: '' }) }} data-testid={`ncr-decide-${r.no}`}>Decide</button> : n?.actions.includes('close') ? <button className="link small" onClick={() => { setDec(null); setVer({ id: n.id, text: '' }) }} data-testid={`ncr-close-${r.no}`}>Close</button> : null } },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const n = ncrs.find(x => x.id === r._id); const w = waits.find(x => x.sourceIds?.includes(String(r._id))); if (w) return <button className="link small" onClick={() => openDrawer({ kind: 'posting-draft', id: w.id })} data-testid={`ncr-draft-${r.no}`}>{w.draftNo}</button>; return n?.actions.includes('decide') ? <button className="link small" onClick={() => { setVer(null); setDec({ id: n.id, disposition: n.supplierId ? 'Return to supplier' : 'Scrap', rootCause: '', action: '' }) }} data-testid={`ncr-decide-${r.no}`}>Decide</button> : n?.actions.includes('close') ? <button className="link small" onClick={() => { setDec(null); setVer({ id: n.id, text: '' }) }} data-testid={`ncr-close-${r.no}`}>Close</button> : null } },
           { key: 'date', label: 'Raised', type: 'date' }, { key: 'sku', label: 'Item' }, { key: 'qty', label: 'Units', type: 'qty' }, { key: 'sup', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' },
           { key: 'problem', label: 'Problem' },
           { key: 'severity', label: 'Severity', render: r => <Badge tone={r.severity === 'Minor' ? 'amber' : 'red'}>{String(r.severity)}</Badge> },

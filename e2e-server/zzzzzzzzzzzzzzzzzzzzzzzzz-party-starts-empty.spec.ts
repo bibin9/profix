@@ -23,11 +23,11 @@ const openNew = async (page: Page, hash: string, button: (p: Page) => Locator, i
   await page.reload()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 30_000 })
   const b = button(page).first()
-  // isVisible does not wait, so a list still loading read as "no button" (the request for quotation was missed now and then)
+  // isVisible does not wait, so a slow page looked like a role without the button
   if (!await b.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) return false
   await b.click()
   // a goods receipt starts by picking the order it is for, or none
-  if (await page.getByTestId('pick-without-btn').isVisible({ timeout: 1500 }).catch(() => false)) await page.getByTestId('pick-without-btn').click()
+  if (await page.getByTestId('pick-without-btn').waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await page.getByTestId('pick-without-btn').click()
   // the request for quotation form opens on its own page, not in a panel
   if (!inline) await expect(page.locator('.drawer').last()).toBeVisible()
   return true
@@ -68,7 +68,7 @@ for (const who of [{ u: 'layla', role: 'owner' }, { u: 'aisha', role: 'sales' },
     for (const s of SCREENS) {
       if (!await openNew(page, s.hash, s.button, s.inline)) continue
       if (s.before) await s.before(page)
-      if (!await page.getByTestId(s.box).isVisible().catch(() => false)) continue
+      if (!await page.getByTestId(s.box).waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) continue
       await empty(page, s.box)
       seen.push(s.name)
       await shot(page, `pe-${who.role}-${s.name}`)

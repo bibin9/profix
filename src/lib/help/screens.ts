@@ -179,13 +179,14 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a figure to see the list behind it. In "Needs attention", buttons such as Transfer 20 start the fix straight away.' },
     ] },
   ], flows: ['low-stock'] },
-  'reports:approvals': { purpose: 'Everything waiting for a manager\'s OK: discounts, low-margin prices, large purchase orders, requests and claims. Business and Enterprise only.', steps: [
+  'reports:approvals': { purpose: 'Every approval in one list: quotations, orders, returns and transfers your company\'s rules hold, and material requests, stock requests, expense claims, leave, payroll, site musters and estimates. Business and Enterprise only.', steps: [
     { title: 'Approve or reject', clicks: [
-      { do: 'Choose Waiting for me to see what needs your decision.' },
-      { do: 'Click a row to open the document and read why it needs approval.' },
-      { do: 'Click Approve, or type a reason and click Reject.', see: 'The person who asked is notified, and the document moves on or goes back to them.' },
+      { do: 'Choose To approve to see what needs your decision. The number beside it says how many.', see: 'Overdue marks what was not decided in time.' },
+      { do: 'To find one, type a number, name or reason, or pick a document or branch.' },
+      { do: 'Click the document number to read it and see why it needs approval. Payroll and stock requests have a Review button: look at them first, then decide.' },
+      { do: 'Click Approve on the row, or Send back or Reject and type the reason.', see: 'The document moves on, or goes back to the person who asked.' },
     ] },
-    { title: 'Follow your own requests', clicks: [{ do: 'Choose Sent by me to see what you are waiting for.' }] },
+    { title: 'Follow your own requests', clicks: [{ do: 'Choose Sent by me to see what you are waiting for.' }, { do: 'Choose Returned to me for documents sent back or rejected. Click Open and change, correct it and send it again.' }, { do: 'Choose Done to see what you decided before.' }] },
   ], mistakes: ['Expecting to approve your own request: someone else must approve it.'], terms: ['Approval'] },
   'reports:help': { purpose: 'This user manual: getting started, the full workflows, help for every screen and a glossary of the words used, for this company\'s industries and edition.', steps: [
     { title: 'Find what you need', clicks: [
@@ -325,10 +326,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Send stock', clicks: [
       { do: 'Click New transfer. Choose From and To.' },
       { do: 'Scan or type each item, press Enter and type the quantity.', see: 'You see how many are available at the source.' },
-      { do: 'Click Save draft, then Dispatch now when it leaves.', see: 'Status becomes In Transit.' },
+      { do: 'Click Save, then Submit when it leaves.', see: 'Status becomes In Transit.' },
     ] },
     { title: 'Receive stock', clicks: [{ do: 'Open a transfer that is In Transit, check what arrived, type any shortfall and click Receive quantities.', see: 'Status becomes Received, or Partially Received if something is missing.' }] },
-  ], mistakes: ['Receiving before the goods are physically there.', 'Dispatching from the wrong warehouse: check From before you click Dispatch now.'], flows: ['transfer'], terms: ['Stock transfer', 'In transit'] },
+  ], mistakes: ['Receiving before the goods are physically there.', 'Dispatching from the wrong warehouse: check From before you click Submit.'], flows: ['transfer'], terms: ['Stock transfer', 'In transit'] },
   'inventory:pick-lists': { purpose: 'Collect the goods for several customer orders in one walk round the warehouse. The list merges the same item from different orders, puts the lines in shelf order and suggests which batch to take. Delivering it delivers and invoices every order.', steps: [
     { title: 'Make a pick list', clicks: [
       { do: 'Choose the warehouse at the top right.', see: 'Orders ready to pick lists every confirmed order there with goods still to deliver.' },
@@ -371,7 +372,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose the warehouse at the top.' },
       { do: 'Click Print count sheet and count each shelf. Tick Blind count to hide the system quantities from the counter.' },
       { do: 'Type the counted quantity next to each item. Fill with system quantities copies the system figures if you only want to change a few.' },
-      { do: 'Click Post count.', see: 'Differences post as gains or losses. The button shows how many items you have counted.' },
+      { do: 'Click Save. The button shows how many items you have counted.', see: 'The count is kept as a draft under the Draft tab.' },
+      { do: 'Check the differences and click Submit.', see: 'Differences post as gains or losses.' },
     ] },
   ], flows: ['count'], terms: ['Stock count'] },
   'inventory:batches': { purpose: 'Lots of batch-tracked items with their expiry dates. Deliveries always take the lot that expires first and never an expired lot while a good one is left.', steps: [
@@ -405,7 +407,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Order from a supplier', clicks: [
       { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
-      { do: 'Click Issue purchase order.', see: 'The order shows as Pending receipt, or waits for approval if Process Setup asks for it.' },
+      { do: 'Click Save.', see: 'The order is kept under the Draft tab. Nothing is ordered yet.' },
+      { do: 'Click Submit.', see: 'The order shows as Pending receipt, or waits for approval if Workflow Studio asks for it.' },
     ] },
     { title: 'When goods arrive', clicks: [
       { do: 'Open the order and click Receive goods. In the popup lower Receive now if only part came, and add freight or duty under Landed costs.' },
@@ -495,7 +498,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
-      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Process Setup asks for it.' },
+      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
     { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Make sales order, or Customer declined with a reason. If the customer took only some lines or part of a quantity, type what was declined and why in the popup and click Continue; the order opens with what was accepted. Save it, then Submit.' }] },
@@ -1093,7 +1096,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Correct a number', clicks: [{ do: 'Double-click a number, type the right value and press Enter.' }] },
   ], flows: ['payroll'] },
   'hr:leave': { purpose: 'Leave requests, approvals and annual leave balances (30 days a year). Unpaid leave is deducted in payroll.', steps: [
-    { title: 'Ask', clicks: [{ do: 'Click New leave request, choose the person, type of leave and dates, and click Submit request.' }] },
+    { title: 'Ask', clicks: [{ do: 'Click New leave request, choose the person, type of leave and dates, and click Save. Then click Submit on the draft.', see: 'It shows under Requested.' }] },
     { title: 'Decide', clicks: [{ do: 'Under Requested, click Approve or Reject.' }] },
   ], flows: ['leave'] },
   'hr:payroll': { purpose: 'Monthly salaries: HR prepares the run, Finance approves and pays through WPS.', steps: [
@@ -1104,7 +1107,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], flows: ['payroll'], terms: ['WPS', 'SIF'] },
   'hr:claims': { purpose: 'Staff claim back money they spent for work. Finance approves and reimburses.', steps: [
-    { title: 'Claim', clicks: [{ do: 'Click New claim, add each expense and click Submit claim.' }] },
+    { title: 'Claim', clicks: [{ do: 'Click New claim, add each expense and click Save. Then click Submit on the draft.', see: 'It goes to Finance to approve.' }] },
     { title: 'Approve', clicks: [{ do: 'Finance opens it and clicks Approve or Reject.' }] },
   ], flows: ['claims'] },
   'hr:shifts': { purpose: 'Who works which shift each day.', steps: [
@@ -1190,8 +1193,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New estimate and add the BOQ lines.' },
       { do: 'For MEP drawings, use Drawing take-off to count points from a DXF plan.' },
       { do: 'Click Submit; a manager clicks Approve. Click Print and send proposal for the customer.' },
-      { do: 'Click Won when awarded, or Revise to make a new revision.', see: 'Won asks for the customer\'s PO number and the dates, and raises a material request for stock items that are short.' },
-      { do: 'Then open Projects › Projects and click New project, with the price as contract value and the labour cost as budget.' },
+      { do: 'Click Won when awarded, or Revise to make a new revision.', see: 'Won asks for the customer\'s PO number and the dates. Create project then makes the project, with the price as contract value and the cost as budget, and raises a material request for stock items that are short.' },
+      { do: 'Click Open project to assign the tasks and record the work.' },
     ] },
   ], flows: ['estimate-to-invoice'], terms: ['BOQ', 'Estimate'] },
   'projects:list': { purpose: 'Jobs for customers: tasks, hours, materials used, what has been billed and the margin so far.', steps: [
@@ -1261,7 +1264,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Approval'] },
   'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
     { title: 'Choose the flow and who it applies to', clicks: [
-      { do: 'Click Sales, Purchase, Stock transfer or Accounts and stock entries. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
+      { do: 'Click Sales, Purchase, Stock transfer or Accounts, stock and staff entries, or pick a document in the Documents list to go straight to its approval rules. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
     ] },
     { title: 'Set the steps', clicks: [
       { do: 'On a step click Optional, Mandatory or Off. Steps marked Built in always run.' },
@@ -1280,8 +1283,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Save draft to keep working later, or Publish and write a short note.', see: 'A new version is live for new documents. Versions lists every version; Restore into draft brings an earlier one back to check and publish again.' },
     ] },
     { title: 'Approve, reject or send back', clicks: [
-      { do: 'Approvers open Reports › Approvals or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
-      { do: 'Going on leave? Under Out of office on the Approvals screen click Add delegate.' },
+      { do: 'Approvers open Transactions › My Tasks or the bell, and click Approve, Send back or Reject. A reason is needed to reject or send back.', see: 'The maker is told at once, and the next step appears on the document only after approval.' },
+      { do: 'Going on leave? Under Out of office on the My Tasks screen click Add delegate.' },
     ] },
   ], terms: ['Approval'] },
   'settings:web-shop': { purpose: 'Sell online from the same stock. Connect a WooCommerce shop, publish items with their price and free stock, push changes, and bring web orders in as sales orders (the shopper is added as a customer). Enterprise only. The demo checks the keys but sends nothing.', steps: [

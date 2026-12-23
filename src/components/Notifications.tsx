@@ -11,12 +11,12 @@ import { onOrderQty } from '../lib/onorder'
 import { daysBetween, fmtAED, today } from '../lib/util'
 import { approvalTarget, pendingFor, userName } from '../lib/approvals'
 import { ShieldCheck } from 'lucide-react'
-import { notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type ProcDocType } from '../lib/process'
+import { notificationsOnServer, readNotificationsOnServer, type Note as ServerNote, type ProcRecordType } from '../lib/process'
 import { smartAlertsOnServer, focusAlert, type SmartAlert } from '../lib/assistServer'
 import { TrendingDown, Percent, Hourglass, UserX } from 'lucide-react'
 
 interface Note { id: string; icon: React.ReactNode; tone: string; title: string; detail: string; go: () => void; /** a notification kept on the server: read or not is the server's word */ srvRead?: boolean }
-const PROC_DRAWER: Record<ProcDocType, 'quote' | 'so' | 'po' | 'transfer' | 'retreq'> = { quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
+const PROC_DRAWER: Record<ProcRecordType, 'quote' | 'so' | 'po' | 'transfer' | 'retreq'> = { quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
 const SEEN = 'qanat.seenAlerts'
 /** Smart alerts the bell lists (overdue invoices, overdue bills and low stock are listed one by one already). */
 const BELL_RULES = new Set(['latePayers', 'slowStock', 'unusualExpenses', 'lowMargin', 'cashFlow'])
@@ -58,7 +58,7 @@ export function Notifications() {
     const t = today(), out: Note[] = []
     for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
-      const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as ProcDocType] : undefined
+      const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as ProcRecordType] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
       title: a.title, detail: a.detail, go: () => { focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
@@ -69,7 +69,7 @@ export function Notifications() {
       for (const tr of idx.data.transfers) if (tr.dispatch && tr.status !== 'Received' && (whs.has(tr.toWh) || whs.has(tr.fromWh)) && daysBetween(tr.dispatch.date, t) >= 2)
         out.push({ id: `trf-${tr.id}-${tr.receipts.length}`, icon: <Truck size={16} />, tone: 'blue', title: `${tr.no} still in transit`, detail: `Dispatched ${daysBetween(tr.dispatch.date, t)} days ago to ${idx.whs.get(tr.toWh)?.name}`, go: () => openDrawer({ kind: 'transfer', id: tr.id }) })
     }
-    if (can('procurement', 'view')) for (const po of idx.data.pos) if (po.status !== 'Received' && po.expected < t && whs.has(po.wh))
+    if (can('procurement', 'view')) for (const po of idx.data.pos) if (!po.draft && po.status !== 'Received' && po.expected < t && whs.has(po.wh))
       out.push({ id: `po-${po.id}`, icon: <Clock size={16} />, tone: 'amber', title: `${po.no} is ${daysBetween(po.expected, t)} days late`, detail: idx.suppliers.get(po.supplierId)?.name ?? '', go: () => openDrawer({ kind: 'po', id: po.id }) })
     if (can('finance', 'view')) for (const i of idx.data.invoices) if ((prefs.branch === 'all' || i.branchId === prefs.branch) && invoiceBalance(i) > 0 && daysBetween(i.dueDate, t) > 60)
       out.push({ id: `inv-${i.id}`, icon: <Wallet size={16} />, tone: 'amber', title: `${i.no} over 60 days past due`, detail: `${idx.customers.get(i.customerId)?.name} · ${fmtAED(invoiceBalance(i))}`, go: () => openDrawer({ kind: 'invoice', id: i.id }) })

@@ -1,3 +1,4 @@
+import type { FontId } from './fonts'
 export type ModuleId =
   | 'reports' | 'inventory' | 'procurement' | 'sales'
   | 'finance' | 'crm' | 'hr' | 'projects' | 'manufacturing' | 'transactions' | 'masters' | 'branches' | 'settings'
@@ -184,6 +185,8 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
 export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
+  /** Server mode: saved and not submitted yet (22 Dec); one sent for approval is Awaiting approval, not a draft. */
+  draft?: true
   status: POStatus; lines: ({ sku: string; qty: number; cost: number; received: number; /** Server mode: quantity billed on supplier bills (15 Dec, Billed column). */ billed?: number; /** Server mode: received, not yet billed and not returned. */ toBill?: number
     /** Server mode, client answer 15 Dec (3.1): an import line billed before it arrived: units and value in Goods in Transit */
     transitQty?: number; transitValue?: number } & LineUnit & POLineDiscount & LineTax)[]
@@ -199,6 +202,8 @@ export interface PurchaseOrder {
   closedShort?: true
   /** Server mode: each goods receipt as posted (number, date, store, quantities), for display. receipts stays the billing view. */
   grns?: (PostingEvent & { deliveryNote?: string })[]
+  /** Workflow Studio 2A (server): the orders of documents this order may follow, the standard first; absent: the usual one */
+  buyOrder?: import('./docOrder').BuyOrderId[]
   /** Ordered in a foreign currency: currency and the AED rate agreed on the order (costs stay in AED). Its bills carry it. */
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
@@ -235,7 +240,10 @@ export interface SalesOrder {
   serverDeliveries?: SODelivery[]
   /** Server mode (9 Dec flow: order → delivery note → invoice): the next steps the server offers this user, and per line what has
    *  gone out, what is still to go out and what went out but is not invoiced yet. */
-  serverFlow?: { actions: string[]; lines: { lineNo: number; sku: string; kind: string; delivered: number; toDeliver: number; toInvoice: number }[] }
+  serverFlow?: { actions: string[]; lines: { lineNo: number; sku: string; kind: string; delivered: number; toDeliver: number; toInvoice: number
+    /** Workflow Studio 2A: of toInvoice, goods still in the store, where the invoice comes before the delivery note */ ahead?: number; /** invoiced ahead and still to go out from the invoice */ onInvoice?: number }[] }
+  /** Workflow Studio 2A (server): the orders of documents this order may follow, the standard first; absent: the usual one */
+  saleOrder?: import('./docOrder').SaleOrderId[]
   /** Sold in a foreign currency: currency and the AED rate agreed on the order (prices stay in AED). Its invoices carry it. */
   fx?: DocFx
   /** AED was chosen although the party bills in another currency: its invoices or bills stay in AED. */
@@ -281,6 +289,8 @@ export interface Invoice {
   soIds?: string[]
   /** Raised from the sales order before the goods leave (order → invoice → delivery note). deliveryNo is set once the delivery note goes out. */
   deliverLater?: boolean
+  /** Workflow Studio 2A (server): its goods go out only once it is fully paid */
+  payFirst?: boolean
   /** Server books: the delivery notes (id and number) that took this invoice's goods out. Their stock issue carries
    *  the cost of these lines in the profit figures. Read-only; nothing else uses it. */
   issueDocs?: string[]
@@ -629,7 +639,9 @@ export interface Prefs {
   look?: 'daylight' | 'midnight' | 'company'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
   /** The user's text size (20 Dec): normal unless chosen; larger sizes scale the body text and tables. */
-  textSize?: 'normal' | 'large' | 'larger'
+  textSize?: 'smaller' | 'small' | 'normal' | 'large' | 'larger'
+  /** The user's own font (22 Dec); unset is the standard one. */
+  font?: FontId
   /** Offline demo: the branch each user last worked in, so signing in as someone else starts in their own branch, not the previous person's. (The server keeps it with the user's account.) */
   branchByUser?: Record<string, string>
   /** simple (default): only Masters, Transactions, Reports and Settings in the menu, which together reach every screen. full: every module's own menu too. */
@@ -680,6 +692,8 @@ export interface CompanyProfile {
   baseCurrencyLocked?: boolean
   /** Server mode: batch and expiry tracking switched on for the company. */
   batchTracking?: boolean
+  /** Workflow Studio 2A: the branches that chose their own order of documents */
+  docOrders?: import('./docOrder').BranchOrders
   /** Days a cash sale may stay unpaid before it shows as late on Cash Sales Collection (default 1). */
   cashCollectDays?: number
   /** Country pack: tax, payroll and compliance rules (default UAE). */

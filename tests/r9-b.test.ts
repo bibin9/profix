@@ -62,7 +62,8 @@ test('2: a form footer (Actions) makes every step in it wait while a save runs, 
   // the three forms put their steps in that footer
   const so = fn('SONew'), tr = fn('TransferNew'), po = fn('PONew')
   assert.match(so, /footer=\{<Actions>[\s\S]*data-testid="so-save-invoice"/)
-  assert.match(tr, /footer=\{<Actions><Btn[^\n]*transfer-save-dispatch[^\n]*transfer-save-draft/)
+  // 22 Dec: on the server one Save (a draft first); the browser demo keeps its two
+  assert.match(tr, /footer=\{server \? <Actions><Btn[^\n]*transfer-save-draft[^\n]*<\/Actions>\s*: <Actions><Btn[^\n]*transfer-save-dispatch[^\n]*transfer-save-draft/)
   // the purchase order's stock check before the save already counts as the save
   assert.match(po, /const \[checking, setChecking\] = useState\(false\)/)
   assert.match(po, /setChecking\(true\)\s*try \{ const c = await latest\(\);[^\n]*\} finally \{ setChecking\(false\) \}/)
@@ -88,7 +89,7 @@ test('3: delivered goods not invoiced: Invoice is primary, not "Deliver the rest
 
 test('3: the sales order panel takes both buttons\' emphasis from that one step and keeps the other valid steps', () => {
   const v = fn('SOView')
-  assert.match(v, /const primary = soPrimaryStep\(\{ pendingDn: pendingDn\.length > 0, deliver: !!flow && dnNext && dnOk, invoice: canInvoice && invInFoot, deliveredNotInvoiced: toInvoiceDelivered \}\)/)
+  assert.match(v, /const primary = soPrimaryStep\(\{ pendingDn: pendingDn\.length > 0, deliver: !!flow && dnNext && dnOk, invoice: canInvoice && invInFoot, deliveredNotInvoiced: toInvoiceDelivered, \.\.\.\(so\.saleOrder \? \{ together: canDeliver, standard: saleStandard\(so\) \} : \{\}\) \}\)/)
   assert.match(v, /<Btn key="dn" variant=\{primary === 'deliver' \? 'primary' : undefined\}/)
   assert.match(v, /<Btn key="inv" perm=\{pp\(\['sales', 'post'\]\)\} variant=\{primary === 'invoice' \? 'primary' : undefined\}/)
   // the buttons themselves still show only while valid, as before

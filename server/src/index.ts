@@ -4,6 +4,7 @@ import { buildApp } from './app.js'
 import { syncAdmin } from './admin-sync.js'
 import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
+import { sendAllDue } from './process/outbox.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
 // that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
@@ -47,3 +48,11 @@ setInterval(async () => {
     for (const id of ids) await withCompany(db, id, tx => sweep(tx, id))
   } catch (e) { console.error('approval escalation check failed:', (e as Error).message) }
 }, 5 * 60_000).unref()
+
+// The emails of approvals and process steps (22 Dec): sent every half minute from the queue in the database, one run at a time.
+let sending = false
+setInterval(async () => {
+  if (sending) return
+  sending = true
+  try { await sendAllDue(db) } catch (e) { console.error('approval emails failed:', (e as Error).message) } finally { sending = false }
+}, 30_000).unref()

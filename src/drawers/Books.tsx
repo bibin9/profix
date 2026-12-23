@@ -6,7 +6,7 @@ import { tGoods } from '../lib/goodsWords'
 import { PartyBalance } from './Docs'
 import { ApplyAdvancePanel } from './Advance'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
-import { api, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, recurringOnServer, supplierPaymentOnServer, type LandedChargeIn, asDraft, type DraftEdit } from '../lib/server'
+import { api, ApiError, isDraftSaved, submitPostingDraftOnServer, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, recurringOnServer, supplierPaymentOnServer, type LandedChargeIn, asDraft, type DraftEdit } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -33,6 +33,7 @@ import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
 import { buyTaxDefault, rateOf, taxChoices, taxLabel, useTaxCodes } from '../lib/taxCodes'
 import { FREQUENCIES, nextDate, upcoming, type Frequency } from '../lib/books'
 import { aheadOf, canBillAhead } from '../lib/imports'
+import { billsFirst } from '../lib/docOrder'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { RecordDetails } from '../components/RecordDetails'
 import { planPicks } from '../lib/payPick'
@@ -265,8 +266,8 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
           </div>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder="e.g. Cash purchase from the market" /></Field>
         </> : mode === 'po' ? <>
-          <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length ? <option value="">No unbilled receipts</option> : !po && <option value="">Choose…</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {unbilledReceipts(idx.data, p.id).length} receipt(s)</option>)}</select></Field>
-          <div className="field-wide muted small" data-line-total data-testid="bill-po-total">Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(round2(billNet + billVat))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
+          <Field label="Purchase order" required={server} wide><select value={po} onChange={e => setPo(e.target.value)} data-testid="bill-po">{!billable.length ? <option value="">No unbilled receipts</option> : !po && <option value="">Choose…</option>}{billable.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {billsFirst(p) && !unbilledReceipts(idx.data, p.id).length ? tx('Not received yet') : `${unbilledReceipts(idx.data, p.id).length} receipt(s)`}</option>)}</select></Field>
+          <div className="field-wide muted small" data-line-total data-testid="bill-po-total">{billsFirst(poDoc) && !open.length ? tx('This bill comes before the goods: net') : <>Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net</>} {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(round2(billNet + billVat))}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
             <table data-qcols="2 3" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx(poLines.some(l => l.ahead) ? 'To bill' : 'Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num lh-amt-tools">{tx('Unit price')}</th>{showTax && <th data-testid="bill-tax-head">{tx('Tax code')}</th>}<th className="num">{tx('Amount')}</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><td className="num">{l.toBill}{l.ahead ? <div className="muted small" data-testid={`bill-po-ahead-${l.sku}`}>{tf('{n} not received yet: Goods in Transit', { n: fmtQty(l.ahead) })}</div> : null}</td>
@@ -481,12 +482,20 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
     const jl = serverLines()
     const post = () => journalOnServer({ date, narration: memo, branchId, costCentre: cc || undefined, lines: jl, ...(fxp.currency !== currencyCode() ? { fx: { currency: fxp.currency, rate: Number(fxp.rate) } } : {}) })
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; a recurring journal is set up and posted at once, as before
-    void serverAct(() => rec.on ? post() : asDraft({ docType: 'journal', form: { date, memo, cc, branchId, lines, fxp }, summary: { amount: dr, date, text: memo.trim() }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, post), r => `Journal ${r.docNo} posted.`)
+    const keep = () => asDraft({ docType: 'journal', form: { date, memo, cc, branchId, lines, fxp }, summary: { amount: dr, date, text: memo.trim() }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, post)
+    const repeat = () => recurringOnServer(undefined, { name: memo.trim() || tx('Recurring journal'), kind: 'journal', frequency: rec.frequency, start: nextDate(date, rec.frequency), end: rec.end || undefined, branchId, memo: memo.trim(), journal: jl.filter(l => l.debit || l.credit) })
+    // Workflow Studio 1B: where the journal needs approval it is kept as a draft and sent, and the repeat is set up all the same
+    const postNow = async () => { try { return await post() } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'approval_required') throw e
+      const k = await keep() as unknown
+      if (isDraftSaved(k)) { if (!k.waiting) k.waiting = (await submitPostingDraftOnServer(k.postingDraft.id)).waiting; const p = await repeat(); toast('ok', tf('Set to repeat {f}: profile {no}, next on {d}.', { f: tx(rec.frequency.toLowerCase()), no: p.no, d: fmtDate(nextDate(date, rec.frequency)) })) }
+      return k as Awaited<ReturnType<typeof post>> } }
+    void serverAct(() => rec.on ? postNow() : keep(), r => `Journal ${r.docNo} posted.`)
       .then(async r => {
         if (!r) return
         await att.uploadTo('journal', r.sourceId)
         if (rec.on) {
-          const made = await serverAct(() => recurringOnServer(undefined, { name: memo.trim() || tx('Recurring journal'), kind: 'journal', frequency: rec.frequency, start: nextDate(date, rec.frequency), end: rec.end || undefined, branchId, memo: memo.trim(), journal: jl.filter(l => l.debit || l.credit) }),
+          const made = await serverAct(repeat,
             p => tf('Set to repeat {f}: profile {no}, next on {d}.', { f: tx(rec.frequency.toLowerCase()), no: p.no, d: fmtDate(nextDate(date, rec.frequency)) }))
           if (!made) toast('err', tf('Journal {no} is posted, but the repeat was not set up. Set it up under Finance > Recurring Transactions.', { no: r.docNo }))
         }

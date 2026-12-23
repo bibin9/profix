@@ -131,6 +131,27 @@ test('rename, move (never under itself), switch off and delete with integrity ch
   await fails(req('DELETE', `/api/item-categories/${BALL}`, SAL), 403)
 })
 
+test('delete (22 Dec): refused with anything under it, item (even switched off) or subcategory; an emptied one goes and does not come back', async () => {
+  const mk = (name: string, parentId?: string) => ok(req('POST', '/api/item-categories', OWN, { name, parentId }))
+  const top = await mk('Del Top'), mid = await mk('Del Mid', top.id), low = await mk('Del Low', mid.id)
+  await ok(req('POST', `/api/item-categories/${low.id}/attributes`, OWN, { name: 'Size' }))
+  const it = await ok(req('POST', '/api/items', OWN, { sku: 'DEL-1', name: 'x', uom: 'PCS', catId: low.id, spec: {} }))
+  await fails(req('DELETE', `/api/item-categories/${top.id}`, OWN), 409, /has subcategories/)
+  // the stock category on the reports' list is in use by that item too
+  await fails(req('DELETE', '/api/records/list:item_category/Del%20Top', OWN), 409)
+  // a switched-off item still counts
+  await ok(req('PUT', '/api/items/DEL-1', OWN, { name: 'x', uom: 'PCS', active: false, version: it.version, catId: low.id }))
+  assert.equal((await ok(req('GET', '/api/item-categories', OWN))).nodes.find((n: any) => n.id === low.id).items, 1)
+  await fails(req('DELETE', `/api/item-categories/${low.id}`, OWN), 409, /used by 1 item/)
+  await ok(req('DELETE', '/api/records/item/DEL-1', OWN))
+  await fails(req('DELETE', `/api/item-categories/${low.id}`, SAL), 403)
+  await fails(req('DELETE', `/api/item-categories/${mid.id}`, OWN), 409, /has subcategories/)
+  for (const c of [low, mid, top]) assert.deepEqual(await ok(req('DELETE', `/api/item-categories/${c.id}`, OWN)), { deleted: c.id })
+  assert.ok(!(await ok(req('GET', '/api/item-categories', OWN))).nodes.some((n: any) => n.name.startsWith('Del ')))
+  assert.ok(!(await ok(req('GET', '/api/list-values', OWN))).some((v: any) => v.name.startsWith('Del ')), 'gone from the stock categories and groups too')
+  await mk('Del Top') // the name is free again
+})
+
 test('a family from the preview: only the ticked variants, with their edited codes, each its own stock item', async () => {
   const fam = { sku: 'FC-BP-1423', name: 'Faber Castell Ball Pen 1423', uom: 'PCS', cost: '3', price: '5', brand: 'Faber Castell', catId: BALL, spec: { 'Tip size': '0.7', Model: '1423', Packing: '1x10' },
     attributes: [{ name: 'Ink colour', values: [{ value: 'Black' }, { value: 'Blue' }, { value: 'Green' }, { value: 'Red' }, { value: 'Purple' }] }] }

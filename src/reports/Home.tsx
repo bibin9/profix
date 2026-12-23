@@ -70,7 +70,7 @@ const SHORTCUTS: Shortcut[] = [
   { id: 'documents', module: 'hr', page: 'documents', label: 'Visas & Documents', sub: 'Expiring visas and IDs', icon: <IdCard size={22} />, tone: 'amber' },
   { id: 'leave', module: 'hr', page: 'leave', label: 'Leave', sub: 'Requests and who is away', icon: <CalendarDays size={22} />, tone: 'blue' },
   { id: 'payroll', module: 'hr', page: 'payroll', label: 'Payroll', sub: 'Monthly salaries', icon: <Banknote size={22} />, tone: 'green' },
-  { id: 'approvals', module: 'reports', page: 'approvals', label: 'Approvals', sub: 'Documents waiting for a decision', icon: <CheckSquare size={22} />, tone: 'red' },
+  { id: 'approvals', module: 'reports', page: 'approvals', label: 'My Tasks', sub: 'Documents waiting for a decision', icon: <CheckSquare size={22} />, tone: 'red' },
 ]
 /** Which buttons come first for each kind of user; any other buttons the user may open follow. */
 const ORDER: Record<string, string[]> = {

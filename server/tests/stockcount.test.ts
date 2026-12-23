@@ -31,6 +31,12 @@ test('the Sharjah storekeeper counts the Sharjah store: only the differences are
   const adj = ((await get('/api/adjustments', OWN)).json() as Row[]).find(x => x.docNo === r.json().docNo)!
   assert.equal(adj.reason, 'count')
   assert.deepEqual(adj.lines.map((l: Row) => [l.sku, Number(l.qty)]).sort(), [[a, -2], [b, 1]].sort())
+  // the count shows what the system held and what was counted, not zeros (22 Dec)
+  assert.deepEqual(adj.lines.map((l: Row) => [l.sku, Number(l.book), Number(l.counted)]).sort(), [[a, qa, qa - 2], [b, qb, qb + 1]].sort())
+  // a later movement does not change what an earlier count shows
+  assert.equal((await send('/api/adjustments', { wh, reason: 'found', lines: [{ sku: a, qty: 5, unitCost: 1 }] }, WH)).statusCode, 200)
+  const again = ((await get('/api/adjustments', WH)).json() as Row[]).find(x => x.docNo === r.json().docNo)!
+  assert.deepEqual(again.lines.filter((l: Row) => l.sku === a).map((l: Row) => [Number(l.book), Number(l.counted)]), [[qa, qa - 2]])
   // nothing different: nothing posted
   const same = await send('/api/stock-counts', { wh, counts: [{ sku: c, qty: qc }] }, WH)
   assert.equal(same.statusCode, 200); assert.equal(same.json().differences, 0); assert.equal(same.json().docNo, null)

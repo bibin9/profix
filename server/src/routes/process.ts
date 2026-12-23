@@ -5,15 +5,17 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, type Flow, type Override, type DocType } from '../process/model.js'
+import { SALE_ORDERS, BUY_ORDERS, CATALOG, EVENTS, FLOWS, GATES, DOC_TYPES, defaultDef, applyOverride, parseOverride, FIELDS, POSITIONS, testsOf, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
+import { BOXES, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
+import { mailSettings, mailReady } from '../mail.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
    (send, approve, reject, send back, delegates) and the notification inbox. */
 
 const canView = (p: Principal) => can(p, 'settings', 'view') || can(p, 'finance', 'view')
 const canEdit = (p: Principal) => can(p, 'settings', 'create')
-const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the process setup.') }
+const requireEdit = (p: Principal) => { if (!canEdit(p)) throw forbidden('Only an administrator can change the Workflow Studio setup.') }
 
 interface TplRow { id: string; flow: Flow; scope_kind: 'company' | 'branch' | 'department'; branch_id: string | null; department: string | null }
 interface VerRow { id: string; template_id: string; version_no: number; status: string; definition: Override; note: string; created_by: string | null; created_at: Date; published_by: string | null; published_at: Date | null }
@@ -40,11 +42,21 @@ async function checkRefs(tx: Tx, companyId: string, flow: Flow, o: Override) {
   const roles = new Set((await tx.query<{ id: string }>('SELECT id FROM role WHERE company_id=$1', [companyId])).rows.map(r => r.id))
   const users = new Set((await tx.query<{ id: string }>('SELECT id FROM app_user WHERE company_id=$1 AND active', [companyId])).rows.map(r => r.id))
   const branches = new Set((await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1', [companyId])).rows.map(r => r.id))
+  const groups = new Set((await tx.query<{ id: string }>('SELECT id FROM approver_group WHERE company_id=$1 AND active', [companyId])).rows.map(r => r.id))
   const bad = (m: string): never => { throw badRequest(m) }
+  const known: Partial<Record<FieldId, { table: string; what: string }>> = { warehouse: { table: 'warehouse', what: 'warehouses' }, party: { table: 'party', what: 'customers or suppliers' }, partyGroup: { table: 'customer_group', what: 'customer groups' } }
   for (const r of o.approvals ?? []) {
+    for (const t of testsOf(r.when)) {
+      const ids = [...new Set(t.values ?? [])]
+      if (t.field === 'branch' && ids.some(x => !branches.has(x))) bad(`${r.name}: one of the branches does not exist.`)
+      if (t.field === 'makerRole' && ids.some(x => !roles.has(x))) bad(`${r.name}: one of the roles does not exist.`)
+      const k = known[t.field]
+      if (k && ids.length && (await tx.query(`SELECT 1 FROM ${k.table} WHERE company_id=$1 AND id = ANY($2)`, [companyId, ids])).rowCount !== ids.length) bad(`${r.name}: one of the ${k.what} does not exist.`)
+    }
     r.levels.forEach((l, i) => {
       for (const x of l.roles) if (!roles.has(x)) bad(`${r.name}, level ${i + 1}: the role ${x} does not exist.`)
       for (const x of l.users) if (!users.has(x)) bad(`${r.name}, level ${i + 1}: one of the approvers is not an active user.`)
+      for (const x of l.groups ?? []) if (!groups.has(x)) bad(`${r.name}, level ${i + 1}: one of the approver groups does not exist or is switched off.`)
       if (l.escalateToRole && !roles.has(l.escalateToRole)) bad(`${r.name}, level ${i + 1}: the escalation role does not exist.`)
       if (l.escalateToUser && !users.has(l.escalateToUser)) bad(`${r.name}, level ${i + 1}: the escalation user is not an active user.`)
     })
@@ -73,27 +85,37 @@ export async function processRoutes(app: FastifyInstance) {
   /* ============================== the setup screen ============================== */
   app.get('/process/setup', async req => {
     const p = me(req)
-    if (!canView(p)) throw forbidden('Your role cannot see the process setup.')
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
     return withCompany(db, p.companyId, async tx => {
       await ensureTemplates(tx, p.companyId)
       const tpls = (await tx.query<TplRow>('SELECT id, flow, scope_kind, branch_id, department FROM process_template WHERE company_id=$1 ORDER BY flow, scope_kind, branch_id, department', [p.companyId])).rows
       const vers = (await tx.query<VerRow>('SELECT id, template_id, version_no, status, definition, note, created_by, created_at, published_by, published_at FROM process_version WHERE company_id=$1 ORDER BY version_no DESC', [p.companyId])).rows
-      const users = (await tx.query<{ id: string; name: string; role_id: string; department: string; active: boolean }>('SELECT id, name, role_id, department, active FROM app_user WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
+      const users = (await tx.query<{ id: string; name: string; role_id: string; department: string; active: boolean; manager_user_id: string | null }>('SELECT id, name, role_id, department, active, manager_user_id FROM app_user WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
       const uname = (id: string | null) => users.find(u => u.id === id)?.name ?? null
       const roles = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
-      const branches = (await tx.query<{ id: string; name: string; code: string }>('SELECT id, name, code FROM branch WHERE company_id=$1 AND active ORDER BY name', [p.companyId])).rows
+      const branches = (await tx.query<{ id: string; name: string; code: string; managerId: string | null }>('SELECT id, name, code, manager_user_id AS "managerId" FROM branch WHERE company_id=$1 AND active ORDER BY name', [p.companyId])).rows
       const departments = [...new Set([
         ...users.map(u => u.department),
         ...(await tx.query<{ department: string }>(`SELECT DISTINCT department FROM employee WHERE company_id=$1 AND status='Active'`, [p.companyId])).rows.map(r => r.department),
         ...tpls.map(t => t.department ?? ''),
+        ...(await tx.query<{ department: string }>('SELECT department FROM department_head WHERE company_id=$1', [p.companyId])).rows.map(r => r.department),
       ].filter(Boolean))].sort()
       const categories = (await tx.query<{ category: string }>(`SELECT DISTINCT category FROM item WHERE company_id=$1 AND category <> '' ORDER BY 1`, [p.companyId])).rows.map(r => r.category)
+      const heads = (await tx.query<{ department: string; userId: string }>('SELECT department, user_id AS "userId" FROM department_head WHERE company_id=$1 ORDER BY department', [p.companyId])).rows
+      const groups = (await tx.query<{ id: string; name: string; active: boolean; members: string[] }>(
+        `SELECT g.id, g.name, g.active, COALESCE((SELECT array_agg(m.user_id) FROM approver_group_member m WHERE m.company_id=g.company_id AND m.group_id=g.id), '{}') AS members FROM approver_group g WHERE g.company_id=$1 ORDER BY g.name`, [p.companyId])).rows
+      const warehouses = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM warehouse WHERE company_id=$1 AND active ORDER BY name', [p.companyId])).rows
+      const partyGroups = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM customer_group WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
+      const currencies = [...new Set(['AED', ...(await tx.query<{ c: string }>(`SELECT DISTINCT currency AS c FROM party WHERE company_id=$1 AND currency <> ''`, [p.companyId])).rows.map(x => x.c)])].sort()
+      // customers and suppliers a rule already names, so the screen can show their names
+      const named = [...new Set(vers.flatMap(v => (v.definition?.approvals ?? []).flatMap(a => testsOf(a.when).filter(t => t.field === 'party').flatMap(t => t.values ?? []))))]
+      const parties = named.length ? (await tx.query<{ id: string; name: string }>('SELECT id, name FROM party WHERE company_id=$1 AND id = ANY($2)', [p.companyId, named])).rows : []
       const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null } : null
       return {
         canEdit: canEdit(p),
-        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS },
-        roles, branches, departments, categories,
-        users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department })),
+        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS },
+        roles, branches, heads, groups, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
+        users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),
         templates: tpls.map(t => {
           const mine = vers.filter(v => v.template_id === t.id)
           return { id: t.id, flow: t.flow, scopeKind: t.scope_kind, branchId: t.branch_id, department: t.department,
@@ -101,6 +123,81 @@ export async function processRoutes(app: FastifyInstance) {
             versions: mine.map(v => ({ id: v.id, versionNo: v.version_no, status: v.status, note: v.note, publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString() })) }
         }),
       }
+    })
+  })
+
+  /**
+   * Who fills the positions a rule can ask for: each branch's manager, each department's head, and each person's
+   * department and reporting manager. Used from the next approval on; approvals already waiting follow it too.
+   */
+  app.put('/process/people', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const uid = z.string().min(1).nullable()
+    const b = z.object({
+      branches: z.array(z.object({ id: z.string().min(1), managerId: uid })).max(500).default([]),
+      heads: z.array(z.object({ department: z.string().trim().min(1).max(80), userId: uid })).max(200).default([]),
+      users: z.array(z.object({ id: z.string().min(1), department: z.string().trim().max(80), managerId: uid })).max(2000).default([]),
+    }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const users = new Map((await tx.query<{ id: string; name: string; active: boolean; department: string; manager_user_id: string | null }>('SELECT id, name, active, department, manager_user_id FROM app_user WHERE company_id=$1 FOR UPDATE', [p.companyId])).rows.map(u => [u.id, u]))
+      const check = (id: string | null) => { if (id && !users.get(id)?.active) throw badRequest('Choose an active user.') }
+      const before: Record<string, unknown> = {}, after: Record<string, unknown> = {}
+      for (const x of b.branches) {
+        check(x.managerId)
+        const cur = (await tx.query<{ name: string; m: string | null }>('SELECT name, manager_user_id AS m FROM branch WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, x.id])).rows[0]
+        if (!cur) throw notFound('Branch')
+        if (cur.m === x.managerId) continue
+        await tx.query('UPDATE branch SET manager_user_id=$3 WHERE company_id=$1 AND id=$2', [p.companyId, x.id, x.managerId])
+        before[`Branch manager, ${cur.name}`] = users.get(cur.m ?? '')?.name ?? null; after[`Branch manager, ${cur.name}`] = users.get(x.managerId ?? '')?.name ?? null
+      }
+      for (const x of b.heads) {
+        check(x.userId)
+        const cur = (await tx.query<{ user_id: string }>('SELECT user_id FROM department_head WHERE company_id=$1 AND lower(department)=lower($2)', [p.companyId, x.department])).rows[0]?.user_id ?? null
+        if (cur === x.userId) continue
+        await tx.query('DELETE FROM department_head WHERE company_id=$1 AND lower(department)=lower($2)', [p.companyId, x.department])
+        if (x.userId) await tx.query('INSERT INTO department_head (company_id, department, user_id, updated_by) VALUES ($1,$2,$3,$4)', [p.companyId, x.department, x.userId, p.userId])
+        before[`Head of ${x.department}`] = users.get(cur ?? '')?.name ?? null; after[`Head of ${x.department}`] = users.get(x.userId ?? '')?.name ?? null
+      }
+      for (const x of b.users) {
+        check(x.managerId)
+        const cur = users.get(x.id)
+        if (!cur) throw notFound('User')
+        if (x.managerId === x.id) throw badRequest(`${cur.name} cannot report to themselves.`)
+        if (cur.department === x.department && cur.manager_user_id === x.managerId) continue
+        await tx.query('UPDATE app_user SET department=$3, manager_user_id=$4 WHERE company_id=$1 AND id=$2', [p.companyId, x.id, x.department, x.managerId])
+        before[cur.name] = { department: cur.department, reportsTo: users.get(cur.manager_user_id ?? '')?.name ?? null }; after[cur.name] = { department: x.department, reportsTo: users.get(x.managerId ?? '')?.name ?? null }
+      }
+      if (Object.keys(after).length) await audit(tx, p, 'update', 'approver_setup', 'people', before, after, req.ip)
+      return { ok: true, changed: Object.keys(after).length }
+    })
+  })
+
+  /** Add or change an approver group. A group that a live rule uses cannot be switched off or left empty. */
+  app.put('/process/groups', async req => {
+    const p = me(req)
+    requireEdit(p)
+    const b = z.object({ id: z.string().min(1).optional(), name: z.string().trim().min(1, 'Give the group a name.').max(60), members: z.array(z.string().min(1)).min(1, 'Choose at least one person.').max(100), active: z.boolean().default(true) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const members = [...new Set(b.members)]
+      if ((await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id = ANY($2) AND active', [p.companyId, members])).rowCount !== members.length) throw badRequest('Choose active users only.')
+      if ((await tx.query('SELECT 1 FROM approver_group WHERE company_id=$1 AND lower(name)=lower($2) AND id <> $3', [p.companyId, b.name, b.id ?? ''])).rowCount) throw conflict('Another group already has this name.')
+      const id = b.id ?? randomUUID()
+      let old: object | null = null
+      if (b.id) {
+        const g = (await tx.query<{ name: string; active: boolean }>('SELECT name, active FROM approver_group WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+        if (!g) throw notFound('Group')
+        if (!b.active) {
+          const used = (await tx.query<{ definition: Override }>(`SELECT definition FROM process_version WHERE company_id=$1 AND status IN ('published','draft')`, [p.companyId])).rows.flatMap(v => v.definition?.approvals ?? []).find(r => r.levels.some(l => l.groups?.includes(id)))
+          if (used) throw conflict(`The rule “${used.name}” uses this group. Change the rule first.`)
+        }
+        old = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_id FROM approver_group_member WHERE company_id=$1 AND group_id=$2', [p.companyId, id])).rows.map(x => x.user_id) }
+        await tx.query('UPDATE approver_group SET name=$3, active=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.active])
+        await tx.query('DELETE FROM approver_group_member WHERE company_id=$1 AND group_id=$2', [p.companyId, id])
+      } else await tx.query('INSERT INTO approver_group (company_id, id, name, active, created_by) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, b.name, b.active, p.userId])
+      await tx.query('INSERT INTO approver_group_member (company_id, group_id, user_id) SELECT $1, $2, unnest($3::text[])', [p.companyId, id, members])
+      await audit(tx, p, b.id ? 'update' : 'create', 'approver_group', id, old, { name: b.name, active: b.active, members }, req.ip)
+      return { id }
     })
   })
 
@@ -135,6 +232,8 @@ export async function processRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const t = await loadTemplate(tx, p.companyId, id, true)
       const def = parseDef(t.flow, b.definition)
+      // Workflow Studio 2A: a sale or purchase belongs to a branch, whoever enters it, so the order of its documents does too
+      if (t.scope_kind === 'department' && (def.rules?.saleOrder || def.rules?.buyOrder)) throw badRequest('The order of documents is set for the company or a branch, not for a department.')
       await checkRefs(tx, p.companyId, t.flow, def)
       const draft = (await tx.query<{ id: string }>(`SELECT id FROM process_version WHERE company_id=$1 AND template_id=$2 AND status='draft'`, [p.companyId, id])).rows[0]
       if (draft) await tx.query('UPDATE process_version SET definition=$3, created_by=$4, created_at=now() WHERE company_id=$1 AND id=$2', [p.companyId, draft.id, JSON.stringify(def), p.userId])
@@ -221,11 +320,13 @@ export async function processRoutes(app: FastifyInstance) {
   /** The test panel: for a sample document, which steps apply and who would have to approve it. `draft` tries a draft not yet published. */
   app.post('/process/simulate', async req => {
     const p = me(req)
-    if (!canView(p)) throw forbidden('Your role cannot see the process setup.')
+    if (!canView(p)) throw forbidden('Your role cannot open Workflow Studio.')
     const b = z.object({
       flow: z.enum(FLOWS), branchId: z.string().min(1), department: z.string().max(80).optional(), draftTemplateId: z.string().optional(),
       amount: z.number().min(0).max(1e12).default(0), discountPct: z.number().min(0).max(100).default(0), marginPct: z.number().min(-1000).max(100).nullable().default(null),
       overCreditLimit: z.boolean().default(false), category: z.string().max(80).default(''), serviceOnly: z.boolean().default(false), cashSale: z.boolean().default(false),
+      makerId: z.string().max(80).optional(), warehouse: z.string().max(80).optional(), currency: z.string().max(10).optional(), partyId: z.string().max(80).optional(), partyGroup: z.string().max(80).optional(),
+      creditDays: z.number().min(0).max(10000).nullable().optional(), newParty: z.boolean().optional(), warrantyCase: z.boolean().optional(),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       await ensureTemplates(tx, p.companyId)
@@ -242,17 +343,23 @@ export async function processRoutes(app: FastifyInstance) {
       const roles = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const users = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM app_user WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
       const branches = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM branch WHERE company_id=$1', [p.companyId])).rows.map(r => [r.id, r.name]))
-      const facts = { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale }
+      const n = await proc.names(tx, p.companyId)
+      const at = b.makerId ? { branch_id: b.branchId, requested_by: b.makerId } : undefined
+      const labels: Record<string, string> = {}
+      for (const [table, id] of [['warehouse', b.warehouse], ['party', b.partyId], ['customer_group', b.partyGroup]] as const) if (id) labels[id] = (await tx.query<{ name: string }>(`SELECT name FROM ${table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]?.name ?? id
+      const facts = { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
+        more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
+          department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
       const bn = (id: string) => branches.get(id) ?? id
       const gates = CATALOG[b.flow].steps.filter(s => s.gate).map(s => {
         const g = GATES[s.gate!]
         const rules = def.approvals.filter(r => r.active && r.gate === g.gate)
-        let hit = rules.map(r => ({ r, m: proc.matches(r.conditions, facts, bn) })).find(x => x.m.ok)
+        let hit = rules.map(r => ({ r, m: proc.ruleHolds(r, facts, id => roles.get(id) ?? bn(id)) })).find(x => x.m.ok)
         const creditOnly = !hit && s.gate === 'sales_order' && def.rules.creditLimit === 'approval' && b.overCreditLimit
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
           reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
-          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, need: l.need, approvers: [...l.roles.map(x => roles.get(x) ?? x), ...l.users.map(x => users.get(x) ?? x)],
+          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at),
             escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} h to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], escalation: null }] : [] }
       })
       const steps = CATALOG[b.flow].steps.map(s => {
@@ -277,6 +384,21 @@ export async function processRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, tx => proc.inbox(tx, p, q.scope))
   })
 
+  /* My Tasks: every approval in one list, those of the setup above and those the modules carry themselves (process/tasks.ts). */
+  app.get('/approvals/tasks', async req => {
+    const p = me(req)
+    const { box } = z.object({ box: z.enum(BOXES).default('mine') }).parse(req.query)
+    return withCompany(db, p.companyId, async tx => {
+      const rows = await tasks(tx, p, box)
+      return { rows, counts: { mine: box === 'mine' ? rows.length : (await tasks(tx, p, 'mine')).length, returned: box === 'returned' ? rows.length : (await tasks(tx, p, 'returned')).length } }
+    })
+  })
+  app.get('/approvals/tasks/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = z.object({ type: z.enum(MODULE_TASKS), id: z.string().min(1).max(80) }).parse(req.params)
+    return withCompany(db, p.companyId, tx => taskDetail(tx, p, type, id))
+  })
+
   app.post('/approvals', async req => {
     const p = me(req)
     const b = z.object({ docType: z.enum(DOC_TYPES as [DocType, ...DocType[]]), docId: z.string().min(1), note: z.string().trim().max(300).default('') }).parse(req.body)
@@ -288,9 +410,20 @@ export async function processRoutes(app: FastifyInstance) {
       const p = me(req)
       const id = (req.params as { id: string }).id
       const b = z.object({ reason: z.string().trim().max(500).default('') }).parse(req.body ?? {})
-      return withCompany(db, p.companyId, tx => proc.decide(tx, p, id, decision, b.reason, req.ip))
+      const r = await withCompany(db, p.companyId, tx => proc.decide(tx, p, id, decision, b.reason, req.ip))
+      if (r.changed) throw conflict(r.changed)
+      return r
     })
   }
+  app.post('/approvals/:id/withdraw', async req => {
+    const p = me(req)
+    return withCompany(db, p.companyId, tx => proc.withdraw(tx, p, (req.params as { id: string }).id, req.ip))
+  })
+  app.post('/approvals/:id/reassign', async req => {
+    const p = me(req)
+    const b = z.object({ userId: z.string().min(1, 'Choose who should approve it.'), reason: z.string().trim().min(3, 'Say why it is moved.').max(300) }).parse(req.body)
+    return withCompany(db, p.companyId, tx => proc.reassign(tx, p, (req.params as { id: string }).id, b.userId, b.reason, req.ip))
+  })
 
   /* ---- delegation: who decides for me while I am away ---- */
   app.get('/approvals/delegates', async req => {
@@ -357,14 +490,26 @@ export async function processRoutes(app: FastifyInstance) {
       return { ok: true }
     })
   })
-  /** E-mails waiting for a mail service (administrators): shows that the e-mail channel is recording, not yet sending. */
+  /** The approval and step emails (administrators): sent, waiting or refused, and why. */
   app.get('/notifications/outbox', async req => {
     const p = me(req)
     if (!canEdit(p)) throw forbidden()
     return withCompany(db, p.companyId, async tx => ({
-      mailService: false,
-      rows: (await tx.query(`SELECT id::text, to_address AS "to", subject, status, created_at AS at FROM notification_outbox WHERE company_id=$1 ORDER BY id DESC LIMIT 100`, [p.companyId])).rows,
+      mailService: mailReady(await mailSettings(tx, p.companyId)),
+      rows: (await tx.query(`SELECT id::text, to_address AS "to", subject, status, attempts, last_error AS error, created_at AS at, sent_at AS "sentAt" FROM notification_outbox WHERE company_id=$1 ORDER BY id DESC LIMIT 100`, [p.companyId])).rows,
     }))
+  })
+  app.post('/notifications/outbox/:id/retry', async req => {
+    const p = me(req)
+    if (!canEdit(p)) throw forbidden()
+    const id = z.string().regex(/^\d{1,18}$/).parse((req.params as { id: string }).id)
+    return withCompany(db, p.companyId, async tx => {
+      if (!mailReady(await mailSettings(tx, p.companyId))) throw conflict('Email sending is off. Set it up in Settings › Email Sending first.')
+      // counted as tried, so the one-day limit does not drop an email someone asked for
+      const r = await tx.query(`UPDATE notification_outbox SET status='queued', attempts=1, next_try_at=now() WHERE company_id=$1 AND id=$2 AND status='failed'`, [p.companyId, id])
+      if (!r.rowCount) throw conflict('Only an email that failed can be sent again.')
+      return { ok: true }
+    })
   })
   void canBranch
 }
