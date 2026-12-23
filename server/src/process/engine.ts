@@ -4,6 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D } from '../money.js'
+import { today } from '../stock.js'
 import { isMaster, SALE_DEFAULT, BUY_DEFAULT, type SaleOrder, type BuyOrder, CATALOG, GATES, BULK_DOCS, DOC_TYPES, defaultDef, applyOverride, canonical, stagesOf, type Def, type Override, type Flow, type DocType, type Cond, type ApprovalRule, type Level, type EventId, type StepMode, FIELDS, POSITIONS, isGroup, testsOf, type When, type Test, type FieldId, type Position, isPostingDoc, type PostingDoc, STAFF_DOCS, NO_AMOUNT, WHOLE_COMPANY } from './model.js'
 import { masterFacts, WHAT_WORDS, type MasterDiff } from './masterFacts.js'
 import { heldBy, requireApproved } from './hold.js'
@@ -119,6 +120,8 @@ export async function docDef(tx: Tx, companyId: string, docType: DocType, id: st
 
 /* ---- conditions ------------------------------------------------------------------------------------------ */
 export interface Facts { amount: number; maxDiscountPct: number; minMarginPct: number | null; overCreditLimit: boolean; categories: string[]; branchId: string; serviceOnly: boolean; cashSale: boolean; warrantyCase?: boolean
+  /** the total of this document and those of the same kind for the same party that went ahead in so many days; null: no party */
+  recent?: (days: number) => { total: number; count?: number } | null
   /** the facts only grouped conditions look at; read when a rule asks for them */
   more?: Partial<Record<FieldId, number | boolean | string[] | null>>; labels?: Record<string, string> }
 const money = (n: number) => `AED ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -142,8 +145,9 @@ export function matches(c: Cond, f: Facts, branchName?: (id: string) => string):
 }
 
 /** What a document's value is for a test: a number, yes/no, a list of ids, or null when it is not known. */
-function factValue(id: FieldId, f: Facts): number | boolean | string[] | null {
+function factValue({ field: id, days }: Test, f: Facts): number | boolean | string[] | null {
   switch (id) {
+    case 'recentTotal': return f.recent?.(days ?? 1)?.total ?? null
     case 'amount': return f.amount
     case 'discountPct': return f.maxDiscountPct
     case 'marginPct': return f.minMarginPct
@@ -160,10 +164,11 @@ const YES: Partial<Record<FieldId, [string, string]>> = {
   billAhead: ['billed before the goods are received', 'everything billed was received'], billOffOrder: ['has a line that is not on a purchase order', 'every line is on a purchase order'],
   serviceOnly: ['services only', 'includes stock items'], warrantyCase: ['warranty case', 'not a warranty case'], noCreditLimit: ['no credit limit is set', 'a credit limit is set'],
 }
+const overDays = (days: number, f: Facts) => { const n = f.recent?.(days)?.count ?? 0; return `the total ${days === 1 ? 'of today' : `over ${days} days`}${n > 1 ? ` (${n} documents, this one included)` : ''}` }
 function testHolds(t: Test, f: Facts, name: (id: string) => string): string | null {
   const field = FIELDS.find(x => x.id === t.field)!
-  const v = factValue(t.field, f)
-  const lab = t.field === 'amount' ? 'total' : t.field === 'discountPct' ? 'discount' : t.field === 'marginPct' ? 'margin' : t.field === 'creditDays' ? 'payment terms' : t.field === 'billPriceOver' ? 'price over the purchase order by' : t.field === 'budgetUsed' ? 'budget used' : t.field === 'priceChange' ? 'the selling price moves by' : field.label.toLowerCase()
+  const v = factValue(t, f)
+  const lab = t.field === 'recentTotal' ? overDays(t.days ?? 1, f) : t.field === 'amount' ? 'total' : t.field === 'discountPct' ? 'discount' : t.field === 'marginPct' ? 'margin' : t.field === 'creditDays' ? 'payment terms' : t.field === 'billPriceOver' ? 'price over the purchase order by' : t.field === 'budgetUsed' ? 'budget used' : t.field === 'priceChange' ? 'the selling price moves by' : field.label.toLowerCase()
   if (t.op === 'empty') return v === null || (Array.isArray(v) && !v.length) ? `${lab} is not known` : null
   if (v === null) return null
   if (typeof v === 'boolean') return t.op === 'yes' ? (v ? YES[t.field]?.[0] ?? lab : null) : t.op === 'no' ? (v ? null : YES[t.field]?.[1] ?? `not ${lab}`) : null
@@ -175,7 +180,7 @@ function testHolds(t: Test, f: Facts, name: (id: string) => string): string | nu
     return t.op === 'notIn' && !hit.length ? `${lab} is not ${(t.values ?? []).map(name).join(' or ')}` : null
   }
   // money is compared exactly; percentages allow for the last digit of a division
-  const d = D(t.field === 'amount' || t.field === 'creditDays' ? v : v.toFixed(6)), a = t.value ?? 0
+  const d = D(t.field === 'amount' || t.field === 'recentTotal' || t.field === 'creditDays' ? v : v.toFixed(6)), a = t.value ?? 0
   const show = (n: number) => 'unit' in field && field.unit === 'AED' ? money(n) : 'unit' in field && field.unit === '%' ? pct(n) : `${n} days`
   switch (t.op) {
     case 'gt': return d.gt(a) ? `${lab} ${show(v)} is above ${show(a)}` : null
@@ -436,6 +441,37 @@ async function postedFacts(tx: Tx, companyId: string, docType: DocType, d: DocRo
   }
 }
 
+/** Documents that went ahead, by party and by when that was: confirmed for an order, posted or made for the rest. Not by the date typed
+ *  on them, so another date does not take one out. */
+const WENT = (entity: string) => `(SELECT max(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='${entity}' AND a.entity_id=x.id AND a.action='confirm')`
+/** A payment that was reversed (typed wrong, bounced) was never made; money a supplier holds from a return (no bank account on it) is not a payment either. */
+const NOT_REVERSED = ` AND NOT EXISTS (SELECT 1 FROM settlement_reversal r WHERE r.company_id=x.company_id AND r.source_id=x.id)`
+const RECENT: Partial<Record<DocType, string>> = {
+  sales_order: `SELECT x.id, x.total AS amount, COALESCE(${WENT('sales_order')}, x.doc_date) AS at FROM sales_order x WHERE x.company_id=$1 AND x.customer_id=$2 AND x.status NOT IN ('draft','cancelled')`,
+  purchase_order: `SELECT x.id, x.total AS amount, COALESCE(${WENT('purchase_order')}, x.created_at) AS at FROM purchase_order x WHERE x.company_id=$1 AND x.supplier_id=$2 AND x.status NOT IN ('draft','cancelled')`,
+  invoice: `SELECT x.id, x.total AS amount, x.posted_at AS at FROM sales_invoice x WHERE x.company_id=$1 AND x.customer_id=$2 AND NOT x.opening`,
+  bill: `SELECT x.id, x.total AS amount, x.posted_at AS at FROM purchase_bill x WHERE x.company_id=$1 AND x.supplier_id=$2 AND NOT x.opening`,
+  supplier_payment: `SELECT x.id, x.amount, x.posted_at AS at FROM supplier_payment x WHERE x.company_id=$1 AND x.supplier_id=$2${NOT_REVERSED}
+      UNION ALL SELECT x.id, x.amount, x.posted_at FROM party_advance x WHERE x.company_id=$1 AND x.party_id=$2 AND x.kind='supplier' AND x.bank_account <> ''${NOT_REVERSED}`,
+  expense_claim: `SELECT x.id, x.total AS amount, x.created_at AS at FROM expense_claim x WHERE x.company_id=$1 AND x.emp_id=$2 AND lower(x.status) NOT IN ('draft','rejected','cancelled')`,
+}
+/** Over which numbers of days these rules look back. */
+export const daysOf = (rules: ApprovalRule[]) => [...new Set(rules.filter(r => r.active).flatMap(r => testsOf(r.when)).flatMap(t => t.field === 'recentTotal' ? [t.days ?? 1] : []))]
+/** Read the totals over days that these rules ask about. Every branch counts, as the limit is about the customer, supplier or employee. */
+export async function addTotals(tx: Tx, companyId: string, docType: DocType, d: DocRow, rules: ApprovalRule[], f: Facts) {
+  const days = daysOf(rules), sql = RECENT[docType]
+  if (!days.length || !sql || !d.partyId) return
+  const rows = (await tx.query<{ days: number; total: string; n: number }>(
+    `SELECT k.days, COALESCE(sum(z.amount),0)::text AS total, count(z.id)::int AS n FROM unnest($4::int[]) AS k(days)
+       LEFT JOIN (${sql}) z ON z.id <> $3 AND (z.at AT TIME ZONE 'Asia/Dubai')::date > $5::date - k.days GROUP BY k.days`, [companyId, d.partyId, d.id, days, today()])).rows
+  const by = new Map(rows.map(r => [r.days, { total: D(r.total).plus(d.amount).toNumber(), count: r.n + 1 }]))
+  f.recent = n => by.get(n) ?? null
+}
+/** Two of them confirmed at the same moment must see each other: the second waits until the first is saved. */
+export async function oneByOne(tx: Tx, companyId: string, docType: DocType, d: DocRow, def: Def) {
+  if (d.partyId && daysOf(def.approvals.filter(r => r.gate === GATES[docType].gate)).length) await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 195))`, [`${companyId}|${docType}|${d.partyId}`])
+}
+
 /** The facts only grouped conditions use, each read only when a rule asks for it. */
 async function moreFacts(tx: Tx, companyId: string, docType: DocType, d: DocRow, uses: Set<FieldId>, makerId: string | null, f: Facts) {
   const more: NonNullable<Facts['more']> = {}, labels: Record<string, string> = {}
@@ -597,6 +633,7 @@ export async function ruleFor(tx: Tx, companyId: string, docType: DocType, d: Do
   const uses = usesOf(rules)
   const wantCredit = creditMode || rules.some(r => r.conditions.overCreditLimit) || uses.has('overCreditLimit')
   const facts = await factsOf(tx, companyId, docType, d, wantCredit, uses, makerId)
+  await addTotals(tx, companyId, docType, d, rules, facts)
   const bn = (id: string) => n.branches.get(id) ?? id
   // a new phone number or address waits only where a rule asks for that by name
   const minor = !!d.master && d.master.what.every(x => x === 'other')
@@ -859,6 +896,7 @@ export async function gateState(tx: Tx, p: Principal, docType: DocType, id: stri
   const has = def.approvals.some(r => r.active && r.gate === GATES[docType].gate) || (docType === 'sales_order' && def.rules.creditLimit === 'approval')
   if (!has && !live) return { approved: false, creditApproved: false }
   const n = await names(tx, p.companyId)
+  await oneByOne(tx, p.companyId, docType, d, def)
   if (live?.status === 'approved') return { approved: true, creditApproved: live.reasons.some(r => r.includes('credit limit')) }
   if (live?.status === 'pending') return { approved: false, creditApproved: false, needs: view(live, n, [], false) }
   const hit = await ruleFor(tx, p.companyId, docType, d, def, n, makerOf(docType, d, p.userId))
