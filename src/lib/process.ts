@@ -109,6 +109,10 @@ export const unscheduleOnServer = (id: string) => api('DELETE', `/process/templa
 export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'link'
 /** A workflow file read for one setup: the setup when everything in it was found here, else what has to be chosen. */
 export interface FileRead { definition: Override | null; missing: { kind: FileKind; id: string; name: string; where: string[]; suggest: string | null }[]; matched: { kind: FileKind; name: string }[]; notes: string[]; from: { versionNo: number; exportedAt: string } }
+/** Phase 4: changes prepared from plain words. `next` holds only the parts that differ, each one whole. */
+export interface Suggestion { status: 'ok' | 'question' | 'capped' | 'refused' | 'failed'; understood: string; question: string; cannot: string[]
+  next: { approvals?: ApprovalRule[]; automations?: Automation[]; steps?: Record<string, StepMode>; rules?: { creditLimit: 'approval' } }; changes: { kind: 'approval' | 'task' | 'step'; id: string; how: 'new' | 'changed' }[] }
+export const suggestOnServer = (id: string, text: string, definition: Override) => api<Suggestion>('POST', `/process/templates/${id}/suggest`, { text, definition })
 export const versionFileOnServer = (id: string, versionId: string) => api<{ versionNo: number }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}/file`)
 export const readFileOnServer = (id: string, file: unknown, choose: Record<string, string>) => api<FileRead>('POST', `/process/templates/${id}/read-file`, { file, choose })
 export const restoreVersionOnServer = (id: string, versionId: string, rev: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId, rev })
