@@ -26,7 +26,7 @@ export function ProcessBox({ docType, id, no, proc, next }: { docType: ProcDocTy
   const a = proc.approval
   const can = (x: string) => proc.actions.includes(x)
   const decide = (what: 'approve' | 'reject' | 'send-back') => void serverAct(() => decideApprovalOnServer(a.requestId!, what, reason),
-    r => what === 'approve' ? (r.status === 'approved' ? `${no} approved. Its maker has been told.` : r.waitingFor ? `${no} approved by you. It still waits for ${r.waitingFor}.` : `${no} approved at your level. It now waits for the next level.`) : what === 'reject' ? `${no} rejected. Its maker has been told why.` : `${no} sent back for revision.`)
+    r => what === 'approve' ? (r.status === 'approved' ? `${no} approved. ${r.next ? tx(r.next) : 'Its maker has been told.'}` : r.waitingFor ? `${no} approved by you. It still waits for ${r.waitingFor}.` : `${no} approved at your level. It now waits for the next level.`) : what === 'reject' ? `${no} rejected. Its maker has been told why.` : `${no} sent back for revision.`)
     .then(r => { if (r) { setAsk(null); setReason('') } })
   return (
     <div className={`banner ${TONE[a.status] ?? 'info'} proc-box`} data-testid="proc-box" data-status={a.status}>

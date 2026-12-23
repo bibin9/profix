@@ -272,6 +272,7 @@ export const STUDIO_AR: Record<string, string> = {
   "Use a saved document": "استخدم مستندًا محفوظًا",
   "Type its number to test with its own amount, lines, branch and sender. Leave empty to describe one below.": "اكتب رقمه للاختبار بمبلغه وبنوده وفرعه ومرسله. اتركه فارغًا لوصف مستند أدناه.",
   "e.g. a quotation or sales order number": "مثل رقم عرض سعر أو أمر بيع",
+  "e.g. a purchase order or purchase request number": "مثل رقم أمر شراء أو طلب شراء",
   "e.g. a purchase order number": "مثل رقم أمر شراء",
   "e.g. a transfer number": "مثل رقم تحويل",
   "No approval on the way.": "لا توجد موافقة في الطريق.",
@@ -566,4 +567,15 @@ export const STUDIO_AR: Record<string, string> = {
   "The times could not be loaded.": "تعذر تحميل الأوقات.",
   "See where work waits": "اعرف أين ينتظر العمل",
   "{n} documents": "{n} مستندات",
+  // 23 Dec: claims, leave and purchase requests
+  "Staff": "الموظفون",
+  "Long leave": "إجازة طويلة",
+  "The employee’s manager approves the claim first. Then it goes to Finance as always.": "يوافق مدير الموظف على المطالبة أولاً، ثم تذهب إلى المالية كالمعتاد.",
+  "Leave longer than your limit needs the employee’s manager first. Then it goes to HR as always.": "الإجازة الأطول من الحد تحتاج موافقة مدير الموظف أولاً، ثم تذهب إلى الموارد البشرية كالمعتاد.",
+  "A large request needs the manager first. Then it goes to the buyers as always.": "الطلب الكبير يحتاج موافقة المدير أولاً، ثم يذهب إلى المشتريات كالمعتاد.",
+  "Claims above": "المطالبات فوق",
+  "Leave longer than": "إجازة أطول من",
+  "Requests worth more than": "الطلبات التي قيمتها أكثر من",
+  "It goes on by itself once it is approved.": "يكمل طريقه تلقائياً بعد الموافقة عليه.",
+  "{no} sent for approval. {why}.": "أُرسل {no} للموافقة. {why}.",
 }

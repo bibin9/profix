@@ -414,6 +414,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'publish-on': 'The day the draft goes live. Until then the live version stays.',
   'publish-at': 'The time of day it goes live, in UAE time. Documents started from then on follow it.',
   'with': 'The version to compare it with. Choose the draft to see what publishing would change.',
+  'working-days-of-leave': 'How many working days the leave takes. Rests and holidays are not counted.',
+  'type-of-leave': 'Annual, sick or unpaid. A rule can ask for approval of one type only.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'needs-a-look': 'Why this bill needs a look: over a cash limit, part paid in cash, several cash bills just under the limit, or a way of paying not known.',
   'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',

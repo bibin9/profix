@@ -2,18 +2,18 @@ import { RelatedDocs } from '../drawers/Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { tStatus, t as tx } from '../lib/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
-  materialRequestsOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
+  materialRequestsOnServer, materialRequestOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
   scorecardsOnServer, lcsOnServer, ApiError, openLcOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
 import { LineEditor, type EditLine } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer } from '../components/ui'
 import { History } from '../components/Approvals'
 import { rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
@@ -24,6 +24,8 @@ import { NewSupplierLink } from '../components/NewSupplierLink'
 import { useStartTab } from '../lib/startTab'
 import { RecordDetails } from '../components/RecordDetails'
 import { ProgressButton } from '../drawers/ProgressPanel'
+import { ProcessBox } from '../components/ProcessBox'
+import { procOf } from '../lib/process'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -38,17 +40,84 @@ const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange:
 }
 
 /* ---------------- material requests ---------------- */
+type MrForm = { wh: string; neededBy: string; purpose: string; lines: EditLine[]; editId?: string; editNo?: string; version?: number }
+const formOf = (mr: SMaterialRequest): MrForm => ({ wh: mr.wh, neededBy: mr.neededBy < today() ? today() : mr.neededBy, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })), editId: mr.id, editNo: mr.docNo, version: mr.version })
+function useBlankMr() {
+  const { prefs } = useApp(), whs = useWhs()
+  return (): MrForm => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] })
+}
+/** The request being written or changed: on its list, and in its own panel. */
+function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<SetStateAction<MrForm | null>>; onSaved: (r: SMaterialRequest) => void }) {
+  const { busy, serverAct } = useApp()
+  const whs = useWhs(), blank = useBlankMr()
+  const save = () => void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
+    return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it for approval.`, `${r.docNo} saved and submitted for approval.`))
+    .then(r => { if (r) onSaved(r) })
+  return <>
+        <div className="form-grid">
+          <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+          <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
+          <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
+        </div>
+        <LineEditor side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
+  </>
+}
+/** What a request holds and its next steps: the same on its list and in the panel that opens it from anywhere else. */
+function MrBody({ mr, after, onEdit }: { mr: SMaterialRequest; after: () => void; onEdit: () => void }) {
+  const { busy, serverAct } = useApp()
+  const [note, setNote] = useState('')
+  const [sups, setSups] = useState<string[]>([])
+  const done = (r: SMaterialRequest | undefined) => { if (r) { after(); setNote('') } }
+  // while it is a draft, Approve and Reject are those of the approval rule and stand in its box; afterwards they are the buyers'
+  const draft = mr.status === 'Draft'
+  return (
+        <div data-testid="mr-panel">
+          <p className="small muted">{mr.purpose} · for {mr.whName} · needed by {fmtDate(mr.neededBy)} · asked by {mr.requestedByName ?? ''} on {fmtDate(mr.date)}{mr.decidedByName ? ` · ${mr.status === 'Rejected' ? 'rejected' : 'approved'} by ${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}` : ''}</p>
+          {draft && <ProcessBox docType="material_request" id={mr.id} no={mr.docNo} {...procOf(mr)} />}
+          <table className="dt line-cards"><thead><tr><th>Item</th><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{mr.plan.length > 0 && <th>Suggestion</th>}</tr></thead>
+            <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td className="lc-item"><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></td><td className="num" data-label={tx('Requested')}>{q(l.qty)}</td><td className="num" data-label={tx('By transfer')}>{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num" data-label={tx('By purchase')}>{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num" data-label={tx('Still open')}><b>{q(l.open)}</b></td>
+              {mr.plan.length > 0 && <td className="small lc-info" data-label={tx('Suggestion')} data-testid={`mr-plan-${l.sku}`}>{p ? <>{n(p.transfer) > 0 && <span>Move <b>{q(p.transfer)}</b> from {p.fromName}. </span>}{n(p.buy) > 0 && <span>Buy <b>{q(p.buy)}</b>.</span>}{n(p.onOrder) > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {mr.whName}: <b>{q(p.onOrder ?? '0')}</b> ({p.onOrderPOs?.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
+          {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
+          {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
+          {(draft ? ['submit', 'edit'] : mr.actions).some(a => mr.actions.includes(a)) && <div className="inline-form">
+            {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), r => r.approval?.status === 'pending' ? `${r.docNo} sent for approval. ${r.approval.message}.` : `${r.docNo} submitted and sent for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
+            {mr.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onEdit} data-testid="mr-edit">Edit</Btn>}
+            {!draft && mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
+            {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="mr-note" />
+              <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'reject', note), `${mr.docNo} rejected.`).then(done)} data-testid="mr-reject">Reject</Btn></>}
+            {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
+            {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) after() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
+          </div>}
+        </div>
+  )
+}
+/** A request opened from My Tasks, search or another document, in place. */
+export function ServerMRView({ id }: { id: string }) {
+  const { idx } = useApp()
+  const [mr, setMr] = useState<SMaterialRequest | null>(null)
+  const [err, setErr] = useState('')
+  const [form, setForm] = useState<MrForm | null>(null)
+  const load = () => materialRequestOnServer(id).then(r => { setMr(r); setErr('') }, e => setErr((e as Error).message))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load() }, [id, idx.data])
+  if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
+  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" />}>
+    {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
+      : <MrBody mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
+    <RelatedDocs type="mr" id={mr.id} />
+    <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
+  </Drawer>
+}
 const MR_TABS = ['Draft', 'Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
 const RFQ_TABS = ['Draft', 'Open', 'Awarded', 'Cancelled', 'All']
 export function ServerMaterialRequestsPage() {
-  const { idx, busy, serverAct, prefs } = useApp()
-  const whs = useWhs()
+  const { idx } = useApp()
   const [data, setData] = useState<{ rows: SMaterialRequest[]; canCreate: boolean } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   // editId: the draft being changed (20 Dec, client: Save keeps a draft, Edit changes it, Submit sends it for approval)
-  const [form, setForm] = useState<{ wh: string; neededBy: string; purpose: string; lines: EditLine[]; editId?: string; editNo?: string; version?: number } | null>(null)
-  const [note, setNote] = useState('')
-  const [sups, setSups] = useState<string[]>([])
+  const [form, setForm] = useState<MrForm | null>(null)
+  const blank = useBlankMr()
   const reload = () => materialRequestsOnServer().then(setData, () => setData({ rows: [], canCreate: false }))
   useEffect(() => { void reload() }, [idx.data])
   const rows = data?.rows ?? []
@@ -58,44 +127,17 @@ export function ServerMaterialRequestsPage() {
   const [tab, setTab] = useStartTab('Open', MR_TABS, tb => rows.filter(m => inTab(tb, m.status)).length)
   const shown = rows.filter(m => inTab(tab, m.status))
   const mr = rows.find(m => m.id === open)
-  const done = (r: SMaterialRequest | undefined) => { if (r) { void reload(); setNote('') } }
-  const save = () => form && void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
-    return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it for approval.`, `${r.docNo} saved and submitted for approval.`))
-    .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
-  const blank = () => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] as EditLine[] })
   return (
     <div>
       <PageHeader title="Material Requests" subtitle={<span className="muted">Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(blank()); setOpen(null) }} data-testid="mr-new">New material request</Btn> : undefined} />
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
-        <div className="form-grid">
-          <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-          <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
-          <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
-        </div>
-        <LineEditor side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
+        <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
       {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
-        <div data-testid="mr-panel">
-          <p className="small muted">{mr.purpose} · for {mr.whName} · needed by {fmtDate(mr.neededBy)} · asked by {mr.requestedByName ?? ''} on {fmtDate(mr.date)}{mr.decidedByName ? ` · ${mr.status === 'Rejected' ? 'rejected' : 'approved'} by ${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}` : ''}</p>
-          <table className="dt"><thead><tr><th>Item</th><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{mr.plan.length > 0 && <th>Suggestion</th>}</tr></thead>
-            <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{q(l.qty)}</td><td className="num">{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num">{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num"><b>{q(l.open)}</b></td>
-              {mr.plan.length > 0 && <td className="small" data-testid={`mr-plan-${l.sku}`}>{p ? <>{n(p.transfer) > 0 && <span>Move <b>{q(p.transfer)}</b> from {p.fromName}. </span>}{n(p.buy) > 0 && <span>Buy <b>{q(p.buy)}</b>.</span>}{n(p.onOrder) > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {mr.whName}: <b>{q(p.onOrder ?? '0')}</b> ({p.onOrderPOs?.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
-          {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
-          {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
-          {mr.actions.length > 0 && <div className="inline-form">
-            {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), `${mr.docNo} submitted and sent for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
-            {mr.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => { setForm({ wh: mr.wh, neededBy: mr.neededBy < today() ? today() : mr.neededBy, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })), editId: mr.id, editNo: mr.docNo, version: mr.version }); setOpen(null) }} data-testid="mr-edit">Edit</Btn>}
-            {mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
-            {mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="mr-note" />
-              <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'reject', note), `${mr.docNo} rejected.`).then(done)} data-testid="mr-reject">Reject</Btn></>}
-            {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
-            {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
-          </div>}
-          <RelatedDocs type="mr" id={mr.id} />
-          <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
-        </div>
+        <MrBody key={mr.id} mr={mr} after={() => void reload()} onEdit={() => { setForm(formOf(mr)); setOpen(null) }} />
+        <RelatedDocs type="mr" id={mr.id} />
+        <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{MR_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="mr-list"><DataTable tools rows={shown.map(m => ({ _id: m.id, no: m.docNo, date: m.date, needed: m.neededBy, wh: m.whName, purpose: m.purpose, lines: m.lines.map(l => `${q(l.qty)} × ${l.sku}`).join(', '), lineCount: m.lines.length, by: m.requestedByName ?? '', status: m.status }))}
