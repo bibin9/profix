@@ -110,6 +110,7 @@ const PARTY_WORDS: Partial<Record<PostingDocType, string>> = { stock_count: 'War
 const STAFF_DOCS: PostingDocType[] = ['expense_claim', 'leave']
 /** What Submit did, in the document's own words. */
 function submittedWords(d: SPostingDraft, r: PostingSubmitted): string {
+  if (!r.submitted && STAFF_DOCS.includes(d.docType)) return tf('{no} sent for approval. {why}.', { no: r.draftNo, why: r.waiting ?? '' })
   if (!r.submitted) return tf('{no} sent for approval. {why}. Nothing is posted yet.', { no: r.draftNo, why: r.waiting ?? '' })
   if (STAFF_DOCS.includes(d.docType)) return tf('{type} {no} submitted from draft {draft}. It now waits for approval.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo })
   if (d.docType === 'stock_count' && !r.docNo) return tf('Count {draft} submitted: everything counted matches the stock, so there is nothing to post.', { draft: r.draftNo })
@@ -136,7 +137,7 @@ const APPROVAL_WORDS: Record<string, [string, 'amber' | 'green' | 'red' | 'blue'
 function DraftStatus({ d }: { d: SPostingDraft }) {
   const a = d.status === 'draft' && d.approval ? APPROVAL_WORDS[d.approval.status] : undefined
   if (d.lastError && d.status === 'draft' && d.approval?.status !== 'pending') return <Badge tone="red">{tx('Submit refused')}</Badge>
-  if (a) return <Badge tone={a[1]}>{tx(a[0])}</Badge>
+  if (a) return <Badge tone={a[1]}>{tx(d.approval!.status === 'approved' && STAFF_DOCS.includes(d.docType) ? 'Approved' : a[0])}</Badge>
   return <Badge tone={d.status === 'submitted' ? 'green' : 'amber'}>{tx(STATUS_WORDS[d.status])}</Badge>
 }
 
@@ -229,7 +230,7 @@ export function PostingDraftView({ id }: { id: string }) {
   const status = <DraftStatus d={d} />
   const approved = d.approval?.status === 'approved'
   return (
-    <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
+    <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
       aside={<AsideBlock title="Draft">
         <AsideRow label="Saved by">{d.createdByName || '—'}</AsideRow>
@@ -241,7 +242,7 @@ export function PostingDraftView({ id }: { id: string }) {
       </AsideBlock>}
       footer={<Actions>
         {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
-        {may('submit') && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved ? 'Post' : 'Submit'}</Btn>}
+        {may('submit') && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved && !staff ? 'Post' : 'Submit'}</Btn>}
       </Actions>}>
       <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
         {d.status === 'draft' && <ProcessBox docType={d.docType as ProcDocType} id={d.id} no={d.draftNo} {...procOf(d)} />}

@@ -12,6 +12,8 @@ import { approveManyOnServer, tasksOnServer, taskDetailOnServer, decideApprovalO
 
 const DRAWER: Partial<Record<TaskRow['docType'], (id: string) => DrawerSpec>> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
   sales_return: id => ({ kind: 'retreq', id }), purchase_return: id => ({ kind: 'retreq', id }), transfer_request: id => ({ kind: 'transfer', id }), expense_claim: id => ({ kind: 'claim', id }) }
+/** Asked for by staff and held by a rule: a purchase request opens itself, a claim and a leave request are still drafts. */
+const ownPanel = (r: TaskRow): DrawerSpec | undefined => r.source === 'workflow' && r.docType === 'material_request' ? { kind: 'mr', id: r.docId } : r.source === 'workflow' && r.docType === 'expense_claim' ? undefined : DRAWER[r.docType]?.(r.docId)
 const TONE: Record<string, 'amber' | 'green' | 'red' | 'blue' | 'neutral'> = { pending: 'amber', approved: 'green', rejected: 'red', sent_back: 'blue', cancelled: 'neutral' }
 const WORD: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', sent_back: 'Sent back', cancelled: 'Cancelled' }
 const when = (at: string) => !at ? '' : at.length === 10 ? fmtDate(at) : companyWhen(at, { year: false })
@@ -28,7 +30,7 @@ const reviewFirst = (r: TaskRow) => r.docType === 'payroll' || r.docType === 'tr
 
 type Decision = 'approve' | 'reject' | 'send-back'
 /** The decision goes to whoever owns the document: the approval rules, or the module's own approval step. */
-async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ status: string; waitingFor?: string }> {
+async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ status: string; waitingFor?: string; next?: string }> {
   if (r.source === 'workflow') return decideApprovalOnServer(r.id, what, why)
   const yes = what === 'approve'
   switch (r.docType) {
@@ -81,17 +83,17 @@ export function ServerApprovals() {
   const approveMany = (rows: TaskRow[]) => void serverAct(() => approveManyOnServer(rows.map(r => r.id))).then(done => { if (done) { setMany({ rows, done }); setPicked([]) } })
   const filtered = !!(words.length || docOn || branchOn || late)
   const clear = () => { setFind(''); setDoc(''); setBranch(''); setLate(false) }
-  const said = (row: TaskRow, what: Decision, status: string, left?: string) => {
+  const said = (row: TaskRow, what: Decision, status: string, left?: string, next?: string) => {
     const v = { no: row.docNo, who: row.requestedBy || tx('its maker') }
     if (row.source === 'module') return what === 'approve' ? tf('{no} approved.', v) : tf('{no} rejected.', v)
-    return what === 'approve' ? (status === 'approved' ? tf('{no} approved. {who} has been told.', v) : left ? tf('{no} approved by you. It still waits for {left}.', { no: row.docNo, left }) : tf('{no} approved at your level. It now waits for the next level.', v))
+    return what === 'approve' ? (status === 'approved' ? next ? `${tf('{no} approved.', v)} ${tx(next)}` : tf('{no} approved. {who} has been told.', v) : left ? tf('{no} approved by you. It still waits for {left}.', { no: row.docNo, left }) : tf('{no} approved at your level. It now waits for the next level.', v))
       : what === 'reject' ? tf('{no} rejected. {who} has been told why.', v) : tf('{no} sent back to {who} for revision.', v)
   }
-  const decide = (row: TaskRow, what: Decision, why = '') => void serverAct(() => decideTask(row, what, why.trim()), r => said(row, what, r.status, r.waitingFor))
+  const decide = (row: TaskRow, what: Decision, why = '') => void serverAct(() => decideTask(row, what, why.trim()), r => said(row, what, r.status, r.waitingFor, r.next))
     .then(r => { if (r) { setAsk(null); setReason(''); setReview(null) } })
   const askWhy = (row: TaskRow, what: 'reject' | 'send-back') => { setReason(''); setAsk({ row, what }) }
   // a document held before it is posted is still a draft: its draft opens
-  const show = (r: TaskRow) => { const d = DRAWER[r.docType]; if (d) openDrawer(d(r.docId)); else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
+  const show = (r: TaskRow) => { const d = ownPanel(r); if (d) openDrawer(d); else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
   return (
     <div data-testid="proc-approvals">
       <div className="toolbar slim pa-bar">
@@ -156,7 +158,7 @@ function Many({ rows, done, busy, onClose, onApprove }: { rows: TaskRow[]; done:
     <div data-testid="pa-many-pop">
       {!done && <p className="small muted">{tx('Each document is checked again on its own. To reject or send one back, use its own buttons.')}</p>}
       <ul className="ps-list pa-many-list">{rows.map(r => { const x = of(r); return <li key={r.id} data-testid={`pa-many-${r.docNo}`}><div><b>{r.docNo}</b> <span className="small muted">{tx(r.doc)} · {tx(r.branchName)}</span><div className="small">{r.party}{r.reasons.length > 0 ? ` · ${r.reasons.join('; ')}` : ''}</div>
-        {x && (x.ok ? <div className="small">{x.status === 'approved' ? tx('Approved. The person who sent it has been told.') : x.waitingFor ? tf('Approved by you. It still waits for {left}.', { left: x.waitingFor }) : tx('Approved at your level. It now waits for the next level.')}</div> : <div className="small ps-problems">{tx(x.problem ?? '')}</div>)}</div>
+        {x && (x.ok ? <div className="small">{x.status === 'approved' ? x.next ? tx(x.next) : tx('Approved. The person who sent it has been told.') : x.waitingFor ? tf('Approved by you. It still waits for {left}.', { left: x.waitingFor }) : tx('Approved at your level. It now waits for the next level.')}</div> : <div className="small ps-problems">{tx(x.problem ?? '')}</div>)}</div>
         <span className="pa-many-v">{r.amount == null ? '–' : fmtAED(Number(r.amount))}{x && <Badge tone={x.ok ? 'green' : 'red'}>{tx(x.ok ? 'Approved' : 'Not approved')}</Badge>}</span></li> })}</ul>
       {!done && total != null && <p className="pa-many-total"><b>{tx('Total')}</b> <b>{fmtAED(total)}</b></p>}
     </div></Modal>

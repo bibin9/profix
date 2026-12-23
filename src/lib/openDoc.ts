@@ -1,5 +1,6 @@
 import type { DrawerSpec } from './store'
 import type { Data } from './types'
+import { SERVER } from './server'
 
 /** The panel that opens this document, where the user's screens have it. Purchase requests and supplier quotes open on their own list. */
 export function opens(d: Data, x: { type: string; id: string }): DrawerSpec | null {
@@ -24,8 +25,9 @@ export function opens(d: Data, x: { type: string; id: string }): DrawerSpec | nu
 export function opensWaiting(d: Data, x: { type: string; id: string }): DrawerSpec | null {
   const has = (rows: { id: string }[] | undefined) => !!rows?.some(r => r.id === x.id)
   switch (x.type) {
-    case 'material_request': return has(d.materialRequests) ? { kind: 'mr', id: x.id } : null
+    case 'material_request': return SERVER || has(d.materialRequests) ? { kind: 'mr', id: x.id } : null
     case 'rfq': return has(d.rfqs) ? { kind: 'rfq', id: x.id } : null
+    case 'expense_claim': return has(d.claims) ? { kind: 'claim', id: x.id } : null
     case 'transfer': return has(d.transfers) ? { kind: 'transfer', id: x.id } : null
     default: return opens(d, x)
   }

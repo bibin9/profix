@@ -1,5 +1,5 @@
 import type { Tx } from '../db.js'
-import { canBranch, docVisible, type Principal } from '../access.js'
+import { can, canBranch, docVisible, isScreenBased, SCREEN_PATHS, screenCan, type Principal } from '../access.js'
 import * as proc from './engine.js'
 import { CATALOG, DOC_TYPES, GATES, stagesOf, testsOf, type ApprovalRule, type Def, type Flow } from './model.js'
 import { calendarFor, dayHours, workedMs } from './calendar.js'
@@ -15,11 +15,12 @@ import { mayOpen } from './progress.js'
 
 /** Whose time it is: the company's own people, the customer, the supplier, or the days a supplier allows for payment. */
 export type Whose = 'team' | 'customer' | 'supplier' | 'terms'
-type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer'
+type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave'
 interface Wait { id: string; what: string; whose: Whose; kind: DocKind; sql: string }
 
 const AUDIT = (entity: string, actions: string, fn: 'min' | 'max' = 'min') => `(SELECT ${fn}(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='${entity}' AND a.entity_id=x.id AND a.action IN (${actions}))`
 const PARTY = (col: string) => `(SELECT c.name FROM party c WHERE c.company_id=x.company_id AND c.id=x.${col})`
+const EMP = `(SELECT e.name FROM employee e WHERE e.company_id=x.company_id AND e.id=x.emp_id)`
 const WH = (col: string) => `(SELECT w.branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.${col})`
 const STOCK_LEFT = `EXISTS (SELECT 1 FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=x.company_id AND l.doc_kind='so' AND l.doc_id=x.id AND i.kind='stock' AND l.qty > l.delivered_qty)`
 /** The first invoice and the first delivery of each order: named on the header, or line by line when several orders went together.
@@ -116,6 +117,24 @@ const WAITS: Partial<Record<Flow, Wait[]>> = {
       SELECT x.id, x.doc_no AS no, (SELECT w.name FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.to_wh) AS party, ${WH('to_wh')} AS branch, x.dispatched_at AS s, ${AUDIT('transfer', `'receive'`)} AS e, x.status IN ('dispatched','partly_received') AS waits
         FROM transfer x WHERE x.company_id=$1 AND x.dispatched_at IS NOT NULL AND x.status <> 'cancelled'` },
   ],
+  books: [
+    { id: 'expense_claim', what: 'Expense claim sent, until Finance decides', whose: 'team', kind: 'expense_claim', sql: `
+      SELECT x.id, x.doc_no AS no, ${EMP} AS party, x.branch_id AS branch, ${AUDIT('expense_claim', `'submit'`)} AS s, ${AUDIT('expense_claim', `'approve','reject'`)} AS e, x.status='Submitted' AS waits
+        FROM expense_claim x WHERE x.company_id=$1` },
+    { id: 'expense_paid', what: 'Expense claim approved, until it is paid', whose: 'team', kind: 'expense_claim', sql: `
+      SELECT x.id, x.doc_no AS no, ${EMP} AS party, x.branch_id AS branch, ${AUDIT('expense_claim', `'approve'`)} AS s, ${AUDIT('expense_claim', `'pay'`)} AS e, x.status='Approved' AS waits
+        FROM expense_claim x WHERE x.company_id=$1 AND x.status IN ('Approved','Paid')` },
+    { id: 'leave', what: 'Leave request sent, until HR decides', whose: 'team', kind: 'leave', sql: `
+      SELECT x.id, x.doc_no AS no, ${EMP} AS party, (SELECT e.branch_id FROM employee e WHERE e.company_id=x.company_id AND e.id=x.emp_id) AS branch, x.requested_at AS s, ${AUDIT('leave_request', `'approve','reject'`)} AS e, x.status='Requested' AS waits
+        FROM leave_request x WHERE x.company_id=$1` },
+  ],
+}
+
+/** Claims and leave are no part of a chain of documents: their own lists say who may read them. */
+const mayRead = (p: Principal, kind: DocKind) => {
+  if (kind !== 'expense_claim' && kind !== 'leave') return mayOpen(p, kind)
+  const screen = SCREEN_PATHS[kind === 'leave' ? 'leaves' : 'expense-claims']?.screen
+  return isScreenBased(p.perms) && screen ? screenCan(p.perms, screen, 'view') : can(p, 'hr', 'view') || (kind === 'expense_claim' && can(p, 'finance', 'view'))
 }
 
 export interface Figure { count: number; /** the middle value, in hours */ usual: number | null; longest: number | null }
@@ -132,7 +151,7 @@ const HOUR = 3600_000, DAY = 24 * HOUR
 /** Below this many documents a figure says little: no comparison, no slowest step and no suggestion is made from it. */
 export const FEW = 3
 const ENOUGH = 5, LONG = 8, OLD_DAYS = 30
-const STEP_OF: Record<string, string> = { invoice_first: 'invoice', dispatch: 'transfer' }
+const STEP_OF: Record<string, string> = { invoice_first: 'invoice', dispatch: 'transfer', expense_paid: 'expense_claim' }
 
 export function figure(hours: number[]): Figure {
   if (!hours.length) return { count: 0, usual: null, longest: null }
@@ -168,7 +187,7 @@ export async function times(tx: Tx, p: Principal, q: { flow: Flow; branchId?: st
     const show = async (list: { doc: Row; h: number }[], most: number) => {
       const docs: WaitDoc[] = [], sorted = list.sort((a, b) => b.h - a.h)
       let hidden = 0
-      if (!mayOpen(p, w.kind)) return { docs, hidden: list.length }
+      if (!mayRead(p, w.kind)) return { docs, hidden: list.length }
       for (const x of sorted) {
         if (docs.length >= most) break
         if ((w.kind === 'sales_invoice' || w.kind === 'purchase_bill') && !await docVisible(tx, p, w.kind, x.doc.id)) { hidden++; continue }
