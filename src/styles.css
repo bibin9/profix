@@ -3019,7 +3019,8 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 @media (max-width: 640px) { .pa-acts { justify-content: flex-start; min-width: 0; } .pa-bar > .pa-find { max-width: none; flex-basis: 100%; } .pa-bar > select { flex: 1 1 130px; } }
 .ps-people-save { margin: 10px 0 16px; }
 .ps-walk-sum { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line-2); }
-.ps-walk-warn { color: var(--amber, #92400e); font-weight: 600; }
+.ps-walk-sum.warn { background: var(--amber-soft); color: var(--amber); }
+.ps-walk-warn { color: var(--amber); font-weight: 600; }
 .ps-cal-on { font-size: 15px; margin-top: 8px; }
 .ps-week { list-style: none; margin: 0; padding: 0; }
 .ps-week > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--line-2); }
