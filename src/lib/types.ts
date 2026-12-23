@@ -578,6 +578,8 @@ export interface Payment { id: string; no: string; date: string; kind: PaymentKi
   branchId?: string
   /** The part of a customer receipt kept as a customer advance when it was posted (AED), because it was more than the invoices matched. */
   advance?: number
+  /** Server: taken back with a reversal (its status reads Reversed). */
+  reversed?: true
   /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */
   fx?: { currency: string; rate: number; amount: number; diff: number; journalId?: string } }
 export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string }[]; auto?: boolean; costCentre?: string

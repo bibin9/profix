@@ -416,7 +416,7 @@ export function PaymentView({ id }: { id: string }) {
   const acc = idx.data.accounts.find(a => a.code === p.bankAccount)
   const party = p.kind === 'receipt' ? idx.customers.get(p.partyId)?.name : p.kind === 'supplier' ? idx.suppliers.get(p.partyId)?.name : 'Employees (WPS salary transfer)'
   return (
-    <Drawer wide del={p.kind === 'receipt' ? { type: 'customer_receipt', id: p.id } : p.kind === 'supplier' ? { type: 'supplier_payment', id: p.id } : undefined} title={<>{p.no} <StatusBadge status="Paid" /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}>
+    <Drawer wide del={p.kind === 'receipt' ? { type: 'customer_receipt', id: p.id } : p.kind === 'supplier' ? { type: 'supplier_payment', id: p.id } : undefined} title={<>{p.no} <StatusBadge status={p.reversed ? 'Reversed' : 'Paid'} /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}>
       <KV items={[['Date', fmtDate(p.date)], ['Amount', <span key="a"><b>{fmtAED(p.amount)}</b>{p.fx && p.fx.currency !== currencyCode() && <span className="muted small" data-testid="pay-fx-amount"> · {fmtFx(p.fx.amount, p.fx.currency)} at {p.fx.rate}</span>}</span>], [p.kind === 'receipt' ? 'Received into' : 'Paid from', `${acc?.code} · ${acc?.name}`], ['Reference', p.ref]]} />
       {p.allocations.length > 0 && <Section title="Allocated to">{p.allocations.map(a => {
         const inv = idx.data.invoices.find(i => i.id === a.docId), bill = idx.data.bills.find(b => b.id === a.docId)

@@ -5,6 +5,7 @@ import { api } from '../lib/server'
 import { t, tf } from '../lib/i18n'
 import { cx, fmtAED, fmtDate, today } from '../lib/util'
 import { billStatus } from '../lib/accounting'
+import { grnBilling } from '../lib/grnBilling'
 import { invoiceStatus } from '../lib/selling'
 import { poStatusOf } from '../lib/docFacts'
 import { soProgress } from '../lib/soProgress'
@@ -42,6 +43,7 @@ function shownStatus(d: Data, r: Row): string {
     case 'mr': return by(d.materialRequests)?.status ?? words(r.status)
     case 'rfq': return by(d.rfqs)?.status ?? words(r.status)
     case 'enquiry': return by(d.enquiries)?.status ?? words(r.status)
+    case 'grn': return grnBilling(d.grns ?? [], d.pos).get(r.id) ?? words(r.status)
     case 'transfer': return by(d.transfers)?.status ?? words(r.status)
     default: return words(r.status)
   }

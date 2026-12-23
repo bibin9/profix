@@ -1,3 +1,4 @@
+import { DN_STATUS } from './deliveryNotes.js'
 import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { can, isScreenBased, screenCan, notFound, forbidden, type Principal } from '../access.js'
@@ -23,9 +24,9 @@ const KINDS: Record<RelatedType, { may: (p: Principal) => boolean; screen: strin
   enquiry: { may: p => can(p, 'crm', 'view') || can(p, 'sales', 'view'), screen: 'sales:enquiries', sql: `SELECT id, doc_no, doc_date, status::text AS status, NULL::numeric AS amount, NULL::text AS branch FROM enquiry WHERE company_id=$1 AND id = ANY($2)` },
   quote: { may: sales, screen: 'sales:quotations', sql: `SELECT id, doc_no, doc_date, CASE WHEN status::text IN ('draft','ready','sent') AND valid_until < CURRENT_DATE THEN 'expired' ELSE status::text END AS status, total AS amount, branch_id AS branch FROM quotation WHERE company_id=$1 AND id = ANY($2)` },
   so: { may: sales, screen: 'sales:orders', sql: `SELECT id, doc_no, doc_date, status::text AS status, total AS amount, branch_id AS branch FROM sales_order WHERE company_id=$1 AND id = ANY($2)` },
-  dn: { may: sales, screen: 'sales:orders', sql: `SELECT d.id, d.doc_no, d.doc_date, 'Delivered' AS status, NULL::numeric AS amount, w.branch_id AS branch FROM delivery_note d JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh WHERE d.company_id=$1 AND d.id = ANY($2)` },
+  dn: { may: sales, screen: 'sales:orders', sql: `SELECT d.id, d.doc_no, d.doc_date, ${DN_STATUS} AS status, NULL::numeric AS amount, w.branch_id AS branch FROM delivery_note d JOIN warehouse w ON w.company_id=d.company_id AND w.id=d.wh WHERE d.company_id=$1 AND d.id = ANY($2)` },
   invoice: { may: sales, screen: 'sales:invoices', sql: `SELECT id, doc_no, doc_date, CASE WHEN paid + credited >= total THEN 'Paid' WHEN paid + credited > 0 THEN 'Partly paid' WHEN due_date < CURRENT_DATE THEN 'Overdue' ELSE 'Unpaid' END AS status, total AS amount, branch_id AS branch FROM sales_invoice WHERE company_id=$1 AND id = ANY($2)` },
-  receipt: { may: fin, screen: 'finance:receipts', sql: `SELECT r.id, r.doc_no, r.doc_date, CASE WHEN EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=r.company_id AND x.source_id=r.id) THEN 'Reversed' ELSE 'Received' END AS status, r.amount, r.branch_id AS branch FROM customer_receipt r WHERE r.company_id=$1 AND r.id = ANY($2)` },
+  receipt: { may: fin, screen: 'finance:receipts', sql: `SELECT r.id, r.doc_no, r.doc_date, CASE WHEN EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=r.company_id AND x.source_id=r.id) THEN 'Reversed' ELSE 'Paid' END AS status, r.amount, r.branch_id AS branch FROM customer_receipt r WHERE r.company_id=$1 AND r.id = ANY($2)` },
   deposit: { may: fin, screen: 'finance:customer-advances', sql: ADV() },
   credit: { may: sales, screen: 'sales:returns', sql: `SELECT c.id, c.doc_no, c.doc_date, 'Credited' AS status, c.total AS amount, COALESCE(v.branch_id, c.branch_id) AS branch FROM credit_note c LEFT JOIN sales_invoice v ON v.company_id=c.company_id AND v.id=c.invoice_id WHERE c.company_id=$1 AND c.id = ANY($2)` },
   mr: { may: p => proc(p) || inv(p), screen: 'procurement:requests', sql: `SELECT id, doc_no, doc_date, status::text AS status, NULL::numeric AS amount, branch_id AS branch FROM material_request WHERE company_id=$1 AND id = ANY($2)` },

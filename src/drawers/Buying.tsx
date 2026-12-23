@@ -266,7 +266,7 @@ export function PRNView({ id }: { id: string }) {
   const sup = idx.suppliers.get(r.supplierId)
   const mail = () => { openMail(`mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="prn-print">Print / PDF</Btn>} title={<>{r.no} <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
+    <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="prn-print">Print / PDF</Btn>} title={<>{r.no} <StatusBadge status="Returned" /> <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
         <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow><AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
           <AsideRow label="Treatment">{r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'}</AsideRow>

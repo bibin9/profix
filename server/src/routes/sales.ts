@@ -788,15 +788,16 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
   return { id: did, docNo, journal: j?.docNo ?? null }
 }
 
-/** Bill an invoice line from the order's delivery notes not yet invoiced, oldest first; returns the cost of what it bills. */
-async function billDelivered(tx: Tx, companyId: string, soId: string, soLineNo: number, invoiceId: string, invoiceLineNo: number, qty: Decimal) {
+/** Bill an invoice line from the order's delivery notes not yet invoiced, oldest first; returns the cost of what it bills.
+ *  An invoice created from a delivery note (client list 23 Dec, SI-03) bills that note before the others. */
+async function billDelivered(tx: Tx, companyId: string, soId: string, soLineNo: number, invoiceId: string, invoiceLineNo: number, qty: Decimal, firstDelivery?: string) {
   const open = (await tx.query<{ delivery_id: string; qty: string; value: string; billed: string; billed_value: string; line_so: string | null }>(
     `SELECT dl.delivery_id, dl.qty, dl.value,
             COALESCE((SELECT sum(di.qty) FROM delivery_invoice di WHERE di.company_id=dl.company_id AND di.delivery_id=dl.delivery_id AND di.so_line_no=dl.so_line_no AND di.so_id IS NOT DISTINCT FROM dl.so_id), 0) AS billed,
             COALESCE((SELECT sum(di.value) FROM delivery_invoice di WHERE di.company_id=dl.company_id AND di.delivery_id=dl.delivery_id AND di.so_line_no=dl.so_line_no AND di.so_id IS NOT DISTINCT FROM dl.so_id), 0) AS billed_value,
             dl.so_id AS line_so
        FROM delivery_note_line dl JOIN delivery_note d ON d.company_id=dl.company_id AND d.id=dl.delivery_id
-      WHERE dl.company_id=$1 AND (dl.so_id=$2 OR (dl.so_id IS NULL AND d.so_id=$2)) AND d.invoice_id IS NULL AND dl.so_line_no=$3 ORDER BY d.doc_date, d.doc_no`, [companyId, soId, soLineNo])).rows
+      WHERE dl.company_id=$1 AND (dl.so_id=$2 OR (dl.so_id IS NULL AND d.so_id=$2)) AND d.invoice_id IS NULL AND dl.so_line_no=$3 ORDER BY (dl.delivery_id = $4) IS TRUE DESC, d.doc_date, d.doc_no`, [companyId, soId, soLineNo, firstDelivery ?? null])).rows
   let need = qty, value = D(0)
   for (const x of open) {
     if (need.lte(0)) break
@@ -817,7 +818,8 @@ async function billDelivered(tx: Tx, companyId: string, soId: string, soLineNo: 
 /** Invoice all or part of a confirmed order (the order's own amounts, in proportion). Used by the order screen and pick lists. */
 export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string | null;
   payment?: { bankAccount: string; amount: Decimal; reference: string }; extra?: LineInT[];
-  /** the goods went out in this same step: only what is delivered is invoiced */ delivered?: boolean }, ip?: string) {
+  /** the goods went out in this same step: only what is delivered is invoiced */ delivered?: boolean
+  /** created from this delivery note: it is billed first */ deliveryId?: string }, ip?: string) {
   const o0 = await readSO(tx, p.companyId, id)
   if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
   const st = (await tx.query(`SELECT status FROM sales_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
@@ -880,7 +882,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
   // (an invoice raised ahead of its goods bills what went out first; the rest goes out on the invoice's own delivery note)
   for (const [k, l] of lines.entries()) if (l.stock && l.soLineNo) {
     const out = Decimal.min(l.qty, o.lines.find(x => x.lineNo === l.soLineNo)!.toInvoice)
-    if (out.gt(0)) await billDelivered(tx, p.companyId, id, l.soLineNo, inv.id, k + 1, out)
+    if (out.gt(0)) await billDelivered(tx, p.companyId, id, l.soLineNo, inv.id, k + 1, out, b.deliveryId)
   }
   if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
   // client list 23 Dec (DA-02): the customer's deposits go against it, by the rule of the branch
@@ -999,7 +1001,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
 }
 
 /** One invoice for what was delivered (and services) on several orders of one customer: each order's own amounts, in proportion. */
-export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean }, ip?: string) {
+export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string }, ip?: string) {
   const all = await multiOrders(tx, p, b.orders, 'invoiced')
   const base = all[0]!.o
   const c = await customer(tx, p.companyId, base.customerId)
@@ -1040,7 +1042,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
   const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: base.wh, branchId: base.branchId, soId: base.id, customerRef: refs, lines, saleType: b.saleType, salesmanId: sm, fx: [base.currency ?? null, base.fxRate ?? null] })
   for (const [k, l] of lines.entries()) if (l.stock && l.soLineNo && l.soId) {
     const out = Decimal.min(l.qty, sent.get(`${l.soId}:${l.soLineNo}`)!)
-    if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out)
+    if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out, b.deliveryId)
   }
   const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip })
   const nos = all.map(x => x.o.docNo).join(', ')
@@ -1618,7 +1620,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // deliver: invoice and send the delivery note in one go (Deliver and invoice together). Both are in one transaction,
     // so short stock refuses the whole step and no invoice is left posted without its goods (UAT retest R01).
     const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false).optional(), description: z.string().max(300).optional() })).optional(),
-      extra: z.array(LineIn).max(200).optional(), deliver: z.boolean().default(false), ...SaleIn }).parse(req.body ?? {})
+      extra: z.array(LineIn).max(200).optional(), deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), ...SaleIn }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
       if (!b.deliver) return invoiceOrder(tx, p, id, b, req.ip)
@@ -1698,7 +1700,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // goes out on one delivery note first (one order: its own), then the invoice bills it with what was already
     // delivered, in one transaction, so short stock refuses the whole step (as Deliver and invoice together on one order).
     const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ,
-      deliver: z.boolean().default(false), vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
+      deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
       if (!b.deliver) return invoiceOrders(tx, p, b, req.ip)

@@ -85,6 +85,7 @@ import { ListBulkActions, SelectBar, useSelection } from '../components/Selectio
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
 import type { ArtName } from '../components/Art'
+import { grnBilling } from '../lib/grnBilling'
 import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
 import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
@@ -369,9 +370,10 @@ function GoodsReceipts() {
     const ids = [...new Set([g.poId, ...(g.orders ?? []).map(o => o.id), ...g.lines.map(l => l.poId)].filter((x): x is string => !!x))]
     return ids.length ? ids.map(id => g.orders?.find(o => o.id === id)?.docNo ?? idx.data.pos.find(p => p.id === id)?.no ?? g.lines.find(l => l.poId === id)?.poNo ?? '').filter(Boolean).join(', ') : '—'
   }
+  const billing = grnBilling(docs, idx.data.pos)
   const seen = new Set<string>()
   const own: Row[] = docs.filter(g => scope.has(g.wh)).map(g => ({ _id: g.id, _po: '', _grn: true, no: g.no, date: g.date, po: orderNos(g), supplier: idx.suppliers.get(g.supplierId)?.name, wh: idx.whs.get(g.wh)?.name,
-    lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0) }))
+    lines: g.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '), value: g.lines.reduce((s, l) => s + l.value, 0), status: billing.get(g.id) ?? '' }))
   const rows: Row[] = idx.data.pos.filter(p => scope.has(p.wh)).flatMap<Row>(p => recs(p).filter(r => !loaded.has(r.id)).map(r => ({ _id: r.id, _po: p.id, no: r.no, date: r.date, po: p.no, supplier: idx.suppliers.get(p.supplierId)?.name, wh: idx.whs.get(p.wh)?.name, lines: r.lines.map(l => `${l.qty} × ${idx.items.get(l.sku)?.name ?? l.sku} (${l.sku})`).join(', '),
     value: r.lines.reduce((s, l) => s + l.qty * (p.lines.find(x => x.sku === l.sku)?.cost ?? 0), 0) })))
     // server: receipts without an order too (start at any stage, 9 Dec); they open on their own
@@ -383,7 +385,9 @@ function GoodsReceipts() {
     bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
-    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'value', label: 'Net value', type: 'aed', total: true }]} />
+    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'value', label: 'Net value', type: 'aed', total: true },
+      // client list 23 Dec: a status on every list; for a receipt, how much of it is billed
+      ...(server ? [{ key: 'status', label: 'Status', render: (r: Row) => r.status ? <span data-testid={`grn-status-${r.no}`}><StatusBadge status={String(r.status)} /></span> : null }] : [])]} />
 }
 
 function HrEmployees() { const { server } = useApp(); return server ? <ServerEmployeesPage /> : <Employees /> }
@@ -437,7 +441,7 @@ function PurchaseReturns() {
   const scope = useWhScope()
   const rows: Row[] = [...idx.data.purchaseReturns].reverse().filter(r => scope.has(r.wh)).map(r => ({
     _id: r.id, no: r.no, dn: r.debitNoteNo, date: r.date, po: idx.data.pos.find(p => p.id === r.poId)?.no, supplier: idx.suppliers.get(r.supplierId)?.name, reason: r.reason,
-    lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill' }))
+    lines: r.lines.map(l => `${l.qty} × ${l.sku}`).join(', '), total: r.total, treatment: r.mode === 'debit-note' ? 'Set off against bill' : r.billId ? 'Deducted on bill' : 'Off next bill', status: 'Returned' }))
   return <ListPage drafts={['purchase_return']} title="Purchase Returns" sub="Goods sent back to suppliers, each with a debit note. Start one with New purchase return, or from the purchase order." rows={rows} onRow={r => openDrawer({ kind: 'prn', id: r._id })}
     summary={server ? <ReturnRequestList kind="purchase" /> : undefined}
     bulk={{ noun: ['return', 'returns'], all: new Set(idx.data.purchaseReturns.map(x => x.id)) }}
@@ -445,7 +449,7 @@ function PurchaseReturns() {
       <Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'prn' })} data-testid="prn-new">New purchase return</Btn></>}
     // 15 Dec: no item lines on the list (the return opens with its lines), as on Sales Returns and Goods Receipts
     cols={[{ key: 'no', label: 'Return' }, { key: 'dn', label: 'Debit note' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'reason', label: 'Reason' },
-      { key: 'total', label: 'Debit note total', type: 'aed', total: true }, { key: 'treatment', label: 'Treatment' }]} />
+      { key: 'total', label: 'Debit note total', type: 'aed', total: true }, { key: 'treatment', label: 'Treatment' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} />
 }
 
 /* ---------------- Sales ---------------- */

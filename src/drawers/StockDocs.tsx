@@ -101,7 +101,7 @@ export function LCVView({ id }: { id: string }) {
   const bill = idx.data.bills.find(b => b.id === l.billId), added = landedAmounts(l)
   const owedOn = l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : ''
   return (
-    <Drawer wide title={<>{l.no} · Landed cost</>} subtitle={<>{l.receiptNo} on {po?.no} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
+    <Drawer wide title={<>{l.no} · Landed cost <StatusBadge status="Posted" /></>} subtitle={<>{l.receiptNo} on {po?.no} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={po?.supplierId ?? ''} /></>}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow>{l.payableAccount
         ? <AsideRow label="Owed on"><span data-testid="lcv-owed-on">{owedOn}</span></AsideRow>
         : <AsideRow label="Charges billed by"><span data-testid="lcv-billed-by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</span></AsideRow>}</AsideBlock>}>
