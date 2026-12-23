@@ -86,6 +86,8 @@ export type Cond = z.infer<typeof CondZ>
    a comparison; only "is not known" does. */
 export const FIELDS = [
   { id: 'amount', label: 'Total (AED, incl. VAT)', type: 'number', unit: 'AED', docs: DOC_TYPES.filter(t => !NO_AMOUNT.includes(t)) },
+  // one large document made as several small ones (Codex, SEC-03): the days are part of the condition
+  { id: 'recentTotal', label: 'Total over several days, same customer, supplier or employee', type: 'number', unit: 'AED', docs: ['sales_order', 'purchase_order', 'invoice', 'bill', 'supplier_payment', 'expense_claim'] },
   { id: 'discountPct', label: 'Highest line discount', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'marginPct', label: 'Lowest margin on a stock line', type: 'number', unit: '%', docs: ['quotation', 'sales_order', 'invoice'] },
   { id: 'creditDays', label: 'Payment terms of the customer or supplier', type: 'number', unit: 'days', docs: ['quotation', 'sales_order', 'purchase_order', 'sales_return', 'purchase_return', 'delivery', 'invoice', 'receipt', 'grn', 'bill', 'supplier_payment', 'pdc', 'landed_cost', 'customer', 'supplier'] },
@@ -122,6 +124,8 @@ export const TestZ = z.object({
   field: z.enum(FIELDS.map(f => f.id) as [FieldId, ...FieldId[]], 'A condition uses something PROfix does not know.'),
   op: z.enum(['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'], 'A condition compares in a way PROfix does not know.'),
   value: Num.optional(), to: Num.optional(),
+  /** recentTotal only: over how many days, today included */
+  days: z.number().int().min(1).max(90).optional(),
   values: z.array(z.string().min(1).max(120)).max(100).optional(),
 }).strict()
 export type Test = z.infer<typeof TestZ>
@@ -508,6 +512,8 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
       if (!doc || !(f.docs as readonly string[]).includes(doc)) bad(`${r.name}: “${f.label}” cannot be used on this document.`)
       if (!(OPS[f.type] as readonly string[]).includes(t.op)) bad(`${r.name}: “${f.label}” cannot be compared that way.`)
       if (f.type === 'number' && t.op !== 'empty' && t.value === undefined) bad(`${r.name}: enter a number for “${f.label}”.`)
+      if (t.field === 'recentTotal' && !t.days) bad(`${r.name}: enter over how many days the total is counted (1 to 90).`)
+      if (t.field !== 'recentTotal' && t.days !== undefined) bad(`${r.name}: “${f.label}” is not counted over days.`)
       if (t.op === 'between' && (t.to === undefined || t.to < t.value!)) bad(`${r.name}: the range for “${f.label}” ends before it starts.`)
       if (t.field === 'masterWhat' && t.values?.some(v => !MASTER_WHAT.some(w => w.id === v))) bad(`${r.name}: “${f.label}” names something PROfix does not know.`)
       if ((t.op === 'in' || t.op === 'notIn') && !t.values?.length) bad(`${r.name}: choose at least one value for “${f.label}”.`)

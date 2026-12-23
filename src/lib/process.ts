@@ -16,7 +16,7 @@ export type ProcDocType = ProcRecordType | ProcPostingType
 export interface Cond { amountFrom?: number; amountTo?: number; discountPctAbove?: number; marginPctBelow?: number; overCreditLimit?: boolean; itemCategories?: string[]; branchIds?: string[]; serviceOnly?: boolean; cashSale?: boolean; warrantyCase?: boolean }
 export type FieldId = string
 export type TestOp = 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'empty' | 'yes' | 'no' | 'in' | 'notIn'
-export interface Test { field: FieldId; op: TestOp; value?: number; to?: number; values?: string[] }
+export interface Test { field: FieldId; op: TestOp; value?: number; to?: number; values?: string[]; /** recentTotal only: over how many days, today included */ days?: number }
 /** Grouped conditions: tests and groups joined by all of or any of. */
 export interface When { join: 'all' | 'any'; items: (Test | When)[] }
 export interface CondField { id: FieldId; label: string; type: 'number' | 'yesno' | 'choice'; unit?: string; of?: 'category' | 'branch' | 'warehouse' | 'party' | 'partyGroup' | 'currency' | 'department' | 'role' | 'leaveType' | 'masterWhat'; docs: string[] }

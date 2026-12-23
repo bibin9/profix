@@ -561,7 +561,7 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, setu
 function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResult, onClose }: { /** the answer, and whether it is for the setup as it stands on the screen */ onResult: (r: SimResult, draft: boolean) => void; setup: Setup; flow: Flow; tpl: Template; work: Override; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
   const { toast, idx } = useApp()
   const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft,
-    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, billPriceOver: '', billAhead: false, billOffOrder: false, budgetUsed: '', leaveDays: '', leaveType: '', empDepartment: '', docNo: '', masterWhat: 'new', creditLimit: '', salePrice: '', priceChange: '' })
+    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, billPriceOver: '', billAhead: false, billOffOrder: false, budgetUsed: '', leaveDays: '', leaveType: '', empDepartment: '', docNo: '', masterWhat: 'new', creditLimit: '', salePrice: '', priceChange: '', recentOthers: '' })
   const [res, setRes] = useState<SimResult | null>(null)
   // the extra questions appear only where a rule of this flow (live or being edited) asks about them
   const uses = (id: string) => JSON.stringify(setup.templates.filter(t => t.flow === flow).map(t => [t.live?.definition, t.draft?.definition])).includes(`"field":"${id}"`) || JSON.stringify(work).includes(`"field":"${id}"`)
@@ -579,6 +579,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         billPriceOver: f.billPriceOver.trim() === '' ? null : Number(f.billPriceOver), billAhead: f.billAhead, billOffOrder: f.billOffOrder, budgetUsed: f.budgetUsed.trim() === '' ? null : Number(f.budgetUsed),
         leaveDays: f.leaveDays.trim() === '' ? null : Number(f.leaveDays), ...(f.leaveType ? { leaveType: f.leaveType } : {}), ...(f.empDepartment ? { empDepartment: f.empDepartment } : {}),
         ...(records ? { masterWhat: f.masterWhat, creditLimit: Number(f.creditLimit) || null, noCreditLimit: !(Number(f.creditLimit) > 0), salePrice: f.salePrice.trim() === '' ? null : Number(f.salePrice), priceChange: f.priceChange.trim() === '' ? null : Number(f.priceChange) } : {}),
+        ...(f.recentOthers.trim() ? { recentOthers: Number(f.recentOthers) || 0 } : {}),
         ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}), ...(order ? { order } : {}), ...(f.docNo.trim() ? { docNo: f.docNo.trim() } : {}) })
       setRes(r); onResult(r, f.useDraft)
     } catch (e) { toast('err', (e as Error).message) }
@@ -597,6 +598,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         {sales && <Field label="Highest line discount (%)"><input inputMode="decimal" value={f.discountPct} onChange={e => setF({ ...f, discountPct: e.target.value })} data-testid="ps-t-discount" /></Field>}
         {sales && <Field label="Lowest margin (%)"><input inputMode="decimal" value={f.marginPct} onChange={e => setF({ ...f, marginPct: e.target.value })} data-testid="ps-t-margin" /></Field>}
         {!records && <Field label="Item category"><select value={f.category} onChange={e => setF({ ...f, category: e.target.value })} data-testid="ps-t-category"><option value="">Any</option>{setup.categories.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>}
+        {uses('recentTotal') && <Field label="Others in the same days (AED)" hint={tx('What already went ahead for the same customer, supplier or employee')}><input inputMode="decimal" value={f.recentOthers} onChange={e => setF({ ...f, recentOthers: e.target.value })} data-testid="ps-t-recent" /></Field>}
         {uses('creditLimit') && <Field label="Credit limit (AED)"><input inputMode="decimal" value={f.creditLimit} onChange={e => setF({ ...f, creditLimit: e.target.value })} data-testid="ps-t-limit" /></Field>}
         {uses('salePrice') && <Field label="Selling price (AED)"><input inputMode="decimal" value={f.salePrice} onChange={e => setF({ ...f, salePrice: e.target.value })} data-testid="ps-t-price" /></Field>}
         {uses('priceChange') && <Field label="Price changed by (%)"><input inputMode="decimal" value={f.priceChange} onChange={e => setF({ ...f, priceChange: e.target.value })} data-testid="ps-t-price-change" /></Field>}

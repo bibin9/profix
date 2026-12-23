@@ -17,6 +17,7 @@ import { times } from '../process/times.js'
 import { finish, retry, runs, todos } from '../process/actions.js'
 import { exportVersion, readFile } from '../process/transfer.js'
 import { mailSettings, mailReady } from '../mail.js'
+import { D } from '../money.js'
 
 /* Process Setup on the server: the setup screen's API (templates, drafts, versions, the test panel), approvals
    (send, approve, reject, send back, delegates) and the notification inbox. */
@@ -437,7 +438,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       billPriceOver: z.number().min(0).max(100000).nullable().optional(), billAhead: z.boolean().optional(), billOffOrder: z.boolean().optional(), budgetUsed: z.number().min(0).max(100000).nullable().optional(),
       leaveDays: z.number().min(0).max(366).nullable().optional(), leaveType: z.string().max(20).optional(), empDepartment: z.string().max(80).optional(),
       /** a new or changed customer, supplier or item */ masterWhat: z.enum(MASTER_WHAT.map(w => w.id) as [string, ...string[]]).optional(), creditLimit: z.number().min(0).max(1e12).nullable().optional(), noCreditLimit: z.boolean().optional(),
-      salePrice: z.number().min(0).max(1e12).nullable().optional(), priceChange: z.number().min(0).max(100000).nullable().optional(),
+      salePrice: z.number().min(0).max(1e12).nullable().optional(), priceChange: z.number().min(0).max(100000).nullable().optional(), /** other documents of the same party in the days a rule looks at */ recentOthers: z.number().min(0).max(1e12).nullable().optional(),
       /** the order of documents to walk through, when the setup allows more than one */ order: z.string().max(40).optional(),
       /** start from a saved document: its own amount, branch, sender and lines are used instead of the values above */ docNo: z.string().trim().max(60).optional(),
     }).parse(req.body)
@@ -467,6 +468,8 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
       const facts: proc.Facts = saved ? saved.facts : { amount: b.amount, maxDiscountPct: b.discountPct, minMarginPct: b.marginPct, overCreditLimit: b.overCreditLimit, categories: b.category ? [b.category] : [], branchId: b.branchId, serviceOnly: b.serviceOnly, cashSale: b.cashSale, warrantyCase: b.warrantyCase ?? false, labels,
         more: { creditDays: b.creditDays ?? null, newParty: b.newParty ?? false, billPriceOver: b.billPriceOver ?? null, billAhead: b.billAhead ?? false, billOffOrder: b.billOffOrder ?? false, budgetUsed: b.budgetUsed ?? null, leaveDays: b.leaveDays ?? null, leaveType: b.leaveType ? [b.leaveType] : null, masterWhat: b.masterWhat ? [b.masterWhat] : null, creditLimit: b.creditLimit ?? null, noCreditLimit: b.noCreditLimit ?? false, salePrice: b.salePrice ?? null, priceChange: b.priceChange ?? null, empDepartment: b.empDepartment ? [b.empDepartment] : null, warehouse: b.warehouse ? [b.warehouse] : null, currency: [b.currency || 'AED'], party: b.partyId ? [b.partyId] : null, partyGroup: b.partyGroup ? [b.partyGroup] : [],
           department: b.department ? [b.department] : n.users.get(b.makerId ?? '')?.department ? [n.users.get(b.makerId!)!.department] : null, makerRole: b.makerId && n.users.get(b.makerId) ? [n.users.get(b.makerId)!.roleId] : null } }
+      if (saved) await proc.addTotals(tx, p.companyId, saved.type, saved.d, def.approvals, facts)
+      else facts.recent = () => ({ total: D(b.amount).plus(b.recentOthers ?? 0).toNumber() })
       const holds: { step: string; rule: ApprovalRule | null }[] = []
       const bn = (id: string) => branches.get(id) ?? id, unit = calendarFor(n.calendars, b.branchId) ? 'working h' : 'h'
       const gates = CATALOG[b.flow].steps.filter(s => s.gate).map(s => {
