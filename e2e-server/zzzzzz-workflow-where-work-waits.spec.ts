@@ -98,6 +98,33 @@ test('before and after a new version', async ({ page }) => {
   at(100, 86, reqs)
 })
 
+test('a suggestion prepared as a change: a reminder and a higher amount; it joins the draft and only the person saves it', async ({ page }) => {
+  await signIn(page, 'layla'); await open(page)
+  const draft = async () => (await api(page, 'get', '/process/setup')).templates.find((t: Row) => t.id === 'pt-sales').draft
+  await page.getByTestId('wt-tip-do-reminder').click(); const pop = page.getByTestId('tip-pop'); await expect(pop.getByTestId('tip-scope')).toHaveText('Applies to: Company (all branches)')
+  await expect(pop.getByTestId('sg-approval-Orders above 2,000')).toContainText('Changed'); await expect(pop.getByTestId('sg-approval-Orders above 2,000')).toContainText('reminder after 7 h'); await expect(pop.getByTestId('sg-was')).not.toContainText('reminder'); await shot(page, '13-a-reminder-prepared')
+  // Cancel leaves nothing behind
+  await pop.getByRole('button', { name: 'Cancel' }).click(); await expect(pop).toHaveCount(0); await expect(page.getByTestId('ps-save')).toHaveCount(0)
+  await page.getByTestId('ps-waits').click(); await page.getByTestId('wt-tip-do-reminder').click(); await page.getByTestId('tip-add').click(); await expect(pop).toHaveCount(0)
+  await expect(page.getByTestId('ps-save')).toBeVisible(); expect(await draft(), 'nothing is saved yet').toBeNull()
+  // with changes on the screen the settings open, and nothing is prepared over them
+  await page.getByTestId('ps-waits').click(); await expect(page.getByTestId('wt-tip-go-reminder')).toBeVisible(); await expect(page.getByTestId('wt-tip-do-reminder')).toHaveCount(0); await page.getByTestId('ps-panel-close').click()
+  await page.getByTestId('ps-save').click(); await expect(page.getByTestId('ps-save')).toHaveCount(0); expect((await draft()).definition.approvals[0].levels[0].remindAfterHours).toBe(7)
+  // it is in the draft now, so it is not offered a second time; people still work with the version in use
+  await page.getByTestId('ps-waits').click(); await expect(page.getByTestId('wt-tip-reminder')).toBeVisible(); await expect(page.getByTestId('wt-tip-do-reminder')).toHaveCount(0); await page.getByTestId('ps-panel-close').click()
+
+  await publish(page, { approvals: [RULE] })
+  sql(`INSERT INTO approval_request (company_id,id,doc_type,doc_id,doc_no,doc_version,gate,branch_id,amount,rule,status,requested_by,requested_at,decided_at) SELECT company_id, 'cp-'||g||id, doc_type, 'cp-'||g||id, 'SO-T'||g, 1, gate, branch_id, 3400, rule, 'approved', requested_by, requested_at, decided_at FROM approval_request, generate_series(1,2) g WHERE rule->>'id'='r-wait'`)
+  try {
+    await open(page); await expect(page.getByTestId('wt-tip-limit')).toContainText('From AED 3,400 instead of 2,000, 18 of them would not have waited for it.'); await shot(page, '14-a-higher-amount-suggested')
+    await page.getByTestId('wt-tip-do-limit').click(); await expect(pop.getByTestId('sg-approval-Orders above 3,400')).toContainText('total above AED 3,400'); await expect(pop.getByTestId('sg-was')).toContainText('total above AED 2,000')
+    await expect(pop.getByTestId('tip-care')).toContainText('Documents up to AED 3,400 would no longer be asked about by this rule'); await shot(page, '15-a-higher-amount-prepared')
+    await page.getByTestId('tip-add').click(); await page.getByTestId('ps-discard').click(); expect(await draft()).toBeNull()
+    const lang = (l: string) => page.evaluate(x => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = x; localStorage.setItem('qanat.prefs', JSON.stringify(v)) }, l)
+    await lang('ar'); await open(page, 390); await page.getByTestId('wt-tip-do-limit').click(); await expect(page.getByTestId('tip-add')).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); await shot(page, '16-phone-arabic-tip'); await lang('en')
+  } finally { sql(`DELETE FROM approval_request WHERE id LIKE 'cp-%'`) }
+})
+
 test('on a phone, in Arabic; and who does not see it', async ({ page }) => {
   await signIn(page, 'layla'); await open(page, 390); await expect(page.getByTestId('wt-head')).toContainText('longest wait')
   await page.getByTestId('wt-open-delivery_note').click(); expect(await page.evaluate(() => { const b = document.querySelector('.ps-panel-body')!; return b.scrollWidth - b.clientWidth })).toBeLessThanOrEqual(0); await shot(page, '11-phone')

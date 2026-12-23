@@ -430,6 +430,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'name-of-the-other-system': 'What you call the other system. It is shown in the automatic task and in What PROfix did.',
   'outside-system': 'The other system that is told when the document reaches this step.',
   'signing-key': 'A secret both sides know. The other system uses it to check that a message is really from PROfix.',
+  'what-should-happen': 'Say in your own words how the process should run, for example which documents wait for approval, above which amount, and who approves. You see the result before anything is added.',
+  'your-answer': 'What the AI still needs to know before it can prepare your request.',
   // tidy test branches and users (report step 7, 21 Dec)
   'name-now': "The branch name as it is today.",
   'new-name': "Type a proper name for this branch, for example Sharjah Showroom. Leave it blank to keep the name. The code stays the same.",

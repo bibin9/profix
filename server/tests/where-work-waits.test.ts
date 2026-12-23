@@ -111,6 +111,11 @@ test('suggestions follow the figures and the rule in force, and go away once the
   const copy = (k: number) => owner.query(`INSERT INTO approval_request (company_id,id,doc_type,doc_id,doc_no,doc_version,gate,branch_id,amount,rule,status,requested_by,requested_at,decided_at) SELECT company_id, 'cp-'||$2||'-'||g, doc_type, 'cp-'||$2||'-'||g, 'SO-T'||g, 1, gate, branch_id, 5000, rule, 'approved', requested_by, now() - interval '20 hours', now() - interval '8 hours' FROM approval_request, generate_series(1,$3::int) g WHERE id=$1`, [ids[0], String(k), k])
   await copy(2); assert.deepEqual(await kinds(), ['reminder'])
   await copy(6); assert.deepEqual(await kinds(), ['limit'], 'twelve, every one approved as it was')
+  // a higher amount is worked out from what was approved: 1,200 four times and 5,000 eight times, asked from 1,000
+  const higher = async () => ((await times('layla')).tips as R[]).find(t => t.kind === 'limit')
+  assert.equal((await higher())!.ruleId, 'r-big'); assert.deepEqual((await higher())!.limit, { from: 1000, to: 5000, saved: 12 })
+  await owner.query(`UPDATE approval_request SET amount=13870 WHERE id LIKE 'cp-%'`); assert.deepEqual((await higher())!.limit, { from: 1000, to: 13000, saved: 4 }, 'a round amount, not above the middle one')
+  await owner.query(`UPDATE approval_request SET amount=1000 WHERE id LIKE 'cp-%'`); assert.equal((await higher())!.limit, undefined, 'none stood above the amount it asks from: nothing to propose')
   await owner.query(`UPDATE approval_request SET status='sent_back' WHERE id IN ('cp-6-1','cp-6-2','cp-6-3')`); assert.deepEqual(await kinds(), ['returned', 'reminder'])
   const lv = (r: string) => ({ roles: [r], remindAfterHours: 4 })
   await publish('sales', { approvals: [{ id: 'r-big', name: 'Large orders', gate: 'sales_order.confirm', conditions: { amountFrom: 1000 }, levels: [lv('finance'), lv('owner')] }] }); assert.deepEqual(await kinds(), ['returned'])
