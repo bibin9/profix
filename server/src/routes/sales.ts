@@ -18,6 +18,7 @@ import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
+import { autoDeposits } from './advances.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import * as proc from '../process/engine.js'
 import { lineUnitOf } from './purchase.js'
@@ -867,12 +868,14 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
     if (out.gt(0)) await billDelivered(tx, p.companyId, id, l.soLineNo, inv.id, k + 1, out)
   }
   if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
+  // client list 23 Dec (DA-02): the customer's deposits go against it, by the rule of the branch
+  const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip })
   const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
   await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
   await audit(tx, p, 'invoice', 'sales_order', id, { status: st }, { invoice: inv.docNo, total: inv.total.toFixed(2) }, ip)
   await proc.event(tx, p, 'sales', 'invoice.posted', { docType: 'sales_order', docId: id, docNo: inv.docNo, branchId: o.branchId, makerId: soBy, title: `Invoice ${inv.docNo} posted for order ${o.docNo}`, body: `${p.name} invoiced ${o.customerName}: AED ${inv.total.toFixed(2)}.` })
   const v = (await readInvoice(tx, p.companyId, inv.id))!
-  return { ...v, actions: await invActs(tx, p, v), journal: inv.journal }
+  return { ...v, actions: await invActs(tx, p, v), journal: inv.journal, ...(deposits.length ? { deposits } : {}) }
 }
 
 /**
@@ -1024,6 +1027,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
     const out = Decimal.min(l.qty, sent.get(`${l.soId}:${l.soLineNo}`)!)
     if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out)
   }
+  const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip })
   const nos = all.map(x => x.o.docNo).join(', ')
   for (const { o, status } of all) {
     const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, o.id])).rows[0].left
@@ -1032,7 +1036,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
   }
   await proc.event(tx, p, 'sales', 'invoice.posted', { docType: 'sales_order', docId: base.id, docNo: inv.docNo, branchId: base.branchId, makerId: soBy, title: `Invoice ${inv.docNo} posted for orders ${nos}`, body: `${p.name} invoiced ${base.customerName}: AED ${inv.total.toFixed(2)}.` })
   const v = (await readInvoice(tx, p.companyId, inv.id))!
-  return { ...v, actions: await invActs(tx, p, v), journal: inv.journal }
+  return { ...v, actions: await invActs(tx, p, v), journal: inv.journal, ...(deposits.length ? { deposits } : {}) }
 }
 
 export async function salesRoutes(app: FastifyInstance) {
@@ -1809,6 +1813,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat, unit: l.unit })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
+      const deposits = await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
       await proc.event(tx, p, 'sales', 'invoice.posted', { docId: inv.id, docNo: inv.docNo, branchId: w.branchId, title: `Invoice ${inv.docNo} posted`, body: `${p.name} invoiced ${c.name}: AED ${inv.total.toFixed(2)}.` })
       let delivery: { id: string; docNo: string } | undefined

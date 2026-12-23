@@ -207,7 +207,8 @@ async function plan(tx: Tx, p: Principal, type: DocType, id: string, ids: string
   for (const r of await q<{ doc_no: string; advance: string }>(`SELECT doc_no, advance FROM customer_receipt WHERE company_id=$1 AND id = ANY($2) AND advance > 0
                                                                UNION ALL SELECT doc_no, advance FROM supplier_payment WHERE company_id=$1 AND id = ANY($2) AND advance > 0`))
     problems.push({ no: r.doc_no, text: `${r.doc_no} left ${r2(r.advance).toFixed(2)} on account as an advance. A chain with an advance is not deleted: refund or apply the advance on its own screen.` })
-  for (const r of await q<{ doc_no: string; doc_id: string }>(`SELECT doc_no, doc_id FROM advance_application WHERE company_id=$1 AND doc_id = ANY($2)`))
+  for (const r of await q<{ doc_no: string; doc_id: string }>(`SELECT x.doc_no, x.doc_id FROM advance_application x WHERE x.company_id=$1 AND x.doc_id = ANY($2) AND x.reverses IS NULL
+      AND x.amount + COALESCE((SELECT sum(r.amount) FROM advance_application r WHERE r.company_id=x.company_id AND r.reverses=x.id), 0) > 0`))
     problems.push({ no: r.doc_no, text: `An advance was applied to ${name(r.doc_id)} (${r.doc_no}).` })
   for (const r of await q<{ id: string }>(`SELECT invoice_id AS id FROM contra_invoice WHERE company_id=$1 AND invoice_id = ANY($2) UNION SELECT bill_id FROM contra_bill WHERE company_id=$1 AND bill_id = ANY($2)`))
     problems.push({ text: `${name(r.id)} was set off in a contra (customer against supplier).` })
