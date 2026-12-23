@@ -7,7 +7,7 @@ import { addItem } from './add-item'
    sends an invoice that Finance and then Omar (Branch Manager) approve; Yousuf (Warehouse, Sharjah) picks an order that waits,
    and a stock entry whose cost he may see no figure of; Sara (Sales, Sharjah) and Mariam (HR) see none of it. A recurring bill
    waits, once. The standard flow is put back at the end. Screenshots go to SHOTS_DIR. */
-const PW = 'Profix-e2e-2026', NEW_PW = 'Quiet harbour lantern 41'
+const PW = 'Profix-e2e-2026', NEW_PW = 'Copper-meadow-2041'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png` }) } }
 const MADE = ['omar', 'nadia', 'sara', 'zayd']

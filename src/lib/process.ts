@@ -33,7 +33,7 @@ export type Override = { steps?: Record<string, StepMode>; skips?: Skip[]; rules
 export interface StepInfo { id: string; label: string; modes: StepMode[]; locked?: string; gate: { docType: ProcDocType; gate: string; label: string; doc: string } | null; help: Partial<Record<StepMode, string>>; fields?: { id: string; label: string }[]; skippable?: boolean; draft?: boolean; posted?: boolean }
 export interface Version { id: string; versionNo: number; status: string; definition: Override; note: string; createdBy: string | null; createdAt: string; publishedBy: string | null; publishedAt: string | null
   /** a draft set to be published at a time, by whom, and why the last set time did not publish it */ publishAt?: string | null; publishFor?: string | null; problem?: string }
-export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version
+export interface Template { id: string; flow: Flow; scopeKind: 'company' | 'branch' | 'department'; branchId: string | null; department: string | null; live?: Version; draft?: Version; /** what the draft (or the live version) holds, as a mark: sent back so that nobody's changes are lost */ rev: string
   versions: { id: string; versionNo: number; status: string; note: string; publishedBy: string | null; publishedAt: string | null; createdBy: string | null; createdAt: string }[] }
 /** One day's working hours; null: a day off. A week has seven, Sunday first. */
 export type DayHours = { from: string; to: string } | null
@@ -86,24 +86,24 @@ export function applyOverride(base: Def, o?: Override | null): Def {
 
 export const processSetupOnServer = () => api<Setup>('GET', '/process/setup')
 export const newTemplateOnServer = (b: { flow: Flow; scopeKind: 'branch' | 'department'; branchId?: string; department?: string }) => api<{ id: string }>('POST', '/process/templates', b)
-export const saveDraftOnServer = (id: string, definition: Override) => api<{ ok: true }>('PUT', `/process/templates/${id}/draft`, { definition })
-export const discardDraftOnServer = (id: string) => api('DELETE', `/process/templates/${id}/draft`, {})
-export const publishOnServer = (id: string, note: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note })
+export const saveDraftOnServer = (id: string, definition: Override, rev: string) => api<{ ok: true; rev: string }>('PUT', `/process/templates/${id}/draft`, { definition, rev })
+export const discardDraftOnServer = (id: string, rev: string) => api('DELETE', `/process/templates/${id}/draft`, { rev })
+export const publishOnServer = (id: string, note: string, rev?: string) => api<{ versionNo: number }>('POST', `/process/templates/${id}/publish`, { note, rev })
 /** What an earlier version set. */
 export const versionOnServer = (id: string, versionId: string) => api<{ id: string; definition: Override }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}`)
 /** Publish the draft at a set time; the draft is held until then. */
-export const scheduleOnServer = (id: string, note: string, at: string) => api<{ versionNo: number; publishAt: string }>('POST', `/process/templates/${id}/schedule`, { note, at })
+export const scheduleOnServer = (id: string, note: string, at: string, rev?: string) => api<{ versionNo: number; publishAt: string }>('POST', `/process/templates/${id}/schedule`, { note, at, rev })
 export const unscheduleOnServer = (id: string) => api('DELETE', `/process/templates/${id}/schedule`, {})
 export type FileKind = 'role' | 'user' | 'group' | 'branch' | 'warehouse' | 'party' | 'partyGroup'
 /** A workflow file read for one setup: the setup when everything in it was found here, else what has to be chosen. */
 export interface FileRead { definition: Override | null; missing: { kind: FileKind; id: string; name: string; where: string[]; suggest: string | null }[]; matched: { kind: FileKind; name: string }[]; notes: string[]; from: { versionNo: number; exportedAt: string } }
 export const versionFileOnServer = (id: string, versionId: string) => api<{ versionNo: number }>('GET', `/process/templates/${id}/versions/${encodeURIComponent(versionId)}/file`)
 export const readFileOnServer = (id: string, file: unknown, choose: Record<string, string>) => api<FileRead>('POST', `/process/templates/${id}/read-file`, { file, choose })
-export const restoreVersionOnServer = (id: string, versionId: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId })
+export const restoreVersionOnServer = (id: string, versionId: string, rev: string) => api<{ fromVersion: number }>('POST', `/process/templates/${id}/restore`, { versionId, rev })
 export const retireTemplateOnServer = (id: string) => api('POST', `/process/templates/${id}/retire`, {})
 export const saveCalendarOnServer = (b: WorkCalendar) => api<WorkCalendar>('PUT', '/process/calendar', b)
 export const savePeopleOnServer = (b: { branches: { id: string; managerId: string | null }[]; heads: { department: string; userId: string | null }[]; users: { id: string; department: string; managerId: string | null }[] }) => api<{ changed: number }>('PUT', '/process/people', b)
-export const saveGroupOnServer = (b: { id?: string; name: string; members: string[]; active: boolean }) => api<{ id: string }>('PUT', '/process/groups', b)
+export const saveGroupOnServer = (b: { id?: string; name: string; members: string[]; active: boolean; /** as it was opened */ was?: { name: string; members: string[]; active: boolean } }) => api<{ id: string }>('PUT', '/process/groups', b)
 export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/simulate', b)
 
 export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRow[]>('GET', `/approvals?scope=${scope}`)

@@ -10,7 +10,7 @@ import { forgetBranches } from './branch-memory'
 const SHOTS = process.env.SHOTS_DIR
 let k = 0
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${String(++k).padStart(2, '0')}-${name}.png` }) } }
-const PW: Record<string, string> = { default: 'Profix-e2e-2026', own: 'Profix-own-2027' }
+const PW: Record<string, string> = { default: 'Profix-e2e-2026', own: 'Copper-meadow-2041' }
 const NEW = ['omar', 'sara', 'zayd']
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
