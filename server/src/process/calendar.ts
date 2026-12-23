@@ -42,6 +42,8 @@ function dayAt(cal: Calendar, n: number): [number, number] | null {
   const start = n * DAY - UAE
   return [start + minutes(h.from) * 60_000, start + minutes(h.to) * 60_000]
 }
+/** How many hours one working day has. */
+export const dayHours = (d: { from: string; to: string }) => (minutes(d.to) - minutes(d.from)) / 60
 const dayOf = (at: number) => Math.floor((at + UAE) / DAY)
 
 /** Working time between two moments, in milliseconds. */

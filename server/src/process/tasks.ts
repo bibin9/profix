@@ -21,7 +21,8 @@ export type ModuleTask = typeof MODULE_TASKS[number]
 
 type EngineRow = Awaited<ReturnType<typeof proc.inbox>>[number]
 type Status = 'pending' | 'approved' | 'rejected' | 'sent_back' | 'cancelled'
-export type TaskRow = Omit<EngineRow, 'docType' | 'amount' | 'rule' | 'status'> & {
+export type TaskRow = Omit<EngineRow, 'docType' | 'amount' | 'rule' | 'status' | 'bulk'> & {
+  /** may be approved together with others */ bulk?: boolean
   /** workflow: a request of Workflow Studio, decided through /approvals. module: decided through the module's own steps. */
   source: 'workflow' | 'module'
   docType: EngineRow['docType'] | ModuleTask

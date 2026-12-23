@@ -1,7 +1,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
-import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
+import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Hourglass, Lock, Pencil, Plus, ShieldCheck, SkipForward, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ApiError } from '../lib/server'
 import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../components/ui'
@@ -18,10 +18,12 @@ import { ReadyPop } from './process/Ready'
 import { ImportPop, PublishPop, ScheduleNote } from './process/Publish'
 import type { Tested } from './process/Canvas'
 import { did, redo, stagesOf, startPast, undo, withGate, type Past } from '../lib/flowChart'
+import { WaitTimes } from './process/WaitTimes'
 import { StudioDocs } from './process/StudioDocs'
 import { t as tx, tf } from '../lib/i18n'
 import { downloadText, fmtAED } from '../lib/util'
-import { compareSetups, type Change } from '../lib/setupDiff'
+import { compareSetups, sameSetup, type Change, type Words } from '../lib/setupDiff'
+import { mergeDrafts } from '../lib/setupMerge'
 import { BUY_USUAL, SALE_USUAL, chooseStandard, toggleAlso } from '../lib/docOrder'
 
 /* Settings › Workflow Studio (server build; Process Setup until 22 Dec): one screen where an administrator sets how sales, purchase and stock
@@ -49,7 +51,7 @@ export function ProcessSetupPage() {
   const setWork = (next: Override | ((w: Override) => Override), key = '') => setPast(p => { const n = typeof next === 'function' ? next(p.now) : next; return same(n, p.now) ? p : did(p, n, key) })
   const [saved, setSaved] = useState<Override>({})
   const [busy, setBusy] = useState(false)
-  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions'; /** open with what is on the screen compared with the live version */ compare?: true } | { kind: 'test' } | { kind: 'approvers' } | { kind: 'calendar' } | null>(null)
+  const [panel, setPanel] = useState<{ kind: 'step'; step: string } | { kind: 'versions'; /** open with what is on the screen compared with the live version */ compare?: true } | { kind: 'test' } | { kind: 'approvers' } | { kind: 'calendar' } | { kind: 'waits' } | null>(null)
   const [pop, setPop] = useState<'publish' | 'time' | 'scope' | 'import' | null>(null)
   const [view, setView] = useState<'simple' | 'canvas'>('simple')
   const [chartStep, setChartStep] = useState('')
@@ -88,8 +90,14 @@ export function ProcessSetupPage() {
   // the settings being edited start from the draft when there is one, else from what is live
   const base = tpl?.draft?.definition ?? tpl?.live?.definition ?? {}
   const baseKey = `${tpl?.id}:${tpl?.draft?.id ?? ''}:${tpl?.live?.id ?? ''}:${JSON.stringify(base)}`
-  const [seenKey, setSeenKey] = useState('')
-  if (seenKey !== baseKey) { setSeenKey(baseKey); if (!same(base, work)) setPast(startPast(base)); setSaved(base) }
+  // what the changes on the screen started from; its mark goes with every save, so that nobody's changes are lost
+  const [seen, setSeen] = useState({ key: '', tpl: '', rev: '' })
+  // someone else saved this setup while there are changes on the screen: the person decides before anything is saved
+  const [later, setLater] = useState(false)
+  const mineToo = !!seen.key && seen.tpl === tpl?.id && !same(work, saved) && !same(work, base)
+  const clash = seen.key !== baseKey && mineToo && !sameSetup(base, saved)
+  const startFrom = () => { setSeen({ key: baseKey, tpl: tpl?.id ?? '', rev: tpl?.rev ?? '' }); setSaved(base); setLater(false) }
+  if (seen.key !== baseKey && !clash) { startFrom(); if (!mineToo && !same(base, work)) setPast(startPast(base)) }
 
   if (err) return <div><PageHeader title="Workflow Studio" /><EmptyState art="lock" title="Not available">{err}</EmptyState></div>
   if (!setup || !tpl) return <div><PageHeader title="Workflow Studio" /><p className="muted" style={{ padding: 20 }}>Loading…</p></div>
@@ -113,17 +121,23 @@ export function ProcessSetupPage() {
   const run = async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => {
     setBusy(true)
     try { const r = await fn(); if (ok) toast('ok', ok); return r }
-    catch (e) { toast('err', e instanceof ApiError ? e.message : (e as Error).message); return undefined }
+    catch (e) {
+      const stale = e instanceof ApiError && e.code === 'setup_changed'
+      if (!stale || !dirty) toast('err', stale ? `${tx((e as ApiError).message)} ${tx('The latest is on the screen now. Look at it first.')}` : (e as Error).message)
+      if (stale) { setPop(null); setLater(false); await load() }
+      return undefined
+    }
     finally { setBusy(false) }
   }
   // what still has to be finished on the chart: the server would refuse it, so Save draft waits for it
   const unfinished = dirty ? (work.approvals ?? []).flatMap(r => ruleProblems(r, work.approvals!.filter(x => x.id !== r.id).map(x => x.name.toLowerCase())).map(m => `${r.name || 'A rule without a name'}: ${m}`)) : []
+  /** Save what is on the screen; the answer is its new mark, or nothing when it was not saved. */
   const saveDraft = async (quiet = false) => {
     const work = past.now.approvals ? { ...past.now, approvals: past.now.approvals.map(cleanRule) } : past.now
     setWork(work)
-    const r = await run(() => saveDraftOnServer(tpl.id, work), quiet ? undefined : 'Draft saved. Nothing changes for users until you publish it.')
+    const r = await run(() => saveDraftOnServer(tpl.id, work, seen.rev), quiet ? undefined : 'Draft saved. Nothing changes for users until you publish it.')
     if (r) { setSaved(work); await load() }
-    return !!r
+    return r?.rev ?? ''
   }
   const set = (patch: Override) => setWork(w => ({ ...w, ...patch }))
   const unset = (key: keyof Override) => setWork(w => { const n = { ...w }; delete n[key]; return n })
@@ -158,6 +172,7 @@ export function ProcessSetupPage() {
       <PageHeader title="Workflow Studio" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
         actions={<>
           <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
+          <Btn icon={<Hourglass size={15} />} onClick={() => setPanel({ kind: 'waits' })} data-testid="ps-waits">{tx('Where work waits')}</Btn>
           <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
           <Btn icon={<CalendarClock size={15} />} onClick={() => setPanel({ kind: 'calendar' })} data-testid="ps-calendar">{tx('Working hours')}</Btn>
           <Btn icon={<History size={15} />} onClick={() => setPanel({ kind: 'versions' })} data-testid="ps-versions">Versions ({tpl.versions.filter(v => v.status !== 'draft').length})</Btn>
@@ -178,7 +193,7 @@ export function ProcessSetupPage() {
         </span>
         {!ro && <span className="ps-acts">
           {saveBtns}
-          {hasDraft && <Btn variant="ghost" disabled={busy} onClick={() => { if (dirty) setWork(saved); else void run(() => discardDraftOnServer(tpl.id), 'Draft discarded.').then(r => { if (r) void load() }) }} data-testid="ps-discard">{dirty ? 'Undo changes' : 'Discard draft'}</Btn>}
+          {hasDraft && <Btn variant="ghost" disabled={busy} onClick={() => { if (dirty) setWork(saved); else void run(() => discardDraftOnServer(tpl.id, seen.rev), 'Draft discarded.').then(r => { if (r) void load() }) }} data-testid="ps-discard">{dirty ? 'Undo changes' : 'Discard draft'}</Btn>}
           {!isCompany && tpl.live && !hasDraft && <Btn variant="ghost" disabled={busy} onClick={() => void run(() => retireTemplateOnServer(tpl.id), `${scopeName(tpl)} follows the company setup again.`).then(r => { if (r) void load() })} data-testid="ps-retire">Stop using this setup</Btn>}
         </span>}
         {viewOnly && <Badge tone="blue">View only: an administrator changes this</Badge>}
@@ -267,9 +282,11 @@ export function ProcessSetupPage() {
         setFields={(fields) => setWork(w => { const mf = { ...(w.rules?.mandatoryFields ?? {}) }; if (same(fields, parent.rules.mandatoryFields[stepInfo.id] ?? [])) delete mf[stepInfo.id]; else mf[stepInfo.id] = fields; const rules: Rules = { ...(w.rules ?? {}), mandatoryFields: mf }; if (!Object.keys(mf).length) delete rules.mandatoryFields; const n: Override = { ...w, rules }; if (!Object.keys(rules).length) delete n.rules; return n })} />}
       {panel?.kind === 'approvers' && <SidePanel title="Approvers" onClose={() => setPanel(null)} testid="ps-approvers-panel"><ApproversBody setup={setup} onSaved={() => load()} /></SidePanel>}
       {panel?.kind === 'calendar' && <SidePanel title={tx('Working hours and holidays')} onClose={() => setPanel(null)} testid="ps-calendar-panel"><CalendarBody key={setup.calendar.version} setup={setup} onSaved={() => load()} /></SidePanel>}
+      {panel?.kind === 'waits' && <SidePanel title={tx('Where work waits')} onClose={() => setPanel(null)} testid="ps-waits-panel"><WaitTimes setup={setup} first={flow} locked={dirty ? flow : null}
+        onSetting={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } setView('simple'); if (step === 'order') { setPanel(null); setTimeout(() => document.querySelector('[data-testid=ps-order-sale]')?.scrollIntoView({ block: 'center' }), 60) } else setPanel({ kind: 'step', step }) }} /></SidePanel>}
       {panel?.kind === 'versions' && <VersionsPanel key={`${tpl.id}:${panel.compare ? 'c' : ''}`} compareNow={!!panel.compare} mayFile={setup.canEdit} onImport={() => setPop('import')} onFile={v => void run(() => versionFileOnServer(tpl.id, v)).then(f => { if (f) downloadText(`workflow-${flow}-v${f.versionNo}.json`, JSON.stringify(f, null, 2), 'application/json') })} parent={parent} screen={dirty ? work : null} events={setup.catalog.events} tpl={tpl} ro={ro} busy={busy} names={names} cat={cat} orders={{ sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }} onClose={() => setPanel(null)}
-        onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPanel(null); void load() } })} />}
-      {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={() => saveDraft(true)} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}
+        onRestore={v => void run(() => restoreVersionOnServer(tpl.id, v, seen.rev), 'That version is now the draft. Check it, then publish.').then(r => { if (r) { setPast(startPast(saved)); setPanel(null); void load() } })} />}
+      {panel?.kind === 'test' && <TestPanel setup={setup} flow={flow} tpl={tpl} work={work} hasDraft={hasDraft} dirty={dirty} saveDraft={async () => !!(await saveDraft(true))} onResult={(res, draft) => setTest(draft || !hasDraft ? { res, work: latest.current } : null)} onClose={() => setPanel(null)} />}
 
       {ready && <ReadyPop branchId={tpl.branchId} step={ready} flow={flow} steps={cat.steps} rules={shown.approvals} setup={setup} onClose={() => setReady(null)} onAdd={(made, replace, creditApproval) => {
         setWork(w => {
@@ -279,17 +296,22 @@ export function ProcessSetupPage() {
         })
         setReady(null); toast('ok', tf(made.length === 1 ? '{n} rule added to the draft. Nothing changes until you publish.' : '{n} rules added to the draft. Nothing changes until you publish.', { n: made.length }))
       }} />}
+      {clash && !later && (() => { const m = mergeDrafts(saved, work, base, parent); return <ClashPop who={(tpl.draft ? tpl.draft.createdBy : tpl.live?.publishedBy) ?? tx('Someone')} both={m.both} held={timed} theirs={compareSetups(applyOverride(parent, saved), applyOverride(parent, base), wordsOf(cat, setup.catalog.events, { sale: setup.catalog.saleOrders, buy: setup.catalog.buyOrders }, names))}
+        onLater={() => setLater(true)} onTheirs={() => { startFrom(); setPast(startPast(base)); toast('ok', tx('Their version is on the screen. Yours was dropped.')) }}
+        onKeep={() => { startFrom(); setPast(did(startPast(base), m.merged, '')); toast('ok', tx('Both are on the screen, not saved yet. Check them, then save the draft or publish.')) }} /> })()}
       {pop === 'import' && <ImportPop setup={setup} tpl={tpl} parties={flow === 'purchase' ? idx.data.suppliers : flow === 'sales' ? idx.data.customers : [...idx.data.customers, ...idx.data.suppliers]} onClose={() => setPop(null)} onUse={(def, notes) => {
         setWork(def); setPop(null); setPanel(same(def, tpl.live?.definition ?? {}) ? null : { kind: 'versions', compare: true })
         toast('ok', [same(def, saved) ? tx('The file holds the same setup as this one: nothing changed.') : tx('The file is on the screen, not saved. Check what is different, then save the draft or publish.'), ...notes.map(n => tx(n))].join(' '))
       }} />}
       {(pop === 'publish' || pop === 'time') && <PublishPop key={pop} scope={scopeName(tpl)} flowLabel={cat.label} busy={busy} set={pop === 'time' && tpl.draft?.publishAt ? { at: tpl.draft.publishAt, note: tpl.draft.note } : undefined} onSchedule={async (note, at) => {
-        if (dirty && !(await saveDraft(true))) return
-        const r = await run(() => scheduleOnServer(tpl.id, note, at))
+        const rev = dirty ? await saveDraft(true) : seen.rev
+        if (!rev) return
+        const r = await run(() => scheduleOnServer(tpl.id, note, at, rev))
         if (r) { toast('ok', tf('Set: version {n} will be published on {when} (UAE time).', { n: r.versionNo, when: when(r.publishAt) })); setPop(null); setPanel(null); await load() }
       }} onClose={() => setPop(null)} onPublish={async note => {
-        if (dirty && !(await saveDraft(true))) return
-        const r = await run(() => publishOnServer(tpl.id, note), `Published. ${cat.label} documents started from now on follow version ${(tpl.draft?.versionNo ?? (tpl.versions[0]?.versionNo ?? 0) + 1)}; documents in progress keep theirs.`)
+        const rev = dirty ? await saveDraft(true) : seen.rev
+        if (!rev) return
+        const r = await run(() => publishOnServer(tpl.id, note, rev), `Published. ${cat.label} documents started from now on follow version ${(tpl.draft?.versionNo ?? (tpl.versions[0]?.versionNo ?? 0) + 1)}; documents in progress keep theirs.`)
         if (r) { setPop(null); await load() }
       }} />}
       {pop === 'scope' && <ScopePop setup={setup} flow={flow} taken={tpls} busy={busy} onClose={() => setPop(null)} onSave={async b => {
@@ -472,6 +494,19 @@ function Changes({ list }: { list: Change[] }) {
       </div></li>)}</ul></div>)}
   </div>
 }
+/** How a comparison says things on this screen. */
+const wordsOf = (cat: Setup['catalog']['flows'][number], events: Setup['catalog']['events'], orders: { sale: OrderChoice[]; buy: OrderChoice[] }, names: Names): Words => ({ steps: cat.steps, events, saleOrders: orders.sale, buyOrders: orders.buy, rule: r => ruleWords(r, names), cond: c => condWords(c, names), stages: l => stageWords(l, names), role: names.role, user: names.user })
+
+/** Someone else saved this setup while there are changes here: what they changed, and what to do with both. */
+function ClashPop({ who, theirs, both, held, onKeep, onTheirs, onLater }: { who: string; theirs: Change[]; /** how many things both changed */ both: number; /** theirs waits for a set time, so nothing can be added to it now */ held: boolean; onKeep: () => void; onTheirs: () => void; onLater: () => void }) {
+  return <Modal wide title={tf('{who} changed this setup while you were working', { who })} onClose={onLater} testid="ps-clash" actions={<>
+    {!held && <Btn variant="primary" onClick={onKeep} data-testid="ps-clash-keep">{tx('Keep both')}</Btn>}
+    <Btn variant="danger" onClick={onTheirs} data-testid="ps-clash-theirs">{tx('Use theirs, drop mine')}</Btn><Btn onClick={onLater} data-testid="ps-clash-later">{tx('Not now')}</Btn></>}>
+    <p>{tx(held ? 'Your changes are not saved. The other draft waits for its set time, so it cannot be changed now. Cancel that time first to add yours.' : 'Your changes are not saved. Keep both puts them on top of theirs, on the screen, for you to check and save.')}</p>
+    {!held && both > 0 && <p className="ps-problems small" role="alert" data-testid="ps-clash-both">{both === 1 ? tx('You both changed the same thing in one place. Keep both uses yours there.') : tf('You both changed the same thing in {n} places. Keep both uses yours there.', { n: both })}</p>}
+    <h3 className="ps-cmp-area">{tx('What they changed')}</h3><Changes list={theirs} />
+  </Modal>
+}
 /** The setup as it stands on the screen with changes not saved yet: it can be compared too. */
 const SCREEN = 'screen'
 function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, events, compareNow, mayFile, onImport, onFile, onClose, onRestore }: { /** open on what is on the screen against the live version */ compareNow: boolean; /** may take a version out as a file */ mayFile: boolean; onImport: () => void; onFile: (versionId: string) => void; /** what this scope inherits */ parent: Def; /** changes on the screen that are not saved */ screen: Override | null; events: Setup['catalog']['events']; orders: { sale: OrderChoice[]; buy: OrderChoice[] }; tpl: Template; ro: boolean; busy: boolean; names: Names; cat: Setup['catalog']['flows'][number]; onClose: () => void; onRestore: (versionId: string) => void }) {
@@ -491,7 +526,7 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, even
   const start = (id: string) => { setErr(''); const next = screen ? SCREEN : tpl.draft?.id, liveId = tpl.live?.id, before = tpl.versions.find(v => v.status === 'retired')?.id
     setCmp(id === liveId ? next ? { from: id, to: next } : { from: before ?? id, to: id } : id === tpl.draft?.id ? { from: liveId ?? before ?? id, to: id } : { from: id, to: liveId ?? next ?? id }) }
   const a = cmp && def(cmp.from), b = cmp && def(cmp.to)
-  const changes = a && b ? compareSetups(applyOverride(parent, a), applyOverride(parent, b), { steps: cat.steps, events, saleOrders: orders.sale, buyOrders: orders.buy, rule: r => ruleWords(r, names), cond: c => condWords(c, names), stages: l => stageWords(l, names), role: names.role, user: names.user }) : null
+  const changes = a && b ? compareSetups(applyOverride(parent, a), applyOverride(parent, b), wordsOf(cat, events, orders, names)) : null
   return (
     <SidePanel title="Versions" onClose={onClose} testid="ps-versions-panel">
       <p className="small muted">Every published version is kept. Documents in progress stay on the version they started with. Restoring copies an old version into the draft, for you to check and publish again.</p>
@@ -522,7 +557,7 @@ function VersionsPanel({ tpl, ro, busy, names, cat, orders, parent, screen, even
 function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResult, onClose }: { /** the answer, and whether it is for the setup as it stands on the screen */ onResult: (r: SimResult, draft: boolean) => void; setup: Setup; flow: Flow; tpl: Template; work: Override; hasDraft: boolean; dirty: boolean; saveDraft: () => Promise<boolean>; onClose: () => void }) {
   const { toast, idx } = useApp()
   const [f, setF] = useState({ branchId: tpl.branchId ?? setup.branches[0]?.id ?? '', department: tpl.department ?? '', amount: '60000', discountPct: '', marginPct: '', category: '', overCreditLimit: false, serviceOnly: false, cashSale: false, useDraft: hasDraft,
-    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, docNo: '' })
+    makerId: '', warehouse: '', currency: 'AED', partyId: '', partyGroup: '', creditDays: '', newParty: false, warrantyCase: false, billPriceOver: '', billAhead: false, billOffOrder: false, budgetUsed: '', docNo: '' })
   const [res, setRes] = useState<SimResult | null>(null)
   // the extra questions appear only where a rule of this flow (live or being edited) asks about them
   const uses = (id: string) => JSON.stringify(setup.templates.filter(t => t.flow === flow).map(t => [t.live?.definition, t.draft?.definition])).includes(`"field":"${id}"`) || JSON.stringify(work).includes(`"field":"${id}"`)
@@ -537,6 +572,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
       if (f.useDraft && dirty && !(await saveDraft())) return
       const r = await simulateOnServer({ flow, branchId: f.branchId, ...(f.department ? { department: f.department } : {}), ...(f.useDraft ? { draftTemplateId: tpl.id } : {}), amount: Number(f.amount) || 0, discountPct: Number(f.discountPct) || 0, marginPct: f.marginPct.trim() === '' ? null : Number(f.marginPct),
         overCreditLimit: f.overCreditLimit, category: f.category, serviceOnly: f.serviceOnly, cashSale: f.cashSale, newParty: f.newParty, warrantyCase: f.warrantyCase, currency: f.currency, creditDays: f.creditDays.trim() === '' ? null : Number(f.creditDays),
+        billPriceOver: f.billPriceOver.trim() === '' ? null : Number(f.billPriceOver), billAhead: f.billAhead, billOffOrder: f.billOffOrder, budgetUsed: f.budgetUsed.trim() === '' ? null : Number(f.budgetUsed),
         ...(f.makerId ? { makerId: f.makerId } : {}), ...(f.warehouse ? { warehouse: f.warehouse } : {}), ...(f.partyId ? { partyId: f.partyId } : {}), ...(f.partyGroup ? { partyGroup: f.partyGroup } : {}), ...(order ? { order } : {}), ...(f.docNo.trim() ? { docNo: f.docNo.trim() } : {}) })
       setRes(r); onResult(r, f.useDraft)
     } catch (e) { toast('err', (e as Error).message) }
@@ -559,9 +595,13 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
         {uses('partyGroup') && <Field label="Customer group"><select value={f.partyGroup} onChange={e => setF({ ...f, partyGroup: e.target.value })} data-testid="ps-t-group"><option value="">Any</option>{setup.partyGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></Field>}
         {uses('currency') && <Field label="Currency"><select value={f.currency} onChange={e => setF({ ...f, currency: e.target.value })} data-testid="ps-t-currency">{setup.currencies.map(c => <option key={c}>{c}</option>)}</select></Field>}
         {uses('creditDays') && <Field label="Payment terms (days)"><input inputMode="numeric" value={f.creditDays} onChange={e => setF({ ...f, creditDays: e.target.value })} data-testid="ps-t-days" /></Field>}
+        {uses('billPriceOver') && <Field label="Price above the order (%)"><input inputMode="decimal" value={f.billPriceOver} onChange={e => setF({ ...f, billPriceOver: e.target.value })} data-testid="ps-t-price-over" /></Field>}
+        {uses('budgetUsed') && <Field label="Budget used (%)"><input inputMode="decimal" value={f.budgetUsed} onChange={e => setF({ ...f, budgetUsed: e.target.value })} data-testid="ps-t-budget" /></Field>}
       </div>
       <div className="ps-checks">
         {uses('newParty') && <label className="ps-check"><input type="checkbox" checked={f.newParty} onChange={e => setF({ ...f, newParty: e.target.checked })} data-testid="ps-t-new" /> New customer or supplier</label>}
+        {uses('billAhead') && <label className="ps-check"><input type="checkbox" checked={f.billAhead} onChange={e => setF({ ...f, billAhead: e.target.checked })} data-testid="ps-t-ahead" /> {tx('Billed before the goods are received')}</label>}
+        {uses('billOffOrder') && <label className="ps-check"><input type="checkbox" checked={f.billOffOrder} onChange={e => setF({ ...f, billOffOrder: e.target.checked })} data-testid="ps-t-off-order" /> {tx('Has a line that is not on a purchase order')}</label>}
         {uses('warrantyCase') && <label className="ps-check"><input type="checkbox" checked={f.warrantyCase} onChange={e => setF({ ...f, warrantyCase: e.target.checked })} data-testid="ps-t-warranty" /> Warranty case</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.overCreditLimit} onChange={e => setF({ ...f, overCreditLimit: e.target.checked })} data-testid="ps-t-credit" /> Customer over credit limit</label>}
         {sales && <label className="ps-check"><input type="checkbox" checked={f.serviceOnly} onChange={e => setF({ ...f, serviceOnly: e.target.checked })} data-testid="ps-t-service" /> Services only</label>}
