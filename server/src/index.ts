@@ -5,6 +5,7 @@ import { syncAdmin } from './admin-sync.js'
 import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
 import { sendAllDue } from './process/outbox.js'
+import { publishDue } from './process/versions.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
 // that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
@@ -48,6 +49,18 @@ setInterval(async () => {
     for (const id of ids) await withCompany(db, id, tx => sweep(tx, id))
   } catch (e) { console.error('approval escalation check failed:', (e as Error).message) }
 }, 5 * 60_000).unref()
+
+// Workflow Studio (23 Dec): drafts set to be published at a date and time. Checked every half minute; the times are in the
+// database, so a restart loses nothing.
+let publishing = false
+setInterval(async () => {
+  if (publishing) return
+  publishing = true
+  try {
+    const ids = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT process_companies_due() AS id')).rows.map(r => r.id))
+    for (const id of ids) await withCompany(db, id, tx => publishDue(tx, id)).catch(e => console.error(`publishing at a set time failed for ${id}:`, (e as Error).message))
+  } catch (e) { console.error('publishing at a set time failed:', (e as Error).message) } finally { publishing = false }
+}, 30_000).unref()
 
 // The emails of approvals and process steps (22 Dec): sent every half minute from the queue in the database, one run at a time.
 let sending = false

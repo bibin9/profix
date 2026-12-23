@@ -140,11 +140,15 @@ test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
   test('panel footer is one row and starts inside the screen', async ({ page }) => {
-    await signIn(page, 'arjun')
+    // the test makes its own unpaid invoice (23 Dec): the data may have none
+    await signIn(page, 'layla')
+    const post = async (path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.ok(), await r.text()).toBe(true); return await r.json() as { id: string } }
+    const so = await post('/sales-orders', { customerId: (await post('/customers', { name: `Footer check ${Date.now() % 100000}`, creditLimit: 5000 })).id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-18', qty: 1 }] })
+    await post(`/sales-orders/${so.id}/confirm`, {}); await post(`/sales-orders/${so.id}/deliver`, {}); await post(`/sales-orders/${so.id}/invoice`, {})
+    await page.context().clearCookies(); await signIn(page, 'arjun')
     await page.goto('/#/sales/invoices')
     const first = page.locator('.dt tbody tr').first()
-    test.skip((await first.locator('.empty-cell').count()) > 0, 'no invoice in this data')
-    await first.click()
+    await expect(first).toContainText('INV-'); await first.click()
     // client feedback 16 Dec: a saved document's next steps sit in a row at the top; Delete stays at the bottom
     const foot = top(page).locator('.drawer-next, .drawer-foot:not(:has(.drawer-del))').first()
     const box = await foot.boundingBox()

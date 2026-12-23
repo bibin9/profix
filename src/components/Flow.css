@@ -120,3 +120,24 @@ html.dark .lflag-warn, [data-theme="dark"] .lflag-warn { background: #3a2a14; co
 .ph-quick-two .ph-quick-table th.num { text-align: end; }
 .ph-quick-two .ph-party { max-width: 150px; overflow-wrap: anywhere; }
 .ph-five-end { margin: 2px 0 0; }
+
+/* Workflow Studio, live path (23 Dec): where a document stands in its process */
+.lp-head { margin: 4px 0 12px; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); border-inline-start: 3px solid var(--teal); font-weight: 600; }
+.lp-head-stop { border-inline-start-color: var(--red); }
+.lp-steps { list-style: none; margin: 0; padding: 0; }
+.lp-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; position: relative; padding-bottom: 14px; }
+.lp-step:not(:last-child)::before { content: ''; position: absolute; inset-inline-start: 11px; top: 24px; bottom: 0; width: 2px; background: var(--line); }
+.lp-dot { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--line); background: var(--card); color: var(--text-2); }
+.lp-done .lp-dot { border-color: var(--teal); color: var(--teal); }
+.lp-now .lp-dot { border-color: var(--teal); background: var(--teal); color: #fff; }
+.lp-part .lp-dot, .lp-waiting .lp-dot { border-color: var(--amber); color: var(--amber); }
+.lp-stopped .lp-dot { border-color: var(--red); color: var(--red); }
+.lp-body { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.lp-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 24px; }
+.lp-later .lp-name b, .lp-passed .lp-name b, .lp-off .lp-name b, .lp-not_needed .lp-name b { color: var(--text-2); font-weight: 500; }
+.lp-left, .lp-late { color: var(--amber); font-weight: 600; }
+.lp-approval { border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 7px 10px; margin: 3px 0; }
+.lp-approval ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.lp-level { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; font-size: .92em; }
+.lp-level > svg { margin-top: 3px; }
+.lp-level-done > svg { color: var(--teal); } .lp-level-waiting > svg { color: var(--amber); } .lp-level-stopped > svg { color: var(--red); }
