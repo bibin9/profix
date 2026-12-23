@@ -4155,6 +4155,55 @@ html.dark .ss-mrow.on > .ss-opt { background: var(--teal-2); }
 .ss-cat-k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--teal); }
 .ss-cat-go { margin-inline-start: auto; color: var(--teal); font-weight: 600; font-size: 13px; }
 .ss-sheet .ss-cat { min-height: 44px; padding: 10px 14px; }
+
+/* Workflow Studio 2B: the Canvas view (approval rules as a chart) and the ready-made approvals */
+.ps-view button { display: inline-flex; align-items: center; gap: 5px; }
+.cv { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cv-full { position: fixed; inset: 0; z-index: 45; border-radius: 0; border: 0; }
+html:has(.cv-full) .topnav { z-index: 1; }
+.cv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.cv-steps, .cv-right, .cv-tested, .cv-acts { display: inline-flex; align-items: center; gap: 6px; }
+.cv-right { margin-inline-start: auto; }
+.cv-tested { font-size: .9em; color: var(--teal-2); }
+.cv-step { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed var(--teal-line); background: var(--teal-soft); color: var(--teal-2); border-radius: 8px; padding: 6px 12px; cursor: grab; font-weight: 600; min-height: 34px; }
+.cv-step:active { cursor: grabbing; }
+.cv-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; min-height: 0; flex: 1; }
+.cv-chart { height: max(460px, calc(100vh - 330px)); border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); overflow: hidden; }
+.cv-side { border: 1px solid var(--line-2); border-radius: 10px; padding: 12px; overflow: auto; max-height: max(460px, calc(100vh - 330px)); }
+.cv-full .cv-chart, .cv-full .cv-side { height: auto; max-height: none; min-height: 0; }
+.cv-side header { display: flex; justify-content: space-between; align-items: center; } .cv-side h3 { margin: 0 0 6px; font-size: 1em; } .cv-side h4 { margin: 14px 0 4px; }
+.cv-side .form-grid { grid-template-columns: minmax(0, 1fr); } .cv-side .ps-checks { flex-direction: column; align-items: flex-start; }
+.cv-words { padding-inline-start: 20px; display: grid; gap: 6px; } .cv-found { padding-inline-start: 18px; display: grid; gap: 4px; } .cv-found .bad { color: var(--red); }
+.cv .react-flow__node { cursor: pointer; border-radius: 12px; } .cv .react-flow__node:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.cv .react-flow__handle { opacity: 0; pointer-events: none; }
+.cv-card { box-sizing: border-box; width: 100%; height: 100%; padding: 8px 11px; border: 1px solid var(--line-strong); border-inline-start: 4px solid var(--teal); border-radius: 12px; background: var(--card); color: var(--text); display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); font-size: 13px; line-height: 1.3; text-align: start; }
+.cv-card > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.cv-card .cv-two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cv-level { border-inline-start-color: var(--blue); border-radius: 4px 12px 12px 4px; } .cv-credit { border-style: dashed; }
+.cv-kind { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.cv-mark { margin-inline-start: auto; } .cv-mark.bad { color: var(--red); } .cv-mark.warn { color: var(--amber); }
+.cv-card.bad { border-color: var(--red); } .cv-card.on { outline: 2px solid var(--teal); outline-offset: 2px; } .cv-card.off { border-style: dashed; background: var(--surface-2); color: var(--muted); }
+.cv-card.path { background: var(--teal-soft); border-color: var(--teal); } .cv-card.dim, .cv-pill.dim { opacity: .5; }
+.cv-end { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; } .cv-end:has(> .react-flow__handle-bottom) { align-items: flex-end; } .cv-end:has(> .react-flow__handle-top) { align-items: flex-start; } .cv-end-go { justify-content: flex-start; }
+.cv-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); border-radius: 999px; padding: 7px 14px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.cv-pill.cv-ok { background: var(--green-soft); color: var(--green); border-color: transparent; } .cv-pill.off { background: var(--surface-2); color: var(--muted); } .cv-pill.path { outline: 2px solid var(--teal); }
+.cv .react-flow__edge-path.cv-line { stroke: var(--line-strong); stroke-width: 2; } .cv .react-flow__edge-path.cv-line.off { stroke-dasharray: 5 5; } .cv .react-flow__edge-path.cv-line.path { stroke: var(--teal); stroke-width: 3; }
+.cv-word { position: absolute; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--bg); padding: 0 4px; border-radius: 4px; white-space: nowrap; pointer-events: none; } .cv-word.path { color: var(--teal-2); }
+.cv-plus { position: absolute; pointer-events: all; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--card); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.cv-plus:hover, .cv-plus:focus-visible { background: var(--teal); color: #fff; border-color: var(--teal); }
+.cv-plus.takes { width: 38px; height: 38px; background: var(--teal-soft); color: var(--teal-2); border: 2px dashed var(--teal); }
+.cv .react-flow__controls { box-shadow: var(--shadow); border-radius: 8px; overflow: hidden; } .cv .react-flow__controls-button { width: 30px; height: 30px; background: var(--card); border: 0; border-bottom: 1px solid var(--line-2); fill: var(--text-2); color: var(--text-2); display: flex; align-items: center; justify-content: center; cursor: pointer; } .cv .react-flow__controls-button svg { max-width: 13px; max-height: 13px; }
+.cv .react-flow__minimap { background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; } .cv .react-flow__minimap-node { fill: var(--teal-line); } .cv .cv-mini-level { fill: var(--blue-soft); stroke: var(--blue); } .cv .cv-mini-go, .cv .cv-mini-free { fill: var(--green-soft); }
+.cv .react-flow__attribution { background: transparent; font-size: 10px; } .cv .react-flow__attribution a { color: var(--muted); }
+@media (max-width: 1100px) { .cv-body { grid-template-columns: minmax(0, 1fr); } .cv-side { max-height: none; } }
+@media (max-width: 760px) { .cv-chart { height: 420px; } .cv { padding: 8px; } }
+.ready-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ready-card { display: grid; gap: 4px; align-content: start; text-align: start; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); padding: 11px 12px; cursor: pointer; min-height: 88px; }
+.ready-card:hover, .ready-card:focus-visible { border-color: var(--teal); background: var(--teal-soft); }
+.ready-grid { margin-bottom: 4px; } section:has(> .ready-grid) h4 { margin: 14px 0 6px; }
+
+/* the + of a line stays over the line of a picked step, and over a step being dragged to it */
+.cv-chart .react-flow__edgelabel-renderer { z-index: 1002; }
 /* Report step 4 (21 Dec): the setup checklist on a new company's Home */
 .setup-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 20px; }
 .setup-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
