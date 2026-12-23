@@ -359,7 +359,7 @@ export async function processRoutes(app: FastifyInstance) {
         return { step: s.id, label: g.label, needsApproval: !!hit || creditOnly,
           rule: hit ? hit.r.name : creditOnly ? 'Customer over credit limit' : null,
           reasons: hit ? (hit.m.reasons.length ? hit.m.reasons : ['every document needs approval']) : creditOnly ? ['the customer is over their credit limit'] : [],
-          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at),
+          levels: hit ? hit.r.levels.map((l, i) => ({ level: i + 1, ...(l.with ? { with: true } : {}), need: l.need, ...(l.min ? { min: l.min } : {}), approvers: proc.levelWho(l, n, at),
             escalation: l.escalateAfterHours ? `after ${l.escalateAfterHours} h to ${l.escalateToRole ? roles.get(l.escalateToRole) : users.get(l.escalateToUser ?? '')}` : null })) : creditOnly ? [{ level: 1, need: 'any', approvers: ['Finance'], escalation: null }] : [] }
       })
       const steps = CATALOG[b.flow].steps.map(s => {
@@ -421,8 +421,8 @@ export async function processRoutes(app: FastifyInstance) {
   })
   app.post('/approvals/:id/reassign', async req => {
     const p = me(req)
-    const b = z.object({ userId: z.string().min(1, 'Choose who should approve it.'), reason: z.string().trim().min(3, 'Say why it is moved.').max(300) }).parse(req.body)
-    return withCompany(db, p.companyId, tx => proc.reassign(tx, p, (req.params as { id: string }).id, b.userId, b.reason, req.ip))
+    const b = z.object({ userId: z.string().min(1, 'Choose who should approve it.'), reason: z.string().trim().min(3, 'Say why it is moved.').max(300), level: z.number().int().min(1).max(5).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, tx => proc.reassign(tx, p, (req.params as { id: string }).id, b.userId, b.reason, req.ip, b.level))
   })
 
   /* ---- delegation: who decides for me while I am away ---- */
