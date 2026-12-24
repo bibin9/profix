@@ -58,3 +58,14 @@ export function mergeNews<T extends { id: string; date: string; docNo: string }>
   }
   return rows.length === news.total && rows.reduce((s, x) => s + partsOf(x), 0) === news.parts ? rows : null
 }
+
+/** The same for a list in the server's own order: every row counts by its version, so a row that changed without coming is noticed. */
+export function mergeRows<T extends { id: string; version: number }>(held: T[], news: { rows: T[]; total: number; parts: number }, order: (a: T, b: T) => number): T[] | null {
+  let rows = held
+  if (news.rows.length) {
+    const byId = new Map(held.map(x => [x.id, x]))
+    for (const x of news.rows) byId.set(x.id, x)
+    rows = [...byId.values()].sort(order)
+  }
+  return rows.length === news.total && rows.reduce((s, x) => s + x.version, 0) === news.parts ? rows : null
+}

@@ -10,7 +10,8 @@ export interface CrmTeam { id: string; name: string; managerId: string; members:
 export interface CrmSetup { stages: DealStageDef[]; teams: CrmTeam[]; people: { id: string; name: string }[]; scope: 'all' | 'team' | 'own'; canEdit: boolean
   /** Server: everyone who may work on a deal beside its owner. */ colleagues?: { id: string; name: string }[]
   /** An open deal with nothing happening for this many days is inactive (14 unless set). */ inactiveDays?: number
-  /** Server: days after its date an open activity is reported to the team's manager; 0 never (2 unless set). */ escalateDays?: number }
+  /** Server: days after its date an open activity is reported to the team's manager; 0 never (2 unless set). */ escalateDays?: number
+  /** What may come of an activity, and the follow-up each books (lib/outcomes; the usual list unless set). */ outcomes?: import('./outcomes').Outcome[] }
 export const DEFAULT_STAGES: DealStageDef[] = [
   { key: 'Lead', label: 'Lead', probability: 10, committed: false, active: true }, { key: 'Qualified', label: 'Qualified', probability: 25, committed: false, active: true },
   { key: 'Proposal', label: 'Proposal', probability: 50, committed: false, active: true }, { key: 'Negotiation', label: 'Negotiation', probability: 75, committed: true, active: true },
@@ -40,7 +41,7 @@ export function stagesProblem(stages: DealStageDef[]): string | null {
   if (!stages.some(s => s.active)) return 'Keep at least one open stage in use.'
   return null
 }
-const setupOf = (d: Data): CrmSetup => (d.crmSetup ??= { stages: DEFAULT_STAGES.map(s => ({ ...s })), teams: [], people: d.users.filter(u => u.active).map(u => ({ id: u.id, name: u.name })), scope: 'all', canEdit: true })
+export const setupOf = (d: Data): CrmSetup => (d.crmSetup ??= { stages: DEFAULT_STAGES.map(s => ({ ...s })), teams: [], people: d.users.filter(u => u.active).map(u => ({ id: u.id, name: u.name })), scope: 'all', canEdit: true })
 /** Demo: keep the stages. (The server has its own route.) */
 export function saveStages(d: Data, stages: DealStageDef[], by: string) {
   const bad = stagesProblem(stages); if (bad) fail(bad)

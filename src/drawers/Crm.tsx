@@ -1,7 +1,7 @@
 import { t as tx, tf } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
 import { MasterSelect } from '../components/MasterSelect'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CheckCircle2, Mail, MapPin, Repeat as RepeatIcon, Phone, Users, UserCheck, ListTodo, Merge, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
@@ -16,6 +16,9 @@ import { type DealStage } from '../lib/types'
 import { leadScore, routing } from '../lib/crmplus'
 import { leadOf } from '../lib/leadTools'
 import { CampaignPick, LeadItems, LeadTwin } from './CrmLeads'
+import { WhatCame, cameOf, cameReady, noCame } from './CrmActs'
+import { outcomesOf } from '../lib/outcomes'
+import { History } from '../components/Approvals'
 import { ProfileLink } from '../components/ProfileLink'
 import { Drawer, Field, KV, Modal, Section, Badge, Btn } from '../components/ui'
 import { Actions } from './common'
@@ -102,6 +105,7 @@ export function LeadView({ id }: { id: string }) {
         <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />
+      <History docId={l.id} kind="lead" />
     </Drawer>
   )
 }
@@ -168,20 +172,26 @@ export function ActivityForm({ id, type, related, due, time }: { id?: string; du
     ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, ownerId: existing.ownerId, ...(server ? { branchId: existing.branchId ?? null } : {}), priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '', repeat: existing.repeat, repeatUntil: existing.repeatUntil ?? '', remindMin: existing.remindMin }
     : { type: type ?? 'Task', subject: '', due: due ?? today(), time: time ?? '', ...me, priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' || type === 'Visit' ? usualMinutes(type) : 10, location: '', notes: '', done: false, outcome: '', repeatUntil: '' })
   const set = <K extends keyof ActForm>(k: K, v: ActForm[K]) => setF(x => ({ ...x, [k]: v }))
-  const options = f.related.kind === 'lead' ? leads(d).filter(l => l.status !== 'Converted' || l.id === f.related.id).map(l => [l.id, `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}`])
-    : f.related.kind === 'deal' ? d.deals.filter(x => (x.stage !== 'Won' && x.stage !== 'Lost') || x.id === f.related.id).map(x => [x.id, `${x.no} · ${x.title}`]) : d.customers.filter(c => !c.internal).map(c => [c.id, c.name])
-  const save = () => { void run(x => saveActivity(x, { ...f, branchId: undefined, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), () => activityOnServer({ ...f, minutes: f.type === 'Task' ? undefined : f.minutes }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
+  // opened from a lead, that lead is the only choice: the other leads are not listed behind a field that cannot change
+  const fixed = !!related && !existing
+  // kept between key strokes: with 50,000 leads the list is long
+  const options = useMemo(() => (f.related.kind === 'lead' ? (fixed ? leads(d).filter(l => l.id === f.related.id) : leads(d).filter(l => l.status !== 'Converted' || l.id === f.related.id)).map(l => [l.id, `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}`])
+    : f.related.kind === 'deal' ? d.deals.filter(x => (x.stage !== 'Won' && x.stage !== 'Lost') || x.id === f.related.id).map(x => [x.id, `${x.no} · ${x.title}`]) : d.customers.filter(c => !c.internal).map(c => [c.id, c.name])).map(([v, n]) => <option key={v} value={v}>{n}</option>), [d, f.related.kind, f.related.id, fixed])
+  const [came, setCame] = useState(noCame)
+  const c = cameOf(outcomesOf(d), came), minutes = f.type === 'Task' ? undefined : f.minutes
+  const save = () => { void run(x => { const a = saveActivity(x, { ...f, branchId: undefined, minutes, outcome: c.text }, user.id); if (f.done && c.next) saveActivity(x, { ...c.next, owner: a.owner, priority: a.priority, related: a.related }, user.id); return a },
+    () => activityOnServer({ ...f, minutes, outcome: c.note, ...(f.done ? { outcomeId: c.id, followUp: c.next ?? null } : {}) }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
   const verb = f.type.toLowerCase(), timed = f.type !== 'Task' && f.type !== 'Email', placed = f.type === 'Meeting' || f.type === 'Visit'
   return (
     <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log ${f.type === 'Email' ? 'an' : 'a'} ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
-      footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="act-save">{existing ? 'Save' : f.done ? `Log ${verb}` : `Schedule ${verb}`}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy || (f.done && !cameReady(came))} onClick={save} data-testid="act-save">{existing ? 'Save' : f.done ? `Log ${verb}` : `Schedule ${verb}`}</Btn></Actions>}>
       {!existing && <div className="seg" role="radiogroup" aria-label="Type">{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: usualMinutes(t) }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
       <div className="form-grid">
         <Field label="Subject" wide><input value={f.subject} onChange={e => set('subject', e.target.value)} placeholder={f.type === 'Call' ? 'e.g. Follow up on the quotation' : f.type === 'Meeting' ? 'e.g. Site visit' : f.type === 'Visit' ? 'e.g. Measure the site' : f.type === 'Email' ? 'e.g. Send the revised offer' : 'e.g. Send the datasheets'} data-testid="act-subject" /></Field>
         <Field label="About"><select value={f.related.kind} onChange={e => set('related', { kind: e.target.value as RelatedKind, id: '' })} data-testid="act-rel-kind" disabled={!!related && !existing}><option value="lead">A lead</option><option value="customer">A customer</option><option value="deal">A deal</option></select></Field>
         <Field label={f.related.kind === 'lead' ? 'Lead' : f.related.kind === 'deal' ? 'Deal' : 'Customer'}>{f.related.kind === 'customer'
-          ? <MasterSelect kind="customer" newOnServer allowNew noOpen value={f.related.id} onChange={v => setF(x => ({ ...x, related: { ...x.related, id: v } }))} testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</MasterSelect>
-          : <select value={f.related.id} onChange={e => set('related', { ...f.related, id: e.target.value })} data-testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>}</Field>
+          ? <MasterSelect kind="customer" newOnServer allowNew noOpen value={f.related.id} onChange={v => setF(x => ({ ...x, related: { ...x.related, id: v } }))} testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options}</MasterSelect>
+          : <select value={f.related.id} onChange={e => set('related', { ...f.related, id: e.target.value })} data-testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options}</select>}</Field>
         <Field label={f.done ? 'Date' : 'Due'}><input type="date" value={f.due} onChange={e => set('due', e.target.value)} data-testid="act-due" /></Field>
         {(f.type !== 'Task' || !!f.time || !!time) && <Field label="Time"><input type="time" value={f.time} onChange={e => set('time', e.target.value)} data-testid="act-time" /></Field>}
         <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="act-owner" />
@@ -195,31 +205,24 @@ export function ActivityForm({ id, type, related, due, time }: { id?: string; du
         {!f.done && f.repeat && <Field label="Repeat until" hint={tx('Leave empty to go on until you cancel it')}><input type="date" min={f.due} value={f.repeatUntil} onChange={e => set('repeatUntil', e.target.value)} data-testid="act-repeat-until" /></Field>}
         {!f.done && server && <Field label="Remind" hint={f.remindMin != null && !f.time ? tx('Without a time, it counts from 08:00') : undefined}><select value={f.remindMin ?? ''} onChange={e => set('remindMin', e.target.value === '' ? undefined : Number(e.target.value))} data-testid="act-remind"><option value="">{tx('No reminder')}</option>{REMINDERS.map(([v, l]) => <option key={v} value={v}>{tx(l)}</option>)}</select></Field>}
         {!existing && <Field label="Already done?" wide><label className="check"><input type="checkbox" checked={f.done} onChange={e => set('done', e.target.checked)} data-testid="act-done" /> It has happened: log it now</label></Field>}
-        {f.done && <Field label="Outcome" wide><input value={f.outcome} onChange={e => set('outcome', e.target.value)} placeholder="What came of it" data-testid="act-outcome" /></Field>}
+        {f.done && <WhatCame value={came} onChange={setCame} type={f.type} prefix="act" />}
       </div>
+      {existing && <History docId={existing.id} kind="activity" />}
     </Drawer>
   )
 }
 
 /** Close an open activity with its outcome, and book the next one in the same step. */
 export function ActivityDone({ a, onDone }: { a: Activity; onDone?: () => void }) {
-  const { user, busy } = useApp()
+  const { idx, user, busy } = useApp()
   const run = useRun()
-  const [outcome, setOutcome] = useState('')
-  const [next, setNext] = useState({ on: false, type: 'Call' as ActivityType, subject: '', due: addDays(today(), 3) })
-  const done = () => { void run(x => completeActivity(x, a.id, outcome, user.id, next.on ? next : undefined), () => completeActivityOnServer(a.id, outcome, next.on ? next : undefined), next.on ? 'Done. Next follow-up scheduled.' : 'Marked done.').then(ok => { if (ok) onDone?.() }) }
+  const [came, setCame] = useState(noCame)
+  const c = cameOf(outcomesOf(idx.data), came)
+  const done = () => { void run(x => completeActivity(x, a.id, c.text, user.id, c.next), () => completeActivityOnServer(a.id, c.note, c.next, c.id), c.next ? 'Done. Next follow-up scheduled.' : 'Marked done.').then(ok => { if (ok) onDone?.() }) }
   return (
     <div className="act-done card pad" data-testid={`act-done-form-${a.id}`}>
-      <div className="form-grid">
-        <Field label="Outcome" wide><input value={outcome} onChange={e => setOutcome(e.target.value)} placeholder={a.type === 'Task' ? 'Optional note' : `What came of the ${a.type.toLowerCase()}`} data-testid="act-done-outcome" autoFocus /></Field>
-        <Field label="Follow-up" wide><label className="check"><input type="checkbox" checked={next.on} onChange={e => setNext({ ...next, on: e.target.checked })} data-testid="act-next" /> Schedule the next step</label></Field>
-        {next.on && <>
-          <Field label="Type"><select value={next.type} onChange={e => setNext({ ...next, type: e.target.value as ActivityType })}>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>
-          <Field label="Due"><input type="date" value={next.due} onChange={e => setNext({ ...next, due: e.target.value })} /></Field>
-          <Field label="Subject" wide><input value={next.subject} onChange={e => setNext({ ...next, subject: e.target.value })} data-testid="act-next-subject" /></Field>
-        </>}
-      </div>
-      <div className="inline-form"><Btn variant="primary" size="sm" disabled={busy} onClick={done} data-testid="act-done-save">Mark done</Btn>{onDone && <Btn size="sm" variant="ghost" onClick={onDone}>Cancel</Btn>}</div>
+      <div className="form-grid"><WhatCame value={came} onChange={setCame} type={a.type} repeats={!!a.repeat} prefix="act-done" autoFocus /></div>
+      <div className="inline-form"><Btn variant="primary" size="sm" disabled={busy || !cameReady(came)} onClick={done} data-testid="act-done-save">Mark done</Btn>{onDone && <Btn size="sm" variant="ghost" onClick={onDone}>Cancel</Btn>}</div>
     </div>
   )
 }

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { CalendarClock, CheckCircle2, Pencil, Plus, TrendingUp, UserPlus } from 'lucide-react'
 import { ActivityCancel, ActivityDone, typeIcon } from '../drawers/Crm'
+import { HandOver, useMayHandOver } from '../drawers/CrmActs'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Badge, Btn, PageHeader, Section } from '../components/ui'
@@ -56,6 +57,7 @@ const None = ({ text }: { text: string }) => <p className="muted small">{t(text)
 function WorkList({ list, empty, testid }: { list: Activity[]; empty: string; testid: string }) {
   const { idx, user, can, openDrawer } = useApp()
   const [closing, setClosing] = useState<string | null>(null)
+  const mayHand = useMayHandOver(), [handing, setHanding] = useState<Activity | null>(null)
   if (!list.length) return <p className="muted small" data-testid={testid}>{empty}</p>
   const open = (a: Activity) => openDrawer(a.related.kind === 'lead' ? { kind: 'lead', id: a.related.id } : a.related.kind === 'deal' ? { kind: 'deal', id: a.related.id } : { kind: 'party', type: 'customers', id: a.related.id })
   return <div className="card pad"><ul className="act-list" data-testid={testid}>{list.map(a => <li key={a.id} className="act-item" data-testid={`mw-${a.no}`}>
@@ -69,6 +71,7 @@ function WorkList({ list, empty, testid }: { list: Activity[]; empty: string; te
     {can('crm', 'create') && closing !== a.id && <span className="rem-acts">
       <button type="button" className="link small" onClick={() => setClosing(a.id)} data-testid={`mw-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
       <button type="button" className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })} data-testid={`mw-edit-${a.no}`}><Pencil size={13} /> Edit</button>
+      {mayHand && <button type="button" className="link small" onClick={() => setHanding(a)} data-testid={`mw-hand-${a.no}`}><UserPlus size={13} /> {t('Hand over')}</button>}
       <ActivityCancel a={a} testid={`mw-cancel-${a.no}`} /></span>}
-  </li>)}</ul></div>
+  </li>)}</ul>{handing && <HandOver list={[handing]} onClose={() => setHanding(null)} />}</div>
 }

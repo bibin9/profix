@@ -90,3 +90,64 @@ test('overdue ones are reported once to the team manager, together; not when swi
   const t = await told('layla'); assert.equal(t.length, 1); assert.match(t[0]!.title, /has 2 overdue follow-ups/); assert.match(t[0]!.body, new RegExp(`${y.no}.*${x.no}`)); assert.doesNotMatch(t[0]!.body, /Yesterday|Mine/)
   await refused(req('PUT', '/api/crm-setup/limits', 'aisha', { escalateDays: 1 }), /sales manager/)
 })
+
+const TODAY = day(0), plus = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86400e3).toISOString().slice(0, 10)
+test('what came of it: the picked outcome is kept in words and books the follow-up the company set for it', async () => {
+  const l = await ok(req('POST', '/api/leads', 'layla', { name: 'Outcome Person', company: 'Outcome Co', email: 'out@outcome.example', source: 'Website' }))
+  const book = (more: object = {}) => ok(req('POST', '/api/activities', 'layla', { type: 'Call', subject: 'First call', due: TODAY, related: { kind: 'lead', id: l.id }, ownerId: 'aisha', priority: 'High', ...more }))
+  const done = (id: string, b: object) => ok(req('POST', `/api/activities/${id}/complete`, 'layla', b))
+  // by itself: the type, the days and the subject of the rule; the same person and priority
+  let r = await done((await book()).id, { outcomeId: 'no-answer', outcome: 'rang twice' })
+  assert.equal(r.activity.outcome, 'No answer: rang twice')
+  assert.deepEqual([r.next.type, r.next.subject, r.next.due, r.next.ownerId, r.next.priority, r.next.relId], ['Call', 'Call again', plus(TODAY, 1), 'aisha', 'High', l.id])
+  // the outcome alone is enough; one with no follow-up books nothing, and what the person chose wins
+  assert.equal((await done((await book()).id, { outcomeId: 'not-interested' })).next, null)
+  assert.equal((await done((await book()).id, { outcomeId: 'no-answer', followUp: null })).next, null)
+  r = await done((await book()).id, { outcomeId: 'no-answer', followUp: { type: 'Visit', subject: 'Go there', due: plus(TODAY, 5) } })
+  assert.deepEqual([r.next.type, r.next.subject, r.next.due], ['Visit', 'Go there', plus(TODAY, 5)])
+  // a repeating one comes back by itself: not twice
+  r = await done((await book({ repeat: 'Weekly' })).id, { outcomeId: 'no-answer' })
+  assert.equal(r.next, null); assert.equal(r.repeated.due, plus(TODAY, 7))
+  assert.equal((await req('POST', `/api/activities/${(await book()).id}/complete`, 'layla', { outcomeId: 'nothing-like-it' })).statusCode, 400)
+  // logged afterwards: the same
+  const before = (await ok(req('GET', '/api/activities', 'layla'))).length
+  await book({ done: true, outcomeId: 'wants-quote' })
+  const all = await ok(req('GET', '/api/activities', 'layla'))
+  assert.equal(all.length, before + 2); assert.ok(all.some((a: any) => a.type === 'Task' && a.subject === 'Send the quotation' && a.due === plus(TODAY, 1) && a.relId === l.id))
+  // nothing is booked on a lead that is closed
+  const a = await book(); await ok(req('POST', `/api/leads/${l.id}/status`, 'layla', { status: 'Unqualified', reason: 'No budget' }))
+  assert.equal((await done(a.id, { outcomeId: 'interested' })).next, null)
+})
+
+test('the company keeps its own outcomes: only a sales manager changes them, and each is checked', async () => {
+  const list = async () => (await ok(req('GET', '/api/crm-setup', 'layla'))).outcomes as any[]
+  const was = await list(); assert.equal(was.length, 5)
+  const put = (who: string, outcomes: object[]) => req('PUT', '/api/crm-setup/outcomes', who, { outcomes })
+  assert.equal((await put('aisha', was)).statusCode, 403)
+  for (const bad of [[{ label: '', next: null }], [{ label: 'A', next: 'Call', days: 1, subject: '' }], [{ label: 'A', next: null }, { label: 'a', next: null }], [{ label: 'A', next: 'Call', days: 400, subject: 'x' }]]) assert.equal((await put('layla', bad)).statusCode, 400, JSON.stringify(bad))
+  await ok(put('layla', [{ ...was[0], active: false }, { label: 'Wants samples', next: 'Visit', days: 2, subject: 'Take samples' }]))
+  const now = await list(); assert.deepEqual(now.map(o => [o.label, o.active]), [['Interested', false], ['Wants samples', true]]); assert.ok(now[1].id)
+  await ok(put('layla', was)); assert.deepEqual(await list(), was)
+  // the limits beside it are left as they were
+  assert.equal((await ok(req('GET', '/api/crm-setup', 'layla'))).inactiveDays, 14)
+})
+
+test('handing over: open ones move with a reason, others say why not, and the history keeps who had it', async () => {
+  const l = await ok(req('POST', '/api/leads', 'layla', { name: 'Hand Person', company: 'Hand Co', email: 'hand@hand.example', source: 'Website' }))
+  const book = (s: string) => ok(req('POST', '/api/activities', 'layla', { type: 'Task', subject: s, due: TODAY, related: { kind: 'lead', id: l.id }, ownerId: 'aisha' }))
+  const [a, b] = [await book('One'), await book('Two')]
+  const me = (await ok(req('GET', '/api/auth/me', 'layla'))).user
+  await ok(req('POST', `/api/activities/${b.id}/cancel`, 'layla', {}))
+  const out = await ok(req('POST', '/api/activities/hand-over', 'layla', { ids: [a.id, b.id, 'none'], ownerId: me.id, reason: 'On leave' }))
+  assert.deepEqual(out.map((x: any) => x.ok), [true, false, false]); assert.match(out[1].error, /already cancelled/)
+  const now = (await ok(req('GET', '/api/activities', 'layla'))).find((x: any) => x.id === a.id)
+  assert.equal(now.ownerId, me.id)
+  assert.match((await ok(req('POST', '/api/activities/hand-over', 'layla', { ids: [a.id], ownerId: me.id })))[0].error, /already with/)
+  const h = await ok(req('GET', `/api/history/activity/${a.id}`, 'layla')), line = h.find((x: any) => x.action === 'hand_over')
+  assert.deepEqual([line.before.owner, line.after.owner, line.after.reason, line.userName], ['Aisha Karim', me.name, 'On leave', me.name])
+  // the lead's own history says when its owner changed; a warehouse user reads neither
+  await ok(req('POST', '/api/leads/bulk', 'layla', { ids: [l.id], ownerId: 'aisha' }))
+  assert.ok((await ok(req('GET', `/api/history/lead/${l.id}`, 'layla'))).some((x: any) => x.before?.owner === l.owner && x.after?.owner === 'Aisha Karim'))
+  assert.equal((await req('GET', `/api/history/lead/${l.id}`, 'yousuf')).statusCode, 403)
+  assert.equal((await req('POST', '/api/activities/hand-over', 'yousuf', { ids: [a.id], ownerId: me.id })).statusCode, 403)
+})

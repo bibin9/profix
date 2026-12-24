@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { badRequest, can, canBranch, conflict, forbidden, notFound, permsCan, type Perms, type Principal } from '../access.js'
-import { crmLimits, ownersAllowed, stagesOf, type CrmTable, type Stage } from '../crmAccess.js'
+import { crmLimits, outcomesOf, ownersAllowed, stagesOf, type Outcome, type CrmTable, type Stage } from '../crmAccess.js'
 import { me } from '../app.js'
 
 /* CRM Settings (CRM BRD, stage 0): the company's own deal stages, its sales teams, and matching the owner names typed
@@ -44,7 +44,7 @@ export async function crmSetupRoutes(app: FastifyInstance) {
         .map(u => ({ id: u.id, name: u.name }))
       // who may work on a deal beside its owner: anyone who works in the CRM or in sales, also in another team or branch
       const colleagues = users.filter(u => u.agent || permsCan(u.perms, 'crm', 'view') || permsCan(u.perms, 'sales', 'view')).map(u => ({ id: u.id, name: u.name }))
-      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
+      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), outcomes: await outcomesOf(tx, p.companyId), scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
     })
   })
 
@@ -93,6 +93,25 @@ export async function crmSetupRoutes(app: FastifyInstance) {
       await tx.query('INSERT INTO crm_setting (company_id, inactive_days, escalate_days) VALUES ($1,$2,$3) ON CONFLICT (company_id) DO UPDATE SET inactive_days=$2, escalate_days=$3', [p.companyId, next.inactiveDays, next.escalateDays])
       await audit(tx, p, 'update', 'crm_limits', p.companyId, before, b, req.ip)
       return crmLimits(tx, p.companyId)
+    })
+  })
+
+  /** The whole list of what may come of an activity, in order, with the follow-up each one books. */
+  app.put('/crm-setup/outcomes', async req => {
+    const p = me(req); manage(p)
+    const b = z.object({ outcomes: z.array(z.object({ id: z.string().trim().max(60).default(''), label: z.string().trim().min(1, 'Name every outcome.').max(60, 'An outcome can be up to 60 letters.'),
+      next: z.enum(['Task', 'Call', 'Meeting', 'Visit', 'Email']).nullable(), days: z.number().int('Enter whole days.').min(0, 'Enter 0 to 365 days.').max(365, 'Enter 0 to 365 days.').default(0),
+      subject: z.string().trim().max(200).default(''), active: z.boolean().default(true) })).max(30, 'Keep up to 30 outcomes.') }).parse(req.body)
+    const labels = b.outcomes.map(o => o.label.toLowerCase()), twice = b.outcomes.find((o, i) => labels.indexOf(o.label.toLowerCase()) !== i)
+    if (twice) throw badRequest(`There are two outcomes called ${twice.label}. Give each its own name.`)
+    const bare = b.outcomes.find(o => o.next && !o.subject)
+    if (bare) throw badRequest(`Say what the follow-up of ${bare.label} is about.`)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await outcomesOf(tx, p.companyId), ids = new Set<string>()
+      const next: Outcome[] = b.outcomes.map(o => { const id = o.id && !ids.has(o.id) ? o.id : randomUUID(); ids.add(id); return { ...o, id, ...(o.next ? {} : { days: 0, subject: '' }) } })
+      await tx.query('INSERT INTO crm_setting (company_id, outcomes) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET outcomes=$2', [p.companyId, JSON.stringify(next)])
+      await audit(tx, p, 'update', 'crm_outcomes', p.companyId, { outcomes: before }, { outcomes: next }, req.ip)
+      return { outcomes: await outcomesOf(tx, p.companyId) }
     })
   })
 

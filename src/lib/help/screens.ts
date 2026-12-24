@@ -132,6 +132,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick Committed in the forecast for the stages where the deal is nearly yours.', see: 'Forecast & Targets counts their deals as committed.' },
       { do: 'Click Save stages.', see: 'The pipeline board shows the new columns at once.' },
     ] },
+    { title: 'Set what follows a call or a visit', clicks: [
+      { do: 'Under Activity outcomes, name what may come of an activity, such as No answer, and choose the next follow-up, after how many days and its subject. Choose None for an outcome that ends it.' },
+      { do: 'Click Save outcomes.', see: 'Whoever marks an activity done picks one of these, and the follow-up is filled in.' },
+    ] },
     { title: 'Set up a sales team', clicks: [
       { do: 'Under Sales teams, click New team. Name it, choose the manager, tick the members and save.' },
       { do: 'In Users & Roles, set "CRM records this role sees" to "Records of the teams they manage" for the role of your team leaders.' },
@@ -846,7 +850,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Adding someone as a customer straight away: keep them as a lead until they are qualified, so the customer list and reports stay clean.', 'Leaving a lead with no next follow-up: the list shows "None booked" in red.'], flows: ['lead-to-order'], terms: ['Lead', 'Lead conversion', 'Activity'] },
   'crm:my-work': { purpose: 'What you have to do next, in one place: overdue and today\'s follow-ups, the week ahead, leads and deals that need a next step, and quotations waiting for the customer.', steps: [
     { title: 'Work through the day', clicks: [
-      { do: 'Start with Overdue and today. Click Done, type what came of it and, if you like, tick Schedule the next step.', see: 'It leaves the list and the next step shows under Next 7 days.' },
+      { do: 'Start with Overdue and today. Click Done and pick what came of it: the next step is filled in. Add a note, change the next step or untick it.', see: 'It leaves the list and the next step shows under Next 7 days.' },
       { do: 'Click the lead, customer or deal under a follow-up to open it without leaving the screen.' },
     ] },
     { title: 'Leave nothing without a next step', clicks: [
@@ -863,9 +867,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Close it with the outcome', clicks: [
       { do: 'Use the tiles or tabs: Overdue, Today, Upcoming, Done.' },
-      { do: 'Hover a row and click Mark done. Type what came of it.' },
-      { do: 'Tick Schedule the next step to book the follow-up in the same go, then click Mark done.', see: 'The next activity is added with the same owner and subject link.' },
+      { do: 'Hover a row and click Mark done. Pick what came of it and add a note if it helps.' },
+      { do: 'The outcome fills in Schedule the next step. Change it, or tick it yourself for another one, then click Mark done.', see: 'The next activity is added with the same owner and subject link.' },
       { do: 'Click a row to open the lead, customer or deal it is about.' },
+    ] },
+    { title: 'Give them to someone else', clicks: [
+      { do: 'Hover a row and click Hand over, or click Select, tick several and click Hand over. Choose the new owner and say why.', see: 'They move to the new owner\'s My Work. Edit an activity to see in its History who had it before.' },
     ] },
     { title: 'See them on a calendar', clicks: [
       { do: 'Click Calendar, then Month, Week or Day. Drag an open activity to another day to move it.' },

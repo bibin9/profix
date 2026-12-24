@@ -150,6 +150,18 @@ export async function stagesOf(tx: Tx, companyId: string): Promise<Stage[]> {
 export async function crmLimits(tx: Tx, companyId: string): Promise<{ inactiveDays: number; escalateDays: number }> {
   return (await tx.query<{ inactiveDays: number; escalateDays: number }>('SELECT inactive_days AS "inactiveDays", escalate_days AS "escalateDays" FROM crm_setting WHERE company_id=$1', [companyId])).rows[0] ?? { inactiveDays: 14, escalateDays: 2 }
 }
+/** What may come of an activity, and the follow-up it books: its type (null: none), after how many days, and what it says. */
+export interface Outcome { id: string; label: string; next: 'Task' | 'Call' | 'Meeting' | 'Visit' | 'Email' | null; days: number; subject: string; active: boolean }
+// the screens' own copy, for the demo, is in src/lib/outcomes.ts
+export const DEFAULT_OUTCOMES: Outcome[] = [
+  { id: 'interested', label: 'Interested', next: 'Call', days: 3, subject: 'Follow up', active: true },
+  { id: 'wants-quote', label: 'Asked for a quotation', next: 'Task', days: 1, subject: 'Send the quotation', active: true },
+  { id: 'no-answer', label: 'No answer', next: 'Call', days: 1, subject: 'Call again', active: true },
+  { id: 'later', label: 'Asked to call back later', next: 'Call', days: 7, subject: 'Call back', active: true },
+  { id: 'not-interested', label: 'Not interested', next: null, days: 0, subject: '', active: true },
+]
+export const outcomesOf = async (tx: Tx, companyId: string): Promise<Outcome[]> =>
+  (await tx.query<{ o: Outcome[] | null }>('SELECT outcomes AS o FROM crm_setting WHERE company_id=$1', [companyId])).rows[0]?.o ?? DEFAULT_OUTCOMES
 /** A stage a deal may move to: one of the company's own in use, Won or Lost. */
 export async function requireStage(tx: Tx, companyId: string, key: string): Promise<{ first: boolean }> {
   if (key === 'Won' || key === 'Lost') return { first: false }

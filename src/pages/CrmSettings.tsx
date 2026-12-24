@@ -6,12 +6,14 @@ import { useApp } from '../lib/store'
 import type { Route } from '../lib/store'
 import { showFlow } from '../lib/process'
 import { t as tr, tf } from '../lib/i18n'
-import { crmLimitsOnServer, crmMatchOwnerOnServer, crmStagesOnServer, crmTeamOnServer, crmUnmatchedOnServer, type SUnmatched } from '../lib/server'
-import { saveInactiveDays, saveStages, saveTeam, stageDefs, stagesProblem, type CrmTeam, type DealStageDef } from '../lib/stages'
+import { crmLimitsOnServer, crmMatchOwnerOnServer, crmOutcomesOnServer, crmStagesOnServer, crmTeamOnServer, crmUnmatchedOnServer, type SUnmatched } from '../lib/server'
+import { saveInactiveDays, saveStages, saveTeam, setupOf, stageDefs, stagesProblem, type CrmTeam, type DealStageDef } from '../lib/stages'
+import { ACTIVITY_TYPES } from '../lib/crm'
+import { allOutcomes, outcomesProblem, saveOutcomes, type Outcome } from '../lib/outcomes'
 import { WrapSelect } from '../components/MasterSelect'
 import { Badge, Btn, EmptyState, Field, Modal, PageHeader, Section } from '../components/ui'
 
-type Tab = 'stages' | 'teams' | 'owners'
+type Tab = 'stages' | 'outcomes' | 'teams' | 'owners'
 export function CrmSettingsPage() {
   const { idx, server, can, branchesAllowed, navigate } = useApp()
   const setup = idx.data.crmSetup
@@ -22,11 +24,11 @@ export function CrmSettingsPage() {
     <div className="settings">
       <PageHeader title="CRM Settings" subtitle={<span className="muted">{tr('The stages of your sales pipeline and the sales teams. The CRM screens and figures use them.')}</span>} />
       {canEdit && <div className="seg role-tabs" role="tablist" data-testid="crm-set-tabs">
-        {([['stages', 'Pipeline stages'], ['teams', 'Sales teams'], ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
+        {([['stages', 'Pipeline stages'], ['outcomes', 'Activity outcomes'], ['teams', 'Sales teams'], ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`crm-tab-${k}`}>{tr(label)}</button>)}
       </div>}
       {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} />{server && can('settings', 'create') && <Section title="Automatic actions" actions={<Btn size="sm" icon={<Workflow size={14} />} onClick={() => { showFlow('crm'); navigate({ module: 'settings', page: 'process' } as Route) }} data-testid="crm-auto-open">Open Workflow Studio</Btn>}>
-        <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'teams' ? <Teams /> : <Owners />}
+        <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'outcomes' ? <Outcomes /> : tab === 'teams' ? <Teams /> : <Owners />}
     </div>
   )
 }
@@ -67,6 +69,39 @@ function Stages({ canEdit }: { canEdit: boolean }) {
     {draft && <div className="save-bar" data-testid="stage-unsaved"><span role={problem ? 'alert' : undefined}>{problem ? tr(problem) : tr('Stages: changes not saved yet.')}</span>
       <Btn size="sm" variant="ghost" onClick={() => setDraft(null)} data-testid="stage-discard">Discard</Btn>
       <Btn size="sm" variant="primary" icon={<Save size={14} />} disabled={busy || !!problem} onClick={() => void save()} data-testid="stage-save">Save stages</Btn></div>}
+  </Section>
+}
+
+/* ================= what may come of an activity ================= */
+function Outcomes() {
+  const { idx, act, server, serverAct, busy } = useApp()
+  const [draft, setDraft] = useState<Outcome[] | null>(null)
+  const rows = draft ?? allOutcomes(idx.data), problem = draft ? outcomesProblem(draft) : null
+  const set = (i: number, patch: Partial<Outcome>) => setDraft(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const swap = (i: number, k: number) => { const next = [...rows]; [next[i], next[k]] = [next[k], next[i]]; setDraft(next) }
+  const save = async () => {
+    if (!draft) return
+    if (server) { if (await serverAct(() => crmOutcomesOnServer(draft), 'Activity outcomes saved.') !== undefined) setDraft(null) }
+    else if (act(d => saveOutcomes(setupOf(d), draft), 'Activity outcomes saved.') !== false) setDraft(null)
+  }
+  return <Section title="Activity outcomes" actions={<Btn size="sm" icon={<Plus size={14} />} onClick={() => setDraft([...rows, { id: '', label: '', next: 'Call', days: 1, subject: '', active: true }])} data-testid="out-add">Add an outcome</Btn>}>
+    <p className="small muted">{tr('When someone marks a call, meeting, visit or task as done, they pick what came of it. The follow-up set here is then booked for the same person, who can still change or remove it before saving.')}</p>
+    <div className="table-wrap"><table className="dt line-table stage-table" data-testid="out-table">
+      <thead><tr><th>{tr('Order')}</th><th>{tr('Outcome')}</th><th>{tr('Next follow-up')}</th><th className="num">{tr('After days')}</th><th>{tr('Subject')}</th><th>{tr('In use')}</th></tr></thead>
+      <tbody>{rows.map((o, i) => <tr key={o.id || `new-${i}`} data-testid={`out-row-${i}`}>
+        <td><span className="row-btns">
+          <Btn size="sm" variant="ghost" icon={<ArrowUp size={14} />} disabled={i === 0} aria-label={tf('Move {name} up', { name: o.label })} onClick={() => swap(i, i - 1)} data-testid={`out-up-${i}`} />
+          <Btn size="sm" variant="ghost" icon={<ArrowDown size={14} />} disabled={i === rows.length - 1} aria-label={tf('Move {name} down', { name: o.label })} onClick={() => swap(i, i + 1)} data-testid={`out-down-${i}`} /></span></td>
+        <td><input className="cell-in" value={o.label} maxLength={60} aria-label={tr('Outcome')} onChange={e => set(i, { label: e.target.value })} data-testid={`out-label-${i}`} /></td>
+        <td><select className="cell-in" value={o.next ?? ''} aria-label={tf('Follow-up after {name}', { name: o.label })} onChange={e => set(i, { next: (e.target.value || null) as Outcome['next'] })} data-testid={`out-next-${i}`}><option value="">{tr('None')}</option>{ACTIVITY_TYPES.map(x => <option key={x} value={x}>{tr(x === 'Call' ? 'Phone call' : x)}</option>)}</select></td>
+        <td className="num">{o.next && <input className="cell-in num" type="number" min={0} max={365} step={1} value={Number.isNaN(o.days) ? '' : o.days} aria-label={tf('Days after {name}', { name: o.label })} onChange={e => set(i, { days: e.target.value === '' ? NaN : Number(e.target.value) })} data-testid={`out-days-${i}`} />}</td>
+        <td>{o.next && <input className="cell-in" value={o.subject} maxLength={200} aria-label={tf('Subject after {name}', { name: o.label })} onChange={e => set(i, { subject: e.target.value })} data-testid={`out-subject-${i}`} />}</td>
+        <td>{!o.id ? <Btn size="sm" variant="ghost" onClick={() => setDraft(rows.filter((_, j) => j !== i))} data-testid={`out-remove-${i}`}>Remove</Btn>
+          : <input type="checkbox" checked={o.active} aria-label={tf('{name} is in use', { name: o.label })} onChange={e => set(i, { active: e.target.checked })} data-testid={`out-active-${i}`} />}</td>
+      </tr>)}</tbody></table></div>
+    {draft && <div className="save-bar" data-testid="out-unsaved"><span role={problem ? 'alert' : undefined}>{problem ? tr(problem) : tr('Outcomes: changes not saved yet.')}</span>
+      <Btn size="sm" variant="ghost" onClick={() => setDraft(null)} data-testid="out-discard">Discard</Btn>
+      <Btn size="sm" variant="primary" icon={<Save size={14} />} disabled={busy || !!problem} onClick={() => void save()} data-testid="out-save">Save outcomes</Btn></div>}
   </Section>
 }
 

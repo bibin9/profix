@@ -6,7 +6,7 @@ import { badRequest, can, conflict, forbidden, requirePerm, type Principal } fro
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { crmVisible, ownerFor, userByName, type Owner } from '../crmAccess.js'
-import { LeadIn, addLead, checkLead, leadById, ownerOf, requireUnmerged, sameLead, seen, similarTo, type Lead } from './crmplus.js'
+import { LeadIn, activityById, addLead, checkLead, leadById, ownerOf, requireUnmerged, sameLead, seen, similarTo, type Lead } from './crmplus.js'
 
 /* Working on many leads at once (CRM stage 1): looking for a double before saving, bringing leads in from a sheet with
    every row checked first, changing the owner, status or campaign of the ticked leads, and merging two that are the same. */
@@ -103,6 +103,29 @@ export async function leadToolRoutes(app: FastifyInstance) {
       if (!b.save) await tx.query('ROLLBACK TO SAVEPOINT sheet')
       else await audit(tx, p, 'import', 'lead', 'import', null, { rows: rows.length, added: rows.filter(r => r.ok).length }, req.ip)
       return { rows, added: b.save ? rows.filter(r => r.ok).length : 0 }
+    })
+  })
+
+  /** The ticked activities go to someone else, each with its own history line; one that is done or cancelled stays where it is. */
+  app.post('/activities/hand-over', async req => {
+    const p = me(req); edit(p)
+    const b = z.object({ ids: z.array(z.string()).min(1, 'Tick at least one activity.').max(LEAD_BATCH), ownerId: z.string().min(1, 'Choose who takes them over.'), reason: z.string().trim().max(300).default('') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const out: { id: string; ok: boolean; name?: string; error?: string }[] = []
+      for (const id of [...new Set(b.ids)]) {
+        let name = ''
+        const r = await attempt(tx, async () => {
+          const a = await seen(tx, p, 'crm_activity', id, 'Activity', activityById); name = `${a.no} ${a.subject}`
+          if (a.status !== 'Open') throw conflict(`${a.no} is already ${a.status.toLowerCase()}.`)
+          const owner = await ownerFor(tx, p, { ownerId: b.ownerId }, ownerOf(a))
+          if (owner.id === a.ownerId) throw conflict(`${a.no} is already with ${owner.name}.`)
+          // the new owner gets the reminder afresh, and time before the manager is told
+          await tx.query('UPDATE crm_activity SET owner=$3, owner_id=$4, reminded_at=NULL, escalated_on=NULL, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, owner.name, owner.id])
+          await audit(tx, p, 'hand_over', 'activity', id, { owner: a.owner }, { owner: owner.name, reason: b.reason || undefined }, req.ip)
+        })
+        out.push(r.ok ? { id, ok: true, name } : { id, ok: false, name, error: r.error })
+      }
+      return out
     })
   })
 

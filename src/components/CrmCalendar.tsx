@@ -1,6 +1,6 @@
 /* The activities on a calendar: a month, a week or one day. A day is clicked to book something on it, an activity to open
  * it, and an open one is dragged to another day or hour. On a phone the month shows how many there are, and a tap opens the day. */
-import { useState, type DragEvent } from 'react'
+import { useMemo, useState, type DragEvent } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { activityBucket, relatedLabel, type Activity } from '../lib/crm'
 import { typeIcon } from '../drawers/Crm'
@@ -22,7 +22,12 @@ export function CrmCalendar({ list, canEdit, onNew, onOpen, onMove }: {
   const [span, setSpan] = useState<CalSpan>('month')
   const [at, setAt] = useState(today())
   const [over, setOver] = useState('')
-  const on = (day: string) => list.filter(a => a.status !== 'Cancelled' && (a.status === 'Done' ? a.doneOn ?? a.due : a.due) === day).sort(byTime)
+  const byDay = useMemo(() => {
+    const m = new Map<string, Activity[]>()
+    for (const a of list) if (a.status !== 'Cancelled') { const day = a.status === 'Done' ? a.doneOn ?? a.due : a.due, g = m.get(day); if (g) g.push(a); else m.set(day, [a]) }
+    return m
+  }, [list])
+  const on = (day: string) => [...(byDay.get(day) ?? [])].sort(byTime)
   const step = (n: number) => setAt(span === 'month' ? addMonths(at, n) : addDays(at, span === 'week' ? 7 * n : n))
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(at), i))
   const [y, m] = at.split('-')

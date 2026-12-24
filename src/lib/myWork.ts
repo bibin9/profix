@@ -1,10 +1,11 @@
 /* What one salesperson has to do next (the My Work screen). */
 import { activities, activityBucket, dealQuietDays, isOwn, leads } from './crm'
+import { actsOn } from './crmIndex'
 import { isOpenStage } from './stages'
 import type { Data, Deal } from './types'
 import { addDays, today } from './util'
 
-const hasNext = (d: Data, kind: 'lead' | 'deal', id: string) => activities(d).some(a => a.status === 'Open' && a.related.kind === kind && a.related.id === id)
+const hasNext = (d: Data, kind: 'lead' | 'deal', id: string) => actsOn(d, kind, id).some(a => a.status === 'Open')
 /** Why an open deal needs attention; none when it is on time and has a next step. */
 export function chaseWhy(d: Data, deal: Deal, on = today()): { text: string; n?: number }[] {
   if (!isOpenStage(deal.stage)) return []

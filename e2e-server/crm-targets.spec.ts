@@ -23,6 +23,7 @@ const who = (name: string) => people.find(p => p.name.startsWith(name))!
 const save = async (page: Page) => { await page.getByTestId('goal-save').click(); await expect(page.getByTestId('goal-form')).toHaveCount(0) }
 const row = (page: Page, text: string) => page.getByTestId('goal-table').locator('tr', { hasText: text }).first()
 const LAST = (() => { const d = new Date(`${day(0).slice(0, 7)}-01T00:00:00Z`); d.setUTCDate(0); return d.toISOString().slice(0, 7) })()
+const NEXT_MONTH = (() => { const d = new Date(`${day(0).slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10) })()
 const sellLastMonth = (qty: number) => post('/sales-invoices', { customerId: 'c5', wh: 'WH-DXB-MAIN', date: `${LAST}-15`, salesmanId: who('Salem').id, lines: [{ sku: 'LED-12', qty, unitPrice: '50' }] })
 const openCommissions = async (page: Page) => { await go(page, 'sales/commissions'); await page.getByTestId('com-month').selectOption(LAST) }
 test.beforeAll(async ({ playwright }) => {
@@ -43,8 +44,10 @@ test.beforeAll(async ({ playwright }) => {
 test.afterAll(async () => { await put('/commission-plans', { agreeFirst: false }); await api.dispose() })
 
 test('Sales manager: the forecast by team and by branch; targets for a salesperson, a team and a branch', async ({ page }) => {
+  // Aisha is in the team: her open deals from other tests of the same run count too
+  const teamOpen = (await get('/deals') as unknown as R[]).filter(x => [who('Rana').id, who('Aisha').id, who('Salem').id].includes(x.ownerId) && x.stage !== 'Won' && x.stage !== 'Lost' && x.expectedClose < NEXT_MONTH).reduce((n, x) => n + (x.lines?.length ? x.lines.reduce((m: number, l: R) => m + Number(l.qty) * Number(l.price), 0) : Number(x.amount ?? 0)), 0)
   await signIn(page, `rana${T}`, NEW2); await go(page, 'crm/forecast')
-  await page.getByTestId('fc-by-team').click(); await expect(page.getByTestId('fc-table')).toContainText(`Projects ${T}`); await expect(page.getByTestId('fc-table').locator('tr', { hasText: `Projects ${T}` })).toContainText('30,000'); await shot(page, 'forecast-by-team')
+  await page.getByTestId('fc-by-team').click(); await expect(page.getByTestId('fc-table')).toContainText(`Projects ${T}`); await expect(page.getByTestId('fc-table').locator('tr', { hasText: `Projects ${T}` })).toContainText(teamOpen.toLocaleString('en-US')); await shot(page, 'forecast-by-team')
   await page.getByTestId('fc-by-branch').click(); await expect(page.getByTestId('fc-table')).toContainText('Dubai'); await shot(page, 'forecast-by-branch'); await page.getByTestId('fc-by-owner').click()
   await expect(page.getByTestId('goal-table')).toContainText('New target sets the first one')
   await page.getByTestId('goal-new').click()

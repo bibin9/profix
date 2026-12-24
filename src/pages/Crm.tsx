@@ -1,8 +1,9 @@
 import { useBranchName } from '../components/CrmFields'
 import { SlideBar } from '../components/Slide'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BarChart3, Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListChecks, FileUp, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
+import { activityById, actsOn, leadById } from '../lib/crmIndex'
 import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, saveActivity, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
 import { ActivityDone, CancelRepeating, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
@@ -13,13 +14,14 @@ import { useRun } from '../lib/useRun'
 import { contactOnServer, contactStepOnServer, campaignStepOnServer, activityOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
 import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, CAMPAIGN_KEY, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
 import { CrmCalendar } from '../components/CrmCalendar'
-import { DataTable } from '../components/DataTable'
+import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { ContactFields } from '../components/ContactFields'
 import { CampaignFields, blankCampaign, useSaveCampaign } from '../components/CampaignFields'
 import { LeadBulkBar } from '../drawers/CrmLeads'
-import { useSelection } from '../components/Selection'
+import { HandOver, useMayHandOver } from '../drawers/CrmActs'
+import { SelectBar, useSelection } from '../components/Selection'
 import { addDays, fmtAED, fmtDate, today, fmtRange } from '../lib/util'
 import { ss } from '../lib/tenants'
 import { useStartTab } from '../lib/startTab'
@@ -151,12 +153,12 @@ export function LeadsPage() {
   const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? isOpen(st) : st === tb)
   // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
   const [tab, setTab] = useStartTab<'Open' | LeadStatus | 'All'>('Open', LEAD_TABS, tb => leads(d).filter(l => inTab(tb, l.status)).length)
-  const canEdit = can('crm', 'create'), [selMode, setSelMode] = useState(false), sel = useSelection(id => leads(d).some(l => l.id === id))
-  const rows = leads(d).filter(l => inTab(tab, l.status) && (owner === 'all' || l.owner === owner) && (source === 'all' || l.source === source)
+  const canEdit = can('crm', 'create'), [selMode, setSelMode] = useState(false), sel = useSelection(id => !!leadById(d, id))
+  const rows = useMemo(() => leads(d).filter(l => inTab(tab, l.status) && (owner === 'all' || l.owner === owner) && (source === 'all' || l.source === source)
     && (!q.trim() || `${l.no} ${l.name} ${l.company} ${l.email} ${l.phone} ${l.city}`.toLowerCase().includes(q.trim().toLowerCase())))
-    .slice().reverse().map(l => { const next = activities(d).filter(a => a.status === 'Open' && a.related.kind === 'lead' && a.related.id === l.id).sort((a, b) => a.due.localeCompare(b.due))[0]
+    .slice().reverse().map(l => { const next = actsOn(d, 'lead', l.id).filter(a => a.status === 'Open').sort((a, b) => a.due.localeCompare(b.due))[0]
       const sc = leadScore(d, l)
-      return { _id: l.id, no: l.no, score: sc.score, grade: sc.grade, name: l.name, company: l.company, city: l.city, source: l.source, rating: l.rating, owner: l.owner, branch: branchName(l.branchId), value: l.estValue, status: l.status, created: l.created, last: l.lastActivity ?? '', next: next ? `${next.type}: ${next.subject}` : '', nextDue: next?.due ?? '', overdue: next ? next.due < today() : false } })
+      return { _id: l.id, no: l.no, score: sc.score, grade: sc.grade, name: l.name, company: l.company, city: l.city, source: l.source, rating: l.rating, owner: l.owner, branch: branchName(l.branchId), value: l.estValue, status: l.status, created: l.created, last: l.lastActivity ?? '', next: next ? `${next.type}: ${next.subject}` : '', nextDue: next?.due ?? '', overdue: next ? next.due < today() : false } }), [d, tab, owner, source, q, branchName(null)]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       <PageHeader title="Leads" subtitle={<span className="muted">People who may buy, kept apart from customers until they are qualified. Work each one with calls, meetings and tasks, then convert it into a customer, a contact and a deal in one step.</span>}
@@ -190,6 +192,7 @@ export function LeadsPage() {
 }
 
 /* =================== Activities =================== */
+const isOpenRow = (r: Row) => r.bucket !== 'Done' && r.bucket !== 'Cancelled'
 const ACT_TABS = ['Open', 'Overdue', 'Today', 'Upcoming', 'Done', 'All'] as const
 export function ActivitiesPage() {
   const { idx, openDrawer, user, can, server } = useApp()
@@ -200,15 +203,17 @@ export function ActivitiesPage() {
   const [owner, setOwner] = useState('all')
   const [closing, setClosing] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
+  const mayHand = useMayHandOver(), [handing, setHanding] = useState<string[] | null>(null), [selMode, setSelMode] = useState(false), sel = useSelection(id => activityById(d, id)?.status === 'Open')
   const [view, setViewState] = useState<'list' | 'calendar'>(() => (localStorage.getItem('profix.activities.view') === 'calendar' ? 'calendar' : 'list'))
   const setView = (v: 'list' | 'calendar') => { localStorage.setItem('profix.activities.view', v); setViewState(v) }
   const s = crmSummary(d)
   const inTab = (tb: string, a: Activity) => tb === 'All' || (tb === 'Open' ? a.status === 'Open' : activityBucket(a) === tb)
   // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
   const [tab, setTab] = useStartTab<(typeof ACT_TABS)[number]>('Open', ACT_TABS, tb => activities(d).filter(a => inTab(tb, a)).length)
-  const picked = activities(d).filter(a => (type === 'all' || a.type === type) && (owner === 'all' || a.owner === owner))
-  const list = picked.filter(a => inTab(tab, a))
-    .sort((a, b) => a.status === 'Open' ? a.due.localeCompare(b.due) : (b.doneOn ?? b.due).localeCompare(a.doneOn ?? a.due))
+  const picked = useMemo(() => activities(d).filter(a => (type === 'all' || a.type === type) && (owner === 'all' || a.owner === owner)), [d, type, owner])
+  const list = useMemo(() => picked.filter(a => inTab(tab, a))
+    .sort((a, b) => a.status === 'Open' ? a.due.localeCompare(b.due) : (b.doneOn ?? b.due).localeCompare(a.doneOn ?? a.due)), [picked, tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  const actRows = useMemo(() => list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, branch: branchName(a.branchId), priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' })), [d, list, branchName(null)]) // eslint-disable-line react-hooks/exhaustive-deps
   const openRel = (a: Activity) => a.related.kind === 'lead' ? openDrawer({ kind: 'lead', id: a.related.id }) : a.related.kind === 'deal' ? openDrawer({ kind: 'deal', id: a.related.id }) : openDrawer({ kind: 'party', type: 'customers', id: a.related.id })
   const cancellingA = activities(d).find(a => a.id === cancelling)
   // dropped on another day of the calendar: the same activity, with its new date
@@ -231,14 +236,18 @@ export function ActivitiesPage() {
         <label className="tf inline"><span>Type</span><select value={type} onChange={e => setType(e.target.value as ActivityType | 'all')} data-testid="act-type-filter"><option value="all">All</option>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{tCount(view === 'list' ? list.length : picked.filter(a => a.status !== 'Cancelled').length, 'activity', 'activities')}</span>
+        {mayHand && view === 'list' && actRows.some(isOpenRow) && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick several activities to give them to someone else together')} data-testid="act-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
       </div>
+      {selMode && view === 'list' && <SelectBar sel={sel} shown={actRows.filter(isOpenRow)} matching={actRows.filter(isOpenRow)} noun={['activity', 'activities']}><Btn size="sm" onClick={() => setHanding(actRows.filter(r => sel.has(r._id)).map(r => r._id))} data-testid="act-hand-over">Hand over</Btn></SelectBar>}
+      {handing && <HandOver list={handing.map(id => activityById(d, id)).filter(a => !!a)} onClose={done => { setHanding(null); if (done) sel.setMany(done, false) }} />}
       {cancellingA && <CancelRepeating a={cancellingA} onClose={() => setCancelling(null)} />}
       {view === 'calendar' && <CrmCalendar list={picked} canEdit={can('crm', 'create')} onNew={(due, time) => openDrawer({ kind: 'activity-new', type: time ? 'Meeting' : 'Task', due, time })}
         onOpen={a => (a.status === 'Open' && can('crm', 'create') ? openDrawer({ kind: 'activity-new', id: a.id }) : openRel(a))} onMove={move} />}
-      {view === 'list' && <div className="card table-card" data-testid="act-list"><DataTable rows={list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, branch: branchName(a.branchId), priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' }))}
-        rowName={r => String(r.no)} onRowClick={r => { const a = activities(d).find(x => x.id === r._id); if (a) openRel(a) }}
+      {view === 'list' && <div className="card table-card" data-testid="act-list"><DataTable rows={actRows} select={selMode ? sel : undefined} selectable={isOpenRow}
+        rowName={r => String(r.no)} onRowClick={r => { const a = activityById(d, String(r._id)); if (a) openRel(a) }}
         rowActions={can('crm', 'create') ? [{ label: 'Mark done', icon: <CheckCircle2 size={15} />, onClick: r => setClosing(String(r._id)), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
-          { label: 'Edit', icon: <Pencil size={15} />, onClick: r => openDrawer({ kind: 'activity-new', id: String(r._id) }), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
+          { label: 'Edit', icon: <Pencil size={15} />, onClick: r => openDrawer({ kind: 'activity-new', id: String(r._id) }), show: isOpenRow },
+          ...(mayHand ? [{ label: 'Hand over', icon: <UserPlus size={15} />, onClick: (r: Row) => setHanding([String(r._id)]), show: isOpenRow }] : []),
           { label: 'Cancel', icon: <XCircle size={15} />, onClick: r => { if (activities(d).find(a => a.id === r._id)?.repeat) setCancelling(String(r._id)); else void run(x => cancelActivity(x, String(r._id), user.id), () => cancelActivityOnServer(String(r._id)), 'Cancelled.') }, show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' }] : undefined}
         empty={<span>Nothing here. Book the next follow-up with New task.</span>}
         cols={[{ key: 'type', label: 'Type' }, { key: 'subject', label: 'Subject' }, { key: 'about', label: 'About', render: r => <span>{String(r.about)} <span className="muted small">({String(r.aboutKind)})</span></span> },

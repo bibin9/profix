@@ -17,6 +17,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'account-number': 'The bank account number, as the bank gives it. Used for payments and printed on documents; the IBAN is what most UAE transfers need.',
   'accredited-service-provider': 'The accredited e-invoicing provider (ASP) that passes your e-invoices to the tax authority. Choose the one your company signed up with.',
   'active': 'Untick to stop this user signing in. Their past work stays, with their name on it.',
+  'after-days': 'How many days after the activity is marked done its follow-up falls due. 0 is the same day.',
   'add-template': 'Set up a new WhatsApp message template. Meta must approve a template before it can be sent to customers.',
   'added-by': 'The person who added the supporting document.',
   'added-on': 'The day the supporting document was added.',

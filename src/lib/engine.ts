@@ -7,6 +7,7 @@ import type { CostAdjustment, DocFx,
   Data, DocLine, Item, Movement, MovementKind, DocType, Transfer, PurchaseOrder, SalesOrder,
   Invoice, Party, Branch, Warehouse, Account, Uom, LineUnit, LineDisc, Deal, DealStage, Enquiry, EnquirySource, Quotation, SODelivery,
 } from './types'
+import { markShown } from './crmIndex'
 import { approvalsOn } from './industry'
 import { applyDiscounts, checkBottomPrice, controlsOf, overdueInvoices, salesmanForCustomer } from './trade'
 import { addDays, round2, round4, today, uid, currencyCode } from './util'
@@ -508,6 +509,7 @@ export interface Index {
   reserved: Map<string, number>
 }
 export function buildIndex(data: Data): Index {
+  markShown(data)
   const sorted = [...data.movements].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.seq - b.seq))
   const items = new Map([...(data.inactiveItems ?? []), ...data.items].map(i => [i.sku, i]))
   const fifo = data.company.valuation === 'fifo'

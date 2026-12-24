@@ -96,7 +96,7 @@ export function dashKpis(idx: Index, f: DashFilter, before: { from: string; to: 
   const report = (id: string, more: Partial<Filters> = {}): DashGo => ({ report: id, patch: { ...patch, ...more } })
   const seg = (key: string, value: string, label: string): Partial<Filters> => ({ segment: { key, value, label } })
   const narrowed = ![f.customer, f.sku, f.person, f.city].every(isAll)
-  const open = dealAgeRows(idx, f, on), L = leadRows(idx, f), L0 = leadRows(idx, was), known = leadRows(idx, ever), decided = known.filter(l => l.status === 'Converted' || l.status === 'Unqualified'), everLeads = known.filter(l => !decided.includes(l))
+  const open = dealAgeRows(idx, f, on), L = leadRows(idx, f), L0 = leadRows(idx, was), known = leadRows(idx, ever), isDecided = (l: { status: string }) => l.status === 'Converted' || l.status === 'Unqualified', decided = known.filter(isDecided), everLeads = known.filter(l => !isDecided(l))
   const hot = new Set(leads(d).filter(l => l.rating === 'Hot').map(l => l.id)), F = followRows(idx, ever, on).filter(a => !a.done), late = F.filter(a => a.overdue), due = F.filter(a => a.due === on)
   const closing = open.filter(x => x.close.slice(0, 7) === month)
   const sales = total(soldLines(idx, f), l => l.net), T = dashTarget(idx, f, on), Q = quoteRows(idx, f, on), Q0 = quoteRows(idx, was, on), waiting = quoteRows(idx, ever, on).filter(q => q.result === 'Waiting')

@@ -9,7 +9,8 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { newMaster, type Waiting } from '../process/masters.js'
 import { checkFields } from '../masterFields.js'
-import { branchFor, crmSql, crmVisible, ownerFor, requireStage, userByName, type CrmTable, type Owner } from '../crmAccess.js'
+import { newer, since } from './reportData.js'
+import { branchFor, crmSql, outcomesOf, crmVisible, ownerFor, requireStage, userByName, type CrmTable, type Owner } from '../crmAccess.js'
 
 /* CRM on the server (same rules as the screens, src/lib/crm.ts): contacts at customers and suppliers, campaigns sent to
    the contacts who agreed to marketing, leads kept apart from customers until converted (conversion makes the customer,
@@ -32,14 +33,16 @@ const LEAD = `x.id, doc_no AS no, name, company, designation, email, phone, city
   COALESCE((SELECT json_agg(json_build_object('id', ml.id, 'no', ml.doc_no, 'name', ml.name, 'on', to_char(ml.merged_on,'YYYY-MM-DD')) ORDER BY ml.doc_no) FROM crm_lead ml WHERE ml.company_id=x.company_id AND ml.merged_into=x.id), '[]'::json) AS "mergedFrom"`
 const ACTIVITY = `id, doc_no AS no, type, subject, to_char(due,'YYYY-MM-DD') AS due, time, owner, owner_id AS "ownerId", branch_id AS "branchId", priority, status, rel_kind AS "relKind", rel_id AS "relId", direction, minutes, location, notes, outcome,
   repeat, to_char(repeat_from,'YYYY-MM-DD') AS "repeatFrom", to_char(repeat_until,'YYYY-MM-DD') AS "repeatUntil", remind_min AS "remindMin",
-  to_char(done_on,'YYYY-MM-DD') AS "doneOn", to_char(created,'YYYY-MM-DD') AS created, created_by AS by`
+  to_char(done_on,'YYYY-MM-DD') AS "doneOn", to_char(created,'YYYY-MM-DD') AS created, created_by AS by, version`
 const contactById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${CONTACT} FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND c.id=$2`, [companyId, id])).rows[0]
 export const leadById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE x.company_id=$1 AND x.id=$2`, [companyId, id])).rows[0] as Lead | undefined
-const activityById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0] as Act | undefined
+export const activityById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0] as Act | undefined
 export interface Lead { id: string; no: string; name: string; company: string; email: string; phone: string; city: string; industry: string; source: string; status: typeof LEAD_STATUSES[number]; owner: string; ownerId: string | null; branchId: string | null; designation: string; trn: string; partyType: 'company' | 'individual'; mergedInto: string | null; rating: string; campaignId: string | null; notes: string | null; items: { sku: string; qty: number; note: string }[]; estValue: number; lastActivity: string | null; convertedOn: string | null; version: number }
 const ACT_TYPES = ['Task', 'Call', 'Meeting', 'Visit', 'Email'] as const
+type ActType = typeof ACT_TYPES[number]
+const plusDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10)
 type Repeat = 'Daily' | 'Weekly' | 'Monthly'
-interface Act { id: string; no: string; type: typeof ACT_TYPES[number]; subject: string; due: string; repeat: Repeat | null; repeatFrom: string | null; repeatUntil: string | null; status: string; relKind: 'lead' | 'customer' | 'deal'; relId: string; owner: string; ownerId: string | null; branchId: string | null; priority: string }
+export interface Act { id: string; no: string; type: typeof ACT_TYPES[number]; subject: string; due: string; repeat: Repeat | null; repeatFrom: string | null; repeatUntil: string | null; status: string; relKind: 'lead' | 'customer' | 'deal'; relId: string; owner: string; ownerId: string | null; branchId: string | null; priority: string }
 
 /** A lead or an activity this person may see; any other is not found, whichever way its id was learned. */
 export const seen = async <T,>(tx: Tx, p: Principal, table: CrmTable, id: string, what: string, read: (tx: Tx, companyId: string, id: string) => Promise<T | undefined>): Promise<T> => {
@@ -119,13 +122,26 @@ export const LeadIn = z.object({
   followUp: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
 })
 export type LeadBody = z.infer<typeof LeadIn>
+const DoneIn = {
+  outcomeId: z.string().max(60).nullish(),
+  /** Left out: the one the outcome books by itself. Null: none. */
+  followUp: z.object({ type: z.enum(ACT_TYPES), subject: z.string().trim().max(200), due: dateStr }).nullish(),
+}
 const ActIn = z.object({
   type: z.enum(ACT_TYPES), subject: z.string().trim().max(200).default(''), due: z.string().default(''), time: z.string().regex(/^\d{2}:\d{2}$/).or(z.literal('')).nullish(), owner: z.string().trim().max(80).default(''), ownerId: z.string().nullish(), branchId: z.string().nullish(),
   priority: z.enum(['High', 'Normal', 'Low']).default('Normal'), related: z.object({ kind: z.enum(['lead', 'customer', 'deal']), id: z.string().default('') }), direction: z.enum(['Outbound', 'Inbound']).nullish(),
   minutes: z.number().int().nullish(), location: z.string().trim().max(200).nullish(), notes: z.string().trim().max(2000).nullish(), done: z.boolean().default(false), outcome: z.string().trim().max(500).nullish(),
   // CRM stage 1: a new one is made when this one is done; and how long before it the owner is reminded (null: not)
   repeat: z.enum(['Daily', 'Weekly', 'Monthly']).nullish(), repeatUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal('')).nullish(), remindMin: z.number().int().min(0).max(10080).nullish(),
+  // CRM stage 2e: for one that has happened, what came of it from the company's list, and the follow-up it leads to
+  ...DoneIn,
 })
+/** Answered instead of the rows written since when the list has to be read whole: no list has -1 rows. */
+const READ_ALL = { rows: [], total: -1, parts: -1 }
+/** A team leader sees the records of the team: who is in it changed, so other records are seen though none was written. */
+const teamsMoved = async (tx: Tx, p: Principal, at: string) => p.crmScope === 'team'
+  && !!(await tx.query(`SELECT 1 FROM crm_team t WHERE t.company_id=$1 AND ${newer('t', '$2')} UNION ALL SELECT 1 FROM crm_team_member m WHERE m.company_id=$1 AND ${newer('m', '$2')} LIMIT 1`, [p.companyId, at])).rowCount
+
 /** The date of a repeating activity after `last`: counted from its first date, and never in the past (days missed are not caught up). */
 export function nextRepeat(from: string, repeat: Repeat, last: string, on: string): string {
   const [y, m, d] = from.split('-').map(Number) as [number, number, number], iso = (x: Date) => x.toISOString().slice(0, 10)
@@ -347,7 +363,15 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   /* ---------------- leads ---------------- */
   app.get('/leads', async req => {
     const p = me(req); view(p)
-    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE x.company_id=$1 AND x.merged_into IS NULL${crmSql(p, 'x', 'crm_lead')} ORDER BY created, doc_no`, [p.companyId])).rows)
+    const q = since.parse(req.query), seen = `x.company_id=$1 AND x.merged_into IS NULL${crmSql(p, 'x', 'crm_lead')}`
+    return withCompany(db, p.companyId, async tx => {
+      if (!q.changedSince) return (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE ${seen} ORDER BY created, doc_no`, [p.companyId])).rows
+      if (await teamsMoved(tx, p, q.changedSince)) return READ_ALL
+      const rows = (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE ${seen} AND (${newer('x', '$2')}
+          OR x.id IN (SELECT li.lead_id FROM crm_lead_item li WHERE li.company_id=$1 AND ${newer('li', '$2')})
+          OR x.id IN (SELECT ml.merged_into FROM crm_lead ml WHERE ml.company_id=$1 AND ml.merged_into IS NOT NULL AND ${newer('ml', '$2')})) ORDER BY created, doc_no`, [p.companyId, q.changedSince])).rows
+      return { rows, ...(await tx.query<{ total: number; parts: number }>(`SELECT count(*)::int AS total, COALESCE(sum(x.version),0)::float AS parts FROM crm_lead x WHERE ${seen}`, [p.companyId])).rows[0]! }
+    })
   })
   app.get('/lead-routing', async req => {
     const p = me(req)
@@ -489,8 +513,20 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   /* ---------------- tasks, calls and meetings ---------------- */
   app.get('/activities', async req => {
     const p = me(req); view(p)
-    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity x WHERE company_id=$1${crmSql(p, 'x', 'crm_activity')} ORDER BY due, doc_no`, [p.companyId])).rows)
+    const q = since.parse(req.query), some = crmSql(p, 'x', 'crm_activity'), seen = `x.company_id=$1${some}`
+    return withCompany(db, p.companyId, async tx => {
+      const all = async () => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity x WHERE ${seen} ORDER BY due, doc_no`, [p.companyId])).rows
+      if (!q.changedSince) return all()
+      // someone who sees an activity through its lead or deal may gain or lose it when that changes hands: -1 reads the list whole
+      if (some && (await tx.query(`SELECT 1 FROM crm_lead l WHERE l.company_id=$1 AND ${newer('l', '$2')} UNION ALL SELECT 1 FROM deal l WHERE l.company_id=$1 AND ${newer('l', '$2')} UNION ALL SELECT 1 FROM deal_member l WHERE l.company_id=$1 AND ${newer('l', '$2')} LIMIT 1`, [p.companyId, q.changedSince])).rowCount || await teamsMoved(tx, p, q.changedSince)) return READ_ALL
+      const rows = (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity x WHERE ${seen} AND ${newer('x', '$2')} ORDER BY due, doc_no`, [p.companyId, q.changedSince])).rows
+      return { rows, ...(await tx.query<{ total: number; parts: number }>(`SELECT count(*)::int AS total, COALESCE(sum(x.version),0)::float AS parts FROM crm_activity x WHERE ${seen}`, [p.companyId])).rows[0]! }
+    })
   })
+  /** A lead that is converted, not qualified or merged, and a deal that is lost: nothing more is booked on it by itself. */
+  const closedRecord = async (tx: Tx, companyId: string, kind: string, id: string) =>
+    (kind === 'lead' && !!(await tx.query(`SELECT 1 FROM crm_lead WHERE company_id=$1 AND id=$2 AND (status IN ('Converted','Unqualified') OR merged_into IS NOT NULL)`, [companyId, id])).rowCount)
+    || (kind === 'deal' && !(await tx.query(`SELECT 1 FROM deal WHERE company_id=$1 AND id=$2 AND stage <> 'Lost'`, [companyId, id])).rowCount)
   const checkAct = async (tx: Tx, p: Principal, b: z.infer<typeof ActIn>, on: string) => {
     if (!b.subject) throw badRequest('Give the activity a subject, such as "Call about the BOQ".')
     if (!dateStr.safeParse(b.due).success) throw badRequest('Choose the date.')
@@ -511,6 +547,22 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   /** The branch of the lead or deal an activity is about. */
   const relBranch = async (tx: Tx, companyId: string, rel: { kind: string; id: string }) => rel.kind === 'customer' ? null
     : (await tx.query<{ b: string | null }>(`SELECT branch_id AS b FROM ${rel.kind === 'lead' ? 'crm_lead' : 'deal'} WHERE company_id=$1 AND id=$2`, [companyId, rel.id])).rows[0]?.b ?? null
+  /** What came of an activity in words, and the follow-up it leads to: the one asked for, or else the one the company set for that outcome. */
+  const cameOf = async (tx: Tx, p: Principal, b: { outcome?: string | null; outcomeId?: string | null; followUp?: { type: ActType; subject: string; due: string } | null }, a: { relKind: string; relId: string; repeat?: string | null }, t: string) => {
+    const rule = b.outcomeId ? (await outcomesOf(tx, p.companyId)).find(o => o.id === b.outcomeId) : undefined
+    if (b.outcomeId && !rule) throw badRequest('Choose the outcome from the list.')
+    const text = [rule?.label, b.outcome].filter(Boolean).join(': ').slice(0, 500)
+    if (b.followUp !== undefined || !rule?.next) return { text, follow: b.followUp?.subject ? b.followUp : null, auto: false }
+    // a repeating one comes back by itself, and nothing is booked on a record that is closed
+    if (a.repeat || await closedRecord(tx, p.companyId, a.relKind, a.relId)) return { text, follow: null, auto: false }
+    return { text, follow: { type: rule.next, subject: rule.subject, due: plusDays(t, rule.days) }, auto: true }
+  }
+  const bookNext = async (tx: Tx, p: Principal, a: Act, f: { type: ActType; subject: string; due: string }, t: string) => {
+    const nid = randomUUID(), no = await nextDocNo(tx, p.companyId, 'ACT', t)
+    await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, rel_kind, rel_id, direction, minutes, created, created_by, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [p.companyId, nid, no, f.type, f.subject, f.due, a.owner, a.priority, a.relKind, a.relId, f.type === 'Call' || f.type === 'Email' ? 'Outbound' : null, null, t, p.userId, a.ownerId, a.branchId])
+    return activityById(tx, p.companyId, nid)
+  }
   app.post('/activities', async req => {
     const p = me(req); edit(p)
     const b = ActIn.parse(req.body)
@@ -518,14 +570,17 @@ export async function crmPlusRoutes(app: FastifyInstance) {
       const t = today()
       const x = await checkAct(tx, p, b, t)
       const owner = await ownerFor(tx, p, b), branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await relBranch(tx, p.companyId, b.related), ownerId: owner.id })
+      const done = b.done ? await cameOf(tx, p, b, { relKind: b.related.kind, relId: b.related.id }, t) : null
       const id = randomUUID(), no = await nextDocNo(tx, p.companyId, 'ACT', t)
       await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, time, owner, priority, status, rel_kind, rel_id, direction, minutes, location, notes, outcome, done_on, created, created_by, owner_id, branch_id, repeat, repeat_from, repeat_until, remind_min)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
         [p.companyId, id, no, b.type, b.subject, b.due, b.time || null, owner.name, b.priority, b.done ? 'Done' : 'Open', b.related.kind, b.related.id, x.direction, x.minutes, x.location, b.notes || null,
-          b.done ? b.outcome || null : null, b.done ? b.due : null, t, p.userId, owner.id, branchId, x.repeat, x.repeat ? b.due : null, x.until, x.remind])
+          done?.text || null, b.done ? b.due : null, t, p.userId, owner.id, branchId, x.repeat, x.repeat ? b.due : null, x.until, x.remind])
       if (b.done) await touch(tx, p.companyId, b.related.kind, b.related.id, b.due)
-      await audit(tx, p, b.done ? 'log' : 'schedule', 'activity', id, null, { no, type: b.type, subject: b.subject }, req.ip)
-      return activityById(tx, p.companyId, id)
+      await audit(tx, p, b.done ? 'log' : 'schedule', 'activity', id, null, { no, type: b.type, subject: b.subject, owner: owner.name }, req.ip)
+      const made = await activityById(tx, p.companyId, id)
+      if (done?.follow && made) await bookNext(tx, p, made, done.follow, t)
+      return made
     })
   })
   app.put('/activities/:id', async req => {
@@ -543,7 +598,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
           reminded_at=CASE WHEN due=$4 AND time IS NOT DISTINCT FROM $5 AND remind_min IS NOT DISTINCT FROM $18 AND owner_id IS NOT DISTINCT FROM $14 THEN reminded_at END, escalated_on=CASE WHEN due=$4 THEN escalated_on END, version=version+1
         WHERE company_id=$1 AND id=$2 AND status='Open'`, [p.companyId, id, b.subject, b.due, b.time || null, owner.name, b.priority, b.related.kind, b.related.id, x.direction, x.minutes, x.location, b.notes || null, owner.id, branchId, x.repeat, x.until, x.remind])
       if (!r.rowCount) throw conflict(`${a.no} has moved on. Reload and try again.`)
-      await audit(tx, p, 'update', 'activity', id, null, { subject: b.subject }, req.ip)
+      await audit(tx, p, 'update', 'activity', id, { owner: a.owner, due: a.due }, { subject: b.subject, owner: owner.name, due: b.due }, req.ip)
       return activityById(tx, p.companyId, id)
     })
   })
@@ -553,8 +608,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     const due = nextRepeat(a.repeatFrom ?? a.due, a.repeat, a.due, t)
     if (a.repeatUntil && due > a.repeatUntil) return null
     // the record it is about is closed: nothing more to repeat
-    if (a.relKind === 'lead' && (await tx.query(`SELECT 1 FROM crm_lead WHERE company_id=$1 AND id=$2 AND (status IN ('Converted','Unqualified') OR merged_into IS NOT NULL)`, [p.companyId, a.relId])).rowCount) return null
-    if (a.relKind === 'deal' && !(await tx.query(`SELECT 1 FROM deal WHERE company_id=$1 AND id=$2 AND stage <> 'Lost'`, [p.companyId, a.relId])).rowCount) return null
+    if (await closedRecord(tx, p.companyId, a.relKind, a.relId)) return null
     const id = randomUUID(), no = await nextDocNo(tx, p.companyId, 'ACT', t)
     await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, time, owner, priority, rel_kind, rel_id, direction, minutes, location, notes, created, created_by, owner_id, branch_id, repeat, repeat_from, repeat_until, remind_min)
       SELECT company_id, $3, $4, type, subject, $5, time, owner, priority, rel_kind, rel_id, direction, minutes, location, notes, $6, $7, owner_id, branch_id, repeat, COALESCE(repeat_from, due), repeat_until, remind_min FROM crm_activity WHERE company_id=$1 AND id=$2`, [p.companyId, a.id, id, no, due, t, p.userId])
@@ -564,24 +618,18 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   app.post('/activities/:id/complete', async req => {
     const p = me(req); edit(p)
     const { id } = req.params as { id: string }
-    const b = z.object({ outcome: z.string().trim().max(500).default(''), followUp: z.object({ type: z.enum(ACT_TYPES), subject: z.string().trim().max(200), due: dateStr }).nullish() }).parse(req.body)
+    const b = z.object({ outcome: z.string().trim().max(500).default(''), ...DoneIn }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const a = await seen(tx, p, 'crm_activity', id, 'Activity', activityById)
       if (a.status !== 'Open') throw conflict(`${a.no} is already ${a.status.toLowerCase()}.`)
-      if (a.type !== 'Task' && !b.outcome) throw badRequest(`Note what came of the ${a.type.toLowerCase()}.`)
-      const t = today()
-      const r = await tx.query(`UPDATE crm_activity SET status='Done', done_on=$3, outcome=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Open'`, [p.companyId, id, t, b.outcome || null])
+      if (a.type !== 'Task' && !b.outcome && !b.outcomeId) throw badRequest(`Note what came of the ${a.type.toLowerCase()}.`)
+      const t = today(), came = await cameOf(tx, p, b, a, t)
+      const r = await tx.query(`UPDATE crm_activity SET status='Done', done_on=$3, outcome=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND status='Open'`, [p.companyId, id, t, came.text || null])
       if (!r.rowCount) throw conflict(`${a.no} is already done.`)
       await touch(tx, p.companyId, a.relKind, a.relId, t)
-      let next: unknown = null
-      if (b.followUp?.subject) {
-        const nid = randomUUID(), no = await nextDocNo(tx, p.companyId, 'ACT', t)
-        await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, rel_kind, rel_id, direction, minutes, created, created_by, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-          [p.companyId, nid, no, b.followUp.type, b.followUp.subject, b.followUp.due, a.owner, a.priority, a.relKind, a.relId, b.followUp.type === 'Call' || b.followUp.type === 'Email' ? 'Outbound' : null, null, t, p.userId, a.ownerId, a.branchId])
-        next = await activityById(tx, p.companyId, nid)
-      }
+      const next = came.follow ? await bookNext(tx, p, a, came.follow, t) : null
       const repeated = await repeatIt(tx, p, a, t)
-      await audit(tx, p, 'complete', 'activity', id, null, { outcome: b.outcome, ...(repeated ? { next: repeated.due } : {}) }, req.ip)
+      await audit(tx, p, 'complete', 'activity', id, null, { outcome: came.text, ...(repeated ? { next: repeated.due } : next ? { next: next.due } : {}) }, req.ip)
       return { activity: await activityById(tx, p.companyId, id), next, repeated }
     })
   })
