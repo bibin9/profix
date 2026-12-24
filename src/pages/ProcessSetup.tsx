@@ -391,7 +391,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
         {inherited(ownRules, 'approvals')}
         {!rules.length ? <p className="small muted" data-testid="ps-rules-empty">{tx('No approval: the user takes this step directly.')}</p> : <ul className="ps-list" data-testid="ps-rule-list">{rules.map((r, i) => <li key={r.id} className={r.active ? '' : 'off'} data-testid={`ps-rule-${r.name}`}>
           <div><b>{r.name}</b> {!r.active && <Badge tone="neutral">{tx('Off')}</Badge>}<div className="small">{tx('When')}: {ruleWords(r, names)}</div>
-            <ol className="small ps-levels">{stageWords(r.levels, names).map((w, i) => <li key={i}>{w.charAt(0).toUpperCase() + w.slice(1)}</li>)}</ol></div>
+            <ol className="small ps-levels">{stageWords(r.levels, names).map((w, i) => <li key={i}>{w.replace(/^at the same/, 'At the same')}</li>)}</ol></div>
           {!ro && <span className="ps-row-acts"><MoveBtns at={i} count={rules.length} what={r.name} testid={`ps-rule-${r.name}`} onMove={by => moveRule(i, by)} />
             <button className="btn btn-ghost" aria-label={tf('Edit {name}', { name: r.name })} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
             <button className="btn btn-ghost" aria-label={tf('Remove {name}', { name: r.name })} onClick={() => set({ approvals: shown.approvals.filter(x => x.id !== r.id) })} data-testid={`ps-rule-del-${r.name}`}><Trash2 size={15} /></button></span>}

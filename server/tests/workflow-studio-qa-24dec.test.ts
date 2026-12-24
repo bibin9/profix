@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { today } from '../src/stock.js'
 import { setup, login } from './helpers.js'
-import { anOrder } from '../src/orderWords.js'
+import { anItsStatus, anOrder, withArticle } from '../src/orderWords.js'
 
 let app: FastifyInstance, teardown: () => Promise<void>
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -28,6 +28,8 @@ after(async () => teardown?.())
 
 test('the article fits the word after it, for every status an order can have', () => {
   for (const [s, w] of [['invoiced', 'An invoiced order'], ['open', 'An open order'], ['partly_received', 'A partly received order'], ['partly_invoiced', 'A partly invoiced order'], ['cancelled', 'A cancelled order'], ['closed', 'A closed order'], ['confirmed', 'A confirmed order'], ['draft', 'A draft order'], ['received', 'A received order']] as const) assert.equal(anOrder(s), w)
+  assert.equal(anItsStatus('declined', 'quotation'), 'A declined quotation'); assert.equal(anItsStatus('expired', 'quotation'), 'An expired quotation')
+  assert.equal(withArticle('expense claim'), 'an expense claim'); assert.equal(withArticle('leave request'), 'a leave request')
 })
 
 test('delivering an order invoiced ahead names its invoices, for every role that may deliver; once all is out it says so', async () => {

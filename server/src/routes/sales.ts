@@ -24,7 +24,7 @@ import { recordHeldCredit } from './settle.js'
 import { autoDeposits } from './advances.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { requireApproved } from '../process/hold.js'
-import { anOrder } from '../orderWords.js'
+import { anItsStatus, anOrder } from '../orderWords.js'
 import * as proc from '../process/engine.js'
 import { lineUnitOf } from './purchase.js'
 import { posters, returnOrRequest, type RetLine } from './returns.js'
@@ -1278,7 +1278,7 @@ export async function salesRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const before = await readQuote(tx, p.companyId, id)
       if (!before || !canBranch(p, before.branchId)) throw notFound('Quotation')
-      if (!['draft', 'ready', 'sent'].includes(before.status)) throw conflict(`An ${before.status === 'lost' ? 'declined' : before.status} quotation cannot be changed.`)
+      if (!['draft', 'ready', 'sent'].includes(before.status)) throw conflict(`${anItsStatus(before.status === 'lost' ? 'declined' : before.status, 'quotation')} cannot be changed.`)
       if (b.customerId !== before.customerId) throw badRequest('The customer of a quotation cannot be changed. Make a new quotation for the other customer.')
       if (b.branchId !== before.branchId) throw badRequest('The branch of a quotation cannot be changed.')
       const r0 = await tx.query<{ id: string; name: string; active: boolean; vat_treatment: string; currency: string }>(`SELECT id, name, active, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])

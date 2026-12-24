@@ -20,7 +20,7 @@ const signIn = async (page: Page, who: string) => {
 const go = async (page: Page, hash: string) => { await page.goto(`/#/${hash}`); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }) }
 const drawer = (page: Page) => page.locator('.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
-const publish = async (page: Page, flow: string, definition: object) => { await api(page, 'put', `/process/templates/pt-${flow}/draft`, { definition }); await api(page, 'post', `/process/templates/pt-${flow}/publish`, { note: 'test' }) }
+const publish = async (page: Page, flow: string, definition: object) => { await api(page, 'put', `/process/templates/pt-${flow}/draft`, { definition }); await api(page, 'post', `/process/templates/pt-${flow}/publish`, { note: '24.12' }) }
 const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 86400000).toISOString().slice(0, 10)
 const DELIVERS = /Bill and deliver in one step/, LATER = /The goods stay in the warehouse until the warehouse sends the delivery note/
 
@@ -143,7 +143,7 @@ test('the Studio in Arabic: every flow, panel and the canvas, with only names le
   test.setTimeout(120_000)
   await signIn(page, 'layla')
   const s = await api(page, 'get', '/process/setup')
-  const names = [...s.users, ...s.branches, ...(s.warehouses ?? []), ...(s.parties ?? []), ...(s.partyGroups ?? [])].map((x: Row) => String(x.name)).concat(s.departments ?? [], s.categories ?? [], ['PROfix', 'AED', 'VAT', 'React Flow', 'Alt+C', '“test”'])
+  const names = [...s.users, ...s.branches, ...(s.warehouses ?? []), ...(s.parties ?? []), ...(s.partyGroups ?? [])].map((x: Row) => String(x.name)).concat(s.departments ?? [], s.categories ?? [], ['PROfix', 'AED', 'VAT', 'React Flow', 'Alt+C'])
     .sort((a, b) => b.length - a.length)
   await go(page, 'settings/process'); await page.getByTestId('user-menu').click(); await page.getByTestId('lang-toggle').click(); await page.keyboard.press('Escape')
   const left = async (where: string) => {

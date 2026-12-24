@@ -16,6 +16,7 @@ import { afterDraftSave } from '../draftSwitch.js'
 import * as proc from '../process/engine.js'
 import { FxIn, fxCols } from '../fx.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
+import { anItsStatus } from '../orderWords.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -627,7 +628,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const lock = await tx.query(`SELECT status FROM transfer WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])
       const status = lock.rows[0].status as string
       if (status !== 'dispatched' && status !== 'partly_received')
-        throw conflict(status === 'received' ? 'This transfer has already been fully received.' : `A ${status} transfer cannot be received.`)
+        throw conflict(status === 'received' ? 'This transfer has already been fully received.' : `${anItsStatus(status, 'transfer')} cannot be received.`)
       const t = (await readTransfer(tx, p.companyId, id))!
       const shorts = (b.lines ?? []).filter(w => w.short && w.short.gt(0))
       for (const w of shorts) {
