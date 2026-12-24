@@ -162,10 +162,10 @@ async function message(tx: Tx, companyId: string, a: Awaited<ReturnType<typeof l
 const problemOf = (e: unknown) => e instanceof HttpError ? e.message : 'Something went wrong while it was made. Try again; if it happens again, tell PROfix support.'
 
 /** Everything due in one company. Each task has a transaction of its own, so one that fails leaves the others alone. */
-export async function runActions(db: Db, companyId: string, most = 200): Promise<{ made: number; failed: number; moved: number; /** one run stops at `most` for each action: there may be more to make */ more: boolean }> {
-  const out = { made: 0, failed: 0, more: false, moved: await withCompany(db, companyId, tx => closeMoved(tx, companyId)) }
+export async function runActions(db: Db, companyId: string, most = 200): Promise<{ made: number; failed: number; moved: number; /** one run stops at `most` for each action: there may be more to make */ more?: true }> {
+  const out: { made: number; failed: number; moved: number; more?: true } = { made: 0, failed: 0, moved: await withCompany(db, companyId, tx => closeMoved(tx, companyId)) }
   const due = await withCompany(db, companyId, async tx => { const list: { a: Awaited<ReturnType<typeof live>>[number]; docs: Doc[] }[] = []; for (const a of await live(tx, companyId)) list.push({ a, docs: await dueDocs(tx, companyId, a, most) }); return list })
-  out.more = due.some(x => x.docs.length >= most)
+  if (due.some(x => x.docs.length >= most)) out.more = true
   for (const { a, docs } of due) for (const doc of docs) {
     const id = randomUUID(), send = a.action.act === 'send', claim = async (tx: Tx, problem = '') => tx.query(`INSERT INTO workflow_task (company_id, id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, status, problem, link_id, who, message, next_try_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $14='sending' THEN now() END) ON CONFLICT (company_id, action_id, doc_id) DO NOTHING`,
