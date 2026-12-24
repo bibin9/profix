@@ -26,6 +26,8 @@ async function look(page: Page, name: 'English light' | 'Arabic dark') {
   await page.getByTestId('user-menu').click(); const t = page.getByTestId('dark-toggle'); await expect(t).toBeVisible()
   if ((await t.getAttribute('aria-checked') === 'true') !== ar) await t.click(); else await page.keyboard.press('Escape')
   await expect(html).toHaveAttribute('dir', ar ? 'rtl' : 'ltr'); await expect(page.getByTestId('dark-toggle')).toHaveCount(0)
+  // Safari's engine paints the old text colours for a moment after the switch, longer on a busy machine; they must arrive by themselves
+  await expect.poll(() => isDark(page), { message: 'the colours of the theme arrive', timeout: 10_000 }).toBe(ar)
 }
 /** The dark mark is on the page and the heading is painted light: the theme is really there, not only chosen. */
 const isDark = (page: Page) => page.evaluate(() => { const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(getComputedStyle(document.querySelector('main h1') ?? document.body).color)!; const light = (+m[1]! + +m[2]! + +m[3]!) / 3 > 128; return document.documentElement.classList.contains('dark') === light ? light : null })
