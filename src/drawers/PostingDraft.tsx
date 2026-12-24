@@ -115,7 +115,14 @@ function submittedWords(d: SPostingDraft, r: PostingSubmitted): string {
   if (!r.submitted) return tf('{no} sent for approval. {why}. Nothing is posted yet.', { no: r.draftNo, why: r.waiting ?? '' })
   if (STAFF_DOCS.includes(d.docType)) return tf('{type} {no} submitted from draft {draft}. It now waits for approval.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo })
   if (d.docType === 'stock_count' && !r.docNo) return tf('Count {draft} submitted: everything counted matches the stock, so there is nothing to post.', { draft: r.draftNo })
-  return tf('{type} {no} posted from draft {draft}.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo })
+  return tf('{type} {no} posted from draft {draft}.', { type: tx(d.typeLabel), no: r.docNo ?? '', draft: r.draftNo }) + goodsToFollow(d, r)
+}
+/** An invoice posted by someone who does not deliver, or before its goods go out: say that they still have to be delivered. */
+function goodsToFollow(d: SPostingDraft, r: PostingSubmitted): string {
+  const inv = r.result as { lines?: { stock?: boolean; toDeliver?: string }[]; payFirst?: boolean; outstanding?: string } | null
+  if (d.docType !== 'invoice' || !inv?.lines?.some(l => l.stock && Number(l.toDeliver) > 0)) return ''
+  return ' ' + (inv.payFirst && Number(inv.outstanding) > 0 ? tf('The goods go out once this invoice is paid: {amt} is still to pay.', { amt: fmtAED(Number(inv.outstanding)) })
+    : tx('The goods are still in the warehouse: the warehouse sends the delivery note when they go out.'))
 }
 
 /** A count's lines: what was counted, what the system holds now, and the difference Submit would post. */
