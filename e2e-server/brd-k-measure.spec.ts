@@ -216,7 +216,7 @@ async function quoteToOrder(page: Page, route: 'menu' | 'in place') {
 async function leadToQuote(page: Page, route: 'menu' | 'in place') {
   const ref = `${route === 'menu' ? 'M' : 'P'}${Date.now() % 100000}`
   const post = async (path: string, data: object) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() as Promise<{ id: string }> }
-  const lead = await post('/leads', { name: `Huda Saleh ${ref}`, company: `Measure Lighting ${ref} LLC`, phone: '+971 50 555 0142', source: 'Website', city: 'Dubai' })
+  const lead = await post('/leads', { name: `Huda Saleh ${ref}`, company: `Measure Lighting ${ref} LLC`, phone: `+971 50 ${String(Date.now()).slice(-7)}`, source: 'Website', city: 'Dubai' })
   await post(`/leads/${lead.id}/convert`, {})
   // the salesperson has the converted lead open: that is where the task starts
   await page.goto('/#/crm/leads'); await page.getByText(`Huda Saleh ${ref}`).first().click()

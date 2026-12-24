@@ -25,24 +25,27 @@ const edit = (p: Principal) => { if (!can(p, 'crm', 'create')) throw forbidden('
 const CONTACT = `c.id, c.name, p.kind AS "partyType", c.party_id AS "partyId", c.role, c.email, c.phone, c.is_primary AS primary, c.opt_in AS "optIn", to_char(c.last_contact,'YYYY-MM-DD') AS "lastContact", c.note`
 const CAMPAIGN = `id, doc_no AS no, name, channel, to_char(start_date,'YYYY-MM-DD') AS start, to_char(end_date,'YYYY-MM-DD') AS "end", budget::float AS budget, spent::float AS spent, stages, cities, message,
   to_char(sent_on,'YYYY-MM-DD') AS "sentOn", reached, created_by AS by`
-const LEAD = `id, doc_no AS no, name, company, designation, email, phone, city, industry, source, status, rating, owner, owner_id AS "ownerId", branch_id AS "branchId", assigned_by AS "assignedBy", est_value::float AS "estValue", campaign_id AS "campaignId", notes,
+const LEAD = `x.id, doc_no AS no, name, company, designation, email, phone, city, industry, source, status, rating, owner, owner_id AS "ownerId", branch_id AS "branchId", assigned_by AS "assignedBy", est_value::float AS "estValue", campaign_id AS "campaignId", notes,
   to_char(created,'YYYY-MM-DD') AS created, to_char(last_activity,'YYYY-MM-DD') AS "lastActivity", disqualify_reason AS "disqualifyReason", to_char(converted_on,'YYYY-MM-DD') AS "convertedOn",
-  customer_id AS "customerId", contact_id AS "contactId", deal_id AS "dealId", version`
+  customer_id AS "customerId", contact_id AS "contactId", deal_id AS "dealId", party_type AS "partyType", trn, merged_into AS "mergedInto", version,
+  COALESCE((SELECT json_agg(json_build_object('sku', li.sku, 'qty', li.qty::float, 'note', li.note) ORDER BY li.line_no) FROM crm_lead_item li WHERE li.company_id=x.company_id AND li.lead_id=x.id), '[]'::json) AS items,
+  COALESCE((SELECT json_agg(json_build_object('id', ml.id, 'no', ml.doc_no, 'name', ml.name, 'on', to_char(ml.merged_on,'YYYY-MM-DD')) ORDER BY ml.doc_no) FROM crm_lead ml WHERE ml.company_id=x.company_id AND ml.merged_into=x.id), '[]'::json) AS "mergedFrom"`
 const ACTIVITY = `id, doc_no AS no, type, subject, to_char(due,'YYYY-MM-DD') AS due, time, owner, owner_id AS "ownerId", branch_id AS "branchId", priority, status, rel_kind AS "relKind", rel_id AS "relId", direction, minutes, location, notes, outcome,
   to_char(done_on,'YYYY-MM-DD') AS "doneOn", to_char(created,'YYYY-MM-DD') AS created, created_by AS by`
 const contactById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${CONTACT} FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND c.id=$2`, [companyId, id])).rows[0]
-const leadById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${LEAD} FROM crm_lead WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0] as Lead | undefined
+export const leadById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE x.company_id=$1 AND x.id=$2`, [companyId, id])).rows[0] as Lead | undefined
 const activityById = async (tx: Tx, companyId: string, id: string) => (await tx.query(`SELECT ${ACTIVITY} FROM crm_activity WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0] as Act | undefined
-interface Lead { id: string; no: string; name: string; company: string; email: string; phone: string; city: string; industry: string; source: string; status: typeof LEAD_STATUSES[number]; owner: string; ownerId: string | null; branchId: string | null; designation: string; estValue: number; lastActivity: string | null; convertedOn: string | null; version: number }
+export interface Lead { id: string; no: string; name: string; company: string; email: string; phone: string; city: string; industry: string; source: string; status: typeof LEAD_STATUSES[number]; owner: string; ownerId: string | null; branchId: string | null; designation: string; trn: string; partyType: 'company' | 'individual'; mergedInto: string | null; rating: string; campaignId: string | null; notes: string | null; items: { sku: string; qty: number; note: string }[]; estValue: number; lastActivity: string | null; convertedOn: string | null; version: number }
 interface Act { id: string; no: string; type: 'Task' | 'Call' | 'Meeting'; status: string; relKind: 'lead' | 'customer' | 'deal'; relId: string; owner: string; ownerId: string | null; branchId: string | null; priority: string }
 
 /** A lead or an activity this person may see; any other is not found, whichever way its id was learned. */
-const seen = async <T,>(tx: Tx, p: Principal, table: CrmTable, id: string, what: string, read: (tx: Tx, companyId: string, id: string) => Promise<T | undefined>): Promise<T> => {
+export const seen = async <T,>(tx: Tx, p: Principal, table: CrmTable, id: string, what: string, read: (tx: Tx, companyId: string, id: string) => Promise<T | undefined>): Promise<T> => {
   const x = await read(tx, p.companyId, id)
   if (!x || !(await crmVisible(tx, p, table, id))) throw notFound(what)
   return x
 }
-const ownerOf = (x: { owner: string; ownerId: string | null }): Owner => ({ id: x.ownerId, name: x.owner })
+export const requireUnmerged = (l: Lead) => { if (l.mergedInto) throw conflict(`${l.no} was merged into another lead. Open that lead instead.`) }
+export const ownerOf = (x: { owner: string; ownerId: string | null }): Owner => ({ id: x.ownerId, name: x.owner })
 
 /** Make a contact the company's main one: the others stop being main, and the company record shows its name and details. */
 async function makeMain(tx: Tx, companyId: string, contactId: string) {
@@ -87,17 +90,112 @@ async function assignOwner(tx: Tx, companyId: string, city: string): Promise<{ o
   return { owner, why: r.mode === 'by-city' ? `no rule for ${city || 'this city'}, so in turn` : 'in turn (round robin)' }
 }
 
-const LeadIn = z.object({
+export const LeadIn = z.object({
   name: z.string().trim().max(120).default(''), company: z.string().trim().max(160).default(''), designation: z.string().trim().max(80).default(''), email: z.string().trim().max(120).default(''),
   phone: z.string().trim().max(40).default(''), city: z.string().trim().max(60).default(''), industry: z.string().trim().max(60).default(''), source: z.string().trim().min(1, 'Choose where the lead came from.').max(60),
   rating: z.enum(['Hot', 'Warm', 'Cold']).default('Warm'), owner: z.string().trim().max(80).default(''), ownerId: z.string().nullish(), branchId: z.string().nullish(), assignedBy: z.string().trim().max(200).nullish(), estValue: z.number().min(0, 'The estimated value cannot be negative.').max(1e12).default(0),
   campaignId: z.string().nullish(), notes: z.string().trim().max(2000).nullish(),
+  // CRM stage 1: a company or a person, its TRN, the products it asked about (left out: kept as they are) and, on a new lead, the first call
+  partyType: z.enum(['company', 'individual']).default('company'), trn: z.string().trim().max(20).default(''),
+  items: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: z.number().positive('Enter how many of each product.').max(1e9).default(1), note: z.string().trim().max(200).default('') })).max(50).optional(),
+  followUp: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
 })
+export type LeadBody = z.infer<typeof LeadIn>
 const ActIn = z.object({
   type: z.enum(['Task', 'Call', 'Meeting']), subject: z.string().trim().max(200).default(''), due: z.string().default(''), time: z.string().regex(/^\d{2}:\d{2}$/).or(z.literal('')).nullish(), owner: z.string().trim().max(80).default(''), ownerId: z.string().nullish(), branchId: z.string().nullish(),
   priority: z.enum(['High', 'Normal', 'Low']).default('Normal'), related: z.object({ kind: z.enum(['lead', 'customer', 'deal']), id: z.string().default('') }), direction: z.enum(['Outbound', 'Inbound']).nullish(),
   minutes: z.number().int().nullish(), location: z.string().trim().max(200).nullish(), notes: z.string().trim().max(2000).nullish(), done: z.boolean().default(false), outcome: z.string().trim().max(500).nullish(),
 })
+
+/* ---- one lead for one person (CRM stage 1) ---- */
+/** The last nine digits of a phone number, so +971 50 123 4567 and 050 123 4567 are the same; '' when there are too few to tell. */
+export const phoneKey = (s: string) => { const d = s.replace(/\D/g, ''); return d.length >= 7 ? d.slice(-9) : '' }
+const PHONE_SQL = (c: string) => `right(regexp_replace(${c}, '\\D', '', 'g'), 9)`
+const COMMON = new Set(['llc', 'l', 'c', 'fze', 'fzco', 'fzc', 'fz', 'dmcc', 'pjsc', 'psc', 'spc', 'co', 'company', 'est', 'establishment', 'the', 'ltd', 'limited', 'inc', 'and', 'trading', 'general', 'group', 'branch', 'sole', 'proprietorship'])
+/** A company name without the words that many names share, to see that "Gulf Lights Trading LLC" is "Gulf Lights". */
+export const nameKey = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(w => !COMMON.has(w)).join(' ')
+const alike = (a: string, b: string) => !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b + ' ') || b.startsWith(a + ' '))))
+type Reach = { email: string; phone: string; trn: string }
+/** The lead or the customer that already has this email, phone number or TRN; only what changed is looked for on a lead already here. */
+async function sameLead(tx: Tx, p: Principal, b: Reach, id?: string, cur?: Reach | null): Promise<string> {
+  const other = `x.company_id=$1 AND x.status <> 'Converted' AND x.merged_into IS NULL AND x.id <> $3`
+  const looks: [string, string, string, string | null][] = [
+    [b.email, b.email.toLowerCase(), `lower(x.email)=$2`, `SELECT p.name FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND lower(c.email)=$2`],
+    [b.phone, phoneKey(b.phone), `${PHONE_SQL('x.phone')}=$2`, null],
+    [b.trn, b.trn.replace(/\D/g, ''), `x.trn=$2`, `SELECT p.name FROM party p WHERE p.company_id=$1 AND p.kind='customer' AND p.trn=$2`],
+  ]
+  const was = cur ? [cur.email.toLowerCase(), phoneKey(cur.phone), cur.trn] : null
+  for (const [i, [shown, k, cond, customers]] of looks.entries()) {
+    if (!k || (was && was[i] === k)) continue
+    const dup = (await tx.query<{ id: string; no: string; name: string }>(`SELECT x.id, x.doc_no AS no, x.name FROM crm_lead x WHERE ${other} AND ${cond} ORDER BY x.created LIMIT 1`, [p.companyId, k, id ?? ''])).rows[0]
+    // someone else's lead is not described to a person who may not see it
+    if (dup && !(await crmVisible(tx, p, 'crm_lead', dup.id))) return `${shown} is already a lead of another salesperson or branch. Ask your sales manager.`
+    if (dup) return `${shown} is already lead ${dup.no} (${dup.name}).`
+    if (!id && customers) {
+      const c = (await tx.query<{ name: string }>(`${customers} LIMIT 1`, [p.companyId, k])).rows[0]
+      if (c) return `${shown} is already ${i === 0 ? 'a contact at' : 'the TRN of customer'} ${c.name}. Add a deal for them instead.`
+    }
+  }
+  return ''
+}
+export interface Alike { kind: 'lead' | 'customer' | 'contact'; id: string; label: string }
+/** Records that look like this lead but may be another: the same company name, or a customer contact on the same phone. For the person to judge. */
+export async function similarTo(tx: Tx, p: Principal, b: { company: string; phone: string }, id?: string): Promise<Alike[]> {
+  const out: Alike[] = [], key = nameKey(b.company), ph = phoneKey(b.phone)
+  if (ph) for (const c of (await tx.query<{ id: string; name: string; party: string }>(`SELECT p.id, c.name, p.name AS party FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id
+      WHERE c.company_id=$1 AND p.kind='customer' AND ${PHONE_SQL('c.phone')}=$2 LIMIT 3`, [p.companyId, ph])).rows) out.push({ kind: 'contact', id: c.id, label: `${c.name}, contact at ${c.party}` })
+  if (key.length < 3) return out
+  const first = `%${key.split(' ')[0]!.replace(/[%_\\]/g, '')}%`
+  const cs = (await tx.query<{ id: string; name: string; code: string }>(`SELECT id, name, code FROM party WHERE company_id=$1 AND kind='customer' AND name ILIKE $2 LIMIT 200`, [p.companyId, first])).rows
+  for (const c of cs) if (alike(nameKey(c.name), key) && !out.some(o => o.id === c.id)) out.push({ kind: 'customer', id: c.id, label: `${c.name} (${c.code})` })
+  const ls = (await tx.query<{ id: string; no: string; name: string; company: string }>(`SELECT x.id, x.doc_no AS no, x.name, x.company FROM crm_lead x WHERE x.company_id=$1 AND x.company ILIKE $2 AND x.status <> 'Converted' AND x.merged_into IS NULL AND x.id <> $3${crmSql(p, 'x', 'crm_lead')} LIMIT 200`, [p.companyId, first, id ?? ''])).rows
+  for (const l of ls) if (alike(nameKey(l.company), key)) out.push({ kind: 'lead', id: l.id, label: `${l.no} ${l.name}, ${l.company}` })
+  return out.slice(0, 6)
+}
+
+/** What a lead must have; one that is already here, or that is already a customer, is refused. */
+export async function checkLead(tx: Tx, p: Principal, b: LeadBody, id?: string) {
+  if (!b.name) throw badRequest('Enter the person\'s name.')
+  if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number, so the lead can be reached.')
+  if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+  const cur = id ? await leadById(tx, p.companyId, id) : null
+  checkFields(b, cur ?? null, { name: 'person', company: 'name', email: 'email', phone: 'phone', trn: 'trn' })
+  const dup = await sameLead(tx, p, b, id, cur)
+  if (dup) throw conflict(dup)
+  if (b.campaignId && !(await tx.query('SELECT 1 FROM crm_campaign WHERE company_id=$1 AND id=$2', [p.companyId, b.campaignId])).rowCount) throw badRequest('Choose the campaign.')
+  for (const i of b.items ?? []) if (!(await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, i.sku])).rowCount) throw badRequest(`Item ${i.sku} is not on the item list.`)
+}
+async function saveItems(tx: Tx, companyId: string, id: string, items: LeadBody['items']) {
+  if (!items) return
+  await tx.query('DELETE FROM crm_lead_item WHERE company_id=$1 AND lead_id=$2', [companyId, id])
+  let n = 0
+  for (const i of items) await tx.query('INSERT INTO crm_lead_item (company_id, lead_id, line_no, sku, qty, note) VALUES ($1,$2,$3,$4,$5,$6)', [companyId, id, ++n, i.sku, i.qty, i.note])
+}
+/** A new lead: checked, numbered, given to its owner (named, or by the assignment rules), with its first follow-up booked if a date is given. */
+export async function addLead(tx: Tx, p: Principal, b: LeadBody, ip: string, how: { importRow?: number } = {}): Promise<Lead> {
+  await checkLead(tx, p, b)
+  const id = randomUUID(), t = today(), no = await nextDocNo(tx, p.companyId, 'LD', t)
+  // no owner given: the assignment rules pick one, and say why
+  // (a role that keeps its own records only is always the owner of what it adds)
+  let owner: Owner | null = null
+  if (!b.ownerId && (!b.owner || b.owner === 'Unassigned') && p.crmScope !== 'own') {
+    const a = await assignOwner(tx, p.companyId, b.city)
+    if (a) { const u = await userByName(tx, p.companyId, a.owner); owner = { id: u?.id ?? null, name: u?.name.slice(0, 80) ?? a.owner }; b.assignedBy = a.why }
+  }
+  owner ??= await ownerFor(tx, p, b)
+  const branchId = await branchFor(tx, p, { branchId: b.branchId, ownerId: owner.id })
+  await tx.query(`INSERT INTO crm_lead (company_id, id, doc_no, name, company, designation, email, phone, city, industry, source, rating, owner, assigned_by, est_value, campaign_id, notes, created, created_by, owner_id, branch_id, party_type, trn)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+    [p.companyId, id, no, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, owner.name, b.assignedBy || null, round2(b.estValue), b.campaignId || null, b.notes || null, t, p.userId, owner.id, branchId, b.partyType, b.trn])
+  await saveItems(tx, p.companyId, id, b.items)
+  await audit(tx, p, 'create', 'lead', id, null, { no, name: b.name, source: b.source, owner: owner.name, branchId, ...how }, ip)
+  if (b.followUp) {
+    const aid = randomUUID(), ano = await nextDocNo(tx, p.companyId, 'ACT', t)
+    await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, rel_kind, rel_id, direction, created, created_by, owner_id, branch_id) VALUES ($1,$2,$3,'Call',$4,$5,$6,$7,'lead',$8,'Outbound',$9,$10,$11,$12)`,
+      [p.companyId, aid, ano, `Call ${b.name}`.slice(0, 200), b.followUp, owner.name, b.rating === 'Hot' ? 'High' : 'Normal', id, t, p.userId, owner.id, branchId])
+  }
+  return (await leadById(tx, p.companyId, id))!
+}
 
 export async function crmPlusRoutes(app: FastifyInstance) {
   const db = app.db
@@ -215,25 +313,8 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   /* ---------------- leads ---------------- */
   app.get('/leads', async req => {
     const p = me(req); view(p)
-    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE company_id=$1${crmSql(p, 'x', 'crm_lead')} ORDER BY created, doc_no`, [p.companyId])).rows)
+    return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${LEAD} FROM crm_lead x WHERE x.company_id=$1 AND x.merged_into IS NULL${crmSql(p, 'x', 'crm_lead')} ORDER BY created, doc_no`, [p.companyId])).rows)
   })
-  const checkLead = async (tx: Tx, p: Principal, b: z.infer<typeof LeadIn>, id?: string) => {
-    if (!b.name) throw badRequest('Enter the person\'s name.')
-    if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number, so the lead can be reached.')
-    if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
-    checkFields(b, id ? await leadById(tx, p.companyId, id) : null, { name: 'person', company: 'name', email: 'email', phone: 'phone' })
-    if (b.email) {
-      const dup = (await tx.query<{ id: string; no: string; name: string }>(`SELECT id, doc_no AS no, name FROM crm_lead WHERE company_id=$1 AND lower(email)=lower($2) AND status <> 'Converted' AND id <> coalesce($3, '')`, [p.companyId, b.email, id ?? null])).rows[0]
-      // someone else's lead is not described to a person who may not see it
-      if (dup && !(await crmVisible(tx, p, 'crm_lead', dup.id))) throw conflict(`${b.email} is already a lead of another salesperson or branch. Ask your sales manager.`)
-      if (dup) throw conflict(`${b.email} is already lead ${dup.no} (${dup.name}).`)
-      if (!id) {
-        const con = (await tx.query<{ party: string }>(`SELECT p.name AS party FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND lower(c.email)=lower($2)`, [p.companyId, b.email])).rows[0]
-        if (con) throw conflict(`${b.email} is already a contact at ${con.party}. Add a deal for them instead.`)
-      }
-    }
-    if (b.campaignId && !(await tx.query('SELECT 1 FROM crm_campaign WHERE company_id=$1 AND id=$2', [p.companyId, b.campaignId])).rowCount) throw badRequest('Choose the campaign.')
-  }
   app.get('/lead-routing', async req => {
     const p = me(req)
     requirePerm(p, 'crm', 'view')
@@ -261,24 +342,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   app.post('/leads', async req => {
     const p = me(req); edit(p)
     const b = LeadIn.parse(req.body)
-    return withCompany(db, p.companyId, async tx => {
-      await checkLead(tx, p, b)
-      const id = randomUUID(), t = today(), no = await nextDocNo(tx, p.companyId, 'LD', t)
-      // no owner given: the assignment rules pick one, and say why
-      // (a role that keeps its own records only is always the owner of what it adds)
-      let owner: Owner | null = null
-      if (!b.ownerId && (!b.owner || b.owner === 'Unassigned') && p.crmScope !== 'own') {
-        const a = await assignOwner(tx, p.companyId, b.city)
-        if (a) { const u = await userByName(tx, p.companyId, a.owner); owner = { id: u?.id ?? null, name: u?.name.slice(0, 80) ?? a.owner }; b.assignedBy = a.why }
-      }
-      owner ??= await ownerFor(tx, p, b)
-      const branchId = await branchFor(tx, p, { branchId: b.branchId, ownerId: owner.id })
-      await tx.query(`INSERT INTO crm_lead (company_id, id, doc_no, name, company, designation, email, phone, city, industry, source, rating, owner, assigned_by, est_value, campaign_id, notes, created, created_by, owner_id, branch_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
-        [p.companyId, id, no, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, owner.name, b.assignedBy || null, round2(b.estValue), b.campaignId || null, b.notes || null, t, p.userId, owner.id, branchId])
-      await audit(tx, p, 'create', 'lead', id, null, { no, name: b.name, source: b.source, owner: owner.name, branchId }, req.ip)
-      return leadById(tx, p.companyId, id)
-    })
+    return withCompany(db, p.companyId, tx => addLead(tx, p, b, req.ip))
   })
   app.put('/leads/:id', async req => {
     const p = me(req); edit(p)
@@ -286,14 +350,16 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     const b = LeadIn.extend({ version: z.number().int() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const l = await seen(tx, p, 'crm_lead', id, 'Lead', leadById)
+      requireUnmerged(l)
       if (l.status === 'Converted') throw conflict(`${l.no} has been converted. Edit the customer instead.`)
       await checkLead(tx, p, b, id)
       const owner = await ownerFor(tx, p, b, ownerOf(l))
       const branchId = await branchFor(tx, p, { branchId: b.branchId, ownerId: owner.id }, l)
-      const r = await tx.query(`UPDATE crm_lead SET name=$3, company=$4, designation=$5, email=$6, phone=$7, city=$8, industry=$9, source=$10, rating=$11, owner=$12, est_value=$13, campaign_id=$14, notes=$15, owner_id=$17, branch_id=$18, version=version+1
+      const r = await tx.query(`UPDATE crm_lead SET name=$3, company=$4, designation=$5, email=$6, phone=$7, city=$8, industry=$9, source=$10, rating=$11, owner=$12, est_value=$13, campaign_id=$14, notes=$15, owner_id=$17, branch_id=$18, party_type=$19, trn=$20, version=version+1
         WHERE company_id=$1 AND id=$2 AND version=$16 AND status <> 'Converted'`,
-        [p.companyId, id, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, owner.name, round2(b.estValue), b.campaignId || null, b.notes || null, b.version, owner.id, branchId])
+        [p.companyId, id, b.name, b.company, b.designation, b.email, b.phone, b.city, b.industry, b.source, b.rating, owner.name, round2(b.estValue), b.campaignId || null, b.notes || null, b.version, owner.id, branchId, b.partyType, b.trn])
       if (!r.rowCount) throw conflict('Someone else changed this lead. Reload and try again.')
+      await saveItems(tx, p.companyId, id, b.items)
       await audit(tx, p, 'update', 'lead', id, { owner: l.owner, branchId: l.branchId }, { name: b.name, owner: owner.name, branchId }, req.ip)
       return leadById(tx, p.companyId, id)
     })
@@ -306,6 +372,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     if (b.status === 'Unqualified' && !b.reason) throw badRequest('Say why the lead is not qualified.')
     return withCompany(db, p.companyId, async tx => {
       const l = await seen(tx, p, 'crm_lead', id, 'Lead', leadById)
+      requireUnmerged(l)
       const r = await tx.query(`UPDATE crm_lead SET status=$3, disqualify_reason=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND status <> 'Converted'`, [p.companyId, id, b.status, b.status === 'Unqualified' ? b.reason : null])
       if (!r.rowCount) throw conflict(`${l.no} has been converted.`)
       await audit(tx, p, 'status', 'lead', id, { status: l.status }, { status: b.status, reason: b.reason || undefined }, req.ip)
@@ -318,9 +385,10 @@ export async function crmPlusRoutes(app: FastifyInstance) {
     requirePerm(p, 'crm', 'post')
     const { id } = req.params as { id: string }
     const b = z.object({ customerId: z.string().nullish(), deal: z.object({ title: z.string().trim().max(200).default(''), amount: z.number().min(0).max(1e12), stage: z.string().trim().min(1).max(40),
-      expectedClose: dateStr, wh: z.string().nullish() }).nullish() }).parse(req.body)
+      expectedClose: dateStr, wh: z.string().nullish(), items: z.boolean().default(false) }).nullish() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const l = await seen(tx, p, 'crm_lead', id, 'Lead', leadById)
+      requireUnmerged(l)
       if (l.status === 'Converted') throw conflict(`${l.no} was already converted on ${l.convertedOn}. A duplicate customer was blocked.`)
       if (l.status === 'Unqualified') throw conflict(`${l.no} is marked unqualified. Reopen it first.`)
       const t = today()
@@ -331,12 +399,12 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         customer = c
       } else {
         if (!can(p, 'crm', 'create') && !can(p, 'sales', 'create')) throw forbidden('Your role cannot create customers.')
-        const name = (l.company || l.name).trim()
+        const person = l.partyType === 'individual', name = (person ? l.name : l.company || l.name).trim(), [first, ...rest] = l.name.trim().split(/\s+/)
         const same = (await tx.query<{ name: string; code: string }>(`SELECT name, code FROM party WHERE company_id=$1 AND kind='customer' AND lower(name)=lower($2)`, [p.companyId, name])).rows[0]
         if (same) throw conflict(`${same.name} is already a customer (${same.code}). Choose it as the existing customer.`)
         const cid = randomUUID(), code = await nextCode(tx, p.companyId, 'CUSTOMER', 'C')
-        await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified')`,
-          [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai'])
+        await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage, trn, party_type, first_name, last_name) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified',$9,$10,$11,$12)`,
+          [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai', l.trn || null, l.partyType, person ? first : '', person ? rest.join(' ') : ''])
         await audit(tx, p, 'create', 'customer', cid, null, { code, name, fromLead: l.no }, req.ip)
         waiting = await newMaster(tx, p, 'customer', cid, { ip: req.ip })
         customer = { id: cid, name }
@@ -345,7 +413,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
       const contactId = known?.id ?? await insertContact(tx, p, { name: l.name, partyId: customer.id, role: l.designation, email: l.email, phone: l.phone, optIn: true, lastContact: l.lastActivity })
       let dealId: string | null = null, dealNo: string | null = null
       if (b.deal) {
-        if (!(b.deal.amount > 0)) throw badRequest('Enter the estimated amount.')
+        if (!(b.deal.amount > 0) && !(b.deal.items && l.items.length)) throw badRequest('Enter the estimated amount.')
         if (b.deal.stage === 'Won' || b.deal.stage === 'Lost') throw badRequest('A new deal starts open.')
         await requireStage(tx, p.companyId, b.deal.stage)
         let wh: string | null = null, whBranch: string | null = null
@@ -356,7 +424,16 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         }
         dealId = randomUUID(); dealNo = await nextDocNo(tx, p.companyId, 'DEAL', t)
         await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'',$13,$14,$15)`,
-          [p.companyId, dealId, dealNo, b.deal.title || `${customer.name}: ${l.company || l.name}`, customer.id, l.owner || 'Unassigned', b.deal.stage, t, b.deal.expectedClose, wh, round2(b.deal.amount), l.source, p.userId, l.ownerId, whBranch ?? l.branchId])
+          [p.companyId, dealId, dealNo, b.deal.title || `${customer.name}: ${l.company || l.name}`, customer.id, l.owner || 'Unassigned', b.deal.stage, t, b.deal.expectedClose, wh, b.deal.items && l.items.length ? null : round2(b.deal.amount), l.source, p.userId, l.ownerId, whBranch ?? l.branchId])
+        // the products the lead asked about become the deal's lines, at their list price
+        if (b.deal.items) {
+          let n = 0
+          for (const i of l.items) {
+            const it = (await tx.query<{ sale_price: string; active: boolean }>('SELECT sale_price, active FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, i.sku])).rows[0]!
+            if (!it.active || !(Number(it.sale_price) > 0)) throw badRequest(`${i.sku} ${it.active ? 'has no list price' : 'is inactive'}, so it cannot go on the deal. Untick the products, and add them on the deal later.`)
+            await tx.query('INSERT INTO deal_line VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, dealId, ++n, i.sku, i.qty, it.sale_price])
+          }
+        }
         await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, dealId, t, b.deal.stage, p.userId])
         await audit(tx, p, 'create', 'deal', dealId, null, { docNo: dealNo, fromLead: l.no }, req.ip)
       }
@@ -382,7 +459,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
       : rel.kind === 'deal' ? (await tx.query('SELECT 1 FROM deal WHERE company_id=$1 AND id=$2', [p.companyId, rel.id])).rowCount && await crmVisible(tx, p, 'deal', rel.id)
         : (await tx.query(`SELECT 1 FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, rel.id])).rowCount)
     if (!ok) throw badRequest('Choose the lead, customer or deal it is about.')
-    if (rel.kind === 'lead' && (await tx.query(`SELECT 1 FROM crm_lead WHERE company_id=$1 AND id=$2 AND status='Converted'`, [p.companyId, rel.id])).rowCount)
+    if (rel.kind === 'lead' && (await tx.query(`SELECT 1 FROM crm_lead WHERE company_id=$1 AND id=$2 AND (status='Converted' OR merged_into IS NOT NULL)`, [p.companyId, rel.id])).rowCount)
       throw badRequest('This lead is converted: add the follow-up on the customer or the deal.')
     if (b.minutes != null && b.minutes < 0) throw badRequest('Minutes cannot be negative.')
     if (b.done && b.due > on) throw badRequest('A completed activity cannot be dated in the future.')

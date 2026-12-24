@@ -2,7 +2,7 @@ import { useBranchName } from '../components/CrmFields'
 import { SlideBar } from '../components/Slide'
 import { tCount, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
-import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
+import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListChecks, FileUp, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
 import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
 import { ActivityDone, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
@@ -11,11 +11,14 @@ import { boardStages, stageLabel, stageProb } from '../lib/stages'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
-import { contactOnServer, contactStepOnServer, campaignOnServer, campaignStepOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
-import { CAMPAIGN_CHANNELS, addContact, audience, campaignResults, campaignStatus, campaigns, contacts, createCampaign, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type CampaignChannel, type Contact } from '../lib/crm'
+import { contactOnServer, contactStepOnServer, campaignStepOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
+import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
+import { CampaignFields, blankCampaign, useSaveCampaign } from '../components/CampaignFields'
+import { LeadBulkBar } from '../drawers/CrmLeads'
+import { useSelection } from '../components/Selection'
 import { addDays, fmtAED, fmtDate, today, fmtRange } from '../lib/util'
 import { useStartTab } from '../lib/startTab'
 
@@ -87,16 +90,13 @@ export function CampaignsPage() {
   const list = [...campaigns(d)].sort((a, b) => b.start.localeCompare(a.start))
   const [open, setOpen] = useState<string | null>(list.find(c => campaignStatus(c, t) === 'Running')?.id ?? list[0]?.id ?? null)
   const [add, setAdd] = useState(false)
-  const [f, setF] = useState({ name: '', channel: 'Email' as CampaignChannel, start: t, end: addDays(t, 14), budget: '', stages: ['Customer'] as string[], cities: [] as string[], message: '' })
+  const [f, setF] = useState(() => blankCampaign()), saveCampaign = useSaveCampaign()
   const [spend, setSpend] = useState('')
   const sel = list.find(c => c.id === open)
   const res = sel ? campaignResults(d, sel) : null
   const all = list.map(c => ({ c, r: campaignResults(d, c) }))
   const spent = list.reduce((s, c) => s + c.spent, 0), won = all.reduce((s, x) => s + x.r.won, 0)
   const canEdit = can('crm', 'create')
-  const stages = ['Lead', 'Qualified', 'Customer', 'Inactive']
-  const cities = [...new Set(d.customers.filter(c => !c.internal).map(c => c.city))]
-  const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v])
   const tone = (s: string) => (s === 'Running' ? 'green' : s === 'Planned' ? 'blue' : 'neutral') as 'green' | 'blue' | 'neutral'
 
   return (
@@ -111,18 +111,8 @@ export function CampaignsPage() {
       </div>
 
       {add && <Section title="New campaign">
-        <div className="form-grid" data-testid="cmp-form">
-          <Field label="Name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Summer switchgear offer" data-testid="cmp-name" /></Field>
-          <Field label="Channel"><select value={f.channel} onChange={e => setF({ ...f, channel: e.target.value as CampaignChannel })} data-testid="cmp-channel">{CAMPAIGN_CHANNELS.map(c => <option key={c}>{c}</option>)}</select></Field>
-          <Field label="Starts"><input type="date" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} /></Field>
-          <Field label="Ends"><input type="date" value={f.end} onChange={e => setF({ ...f, end: e.target.value })} /></Field>
-          <Field label="Budget (AED)"><input value={f.budget} onChange={e => setF({ ...f, budget: e.target.value })} inputMode="decimal" data-testid="cmp-budget" /></Field>
-          <Field label="Customers in these stages" wide><span className="chips">{stages.map(s => <label key={s} className="check"><input type="checkbox" checked={f.stages.includes(s)} onChange={() => setF({ ...f, stages: toggle(f.stages, s) })} /> {s}</label>)}</span></Field>
-          <Field label="In these cities (none ticked = all)" wide><span className="chips">{cities.map(s => <label key={s} className="check"><input type="checkbox" checked={f.cities.includes(s)} onChange={() => setF({ ...f, cities: toggle(f.cities, s) })} /> {s}</label>)}</span></Field>
-          <Field label="Message" wide><textarea value={f.message} onChange={e => setF({ ...f, message: e.target.value })} rows={3} placeholder="What you are offering, and how to reply" data-testid="cmp-message" /></Field>
-          <Field label="Will reach">{audience(d, f).length} contacts who agreed to marketing</Field>
-        </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { let id = ''; const b = { ...f, budget: Number(f.budget) || 0 }; void run(dd => { id = createCampaign(dd, b, user.id).id }, async () => { id = (await campaignOnServer(b)).id }, 'Campaign created.').then(done => { if (done) { setAdd(false); setOpen(id) } }) }} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <CampaignFields f={f} setF={setF} />
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(f).then(id => { if (id) { setAdd(false); setOpen(id) } })} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
       {sel && res && <Section title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, t))}>{campaignStatus(sel, t)}</Badge></>}>
@@ -157,7 +147,7 @@ export function CampaignsPage() {
 /* =================== Leads =================== */
 const LEAD_TABS = ['Open', 'New', 'Contacted', 'Qualified', 'Converted', 'Unqualified', 'All'] as const
 export function LeadsPage() {
-  const { idx, openDrawer, server } = useApp()
+  const { idx, openDrawer, server, can } = useApp()
   const d = idx.data
   const branchName = useBranchName(), multi = server && d.branches.length > 1
   const [owner, setOwner] = useState('all')
@@ -168,6 +158,7 @@ export function LeadsPage() {
   const inTab = (tb: string, st: string) => tb === 'All' || (tb === 'Open' ? isOpen(st) : st === tb)
   // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
   const [tab, setTab] = useStartTab<'Open' | LeadStatus | 'All'>('Open', LEAD_TABS, tb => leads(d).filter(l => inTab(tb, l.status)).length)
+  const canEdit = can('crm', 'create'), [selMode, setSelMode] = useState(false), sel = useSelection(id => leads(d).some(l => l.id === id))
   const rows = leads(d).filter(l => inTab(tab, l.status) && (owner === 'all' || l.owner === owner) && (source === 'all' || l.source === source)
     && (!q.trim() || `${l.no} ${l.name} ${l.company} ${l.email} ${l.phone} ${l.city}`.toLowerCase().includes(q.trim().toLowerCase())))
     .slice().reverse().map(l => { const next = activities(d).filter(a => a.status === 'Open' && a.related.kind === 'lead' && a.related.id === l.id).sort((a, b) => a.due.localeCompare(b.due))[0]
@@ -176,7 +167,8 @@ export function LeadsPage() {
   return (
     <div>
       <PageHeader title="Leads" subtitle={<span className="muted">People who may buy, kept apart from customers until they are qualified. Work each one with calls, meetings and tasks, then convert it into a customer, a contact and a deal in one step.</span>}
-        actions={<Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'lead-new' })} data-testid="lead-new">New lead</Btn>} />
+        actions={<><Btn perm={['crm', 'create']} icon={<FileUp size={16} />} onClick={() => openDrawer({ kind: 'lead-import' })} data-testid="lead-import">Import</Btn>
+          <Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'lead-new' })} data-testid="lead-new">New lead</Btn></>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Target size={18} />} label="Open leads" value={String(s.openLeads)} sub={`${s.hotLeads} rated hot`} testid="kpi-open-leads" />
         <Kpi icon={<UserPlus size={18} />} label="New this month" value={String(s.newThisMonth)} sub={`${s.convertedThisMonth} converted this month`} />
@@ -189,8 +181,10 @@ export function LeadsPage() {
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <label className="tf inline"><span>Source</span><select value={source} onChange={e => setSource(e.target.value)}><option value="all">All</option>{LEAD_SOURCES.map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{tCount(rows.length, 'lead', 'leads')}</span>
+        {canEdit && rows.length > 0 && <Btn size="sm" icon={<ListChecks size={15} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title="Tick several leads to change their owner, status or campaign together" data-testid="lead-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}
       </div></SlideBar>
-      <div className="card table-card" data-testid="lead-list"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'lead', id: String(r._id) })} rowName={r => String(r.no)}
+      {selMode && <LeadBulkBar sel={sel} rows={rows.filter(r => r.status !== 'Converted')} />}
+      <div className="card table-card" data-testid="lead-list"><DataTable rows={rows} select={selMode ? sel : undefined} selectable={r => r.status !== 'Converted'} onRowClick={r => openDrawer({ kind: 'lead', id: String(r._id) })} rowName={r => String(r.no)}
         empty={<span>No leads here. Add one with New lead.</span>}
         cols={[{ key: 'no', label: 'Lead' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Company' }, { key: 'city', label: 'City' }, { key: 'source', label: 'Source' },
           { key: 'rating', label: 'Rating', render: r => <Badge tone={r.rating === 'Hot' ? 'red' : r.rating === 'Warm' ? 'amber' : 'blue'}>{String(r.rating)}</Badge> },

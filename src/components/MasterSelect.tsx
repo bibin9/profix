@@ -7,7 +7,7 @@ import { RecordInfo } from './RecordPreview'
 import { newOptionText } from '../lib/masterSave'
 import type { RecKind } from '../lib/preview/records'
 
-export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman'
+export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman' | 'campaign'
 const NEW = '__new__'
 /** The kinds whose chosen record has a preview card (13 Dec). */
 const PREVIEW: Partial<Record<MasterKind, RecKind>> = { customer: 'customer', supplier: 'supplier', item: 'item', warehouse: 'warehouse' }
@@ -23,6 +23,7 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; a
   // server only: a bank account with its details makes its own bank ledger account
   bank: { label: 'bank account', perm: ['finance', 'create'], make: pick => ({ kind: 'bank-new', pick }) },
   // a salesman is set up by a sales manager: someone who may both create and post sales (UAT 8 Dec: "add salesman and new salesman")
+  campaign: { label: 'campaign', perm: ['crm', 'create'], make: pick => ({ kind: 'campaign-new', pick }) },
   salesman: { label: 'salesman', perm: ['sales', 'post'], also: ['sales', 'create'], make: pick => ({ kind: 'salesman-new', pick }) },
 }
 

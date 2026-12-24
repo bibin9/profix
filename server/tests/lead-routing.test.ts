@@ -13,7 +13,7 @@ before(async () => {
 })
 after(async () => teardown?.())
 const req = (method: 'GET' | 'POST' | 'PUT', url: string, cookie: string, payload?: object) => app.inject({ method, url, payload, headers: { cookie } })
-const lead = (city: string, owner = '') => req('POST', '/api/leads', SAL, { name: `Lead ${city} ${Math.random().toString(36).slice(2, 6)}`, company: 'Acme', email: '', phone: '0501234567', city, source: 'Website', rating: 'Warm', owner })
+const lead = (city: string, owner = '') => req('POST', '/api/leads', SAL, { name: `Lead ${city} ${Math.random().toString(36).slice(2, 6)}`, company: 'Acme', email: '', phone: '05' + String(10000000 + Math.floor(Math.random() * 89999999)), city, source: 'Website', rating: 'Warm', owner })
 
 test('manual by default: a new lead with no owner stays unassigned', async () => {
   const r = await req('GET', '/api/lead-routing', SAL); assert.equal(r.statusCode, 200, r.body); assert.equal(r.json().mode, 'manual')

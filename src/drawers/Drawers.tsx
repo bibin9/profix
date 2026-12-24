@@ -20,6 +20,8 @@ import { OlderDoc } from './OlderDoc'
 import { DealView, DealNew } from './Deals'
 import { ProfileView } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
+import { LeadImport, LeadMerge } from './CrmLeads'
+import { CampaignForm } from '../components/CampaignFields'
 import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, GRNMulti, DirectReturnNew, DNNew } from './AnyStage'
 import { SalesMulti } from './SalesMulti'
@@ -62,7 +64,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'unit-new', 'branch-new', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
-  'deal', 'deal-new', 'lead', 'lead-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
+  'deal', 'deal-new', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'campaign-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
   'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
@@ -121,6 +123,9 @@ function one(d: DrawerSpec, k: string) {
     case 'return-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <ReturnMulti side={d.side} draft={x} />}</DraftLoader> : <ReturnMulti key={k} side={d.side} partyId={d.partyId} fromForm={d.fromForm} />
     case 'lead': return <LeadView key={k} id={d.id} />
     case 'lead-new': return <LeadForm key={k} id={d.id} />
+    case 'lead-import': return <LeadImport key={k} />
+    case 'lead-merge': return <LeadMerge key={k} id={d.id} from={d.from} />
+    case 'campaign-new': return <CampaignForm key={k} pick={d.pick} typed={d.typed} />
     case 'activity-new': return <ActivityForm key={k} id={d.id} type={d.type} related={d.related} />
     case 'enquiry': return <EnquiryView key={k} id={d.id} />
     case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} />

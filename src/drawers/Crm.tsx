@@ -2,7 +2,7 @@ import { t as tx } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
-import { CheckCircle2, Phone, Users, UserCheck, ListTodo, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Phone, Users, UserCheck, ListTodo, Merge, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { leadOnServer, leadStatusOnServer, convertLeadOnServer, activityOnServer, completeActivityOnServer, cancelActivityOnServer } from '../lib/server'
@@ -14,9 +14,12 @@ import { openStages } from '../lib/stages'
 import { BranchField, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
 import { type DealStage } from '../lib/types'
 import { leadScore, routing } from '../lib/crmplus'
+import { leadOf } from '../lib/leadTools'
+import { CampaignPick, LeadItems, LeadTwin } from './CrmLeads'
+import { ProfileLink } from '../components/ProfileLink'
 import { Drawer, Field, KV, Section, Badge, Btn } from '../components/ui'
 import { Actions } from './common'
-import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
+import { addDays, fmtQty, fmtAED, fmtDate, today, cx } from '../lib/util'
 
 export const gradeTone = (g: string) => (g === 'A' ? 'green' : g === 'B' ? 'teal' : g === 'C' ? 'amber' : 'neutral') as 'green' | 'teal' | 'amber' | 'neutral'
 const ratingTone = (r: string) => (r === 'Hot' ? 'red' : r === 'Warm' ? 'amber' : 'blue') as 'red' | 'amber' | 'blue'
@@ -30,8 +33,9 @@ export function LeadView({ id }: { id: string }) {
   const branchName = useBranchName()
   const run = useRun()
   const d = idx.data
-  const l = leads(d).find(x => x.id === id)
-  const [conv, setConv] = useState<null | { mode: 'new' | 'existing'; customerId: string; deal: boolean; title: string; amount: number; stage: DealStage; expectedClose: string }>(null)
+  // a lead merged into another opens the one it went into
+  const l = leadOf(d, id)
+  const [conv, setConv] = useState<null | { mode: 'new' | 'existing'; customerId: string; deal: boolean; title: string; amount: number; stage: DealStage; expectedClose: string; items: boolean }>(null)
   const [unq, setUnq] = useState<string | null>(null)
   if (!l) return <Drawer title="Lead not found"><p>This lead no longer exists.</p></Drawer>
   const camp = campaigns(d).find(c => c.id === l.campaignId)
@@ -40,11 +44,11 @@ export function LeadView({ id }: { id: string }) {
   const convert = () => {
     if (!conv) return
     let cid = ''
-    const o = { customerId: conv.mode === 'existing' ? conv.customerId : undefined, deal: conv.deal ? { title: conv.title, amount: conv.amount, stage: conv.stage, expectedClose: conv.expectedClose, wh: prefs.warehouse !== 'all' ? prefs.warehouse : server ? '' : 'WH-DXB-MAIN' } : undefined }
+    const o = { customerId: conv.mode === 'existing' ? conv.customerId : undefined, deal: conv.deal ? { title: conv.title, amount: conv.amount, stage: conv.stage, expectedClose: conv.expectedClose, wh: prefs.warehouse !== 'all' ? prefs.warehouse : server ? '' : 'WH-DXB-MAIN', items: conv.items } : undefined }
     void run(x => { cid = convertLead(x, l.id, o, user.id).customer.id }, async () => { cid = (await convertLeadOnServer(l.id, o)).customerId }, () => `${l.no} converted: customer, contact${conv.deal ? ' and deal' : ''} created.`)
       .then(done => { if (done) { setConv(null); openDrawer({ kind: 'party', type: 'customers', id: cid }) } })
   }
-  const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', deal: l.estValue > 0, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' && openStages(d).some(s => s.key === 'Qualified') ? 'Qualified' : openStages(d)[0].key, expectedClose: addDays(today(), 30) })
+  const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', items: !!l.items?.length && l.items.every(i => { const it = idx.items.get(i.sku); return !!it && !it.inactive && it.price > 0 }), deal: l.estValue > 0 || !!l.items?.length, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' && openStages(d).some(s => s.key === 'Qualified') ? 'Qualified' : openStages(d)[0].key, expectedClose: addDays(today(), 30) })
   return (
     <Drawer wide title={<>{l.no} · {l.name} <Badge tone={leadTone(l.status)}>{l.status}</Badge> <Badge tone={ratingTone(l.rating)}>{l.rating}</Badge></>}
       subtitle={<>{l.designation ? `${l.designation}, ` : ''}{l.company || 'No company'} · {l.city} · owner {l.owner}</>}
@@ -52,13 +56,14 @@ export function LeadView({ id }: { id: string }) {
         {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'post']} variant="primary" icon={<UserCheck size={16} />} disabled={busy} onClick={startConvert} data-testid="lead-convert">Convert</Btn>}
         {!closed && <Btn perm={['crm', 'create']} icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'lead-new', id: l.id })} data-testid="lead-edit">Edit</Btn>}
         {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'create']} variant="ghost" icon={<Ban size={16} />} onClick={() => setUnq('')} data-testid="lead-unqualify">Not qualified</Btn>}
+        {!closed && leads(d).some(x => x.id !== l.id && x.status !== 'Converted') && <Btn perm={['crm', 'post']} variant="ghost" icon={<Merge size={16} />} onClick={() => openDrawer({ kind: 'lead-merge', id: l.id })} data-testid="lead-merge">Merge a double</Btn>}
         {l.status === 'Unqualified' && <Btn perm={['crm', 'create']} icon={<RotateCcw size={16} />} onClick={() => status('Contacted')} data-testid="lead-reopen">Reopen</Btn>}
         {/* BRD v1.2, BR-57: a converted lead goes on to its first quotation from here, until one is made for the customer */}
         {closed && l.customerId && !d.quotations.some(q => q.customerId === l.customerId && (!l.convertedOn || q.date >= l.convertedOn)) && <Btn perm={['sales', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'quote-new', customerId: l.customerId!, keep: true })} data-testid="lead-quote">Create quotation</Btn>}
         {l.customerId && <Btn onClick={() => openDrawer({ kind: 'party', type: 'customers', id: l.customerId! })}>Open customer</Btn>}
         {l.dealId && <Btn onClick={() => openDrawer({ kind: 'deal', id: l.dealId! })}>Open deal</Btn>}
       </Actions>}>
-      <KV items={[['Email', l.email || '—'], ['Phone', l.phone || '—'], ['Source', `${l.source}${camp ? ` · ${camp.name}` : ''}`], ['Industry', l.industry ?? '—'], ['Estimated value', fmtAED(l.estValue)], ['Created', fmtDate(l.created)], ...(server ? [['Branch', branchName(l.branchId)] as [string, string]] : []),
+      <KV items={[['Email', l.email || '—'], ['Phone', l.phone || '—'], ['Source', `${l.source}${camp ? ` · ${camp.name}` : ''}`], ['Industry', l.industry ?? '—'], ...(l.partyType === 'individual' ? [['Type', 'Individual'] as [string, string]] : []), ...(l.trn ? [['TRN', l.trn] as [string, string]] : []), ...(l.mergedFrom?.length ? [['Merged into this lead', l.mergedFrom.map(m => `${m.no} ${m.name}, ${fmtDate(m.on)}`).join('; ')] as [string, string]] : []), ['Estimated value', fmtAED(l.estValue)], ['Created', fmtDate(l.created)], ...(server ? [['Branch', branchName(l.branchId)] as [string, string]] : []),
         ['Last activity', l.lastActivity ? fmtDate(l.lastActivity) : 'None yet'], ...(l.convertedOn ? [['Converted', fmtDate(l.convertedOn)] as [string, string]] : []), ...(l.disqualifyReason ? [['Not qualified because', l.disqualifyReason] as [string, string]] : [])]} />
       {(() => { const sc = leadScore(d, l); return <Section title={<>Lead score <Badge tone={gradeTone(sc.grade)}>{sc.score} / 100 · grade {sc.grade}</Badge></>}>
         <div data-testid="lead-score">
@@ -85,13 +90,16 @@ export function LeadView({ id }: { id: string }) {
           <Field label="Deal" wide><label className="check"><input type="checkbox" checked={conv.deal} onChange={e => setConv({ ...conv, deal: e.target.checked })} data-testid="conv-deal" /> Also create a deal in the pipeline</label></Field>
           {conv.deal && <>
             <Field label="Deal title" wide><input value={conv.title} onChange={e => setConv({ ...conv, title: e.target.value })} data-testid="conv-title" /></Field>
-            <Field label="Amount (AED, before VAT)"><input type="number" min={0} step={500} value={conv.amount} onChange={e => setConv({ ...conv, amount: Number(e.target.value) })} data-testid="conv-amount" /></Field>
+            {!!l.items?.length && <Field label="Products of interest" wide><label className="check"><input type="checkbox" checked={conv.items} onChange={e => setConv({ ...conv, items: e.target.checked })} data-testid="conv-items" /> Put the products of interest on the deal, at list price</label></Field>}
+            {!(conv.items && l.items?.length) && <Field label="Amount (AED, before VAT)"><input type="number" min={0} step={500} value={conv.amount} onChange={e => setConv({ ...conv, amount: Number(e.target.value) })} data-testid="conv-amount" /></Field>}
             <Field label="Stage"><select value={conv.stage} onChange={e => setConv({ ...conv, stage: e.target.value })} data-testid="conv-stage">{openStages(d).map(s => <option key={s.key} value={s.key}>{s.label}</option>)}</select></Field>
             <Field label="Expected close"><input type="date" value={conv.expectedClose} onChange={e => setConv({ ...conv, expectedClose: e.target.value })} /></Field>
           </>}
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={convert} data-testid="conv-save">Convert</Btn><Btn variant="ghost" onClick={() => setConv(null)}>Cancel</Btn></div>
       </Section>}
+      {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table" data-testid="lead-products"><thead><tr><th>Item</th><th className="num">Quantity</th><th>Note</th></tr></thead>
+        <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />
     </Drawer>
@@ -106,35 +114,42 @@ export function LeadForm({ id }: { id?: string }) {
   const existing = id ? leads(d).find(x => x.id === id) : undefined
   const me = useMeAsOwner()
   const auto = routing(d).mode !== 'manual'
-  const [f, setF] = useState<Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { status?: LeadStatus; branchId?: BranchPick }>(existing ? { ...existing, ...(server ? { branchId: existing.branchId ?? null } : {}) } : { ...blankLead(''), ...(auto && d.crmSetup?.scope !== 'own' ? { owner: '' } : me) })
+  const [f, setF] = useState<Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { status?: LeadStatus; branchId?: BranchPick; followUp?: string }>(existing ? { ...existing, ...(server ? { branchId: existing.branchId ?? null } : {}) } : { ...blankLead(''), ...(auto && d.crmSetup?.scope !== 'own' ? { owner: '' } : me) })
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }))
   const save = () => {
+    // a product row nothing was picked in is left out
+    const g = { ...f, items: (f.items ?? []).filter(i => i.sku) }
     let lid = ''
     // a new lead left unassigned: the server applies the assignment rules and moves the turn on (full test, 9 Dec)
     const srv = async () => {
-      lid = (await leadOnServer({ ...f, ...(!existing && (!f.owner?.trim() || f.owner === 'Unassigned') ? { owner: '', assignedBy: undefined } : {}), id: existing?.id })).id
+      lid = (await leadOnServer({ ...g, ...(!existing && (!f.owner?.trim() || f.owner === 'Unassigned') ? { owner: '', assignedBy: undefined } : {}), id: existing?.id })).id
     }
-    void run(x => { lid = saveLead(x, { ...f, branchId: undefined, id: existing?.id }, user.id).id }, srv, existing ? 'Lead saved.' : 'Lead added.').then(done => { if (done) openDrawer({ kind: 'lead', id: lid }, true) })
+    void run(x => { lid = saveLead(x, { ...g, branchId: undefined, id: existing?.id }, user.id).id }, srv, existing ? 'Lead saved.' : 'Lead added.').then(done => { if (done) openDrawer({ kind: 'lead', id: lid }, true) })
   }
   return (
     <Drawer wide title={existing ? `Edit ${existing.no}` : 'New lead'} subtitle="A person who may buy. Qualify them, then convert into a customer, contact and deal."
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="lead-save">{existing ? 'Save lead' : 'Add lead'}</Btn></Actions>}>
+      <LeadTwin f={f} id={existing?.id} />
       <div className="form-grid">
+        <Field label="Type"><select value={f.partyType ?? 'company'} onChange={e => set('partyType', e.target.value as Lead['partyType'])} data-testid="lead-type"><option value="company">Company</option><option value="individual">Individual</option></select></Field>
         <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Omar Haddad" data-testid="lead-name" /></Field>
         <Field label="Company"><input value={f.company} onChange={e => set('company', e.target.value)} placeholder="e.g. Sky Towers Facilities LLC" data-testid="lead-company" /></Field>
         <Field label="Job title"><input value={f.designation ?? ''} onChange={e => set('designation', e.target.value)} placeholder="e.g. Facilities Manager" /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={e => set('email', e.target.value)} data-testid="lead-email" /></Field>
         <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => set('phone', e.target.value)} data-testid="lead-phone" /></Field>
+        <Field label="TRN" hint="15 digits, if they are registered for VAT"><input value={f.trn ?? ''} inputMode="numeric" maxLength={15} onChange={e => set('trn', e.target.value.trim())} data-testid="lead-trn" /></Field>
         <Field label="City / emirate"><input value={f.city} onChange={e => set('city', e.target.value)} /></Field>
         <Field label="Industry"><select value={f.industry ?? ''} onChange={e => set('industry', e.target.value)}>{LEAD_INDUSTRIES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Lead source"><select value={f.source} onChange={e => set('source', e.target.value)} data-testid="lead-source">{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Campaign" hint="Tag it to count towards the campaign's results"><select value={f.campaignId ?? ''} onChange={e => set('campaignId', e.target.value || undefined)}><option value="">None</option>{campaigns(d).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+        <CampaignPick hint="Tag it to count towards the campaign's results" value={f.campaignId ?? ''} onChange={v => setF(x => ({ ...x, campaignId: v || undefined }))} testid="lead-campaign" list={campaigns(d)} />
         <Field label="Rating"><select value={f.rating} onChange={e => set('rating', e.target.value as Lead['rating'])} data-testid="lead-rating">{LEAD_RATINGS.map(x => <option key={x}>{x}</option>)}</select></Field>
         <OwnerField value={f} auto={!existing && auto && d.crmSetup?.scope !== 'own'} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="lead-owner" />
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="lead-branch" />
         <Field label="Estimated value (AED)"><input type="number" min={0} step={500} value={f.estValue} onChange={e => set('estValue', Number(e.target.value))} data-testid="lead-value" /></Field>
+        {!existing && <Field label="Next follow-up" hint="Books a call on this day for the owner"><input type="date" value={f.followUp ?? ''} min={today()} onChange={e => set('followUp', e.target.value)} data-testid="lead-followup" /></Field>}
         <Field label="Notes" wide><textarea rows={3} value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} placeholder="What they need, budget, timing, who decides" /></Field>
       </div>
+      <LeadItems items={f.items ?? []} onChange={fn => setF(x => ({ ...x, items: fn(x.items ?? []) }))} />
     </Drawer>
   )
 }

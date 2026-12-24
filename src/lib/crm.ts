@@ -151,6 +151,8 @@ export const LEAD_RATINGS = ['Hot', 'Warm', 'Cold'] as const
 export const LEAD_INDUSTRIES = ['Contracting', 'Facilities management', 'Hospitality', 'Retail', 'Real estate', 'Education', 'Healthcare', 'Government', 'Manufacturing', 'Other'] as const
 export type LeadStatus = typeof LEAD_STATUSES[number]
 export type LeadRating = typeof LEAD_RATINGS[number]
+/** A product a lead asked about (CRM stage 1). */
+export interface LeadItem { sku: string; qty: number; note: string }
 export interface Lead {
   id: string; no: string; name: string; company: string; designation?: string; email: string; phone: string; city: string
   industry?: string; source: string; status: LeadStatus; rating: LeadRating; owner: string; estValue: number
@@ -160,6 +162,8 @@ export interface Lead {
   /** Server: the user it belongs to (owner is their name) and its branch; no branch is every branch (CRM stage 0). */
   ownerId?: string; branchId?: string
   disqualifyReason?: string; convertedOn?: string; customerId?: string; contactId?: string; dealId?: string
+  /** CRM stage 1: a company (the default) or a person, its TRN, the products it asked about, and the leads merged into it. */
+  partyType?: 'company' | 'individual'; trn?: string; items?: LeadItem[]; mergedFrom?: { id: string; no: string; name: string; on: string }[]
 }
 export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting'] as const
 export type ActivityType = typeof ACTIVITY_TYPES[number]
@@ -178,7 +182,7 @@ export const leads = (d: Data) => d.leads ?? []
 export const activities = (d: Data) => d.activities ?? []
 export const CRM_OWNERS = (d: Data) => [...new Set([...d.deals.map(x => x.owner), ...leads(d).map(x => x.owner), ...activities(d).map(x => x.owner)].filter(x => x && x !== 'Unassigned'))].sort()
 
-type LeadInput = Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'convertedOn' | 'customerId' | 'contactId' | 'dealId' | 'lastActivity'> & { id?: string; status?: LeadStatus; created?: string }
+type LeadInput = Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'convertedOn' | 'customerId' | 'contactId' | 'dealId' | 'lastActivity'> & { id?: string; status?: LeadStatus; created?: string; followUp?: string }
 export function saveLead(d: Data, p: LeadInput, by: string): Lead {
   if (!p.name.trim()) fail('Enter the person\'s name.')
   if (!p.email.trim() && !p.phone.trim()) fail('Enter an email or a phone number, so the lead can be reached.')
@@ -191,7 +195,19 @@ export function saveLead(d: Data, p: LeadInput, by: string): Lead {
     const con = contacts(d).find(c => c.email.toLowerCase() === email)
     if (con && !p.id) fail(`${p.email} is already a contact at ${partyOf(d, con)?.name ?? 'a customer'}. Add a deal for them instead.`)
   }
-  const clean = { ...p, name: p.name.trim(), company: p.company.trim(), email: p.email.trim(), phone: p.phone.trim(), city: p.city.trim(), estValue: round2(p.estValue || 0), notes: p.notes?.trim() || undefined }
+  // the same mobile (however typed) or TRN is the same lead; on a lead already here only what changed is looked for
+  const cur = p.id ? leads(d).find(l => l.id === p.id) : undefined
+  const digits = (s?: string) => { const x = (s ?? '').replace(/\D/g, ''); return x.length >= 7 ? x.slice(-9) : '' }
+  const ph = digits(p.phone), trn = (p.trn ?? '').trim()
+  if (trn && !/^\d{15}$/.test(trn)) fail('The TRN has 15 digits.')
+  if (ph && ph !== digits(cur?.phone)) { const dup = leads(d).find(l => l.id !== p.id && l.status !== 'Converted' && digits(l.phone) === ph); if (dup) fail(`${p.phone} is already lead ${dup.no} (${dup.name}).`) }
+  if (trn && trn !== (cur?.trn ?? '')) {
+    const dup = leads(d).find(l => l.id !== p.id && l.status !== 'Converted' && l.trn === trn); if (dup) fail(`${trn} is already lead ${dup.no} (${dup.name}).`)
+    const cust = d.customers.find(c => c.trn === trn); if (cust && !p.id) fail(`${trn} is already the TRN of customer ${cust.name}. Add a deal for them instead.`)
+  }
+  for (const i of p.items ?? []) { if (!d.items.some(x => x.sku === i.sku)) fail(`Item ${i.sku} is not on the item list.`); if (!(i.qty > 0)) fail('Enter how many of each product.') }
+  const { followUp, ...rest } = p
+  const clean = { ...rest, trn: trn || undefined, name: p.name.trim(), company: p.company.trim(), email: p.email.trim(), phone: p.phone.trim(), city: p.city.trim(), estValue: round2(p.estValue || 0), notes: p.notes?.trim() || undefined }
   if (p.id) {
     const l = leads(d).find(x => x.id === p.id) ?? fail('Lead not found.')
     if (l.status === 'Converted') fail(`${l.no} has been converted. Edit the customer instead.`)
@@ -203,6 +219,7 @@ export function saveLead(d: Data, p: LeadInput, by: string): Lead {
   const l: Lead = { ...clean, ...(routed ? { owner: routed.owner, assignedBy: routed.why } : { owner: clean.owner?.trim() || 'Unassigned' }), id: uid('lead'), no: nextNo(d, 'LD'), status: p.status ?? 'New', created: p.created ?? today() }
   ;(d.leads ??= []).push(l)
   audit(d, by, l.id, l.no, 'Lead created', `${l.name}${l.company ? `, ${l.company}` : ''} · ${l.source}${routed ? ` · assigned to ${l.owner}: ${routed.why}` : ''}`)
+  if (followUp) saveActivity(d, { type: 'Call', subject: `Call ${l.name}`, due: followUp, owner: l.owner, priority: l.rating === 'Hot' ? 'High' : 'Normal', related: { kind: 'lead', id: l.id }, direction: 'Outbound' }, by)
   return l
 }
 export function setLeadStatus(d: Data, id: string, status: LeadStatus, by: string, reason?: string) {
@@ -216,23 +233,23 @@ export function setLeadStatus(d: Data, id: string, status: LeadStatus, by: strin
 }
 /** Convert a qualified lead: a new customer (or an existing one), the person as its contact, and a deal if there is business in view.
  *  The lead's open tasks, calls and meetings move to the customer, or to the deal when one is made. */
-export function convertLead(d: Data, id: string, o: { customerId?: string; deal?: { title: string; amount: number; stage: DealStage; expectedClose: string; wh: string } }, by: string, on = today()) {
+export function convertLead(d: Data, id: string, o: { customerId?: string; deal?: { title: string; amount: number; stage: DealStage; expectedClose: string; wh: string; items?: boolean } }, by: string, on = today()) {
   const l = leads(d).find(x => x.id === id) ?? fail('Lead not found.')
   if (l.status === 'Converted') fail(`${l.no} was already converted on ${l.convertedOn}. A duplicate customer was blocked.`)
   if (l.status === 'Unqualified') fail(`${l.no} is marked unqualified. Reopen it first.`)
   let customer: Party
   if (o.customerId) customer = d.customers.find(c => c.id === o.customerId) ?? fail('Choose the customer.')
   else {
-    const name = (l.company || l.name).trim()
+    const person = l.partyType === 'individual', name = (person ? l.name : l.company || l.name).trim()
     const same = d.customers.find(c => c.name.toLowerCase() === name.toLowerCase())
     if (same) fail(`${same.name} is already a customer (${same.code}). Choose it as the existing customer.`)
-    customer = addParty(d, 'customers', { name, contact: l.name, phone: l.phone, email: l.email, city: l.city || 'Dubai', trn: '', creditDays: 30, stage: 'Qualified' })
+    customer = addParty(d, 'customers', { name, contact: l.name, phone: l.phone, email: l.email, city: l.city || 'Dubai', trn: l.trn ?? '', creditDays: 30, stage: 'Qualified' })
   }
   const known = l.email ? contacts(d).find(c => c.email.toLowerCase() === l.email.toLowerCase()) : undefined
   const contact = known ?? addContact(d, { name: l.name, partyType: 'customer', partyId: customer.id, role: l.designation ?? '', email: l.email, phone: l.phone, optIn: true, lastContact: l.lastActivity }, by)
   let deal: Deal | undefined
   if (o.deal) {
-    deal = createDeal(d, { title: o.deal.title || `${customer.name}: ${l.company || l.name}`, customerId: customer.id, owner: l.owner, stage: o.deal.stage, expectedClose: o.deal.expectedClose, wh: o.deal.wh, lines: [], amount: o.deal.amount, source: l.source, leadId: l.id, contactId: contact.id, date: on })
+    deal = createDeal(d, { title: o.deal.title || `${customer.name}: ${l.company || l.name}`, customerId: customer.id, owner: l.owner, stage: o.deal.stage, expectedClose: o.deal.expectedClose, wh: o.deal.wh, lines: o.deal.items ? (l.items ?? []).map(i => { const it = d.items.find(x => x.sku === i.sku)!; if (!(it.price > 0)) fail(`${i.sku} has no list price, so it cannot go on the deal. Untick the products, and add them on the deal later.`); return { sku: i.sku, qty: i.qty, price: it.price } }) : [], amount: o.deal.amount, source: l.source, leadId: l.id, contactId: contact.id, date: on })
   }
   for (const a of activities(d)) if (a.related.kind === 'lead' && a.related.id === l.id && a.status === 'Open') a.related = deal ? { kind: 'deal', id: deal.id } : { kind: 'customer', id: customer.id }
   Object.assign(l, { status: 'Converted' as LeadStatus, convertedOn: on, customerId: customer.id, contactId: contact.id, dealId: deal?.id })

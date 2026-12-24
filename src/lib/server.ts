@@ -24,6 +24,9 @@ import { PARTY_PROFILE_KEYS } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
+import type { LeadItem } from './crm'
+import type { Alike, LeadRow } from './leadTools'
+import type { BulkOutcome } from './selection'
 import type { CrmSetup, CrmTeam, DealStageDef } from './stages'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
@@ -788,11 +791,13 @@ export interface SUnmatched { owner: string; leads: number; deals: number; activ
 export const crmUnmatchedOnServer = () => api<SUnmatched[]>('GET', '/crm-setup/unmatched')
 export const crmMatchOwnerOnServer = (owner: string, userId: string) => api<{ records: number }>('POST', '/crm-setup/match-owner', { owner, userId })
 export interface SLead extends SOwn { id: string; no: string; name: string; company: string; designation: string; email: string; phone: string; city: string; industry: string; source: string; status: Lead['status']; rating: Lead['rating']; owner: string
-  assignedBy: string | null; estValue: number; campaignId: string | null; notes: string | null; created: string; lastActivity: string | null; disqualifyReason: string | null; convertedOn: string | null; customerId: string | null; contactId: string | null; dealId: string | null; version: number }
+  assignedBy: string | null; estValue: number; campaignId: string | null; notes: string | null; created: string; lastActivity: string | null; disqualifyReason: string | null; convertedOn: string | null; customerId: string | null; contactId: string | null; dealId: string | null; version: number
+  partyType: 'company' | 'individual'; trn: string; items: LeadItem[]; mergedFrom: NonNullable<Lead['mergedFrom']> }
 export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no: l.no, name: l.name, company: l.company, email: l.email, phone: l.phone, city: l.city, source: l.source, status: l.status, rating: l.rating, owner: l.owner, ...crmOwn(l), estValue: l.estValue, created: l.created, version: l.version,
   ...(l.designation ? { designation: l.designation } : {}), ...(l.industry ? { industry: l.industry } : {}), ...(l.assignedBy ? { assignedBy: l.assignedBy } : {}), ...(l.campaignId ? { campaignId: l.campaignId } : {}), ...(l.notes ? { notes: l.notes } : {}),
   ...(l.lastActivity ? { lastActivity: l.lastActivity } : {}), ...(l.disqualifyReason ? { disqualifyReason: l.disqualifyReason } : {}), ...(l.convertedOn ? { convertedOn: l.convertedOn } : {}),
-  ...(l.customerId ? { customerId: l.customerId } : {}), ...(l.contactId ? { contactId: l.contactId } : {}), ...(l.dealId ? { dealId: l.dealId } : {}) })
+  ...(l.customerId ? { customerId: l.customerId } : {}), ...(l.contactId ? { contactId: l.contactId } : {}), ...(l.dealId ? { dealId: l.dealId } : {}),
+  partyType: l.partyType, ...(l.trn ? { trn: l.trn } : {}), ...(l.items.length ? { items: l.items } : {}), ...(l.mergedFrom.length ? { mergedFrom: l.mergedFrom } : {}) })
 export interface SActivity extends SOwn { id: string; no: string; type: Activity['type']; subject: string; due: string; time: string | null; owner: string; priority: Activity['priority']; status: Activity['status']; relKind: Activity['related']['kind']; relId: string
   direction: 'Outbound' | 'Inbound' | null; minutes: number | null; location: string | null; notes: string | null; outcome: string | null; doneOn: string | null; created: string; by: string | null }
 export const mapActivity = (a: SActivity): Activity => ({ id: a.id, no: a.no, type: a.type, subject: a.subject, due: a.due, owner: a.owner, ...crmOwn(a), priority: a.priority, status: a.status, related: { kind: a.relKind, id: a.relId }, created: a.created, by: a.by ?? '',
@@ -802,13 +807,17 @@ export const contactOnServer = (b: Omit<Contact, 'id'>) => api<Contact>('POST', 
 export const contactStepOnServer = (id: string, step: 'primary' | 'opt-in' | 'touch', body: object = {}) => api<Contact>('POST', `/contacts/${id}/${step}`, body)
 export const campaignOnServer = (b: { name: string; channel: Campaign['channel']; start: string; end: string; budget: number; stages: string[]; cities: string[]; message: string }) => api<SCampaign>('POST', '/campaigns', b)
 export const campaignStepOnServer = (id: string, step: 'send' | 'spend', body: object = {}) => api<SCampaign>('POST', `/campaigns/${id}/${step}`, body)
-export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { branchId?: string | null; id?: string; version?: number }) => {
+export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { branchId?: string | null; id?: string; version?: number; followUp?: string }) => {
   const body = { name: b.name, company: b.company, designation: b.designation ?? '', email: b.email, phone: b.phone, city: b.city, industry: b.industry ?? '', source: b.source, rating: b.rating, ...ownBody(b), assignedBy: b.assignedBy ?? null,
-    estValue: b.estValue || 0, campaignId: b.campaignId ?? null, notes: b.notes ?? null }
+    estValue: b.estValue || 0, campaignId: b.campaignId ?? null, notes: b.notes ?? null, partyType: b.partyType ?? 'company', trn: b.trn ?? '', items: b.items ?? [], ...(b.id ? {} : { followUp: b.followUp || null }) }
   return b.id ? api<SLead>('PUT', `/leads/${b.id}`, { ...body, version: b.version ?? 1 }) : api<SLead>('POST', '/leads', body)
 }
 export const leadStatusOnServer = (id: string, status: Lead['status'], reason = '') => api<SLead>('POST', `/leads/${id}/status`, { status, reason })
-export const convertLeadOnServer = (id: string, b: { customerId?: string; deal?: { title: string; amount: number; stage: string; expectedClose: string; wh: string } }) =>
+export const leadCheckOnServer = (b: { id?: string; name: string; company: string; email: string; phone: string; trn: string }) => api<{ stop: string | null; similar: Alike[] }>('POST', '/leads/check', b)
+export const leadImportOnServer = (rows: { line: number; values: Record<string, string> }[], save: boolean) => api<{ rows: LeadRow[]; added: number }>('POST', '/leads/import', { rows, save })
+export const leadBulkOnServer = (ids: string[], c: { ownerId?: string; status?: string; reason?: string; campaignId?: string | null }) => api<BulkOutcome[]>('POST', '/leads/bulk', { ids, ...c })
+export const leadMergeOnServer = (id: string, from: string, take: string[]) => api<SLead>('POST', `/leads/${id}/merge`, { from, take })
+export const convertLeadOnServer = (id: string, b: { customerId?: string; deal?: { title: string; amount: number; stage: string; expectedClose: string; wh: string; items?: boolean } }) =>
   api<{ customerId: string; dealId: string | null; dealNo: string | null }>('POST', `/leads/${id}/convert`, b)
 export const activityOnServer = (b: { id?: string; type: Activity['type']; subject: string; due: string; time?: string; owner: string; ownerId?: string; branchId?: string | null; priority: Activity['priority']; related: Activity['related']; direction?: string; minutes?: number; location?: string; notes?: string; done?: boolean; outcome?: string }) => {
   const body = { type: b.type, subject: b.subject, due: b.due, time: b.time || null, ...ownBody(b), priority: b.priority, related: b.related, direction: b.direction ?? null, minutes: b.minutes ?? null, location: b.location || null, notes: b.notes || null, done: !!b.done, outcome: b.outcome || null }
