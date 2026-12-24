@@ -78,6 +78,7 @@ import './touch.css'
 import './full-names.css'
 import './grid-tools.css'
 import './usability-21dec.css'
+import './classic.css'
 import { SlowNote } from './components/SlowNote'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
