@@ -1,3 +1,4 @@
+import { onWord } from '../../lib/setupWords'
 import { cx } from '../../lib/util'
 import { SlideSide, useSlide } from '../../components/Slide'
 import '@xyflow/react/dist/base.css'
@@ -9,7 +10,7 @@ import { t as tx, tf } from '../../lib/i18n'
 import type { ApprovalRule, Level, Setup, StepInfo } from '../../lib/process'
 import { CARD_H, CARD_W, JOIN_W, MOST_LEVELS, MOST_RULES, addLevel, addRule, changeLevel, changeRule, chartOf, copyRule, fitsDoc, freeName, hiddenBy, levelKey, levelNo, moveLevel, moveRule, newLevel, noManager, nobodyIn, pathOf, placeFor, removeLevel, removeRule, ruleKey, shiftLevel, stagesOf, type ChartEdge, type ChartNode, type Slot } from '../../lib/flowChart'
 import { GroupPop } from './Approvers'
-import { LevelFields, RuleFlags, RuleWhen, levelPeople, newId, ruleProblems, ruleWords, type Names } from './Rules'
+import { LevelFields, RuleFlags, RuleWhen, levelPeople, newId, ruleFaults, ruleWords, type Names } from './Rules'
 
 /* Workflow Studio 2B: the Canvas view. The rules of one document as a chart: questions from the top, approvals across.
    Everything here changes the same rules as the Simple view. Steps are added with the + on a line, by dragging one onto
@@ -105,9 +106,10 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   const chart = useMemo(() => chartOf(rules, creditAsks), [rules, creditAsks])
   const node = chart.nodes.find(n => n.id === sel)
   const taken = (id: string) => [...others, ...rules.filter(r => r.id !== id).map(r => r.name)].map(x => x.toLowerCase())
-  const problemsOf = (r: ApprovalRule) => ruleProblems(r, taken(r.id))
-  const isLevel = (m: string) => /^Level \d/.test(m)
-  const problems = (n: ChartNode) => n.kind === 'rule' ? problemsOf(n.rule!).filter(m => !isLevel(m)) : n.kind === 'level' ? problemsOf(n.rule!).filter(m => m.startsWith(`Level ${levelNo(n.rule!.levels, n.levelAt!)}:`)).map(m => m.replace(/^Level \d+[a-e]?: /, '').replace(/^./, c => c.toUpperCase())) : []
+  const problemsOf = (r: ApprovalRule) => ruleFaults(r, taken(r.id))
+  // a level's own problems show on that level, without the "Level 2: " in front that names it in the rule's list
+  const plain = (m: string) => m.replace(/^[^:]+: /, '').replace(/^./, c => c.toUpperCase())
+  const problems = (n: ChartNode) => n.kind === 'rule' ? problemsOf(n.rule!).filter(p => p.at === undefined).map(p => p.text) : n.kind === 'level' ? problemsOf(n.rule!).filter(p => p.at === n.levelAt!).map(p => plain(p.text)) : []
   const warnings = (n: ChartNode) => {
     if (n.kind === 'rule') { const h = hiddenBy(rules, n.ruleAt!); return h ? [tf('Never used: “{name}” above it already takes these documents.', { name: h.name })] : [] }
     if (n.kind !== 'level' || n.off) return []
@@ -134,7 +136,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   useEffect(() => { setSel(''); setMoved(null) }, [docType])
 
   const pick = (id: string) => { setSel(id); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })) }
-  const freshRule = (): ApprovalRule => ({ id: newId(), name: freeName('New rule', [...others, ...rules.map(r => r.name)]), gate: gate.gate, active: true, conditions: {}, separate: true, levels: [newLevel()] })
+  const freshRule = (): ApprovalRule => ({ id: newId(), name: freeName(tx('New rule'), [...others, ...rules.map(r => r.name)]), gate: gate.gate, active: true, conditions: {}, separate: true, levels: [newLevel()] })
   const room = () => { if (rules.length < MOST_RULES) return true; toast('err', tf('A document can have {n} rules.', { n: MOST_RULES })); return false }
   const roomIn = (rule: string) => { if ((rules.find(r => r.id === rule)?.levels.length ?? 0) < MOST_LEVELS) return true; toast('err', tf('A rule can have {n} approvals.', { n: MOST_LEVELS })); return false }
   const place = (rule: string, at: number, beside?: boolean) => placeFor(rules.find(r => r.id === rule)?.levels ?? [], at, beside)
@@ -226,7 +228,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
 
   const nodes: Step[] = chart.nodes.map(n => ({ id: n.id, type: 'card', data: { n, bad: problems(n), warn: warnings(n) }, position: moved?.id === n.id ? { x: moved.x, y: moved.y } : { x: n.x, y: n.y }, width: wide(n), height: CARD_H, selected: sel === n.id,
     draggable: edit && (n.kind === 'rule' || n.kind === 'level'), focusable: true, ariaLabel: n.kind === 'rule' ? tf('Rule {n}', { n: n.ruleAt! + 1 }) + `: ${n.rule!.name}. ${ruleWords(n.rule!, names)}` : n.kind === 'level' ? `${n.rule!.name}, ${tf('Approval {n}', { n: levelNo(n.rule!.levels, n.levelAt!) })}${sideOf(n) ? `, ${tx('At the same time')}` : ''}: ${levelPeople(n.level!, names).join(', ') || tx('Choose who approves')}` : n.kind === 'free' ? tx('No approval needed') : n.kind === 'go' ? tx('Approved') : n.kind === 'join' ? tx('Goes on when all of them have approved') : n.kind === 'credit' ? tx('Customer over credit limit?') : tf('{doc} is submitted', { doc: tx(gate.doc) }) }))
-  const edges: Edge<{ e: ChartEdge }>[] = chart.edges.map(e => ({ id: e.id, type: 'line', source: e.from, target: e.to, sourceHandle: e.way, targetHandle: e.way === 'down' ? 'top' : 'left', data: { e }, focusable: false, selectable: false }))
+  const edges: Edge<{ e: ChartEdge }>[] = chart.edges.map(e => ({ id: e.id, type: 'line', source: e.from, target: e.to, sourceHandle: e.way, targetHandle: e.way === 'down' ? 'top' : 'left', data: { e }, focusable: false, selectable: false, ariaLabel: tx('Line of the chart') }))
   const shared: Shared = { edit, names, sel, path, tested, drag, add, docName: gate.doc }
   const lift = (w: What) => ({ draggable: true, onDragStart: (e: DragEvent) => { e.dataTransfer.setData(DRAG, w); e.dataTransfer.effectAllowed = 'copy'; setDrag(w) }, onDragEnd: () => setDrag(null), onClick: () => addNext(w) })
   const badN = found.filter(f => f.bad).length, warnN = found.length - badN
@@ -260,13 +262,13 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
             onNodeClick={(_, n) => setSel(n.id)} onPaneClick={() => setSel('')}
             onNodesChange={cs => { for (const c of cs) if (c.type === 'select' && c.selected) setSel(c.id) }}
             onNodeDragStart={(_, n) => setDrag((n.data as { n: ChartNode }).n.kind as What)} onNodeDrag={(_, n) => setMoved({ id: n.id, x: n.position.x, y: n.position.y })} onNodeDragStop={(_, n) => letGo(n.id, n.position.x, n.position.y)}
-            ariaLabelConfig={{ 'node.a11yDescription.default': tx('Press Enter to open it. Alt and an arrow key moves it. Delete removes it.'), 'controls.zoomIn.ariaLabel': tx('Zoom in'), 'controls.zoomOut.ariaLabel': tx('Zoom out'), 'controls.fitView.ariaLabel': tx('Show the whole chart'), 'minimap.ariaLabel': tx('Small map of the chart') }}>
+            ariaLabelConfig={{ 'controls.ariaLabel': tx('Chart buttons'), 'node.a11yDescription.default': tx('Press Enter to open it. Alt and an arrow key moves it. Delete removes it.'), 'controls.zoomIn.ariaLabel': tx('Zoom in'), 'controls.zoomOut.ariaLabel': tx('Zoom out'), 'controls.fitView.ariaLabel': tx('Show the whole chart'), 'minimap.ariaLabel': tx('Small map of the chart') }}>
             <Background gap={22} size={1.4} />
             <Controls showInteractive={false} onFitView={() => show(200)} position="bottom-left" />
             {map && <MiniMap pannable zoomable position="bottom-right" nodeClassName={n => `cv-mini-${(n.data as { n: ChartNode }).n.kind}`} style={{ width: 150, height: 96 }} />}
           </ReactFlow>
         </div>
-        {(!narrow || node) && <SlideSide s={side} end stack={1100} label="Settings" away="Slide the settings panel away" back="Slide the settings panel back" testid="cv-panel"><aside className="cv-side" aria-label={tx('Settings of the step')} data-testid="cv-side">
+        {(!narrow || node) && <SlideSide s={side} end stack={1100} label="Settings" away={tx('Slide the settings panel away')} back={tx('Slide the settings panel back')} testid="cv-panel"><aside className="cv-side" aria-label={tx('Settings of the step')} data-testid="cv-side">
           {!node ? <Overview rules={rules} names={names} found={found} onPick={pick} edit={edit} creditAsks={creditAsks} onReady={onReady} />
             : <><header><h3>{node.kind === 'rule' ? tf('Rule {n}', { n: node.ruleAt! + 1 }) : node.kind === 'level' ? tf('Approval {n}', { n: levelNo(node.rule!.levels, node.levelAt!) }) : node.kind === 'credit' ? tx('Built in') : node.kind === 'join' ? tx('Come together') : node.kind === 'start' ? tx('Start') : tx('End')}</h3>
               <button type="button" className="btn btn-ghost" onClick={() => setSel('')} aria-label={tx('Close')} data-testid="cv-side-close"><X size={16} /></button></header>
@@ -283,7 +285,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
               {!edit ? <Words node={node} names={names} />
                 : node.kind === 'rule' ? <div className="cv-form" key={node.id}>
                   <Field label="Rule name" required wide><input value={node.rule!.name} maxLength={80} onChange={e => onRules(changeRule(rules, { ...node.rule!, name: e.target.value }), `name:${node.id}`)} data-testid="cv-name" /></Field>
-                  <Field label="Rule is"><select value={node.rule!.active ? 'on' : 'off'} onChange={e => onRules(changeRule(rules, { ...node.rule!, active: e.target.value === 'on' }))} data-testid="cv-active"><option value="on">On</option><option value="off">Off (kept, not used)</option></select></Field>
+                  <Field label="Rule is"><select value={node.rule!.active ? 'on' : 'off'} onChange={e => onRules(changeRule(rules, { ...node.rule!, active: e.target.value === 'on' }))} data-testid="cv-active"><option value="on">{onWord()}</option><option value="off">{tx('Off (kept, not used)')}</option></select></Field>
                   <h4>{tx('When does it apply?')}</h4>
                   <p className="small muted">{tx('Every condition you fill in must hold. Leave all empty to send every document for approval.')}</p>
                   <RuleWhen r={node.rule!} docType={docType} setup={setup} onChange={r => onRules(changeRule(rules, r), `when:${node.id}`)} />
