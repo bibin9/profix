@@ -23,6 +23,8 @@ export interface Campaign {
   stages: string[]; cities: string[]; message: string; sentOn?: string; reached?: number; by: string
 }
 
+/** The campaign the Campaigns screen opens on, when another screen asked for one. */
+export const CAMPAIGN_KEY = 'qanat.campaign'
 export const contacts = (d: Data) => d.contacts ?? []
 export const campaigns = (d: Data) => d.campaigns ?? []
 export const partyOf = (d: Data, c: Contact): Party | undefined => (c.partyType === 'customer' ? d.customers : d.suppliers).find(p => p.id === c.partyId)

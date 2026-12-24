@@ -1,5 +1,6 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'carried-on': 'The part of those at the step before that went on to this step. Deals opened without a lead are not in it at the step where they join.',
   'cities': 'The cities or emirates this rule is for, with a comma between them. Capital letters do not matter. Empty: any city.',
   'days-before': 'How many days before the date PROfix acts, such as 3 days before a quotation expires.',
   'estimated-value-from': 'Only leads worth at least this much. Empty: any value.',

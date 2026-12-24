@@ -1,5 +1,7 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'reached': 'How many got to this step or further, until today.',
+  'started-here': 'How many began at this step: every lead at Lead, and deals opened without a lead at Deal opened.',
   'order-of-documents': 'Which document comes first in this test, for example the invoice before the delivery. Only the orders your setup allows are listed.',
   'order-of-purchase-documents': 'Which comes first when you buy: the goods receipt or the supplier bill. The first choice is what the screens lead with; tick the other to allow it too.',
   'order-of-sales-documents': 'Which comes first when you sell: the delivery note, the invoice or the payment. The first choice is what the screens lead with; tick others to allow them too.',

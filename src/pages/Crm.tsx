@@ -2,7 +2,7 @@ import { useBranchName } from '../components/CrmFields'
 import { SlideBar } from '../components/Slide'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
-import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListChecks, FileUp, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
+import { BarChart3, Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListChecks, FileUp, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
 import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, saveActivity, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
 import { ActivityDone, CancelRepeating, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
@@ -11,7 +11,7 @@ import { boardStages, stageLabel, stageProb } from '../lib/stages'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { contactOnServer, contactStepOnServer, campaignStepOnServer, activityOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
-import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
+import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, CAMPAIGN_KEY, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
 import { CrmCalendar } from '../components/CrmCalendar'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
@@ -21,6 +21,7 @@ import { CampaignFields, blankCampaign, useSaveCampaign } from '../components/Ca
 import { LeadBulkBar } from '../drawers/CrmLeads'
 import { useSelection } from '../components/Selection'
 import { addDays, fmtAED, fmtDate, today, fmtRange } from '../lib/util'
+import { ss } from '../lib/tenants'
 import { useStartTab } from '../lib/startTab'
 
 /** CRM › Contacts: the people at each customer and supplier. */
@@ -79,7 +80,8 @@ export function CampaignsPage() {
   const d = idx.data
   const t = today()
   const list = [...campaigns(d)].sort((a, b) => b.start.localeCompare(a.start))
-  const [open, setOpen] = useState<string | null>(list.find(c => campaignStatus(c, t) === 'Running')?.id ?? list[0]?.id ?? null)
+  const [open, setOpen] = useState<string | null>(() => list.find(c => c.id === ss.get(CAMPAIGN_KEY))?.id ?? list.find(c => campaignStatus(c, t) === 'Running')?.id ?? list[0]?.id ?? null)
+  useEffect(() => { ss.remove(CAMPAIGN_KEY) }, [])
   const [add, setAdd] = useState(false)
   const [f, setF] = useState(() => blankCampaign()), saveCampaign = useSaveCampaign()
   const [spend, setSpend] = useState('')
@@ -276,7 +278,8 @@ export function CrmReportsPage() {
   const funnelMax = Math.max(1, ...s.byStatus.map(x => x.leads))
   return (
     <div>
-      <PageHeader title="CRM Reports" subtitle={<span className="muted">Where leads come from and how many convert, the pipeline by stage and by salesperson, follow-up discipline and why deals are lost. Click a section to open the list behind it.</span>} />
+      <PageHeader title="CRM Reports" subtitle={<span className="muted">Where leads come from and how many convert, the pipeline by stage and by salesperson, follow-up discipline and why deals are lost. Click a section to open the list behind it.</span>}
+        actions={<Btn icon={<BarChart3 size={16} />} onClick={() => navigate({ module: 'reports', page: 'crm' })} data-testid="crm-all-reports">{t('All CRM reports')}</Btn>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Target size={18} />} label="Open leads" value={String(s.openLeads)} sub={`conversion ${Math.round(s.conversionRate * 100)}%`} onClick={() => navigate({ module: 'crm', page: 'leads' })} />
         <Kpi icon={<TrendingUp size={18} />} label="Open pipeline" value={fmtAED(open.reduce((a, x) => a + dealValue(x), 0))} sub={`${open.length} deals · weighted ${fmtAED(open.reduce((a, x) => a + dealValue(x) * stageProb(d, x.stage), 0))}`} onClick={() => navigate({ module: 'crm', page: 'pipeline' })} />

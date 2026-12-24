@@ -1,5 +1,6 @@
 import type { Click } from './workflows'
 import { REPORT_HELP, REPORT_TERMS } from './reports'
+import { CRM_REPORT_HELP } from './crmReports'
 import { GLOSSARY } from './basics'
 import { DEC22_SCREENS, DEC22_TERMS, SERVER_MASTER_HELP } from './dec22'
 
@@ -1565,7 +1566,7 @@ for (const [k, add] of Object.entries(COMBINE_HELP)) {
 }
 
 // round 12: the eight standard reports get help written for each of them (UAT 15 Dec), and the glossary the words they use
-for (const [k, h] of Object.entries(REPORT_HELP)) SCREEN_HELP[k] = h
+for (const [k, h] of Object.entries({ ...REPORT_HELP, ...CRM_REPORT_HELP })) SCREEN_HELP[k] = h
 for (const g of REPORT_TERMS) if (!GLOSSARY.some(x => x.term === g.term)) GLOSSARY.push(g)
 
 /* 15 Dec: what changed today, added to the help above (nothing in it is replaced).

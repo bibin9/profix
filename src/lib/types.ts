@@ -683,6 +683,8 @@ export interface Filters {
   brand?: string
   /** Client notes 17 Dec (4.1): the ageing reports' day limits, such as "15,30,45,60,90". Unset: the user's last choice, else 30, 60, 90. */
   ageing?: string
+  /** CRM reports (stage 2c): one salesperson by name; unset means everyone. */
+  person?: string
   segment: { key: string; value: string; label: string } | null
 }
 export interface SavedView {

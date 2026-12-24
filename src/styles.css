@@ -1671,6 +1671,8 @@ h4.mt { margin-top: 14px; }
 .cf-bar { height: 14px; border-radius: 7px; background: var(--surface-2); overflow: hidden; }
 .cf-bar i { display: block; height: 100%; background: var(--teal); border-radius: 7px; }
 .cf-row b { text-align: right; }
+.crm-funnel-cell { width: 34%; min-width: 90px; }
+.crm-funnel-cell .cf-bar { display: block; }
 .seg .seg-btn svg { vertical-align: -2px; }
 /* lead score breakdown, forecast bars, package cards */
 .score-parts { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; max-width: 520px; }
