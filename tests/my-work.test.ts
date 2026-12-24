@@ -47,3 +47,12 @@ test('the calendar draws whole weeks from Monday, and moves by month without ski
   const j = monthDays('2027-01-15'); assert.equal(j[0], '2026-12-28'); assert.equal(j.at(-1), '2027-01-31'); assert.equal(j.length % 7, 0)
   assert.equal(addMonths('2027-01-31', 1), '2027-02-28'); assert.equal(addMonths('2027-01-15', -1), '2026-12-15')
 })
+test('demo: a revised quotation keeps its lines, closes the old one and takes the enquiry along', async () => {
+  const { acceptQuote, reviseQuote } = await import('../src/lib/engine')
+  const d = seedData(), q = d.quotations.find(x => x.status === 'Sent')!
+  const n = reviseQuote(d, q.id, 'u4')
+  assert.equal(n.no, `${q.no}-R1`); assert.equal(n.status, 'Draft'); assert.equal(q.status, 'Revised'); assert.deepEqual(n.lines, q.lines)
+  assert.throws(() => acceptQuote(d, q.id)); assert.throws(() => reviseQuote(d, q.id, 'u4'), /cannot be revised/)
+  n.status = 'Sent'; const m = reviseQuote(d, n.id, 'u4'); assert.equal(m.no, `${q.no}-R2`); assert.equal(q.versions!.length, 3)
+  if (q.enquiryId) assert.equal(d.enquiries.find(e => e.id === q.enquiryId)!.quoteId, m.id)
+})

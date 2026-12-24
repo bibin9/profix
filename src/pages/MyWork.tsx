@@ -28,7 +28,7 @@ export function MyWorkPage() {
     <PageHeader title="My Work" subtitle={<span className="muted">{t('What to do next: follow-ups due, leads and deals that need one, and quotations waiting for an answer.')}</span>}
       actions={<><Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Task' })} data-testid="mw-new">New task</Btn></>} />
     {people.length > 0 && <div className="toolbar slim"><label className="tf inline"><span>Work of</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="mw-who"><option value="">{`${user.name} (${t('me')})`}</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>}
-    <div className="kpis kpis-4 kpis-2up">
+    <div className="kpis kpis-4">
       <Kpi icon={<CalendarClock size={18} />} label="Overdue" value={String(w.overdue.length)} sub="past their due date" tone={w.overdue.length ? 'red' : 'teal'} testid="mw-kpi-overdue" />
       <Kpi icon={<CheckCircle2 size={18} />} label="Due today" value={String(w.today.length)} sub={tCount(w.week.length, 'more this week', 'more this week')} />
       <Kpi icon={<UserPlus size={18} />} label="Leads to contact" value={String(w.leads.length)} sub="nothing booked" tone={w.leads.length ? 'amber' : 'teal'} />

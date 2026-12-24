@@ -106,7 +106,7 @@ function one(d: DrawerSpec, k: string) {
     case 'po': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <POView id={d.id} draft={x} />}</DraftLoader> : <OlderDoc key={k} kind="po" id={d.id}><POView id={d.id} /></OlderDoc>
     case 'po-new': return <PONew key={k} preset={d.preset} amend={d.amend} />
     case 'so': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <SOView id={d.id} draft={x} />}</DraftLoader> : <OlderDoc key={k} kind="so" id={d.id}><SOView id={d.id} /></OlderDoc>
-    case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} />
+    case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} accepted={d.accepted} />
     case 'deal': return <DealView key={k} id={d.id} />
     case 'deal-edit': return <DealNew key={k} editId={d.id} />
     case 'contact-new': return <ContactForm key={k} pick={d.pick} typed={d.typed} partyId={d.partyId} />
@@ -133,7 +133,7 @@ function one(d: DrawerSpec, k: string) {
     case 'enquiry': return <EnquiryView key={k} id={d.id} />
     case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} />
     case 'enquiry-edit': return <EnquiryNew key={k} editId={d.id} />
-    case 'quote-new': return <QuoteNew key={k} fromEnquiry={d.fromEnquiry} customerId={d.customerId} />
+    case 'quote-new': return <QuoteNew key={k} reviseId={d.revise} fromEnquiry={d.fromEnquiry} customerId={d.customerId} />
     case 'quote-edit': return <QuoteNew key={k} editId={d.id} />
     case 'quote': return <OlderDoc key={k} kind="quote" id={d.id}><QuoteView id={d.id} /></OlderDoc>
     case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />

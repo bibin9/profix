@@ -11,11 +11,11 @@ import { useState } from 'react'
 import { VAT_LABEL } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
-import { FileText, Send, X, CheckCircle2, MessageSquareText, Printer, Pencil, Truck } from 'lucide-react'
+import { FileText, Send, X, CheckCircle2, MessageSquareText, CopyPlus, Printer, Pencil, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { deliversAlone } from '../lib/docOrder'
 import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
-import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, quoteExpired, docValue, VAT_RATE, customerDiscount, priceFor, customerPriceOn } from '../lib/engine'
+import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, reviseQuote, canReviseQuote, quoteExpired, docValue, VAT_RATE, customerDiscount, priceFor, customerPriceOn } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { printedHtml } from '../lib/printDoc'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
@@ -155,14 +155,16 @@ function QuoteTotals({ lines, rate }: { lines: { sku: string; qty: number; amoun
   return <div className="totals" data-testid="qn-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{own ? tx('VAT') : VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
 }
 
-export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: string; customerId?: string; editId?: string } = {}) {
+export function QuoteNew({ fromEnquiry, customerId, editId, reviseId }: { fromEnquiry?: string; customerId?: string; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a saved quotation (server): its lines, prices and store; the customer stays
   const editing = editId ? idx.data.quotations.find(x => x.id === editId) : undefined
+  // CRM stage 1: a new version starts as a copy of the last one, dated today; saving it closes the old one
+  const revising = reviseId ? idx.data.quotations.find(x => x.id === reviseId) : undefined, from = editing ?? revising
   const att = usePendingFiles()
   // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
   const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
-  const [mode, setMode] = useState<'enquiry' | 'direct'>(!editing && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(!from && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
   const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
   // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
   // lines before the quotation is issued; the enquiry itself stays as it was
@@ -173,13 +175,13 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
   }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
-  const [f, setF] = useState({ customerId: editing?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: editing?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
-  const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
+  const [f, setF] = useState({ customerId: from?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
+  const [lines, setLines] = useState<EditLine[]>(() => (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]
   const custOf = (m: 'enquiry' | 'direct', enqId: string, custId: string) => m === 'enquiry' ? idx.data.enquiries.find(x => x.id === enqId)?.customerId : custId
-  const [fxp, setFxp] = useState<FxPick>(() => editing?.fx ? { currency: editing.fx.currency, rate: String(editing.fx.rate) } as FxPick : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => from?.fx ? { currency: from.fx.currency, rate: String(from.fx.rate) } as FxPick : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // client answer 15 Dec (4.2): the tax code is chosen on each quoted line, to quote the right VAT; it goes on to the order
@@ -212,7 +214,7 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx, draft, validDays }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx, draft, validDays, ...(revising ? { revises: revising.id } : {}) }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
@@ -227,11 +229,11 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
   }
   const pick = open.find(e => e.id === enq)
   return (
-    <Drawer wide cancel={!!editing} dirty={server && (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title={editing ? tf('Change quotation {no}', { no: editing.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
+    <Drawer wide cancel={!!from} dirty={server && (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
       footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
         : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
-      {!editing && <div className="seg" role="radiogroup" aria-label="Start from">
+      {!from && <div className="seg" role="radiogroup" aria-label="Start from">
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? `From an enquiry (${open.length} waiting for a quote)` : 'From an enquiry (none waiting for a quote)'}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
       </div>}
@@ -251,7 +253,7 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
       </> : <>
         <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer" disabled={!!editing}><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
+          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer" disabled={!!from}><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
           <Field label="Customer asked by"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
@@ -291,6 +293,11 @@ export function QuoteView({ id }: { id: string }) {
   const checks = quoteChecks(idx.data, q, q.createdBy ?? user.id)
   const mine = quoteChecks(idx.data, q, user.id)
   const send = () => { let needed = false; if (act(d => { needed = !!sendQuote(d, q.id, user.id, note) }, mine.reasons.length ? `${q.no} sent for approval.` : `${q.no} sent to the customer.`)) setNote(''); void needed }
+  const revise = () => {
+    if (server) return openDrawer({ kind: 'quote-new', revise: q.id })
+    let nid = ''; if (act(d => { const n = reviseQuote(d, q.id, user.id); nid = n.id; audit(d, user.id, q.id, q.no, 'Revised', n.no); audit(d, user.id, n.id, n.no, 'New version of ' + q.no) }, 'New version made. Check the prices, then send it.')) openDrawer({ kind: 'quote', id: nid }, true)
+  }
+  const latest = q.versions?.at(-1)
   const net = docValue(q.lines)
   // BRD 20 Dec (BR-104, BR-107, BR-108): on the server a quotation is saved as a draft, submitted (Ready to send), and is Sent
   // only once it goes out: by Email, by WhatsApp, or marked as sent by hand
@@ -309,10 +316,14 @@ export function QuoteView({ id }: { id: string }) {
           {e && <AsideRow label="Enquiry"><button className="link" onClick={() => openDrawer({ kind: 'enquiry', id: e.id })}>{e.no}</button></AsideRow>}
           {so && <AsideRow label="Sales order"><button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button></AsideRow>}
           {q.sent && <AsideRow label="Sent"><span data-testid="quote-sent-on">{fmtDate(q.sent.on)} · {tx(viaLabel[q.sent.via] ?? q.sent.via)}{q.sent.to ? ` · ${q.sent.to}` : ''}</span></AsideRow>}
+          {q.accepted?.by && <AsideRow label="Accepted by"><span data-testid="quote-accepted-by">{q.accepted.by}</span></AsideRow>}
+          {q.accepted?.on && <AsideRow label="Accepted on">{fmtDate(q.accepted.on)}</AsideRow>}
           {q.decidedOn && <AsideRow label="Decided">{fmtDate(q.decidedOn)}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
         {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `Quotation ${q.no} submitted, valid until ${fmtDate(q.validUntil)}. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
         {server && (st === 'Draft' || live || st === 'Expired') && may('edit') && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'quote-edit', id: q.id })} data-testid="quote-edit">{st === 'Expired' ? 'Change expiry date' : 'Edit'}</Btn>}
+        {/* CRM stage 1: a new version of one the customer has, or that expired; the old one stays readable */}
+        {(server ? may('revise') : canReviseQuote(q)) && <Btn perm={['sales', 'create']} icon={<CopyPlus size={15} />} disabled={busy} onClick={revise} data-testid="quote-revise" title={tx('Makes a new version to send. This one stays readable but can no longer be accepted.')}>Revise</Btn>}
         {live && may('send') && <EmailButton perm={['sales', 'create']} testid="quote-email" vars={() => ({ party: cust?.name ?? '', contact: cust?.contact ?? '', docNo: q.no, date: fmtDate(q.date), amount: fmtAED(total), dueDate: fmtDate(q.validUntil), company: idx.data.company.name, user: user.name })} pdf={pdf} onSent={to => markSent('email', to)} doc={server ? { type: 'quotation', id: q.id } : undefined}
           draft={() => ({ to: cust?.email ?? '', subject: `Quotation ${q.no}`, attachment: `${q.no}.pdf`,
             body: `Dear ${cust?.name ?? 'customer'},\n\nPlease find attached our quotation ${q.no} for ${fmtAED(total)}, valid until ${fmtDate(q.validUntil)}.\n\nKind regards,\n${user.name}` })} />}
@@ -337,7 +348,8 @@ export function QuoteView({ id }: { id: string }) {
         {so && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so', id: so.id })}>{tf('Open {no}', { no: so.no })}</Btn>}
         {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf(server && may('edit') ? 'Expired on {date}. Set a later expiry date to use it again, or make a new quotation.' : 'Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
       </Actions>}>
-      {accepting && <QuoteAccept q={q} onClose={() => setAccepting(false)} onContinue={declines => { setAccepting(false); openDrawer({ kind: 'so-new', fromQuote: q.id, ...(declines.length ? { declines } : {}) }) }} />}
+      {q.status === 'Revised' && latest && latest.id !== q.id && <p className="info-note" data-testid="quote-newer">{tx('A newer version of this quotation was made, so this one can no longer be accepted.')} <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: latest.id }, true)}>{tf('Open {no}', { no: latest.no })}</button></p>}
+      {accepting && <QuoteAccept q={q} onClose={() => setAccepting(false)} onContinue={(declines, accepted) => { setAccepting(false); openDrawer({ kind: 'so-new', fromQuote: q.id, ...(accepted ? { accepted } : {}), ...(declines.length ? { declines } : {}) }) }} />}
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
       {live && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
       <FxLine fx={q.fx} total={total} what="quotation" />
@@ -355,6 +367,8 @@ export function QuoteView({ id }: { id: string }) {
         <table data-qcols="2 3" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
           <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span><ItemFacts sku={x.sku} /></td>
             <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
+      {!!q.versions && q.versions.length > 1 && <Section title="Versions"><table className="dt compact-table" data-testid="quote-versions"><thead><tr><th>{tx('Quotation')}</th><th>{tx('Date')}</th><th className="num">{tx('Total')}</th><th>{tx('Status')}</th></tr></thead>
+        <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td>{fmtDate(v.date)}</td><td className="num">{fmtAED(own ? total : v.total)}</td><td><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <RelatedDocs type="quote" id={q.id} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
@@ -368,10 +382,12 @@ export function QuoteView({ id }: { id: string }) {
  * together, and a line can be declined in part (10 accepted, 5 declined). Each declined line says why. Continue opens the
  * sales order with the accepted quantities; the declines are recorded on the quotation when that order is saved.
  */
-export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose: () => void; onContinue: (declines: { lineNo: number; qty: number; reason: string }[]) => void }) {
+export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose: () => void; onContinue: (declines: { lineNo: number; qty: number; reason: string }[], accepted?: { by?: string; on?: string }) => void }) {
   const { idx } = useApp()
   const rows = q.lines.map((l, i) => ({ lineNo: l.lineNo ?? i + 1, sku: l.sku, qty: l.qty, price: l.price, uom: l.uom, mix: l.mix }))
   const [dec, setDec] = useState<Record<number, { qty: number; reason: string }>>({})
+  const [by, setBy] = useState(''), [on, setOn] = useState('')
+  const lateOn = on > today()
   const [picked, setPicked] = useState<Set<number>>(new Set())
   const [bulkReason, setBulkReason] = useState('')
   const declinedQty = (n: number) => dec[n]?.qty ?? 0
@@ -385,9 +401,9 @@ export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose:
   const allDeclined = rows.every(r => declinedQty(r.lineNo) >= r.qty - 1e-9)
   const acceptedValue = rows.reduce((s, r) => s + Math.max(0, r.qty - declinedQty(r.lineNo)) * r.price, 0)
   const declinedValue = rows.reduce((s, r) => s + Math.min(r.qty, declinedQty(r.lineNo)) * r.price, 0)
-  const why = allDeclined ? tx('Every line is declined. Close this and use Customer declined instead.') : noReason.length ? tx('Say why the customer declined each declined line (at least 3 characters).') : ''
+  const why = allDeclined ? tx('Every line is declined. Close this and use Customer declined instead.') : noReason.length ? tx('Say why the customer declined each declined line (at least 3 characters).') : lateOn ? tx('The date the customer accepted cannot be in the future.') : ''
   return <Modal wide title={tf('Accept quotation {no}', { no: q.no })} onClose={onClose} testid="quote-accept-popup"
-    actions={<><Btn variant="primary" icon={<CheckCircle2 size={16} />} disabled={!!why} title={why || undefined} onClick={() => onContinue(out)} data-testid="qa-continue">{out.length ? 'Continue with the accepted lines' : 'Continue: all accepted'}</Btn>
+    actions={<><Btn variant="primary" icon={<CheckCircle2 size={16} />} disabled={!!why} title={why || undefined} onClick={() => onContinue(out, by.trim() || on ? { ...(by.trim() ? { by: by.trim() } : {}), ...(on ? { on } : {}) } : undefined)} data-testid="qa-continue">{out.length ? 'Continue with the accepted lines' : 'Continue: all accepted'}</Btn>
       <Btn onClick={onClose} data-testid="qa-cancel">Cancel</Btn></>}>
     <p className="muted small">{tx('Every line is accepted. If the customer declined some lines or part of a quantity, tick them and decline them, or change the declined quantity on a line. The sales order opens next with the accepted quantities.')}</p>
     <div className="qa-bulk" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0' }}>
@@ -410,6 +426,10 @@ export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose:
         </tr> })}</tbody>
     </table>
     <div className="totals"><span data-testid="qa-declined-value">{tx('Declined')} {fmtAED(declinedValue)}</span><b data-testid="qa-accepted-value">{tx('Accepted, before VAT')} {fmtAED(acceptedValue)}</b></div>
+    <div className="form-grid">
+      <Field label="Accepted by" hint={tx('Optional: who at the customer said yes')}><input value={by} maxLength={120} onChange={e => setBy(e.target.value)} placeholder={idx.customers.get(q.customerId)?.contact || undefined} data-testid="qa-by" /></Field>
+      <Field label="Accepted on" hint={tx('Optional. Their purchase order number goes on the sales order next.')}><input type="date" value={on} max={today()} onChange={e => setOn(e.target.value)} data-testid="qa-on" /></Field>
+    </div>
     {why && <p className="small neg" role="status" data-testid="qa-why">{why}</p>}
   </Modal>
 }

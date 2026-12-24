@@ -1,3 +1,4 @@
+import { versionDeleted } from './quoteversions.js'
 import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
@@ -149,6 +150,8 @@ const DOCS: Record<string, DocSpec> = {
     draft: row => statusOf(row) === 'accepted' ? 'It was accepted and turned into a sales order.' : null,
     refs: [{ table: 'sales_order', col: 'quotation_id', label: 'Sales order', kind: 'so' }],
     remove: async (tx, p, row) => {
+      // a new version of an older one: that one is with the customer again
+      await versionDeleted(tx, p.companyId, String(row.id))
       // the enquiry it answered is open again, so it can be quoted afresh
       await tx.query(`UPDATE enquiry SET status='Open', quote_id=NULL WHERE company_id=$1 AND quote_id=$2`, [p.companyId, row.id])
       await tx.query(`UPDATE quotation SET status='draft' WHERE company_id=$1 AND id=$2`, [p.companyId, row.id])

@@ -216,7 +216,7 @@ export function ActivitiesPage() {
     <div>
       <PageHeader title="Activities" subtitle={<span className="muted">Tasks, calls, meetings, visits and emails for leads, customers and deals. Overdue follow-ups come first. Mark one done with its outcome and book the next step in the same go.</span>}
         actions={<>{ACTIVITY_TYPES.map(t => <Btn key={t} perm={['crm', 'create']} variant={t === 'Task' ? 'primary' : 'default'} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'activity-new', type: t })} data-testid={`act-new-${t}`}>{t === 'Task' ? 'New task' : t === 'Call' ? 'Log or schedule call' : t === 'Meeting' ? 'New meeting' : t === 'Visit' ? 'New visit' : 'New email'}</Btn>)}</>} />
-      <div className="kpis kpis-4 kpis-2up">
+      <div className="kpis kpis-4">
         <Kpi icon={<CalendarClock size={18} />} label="Overdue" value={String(s.overdue)} sub="past their due date" tone={s.overdue ? 'red' : 'teal'} onClick={() => setTab('Overdue')} testid="kpi-act-overdue" />
         <Kpi icon={<ListTodo size={18} />} label="Due today" value={String(s.dueToday)} sub="tasks, calls and meetings" onClick={() => setTab('Today')} />
         <Kpi icon={<CalendarClock size={18} />} label="Next 7 days" value={String(s.upcoming7)} sub="booked" onClick={() => setTab('Upcoming')} />

@@ -384,6 +384,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'columns': 'In a matrix, the field whose values run across the top, one column each.',
   'folder': 'The folder in Saved reports that the report is kept in. Pick New folder to make one as you save.',
   'folder-name': 'The name the folder shows under Saved reports.',
+  'accepted-by': 'Who at the customer said yes to the quotation. Optional, kept on the quotation.',
+  'accepted-on': 'The day the customer said yes. Optional, kept on the quotation.',
   'accepted': 'The quantity of this quoted line the customer accepted. It goes on the sales order.',
   'declined': 'The quantity of this quoted line the customer declined. It is left out of the sales order and kept on the quotation with the reason.',
   'cc': 'Other addresses that get a copy of the email, for example the customer\'s manager. Separate several with a comma.',

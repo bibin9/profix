@@ -733,6 +733,23 @@ export function quoteEnquiry(d: Data, id: string, p: { lines?: { sku: string; qt
   e.quoteId = q.id; e.status = 'Quoted'
   return q
 }
+/** A new version of a quotation the customer has, or that expired: a draft with the same lines; the old one is closed and
+ *  stays readable. The enquiry and the deal go on with the new one. */
+export function reviseQuote(d: Data, id: string, by?: string, date = today()): Quotation {
+  const old = d.quotations.find(x => x.id === id) ?? fail('Quotation not found.')
+  if (!canReviseQuote(old, date)) fail(`${old.no} is ${old.status.toLowerCase()} and cannot be revised.`)
+  const seen = old.versions ?? [versionOf(old)], q: Quotation = { ...structuredClone(old), id: uid('qt'), no: `${seen[0].no}-R${seen.length}`, date, validUntil: addDays(date, 14), status: 'Draft', createdBy: by }
+  delete q.approvalId; delete q.decidedOn; delete q.soId
+  old.status = 'Revised'
+  d.quotations.push(q)
+  const all = [...seen.map(v => ({ ...v, status: 'Revised' as const })), versionOf(q)]
+  for (const v of all) { const x = d.quotations.find(y => y.id === v.id); if (x) x.versions = all }
+  for (const e of d.enquiries) if (e.quoteId === old.id) e.quoteId = q.id
+  for (const x of d.deals) if (x.quoteId === old.id && !x.soId) x.quoteId = q.id
+  return q
+}
+const versionOf = (q: Quotation) => ({ id: q.id, no: q.no, date: q.date, total: round2(docValue(q.lines) * (1 + VAT_RATE)), status: q.status })
+export const canReviseQuote = (q: Quotation, on = today()) => q.status === 'Sent' || quoteExpired(q, on)
 export function loseEnquiry(d: Data, id: string, reason: string) {
   const e = d.enquiries.find(x => x.id === id) ?? fail('Enquiry not found.')
   if (e.quoteId) fail(`${e.no} has been quoted. Decline the quotation instead.`)

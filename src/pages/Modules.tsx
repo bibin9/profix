@@ -490,7 +490,7 @@ function Enquiries() {
       { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
-const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Ready to send', 'Sent', 'Accepted', 'Declined', 'Expired', 'All']
+const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Ready to send', 'Sent', 'Accepted', 'Declined', 'Expired', 'Revised', 'All']
 function Quotations() {
   const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()

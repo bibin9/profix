@@ -1,3 +1,4 @@
+import { versionDeleted } from './quoteversions.js'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -363,6 +364,8 @@ async function fixSurvivors(tx: Tx, p: Principal, chain: ChainDoc[], sel: ChainD
   const ids = sel.map(d => d.id)
   const kept = (t: DocType) => chain.filter(d => d.type === t && !ids.includes(d.id)).map(d => d.id)
   const of = (t: DocType) => sel.filter(d => d.type === t).map(d => d.id)
+  // a new version of a quotation goes: the version before it is with the customer again
+  for (const qid of of('quotation')) await versionDeleted(tx, c, qid, ids)
   // enquiry, quotation, deal, request for quotation, material request: open again for what was made from them
   await tx.query(`UPDATE enquiry SET status='Open', quote_id=NULL WHERE company_id=$1 AND quote_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])
   for (const qid of kept('quotation')) {

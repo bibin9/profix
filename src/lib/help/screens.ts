@@ -512,6 +512,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
+    { title: 'Send a new version', clicks: [
+      { do: 'On a sent or expired quotation click Revise, change what is different and click Save.', see: 'The new version has the same number with -R1, -R2 and so on. The one before it is marked Revised: it stays readable but can no longer be accepted.' },
+      { do: 'Open any version from Versions on the quotation.' },
+    ] },
     { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Make sales order, or Customer declined with a reason. If the customer took only some lines or part of a quantity, type what was declined and why in the popup and click Continue; the order opens with what was accepted. Save it, then Submit.' }] },
   ], mistakes: ['Letting quotations expire unnoticed: check the Expired tab weekly.'], flows: ['quote-to-cash'], terms: ['Quotation (QT)'] },
   'sales:orders': { purpose: 'Customer orders. A submitted order reserves stock; its delivery note takes the stock out, and the tax invoice follows for what was delivered.', steps: [

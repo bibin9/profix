@@ -272,11 +272,14 @@ export interface Enquiry {
   /** Server: the user it belongs to and its branch (CRM stage 0). */
   ownerId?: string; branchId?: string
 }
-export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
+export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired' | 'Revised'
 /** 21 Dec (client): a quoted line the customer declined on accepting, in full or in part. */
 export interface QuoteDecline { lineNo: number; sku: string; qty: number; value: number; reason: string; on?: string }
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
+  /** A quotation that was revised, or is a new version of one: every version, first to last. */
+  versions?: { id: string; no: string; date: string; total: number; status: QuoteStatus }[]
+  /** Who at the customer accepted it and when, if it was noted. */ accepted?: { by?: string; on?: string }
   /** Server mode: the user who made it (My Work lists a salesperson's own). */ madeBy?: string
   proc?: import('./process').ProcState
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number; lineNo?: number; lineNet?: number; lineVat?: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string

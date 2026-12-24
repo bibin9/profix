@@ -347,7 +347,7 @@ export function activitiesFor(d: Data, kind: RelatedKind, id: string) {
 
 /* ---------------- deals: quotation, lost reason ---------------- */
 /** The deal's quotation while it is still being worked on: the deal goes on through it, not beside it. A declined one is over. */
-export const liveQuote = (d: Data, deal: Deal) => (deal.quoteId ? d.quotations.find(q => q.id === deal.quoteId && q.status !== 'Declined') : undefined)
+export const liveQuote = (d: Data, deal: Deal) => (deal.quoteId ? d.quotations.find(q => q.id === deal.quoteId && q.status !== 'Declined' && q.status !== 'Revised') : undefined)
 /** The last day something happened with a deal: it was made, moved, changed, quoted, or an activity was booked or done. */
 export const dealTouched = (d: Data, deal: Deal): string => deal.lastTouch ?? [deal.created, ...deal.history.map(h => h.date), ...activitiesFor(d, 'deal', deal.id).flatMap(a => [a.created, a.doneOn ?? ''])].reduce((m, x) => (x > m ? x : m), '')
 /** How many days an open deal has been quiet, when that is long enough to be shown as inactive; else 0. */
