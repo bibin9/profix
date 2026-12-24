@@ -62,6 +62,9 @@ export function Notifications() {
       // a customer, supplier or item: My Tasks shows what is new or changed, and opens the record from there
       if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
+      // an activity to do, or a colleague's overdue ones: My Work shows them
+      if (s.event === 'crm.reminder') { navigate({ module: 'crm', page: 'my-work' } as Route); return }
+      if (s.event === 'crm.overdue') { navigate({ module: 'crm', page: 'activities' } as Route); return }
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',

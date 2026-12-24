@@ -1087,7 +1087,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
               q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
-              q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo",
+              q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo", q.created_by AS "createdBy",
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])
     if (!r.rows[0]) return null
@@ -1111,7 +1111,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
               q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
-              q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo",
+              q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo", q.created_by AS "createdBy",
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`, [companyId, ids])
     const lines = await readLinesMany(tx, companyId, 'q', ids)

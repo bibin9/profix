@@ -277,6 +277,7 @@ export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sen
 export interface QuoteDecline { lineNo: number; sku: string; qty: number; value: number; reason: string; on?: string }
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
+  /** Server mode: the user who made it (My Work lists a salesperson's own). */ madeBy?: string
   proc?: import('./process').ProcState
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number; lineNo?: number; lineNet?: number; lineVat?: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode (BRD 20 Dec, BR-107): when and how it last went to the customer, and the version to change it against. */

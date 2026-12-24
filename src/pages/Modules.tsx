@@ -94,6 +94,7 @@ import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
 import type { Item, ModuleId } from '../lib/types'
 import { findItem } from '../drawers/common'
+import { MyWorkPage } from './MyWork'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
@@ -786,6 +787,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'crm/suppliers': return <Parties type="suppliers" />
     case 'crm/contacts': return <ContactsPage />
     case 'crm/leads': return <LeadsPage />
+    case 'crm/my-work': return <MyWorkPage />
     case 'crm/activities': return <ActivitiesPage />
     case 'crm/forecast': return <ForecastPage />
     case 'crm/settings': return <CrmSettingsPage />

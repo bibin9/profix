@@ -1,14 +1,14 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
 import { MasterSelect } from '../components/MasterSelect'
 import { useState } from 'react'
-import { CheckCircle2, Phone, Users, UserCheck, ListTodo, Merge, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Mail, MapPin, Repeat as RepeatIcon, Phone, Users, UserCheck, ListTodo, Merge, XCircle, Pencil, Ban, RotateCcw } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { leadOnServer, leadStatusOnServer, convertLeadOnServer, activityOnServer, completeActivityOnServer, cancelActivityOnServer } from '../lib/server'
 import {
-  ACTIVITY_TYPES, LEAD_INDUSTRIES, LEAD_RATINGS, LEAD_SOURCES, activities, activitiesFor, activityBucket, cancelActivity, campaigns, completeActivity, convertLead, leads,
-  relatedLabel, saveActivity, saveLead, setLeadStatus, type Activity, type ActivityType, type Lead, type LeadStatus, type RelatedKind,
+  ACTIVITY_TYPES, REMINDERS, REPEATS, LEAD_INDUSTRIES, LEAD_RATINGS, LEAD_SOURCES, activities, activitiesFor, activityBucket, cancelActivity, campaigns, completeActivity, convertLead, leads,
+  relatedLabel, saveActivity, saveLead, setLeadStatus, type Activity, type ActivityType, type Lead, type LeadStatus, type RelatedKind, type Repeat,
 } from '../lib/crm'
 import { openStages } from '../lib/stages'
 import { BranchField, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
@@ -17,7 +17,7 @@ import { leadScore, routing } from '../lib/crmplus'
 import { leadOf } from '../lib/leadTools'
 import { CampaignPick, LeadItems, LeadTwin } from './CrmLeads'
 import { ProfileLink } from '../components/ProfileLink'
-import { Drawer, Field, KV, Section, Badge, Btn } from '../components/ui'
+import { Drawer, Field, KV, Modal, Section, Badge, Btn } from '../components/ui'
 import { Actions } from './common'
 import { addDays, fmtQty, fmtAED, fmtDate, today, cx } from '../lib/util'
 
@@ -25,7 +25,7 @@ export const gradeTone = (g: string) => (g === 'A' ? 'green' : g === 'B' ? 'teal
 const ratingTone = (r: string) => (r === 'Hot' ? 'red' : r === 'Warm' ? 'amber' : 'blue') as 'red' | 'amber' | 'blue'
 export const leadTone = (s: string) => (s === 'Converted' ? 'green' : s === 'Unqualified' ? 'neutral' : s === 'Qualified' ? 'teal' : s === 'Contacted' ? 'blue' : 'amber') as 'green' | 'neutral' | 'teal' | 'blue' | 'amber'
 export const bucketTone = (b: string) => (b === 'Overdue' ? 'red' : b === 'Today' ? 'amber' : b === 'Done' ? 'green' : b === 'Cancelled' ? 'neutral' : 'blue') as 'red' | 'amber' | 'green' | 'neutral' | 'blue'
-const typeIcon = (t: ActivityType) => (t === 'Call' ? <Phone size={14} /> : t === 'Meeting' ? <Users size={14} /> : <ListTodo size={14} />)
+export const typeIcon = (t: ActivityType) => (t === 'Call' ? <Phone size={14} /> : t === 'Visit' ? <MapPin size={14} /> : t === 'Email' ? <Mail size={14} /> : t === 'Meeting' ? <Users size={14} /> : <ListTodo size={14} />)
 
 /* ---------------- lead ---------------- */
 export function LeadView({ id }: { id: string }) {
@@ -155,40 +155,45 @@ export function LeadForm({ id }: { id?: string }) {
 }
 
 /* ---------------- activities ---------------- */
-type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; ownerId?: string; branchId?: BranchPick; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string }
-export function ActivityForm({ id, type, related }: { id?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
+type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; ownerId?: string; branchId?: BranchPick; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string; repeat?: Repeat; repeatUntil: string; remindMin?: number }
+/** The minutes a new one starts with. */
+const usualMinutes = (t?: ActivityType) => (t === 'Meeting' ? 45 : t === 'Visit' ? 60 : t === 'Call' ? 10 : 0)
+export function ActivityForm({ id, type, related, due, time }: { id?: string; due?: string; time?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
   const { idx, user, closeDrawer, busy, server } = useApp()
   const run = useRun()
   const d = idx.data
   const existing = id ? activities(d).find(a => a.id === id) : undefined
   const me = useMeAsOwner()
   const [f, setF] = useState<ActForm>(existing
-    ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, ownerId: existing.ownerId, ...(server ? { branchId: existing.branchId ?? null } : {}), priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '' }
-    : { type: type ?? 'Task', subject: '', due: today(), time: '', ...me, priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' ? 45 : 10, location: '', notes: '', done: false, outcome: '' })
+    ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, ownerId: existing.ownerId, ...(server ? { branchId: existing.branchId ?? null } : {}), priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '', repeat: existing.repeat, repeatUntil: existing.repeatUntil ?? '', remindMin: existing.remindMin }
+    : { type: type ?? 'Task', subject: '', due: due ?? today(), time: time ?? '', ...me, priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' || type === 'Visit' ? usualMinutes(type) : 10, location: '', notes: '', done: false, outcome: '', repeatUntil: '' })
   const set = <K extends keyof ActForm>(k: K, v: ActForm[K]) => setF(x => ({ ...x, [k]: v }))
   const options = f.related.kind === 'lead' ? leads(d).filter(l => l.status !== 'Converted' || l.id === f.related.id).map(l => [l.id, `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}`])
     : f.related.kind === 'deal' ? d.deals.filter(x => (x.stage !== 'Won' && x.stage !== 'Lost') || x.id === f.related.id).map(x => [x.id, `${x.no} · ${x.title}`]) : d.customers.filter(c => !c.internal).map(c => [c.id, c.name])
   const save = () => { void run(x => saveActivity(x, { ...f, branchId: undefined, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), () => activityOnServer({ ...f, minutes: f.type === 'Task' ? undefined : f.minutes }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
-  const verb = f.type === 'Call' ? 'call' : f.type === 'Meeting' ? 'meeting' : 'task'
+  const verb = f.type.toLowerCase(), timed = f.type !== 'Task' && f.type !== 'Email', placed = f.type === 'Meeting' || f.type === 'Visit'
   return (
-    <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log a ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
+    <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log ${f.type === 'Email' ? 'an' : 'a'} ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="act-save">{existing ? 'Save' : f.done ? `Log ${verb}` : `Schedule ${verb}`}</Btn></Actions>}>
-      {!existing && <div className="seg" role="radiogroup" aria-label="Type">{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: t === 'Meeting' ? 45 : t === 'Call' ? 10 : 0 }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
+      {!existing && <div className="seg" role="radiogroup" aria-label="Type">{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: usualMinutes(t) }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
       <div className="form-grid">
-        <Field label="Subject" wide><input value={f.subject} onChange={e => set('subject', e.target.value)} placeholder={f.type === 'Call' ? 'e.g. Follow up on the quotation' : f.type === 'Meeting' ? 'e.g. Site visit' : 'e.g. Send the datasheets'} data-testid="act-subject" /></Field>
+        <Field label="Subject" wide><input value={f.subject} onChange={e => set('subject', e.target.value)} placeholder={f.type === 'Call' ? 'e.g. Follow up on the quotation' : f.type === 'Meeting' ? 'e.g. Site visit' : f.type === 'Visit' ? 'e.g. Measure the site' : f.type === 'Email' ? 'e.g. Send the revised offer' : 'e.g. Send the datasheets'} data-testid="act-subject" /></Field>
         <Field label="About"><select value={f.related.kind} onChange={e => set('related', { kind: e.target.value as RelatedKind, id: '' })} data-testid="act-rel-kind" disabled={!!related && !existing}><option value="lead">A lead</option><option value="customer">A customer</option><option value="deal">A deal</option></select></Field>
         <Field label={f.related.kind === 'lead' ? 'Lead' : f.related.kind === 'deal' ? 'Deal' : 'Customer'}>{f.related.kind === 'customer'
           ? <MasterSelect kind="customer" newOnServer allowNew noOpen value={f.related.id} onChange={v => setF(x => ({ ...x, related: { ...x.related, id: v } }))} testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</MasterSelect>
           : <select value={f.related.id} onChange={e => set('related', { ...f.related, id: e.target.value })} data-testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>}</Field>
         <Field label={f.done ? 'Date' : 'Due'}><input type="date" value={f.due} onChange={e => set('due', e.target.value)} data-testid="act-due" /></Field>
-        {f.type !== 'Task' && <Field label="Time"><input type="time" value={f.time} onChange={e => set('time', e.target.value)} /></Field>}
+        {(f.type !== 'Task' || !!f.time || !!time) && <Field label="Time"><input type="time" value={f.time} onChange={e => set('time', e.target.value)} data-testid="act-time" /></Field>}
         <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="act-owner" />
         <Field label="Priority"><select value={f.priority} onChange={e => set('priority', e.target.value as Activity['priority'])}><option>High</option><option>Normal</option><option>Low</option></select></Field>
-        {f.type === 'Call' && <Field label="Direction"><select value={f.direction} onChange={e => set('direction', e.target.value as 'Outbound' | 'Inbound')}><option>Outbound</option><option>Inbound</option></select></Field>}
+        {(f.type === 'Call' || f.type === 'Email') && <Field label="Direction"><select value={f.direction} onChange={e => set('direction', e.target.value as 'Outbound' | 'Inbound')}><option>Outbound</option><option>Inbound</option></select></Field>}
         {<BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="act-branch" />}
-        {f.type !== 'Task' && <Field label="Minutes"><input type="number" min={0} value={f.minutes} onChange={e => set('minutes', Number(e.target.value))} /></Field>}
-        {f.type === 'Meeting' && <Field label="Where" wide><input value={f.location} onChange={e => set('location', e.target.value)} placeholder="Client office, site, showroom or video call" /></Field>}
+        {timed && <Field label="Minutes"><input type="number" min={0} value={f.minutes} onChange={e => set('minutes', Number(e.target.value))} /></Field>}
+        {placed && <Field label="Where" wide><input data-testid="act-where" value={f.location} onChange={e => set('location', e.target.value)} placeholder="Client office, site, showroom or video call" /></Field>}
         <Field label="Notes" wide><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
+        {!f.done && <Field label="Repeat"><select value={f.repeat ?? ''} onChange={e => set('repeat', (e.target.value || undefined) as Repeat | undefined)} data-testid="act-repeat"><option value="">{tx('Does not repeat')}</option>{REPEATS.map(r => <option key={r} value={r}>{tx(r)}</option>)}</select></Field>}
+        {!f.done && f.repeat && <Field label="Repeat until" hint={tx('Leave empty to go on until you cancel it')}><input type="date" min={f.due} value={f.repeatUntil} onChange={e => set('repeatUntil', e.target.value)} data-testid="act-repeat-until" /></Field>}
+        {!f.done && server && <Field label="Remind" hint={f.remindMin != null && !f.time ? tx('Without a time, it counts from 08:00') : undefined}><select value={f.remindMin ?? ''} onChange={e => set('remindMin', e.target.value === '' ? undefined : Number(e.target.value))} data-testid="act-remind"><option value="">{tx('No reminder')}</option>{REMINDERS.map(([v, l]) => <option key={v} value={v}>{tx(l)}</option>)}</select></Field>}
         {!existing && <Field label="Already done?" wide><label className="check"><input type="checkbox" checked={f.done} onChange={e => set('done', e.target.checked)} data-testid="act-done" /> It has happened: log it now</label></Field>}
         {f.done && <Field label="Outcome" wide><input value={f.outcome} onChange={e => set('outcome', e.target.value)} placeholder="What came of it" data-testid="act-outcome" /></Field>}
       </div>
@@ -219,11 +224,26 @@ export function ActivityDone({ a, onDone }: { a: Activity; onDone?: () => void }
   )
 }
 
+/** Cancel an open activity. A repeating one asks: this date only, or all of it. */
+export function ActivityCancel({ a, testid }: { a: Activity; testid: string }) {
+  const { user, busy } = useApp(), run = useRun()
+  const [ask, setAsk] = useState(false)
+  return <><button type="button" className="link small" disabled={busy} onClick={() => (a.repeat ? setAsk(true) : void run(x => cancelActivity(x, a.id, user.id), () => cancelActivityOnServer(a.id), 'Cancelled.'))} data-testid={testid}><XCircle size={13} /> Cancel</button>
+    {ask && <CancelRepeating a={a} onClose={() => setAsk(false)} />}</>
+}
+export function CancelRepeating({ a, onClose }: { a: Activity; onClose: () => void }) {
+  const { user, busy } = useApp(), run = useRun()
+  const go = (skip: boolean) => void run(x => cancelActivity(x, a.id, user.id, skip), () => cancelActivityOnServer(a.id, skip), skip ? 'This date is skipped.' : 'Cancelled.').then(onClose)
+  return <Modal title={tf('Cancel {no}: {subject}', { no: a.no, subject: a.subject })} onClose={onClose} testid="act-cancel-ask" actions={<>
+    <Btn onClick={onClose}>Keep it</Btn><Btn icon={<RepeatIcon size={15} />} disabled={busy} onClick={() => go(true)} data-testid="act-skip-one">Skip this date only</Btn>
+    <Btn variant="danger" disabled={busy} onClick={() => go(false)} data-testid="act-cancel-all">Stop repeating</Btn></>}>
+    <p>{tx('This activity repeats. Skip only this date and keep the next one, or stop it altogether?')}</p></Modal>
+}
+
 /** The activity timeline on a lead, deal or customer: open follow-ups first, then what has happened. */
 /** closed: the record takes no new follow-ups (a converted lead: they go on its customer or deal). */
 export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: string; closed?: boolean }) {
-  const { idx, openDrawer, user, can } = useApp()
-  const run = useRun()
+  const { idx, openDrawer, can } = useApp()
   const d = idx.data
   const list = activitiesFor(d, kind, id)
   const [closing, setClosing] = useState<string | null>(null)
@@ -232,14 +252,16 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
     <Section title={`Activities · ${list.filter(a => a.status === 'Open').length} open`} actions={edit && !closed ? <>
       <Btn size="sm" icon={<ListTodo size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Task', related: { kind, id } })} data-testid="ap-task">Task</Btn>
       <Btn size="sm" icon={<Phone size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Call', related: { kind, id } })} data-testid="ap-call">Call</Btn>
-      <Btn size="sm" icon={<Users size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Meeting', related: { kind, id } })} data-testid="ap-meeting">Meeting</Btn></> : undefined}>
+      <Btn size="sm" icon={<Users size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Meeting', related: { kind, id } })} data-testid="ap-meeting">Meeting</Btn>
+      <Btn size="sm" icon={<MapPin size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Visit', related: { kind, id } })} data-testid="ap-visit">Visit</Btn>
+      <Btn size="sm" icon={<Mail size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Email', related: { kind, id } })} data-testid="ap-email">Email</Btn></> : undefined}>
       {!list.length ? <p className="muted small">No tasks, calls or meetings yet. Add the next follow-up so it has a date and an owner.</p> : (
         <ul className="act-list" data-testid={`ap-list-${kind}`}>
           {list.map(a => { const b = activityBucket(a); return <li key={a.id} className={cx('act-item', a.status !== 'Open' && 'act-closed')}>
             <span className="act-ico" aria-hidden>{typeIcon(a.type)}</span>
             <div className="act-body">
               <div><b>{a.subject}</b> <Badge tone={bucketTone(b)}>{b}</Badge>{a.priority === 'High' && a.status === 'Open' && <> <Badge tone="red">High</Badge></>}</div>
-              <div className="muted small">{a.type}{a.direction ? ` · ${a.direction.toLowerCase()}` : ''} · {fmtDate(a.status === 'Done' ? a.doneOn ?? a.due : a.due)}{a.time ? ` ${a.time}` : ''} · {a.owner}{a.minutes ? ` · ${a.minutes} min` : ''}{a.location ? ` · ${a.location}` : ''}{kind === 'customer' && a.related.kind !== 'customer' ? ` · ${relatedLabel(d, a.related)}` : ''}</div>
+              <div className="muted small">{a.type}{a.direction ? ` · ${a.direction.toLowerCase()}` : ''} · {fmtDate(a.status === 'Done' ? a.doneOn ?? a.due : a.due)}{a.time ? ` ${a.time}` : ''} · {a.owner}{a.minutes ? ` · ${a.minutes} min` : ''}{a.location ? ` · ${a.location}` : ''}{a.repeat && a.status === 'Open' ? ` · ${tx('repeats')} ${tx(a.repeat).toLowerCase()}` : ''}{kind === 'customer' && a.related.kind !== 'customer' ? ` · ${relatedLabel(d, a.related)}` : ''}</div>
               {a.outcome && <div className="small">→ {a.outcome}</div>}
               {a.notes && <div className="muted small">{a.notes}</div>}
               {closing === a.id && <ActivityDone a={a} onDone={() => setClosing(null)} />}
@@ -247,7 +269,7 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
             {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">
               <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
               <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>{tx('Edit')}</button>
-              <button className="link small" onClick={() => void run(x => cancelActivity(x, a.id, user.id), () => cancelActivityOnServer(a.id), 'Cancelled.')} data-testid={`ap-cancel-${a.no}`}><XCircle size={13} /> Cancel</button></span>}
+              <ActivityCancel a={a} testid={`ap-cancel-${a.no}`} /></span>}
           </li> })}
         </ul>)}
     </Section>

@@ -1,17 +1,18 @@
 import { useBranchName } from '../components/CrmFields'
 import { SlideBar } from '../components/Slide'
-import { tCount, tStatus } from '../lib/i18n'
+import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListChecks, FileUp, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
-import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
-import { ActivityDone, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
+import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, cancelActivity, crmSummary, leads, relatedLabel, saveActivity, type Activity, type ActivityType, type LeadStatus } from '../lib/crm'
+import { ActivityDone, CancelRepeating, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
 import { dealValue } from '../lib/engine'
 import { boardStages, stageLabel, stageProb } from '../lib/stages'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
-import { contactOnServer, contactStepOnServer, campaignStepOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
+import { contactOnServer, contactStepOnServer, campaignStepOnServer, activityOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
 import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
+import { CrmCalendar } from '../components/CrmCalendar'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -196,19 +197,26 @@ export function ActivitiesPage() {
   const [type, setType] = useState<'all' | ActivityType>('all')
   const [owner, setOwner] = useState('all')
   const [closing, setClosing] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+  const [view, setViewState] = useState<'list' | 'calendar'>(() => (localStorage.getItem('profix.activities.view') === 'calendar' ? 'calendar' : 'list'))
+  const setView = (v: 'list' | 'calendar') => { localStorage.setItem('profix.activities.view', v); setViewState(v) }
   const s = crmSummary(d)
   const inTab = (tb: string, a: Activity) => tb === 'All' || (tb === 'Open' ? a.status === 'Open' : activityBucket(a) === tb)
   // opens on Open, or on the first tab with records when Open is empty (UAT review 11 Dec); a picked tab is kept
   const [tab, setTab] = useStartTab<(typeof ACT_TABS)[number]>('Open', ACT_TABS, tb => activities(d).filter(a => inTab(tb, a)).length)
-  const list = activities(d).filter(a => { return inTab(tab, a) && (type === 'all' || a.type === type) && (owner === 'all' || a.owner === owner) })
+  const picked = activities(d).filter(a => (type === 'all' || a.type === type) && (owner === 'all' || a.owner === owner))
+  const list = picked.filter(a => inTab(tab, a))
     .sort((a, b) => a.status === 'Open' ? a.due.localeCompare(b.due) : (b.doneOn ?? b.due).localeCompare(a.doneOn ?? a.due))
   const openRel = (a: Activity) => a.related.kind === 'lead' ? openDrawer({ kind: 'lead', id: a.related.id }) : a.related.kind === 'deal' ? openDrawer({ kind: 'deal', id: a.related.id }) : openDrawer({ kind: 'party', type: 'customers', id: a.related.id })
+  const cancellingA = activities(d).find(a => a.id === cancelling)
+  // dropped on another day of the calendar: the same activity, with its new date
+  const move = (a: Activity, due: string, time?: string) => void run(x => { saveActivity(x, { ...a, due, time: time ?? a.time }, user.id) }, () => activityOnServer({ ...a, due, time: time ?? a.time }), tf('{no} moved to {date}.', { no: a.no, date: fmtDate(due) }))
   const closingA = activities(d).find(a => a.id === closing)
   return (
     <div>
-      <PageHeader title="Activities" subtitle={<span className="muted">Tasks, calls and meetings for leads, customers and deals. Overdue follow-ups come first. Mark one done with its outcome and book the next step in the same go.</span>}
-        actions={<>{ACTIVITY_TYPES.map(t => <Btn key={t} perm={['crm', 'create']} variant={t === 'Task' ? 'primary' : 'default'} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'activity-new', type: t })} data-testid={`act-new-${t}`}>{t === 'Task' ? 'New task' : t === 'Call' ? 'Log or schedule call' : 'New meeting'}</Btn>)}</>} />
-      <div className="kpis kpis-4">
+      <PageHeader title="Activities" subtitle={<span className="muted">Tasks, calls, meetings, visits and emails for leads, customers and deals. Overdue follow-ups come first. Mark one done with its outcome and book the next step in the same go.</span>}
+        actions={<>{ACTIVITY_TYPES.map(t => <Btn key={t} perm={['crm', 'create']} variant={t === 'Task' ? 'primary' : 'default'} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'activity-new', type: t })} data-testid={`act-new-${t}`}>{t === 'Task' ? 'New task' : t === 'Call' ? 'Log or schedule call' : t === 'Meeting' ? 'New meeting' : t === 'Visit' ? 'New visit' : 'New email'}</Btn>)}</>} />
+      <div className="kpis kpis-4 kpis-2up">
         <Kpi icon={<CalendarClock size={18} />} label="Overdue" value={String(s.overdue)} sub="past their due date" tone={s.overdue ? 'red' : 'teal'} onClick={() => setTab('Overdue')} testid="kpi-act-overdue" />
         <Kpi icon={<ListTodo size={18} />} label="Due today" value={String(s.dueToday)} sub="tasks, calls and meetings" onClick={() => setTab('Today')} />
         <Kpi icon={<CalendarClock size={18} />} label="Next 7 days" value={String(s.upcoming7)} sub="booked" onClick={() => setTab('Upcoming')} />
@@ -216,20 +224,24 @@ export function ActivitiesPage() {
       </div>
       {closingA && <Section title={`Complete ${closingA.no}: ${closingA.subject}`}><ActivityDone a={closingA} onDone={() => setClosing(null)} /></Section>}
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{ACT_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{tStatus(o)}</button>)}</div>
+        <div className="seg" role="tablist" aria-label={t('View')}><button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} data-testid="act-view-list">List</button><button role="tab" aria-selected={view === 'calendar'} className={view === 'calendar' ? 'on' : ''} onClick={() => setView('calendar')} data-testid="act-view-calendar">Calendar</button></div>
+        {view === 'list' && <div className="seg" role="tablist">{ACT_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`act-tab-${o}`}>{tStatus(o)}</button>)}</div>}
         <label className="tf inline"><span>Type</span><select value={type} onChange={e => setType(e.target.value as ActivityType | 'all')} data-testid="act-type-filter"><option value="all">All</option>{ACTIVITY_TYPES.map(t => <option key={t}>{t}</option>)}</select></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
-        <span className="chips-count">{tCount(list.length, 'activity', 'activities')}</span>
+        <span className="chips-count">{tCount(view === 'list' ? list.length : picked.filter(a => a.status !== 'Cancelled').length, 'activity', 'activities')}</span>
       </div>
-      <div className="card table-card" data-testid="act-list"><DataTable rows={list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, branch: branchName(a.branchId), priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' }))}
+      {cancellingA && <CancelRepeating a={cancellingA} onClose={() => setCancelling(null)} />}
+      {view === 'calendar' && <CrmCalendar list={picked} canEdit={can('crm', 'create')} onNew={(due, time) => openDrawer({ kind: 'activity-new', type: time ? 'Meeting' : 'Task', due, time })}
+        onOpen={a => (a.status === 'Open' && can('crm', 'create') ? openDrawer({ kind: 'activity-new', id: a.id }) : openRel(a))} onMove={move} />}
+      {view === 'list' && <div className="card table-card" data-testid="act-list"><DataTable rows={list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, branch: branchName(a.branchId), priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' }))}
         rowName={r => String(r.no)} onRowClick={r => { const a = activities(d).find(x => x.id === r._id); if (a) openRel(a) }}
         rowActions={can('crm', 'create') ? [{ label: 'Mark done', icon: <CheckCircle2 size={15} />, onClick: r => setClosing(String(r._id)), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
           { label: 'Edit', icon: <Pencil size={15} />, onClick: r => openDrawer({ kind: 'activity-new', id: String(r._id) }), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
-          { label: 'Cancel', icon: <XCircle size={15} />, onClick: r => void run(x => cancelActivity(x, String(r._id), user.id), () => cancelActivityOnServer(String(r._id)), 'Cancelled.'), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' }] : undefined}
+          { label: 'Cancel', icon: <XCircle size={15} />, onClick: r => { if (activities(d).find(a => a.id === r._id)?.repeat) setCancelling(String(r._id)); else void run(x => cancelActivity(x, String(r._id), user.id), () => cancelActivityOnServer(String(r._id)), 'Cancelled.') }, show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' }] : undefined}
         empty={<span>Nothing here. Book the next follow-up with New task.</span>}
         cols={[{ key: 'type', label: 'Type' }, { key: 'subject', label: 'Subject' }, { key: 'about', label: 'About', render: r => <span>{String(r.about)} <span className="muted small">({String(r.aboutKind)})</span></span> },
           { key: 'due', label: 'Date', type: 'date' }, { key: 'time', label: 'Time' }, { key: 'owner', label: 'Owner' }, ...(multi ? [{ key: 'branch', label: 'Branch' }] : []), { key: 'priority', label: 'Priority' }, { key: 'outcome', label: 'Outcome' },
-          { key: 'bucket', label: 'Status', render: r => <Badge tone={bucketTone(String(r.bucket))}>{String(r.bucket)}</Badge> }]} /></div>
+          { key: 'bucket', label: 'Status', render: r => <Badge tone={bucketTone(String(r.bucket))}>{String(r.bucket)}</Badge> }]} /></div>}
     </div>
   )
 }

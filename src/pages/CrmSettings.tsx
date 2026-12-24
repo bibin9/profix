@@ -1,6 +1,6 @@
 /* CRM › CRM Settings (CRM stage 0): the pipeline stages, the sales teams, and, on the server, giving records whose owner
    was typed as a name to the right user. */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Save } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tr, tf } from '../lib/i18n'
@@ -67,22 +67,30 @@ function Stages({ canEdit }: { canEdit: boolean }) {
   </Section>
 }
 
-/* ================= when a deal counts as inactive ================= */
+/* ================= when something has been left too long ================= */
 function Limits({ canEdit }: { canEdit: boolean }) {
-  const { idx, act, server, serverAct, busy } = useApp()
-  const saved = idx.data.crmSetup?.inactiveDays ?? 14
+  const { idx, server } = useApp()
+  const setup = idx.data.crmSetup
+  return <Section title="Left too long">
+    <p className="small muted">{tr('An open deal with no change, stage move or activity for this many days is marked inactive on the pipeline.')}{server ? ` ${tr('An activity still open this many days after its date is reported to the manager of its owner\'s team; 0 switches that off.')}` : ''}</p>
+    <div className="inline-form">
+      <Limit field={(input, hint) => <Field label="Inactive after (days)" hint={hint}>{input}</Field>} saved={setup?.inactiveDays ?? 14} min={1} max={365} what="inactive" canEdit={canEdit} />
+      {server && <Limit field={(input, hint) => <Field label="Tell the manager after (days)" hint={hint}>{input}</Field>} saved={setup?.escalateDays ?? 2} min={0} max={90} what="escalate" canEdit={canEdit} />}
+    </div>
+  </Section>
+}
+function Limit({ field, saved, min, max, what, canEdit }: { field: (input: ReactNode, hint: ReactNode) => ReactNode; saved: number; min: number; max: number; what: 'inactive' | 'escalate'; canEdit: boolean }) {
+  const { act, server, serverAct, busy } = useApp()
   const [v, setV] = useState<string | null>(null)
-  const days = Number(v ?? saved), bad = !Number.isInteger(days) || days < 1 || days > 365
+  const days = Number(v ?? saved), bad = v?.trim() === '' || !Number.isInteger(days) || days < min || days > max
   const save = async () => {
-    const done = server ? await serverAct(() => crmLimitsOnServer(days), 'Saved.') !== undefined : act(d => saveInactiveDays(d, days), 'Saved.') !== false
+    const done = server ? await serverAct(() => crmLimitsOnServer(what === 'inactive' ? { inactiveDays: days } : { escalateDays: days }), 'Saved.') !== undefined : act(d => saveInactiveDays(d, days), 'Saved.') !== false
     if (done) setV(null)
   }
-  return <Section title="Inactive deals">
-    <p className="small muted">{tr('An open deal with no change, stage move or activity for this many days is marked inactive on the pipeline.')}</p>
-    <div className="inline-form"><Field label="Inactive after (days)"><input type="number" min={1} max={365} step={1} disabled={!canEdit} value={v ?? saved} onChange={e => setV(e.target.value)} data-testid="inactive-days" /></Field>
-      {canEdit && v !== null && Number(v) !== saved && <Btn variant="primary" size="sm" icon={<Save size={14} />} disabled={busy || bad} onClick={() => void save()} data-testid="inactive-save">Save</Btn>}
-      {bad && <span role="alert" className="neg small">{tr('Enter 1 to 365 days.')}</span>}</div>
-  </Section>
+  return <>
+    {field(<input type="number" min={min} max={max} step={1} disabled={!canEdit} value={v ?? saved} onChange={e => setV(e.target.value)} data-testid={`${what}-days`} />,
+      bad ? <span role="alert" className="neg">{tf('Enter {a} to {b} days.', { a: min, b: max })}</span> : undefined)}
+    {canEdit && v !== null && v !== String(saved) && <Btn variant="primary" size="sm" icon={<Save size={14} />} disabled={busy || bad} onClick={() => void save()} data-testid={`${what}-save`}>Save</Btn>}</>
 }
 
 /* ================= the teams ================= */

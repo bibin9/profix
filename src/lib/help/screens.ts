@@ -820,10 +820,21 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick Also create a deal, check the title, amount, stage and close date, and click Convert.', see: 'The customer opens with the person as its contact and the deal in its Deals list. Open follow-ups move to the deal.' },
     ] },
   ], mistakes: ['Adding someone as a customer straight away: keep them as a lead until they are qualified, so the customer list and reports stay clean.', 'Leaving a lead with no next follow-up: the list shows "None booked" in red.'], flows: ['lead-to-order'], terms: ['Lead', 'Lead conversion', 'Activity'] },
-  'crm:activities': { purpose: 'Every task, call and meeting for leads, customers and deals, with a due date and an owner. Overdue follow-ups come first.', steps: [
+  'crm:my-work': { purpose: 'What you have to do next, in one place: overdue and today\'s follow-ups, the week ahead, leads and deals that need a next step, and quotations waiting for the customer.', steps: [
+    { title: 'Work through the day', clicks: [
+      { do: 'Start with Overdue and today. Click Done, type what came of it and, if you like, tick Schedule the next step.', see: 'It leaves the list and the next step shows under Next 7 days.' },
+      { do: 'Click the lead, customer or deal under a follow-up to open it without leaving the screen.' },
+    ] },
+    { title: 'Leave nothing without a next step', clicks: [
+      { do: 'In Leads with no follow-up and Deals to chase, click Book a call on the row, or click the row to open it.' },
+      { do: 'Quotations waiting for an answer lists those sent and not yet accepted or declined. Click one to follow it up.' },
+      { do: 'A manager can pick a colleague in Work of to see their list.' },
+    ] },
+  ], mistakes: ['Cancelling a follow-up instead of marking it done: what the customer said is then lost.'], flows: ['lead-to-order'], terms: ['Activity', 'Lead'] },
+  'crm:activities': { purpose: 'Every task, call, meeting, visit and email for leads, customers and deals, with a due date and an owner. Overdue follow-ups come first.', steps: [
     { title: 'Book a follow-up', clicks: [
-      { do: 'Click New task, Log or schedule call, or New meeting.' },
-      { do: 'Choose what it is about (a lead, a customer or a deal) and which one, the subject, the date and time, owner and priority. For a meeting add where.' },
+      { do: 'Click New task, Log or schedule call, New meeting, New visit or New email. On the Calendar view, click the plus on a day.' },
+      { do: 'Choose what it is about (a lead, a customer or a deal) and which one, the subject, the date and time, owner and priority. For a meeting or visit add where. Choose Repeat for something that comes back, and Remind to be told before it.' },
       { do: 'If it has already happened, tick It has happened and type the outcome. Click Schedule (or Log).', see: 'It appears under Today, Upcoming or Done.' },
     ] },
     { title: 'Close it with the outcome', clicks: [
@@ -831,6 +842,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Hover a row and click Mark done. Type what came of it.' },
       { do: 'Tick Schedule the next step to book the follow-up in the same go, then click Mark done.', see: 'The next activity is added with the same owner and subject link.' },
       { do: 'Click a row to open the lead, customer or deal it is about.' },
+    ] },
+    { title: 'See them on a calendar', clicks: [
+      { do: 'Click Calendar, then Month, Week or Day. Drag an open activity to another day to move it.' },
     ] },
   ], mistakes: ['Marking a call done without an outcome: the next person to pick it up won\'t know what was said.'], flows: ['lead-to-order'], terms: ['Activity'] },
   'crm:reports': { purpose: 'How the sales team is doing: leads by source and how many convert, the lead funnel, the pipeline by stage, lost deals by reason, each salesperson\'s pipeline, wins and follow-up discipline, and deals nobody is following up.', steps: [

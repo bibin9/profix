@@ -165,7 +165,11 @@ export interface Lead {
   /** CRM stage 1: a company (the default) or a person, its TRN, the products it asked about, and the leads merged into it. */
   partyType?: 'company' | 'individual'; trn?: string; items?: LeadItem[]; mergedFrom?: { id: string; no: string; name: string; on: string }[]
 }
-export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting'] as const
+export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting', 'Visit', 'Email'] as const
+export const REPEATS = ['Daily', 'Weekly', 'Monthly'] as const
+export type Repeat = typeof REPEATS[number]
+/** How long before an activity its owner is reminded, in minutes. */
+export const REMINDERS: [number, string][] = [[0, 'At the time'], [15, '15 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [2880, '2 days before']]
 export type ActivityType = typeof ACTIVITY_TYPES[number]
 export type RelatedKind = 'lead' | 'customer' | 'deal'
 export interface Activity {
@@ -177,6 +181,8 @@ export interface Activity {
   notes?: string; outcome?: string; doneOn?: string; created: string; by: string
   /** Server: the user it belongs to and its branch (CRM stage 0). */
   ownerId?: string; branchId?: string
+  /** CRM stage 1: done, the next one is made (counted from repeatFrom, until repeatUntil); and the reminder before it. */
+  repeat?: Repeat; repeatFrom?: string; repeatUntil?: string; remindMin?: number
 }
 export const leads = (d: Data) => d.leads ?? []
 export const activities = (d: Data) => d.activities ?? []
@@ -276,8 +282,10 @@ export function saveActivity(d: Data, p: ActivityInput, by: string, on = today()
   if (!ok) fail('Choose the lead, customer or deal it is about.')
   if (p.minutes != null && !(p.minutes >= 0)) fail('Minutes cannot be negative.')
   if (p.done && p.due > on) fail('A completed activity cannot be dated in the future.')
+  if (p.repeat && p.repeatUntil && p.repeatUntil < p.due) fail('The last date of a repeating activity cannot be before its first.')
   const base = { type: p.type, subject: p.subject.trim(), due: p.due, time: p.time || undefined, owner: p.owner || 'Unassigned', priority: p.priority, related: p.related,
-    direction: p.type === 'Call' ? p.direction ?? 'Outbound' : undefined, minutes: p.type === 'Task' ? undefined : p.minutes, location: p.type === 'Meeting' ? p.location?.trim() || undefined : undefined, notes: p.notes?.trim() || undefined }
+    repeat: p.done ? undefined : p.repeat, repeatFrom: p.done || !p.repeat ? undefined : p.due, repeatUntil: p.done || !p.repeat ? undefined : p.repeatUntil || undefined, remindMin: p.done ? undefined : p.remindMin,
+    direction: p.type === 'Call' || p.type === 'Email' ? p.direction ?? 'Outbound' : undefined, minutes: p.type === 'Task' || p.type === 'Email' ? undefined : p.minutes, location: p.type === 'Meeting' || p.type === 'Visit' ? p.location?.trim() || undefined : undefined, notes: p.notes?.trim() || undefined }
   if (p.id) {
     const a = activities(d).find(x => x.id === p.id) ?? fail('Activity not found.')
     Object.assign(a, base)
@@ -290,6 +298,23 @@ export function saveActivity(d: Data, p: ActivityInput, by: string, on = today()
   audit(d, by, a.id, a.no, p.done ? `${a.type} logged` : `${a.type} scheduled`, `${a.subject} · ${relatedLabel(d, a.related)}`)
   return a
 }
+/** The date of a repeating activity after `last`: counted from its first date, and never one already missed (the server does the same). */
+export function nextRepeat(from: string, repeat: Repeat, last: string, on: string): string {
+  const [y, m, d] = from.split('-').map(Number), iso = (x: Date) => x.toISOString().slice(0, 10), floor = on > last ? on : last
+  const at = (k: number) => (repeat !== 'Monthly' ? iso(new Date(Date.UTC(y, m - 1, d + k * (repeat === 'Weekly' ? 7 : 1)))) : iso(new Date(Date.UTC(y, m - 1 + k, Math.min(d, new Date(Date.UTC(y, m + k, 0)).getUTCDate())))))
+  let k = 1; while (at(k) <= floor) k++
+  return at(k)
+}
+function repeatIt(d: Data, a: Activity, by: string, on: string) {
+  if (!a.repeat) return
+  const due = nextRepeat(a.repeatFrom ?? a.due, a.repeat, a.due, on)
+  if (a.repeatUntil && due > a.repeatUntil) return
+  const l = a.related.kind === 'lead' ? leads(d).find(x => x.id === a.related.id) : undefined
+  if (l && (l.status === 'Converted' || l.status === 'Unqualified')) return
+  if (a.related.kind === 'deal' && d.deals.find(x => x.id === a.related.id)?.stage === 'Lost') return
+  const from = a.repeatFrom ?? a.due, n = saveActivity(d, { ...a, id: undefined, done: false, outcome: undefined, due }, by, on)
+  n.repeatFrom = from
+}
 /** Close an activity with what came of it; optionally book the next follow-up straight away. */
 export function completeActivity(d: Data, id: string, outcome: string, by: string, followUp?: { type: ActivityType; subject: string; due: string }, on = today()) {
   const a = activities(d).find(x => x.id === id) ?? fail('Activity not found.')
@@ -298,14 +323,19 @@ export function completeActivity(d: Data, id: string, outcome: string, by: strin
   a.status = 'Done'; a.doneOn = on; a.outcome = outcome.trim() || undefined
   touch(d, a.related, on)
   audit(d, by, a.id, a.no, `${a.type} completed`, outcome.trim())
+  repeatIt(d, a, by, on)
   if (followUp?.subject.trim()) return saveActivity(d, { type: followUp.type, subject: followUp.subject, due: followUp.due, owner: a.owner, priority: a.priority, related: a.related }, by, on)
 }
-export function cancelActivity(d: Data, id: string, by: string) {
+/** skip: of a repeating one, only this date; the next is kept. */
+export function cancelActivity(d: Data, id: string, by: string, skip = false, on = today()) {
   const a = activities(d).find(x => x.id === id) ?? fail('Activity not found.')
   if (a.status !== 'Open') fail(`${a.no} is already ${a.status.toLowerCase()}.`)
   a.status = 'Cancelled'
   audit(d, by, a.id, a.no, `${a.type} cancelled`)
+  if (skip) repeatIt(d, a, by, on)
 }
+/** Does the record belong to this user? Before owners were users, and in the demo, the owner is a name. */
+export const isOwn = (x: { owner: string; ownerId?: string }, u: { id: string; name: string }) => (x.ownerId ? x.ownerId === u.id : x.owner === u.name || x.owner === u.name.split(' ')[0])
 export const activityBucket = (a: Activity, on = today()) => (a.status !== 'Open' ? a.status : a.due < on ? 'Overdue' : a.due === on ? 'Today' : 'Upcoming')
 /** Activities about a lead, a customer (including its deals) or a deal, newest first. */
 export function activitiesFor(d: Data, kind: RelatedKind, id: string) {

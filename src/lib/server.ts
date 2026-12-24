@@ -800,10 +800,11 @@ export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no
   ...(l.customerId ? { customerId: l.customerId } : {}), ...(l.contactId ? { contactId: l.contactId } : {}), ...(l.dealId ? { dealId: l.dealId } : {}),
   partyType: l.partyType, ...(l.trn ? { trn: l.trn } : {}), ...(l.items.length ? { items: l.items } : {}), ...(l.mergedFrom.length ? { mergedFrom: l.mergedFrom } : {}) })
 export interface SActivity extends SOwn { id: string; no: string; type: Activity['type']; subject: string; due: string; time: string | null; owner: string; priority: Activity['priority']; status: Activity['status']; relKind: Activity['related']['kind']; relId: string
-  direction: 'Outbound' | 'Inbound' | null; minutes: number | null; location: string | null; notes: string | null; outcome: string | null; doneOn: string | null; created: string; by: string | null }
+  direction: 'Outbound' | 'Inbound' | null; minutes: number | null; location: string | null; notes: string | null; outcome: string | null; doneOn: string | null; created: string; by: string | null; repeat: Activity['repeat'] | null; repeatFrom: string | null; repeatUntil: string | null; remindMin: number | null }
 export const mapActivity = (a: SActivity): Activity => ({ id: a.id, no: a.no, type: a.type, subject: a.subject, due: a.due, owner: a.owner, ...crmOwn(a), priority: a.priority, status: a.status, related: { kind: a.relKind, id: a.relId }, created: a.created, by: a.by ?? '',
   ...(a.time ? { time: a.time } : {}), ...(a.direction ? { direction: a.direction } : {}), ...(a.minutes != null ? { minutes: a.minutes } : {}), ...(a.location ? { location: a.location } : {}), ...(a.notes ? { notes: a.notes } : {}),
-  ...(a.outcome ? { outcome: a.outcome } : {}), ...(a.doneOn ? { doneOn: a.doneOn } : {}) })
+  ...(a.outcome ? { outcome: a.outcome } : {}), ...(a.doneOn ? { doneOn: a.doneOn } : {}),
+  ...(a.repeat ? { repeat: a.repeat } : {}), ...(a.repeatFrom ? { repeatFrom: a.repeatFrom } : {}), ...(a.repeatUntil ? { repeatUntil: a.repeatUntil } : {}), ...(a.remindMin != null ? { remindMin: a.remindMin } : {}) })
 export const contactOnServer = (b: Omit<Contact, 'id'>) => api<Contact>('POST', '/contacts', { name: b.name, partyId: b.partyId, role: b.role, email: b.email, phone: b.phone, optIn: b.optIn, primary: !!b.primary })
 export const contactStepOnServer = (id: string, step: 'primary' | 'opt-in' | 'touch', body: object = {}) => api<Contact>('POST', `/contacts/${id}/${step}`, body)
 export const campaignOnServer = (b: { name: string; channel: Campaign['channel']; start: string; end: string; budget: number; stages: string[]; cities: string[]; message: string }) => api<SCampaign>('POST', '/campaigns', b)
@@ -820,12 +821,12 @@ export const leadBulkOnServer = (ids: string[], c: { ownerId?: string; status?: 
 export const leadMergeOnServer = (id: string, from: string, take: string[]) => api<SLead>('POST', `/leads/${id}/merge`, { from, take })
 export const convertLeadOnServer = (id: string, b: { customerId?: string; deal?: { title: string; amount: number; stage: string; expectedClose: string; wh: string; items?: boolean } }) =>
   api<{ customerId: string; dealId: string | null; dealNo: string | null }>('POST', `/leads/${id}/convert`, b)
-export const activityOnServer = (b: { id?: string; type: Activity['type']; subject: string; due: string; time?: string; owner: string; ownerId?: string; branchId?: string | null; priority: Activity['priority']; related: Activity['related']; direction?: string; minutes?: number; location?: string; notes?: string; done?: boolean; outcome?: string }) => {
-  const body = { type: b.type, subject: b.subject, due: b.due, time: b.time || null, ...ownBody(b), priority: b.priority, related: b.related, direction: b.direction ?? null, minutes: b.minutes ?? null, location: b.location || null, notes: b.notes || null, done: !!b.done, outcome: b.outcome || null }
+export const activityOnServer = (b: { id?: string; type: Activity['type']; subject: string; due: string; time?: string; owner: string; ownerId?: string; branchId?: string | null; priority: Activity['priority']; related: Activity['related']; direction?: string; minutes?: number; location?: string; notes?: string; done?: boolean; outcome?: string; repeat?: Activity['repeat']; repeatUntil?: string; remindMin?: number }) => {
+  const body = { repeat: b.repeat ?? null, repeatUntil: b.repeatUntil || null, remindMin: b.remindMin ?? null, type: b.type, subject: b.subject, due: b.due, time: b.time || null, ...ownBody(b), priority: b.priority, related: b.related, direction: b.direction ?? null, minutes: b.minutes ?? null, location: b.location || null, notes: b.notes || null, done: !!b.done, outcome: b.outcome || null }
   return b.id ? api<SActivity>('PUT', `/activities/${b.id}`, body) : api<SActivity>('POST', '/activities', body)
 }
 export const completeActivityOnServer = (id: string, outcome: string, followUp?: { type: Activity['type']; subject: string; due: string }) => api<{ activity: SActivity }>('POST', `/activities/${id}/complete`, { outcome, followUp: followUp ?? null })
-export const cancelActivityOnServer = (id: string) => api<SActivity>('POST', `/activities/${id}/cancel`, {})
+export const cancelActivityOnServer = (id: string, skip = false) => api<SActivity>('POST', `/activities/${id}/cancel`, { skip })
 
 /* ---------------- estimates and BOQ ---------------- */
 export interface SEstimate { id: string; no: string; rev: number; parentId: string | null; date: string; branchId: string; customerId: string; title: string; trade: Estimate['trade']; site: string; supply: Estimate['supply']
@@ -1016,7 +1017,7 @@ export async function creditNoteOnServer(invoiceId: string, lines: { sku: string
 }
 
 /* ---------------- quotations ---------------- */
-export interface SQuote { sentOn?: string | null; sentVia?: string | null; sentTo?: string | null; version?: number; approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
+export interface SQuote { createdBy?: string | null; sentOn?: string | null; sentVia?: string | null; sentTo?: string | null; version?: number; approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
   vat?: string
   lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
   declines?: { lineNo: number; sku: string; qty: string; value: string; reason: string; at?: string }[] }
@@ -1027,7 +1028,7 @@ const fxOf = (x: { currency?: string | null; fxRate?: string | null; fxTotal?: s
 const payFx = (x: { currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null }) =>
   (x.currency && x.fxRate ? { fx: { currency: x.currency, rate: n(x.fxRate), amount: n(x.fxAmount), diff: n(x.fxDiff) } } : {})
 function mapQuote(q: SQuote, wh: string): Quotation {
-  return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', status: Q_STATUS[q.status] ?? 'Sent',
+  return { id: q.id, no: q.docNo, date: String(q.date).slice(0, 10), validUntil: String(q.validUntil).slice(0, 10), customerId: q.customerId ?? '', wh, owner: '', ...(q.createdBy ? { madeBy: q.createdBy } : {}), status: Q_STATUS[q.status] ?? 'Sent',
     lines: (q.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...netLine(l), ...lineTotals(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...unitIn(l) })), ...(q.vat != null ? { vat: n(q.vat) } : {}), ...(q.salesOrderId ? { soId: q.salesOrderId } : {}), ...(q.actions ? { actions: q.actions } : {}), ...fxOf(q), ...procOf(q),
     ...(q.sentOn && q.sentVia ? { sent: { on: String(q.sentOn).slice(0, 10), via: q.sentVia, ...(q.sentTo ? { to: q.sentTo } : {}) } } : {}), ...(q.version ? { version: q.version } : {}),
     ...(q.declines?.length ? { declines: q.declines.map(x => ({ lineNo: x.lineNo, sku: x.sku, qty: n(x.qty), value: n(x.value), reason: x.reason, ...(x.at ? { on: String(x.at).slice(0, 10) } : {}) })) } : {}) }
@@ -1070,8 +1071,8 @@ export const dealOnServer = (x: SDealIn, was?: { id: string; version: number }) 
   api<{ id: string; docNo: string }>(was ? 'PUT' : 'POST', was ? `/deals/${was.id}` : '/deals', { title: x.title, customerId: x.customerId, ...ownBody(x), ...(was ? { version: was.version } : { stage: x.stage }), expectedClose: x.expectedClose, ...(x.wh ? { wh: x.wh } : {}),
     ...(x.amount ? { amount: dec(x.amount, 2) } : {}), source: x.source ?? '', nextStep: x.nextStep ?? '', competitor: x.competitor ?? '', contactId: x.contactId || null, ...(x.members ? { members: x.members } : {}),
     ...(x.fx && x.fx.currency !== currencyCode() ? { fx: { currency: x.fx.currency, rate: String(x.fx.rate) } } : {}), lines: x.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
-/** After how many quiet days an open deal is shown as inactive. */
-export const crmLimitsOnServer = (inactiveDays: number) => api('PUT', '/crm-setup/limits', { inactiveDays })
+/** After how many quiet days an open deal is inactive, and after how many an overdue activity is reported to the manager. */
+export const crmLimitsOnServer = (x: { inactiveDays?: number; escalateDays?: number }) => api('PUT', '/crm-setup/limits', x)
 export const dealStageOnServer = (id: string, stage: string, reason = '') => api('POST', `/deals/${id}/stage`, { stage, reason })
 /** A won deal becomes a sales order with its lines; the deal is then closed. */
 export async function convertDealOnServer(x: { id: string; customerId: string; wh: string; lines: { sku: string; qty: number; price: number }[] }) {

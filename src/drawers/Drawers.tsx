@@ -129,7 +129,7 @@ function one(d: DrawerSpec, k: string) {
     case 'lead-import': return <LeadImport key={k} />
     case 'lead-merge': return <LeadMerge key={k} id={d.id} from={d.from} />
     case 'campaign-new': return <CampaignForm key={k} pick={d.pick} typed={d.typed} />
-    case 'activity-new': return <ActivityForm key={k} id={d.id} type={d.type} related={d.related} />
+    case 'activity-new': return <ActivityForm key={k} id={d.id} due={d.due} time={d.time} type={d.type} related={d.related} />
     case 'enquiry': return <EnquiryView key={k} id={d.id} />
     case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} />
     case 'enquiry-edit': return <EnquiryNew key={k} editId={d.id} />

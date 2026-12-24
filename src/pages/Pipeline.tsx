@@ -8,7 +8,7 @@ import { boardStages, isOpenStage, openStages, stageLabel, stageProb } from '../
 import { Badge, Btn, PageHeader } from '../components/ui'
 import { DataTable } from '../components/DataTable'
 import { useBranchName } from '../components/CrmFields'
-import { dealQuietDays, dealTouched, liveQuote } from '../lib/crm'
+import { dealQuietDays, dealTouched, isOwn, liveQuote } from '../lib/crm'
 import { fmtFx } from '../lib/currency'
 import { t, tf } from '../lib/i18n'
 
@@ -53,7 +53,7 @@ export function Pipeline() {
   const [view, setView] = useState<'board' | 'list'>(savedView)
   const pickView = (v: 'board' | 'list') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window: not kept */ } }
   const deals = useMemo(() => idx.data.deals.filter(d => (owner === 'all' || d.owner === owner) &&
-    (show === 'all' || (show === 'mine' ? d.ownerId === user.id || !!d.members?.includes(user.id) || (!d.ownerId && d.owner === user.name.split(' ')[0]) : show === 'inactive' ? dealQuietDays(idx.data, d) > 0 : isOpenStage(d.stage) && d.expectedClose < today())) &&
+    (show === 'all' || (show === 'mine' ? isOwn(d, user) || !!d.members?.includes(user.id) : show === 'inactive' ? dealQuietDays(idx.data, d) > 0 : isOpenStage(d.stage) && d.expectedClose < today())) &&
     (!q.trim() || `${d.no} ${d.title} ${idx.customers.get(d.customerId)?.name}`.toLowerCase().includes(q.trim().toLowerCase()))), [idx, owner, q, show, user])
   const open = deals.filter(d => isOpenStage(d.stage))
   const openValue = open.reduce((s, d) => s + dealValue(d), 0)
