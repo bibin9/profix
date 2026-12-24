@@ -50,9 +50,9 @@ import { OwnListsPage } from './pages/ServerMasters'
 import { MastersHome } from './pages/Masters'
 import { TransactionsHub, ControlsPage } from './pages/Trade'
 import { DataImportPage } from './pages/DataImport'
-import { masterById } from './lib/masters'
+import { MASTERS, masterById } from './lib/masters'
 import { routeAlias } from './lib/routeAlias'
-import { isWrongAddress } from './lib/notFound'
+import { isWrongAddress, isWrongPage } from './lib/notFound'
 import { NotFoundPage } from './components/NotFound'
 import { FS_TAB_KEY, insideOf } from './lib/oneHome'
 import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
@@ -77,6 +77,7 @@ import './r10-look.css'
 import './touch.css'
 import './full-names.css'
 import './grid-tools.css'
+import './components/slide.css'
 import './usability-21dec.css'
 import './classic.css'
 
@@ -166,6 +167,7 @@ function Main({ held }: { held?: boolean } = {}) {
   // round 8: an address that is no screen at all (#/item) says Page not found and offers the screens it likely meant, instead of
   // opening the landing page with no word of why; an empty address and #/home still open the landing page
   const wrongAddress = isWrongAddress(location.hash, m => MODULES.some(x => x.id === m), m => !!routeAlias(m))
+    || isWrongPage(route.module, route.page?.split('?')[0], (m, p) => MODULES.some(x => x.id === m && x.pages.some(y => y.id === p)) || MASTERS.some(x => x.module === m && x.page === p) || (m === 'reports' && !!reportById(p)), (m, p) => !!routeAlias(m, p))
   if (alias || insideTo) page = null
   else if (wrongAddress) page = <NotFoundPage />
   else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>

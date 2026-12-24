@@ -2,7 +2,7 @@
    several levels with subtotals (summary or detailed), or the month-wise view. Shared by the
    report builder and the Sales Reports screen, and used for the Excel export. */
 import { cellValue, fmtCell, type Col, type Row } from '../components/DataTable'
-import { isNumeric, monthLabel, type BuilderOut } from './builder'
+import { isNumeric, monthLabel, type BuilderOut } from './reportBuilder'
 import type { BuilderSpec } from '../lib/types'
 import { rateOut, round2 } from '../lib/util'
 import { writeSheet, type XRow } from '../lib/xlsx'

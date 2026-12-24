@@ -113,7 +113,7 @@ export function ServerCommissionsPage() {
   const cur = today().slice(0, 7)
   const months = [cur]; for (let i = 0; i < 5; i++) months.push(prevMonth(months[months.length - 1]!))
   const [month, setMonth] = useState(cur)
-  const [c, setC] = useState<SCommissions | null>(null)
+  const [c, setC] = useState<SCommissions | null | undefined>(undefined)
   const [open, setOpen] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ userId: string; rate: string; target: string; bonusRate: string } | null>(null)
   const reload = () => commissionsOnServer(month).then(setC, () => setC(null))
@@ -146,7 +146,7 @@ export function ServerCommissionsPage() {
           { key: 'n', label: 'Payments', type: 'num' }, { key: 'commission', label: 'Commission', type: 'aed', total: true },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => <button className="link small" onClick={() => setOpen(open === r._id ? null : String(r._id))} data-testid={`com-open-${r._id}`}>{open === r._id ? 'Hide' : 'Details'}</button> },
         ]} rows={lines.map(l => { const p = plan(l.userId); return { _id: l.userId, name: l.name, plan: p ? `${q(p.rate)}%${n(p.target) ? `, ${q(p.bonusRate)}% above ${fmtAED(n(p.target))}` : ''}` : 'Plan removed', collected: n(l.collected), progress: p && n(p.target) ? n(l.collected) / n(p.target) : null, n: l.invoices.length, commission: n(l.commission) } })}
-          empty="No salespeople have a commission plan yet." /></div>
+          empty={c === undefined ? 'Loading…' : 'No salespeople have a commission plan yet.'} /></div>
         {sel && <div data-testid="com-detail"><h4>{sel.name}: payments that earned commission</h4><DataTable compact cols={[
           { key: 'date', label: 'Paid on', type: 'date' }, { key: 'pay', label: 'Receipt' }, { key: 'inv', label: 'Invoice' }, { key: 'cust', label: 'Customer' }, { key: 'net', label: 'Collected (before VAT)', type: 'aed', total: true },
         ]} rows={sel.invoices.map((x, i) => ({ _id: String(i), invId: x.invoiceId, date: x.date, pay: x.receiptNo, inv: x.invoiceNo, cust: x.customer, net: n(x.net) }))} onRowClick={r => openDrawer({ kind: 'invoice', id: String(r.invId) })} empty="Nothing collected for this salesperson this month." /></div>}
@@ -166,7 +166,7 @@ export function ServerCommissionsPage() {
         <div data-testid="com-plans"><DataTable compact cols={[
           { key: 'name', label: 'Salesperson' }, { key: 'rate', label: 'Rate', render: r => `${r.rate}%` }, { key: 'target', label: 'Monthly target', type: 'aed' }, { key: 'bonus', label: 'Rate above target', render: r => `${r.bonus}%` },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => canPlans && !edit ? <button className="link small" onClick={() => setEdit({ userId: String(r._id), rate: String(r.rate), target: String(r.target), bonusRate: String(r.bonus) })} data-testid={`com-edit-${r._id}`}>Change</button> : null },
-        ]} rows={(c?.plans ?? []).map(p => ({ _id: p.userId, name: p.name, rate: q(p.rate), target: n(p.target), bonus: q(p.bonusRate) }))} empty="No plans yet." /></div>
+        ]} rows={(c?.plans ?? []).map(p => ({ _id: p.userId, name: p.name, rate: q(p.rate), target: n(p.target), bonus: q(p.bonusRate) }))} empty={c === undefined ? 'Loading…' : 'No plans yet.'} /></div>
         <p className="small muted">Example: at 2% up to AED 120,000 and 3% above, collecting AED 150,000 earns 2,400 + 900 = AED 3,300.</p>
       </Section>
     </div>

@@ -81,16 +81,22 @@ export function countFrom(prev: { pre: string; post: string; n: number } | null,
   return prev && prev.pre === target.pre && prev.post === target.post && prev.n > 0 ? prev.n : null
 }
 
+/** True for an amount of money: a currency before or after the number, or decimals. An amount never counts up: for the
+ *  0.7 seconds of the count the tile shows totals the books never had (UAT 24 Dec: an ageing total read 4,244 on its way
+ *  to 5,250). Plain counts, such as 12 documents, still count. */
+export const isAmount = (v: { pre: string; post: string; dec: number }) => v.dec > 0 || /\p{L}/u.test(v.pre) || /^\s*[KMB]\b/.test(v.post)
+
 /** Counts the first number in a formatted value to its new value, keeping its prefix, suffix, commas, decimals and sign.
  *  The first figure shows at once; after that it counts from the value shown before, so a figure never runs in from
- *  zero or from a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) shows at once. */
+ *  zero or from a large or negative number it never had (UX review 11 Dec, problem 2). A change of unit (K to M) shows at once,
+ *  and so does an amount of money (isAmount). */
 export function CountUp({ value, ms = 700 }: { value: string; ms?: number }) {
   const [shown, setShown] = useState(value)
   const last = useRef<{ pre: string; post: string; n: number } | null>(null)
   useEffect(() => {
     const target = parseShown(value)
     if (!target || reducedMotion()) { setShown(value); last.current = target && { pre: target.pre, post: target.post, n: target.n }; return }
-    const from = countFrom(last.current, target)
+    const from = isAmount(target) ? null : countFrom(last.current, target)
     last.current = { pre: target.pre, post: target.post, n: target.n }
     if (from === null || from === target.n) { setShown(value); return }
     let raf = 0; const t0 = performance.now()

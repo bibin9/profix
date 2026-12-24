@@ -608,7 +608,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:bills': { purpose: 'Supplier invoices (bills), matched to what you received, plus expense bills such as rent.', steps: [
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [
-      { do: 'For goods, open the purchase order and click Record supplier bill. For an expense, click New bill.' },
+      { do: 'For goods, open the purchase order and click Record supplier bill. For goods bought without an order, click New bill and fill in Items (no PO). For an expense, click New bill, then Expense (no PO).' },
       { do: 'Type the supplier\'s invoice number, date and amounts from their paper and click Save, then Submit on the draft.', see: 'The supplier is owed the amount. A price that differs from the order is posted as a price difference.' },
       { do: 'Click Pay this bill to pay it now.' },
     ] },

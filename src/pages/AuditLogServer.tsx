@@ -1,3 +1,4 @@
+import { SlideBar } from '../components/Slide'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, X } from 'lucide-react'
@@ -77,7 +78,7 @@ export function ServerAuditLog() {
     <div>
       <PageHeader title="Audit Log" subtitle={<span className="muted">{t('Who did what and when, with the role they acted in. Each document also shows its own history.')}</span>}
         actions={<>{exportBtn}<RefreshButton testid="audit-refresh" /></>} />
-      <div className="toolbar slim audit-filters" data-testid="audit-filters">
+      <SlideBar testid="audit-bar"><div className="toolbar slim audit-filters" data-testid="audit-filters">
         <label className="tf"><span>{t('From')}</span><input type="date" value={f.from} max={f.to || undefined} onChange={e => set('from', e.target.value)} data-testid="audit-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={f.to} min={f.from || undefined} onChange={e => set('to', e.target.value)} data-testid="audit-to" /></label>
         <label className="tf"><span>{t('User')}</span><select value={f.userId} onChange={e => set('userId', e.target.value)} data-testid="audit-user"><option value="">{t('Everyone')}</option>{idx.data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
@@ -86,7 +87,7 @@ export function ServerAuditLog() {
         <label className="tf"><span>{t('Search')}</span><input type="search" value={q} maxLength={100} placeholder={t('Document number or name')} onChange={e => setQ(e.target.value)} data-testid="audit-search" /></label>
         {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={clear} data-testid="audit-clear"><X size={14} />{t('Clear filters')}</button>}
         <span className="chips-count" data-testid="audit-count">{busy ? t('Loading…') : data ? tCount(total, 'entry', 'entries') : ''}</span>
-      </div>
+      </div></SlideBar>
       {err && <div className="notice notice-red" role="alert" data-testid="audit-error">{err}</div>}
       {!data && busy ? <div className="card pad audit-loading" role="status" aria-busy="true" data-testid="audit-loading"><RefreshCw size={16} aria-hidden /> {t('Loading the audit log…')}</div> : data && <div className="card table-card" aria-busy={busy || undefined}><DataTable rows={rows} onRowClick={openRow} totalsOf={rows} caption="Audit Log"
         empty={<EmptyState title={filtered ? t('No entries match these filters') : t('No activity yet')}>{filtered ? t('Clear a filter or widen the dates.') : t('Sign-ins and every change to documents, masters and settings appear here.')}</EmptyState>}
