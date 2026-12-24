@@ -163,7 +163,7 @@ export function ProcessSetupPage() {
   // the rules a document meets are those of the narrowest setup that has its own: the chart shows the way only when it shows those
   const tplOf = (scope: string) => setup.templates.find(x => x.flow === flow && scope === (x.scopeKind === 'company' ? 'company' : x.scopeKind === 'branch' ? `branch:${x.branchId}` : `department:${x.department}`))
   const tested = (s: StepInfo): Tested | null => {
-    const g = test && same(test.work, work) ? test.res.gates.find(x => x.step === s.id) : undefined
+    const g = test && sameSetup(test.work, work) ? test.res.gates.find(x => x.step === s.id) : undefined
     if (!g) return null
     const from = test!.res.sources.map(x => ({ label: x.label, tpl: tplOf(x.scope) })).filter(x => x.tpl?.scopeKind === 'company' || (x.tpl?.id === tpl.id ? work.approvals : x.tpl?.live?.definition.approvals)).at(-1)
     const mine = isCompany || work.approvals !== undefined ? tpl.id : tplOf('company')?.id
