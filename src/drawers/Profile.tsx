@@ -22,6 +22,7 @@ import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { Party360 } from './Party360'
 import { StatementButton } from './PartyStatement'
+import { MergeButton, MergedNote, PartyAddresses } from './CustomerMore'
 import { rowKey } from '../lib/party360'
 import { customerStage } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
@@ -57,7 +58,8 @@ export function ProfileView({ of }: { of: ProfileOf }) {
   // round 8: a customer's badge is its stage, by the same rule as the Customers list and the document pickers
   let stage: string | null = null
   if (of.type === 'customers' || of.type === 'suppliers') {
-    const p = d[of.type].find(x => x.id === of.id)
+    // an inactive one still opens: its documents, balance and history stay
+    const p = (of.type === 'customers' ? idx.customers : idx.suppliers).get(of.id)
     if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
     // BRD v1.3 BR-73: a company is shown and printed as M/s <name>
     title = partyShownName(p); sub = [p.code, p.city, p.trn ? `TRN ${p.trn}` : ''].filter(Boolean).join(' · ')
@@ -161,12 +163,14 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     <Drawer full del={{ type: of.type === 'customers' ? 'customer' : of.type === 'suppliers' ? 'supplier' : 'item', id: of.id }} title={<><span className="party-title-name" title={title}>{title}</span> <StatusBadge status={stage ?? kindLabel} /></>} subtitle={sub}
       footer={<Actions>{actions}
         <Btn icon={<Pencil size={16} />} perm={isItem ? ['inventory', 'create'] : [of.type === 'customers' ? 'sales' : 'procurement', 'create']} onClick={() => edit && openDrawer(edit)} data-testid="profile-edit">Edit</Btn>
+        {of.type === 'customers' && idx.customers.get(of.id) && <MergeButton p={idx.customers.get(of.id)!} />}
         <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
         {(of.type === 'customers' || of.type === 'suppliers') && <StatementButton side={of.type === 'customers' ? 'customer' : 'supplier'} id={of.id} />}
         <ExportButton own={{ pdf, html }} read={report} testid="profile-export" /></Actions>}>
       <div className="profile" data-testid="profile">
         {server && <MasterApproval kind={isItem ? 'item' : of.type === 'customers' ? 'customer' : 'supplier'} id={of.id} />}
-        {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = d[of.type].find(x => x.id === of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
+        {(of.type === 'customers' || of.type === 'suppliers') && (() => { const p = (of.type === 'customers' ? idx.customers : idx.suppliers).get(of.id); return p ? <PartyStart type={of.type} id={p.id} name={p.name} inactive={p.inactive} /> : null })()}
+        {of.type === 'customers' && idx.customers.get(of.id) && <MergedNote p={idx.customers.get(of.id)!} />}
         {(of.type === 'customers' || of.type === 'suppliers') && <>
           <LicenceWarning expiry={d[of.type].find(x => x.id === of.id)?.tradeLicenceExpiry} />
           {/* BRD v1.3 BR-82: the Finance block; each figure narrows Transactions to what is behind it */}
@@ -180,6 +184,7 @@ export function ProfileView({ of }: { of: ProfileOf }) {
           <div className="profile-side">
             <Section title="Details"><dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{tx(v)}</Iso></dd></div>)}</dl></Section>
             {bank.length > 0 && <Section title="Bank details"><dl className="profile-facts" data-testid="party-bank-view">{bank.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd><Iso>{v}</Iso></dd></div>)}</dl></Section>}
+            {(of.type === 'customers' || of.type === 'suppliers') && <PartyAddresses side={of.type} id={of.id} />}
           </div>
           <Section title={`${tx('Transactions')} (${rows.length})`} actions={<select className="profile-filter" value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k} value={k}>{tx(k)}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>}>
             <div className="dt-scroll"><table className="dt dt-stack" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{isItem ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>

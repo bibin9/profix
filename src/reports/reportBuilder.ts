@@ -1,3 +1,4 @@
+import { stageLabel } from '../lib/stages'
 import { ss } from '../lib/tenants'
 import { serverMoveDoc } from '../lib/movedoc'
 import { insideOf } from '../lib/oneHome'
@@ -308,7 +309,7 @@ export const SOURCES: Source[] = [
     fields: [F('no', 'Deal'), F('title', 'Title'), F('created', 'Created', 'date'), F('month', 'Month'), F('expectedClose', 'Expected close', 'date'), F('customer', 'Customer'), F('owner', 'Owner'), F('stage', 'Stage'), F('value', 'Value', 'aed')],
     defaults: ['no', 'title', 'customer', 'stage', 'expectedClose', 'value'],
     rows: idx => idx.data.deals.map(d => ({ _id: d.id, _open: { kind: 'deal', id: d.id }, no: d.no, title: d.title, created: d.created, month: month(d.created), expectedClose: d.expectedClose, customer: idx.customers.get(d.customerId)?.name,
-      owner: idx.data.users.find(u => u.id === d.owner)?.name ?? d.owner, stage: d.stage, value: round2(d.lines.reduce((s, l) => s + l.qty * l.price, 0)) })),
+      owner: idx.data.users.find(u => u.id === d.owner)?.name ?? d.owner, stage: stageLabel(idx.data, d.stage), value: round2(d.lines.reduce((s, l) => s + l.qty * l.price, 0)) })),
   },
 ]
 export const sourceById = (id: string) => SOURCES.find(s => s.id === id)
@@ -519,6 +520,21 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Sales Returns', erp: 'Sales Return (credit notes)', what: 'Credit notes by customer and reason.', target: { page: ['sales', 'returns'] } },
     ...SALES_REPORTS.map(r => ({ name: r.name, erp: 'Vertics', what: r.what, target: { preset: r.spec } as LibTarget })),
   ] },
+  { area: 'CRM', module: 'crm', reports: [
+    { name: 'Lead Conversion', what: 'Leads that came in during the period, how many became customers and how long it took.', target: { page: ['reports', 'crm-leads'] } },
+    { name: 'Lead Source Effectiveness', what: 'What each lead source led to: leads qualified, quoted and won, and the value won.', target: { page: ['reports', 'crm-sources'] } },
+    { name: 'Sales Funnel', what: 'How far leads and deals got: from lead to contacted, qualified, deal, quotation and won.', target: { page: ['reports', 'crm-funnel'] } },
+    { name: 'Open Deals Ageing', what: 'How long each open deal has been open, in its stage and without anything happening.', target: { page: ['reports', 'crm-ageing'] } },
+    { name: 'Lost Deals', what: 'Deals lost in the period with the reason, the competitor and the stage they were lost from.', target: { page: ['reports', 'crm-lost'] } },
+    { name: 'Quotation Conversion', what: 'Quotations sent to customers and how many were accepted, in number and in value.', target: { page: ['reports', 'crm-conversion'] } },
+    { name: 'Salesperson Performance', what: 'Each salesperson\'s leads, quotations, deals, visits, follow-ups and sales in the period.', target: { page: ['reports', 'crm-people'] } },
+    { name: 'Follow-up Effectiveness', what: 'Planned calls, visits, meetings, emails and tasks: done on time, late or overdue, and what moved after them.', target: { page: ['reports', 'crm-follow-ups'] } },
+    { name: 'Campaign Return (ROI)', what: 'What each campaign cost, the leads and enquiries it brought in, and the orders that followed.', target: { page: ['reports', 'crm-campaign-roi'] } },
+    { name: 'Inactive Customers', what: 'Customers with no invoice for more than 30 days, and those who never bought.', target: { page: ['reports', 'crm-inactive'] } },
+    { name: 'Customer Retention', what: 'Month by month: customers kept from the month before, new, back again, and not kept.', target: { page: ['reports', 'crm-retention'] } },
+    { name: 'Customer Lifetime Value', what: 'What each customer has been worth since their first invoice, and their yearly pace.', target: { page: ['reports', 'crm-customer-value'] } },
+    { name: 'Complaints and Response', what: 'Complaints of the period, how long they took, whether they were in time, and the customers\' ratings.', target: { page: ['reports', 'crm-complaints'] } },
+  ] },
   { area: 'Buying', module: 'procurement', reports: [
     // 20 Dec, BR-111: every purchase document type on one page; the bill register (BR-45) and goods receipt register (BR-46) are its tabs
     { name: 'Purchase Register (all documents)', what: 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in a period, with where each came from and what followed, totalled by type.', target: { page: ['procurement', 'register'] } },
@@ -583,7 +599,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
 ]
 
 /** Reports are grouped like Transactions. Each library area belongs to one group; a few pipeline reports go under CRM. */
-const AREA_GROUP: Record<string, string> = { Dashboards: 'dashboards', Accounts: 'finance', Selling: 'sales', Buying: 'purchase', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'production', Projects: 'production' }
+const AREA_GROUP: Record<string, string> = { Dashboards: 'dashboards', Accounts: 'finance', Selling: 'sales', CRM: 'crm', Buying: 'purchase', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'production', Projects: 'production' }
 const CRM_REPORTS = new Set(['CRM Reports', 'Sales Forecast vs Target', 'Lost Opportunity', 'Opportunity Summary by Source', 'Sales Pipeline Analytics'])
 export const reportGroupOf = (area: string, e: LibEntry) => (CRM_REPORTS.has(e.name) ? 'crm' : AREA_GROUP[area] ?? 'dashboards')
 /** Every report in a group, in library order, with the area it comes from. */

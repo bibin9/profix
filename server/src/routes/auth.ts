@@ -77,7 +77,7 @@ export async function authRoutes(app: FastifyInstance) {
     const c = { rows: [company] }
     // the branch this person last worked in (kept per user, not per browser), if they may still see it
     const lastBranch = last && (last === 'all' ? p.branches === 'all' : p.branches === 'all' || p.branches.includes(last)) ? last : null
-    return { user: { id: p.userId, name: p.name, email: p.email, username: p.username ?? null, roleId: p.roleId, roleName: p.roleName ?? null, roleDocsOnly: !!p.roleDocsOnly, branches: p.branches, lastBranch }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] }, mustChangePassword: !!p.mustChange }
+    return { user: { id: p.userId, name: p.name, email: p.email, username: p.username ?? null, roleId: p.roleId, roleName: p.roleName ?? null, roleDocsOnly: !!p.roleDocsOnly, crmScope: p.crmScope ?? 'all', branches: p.branches, lastBranch }, perms: p.perms, company: { id: p.companyId, ...c.rows[0] }, mustChangePassword: !!p.mustChange }
   })
 
   /** Remember the branch this person is working in, so their next sign-in starts there on any browser. */

@@ -1,13 +1,14 @@
 /* CRM depth in the spirit of Zoho CRM (ideas only, the code is our own):
    - Sales targets and forecast: a monthly target per salesperson, measured against deals won, deals committed
-     (Negotiation, closing that month), best case (every open deal closing that month) and the weighted pipeline.
+     (in a stage marked as committed, Negotiation at first, closing that month), best case (every open deal closing that month) and the weighted pipeline.
    - Lead scoring: points for how good and how warm a lead is, so the team calls the best leads first.
    - Lead assignment rules: a new lead with no owner goes to a salesperson by city, or in turn (round robin). */
 import type { Data, Deal } from './types'
-import { STAGE_PROBABILITY } from './types'
+import { isCommitted, stageProb } from './stages'
 import { PostingError, dealValue } from './engine'
 import { audit } from './approvals'
 import { activitiesFor, leads, type Lead } from './crm'
+import { targetOf } from './salesperf'
 import { daysBetween, round2, today } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
@@ -15,7 +16,9 @@ const fail = (m: string): never => { throw new PostingError(m) }
 /* ================= targets and forecast ================= */
 export interface SalesTarget { owner: string; month: string; amount: number }
 export const targets = (d: Data) => d.salesTargets ?? []
-export const targetFor = (d: Data, owner: string, month: string) => targets(d).find(t => t.owner === owner && t.month === month)?.amount ?? 0
+/** One set of targets on the server: the salesman's for the month, or their standing one (Sales Performance shows the same). */
+const salesmanCalled = (d: Data, name: string) => (d.salesmen ?? []).find(s => s.name === name)
+export const targetFor = (d: Data, owner: string, month: string) => d.targetsBySalesman ? (s => (s ? targetOf(d, s.id, month) : 0))(salesmanCalled(d, owner)) : targets(d).find(t => t.owner === owner && t.month === month)?.amount ?? 0
 export function setTarget(d: Data, owner: string, month: string, amount: number, by: string) {
   if (!owner.trim()) fail('Choose the salesperson.')
   if (!/^\d{4}-\d{2}$/.test(month)) fail('Choose the month.')
@@ -36,17 +39,20 @@ export function copyTargets(d: Data, from: string, months: string[], by: string)
 }
 export const wonOn = (x: Deal) => [...x.history].reverse().find(h => h.stage === 'Won')?.date
 export interface ForecastRow { owner: string; target: number; won: number; commit: number; best: number; pipeline: number; weighted: number; gap: number; pct: number | null; deals: Deal[] }
-/** One month: won, committed (Negotiation), best case (all open closing in the month) and weighted pipeline per salesperson. */
+/** One month: won, committed (the stages marked as committed), best case (all open closing in the month) and weighted pipeline per salesperson. */
 export function forecast(d: Data, month: string): ForecastRow[] {
-  const owners = [...new Set([...d.deals.map(x => x.owner), ...targets(d).filter(t => t.month === month).map(t => t.owner)].filter(o => o && o !== 'Unassigned'))].sort()
+  // a role that sees its own or its team's records gets the targets of those people only
+  const mineOnly = d.crmSetup && d.crmSetup.scope !== 'all' ? new Set(d.crmSetup.people.map(p => p.name)) : null
+  const withTarget = d.targetsBySalesman ? (d.salesmen ?? []).filter(s => s.active && targetOf(d, s.id, month) > 0 && (!mineOnly || mineOnly.has(s.name))).map(s => s.name) : targets(d).filter(t => t.month === month).map(t => t.owner)
+  const owners = [...new Set([...d.deals.map(x => x.owner), ...withTarget].filter(o => o && o !== 'Unassigned'))].sort()
   return owners.map(owner => {
     const mine = d.deals.filter(x => x.owner === owner)
     const won = mine.filter(x => x.stage === 'Won' && (wonOn(x) ?? x.expectedClose).slice(0, 7) === month)
     const open = mine.filter(x => x.stage !== 'Won' && x.stage !== 'Lost' && x.expectedClose.slice(0, 7) === month)
     const sum = (l: Deal[]) => round2(l.reduce((s, x) => s + dealValue(x), 0))
     const target = targetFor(d, owner, month)
-    const wonV = sum(won), commit = sum(open.filter(x => x.stage === 'Negotiation')), best = sum(open)
-    return { owner, target, won: wonV, commit, best, pipeline: best, weighted: round2(open.reduce((s, x) => s + dealValue(x) * STAGE_PROBABILITY[x.stage], 0)),
+    const wonV = sum(won), commit = sum(open.filter(x => isCommitted(d, x.stage))), best = sum(open)
+    return { owner, target, won: wonV, commit, best, pipeline: best, weighted: round2(open.reduce((s, x) => s + dealValue(x) * stageProb(d, x.stage), 0)),
       gap: round2(Math.max(0, target - wonV)), pct: target ? wonV / target : null, deals: [...won, ...open] }
   })
 }
@@ -78,18 +84,31 @@ export function leadScore(d: Data, l: Lead, on = today()): { score: number; grad
 
 /* ================= lead assignment rules ================= */
 export type RoutingMode = 'round-robin' | 'by-city' | 'manual'
-export interface LeadRouting { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string>; next: number }
+/** CRM stage 2a: a rule tried before the usual way, from the top. Every condition that is set must fit the lead; its people take turns. */
+export interface LeadRule { id: string; name: string; sources: string[]; industries: string[]; cities: string[]; branchIds: string[]; minValue?: number | null; owners: string[] }
+export interface LeadRouting { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string>; next: number; rules?: LeadRule[]; ruleNext?: Record<string, number> }
+const sameText = (a: string, b?: string) => a.trim().toLowerCase() === (b ?? '').trim().toLowerCase()
+export const ruleFits = (r: LeadRule, l: RoutedLead) => (!r.sources.length || r.sources.some(x => sameText(x, l.source))) && (!r.industries.length || r.industries.some(x => sameText(x, l.industry)))
+  && (!r.cities.length || r.cities.some(x => sameText(x, l.city))) && (!r.branchIds.length || (!!l.branchId && r.branchIds.includes(l.branchId))) && (r.minValue == null || l.estValue >= r.minValue)
+export interface RoutedLead { source: string; industry?: string; city: string; branchId?: string | null; estValue: number }
 export const routing = (d: Data): LeadRouting => d.leadRouting ?? { mode: 'manual', owners: [], cityOwners: {}, next: 0 }
-export function saveRouting(d: Data, p: { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string> }, by: string) {
+export function saveRouting(d: Data, p: { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string>; rules?: LeadRule[] }, by: string) {
   const owners = [...new Set(p.owners.map(o => o.trim()).filter(Boolean))]
   if (p.mode !== 'manual' && !owners.length) fail('Pick at least one salesperson to receive new leads.')
   const cityOwners = Object.fromEntries(Object.entries(p.cityOwners).filter(([c, o]) => c.trim() && o.trim()).map(([c, o]) => [c.trim(), o.trim()]))
-  d.leadRouting = { mode: p.mode, owners, cityOwners, next: Math.min(routing(d).next, Math.max(0, owners.length - 1)) }
+  for (const r of p.rules ?? []) if (!r.name.trim()) fail('Give each rule a name.'); else if (!r.owners.length) fail('Choose who gets the leads of each rule.')
+  d.leadRouting = { mode: p.mode, owners, cityOwners, next: Math.min(routing(d).next, Math.max(0, owners.length - 1)), rules: p.rules ?? routing(d).rules ?? [], ruleNext: routing(d).ruleNext ?? {} }
   audit(d, by, 'lead-routing', 'Lead assignment', 'Lead assignment rules saved', p.mode === 'manual' ? 'Manual' : `${p.mode}: ${owners.join(', ')}`)
 }
 /** Who a new lead with no owner goes to, and why. Moves the round-robin pointer on. */
-export function assignOwner(d: Data, city: string): { owner: string; why: string } | null {
-  const r = routing(d)
+export function assignOwner(d: Data, lead: RoutedLead): { owner: string; why: string } | null {
+  const r = routing(d), { city } = lead
+  const rule = r.rules?.find(x => ruleFits(x, lead))
+  if (rule) {
+    const at = (r.ruleNext?.[rule.id] ?? 0) % rule.owners.length
+    d.leadRouting = { ...r, ruleNext: { ...r.ruleNext, [rule.id]: (at + 1) % rule.owners.length } }
+    return { owner: rule.owners[at], why: `rule “${rule.name}”` }
+  }
   if (r.mode === 'manual' || !r.owners.length) return null
   if (r.mode === 'by-city') {
     const hit = Object.entries(r.cityOwners).find(([c]) => c.toLowerCase() === city.trim().toLowerCase())

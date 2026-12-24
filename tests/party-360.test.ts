@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  ageSplit, avgDaysToPay, billNext, billOpen, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries, monthsWithFigures,
+  ageSplit, avgDaysToPay, billNext, billOpen, buyingHabit, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries, monthsWithFigures,
   NEXT_LABEL, owedLabel, payLabel, poNext, poOpen, quoteNext, quoteOpen, seriesTotal, shareOfTotal, soNext, soOpen, topItems, trendDrawable,
   AGE_BUCKETS, AGE_BUCKET_NAME, MIN_PAID_DOCS,
 } from '../src/lib/party360'
@@ -202,4 +202,14 @@ test('360 view: in Arabic, with counts in the right form, and only on customers 
   const profile = readFileSync(new URL('../src/drawers/Profile.tsx', import.meta.url), 'utf8')
   assert.match(profile, /\(of\.type === 'customers' \|\| of\.type === 'suppliers'\) && <Party360 /, 'items have no 360 view')
   assert.ok(profile.indexOf('<Party360') > profile.indexOf('profile-tiles') && profile.indexOf('<Party360') < profile.indexOf('title="Details"'), 'after the tiles, before Details')
+})
+
+test('buying pattern: one purchase a day counts once, the average gap over twelve months, and late only when well over it', () => {
+  const h = buyingHabit(['2026-10-01', '2026-10-01', '2026-10-31', '2026-11-30'], asOf)
+  assert.deepEqual(h, { last: '2026-11-30', daysSince: 11, every: 30, purchases: 3, late: false })
+  assert.equal(buyingHabit(['2026-08-01', '2026-08-11', '2026-08-21'], asOf).late, true)
+  assert.equal(buyingHabit(['2026-12-01', '2026-12-02', '2026-12-04'], asOf).late, false, 'a week over at least')
+  assert.equal(buyingHabit(['2026-11-01', '2026-12-01'], asOf).every, null, 'two purchases are no pattern')
+  assert.deepEqual(buyingHabit(['2024-01-05'], asOf).purchases, 0); assert.equal(buyingHabit(['2024-01-05'], asOf).last, '2024-01-05')
+  assert.equal(buyingHabit(['2027-01-05'], asOf).last, null, 'a date to come is no purchase'); assert.equal(buyingHabit([], asOf).late, false)
 })

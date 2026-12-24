@@ -1,3 +1,9 @@
+import { SuggestionPanel } from '../components/Suggestions'
+import { CustomerSummary } from '../components/CrmWriting'
+import { ContactEdit } from '../components/ContactFields'
+import { ConversationPanel } from '../components/Conversation'
+import { CustomerTickets } from './Tickets'
+import { stageLabel } from '../lib/stages'
 import { tStatus, t as tx, tf } from '../lib/i18n'
 import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
 import { listHelp } from '../lib/help/fields'
@@ -18,6 +24,7 @@ import { addBranch, addItem, addParty, addWarehouse, customerDiscount, customerE
 import { contacts } from '../lib/crm'
 import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
+import { MergeButton, MergedNote } from './CustomerMore'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -931,24 +938,31 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
 }
 /** On a customer: its people, deals and the activity timeline (Zoho-style account view). */
 function CustomerCrm({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const [fix, setFix] = useState<ReturnType<typeof contacts>[number] | null>(null)
+  const { idx, openDrawer, can } = useApp()
   const people = contacts(idx.data).filter(c => c.partyType === 'customer' && c.partyId === id)
   const deals = idx.data.deals.filter(x => x.customerId === id).sort((a, b) => b.created.localeCompare(a.created))
   return <>
-    <Section title={`Deals (${deals.length})`}>
+    <SuggestionPanel about={{ kind: 'customer', id }} />
+    <CustomerSummary about={{ kind: 'customer', id }} />
+    <Section title={tf('Deals ({n})', { n: deals.length })}>
       {deals.length ? <table className="dt"><thead><tr><th>{tx('Deal')}</th><th>{tx('Stage')}</th><th>{tx('Owner')}</th><th>{tx('Expected close')}</th><th className="num">{tx('Value')}</th></tr></thead>
-        <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={x.stage} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
-        : <p className="muted small">No deals yet.</p>}
+        <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={stageLabel(idx.data, x.stage)} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
+        : <p className="muted small">{tx('No deals yet.')}</p>}
     </Section>
-    <Section title={`Contacts (${people.length})`}>
-      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}</li>)}</ul> : <p className="muted small">No contacts yet. Add them under Masters › Contacts.</p>}
+    <Section title={tf('Contacts ({n})', { n: people.length })}>
+      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="link small" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">{tx('No contacts yet. Add them under Masters › Contacts.')}</p>}
     </Section>
     <ActivityPanel kind="customer" id={id} />
+    <CustomerTickets id={id} />
+    <ConversationPanel about={{ kind: 'customer', id }} />
+    {fix && <ContactEdit c={fix} onClose={() => setFix(null)} />}
   </>
 }
 export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
   const { idx, openDrawer, act, server, serverAct, can } = useApp()
-  const p = idx.data[type].find(x => x.id === id)
+  // an inactive one still opens: its documents, balance and history stay
+  const p = (type === 'customers' ? idx.customers : idx.suppliers).get(id)
   if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
   const invs = type === 'customers' ? idx.data.invoices.filter(i => i.customerId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
   const pos = type === 'suppliers' ? idx.data.pos.filter(x => x.supplierId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
@@ -962,9 +976,11 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'customers' && !p.inactive && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
-        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
+        {type === 'customers' && <MergeButton p={p} />}
+        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></Actions>}>
       {server && <MasterApproval kind={type === 'customers' ? 'customer' : 'supplier'} id={p.id} />}
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
+      {type === 'customers' && <MergedNote p={p} />}
       {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
       <LicenceWarning expiry={p.tradeLicenceExpiry} />
       <PartyFinance side={type} id={p.id} />

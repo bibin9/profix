@@ -2,26 +2,35 @@
    an email offer or a WhatsApp broadcast) whose enquiries, quotations and orders are traced back so the return on the
    spend shows. Ideas follow ERPNext's Contact, Campaign and Email Campaign; the code is our own. */
 import { assignOwner } from './crmplus'
+import { actsOn, customerById, dealById, dealsForCustomer, inListOrder, leadById, leadsForCustomer, leadsForDeal, oncePerBooks } from './crmIndex'
+import { openStages } from './stages'
 import type { Data, Party, Deal, DealStage } from './types'
 import { PostingError, nextNo, addParty, createDeal, moveDeal, createEnquiry, quoteEnquiry } from './engine'
 import { audit } from './approvals'
-import { addDays, round2, today, uid } from './util'
+import { daysBetween, addDays, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
 export interface Contact {
   id: string; name: string; partyType: 'customer' | 'supplier'; partyId: string; role: string
   email: string; phone: string; primary?: boolean; optIn: boolean; lastContact?: string; note?: string
+  /** Server: the day they agreed or asked us to stop, how we know, and whether they asked to stop. */
+  consentOn?: string | null; consentHow?: string; optedOut?: boolean
 }
 export const CAMPAIGN_CHANNELS = ['Email', 'WhatsApp', 'Exhibition', 'Social media', 'Event'] as const
 export type CampaignChannel = typeof CAMPAIGN_CHANNELS[number]
 export type CampaignStatus = 'Planned' | 'Running' | 'Completed'
+/** Beyond the stage and the city (server): what they buy, their group, type or industry, and whether leads are asked as well. */
+export interface Segment { leads?: boolean; categories?: string[]; industries?: string[]; groupIds?: string[]; sku?: string; itemCategory?: string; bought?: 'within' | 'not-within' | 'never'; days?: number; minSales?: number }
 export interface Campaign {
   id: string; no: string; name: string; channel: CampaignChannel; start: string; end: string; budget: number; spent: number
   /** Who it goes to: contacts at customers in these lead stages and cities (empty = everyone), who agreed to marketing. */
   stages: string[]; cities: string[]; message: string; sentOn?: string; reached?: number; by: string
+  subject?: string; templateId?: string | null; segment?: Segment
 }
 
+/** The campaign the Campaigns screen opens on, when another screen asked for one. */
+export const CAMPAIGN_KEY = 'qanat.campaign'
 export const contacts = (d: Data) => d.contacts ?? []
 export const campaigns = (d: Data) => d.campaigns ?? []
 export const partyOf = (d: Data, c: Contact): Party | undefined => (c.partyType === 'customer' ? d.customers : d.suppliers).find(p => p.id === c.partyId)
@@ -45,6 +54,16 @@ function setPrimaryIn(d: Data, c: Contact, party: Party) {
   c.primary = true
   // the company record shows its main contact
   party.contact = c.name; if (c.phone) party.phone = c.phone; if (c.email) party.email = c.email
+}
+export function editContact(d: Data, id: string, p: Pick<Contact, 'name' | 'role' | 'email' | 'phone'>, by: string) {
+  const c = contacts(d).find(x => x.id === id) ?? fail('Contact not found.'), party = partyOf(d, c) ?? fail('Company not found.'), email = p.email.trim()
+  if (!p.name.trim()) fail('Enter the contact\'s name.')
+  if (!email && !p.phone.trim()) fail('Enter an email or a phone number.')
+  if (!emailOk(email)) fail('That email address does not look right.')
+  if (email && contacts(d).some(x => x.id !== id && x.email.toLowerCase() === email.toLowerCase())) fail(`${email} is already a contact.`)
+  Object.assign(c, { name: p.name.trim(), role: p.role.trim(), email, phone: p.phone.trim() })
+  if (c.primary) setPrimaryIn(d, c, party)
+  audit(d, by, party.id, party.code, 'Contact changed', c.name)
 }
 export function makePrimary(d: Data, id: string, by: string) {
   const c = contacts(d).find(x => x.id === id) ?? fail('Contact not found.')
@@ -150,15 +169,27 @@ export const LEAD_RATINGS = ['Hot', 'Warm', 'Cold'] as const
 export const LEAD_INDUSTRIES = ['Contracting', 'Facilities management', 'Hospitality', 'Retail', 'Real estate', 'Education', 'Healthcare', 'Government', 'Manufacturing', 'Other'] as const
 export type LeadStatus = typeof LEAD_STATUSES[number]
 export type LeadRating = typeof LEAD_RATINGS[number]
+/** A product a lead asked about (CRM stage 1). */
+export interface LeadItem { sku: string; qty: number; note: string }
 export interface Lead {
   id: string; no: string; name: string; company: string; designation?: string; email: string; phone: string; city: string
   industry?: string; source: string; status: LeadStatus; rating: LeadRating; owner: string; estValue: number
   campaignId?: string; notes?: string; created: string; lastActivity?: string
   /** Set when an assignment rule picked the owner. */
   assignedBy?: string
+  /** Server: the user it belongs to (owner is their name) and its branch; no branch is every branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
   disqualifyReason?: string; convertedOn?: string; customerId?: string; contactId?: string; dealId?: string
+  /** CRM stage 1: a company (the default) or a person, its TRN, the products it asked about, and the leads merged into it. */
+  partyType?: 'company' | 'individual'; trn?: string; items?: LeadItem[]; mergedFrom?: { id: string; no: string; name: string; on: string }[]
+  /** Agreed to marketing; the rest as on a contact (server). */
+  optIn?: boolean; optedOut?: boolean; consentOn?: string | null; consentHow?: string
 }
-export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting'] as const
+export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting', 'Visit', 'Email'] as const
+export const REPEATS = ['Daily', 'Weekly', 'Monthly'] as const
+export type Repeat = typeof REPEATS[number]
+/** How long before an activity its owner is reminded, in minutes. */
+export const REMINDERS: [number, string][] = [[0, 'At the time'], [15, '15 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [2880, '2 days before']]
 export type ActivityType = typeof ACTIVITY_TYPES[number]
 export type RelatedKind = 'lead' | 'customer' | 'deal'
 export interface Activity {
@@ -168,12 +199,17 @@ export interface Activity {
   /** Calls: inbound or outbound and minutes talked. Meetings: where, and how long. */
   direction?: 'Outbound' | 'Inbound'; minutes?: number; location?: string
   notes?: string; outcome?: string; doneOn?: string; created: string; by: string
+  /** Server: the user it belongs to and its branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
+  /** CRM stage 1: done, the next one is made (counted from repeatFrom, until repeatUntil); and the reminder before it. */
+  repeat?: Repeat; repeatFrom?: string; repeatUntil?: string; remindMin?: number
 }
 export const leads = (d: Data) => d.leads ?? []
 export const activities = (d: Data) => d.activities ?? []
-export const CRM_OWNERS = (d: Data) => [...new Set([...d.deals.map(x => x.owner), ...leads(d).map(x => x.owner), ...activities(d).map(x => x.owner)].filter(x => x && x !== 'Unassigned'))].sort()
+export const CRM_OWNERS = (d: Data) => ownersOnce(d, '')
+const ownersOnce = oncePerBooks((d: Data) => [...new Set([...d.deals.map(x => x.owner), ...leads(d).map(x => x.owner), ...activities(d).map(x => x.owner)].filter(x => x && x !== 'Unassigned'))].sort())
 
-type LeadInput = Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'convertedOn' | 'customerId' | 'contactId' | 'dealId' | 'lastActivity'> & { id?: string; status?: LeadStatus; created?: string }
+type LeadInput = Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'convertedOn' | 'customerId' | 'contactId' | 'dealId' | 'lastActivity'> & { id?: string; status?: LeadStatus; created?: string; followUp?: string }
 export function saveLead(d: Data, p: LeadInput, by: string): Lead {
   if (!p.name.trim()) fail('Enter the person\'s name.')
   if (!p.email.trim() && !p.phone.trim()) fail('Enter an email or a phone number, so the lead can be reached.')
@@ -186,7 +222,19 @@ export function saveLead(d: Data, p: LeadInput, by: string): Lead {
     const con = contacts(d).find(c => c.email.toLowerCase() === email)
     if (con && !p.id) fail(`${p.email} is already a contact at ${partyOf(d, con)?.name ?? 'a customer'}. Add a deal for them instead.`)
   }
-  const clean = { ...p, name: p.name.trim(), company: p.company.trim(), email: p.email.trim(), phone: p.phone.trim(), city: p.city.trim(), estValue: round2(p.estValue || 0), notes: p.notes?.trim() || undefined }
+  // the same mobile (however typed) or TRN is the same lead; on a lead already here only what changed is looked for
+  const cur = p.id ? leads(d).find(l => l.id === p.id) : undefined
+  const digits = (s?: string) => { const x = (s ?? '').replace(/\D/g, ''); return x.length >= 7 ? x.slice(-9) : '' }
+  const ph = digits(p.phone), trn = (p.trn ?? '').trim()
+  if (trn && !/^\d{15}$/.test(trn)) fail('The TRN has 15 digits.')
+  if (ph && ph !== digits(cur?.phone)) { const dup = leads(d).find(l => l.id !== p.id && l.status !== 'Converted' && digits(l.phone) === ph); if (dup) fail(`${p.phone} is already lead ${dup.no} (${dup.name}).`) }
+  if (trn && trn !== (cur?.trn ?? '')) {
+    const dup = leads(d).find(l => l.id !== p.id && l.status !== 'Converted' && l.trn === trn); if (dup) fail(`${trn} is already lead ${dup.no} (${dup.name}).`)
+    const cust = d.customers.find(c => c.trn === trn); if (cust && !p.id) fail(`${trn} is already the TRN of customer ${cust.name}. Add a deal for them instead.`)
+  }
+  for (const i of p.items ?? []) { if (!d.items.some(x => x.sku === i.sku)) fail(`Item ${i.sku} is not on the item list.`); if (!(i.qty > 0)) fail('Enter how many of each product.') }
+  const { followUp, ...rest } = p
+  const clean = { ...rest, trn: trn || undefined, name: p.name.trim(), company: p.company.trim(), email: p.email.trim(), phone: p.phone.trim(), city: p.city.trim(), estValue: round2(p.estValue || 0), notes: p.notes?.trim() || undefined }
   if (p.id) {
     const l = leads(d).find(x => x.id === p.id) ?? fail('Lead not found.')
     if (l.status === 'Converted') fail(`${l.no} has been converted. Edit the customer instead.`)
@@ -194,10 +242,11 @@ export function saveLead(d: Data, p: LeadInput, by: string): Lead {
     audit(d, by, l.id, l.no, 'Lead updated')
     return l
   }
-  const routed = !clean.owner?.trim() || clean.owner === 'Unassigned' ? assignOwner(d, clean.city) : null
+  const routed = !clean.owner?.trim() || clean.owner === 'Unassigned' ? assignOwner(d, clean) : null
   const l: Lead = { ...clean, ...(routed ? { owner: routed.owner, assignedBy: routed.why } : { owner: clean.owner?.trim() || 'Unassigned' }), id: uid('lead'), no: nextNo(d, 'LD'), status: p.status ?? 'New', created: p.created ?? today() }
   ;(d.leads ??= []).push(l)
   audit(d, by, l.id, l.no, 'Lead created', `${l.name}${l.company ? `, ${l.company}` : ''} · ${l.source}${routed ? ` · assigned to ${l.owner}: ${routed.why}` : ''}`)
+  if (followUp) saveActivity(d, { type: 'Call', subject: `Follow up with ${l.name}`, due: followUp, owner: l.owner, priority: l.rating === 'Hot' ? 'High' : 'Normal', related: { kind: 'lead', id: l.id }, direction: 'Outbound' }, by)
   return l
 }
 export function setLeadStatus(d: Data, id: string, status: LeadStatus, by: string, reason?: string) {
@@ -211,23 +260,23 @@ export function setLeadStatus(d: Data, id: string, status: LeadStatus, by: strin
 }
 /** Convert a qualified lead: a new customer (or an existing one), the person as its contact, and a deal if there is business in view.
  *  The lead's open tasks, calls and meetings move to the customer, or to the deal when one is made. */
-export function convertLead(d: Data, id: string, o: { customerId?: string; deal?: { title: string; amount: number; stage: DealStage; expectedClose: string; wh: string } }, by: string, on = today()) {
+export function convertLead(d: Data, id: string, o: { customerId?: string; deal?: { title: string; amount: number; stage: DealStage; expectedClose: string; wh: string; items?: boolean } }, by: string, on = today()) {
   const l = leads(d).find(x => x.id === id) ?? fail('Lead not found.')
   if (l.status === 'Converted') fail(`${l.no} was already converted on ${l.convertedOn}. A duplicate customer was blocked.`)
   if (l.status === 'Unqualified') fail(`${l.no} is marked unqualified. Reopen it first.`)
   let customer: Party
   if (o.customerId) customer = d.customers.find(c => c.id === o.customerId) ?? fail('Choose the customer.')
   else {
-    const name = (l.company || l.name).trim()
+    const person = l.partyType === 'individual', name = (person ? l.name : l.company || l.name).trim()
     const same = d.customers.find(c => c.name.toLowerCase() === name.toLowerCase())
     if (same) fail(`${same.name} is already a customer (${same.code}). Choose it as the existing customer.`)
-    customer = addParty(d, 'customers', { name, contact: l.name, phone: l.phone, email: l.email, city: l.city || 'Dubai', trn: '', creditDays: 30, stage: 'Qualified' })
+    customer = addParty(d, 'customers', { name, contact: l.name, phone: l.phone, email: l.email, city: l.city || 'Dubai', trn: l.trn ?? '', creditDays: 30, stage: 'Qualified' })
   }
   const known = l.email ? contacts(d).find(c => c.email.toLowerCase() === l.email.toLowerCase()) : undefined
   const contact = known ?? addContact(d, { name: l.name, partyType: 'customer', partyId: customer.id, role: l.designation ?? '', email: l.email, phone: l.phone, optIn: true, lastContact: l.lastActivity }, by)
   let deal: Deal | undefined
   if (o.deal) {
-    deal = createDeal(d, { title: o.deal.title || `${customer.name}: ${l.company || l.name}`, customerId: customer.id, owner: l.owner, stage: o.deal.stage, expectedClose: o.deal.expectedClose, wh: o.deal.wh, lines: [], amount: o.deal.amount, source: l.source, leadId: l.id, contactId: contact.id, date: on })
+    deal = createDeal(d, { title: o.deal.title || `${customer.name}: ${l.company || l.name}`, customerId: customer.id, owner: l.owner, stage: o.deal.stage, expectedClose: o.deal.expectedClose, wh: o.deal.wh, lines: o.deal.items ? (l.items ?? []).map(i => { const it = d.items.find(x => x.sku === i.sku)!; if (!(it.price > 0)) fail(`${i.sku} has no list price, so it cannot go on the deal. Untick the products, and add them on the deal later.`); return { sku: i.sku, qty: i.qty, price: it.price } }) : [], amount: o.deal.amount, source: l.source, leadId: l.id, contactId: contact.id, date: on })
   }
   for (const a of activities(d)) if (a.related.kind === 'lead' && a.related.id === l.id && a.status === 'Open') a.related = deal ? { kind: 'deal', id: deal.id } : { kind: 'customer', id: customer.id }
   Object.assign(l, { status: 'Converted' as LeadStatus, convertedOn: on, customerId: customer.id, contactId: contact.id, dealId: deal?.id })
@@ -238,9 +287,9 @@ export function convertLead(d: Data, id: string, o: { customerId?: string; deal?
 /* ---------------- activities: tasks, calls and meetings ---------------- */
 type ActivityInput = Omit<Activity, 'id' | 'no' | 'status' | 'created' | 'by' | 'doneOn' | 'outcome'> & { id?: string; done?: boolean; outcome?: string }
 export function relatedLabel(d: Data, r: Activity['related']) {
-  if (r.kind === 'lead') { const l = leads(d).find(x => x.id === r.id); return l ? `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}` : 'Lead' }
-  if (r.kind === 'deal') { const x = d.deals.find(y => y.id === r.id); return x ? `${x.no} · ${x.title}` : 'Deal' }
-  return d.customers.find(c => c.id === r.id)?.name ?? 'Customer'
+  if (r.kind === 'lead') { const l = leadById(d, r.id); return l ? `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}` : 'Lead' }
+  if (r.kind === 'deal') { const x = dealById(d, r.id); return x ? `${x.no} · ${x.title}` : 'Deal' }
+  return customerById(d, r.id)?.name ?? 'Customer'
 }
 function touch(d: Data, r: Activity['related'], on: string) {
   if (r.kind === 'lead') { const l = leads(d).find(x => x.id === r.id); if (l) { l.lastActivity = on; if (l.status === 'New') l.status = 'Contacted' } }
@@ -254,8 +303,10 @@ export function saveActivity(d: Data, p: ActivityInput, by: string, on = today()
   if (!ok) fail('Choose the lead, customer or deal it is about.')
   if (p.minutes != null && !(p.minutes >= 0)) fail('Minutes cannot be negative.')
   if (p.done && p.due > on) fail('A completed activity cannot be dated in the future.')
+  if (p.repeat && p.repeatUntil && p.repeatUntil < p.due) fail('The last date of a repeating activity cannot be before its first.')
   const base = { type: p.type, subject: p.subject.trim(), due: p.due, time: p.time || undefined, owner: p.owner || 'Unassigned', priority: p.priority, related: p.related,
-    direction: p.type === 'Call' ? p.direction ?? 'Outbound' : undefined, minutes: p.type === 'Task' ? undefined : p.minutes, location: p.type === 'Meeting' ? p.location?.trim() || undefined : undefined, notes: p.notes?.trim() || undefined }
+    repeat: p.done ? undefined : p.repeat, repeatFrom: p.done || !p.repeat ? undefined : p.due, repeatUntil: p.done || !p.repeat ? undefined : p.repeatUntil || undefined, remindMin: p.done ? undefined : p.remindMin,
+    direction: p.type === 'Call' || p.type === 'Email' ? p.direction ?? 'Outbound' : undefined, minutes: p.type === 'Task' || p.type === 'Email' ? undefined : p.minutes, location: p.type === 'Meeting' || p.type === 'Visit' ? p.location?.trim() || undefined : undefined, notes: p.notes?.trim() || undefined }
   if (p.id) {
     const a = activities(d).find(x => x.id === p.id) ?? fail('Activity not found.')
     Object.assign(a, base)
@@ -268,6 +319,35 @@ export function saveActivity(d: Data, p: ActivityInput, by: string, on = today()
   audit(d, by, a.id, a.no, p.done ? `${a.type} logged` : `${a.type} scheduled`, `${a.subject} · ${relatedLabel(d, a.related)}`)
   return a
 }
+/** The date of a repeating activity after `last`: counted from its first date, and never one already missed (the server does the same). */
+export function nextRepeat(from: string, repeat: Repeat, last: string, on: string): string {
+  const [y, m, d] = from.split('-').map(Number), iso = (x: Date) => x.toISOString().slice(0, 10), floor = on > last ? on : last
+  const at = (k: number) => (repeat !== 'Monthly' ? iso(new Date(Date.UTC(y, m - 1, d + k * (repeat === 'Weekly' ? 7 : 1)))) : iso(new Date(Date.UTC(y, m - 1 + k, Math.min(d, new Date(Date.UTC(y, m + k, 0)).getUTCDate())))))
+  let k = 1; while (at(k) <= floor) k++
+  return at(k)
+}
+function repeatIt(d: Data, a: Activity, by: string, on: string) {
+  if (!a.repeat) return
+  const due = nextRepeat(a.repeatFrom ?? a.due, a.repeat, a.due, on)
+  if (a.repeatUntil && due > a.repeatUntil) return
+  const l = a.related.kind === 'lead' ? leads(d).find(x => x.id === a.related.id) : undefined
+  if (l && (l.status === 'Converted' || l.status === 'Unqualified')) return
+  if (a.related.kind === 'deal' && d.deals.find(x => x.id === a.related.id)?.stage === 'Lost') return
+  const from = a.repeatFrom ?? a.due, n = saveActivity(d, { ...a, id: undefined, done: false, outcome: undefined, due }, by, on)
+  n.repeatFrom = from
+}
+/** Give open activities to someone else; each keeps a line of who had it. */
+export function handOver(d: Data, ids: string[], owner: string, reason: string, by: string): { id: string; ok: boolean; name?: string; error?: string }[] {
+  if (!owner.trim() || owner === 'Unassigned') fail('Choose who takes them over.')
+  return ids.map(id => {
+    const a = activities(d).find(x => x.id === id), name = a ? `${a.no} ${a.subject}` : undefined
+    const error = !a ? 'Activity not found.' : a.status !== 'Open' ? `${a.no} is already ${a.status.toLowerCase()}.` : a.owner === owner ? `${a.no} is already with ${owner}.` : ''
+    if (!a || error) return { id, ok: false, name, error }
+    audit(d, by, a.id, a.no, 'Given to someone else', `${a.owner} → ${owner}${reason.trim() ? `: ${reason.trim()}` : ''}`)
+    a.owner = owner
+    return { id, ok: true, name }
+  })
+}
 /** Close an activity with what came of it; optionally book the next follow-up straight away. */
 export function completeActivity(d: Data, id: string, outcome: string, by: string, followUp?: { type: ActivityType; subject: string; due: string }, on = today()) {
   const a = activities(d).find(x => x.id === id) ?? fail('Activity not found.')
@@ -276,36 +356,50 @@ export function completeActivity(d: Data, id: string, outcome: string, by: strin
   a.status = 'Done'; a.doneOn = on; a.outcome = outcome.trim() || undefined
   touch(d, a.related, on)
   audit(d, by, a.id, a.no, `${a.type} completed`, outcome.trim())
+  repeatIt(d, a, by, on)
   if (followUp?.subject.trim()) return saveActivity(d, { type: followUp.type, subject: followUp.subject, due: followUp.due, owner: a.owner, priority: a.priority, related: a.related }, by, on)
 }
-export function cancelActivity(d: Data, id: string, by: string) {
+/** skip: of a repeating one, only this date; the next is kept. */
+export function cancelActivity(d: Data, id: string, by: string, skip = false, on = today()) {
   const a = activities(d).find(x => x.id === id) ?? fail('Activity not found.')
   if (a.status !== 'Open') fail(`${a.no} is already ${a.status.toLowerCase()}.`)
   a.status = 'Cancelled'
   audit(d, by, a.id, a.no, `${a.type} cancelled`)
+  if (skip) repeatIt(d, a, by, on)
 }
+/** Does the record belong to this user? Before owners were users, and in the demo, the owner is a name. */
+export const isOwn = (x: { owner: string; ownerId?: string }, u: { id: string; name: string }) => (x.ownerId ? x.ownerId === u.id : x.owner === u.name || x.owner === u.name.split(' ')[0])
 export const activityBucket = (a: Activity, on = today()) => (a.status !== 'Open' ? a.status : a.due < on ? 'Overdue' : a.due === on ? 'Today' : 'Upcoming')
 /** Activities about a lead, a customer (including its deals) or a deal, newest first. */
 export function activitiesFor(d: Data, kind: RelatedKind, id: string) {
-  const dealIds = kind === 'customer' ? new Set(d.deals.filter(x => x.customerId === id).map(x => x.id)) : new Set<string>()
-  const leadIds = kind === 'customer' ? new Set(leads(d).filter(l => l.customerId === id).map(l => l.id)) : kind === 'deal' ? new Set(leads(d).filter(l => l.dealId === id).map(l => l.id)) : new Set<string>()
-  return activities(d).filter(a => (a.related.kind === kind && a.related.id === id) || (a.related.kind === 'deal' && dealIds.has(a.related.id)) || (a.related.kind === 'lead' && leadIds.has(a.related.id)))
+  const leadsOf = kind === 'customer' ? leadsForCustomer(d, id) : kind === 'deal' ? leadsForDeal(d, id) : []
+  return inListOrder(d, [actsOn(d, kind, id), ...(kind === 'customer' ? dealsForCustomer(d, id).map(x => actsOn(d, 'deal', x.id)) : []), ...leadsOf.map(l => actsOn(d, 'lead', l.id))])
     .sort((a, b) => (a.status === 'Open') !== (b.status === 'Open') ? (a.status === 'Open' ? -1 : 1) : a.status === 'Open' ? a.due.localeCompare(b.due) : (b.doneOn ?? b.due).localeCompare(a.doneOn ?? a.due))
 }
 
 /* ---------------- deals: quotation, lost reason ---------------- */
+/** The deal's quotation while it is still being worked on: the deal goes on through it, not beside it. A declined one is over. */
+export const liveQuote = (d: Data, deal: Deal) => (deal.quoteId ? d.quotations.find(q => q.id === deal.quoteId && q.status !== 'Declined' && q.status !== 'Revised') : undefined)
+/** The last day something happened with a deal: it was made, moved, changed, quoted, or an activity was booked or done. */
+export const dealTouched = (d: Data, deal: Deal): string => deal.lastTouch ?? [deal.created, ...deal.history.map(h => h.date), ...activitiesFor(d, 'deal', deal.id).flatMap(a => [a.created, a.doneOn ?? ''])].reduce((m, x) => (x > m ? x : m), '')
+/** How many days an open deal has been quiet, when that is long enough to be shown as inactive; else 0. */
+export function dealQuietDays(d: Data, deal: Deal, on = today()): number {
+  if (deal.stage === 'Won' || deal.stage === 'Lost') return 0
+  const n = daysBetween(dealTouched(d, deal), on)
+  return n >= (d.crmSetup?.inactiveDays ?? 14) ? n : 0
+}
 export const LOST_REASONS = ['Price too high', 'Went with a competitor', 'No budget', 'Project cancelled or delayed', 'No response', 'Delivery time', 'Other'] as const
 /** Turn a deal into a draft quotation with its lines (through an enquiry, so the sales flow stays one path). The deal moves to Proposal. */
 export function quoteDeal(d: Data, id: string, by: string, on = today()) {
   const deal = d.deals.find(x => x.id === id) ?? fail('Deal not found.')
-  if (deal.quoteId && d.quotations.some(q => q.id === deal.quoteId)) fail(`${deal.no} already has quotation ${d.quotations.find(q => q.id === deal.quoteId)!.no}.`)
+  { const q = liveQuote(d, deal); if (q) fail(`${deal.no} already has quotation ${q.no}.`) }
   if (deal.soId) fail(`${deal.no} is already converted to a sales order.`)
   if (deal.stage === 'Lost') fail(`${deal.no} is lost. Reopen it by moving it to another stage first.`)
   if (!deal.lines.length) fail(`${deal.no} has no item lines yet. Edit the deal and add the items to quote.`)
   const e = createEnquiry(d, { customerId: deal.customerId, source: 'Email', subject: deal.title, owner: deal.owner, wh: deal.wh, lines: deal.lines, date: on })
-  const q = quoteEnquiry(d, e.id, { draft: true, by, date: on })
+  const q = quoteEnquiry(d, e.id, { draft: true, by, date: on, ...(deal.fx ? { fx: deal.fx } : {}) })
   deal.quoteId = q.id
-  if (['Lead', 'Qualified'].includes(deal.stage)) moveDeal(d, deal.id, 'Proposal', on)
+  if (['Lead', 'Qualified'].includes(deal.stage) && openStages(d).some(s => s.key === 'Proposal')) moveDeal(d, deal.id, 'Proposal', on)
   audit(d, by, deal.id, deal.no, 'Quotation prepared', q.no)
   return q
 }
@@ -328,12 +422,14 @@ export function updateDeal(d: Data, id: string, p: { title: string; owner: strin
 }
 
 /* ---------------- CRM figures for the dashboard and reports ---------------- */
-export function crmSummary(d: Data, on = today()) {
+export const crmSummary = (d: Data, on = today()) => summaryOnce(d, on)
+const summaryOnce = oncePerBooks((d: Data, on: string) => {
   const L = leads(d), A = activities(d)
   const monthStart = on.slice(0, 7) + '-01'
-  const open = L.filter(l => l.status === 'New' || l.status === 'Contacted' || l.status === 'Qualified')
+  const isOpenLead = (l: Lead) => l.status === 'New' || l.status === 'Contacted' || l.status === 'Qualified'
+  const open = L.filter(isOpenLead)
   const decided = L.filter(l => l.status === 'Converted' || l.status === 'Unqualified')
-  const bySource = LEAD_SOURCES.map(src => { const ls = L.filter(l => l.source === src); const conv = ls.filter(l => l.status === 'Converted'); return { source: src, leads: ls.length, open: ls.filter(l => open.includes(l)).length, converted: conv.length, rate: ls.length ? conv.length / ls.length : 0, value: round2(ls.reduce((s, l) => s + l.estValue, 0)) } }).filter(x => x.leads)
+  const bySource = LEAD_SOURCES.map(src => { const ls = L.filter(l => l.source === src); const conv = ls.filter(l => l.status === 'Converted'); return { source: src, leads: ls.length, open: ls.filter(l => isOpenLead(l)).length, converted: conv.length, rate: ls.length ? conv.length / ls.length : 0, value: round2(ls.reduce((s, l) => s + l.estValue, 0)) } }).filter(x => x.leads)
   const byStatus = LEAD_STATUSES.map(st => ({ status: st, leads: L.filter(l => l.status === st).length }))
   const owners = CRM_OWNERS(d)
   const deals = d.deals
@@ -342,7 +438,7 @@ export function crmSummary(d: Data, on = today()) {
   const byOwner = owners.map(o => {
     const mine = deals.filter(x => x.owner === o), act = A.filter(a => a.owner === o)
     const won = mine.filter(x => x.stage === 'Won'), lost = mine.filter(x => x.stage === 'Lost')
-    return { owner: o, leads: L.filter(l => l.owner === o && open.includes(l)).length, openDeals: mine.filter(x => openDeals.includes(x)).length, pipeline: round2(mine.filter(x => openDeals.includes(x)).reduce((s, x) => s + dv(x), 0)),
+    return { owner: o, leads: L.filter(l => l.owner === o && isOpenLead(l)).length, openDeals: mine.filter(x => x.stage !== 'Won' && x.stage !== 'Lost').length, pipeline: round2(mine.filter(x => x.stage !== 'Won' && x.stage !== 'Lost').reduce((s, x) => s + dv(x), 0)),
       won: round2(won.reduce((s, x) => s + dv(x), 0)), winRate: won.length + lost.length ? won.length / (won.length + lost.length) : 0,
       openActs: act.filter(a => a.status === 'Open').length, overdue: act.filter(a => activityBucket(a, on) === 'Overdue').length, done30: act.filter(a => a.status === 'Done' && (a.doneOn ?? '') >= addDays(on, -30)).length }
   })
@@ -356,7 +452,7 @@ export function crmSummary(d: Data, on = today()) {
     staleDeals: openDeals.filter(x => !activitiesFor(d, 'deal', x.id).some(a => a.status === 'Open' || (a.doneOn ?? '') >= addDays(on, -14))),
     bySource, byStatus, byOwner, lostReasons,
   }
-}
+})
 
 /** Sample leads and a fortnight of calls, meetings and tasks, so the CRM screens show a working sales team. */
 export function seedCrmActivity(d: Data, T: string) {

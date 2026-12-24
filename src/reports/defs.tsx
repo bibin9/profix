@@ -2,7 +2,7 @@
 import { serverMoveDoc } from '../lib/movedoc'
 import { displayCase } from '../lib/itemChecks'
 import { t as tAria, tf, getLang, isoLtr } from '../lib/i18n'
-import { R11_REPORT_WORDS_AR } from '../lib/i18n-r11'
+import { chartFrom, rw } from './reportBits'
 import { ACC, balances, journalFor } from '../lib/accounting'
 import { compound } from '../lib/units'
 import type { ReactNode } from 'react'
@@ -14,11 +14,14 @@ import type { Col, Row } from '../components/DataTable'
 import { addDays, cx, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
 import { backOrderedByLocation } from '../lib/backorders'
 import { stockStatus, type StockFigure } from '../lib/stockstatus'
+import { CRM_REPORT_DEFS } from './crmDefs'
 import { profitLines, type ProfitLine } from './mis/profit'
 import { poStatusOf } from '../lib/docFacts'
 import { boundsOf, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
 
-export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer' | 'buckets'
+export { rw }
+
+export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer' | 'buckets' | 'person' | 'city'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
   /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[]
   /** A group that can be left out of the bars when it dwarfs the rest, e.g. opening stock (round 12). */ outlier?: string }
@@ -28,7 +31,9 @@ export interface BuildCtx { idx: Index; f: Filters; open: (d: DrawerSpec) => voi
   /** Round 12: set when the user sees only some branches, so "no stock elsewhere" is said of their branches only. */
   scoped?: boolean
   /** Item Stock Status (BR-89): the server's figures (null while they are read); left out, they are worked out from the books. */
-  stock?: Map<string, import('../lib/stockstatus').StockStatus> | null }
+  stock?: Map<string, import('../lib/stockstatus').StockStatus> | null
+  /** Opens another report narrowed the same way, or a screen, so a counted figure leads to the records it counts (CRM stage 2c). */
+  go?: (report: string, patch: Partial<Filters>) => void; openCampaign?: (id: string) => void }
 export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupable: string[]; extra?: ReactNode; extraTitle?: string; empty?: string
   /** Columns made from stock cost (unit cost, value, COGS, margin). A role the server withholds cost from never sees them:
       the screen drops them and says why, so a withheld cost is never shown as 0 (SME review, P1). */
@@ -36,12 +41,18 @@ export interface ReportOut { rows: Row[]; cols: Col[]; chart?: ChartSpec; groupa
   /** The chart is drawn from stock cost, so it is dropped with the cost columns. */
   costChart?: boolean
   /** The ledger check under the table compares stock value, so it is dropped with the cost columns. */
-  costExtra?: boolean }
+  costExtra?: boolean
+  /** Figures shown first among the key figures that are not a column's total, such as a conversion rate (CRM stage 2c). */
+  facts?: (rows: Row[]) => { id: string; label: string; value: string; note?: string }[] }
 export interface ReportDef {
   id: string; title: string; short: string; description: string; method?: string
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
   /** Grouping the report opens with, until the user picks another (BR-89: Item Stock Status opens grouped by item, so each item has its total). */
   defaultGroupBy?: string
+  /** Days back the report opens with instead of the last 30, for figures that need a longer look (CRM stage 2c). */
+  defaultDays?: number
+  /** Its records are not kept by warehouse, so no warehouse is offered or named. */
+  noWarehouse?: boolean
 }
 
 /** An item with no brand set shows, groups and filters as "No brand" on the stock reports (12 Dec). */
@@ -49,16 +60,8 @@ export const NO_BRAND = 'No brand'
 export const brandOf = (it: Item | undefined) => it?.brand?.trim() || NO_BRAND
 const brandOk = (it: Item, f: Filters) => !f.brand || f.brand === 'all' || brandOf(it) === f.brand
 const itemOk = (it: Item | undefined, f: Filters) => !!it && (f.category === 'all' || it.category === f.category) && brandOk(it, f) && (f.group === 'all' || it.group === f.group) && (f.sku === 'all' || it.sku === f.sku)
-/** a status or movement word inside a report table, in the reader's language; the row keeps the English word for sorting,
- *  filtering and export */
-export const rw = (v: unknown) => { const s = String(v ?? ''); return getLang() === 'ar' ? (R11_REPORT_WORDS_AR[s] ?? tAria(s)) : s }
 const KIND_LABEL: Record<string, string> = { OPENING: 'Opening stock', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer dispatch', TRANSFER_IN: 'Transfer receipt', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST_IN: 'Stock entry in', ADJUST_OUT: 'Stock entry out' }
 const sumBy = <T,>(a: T[], f: (x: T) => number) => a.reduce((s, x) => s + f(x), 0)
-function chartFrom(rows: Row[], k: string, v: (r: Row) => number, top = 10) {
-  const m = new Map<string, number>()
-  for (const r of rows) m.set(String(r[k]), (m.get(String(r[k])) ?? 0) + v(r))
-  return [...m].map(([name, value]) => ({ name, value: round2(value) })).sort((a, b) => b.value - a.value).slice(0, top)
-}
 const docOpen = (docType: string, docId: string): DrawerSpec | null =>
   docType === 'TRF' ? { kind: 'transfer', id: docId } : docType === 'SRN' ? { kind: 'srn', id: docId } : docType === 'PO' ? { kind: 'po', id: docId } : docType === 'SO' ? { kind: 'so', id: docId } : docType === 'OPEN' ? { kind: 'opening', id: docId } : docType === 'STE' ? { kind: 'ste', id: docId } : null
 const skuCol = (open: BuildCtx['open']): Col => ({ key: 'sku', label: 'SKU', locked: true, render: r => <button className="link" onClick={e => { e.stopPropagation(); open({ kind: 'item', sku: r.sku }) }}>{r.sku}</button> })
@@ -513,7 +516,7 @@ const salesMargin: ReportDef = {
   rowOpen: r => (r._srn ? { kind: 'srn', id: r._srn } : r._inv ? { kind: 'invoice', id: r._inv } : { kind: 'so', id: r._so }),
 }
 
-export const REPORTS: ReportDef[] = [valuation, ledger, inTransit, low, stockStatusReport, procurement, receivables, stockAging, salesMargin]
+export const REPORTS: ReportDef[] = [valuation, ledger, inTransit, low, stockStatusReport, procurement, receivables, stockAging, salesMargin, ...CRM_REPORT_DEFS]
 export const reportById = (id: string) => REPORTS.find(r => r.id === id)
 export const rangePresets = (t: string) => [
   { label: 'Last 7 days', from: addDays(t, -6), to: t }, { label: 'Last 30 days', from: addDays(t, -29), to: t },

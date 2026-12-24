@@ -35,11 +35,13 @@ test('the books load skips lists the role may not open, by the server\'s own che
   const more: [string, string][] = [
     ['inv || sal || proc', '/item-categories'], ['sal || fin', '/pos'], ['sal || fin', '/report-data/sales'], ['fin || sal', '/customer-receipts'],
     ['sal || fin', '/salesmen'], ['sal || fin', '/salesman-targets'], ['crm || sal', '/deals'], ['sal || fin', '/price-lists'],
-    ['fin || sal || proc', '/payment-terms'], ['sal || crm', '/enquiries'], ['crm', '/leads'], ['crm', '/campaigns'], ['crm', '/contacts'],
-    ['crm', '/lead-routing'], ['crm', '/activities'], ['inv', '/stock-cost-adjustments'], ['sal || fin', '/sales-invoices'],
+    ['fin || sal || proc', '/payment-terms'], ['sal || crm', '/enquiries'], ['crm', '/campaigns'], ['crm', '/contacts'],
+    ['crm', '/lead-routing'], ['inv', '/stock-cost-adjustments'], ['sal || fin', '/sales-invoices'],
     ['sal || fin', '/sales-orders?full=1'], ['inv', '/transfers?full=1'], ['inv', '/adjustments'], ['sal || fin', '/quotations?full=1'], ['sal || fin', '/credit-notes'],
   ]
   for (const [who, path] of more) assert.ok(askedOnlyWhen(who, path), `${path} is asked for only when ${who}`)
+  assert.match(load, /only\(crm, \(\) => keptRows<SLead>\('\/leads', changes/)
+  assert.match(load, /only\(crm, \(\) => keptRows<SActivity>\('\/activities', changes/)
   assert.match(load, /only\(inv, \(\) => keptAs\('items', changes, readItems\), null\)/)
   assert.match(load, /only\(inv, \(\) => keptAs\('moves', changes, readMoves\), \[\]\)/)
   assert.match(load, /only\(crm \|\| sal, \(\) => all<SParty>\('\/customers\?active=all', api\), \[\]\)/)

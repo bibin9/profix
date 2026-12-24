@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Tx } from '../db.js'
 import { HttpError } from '../access.js'
 import type { AiSettingsRow } from '../ask.js'
-import { CATALOG, defaultDef, applyOverride, FIELDS, GATES, isGroup, LEAVE_TYPES, MASTER_WHAT, NO_AMOUNT, OPS, POSITIONS, STAFF_DOCS, testsOf, TRIGGERS, WHOLE_COMPANY, type ApprovalRule, type Automation, type Def, type FieldId, type Group, type Level, type Override, type Position, type StepMode, type Test } from './model.js'
+import { CRM_POSITIONS, CATALOG, defaultDef, applyOverride, FIELDS, GATES, isGroup, LEAVE_TYPES, MASTER_WHAT, NO_AMOUNT, OPS, POSITIONS, STAFF_DOCS, testsOf, TRIGGERS, WHOLE_COMPANY, type ApprovalRule, type Automation, type Def, type FieldId, type Group, type Level, type Override, type AutoPosition, type Position, type StepMode, type Test } from './model.js'
 import { checkRefs, parseDef, type TplRow } from './versions.js'
 
 /**
@@ -98,11 +98,12 @@ async function build(tx: Tx, companyId: string, t: TplRow, shown: Def, w: World,
     }
     return out
   }
-  const people = (list: z.infer<typeof WhoZ>[], maker: boolean, where: string) => {
-    const out = { maker: false, roles: [] as string[], users: [] as string[], groups: [] as string[], positions: [] as Position[] }
+  // the sales manager is only for what PROfix does by itself in the CRM
+  const people = <P extends AutoPosition = Position>(list: z.infer<typeof WhoZ>[], maker: boolean, where: string, POS: readonly { id: P; label: string }[] = POSITIONS as unknown as readonly { id: P; label: string }[]) => {
+    const out = { maker: false, roles: [] as string[], users: [] as string[], groups: [] as string[], positions: [] as P[] }
     for (const x of list) {
       if (x.kind === 'maker') { if (maker) out.maker = true; else problems.push(`${where}: the person who made a document cannot be its approver.`) }
-      else if (x.kind === 'position') { const q = POSITIONS.find(q => low(q.label) === low(x.name) || q.id === x.name); if (q) out.positions.push(q.id); else problems.push(`${where}: "${x.name}" is not a position. The positions are ${POSITIONS.map(q => q.label).join(', ')}.`) }
+      else if (x.kind === 'position') { const q = POS.find(q => low(q.label) === low(x.name) || q.id === x.name); if (q) out.positions.push(q.id); else problems.push(`${where}: "${x.name}" is not a position. The positions are ${POS.map(q => q.label).join(', ')}.`) }
       else { const id = find(w[x.kind], x.name, x.kind); if (id) out[x.kind === 'role' ? 'roles' : x.kind === 'person' ? 'users' : 'groups'].push(id) }
     }
     return { ...out, roles: [...new Set(out.roles)], users: [...new Set(out.users)], groups: [...new Set(out.groups)], positions: [...new Set(out.positions)] }
@@ -150,10 +151,10 @@ async function build(tx: Tx, companyId: string, t: TplRow, shown: Def, w: World,
     if (!on) { problems.push(`"${a.when}" is not a moment an automatic task can start from here.`); continue }
     if (a.change && !was) { problems.push(`There is no automatic task called "${a.change}".`); continue }
     if (was?.act === 'send') { problems.push(`"${was.title}" tells an outside system. The user changes that one on its own form: say so in \`cannot\`.`); continue }
-    const who = people(a.who, true, a.title), branches = (a.branches ?? []).map(b => find(w.branch, b, 'branch')).filter((x): x is string => !!x)
+    const who = people<AutoPosition>(a.who, true, a.title, t.flow === 'crm' ? [...POSITIONS, ...CRM_POSITIONS] : POSITIONS), branches = (a.branches ?? []).map(b => find(w.branch, b, 'branch')).filter((x): x is string => !!x)
     const { due: _d, amountFrom: _a, branchIds: _b, ...kept } = was ?? { id: `r-${randomUUID().slice(0, 13)}`, active: true } as Automation
     void _d; void _a; void _b
-    const task: Automation = { ...kept, on: a.when, days: a.after_days, act: a.prepare_draft ? 'draft' : 'task', title: a.title.trim(), ...who,
+    const task: Automation = { ...kept, on: a.when, days: a.after_days, act: a.prepare_draft ? 'draft' : was?.act === 'followup' || was?.act === 'notify' ? was.act : 'task', title: a.title.trim(), ...who,
       ...(a.due_in_days !== undefined ? { due: a.due_in_days } : {}), ...(a.amount_from !== undefined ? { amountFrom: a.amount_from } : {}), ...(branches.length ? { branchIds: branches } : {}) }
     automations = was ? automations.map(x => x.id === was.id ? task : x) : [...automations, task]
     changes.push({ kind: 'task', id: task.id, how: was ? 'changed' : 'new' })
@@ -184,7 +185,7 @@ const TOOL = (t: TplRow): Anthropic.Beta.BetaTool => {
   const o = (properties: Record<string, unknown>, optional: string[] = []) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties).filter(k => !optional.includes(k)), properties } as const)
   const who = o({ kind: { type: 'string', enum: ['role', 'person', 'group', 'position', 'maker'] }, name: s('The exact name from the lists. Empty for maker (the person who made the document; tasks only).') })
   const gates = CATALOG[t.flow].steps.filter(x => x.gate), docs = new Set(gates.map(x => x.gate!)), fields = FIELDS.filter(f => f.docs.some(d => docs.has(d))), moments = TRIGGERS.filter(x => x.flow === t.flow)
-  const tests = { type: 'array', items: o({ field: { type: 'string', enum: fields.map(f => f.id) }, op: { type: 'string', enum: ['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'] }, value: n('For a number.'), to: n('Upper end, for between.'), days: i('Only for recentTotal: over how many days, 1 to 90.'), names: { type: 'array', items: { type: 'string' }, description: 'For a choice (in, notIn): exact names.' } }, ['value', 'to', 'days', 'names']) }
+  const tests = { type: 'array', items: o({ field: { type: 'string', enum: fields.length ? fields.map(f => f.id) : ['none'] }, op: { type: 'string', enum: ['gt', 'gte', 'lt', 'lte', 'between', 'empty', 'yes', 'no', 'in', 'notIn'] }, value: n('For a number.'), to: n('Upper end, for between.'), days: i('Only for recentTotal: over how many days, 1 to 90.'), names: { type: 'array', items: { type: 'string' }, description: 'For a choice (in, notIn): exact names.' } }, ['value', 'to', 'days', 'names']) }
   return {
     name: 'propose', strict: true, description: 'Show the user the changes you prepared. They check them and decide; nothing is saved or published by this call. Call it once with everything they asked for. If it answers with problems, put them right and call it again.',
     input_schema: o({
@@ -193,7 +194,7 @@ const TOOL = (t: TplRow): Anthropic.Beta.BetaTool => {
       cannot: { type: 'array', items: { type: 'string' }, description: 'Each part of the request that cannot be prepared here, as one short sentence with what the user can do instead. Usually empty.' },
       approvals: { type: 'array', items: o({
         change: s('The name of the existing rule this replaces as a whole. Empty for a new rule.'), before: s('For a new rule: the name of the existing rule it must stand above, because the first rule that fits is the one used. Empty to put it last.'),
-        name: s('A short name, such as "Above AED 20,000".'), document: { type: 'string', enum: gates.map(x => x.id) },
+        name: s('A short name, such as "Above AED 20,000".'), document: { type: 'string', enum: gates.length ? gates.map(x => x.id) : ['none'] },
         join: { type: 'string', enum: ['all', 'any'], description: 'Must all of the tests and groups hold, or any one of them.' }, tests: { ...tests, description: 'Leave empty with no groups for every document.' },
         groups: { type: 'array', description: 'Tests joined in another way than the rest. Usually empty.', items: o({ join: { type: 'string', enum: ['all', 'any'] }, tests }) },
         levels: { type: 'array', description: 'One to five approvals, in order.', items: o({ approvers: { type: 'array', items: who }, need: { type: 'string', enum: ['any', 'all', 'min'], description: 'any: one of them is enough (usual). all: every one. min: at least `min` people.' }, min: i('2 to 10, only for min.'), same_time: { type: 'boolean', description: 'Asked at the same time as the level before it. False for the first.' },
@@ -224,7 +225,7 @@ function context(t: TplRow, shown: Def, w: World): string {
   const docs = cat.steps.filter(s => s.gate)
   const test = (x: Test): unknown => { const f = FIELDS.find(q => q.id === x.field)!; return { field: x.field, op: x.op, ...(x.value !== undefined ? { value: x.value } : {}), ...(x.to !== undefined ? { to: x.to } : {}), ...(x.days ? { days: x.days } : {}), ...(x.values && f.type === 'choice' ? { names: x.values.map(v => back(w[f.of as keyof World], v)) } : {}) } }
   const group = (g: Group): unknown => ({ join: g.join, items: g.items.map(x => isGroup(x) ? group(x) : test(x)) })
-  const who = (x: { roles: string[]; users: string[]; groups?: string[]; positions?: Position[]; maker?: boolean }) => [...(x.maker ? ['maker'] : []), ...(x.positions ?? []).map(q => `position: ${POSITIONS.find(z => z.id === q)!.label}`), ...x.roles.map(r => `role: ${back(w.role, r)}`), ...(x.groups ?? []).map(g => `group: ${back(w.group, g)}`), ...x.users.map(u => `person: ${back(w.person, u)}`)]
+  const who = (x: { roles: string[]; users: string[]; groups?: string[]; positions?: AutoPosition[]; maker?: boolean }) => [...(x.maker ? ['maker'] : []), ...(x.positions ?? []).map(q => `position: ${[...POSITIONS, ...CRM_POSITIONS].find(z => z.id === q)!.label}`), ...x.roles.map(r => `role: ${back(w.role, r)}`), ...(x.groups ?? []).map(g => `group: ${back(w.group, g)}`), ...x.users.map(u => `person: ${back(w.person, u)}`)]
   return JSON.stringify({
     process: cat.label, applies_to: t.scope_kind === 'company' ? 'the whole company' : t.scope_kind === 'branch' ? `the branch ${back(w.branch, t.branch_id ?? '')} only` : `the department ${t.department} only`,
     documents_that_can_wait_for_approval: docs.map(s => ({ document: s.id, name: s.label, waits_before: GATES[s.gate!].label, fields: FIELDS.filter(f => (f.docs as readonly string[]).includes(s.gate!)).map(f => f.id),
@@ -232,7 +233,7 @@ function context(t: TplRow, shown: Def, w: World): string {
     fields: FIELDS.filter(f => docs.some(s => (f.docs as readonly string[]).includes(s.gate!))).map(f => ({ field: f.id, means: f.label, ops: OPS[f.type], ...('unit' in f ? { unit: f.unit } : {}) })),
     steps: cat.steps.map(s => ({ step: s.id, name: s.label, now: shown.steps[s.id], ...(s.locked ? { fixed: true } : { choices: s.modes.map(m => ({ mode: m, means: s.help[m] })) }) })),
     automatic_task_moments: TRIGGERS.filter(x => x.flow === t.flow).map(x => ({ when: x.id, means: x.label, has_total: x.amount })),
-    names: { positions: POSITIONS.map(x => `${x.label} (${x.help})`).join('; '), roles: list(w.role), people: w.person.slice(0, 300).map(x => `${x.name} [${x.role}]`).join('; '), groups: list(w.group), branches: list(w.branch), warehouses: list(w.warehouse), customer_groups: list(w.partyGroup), item_categories: list(w.category), currencies: list(w.currency), departments: list(w.department), leave_types: list(w.leaveType), what_is_new_or_changed: list(w.masterWhat) },
+    names: { positions: [...POSITIONS, ...(t.flow === 'crm' ? CRM_POSITIONS : [])].map(x => `${x.label} (${x.help})`).join('; '), roles: list(w.role), people: w.person.slice(0, 300).map(x => `${x.name} [${x.role}]`).join('; '), groups: list(w.group), branches: list(w.branch), warehouses: list(w.warehouse), customer_groups: list(w.partyGroup), item_categories: list(w.category), currencies: list(w.currency), departments: list(w.department), leave_types: list(w.leaveType), what_is_new_or_changed: list(w.masterWhat) },
     rules_now: shown.approvals.map(r => ({ name: r.name, document: cat.steps.find(s => s.gate && GATES[s.gate].gate === r.gate)?.id, active: r.active, also_required: r.conditions, conditions: r.when ? group(r.when) : 'none', levels: r.levels.map(l => ({ approvers: who(l), need: l.need, min: l.min, same_time: !!l.with, remind_after_hours: l.remindAfterHours, remind_every_hours: l.remindEveryHours, escalate_after_hours: l.escalateAfterHours, escalate_to: l.escalateToRole ? `role: ${back(w.role, l.escalateToRole)}` : l.escalateToUser ? `person: ${back(w.person, l.escalateToUser)}` : undefined })) })),
     tasks_now: (shown.automations ?? []).map(a => ({ title: a.title, when: a.on, after_days: a.days, does: a.act, who: who(a), due_in_days: a.due, amount_from: a.amountFrom, active: a.active })),
   })

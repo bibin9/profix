@@ -9,9 +9,9 @@ const range = z.object({ from: dateStr.optional(), to: dateStr.optional() })
 // changedSince (performance test, 24 Dec): a cursor from GET /books/changes. Only the documents written by a transaction that
 // was not finished then come back, with counts of all of them, so the screens add what is new to what they hold and read
 // everything again when the counts do not agree (something was removed, or moved to another document).
-const since = z.object({ changedSince: z.string().regex(/^\d{1,19}$/).optional() })
+export const since = z.object({ changedSince: z.string().regex(/^\d{1,19}$/).optional() })
 /** The row was written by the transaction numbered in the parameter or a later one (row stamps hold the last 32 bits of it). */
-const newer = (alias: string, param: string) => `((${alias}.xmin::text::bigint - ${param}::bigint) & 4294967295) < 2147483648`
+export const newer = (alias: string, param: string) => `((${alias}.xmin::text::bigint - ${param}::bigint) & 4294967295) < 2147483648`
 const branchesOf = (p: Principal) => (p.branches === 'all' ? null : p.branches)
 
 /**
