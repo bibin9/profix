@@ -1,4 +1,5 @@
 import { tStatus, t as tx, tf } from '../lib/i18n'
+import { WaCustomerLine } from '../components/WaServer'
 import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
@@ -984,6 +985,8 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {type === 'customers' && <CustomerCrm id={p.id} />}
       {/* BR-103: the customer's own fixed prices, with + New in a popup */}
       {type === 'customers' && server && (can('sales', 'view') || can('finance', 'view')) && <Section title="Prices"><CustomerPrices customerId={p.id} /></Section>}
+      {/* WhatsApp PR 1 (22 Dec): where the customer stands on WhatsApp (opted in or out), with the next step, on the server */}
+      {type === 'customers' && server && <WaCustomerLine id={p.id} />}
       {type === 'suppliers' && <Section title={tf('Purchase orders ({n})', { n: pos.length })}>
         <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>

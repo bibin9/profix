@@ -434,4 +434,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'signing-key': 'A secret both sides know. The other system uses it to check that a message is really from PROfix.',
   'what-should-happen': 'Say in your own words how the process should run, for example which documents wait for approval, above which amount, and who approves. You see the result before anything is added.',
   'your-answer': 'What the AI still needs to know before it can prepare your request.',
+  // WhatsApp PR 1 (22 Dec), the server version
+  'mobile-number-for-whatsapp': 'The mobile number the customer agreed to get WhatsApp messages on, with the country code. A landline has no WhatsApp.',
+  'provider': 'Who carries your WhatsApp messages. Only the test connection is available so far; it never leaves PROfix.',
+  'template-name': 'The template name as Meta knows it: small letters, digits and underscores only, for example invoice_issued.',
+  'their-reply': 'What the customer replies on WhatsApp. A reply of STOP records their opt-out at once.',
+  'whatsapp-number': 'The business WhatsApp number customers see your messages come from, with the country code.',
 }

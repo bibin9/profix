@@ -4331,3 +4331,16 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .ps-tick-find { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
 .ps-tick-find input { flex: 0 1 320px; min-width: 0; font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); }
 .grid-pager [data-testid="grid-page"] { white-space: nowrap; }
+/* WhatsApp PR 1 (22 Dec): Settings › WhatsApp and the WhatsApp line on a customer's panel, on the server */
+.wa-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wa-server .kv { margin: 8px 0; }
+.wa-server code, .wa-line code, .side-panel code { overflow-wrap: anywhere; }
+.wa-tpl-state { display: grid; gap: 6px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line, #e5e7eb); }
+.wa-tpl-state p { margin: 0; }
+.wa-tpl-body { white-space: pre-wrap; font: inherit; margin: 0 0 8px; }
+.wa-tpl-form { margin-bottom: 8px; }
+.wa-line-acts { margin: 6px 0; }
+.wa-line-log { margin-top: 8px; }
+.wa-history { margin: 6px 0; padding-inline-start: 18px; }
+.wa-history li { margin: 2px 0; overflow-wrap: anywhere; }
+.wa-log-status { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
