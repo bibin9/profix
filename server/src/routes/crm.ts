@@ -5,6 +5,8 @@ import { cq, withCompany, type Tx } from '../db.js'
 import { can, forbidden, badRequest, notFound, conflict, requireBranch, type Principal } from '../access.js'
 import { audit } from '../audit.js'
 import { D } from '../money.js'
+import { FxIn, fxCols } from '../fx.js'
+import { logStage } from './dealtools.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -174,40 +176,101 @@ export async function crmRoutes(app: FastifyInstance) {
     crmView(p)
     return (await cq(db, p.companyId,
       `SELECT d.id, d.doc_no AS "docNo", d.title, d.customer_id AS "customerId", d.owner, d.owner_id AS "ownerId", d.branch_id AS "branchId", d.stage, d.created, d.expected_close AS "expectedClose", d.wh, d.amount, d.source,
-              d.lost_reason AS "lostReason", d.next_step AS "nextStep", d.so_id AS "soId",
-              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), '[]'::json) AS lines,
+              d.lost_reason AS "lostReason", d.next_step AS "nextStep", d.so_id AS "soId", d.quote_id AS "quoteId", d.currency, d.fx_rate AS "fxRate", d.competitor, d.contact_id AS "contactId", d.version,
+              COALESCE((SELECT array_agg(m.user_id ORDER BY m.user_id) FROM deal_member m WHERE m.company_id=d.company_id AND m.deal_id=d.id), '{}') AS members,
+              GREATEST(d.created, d.updated_on, (SELECT max(h.at_date) FROM deal_stage_log h WHERE h.company_id=d.company_id AND h.deal_id=d.id),
+                (SELECT max(a.created) FROM crm_activity a WHERE a.company_id=d.company_id AND a.rel_kind='deal' AND a.rel_id=d.id),
+                (SELECT max(a.done_on) FROM crm_activity a WHERE a.company_id=d.company_id AND a.rel_kind='deal' AND a.rel_id=d.id)) AS "lastTouch",
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), '[]'::json) AS lines,
               COALESCE((SELECT json_agg(json_build_object('date', h.at_date, 'stage', h.stage) ORDER BY h.seq) FROM deal_stage_log h WHERE h.company_id=d.company_id AND h.deal_id=d.id), '[]'::json) AS history
          FROM deal d WHERE d.company_id=$1${crmSql(p, 'd', 'deal')} ORDER BY d.created DESC, d.doc_no DESC`, [p.companyId])).rows
   })
 
+  const DealIn = z.object({ title: z.string().trim().max(200), customerId: z.string().min(1), owner: z.string().trim().max(80).default(''), ownerId: z.string().nullish(), branchId: z.string().nullish(), stage: StageKey.optional(),
+    expectedClose: dateStr, wh: z.string().nullish(), amount: num('Estimated amount').optional(), source: z.string().trim().max(60).default(''), nextStep: z.string().trim().max(200).default(''),
+    date: dateStr.optional(), lines: z.array(Line).max(200).default([]),
+    // CRM stage 1: the currency the customer is quoted in (amounts stay in the company's own), who else is bidding, the contact, and who works on it with the owner
+    fx: FxIn, competitor: z.string().trim().max(120).default(''), contactId: z.string().nullish(), members: z.array(z.string().min(1)).max(50).optional() })
+  /** What both a new and a changed deal are checked for. */
+  const dealBody = async (tx: Tx, p: Principal, b: z.infer<typeof DealIn>) => {
+    const wh = await storeFor(tx, p, b.wh)
+    const lines = await cleanLines(tx, p.companyId, b.lines, true)
+    const amount = b.amount && D(b.amount).gt(0) ? D(b.amount).toFixed(2) : null
+    if (!lines.length && !amount) throw badRequest('Add item lines or an estimated amount.')
+    const [currency, rate] = await fxCols(tx, p.companyId, b.fx)
+    if (b.contactId && !(await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND id=$2 AND party_id=$3', [p.companyId, b.contactId, b.customerId])).rowCount) throw badRequest('Choose a contact of the deal\'s customer.')
+    return { wh, lines, amount: lines.length ? null : amount, currency, rate, contactId: b.contactId || null }
+  }
+  const saveDealLines = async (tx: Tx, p: Principal, id: string, lines: Awaited<ReturnType<typeof cleanLines>>) => {
+    let n = 0
+    for (const l of lines) await tx.query('INSERT INTO deal_line (company_id, deal_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+  }
+  /** Who works on the deal beside its owner: active users, whoever may see them. Someone already on it may stay. */
+  const saveMembers = async (tx: Tx, p: Principal, id: string, members: string[], ownerId: string | null) => {
+    const was = (await tx.query<{ user_id: string }>('SELECT user_id FROM deal_member WHERE company_id=$1 AND deal_id=$2', [p.companyId, id])).rows.map(r => r.user_id)
+    const want = [...new Set(members)].filter(u => u !== ownerId)
+    const add = want.filter(u => !was.includes(u))
+    if (add.length && (await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND active AND id = ANY($2)', [p.companyId, add])).rowCount !== add.length) throw badRequest('Choose the people working on the deal from the list of users.')
+    await tx.query('DELETE FROM deal_member WHERE company_id=$1 AND deal_id=$2 AND NOT (user_id = ANY($3))', [p.companyId, id, want])
+    for (const u of add) await tx.query('INSERT INTO deal_member (company_id, deal_id, user_id) VALUES ($1,$2,$3)', [p.companyId, id, u])
+  }
+
   app.post('/deals', async req => {
     const p = me(req)
     if (!can(p, 'crm', 'create')) throw forbidden('Your role cannot add deals.')
-    const b = z.object({ title: z.string().trim().max(200), customerId: z.string().min(1), owner: z.string().trim().max(80).default(''), ownerId: z.string().nullish(), branchId: z.string().nullish(), stage: StageKey.optional(),
-      expectedClose: dateStr, wh: z.string().nullish(), amount: num('Estimated amount').optional(), source: z.string().trim().max(60).default(''), nextStep: z.string().trim().max(200).default(''),
-      date: dateStr.optional(), lines: z.array(Line).max(200).default([]) }).parse(req.body)
+    const b = DealIn.parse(req.body)
     if (!b.title) throw badRequest('Give the deal a short title.')
     if (b.stage === 'Won' || b.stage === 'Lost') throw badRequest('A new deal starts open.')
     return withCompany(db, p.companyId, async tx => {
       const c = await partyFor(tx, p.companyId, b.customerId)
       const stage = b.stage ?? (await stagesOf(tx, p.companyId)).find(s => s.active)!.key, { first } = await requireStage(tx, p.companyId, stage)
-      const wh = await storeFor(tx, p, b.wh)
-      const lines = await cleanLines(tx, p.companyId, b.lines, true)
-      const amount = b.amount && D(b.amount).gt(0) ? D(b.amount).toFixed(2) : null
-      if (!lines.length && !amount) throw badRequest('Add item lines or an estimated amount.')
+      const x = await dealBody(tx, p, b)
       const owner = await ownerFor(tx, p, b)
-      const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id })
+      const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, x.wh), ownerId: owner.id })
       const date = b.date ?? today()
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'DEAL', date)
-      await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by, owner_id, branch_id)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-        [p.companyId, id, docNo, b.title, b.customerId, owner.name, stage, date, b.expectedClose, wh, lines.length ? null : amount, b.source, b.nextStep, p.userId, owner.id, branchId])
-      let n = 0
-      for (const l of lines) await tx.query('INSERT INTO deal_line VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty, l.price])
+      await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by, owner_id, branch_id, currency, fx_rate, competitor, contact_id)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+        [p.companyId, id, docNo, b.title, b.customerId, owner.name, stage, date, b.expectedClose, x.wh, x.amount, b.source, b.nextStep, p.userId, owner.id, branchId, x.currency, x.rate, b.competitor, x.contactId])
+      await saveDealLines(tx, p, id, x.lines)
+      if (b.members) await saveMembers(tx, p, id, b.members, owner.id)
       await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, date, stage, p.userId])
       if (c.stage === 'Lead' && !first) await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2`, [p.companyId, c.id])
       await audit(tx, p, 'create', 'deal', id, null, { docNo, ...b }, req.ip)
       return { id, docNo }
+    })
+  })
+
+  /** Change a deal that is not closed by a sales order. The customer stays; the stage has its own step. */
+  app.put('/deals/:id', async req => {
+    const p = me(req)
+    if (!can(p, 'crm', 'create')) throw forbidden('Your role cannot change deals.')
+    const b = DealIn.omit({ stage: true, date: true }).extend({ version: z.number().int().positive() }).parse(req.body)
+    if (!b.title) throw badRequest('Give the deal a short title.')
+    return withCompany(db, p.companyId, async tx => {
+      const id = (req.params as { id: string }).id
+      const d = (await tx.query<{ doc_no: string; so_id: string | null; customer_id: string; contact_id: string | null; owner: string; owner_id: string | null; branch_id: string | null; wh: string | null; version: number }>(
+        'SELECT doc_no, so_id, customer_id, contact_id, owner, owner_id, branch_id, wh, version FROM deal WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!d || !(await crmVisible(tx, p, 'deal', id))) throw notFound('Deal')
+      if (d.so_id) throw conflict(`${d.doc_no} is already converted to a sales order and is closed.`)
+      if (d.version !== b.version) throw conflict('Someone else changed this deal after you opened it. Reload and try again.')
+      if (b.customerId !== d.customer_id) throw badRequest('The customer of a deal cannot be changed. Add a new deal for the other customer.')
+      // a colleague helping from another branch may save the deal without having its store
+      const sameStore = !!b.wh && b.wh === d.wh
+      const x = await dealBody(tx, p, sameStore ? { ...b, wh: null } : b), wh = sameStore ? d.wh : x.wh
+      const owner = await ownerFor(tx, p, b, { id: d.owner_id, name: d.owner })
+      const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id }, { branchId: d.branch_id })
+      const read = async () => (await tx.query(`SELECT title, owner, branch_id AS "branchId", expected_close AS "expectedClose", wh, amount, source, next_step AS "nextStep", currency, fx_rate AS "fxRate", competitor, contact_id AS "contactId",
+          (SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=$1 AND l.deal_id=$2) AS lines,
+          (SELECT array_agg(u.name ORDER BY u.name) FROM deal_member m JOIN app_user u ON u.company_id=m.company_id AND u.id=m.user_id WHERE m.company_id=$1 AND m.deal_id=$2) AS "workingWith" FROM deal WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
+      const before = await read()
+      await tx.query(`UPDATE deal SET title=$3, owner=$4, owner_id=$5, branch_id=$6, expected_close=$7, wh=$8, amount=$9, source=$10, next_step=$11, currency=$12, fx_rate=$13, competitor=$14, contact_id=$15, updated_on=$16, version=version+1 WHERE company_id=$1 AND id=$2`,
+        [p.companyId, id, b.title, owner.name, owner.id, branchId, b.expectedClose, wh, x.amount, b.source, b.nextStep, x.currency, x.rate, b.competitor, x.contactId, today()])
+      await tx.query('DELETE FROM deal_line WHERE company_id=$1 AND deal_id=$2', [p.companyId, id])
+      await saveDealLines(tx, p, id, x.lines)
+      if (b.members) await saveMembers(tx, p, id, b.members, owner.id)
+      await audit(tx, p, 'update', 'deal', id, before, await read(), req.ip)
+      return { id, docNo: d.doc_no }
     })
   })
 
@@ -228,9 +291,8 @@ export async function crmRoutes(app: FastifyInstance) {
       }
       if (d.stage === b.stage && !b.soId) return { ok: true }
       const { first } = await requireStage(tx, p.companyId, b.stage)
-      const seq = Number((await tx.query<{ n: string }>('SELECT COALESCE(max(seq),0)+1 AS n FROM deal_stage_log WHERE company_id=$1 AND deal_id=$2', [p.companyId, d.id])).rows[0]!.n)
-      if (d.stage !== b.stage) await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, d.id, seq, today(), b.stage, p.userId])
-      await tx.query('UPDATE deal SET stage=$3, lost_reason=$4, so_id=COALESCE($5, so_id) WHERE company_id=$1 AND id=$2',
+      if (d.stage !== b.stage) await logStage(tx, p, d.id, b.stage)
+      await tx.query('UPDATE deal SET stage=$3, lost_reason=$4, so_id=COALESCE($5, so_id), version=version+1 WHERE company_id=$1 AND id=$2',
         [p.companyId, d.id, b.stage, b.stage === 'Lost' ? (b.reason || 'No reason given') : null, b.soId ?? null])
       if (b.soId) await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2`, [p.companyId, d.customer_id])
       else if (b.stage !== 'Lost' && !first) await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2 AND stage='Lead'`, [p.companyId, d.customer_id])

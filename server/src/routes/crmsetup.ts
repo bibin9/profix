@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { badRequest, can, canBranch, conflict, forbidden, notFound, permsCan, type Perms, type Principal } from '../access.js'
-import { ownersAllowed, stagesOf, type CrmTable, type Stage } from '../crmAccess.js'
+import { crmLimits, ownersAllowed, stagesOf, type CrmTable, type Stage } from '../crmAccess.js'
 import { me } from '../app.js'
 
 /* CRM Settings (CRM BRD, stage 0): the company's own deal stages, its sales teams, and matching the owner names typed
@@ -42,7 +42,9 @@ export async function crmSetupRoutes(app: FastifyInstance) {
       const people = users.filter(u => u.agent || permsCan(u.perms, 'crm', 'create') || permsCan(u.perms, 'sales', 'create'))
         .filter(u => (allowed ? allowed.includes(u.id) : u.id === p.userId || u.agent || p.branches === 'all' || u.all_branches || u.branches.some(b => canBranch(p, b))))
         .map(u => ({ id: u.id, name: u.name }))
-      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
+      // who may work on a deal beside its owner: anyone who works in the CRM or in sales, also in another team or branch
+      const colleagues = users.filter(u => u.agent || permsCan(u.perms, 'crm', 'view') || permsCan(u.perms, 'sales', 'view')).map(u => ({ id: u.id, name: u.name }))
+      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
     })
   })
 
@@ -77,6 +79,18 @@ export async function crmSetupRoutes(app: FastifyInstance) {
         ON CONFLICT (company_id, key) DO UPDATE SET label=$3, probability=$4, position=$5, committed=$6, active=$7`, [p.companyId, s.key, s.label, s.probability, i + 1, s.committed, s.active])
       await audit(tx, p, 'update', 'crm_stages', p.companyId, { stages: before }, { stages: next }, req.ip)
       return { stages: await stagesOf(tx, p.companyId) }
+    })
+  })
+
+  /** The company's limits: after how many days without anything happening an open deal is shown as inactive. */
+  app.put('/crm-setup/limits', async req => {
+    const p = me(req); manage(p)
+    const b = z.object({ inactiveDays: z.number().int('Enter whole days.').min(1, 'Enter 1 to 365 days.').max(365, 'Enter 1 to 365 days.') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await crmLimits(tx, p.companyId)
+      await tx.query('INSERT INTO crm_setting (company_id, inactive_days) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET inactive_days=$2', [p.companyId, b.inactiveDays])
+      await audit(tx, p, 'update', 'crm_limits', p.companyId, before, b, req.ip)
+      return crmLimits(tx, p.companyId)
     })
   })
 

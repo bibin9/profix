@@ -8,14 +8,14 @@ import { ActivityDone, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
 import { dealValue } from '../lib/engine'
 import { boardStages, stageLabel, stageProb } from '../lib/stages'
-import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { contactOnServer, contactStepOnServer, campaignStepOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
 import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
 import { DataTable } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
+import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
+import { ContactFields } from '../components/ContactFields'
 import { CampaignFields, blankCampaign, useSaveCampaign } from '../components/CampaignFields'
 import { LeadBulkBar } from '../drawers/CrmLeads'
 import { useSelection } from '../components/Selection'
@@ -34,7 +34,6 @@ export function ContactsPage() {
   const [touch, setTouch] = useState<{ id: string; note: string } | null>(null)
   const canEdit = can('crm', 'create')
   const rows = contacts(d).filter(c => kind === 'all' || c.partyType === kind).filter(c => !q.trim() || `${c.name} ${c.role} ${c.email} ${partyOf(d, c)?.name}`.toLowerCase().includes(q.trim().toLowerCase()))
-  const parties = f.partyType === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers
 
   return (
     <div>
@@ -47,16 +46,7 @@ export function ContactsPage() {
         <Kpi icon={<TrendingUp size={18} />} label="Not contacted in 60 days" value={String(contacts(d).filter(c => c.partyType === 'customer' && (!c.lastContact || c.lastContact < addDays(today(), -60))).length)} sub="customer contacts" tone="amber" />
       </div>
       {add && <Section title="New contact">
-        <div className="form-grid" data-testid="con-form">
-          <Field label="Name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} data-testid="con-name" /></Field>
-          <Field label="Works for"><select value={f.partyType} onChange={e => { const t = e.target.value as 'customer' | 'supplier'; setF({ ...f, partyType: t, partyId: (t === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers)[0]?.id ?? '' }) }}><option value="customer">A customer</option><option value="supplier">A supplier</option></select></Field>
-          <Field label="Company"><MasterSelect kind={f.partyType} newOnServer allowNew noOpen value={f.partyId} onChange={v => setF(x => ({ ...x, partyId: v }))} testid="con-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></Field>
-          <Field label="Job title"><input value={f.role} onChange={e => setF({ ...f, role: e.target.value })} placeholder="e.g. Procurement Manager" /></Field>
-          <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} data-testid="con-email" /></Field>
-          <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} data-testid="con-phone" /></Field>
-          <Field label="Marketing" wide><label className="check"><input type="checkbox" checked={f.optIn} onChange={e => setF({ ...f, optIn: e.target.checked })} /> Agreed to receive offers and news</label></Field>
-          <Field label="Main contact"><label className="check"><input type="checkbox" checked={!!f.primary} onChange={e => setF({ ...f, primary: e.target.checked })} /> The person to address documents to</label></Field>
-        </div>
+        <ContactFields f={f} setF={setF} />
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => addContact(dd, f, user.id), () => contactOnServer(f), 'Contact added.').then(done => { if (done) { setAdd(false); setF({ ...f, name: '', role: '', email: '', phone: '', primary: false }) } })} data-testid="con-save">Save contact</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {touch && <div className="inline-form" data-testid="con-touch">

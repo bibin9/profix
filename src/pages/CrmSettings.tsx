@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Pencil, Plus, Save } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tr, tf } from '../lib/i18n'
-import { crmMatchOwnerOnServer, crmStagesOnServer, crmTeamOnServer, crmUnmatchedOnServer, type SUnmatched } from '../lib/server'
-import { saveStages, saveTeam, stageDefs, stagesProblem, type CrmTeam, type DealStageDef } from '../lib/stages'
+import { crmLimitsOnServer, crmMatchOwnerOnServer, crmStagesOnServer, crmTeamOnServer, crmUnmatchedOnServer, type SUnmatched } from '../lib/server'
+import { saveInactiveDays, saveStages, saveTeam, stageDefs, stagesProblem, type CrmTeam, type DealStageDef } from '../lib/stages'
 import { WrapSelect } from '../components/MasterSelect'
 import { Badge, Btn, EmptyState, Field, Modal, PageHeader, Section } from '../components/ui'
 
@@ -23,7 +23,7 @@ export function CrmSettingsPage() {
         {([['stages', 'Pipeline stages'], ['teams', 'Sales teams'], ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`crm-tab-${k}`}>{tr(label)}</button>)}
       </div>}
-      {tab === 'stages' ? <Stages canEdit={canEdit} /> : tab === 'teams' ? <Teams /> : <Owners />}
+      {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} /></> : tab === 'teams' ? <Teams /> : <Owners />}
     </div>
   )
 }
@@ -64,6 +64,24 @@ function Stages({ canEdit }: { canEdit: boolean }) {
     {draft && <div className="save-bar" data-testid="stage-unsaved"><span role={problem ? 'alert' : undefined}>{problem ? tr(problem) : tr('Stages: changes not saved yet.')}</span>
       <Btn size="sm" variant="ghost" onClick={() => setDraft(null)} data-testid="stage-discard">Discard</Btn>
       <Btn size="sm" variant="primary" icon={<Save size={14} />} disabled={busy || !!problem} onClick={() => void save()} data-testid="stage-save">Save stages</Btn></div>}
+  </Section>
+}
+
+/* ================= when a deal counts as inactive ================= */
+function Limits({ canEdit }: { canEdit: boolean }) {
+  const { idx, act, server, serverAct, busy } = useApp()
+  const saved = idx.data.crmSetup?.inactiveDays ?? 14
+  const [v, setV] = useState<string | null>(null)
+  const days = Number(v ?? saved), bad = !Number.isInteger(days) || days < 1 || days > 365
+  const save = async () => {
+    const done = server ? await serverAct(() => crmLimitsOnServer(days), 'Saved.') !== undefined : act(d => saveInactiveDays(d, days), 'Saved.') !== false
+    if (done) setV(null)
+  }
+  return <Section title="Inactive deals">
+    <p className="small muted">{tr('An open deal with no change, stage move or activity for this many days is marked inactive on the pipeline.')}</p>
+    <div className="inline-form"><Field label="Inactive after (days)"><input type="number" min={1} max={365} step={1} disabled={!canEdit} value={v ?? saved} onChange={e => setV(e.target.value)} data-testid="inactive-days" /></Field>
+      {canEdit && v !== null && Number(v) !== saved && <Btn variant="primary" size="sm" icon={<Save size={14} />} disabled={busy || bad} onClick={() => void save()} data-testid="inactive-save">Save</Btn>}
+      {bad && <span role="alert" className="neg small">{tr('Enter 1 to 365 days.')}</span>}</div>
   </Section>
 }
 

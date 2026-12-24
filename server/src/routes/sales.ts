@@ -13,6 +13,7 @@ import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { fillBackOrders, clearBackOrder, reduceBackOrder, LIVE_SOURCE } from '../backorders.js'
+import { dealQuoted, dealToQuote, dealsWonBy } from './dealtools.js'
 import { me } from '../app.js'
 import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
@@ -594,7 +595,9 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
 
 const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
   // BRD 20 Dec (BR-104): true saves it as a draft; left out, it is submitted (ready to send), as a saved quotation was before
-  draft: z.boolean().default(false) })
+  draft: z.boolean().default(false),
+  // CRM stage 1: the deal it is made from; the deal keeps it, and is won when it is accepted
+  dealId: z.string().min(1).optional() })
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
   salesmanId: z.string().min(1).nullable().optional(),
@@ -1181,6 +1184,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const r = await tx.query<{ id: string; name: string; active: boolean; vat_treatment: string; currency: string }>(`SELECT id, name, active, vat_treatment, currency FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])
       const c = r.rows[0]
       if (!c || !c.active) throw notFound('Customer')
+      const deal = b.dealId ? await dealToQuote(tx, p, b.dealId, c.id) : null
       // the ship-from warehouse, when given, must be one of the quotation's branch
       if (b.wh && (await warehouse(tx, p.companyId, b.wh)).branchId !== b.branchId) throw badRequest('The warehouse is not in the quotation\'s branch.')
       await proc.requireStep(tx, p, 'sales', 'quotation', b.branchId)
@@ -1196,6 +1200,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tagFx(tx, 'quotation', p.companyId, id, fxc, priced.fxTotal)
       await audit(tx, p, 'create', 'quotation', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       await proc.pin(tx, p, 'quotation', id, b.branchId)
+      if (deal) await dealQuoted(tx, p, deal, { id, docNo }, req.ip)
       const q = (await readQuote(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'quotation', { ...q, actions: quoteActions(p, q) })
     })
@@ -1249,7 +1254,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot change quotations.')
     const id = (req.params as { id: string }).id
-    const b = QuoteIn.omit({ draft: true }).extend({ version: z.number().int().positive() }).parse(req.body)
+    const b = QuoteIn.omit({ draft: true, dealId: true }).extend({ version: z.number().int().positive() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const before = await readQuote(tx, p.companyId, id)
       if (!before || !canBranch(p, before.branchId)) throw notFound('Quotation')
@@ -1352,6 +1357,7 @@ export async function salesRoutes(app: FastifyInstance) {
       // the order's own trail starts with its creation, at the time it happened (its history no longer falls back to the
       // order date, which after midnight in Dubai sorted after the later steps)
       await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
+      await dealsWonBy(tx, p, [id], { id: soId, docNo }, req.ip)
       // the order follows the setup its quotation started with
       await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })
       await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: id, docNo: q.docNo, branchId: q.branchId, title: `Quotation ${q.docNo} accepted`, body: `${p.name} accepted ${q.docNo} for ${c.name}: sales order ${docNo}.` })
@@ -1422,6 +1428,7 @@ export async function salesRoutes(app: FastifyInstance) {
         await audit(tx, p, 'convert', 'quotation', q.id, { status: q.status }, { status: 'accepted', salesOrder: docNo, withQuotations: nos, ...(b.lines ? { edited: true } : {}) }, req.ip)
       }
       await audit(tx, p, 'create', 'sales_order', soId, null, { docNo, customerId: c.id, total: priced.total.toFixed(2), fromQuotations: nos }, req.ip)
+      await dealsWonBy(tx, p, qs.map(q => q.id), { id: soId, docNo }, req.ip)
       await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })
       await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: first.id, docNo: first.docNo, branchId: first.branchId, title: `Quotations ${nos} accepted`, body: `${p.name} accepted ${nos} for ${c.name}: one sales order ${docNo}.` })
       const o = (await readSO(tx, p.companyId, soId))!

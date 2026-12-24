@@ -22,6 +22,7 @@ import { ProfileView } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { LeadImport, LeadMerge } from './CrmLeads'
 import { CampaignForm } from '../components/CampaignFields'
+import { ContactForm } from '../components/ContactFields'
 import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, GRNMulti, DirectReturnNew, DNNew } from './AnyStage'
 import { SalesMulti } from './SalesMulti'
@@ -64,12 +65,12 @@ const TXN = new Set<DrawerSpec['kind']>([
   // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'unit-new', 'branch-new', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
-  'deal', 'deal-new', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'campaign-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
+  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'campaign-new', 'contact-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
   'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
-const CREATE = new Set<DrawerSpec['kind']>([...FULL, ...PANEL_FIRST, 'rfq-ask', 'invoice-new', 'deal-new', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
+const CREATE = new Set<DrawerSpec['kind']>([...FULL, ...PANEL_FIRST, 'rfq-ask', 'invoice-new', 'deal-new', 'deal-edit', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
 const isCreate = (d: DrawerSpec) => CREATE.has(d.kind) && !('id' in d && d.id)
 
 /** The open drawers, newest on top. Those underneath stay mounted but hidden, so a half-filled document keeps its
@@ -107,6 +108,8 @@ function one(d: DrawerSpec, k: string) {
     case 'so': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <SOView id={d.id} draft={x} />}</DraftLoader> : <OlderDoc key={k} kind="so" id={d.id}><SOView id={d.id} /></OlderDoc>
     case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} />
     case 'deal': return <DealView key={k} id={d.id} />
+    case 'deal-edit': return <DealNew key={k} editId={d.id} />
+    case 'contact-new': return <ContactForm key={k} pick={d.pick} typed={d.typed} partyId={d.partyId} />
     case 'deal-new': return <DealNew key={k} preset={d.preset} />
     case 'invoice-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SONew direct postingDraft={x} />}</DraftLoader> : <SONew key={k} direct customerId={d.customerId} />
     case 'receipt-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <ReceiptNew draft={x} />}</DraftLoader> : <ReceiptNew key={k} customerId={d.customerId} invoiceIds={d.invoiceIds} />

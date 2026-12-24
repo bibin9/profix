@@ -161,6 +161,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'quotation': 'The customer quotation. Tick several open quotations to put their lines on one sales order.',
   'quotes-due-by': 'The date suppliers should send their quotations by.',
   'quotes-in': 'How many suppliers have sent a quotation.',
+  'quoted-price': 'The price per unit you offer the customer for this item, before VAT. It starts at the customer\'s price or the list price.',
   'raised': 'The date it was raised.',
   'rate': 'The price per unit, in the document\'s currency, before discount and VAT.',
   'rate-on-the-day': 'The exchange rate on the date of the payment.',

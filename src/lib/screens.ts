@@ -41,7 +41,7 @@ export const DRAWER_SCREEN: Record<string, string> = {
   'item': 'inventory:items', 'item-new': 'inventory:items', 'item-edit': 'inventory:items', 'unit-new': 'inventory:units',
   'transfer': 'inventory:transfers', 'transfer-new': 'inventory:transfers', 'transfer-request-new': 'inventory:transfers', 'ste': 'inventory:entries', 'ste-new': 'inventory:entries', 'count-new': 'inventory:count', 'stock-figure': 'inventory:stock',
   'party-new': 'crm:customers', 'party-edit': 'crm:customers', 'party': 'crm:customers',
-  'lead': 'crm:leads', 'lead-new': 'crm:leads', 'lead-import': 'crm:leads', 'lead-merge': 'crm:leads', 'campaign-new': 'crm:campaigns', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'activity-new': 'crm:activities',
+  'lead': 'crm:leads', 'lead-new': 'crm:leads', 'lead-import': 'crm:leads', 'lead-merge': 'crm:leads', 'campaign-new': 'crm:campaigns', 'contact-new': 'crm:contacts', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'deal-edit': 'crm:pipeline', 'activity-new': 'crm:activities',
   'enquiry': 'sales:enquiries', 'enquiry-new': 'sales:enquiries', 'enquiry-edit': 'sales:enquiries', 'quote': 'sales:quotations', 'quote-new': 'sales:quotations', 'quote-edit': 'sales:quotations', 'quote-multi': 'sales:quotations',
   'so': 'sales:orders', 'so-new': 'sales:orders', 'so-multi': 'sales:orders', 'dn-new': 'sales:orders', 'dn': 'sales:orders',
   'invoice': 'sales:invoices', 'invoice-new': 'sales:invoices', 'srn': 'sales:returns', 'srn-new': 'sales:returns', 'return-multi': 'sales:returns', 'ret-direct': 'sales:returns', 'salesman-new': 'sales:salesmen',

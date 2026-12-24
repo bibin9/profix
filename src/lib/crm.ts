@@ -6,7 +6,7 @@ import { openStages } from './stages'
 import type { Data, Party, Deal, DealStage } from './types'
 import { PostingError, nextNo, addParty, createDeal, moveDeal, createEnquiry, quoteEnquiry } from './engine'
 import { audit } from './approvals'
-import { addDays, round2, today, uid } from './util'
+import { daysBetween, addDays, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
@@ -316,16 +316,26 @@ export function activitiesFor(d: Data, kind: RelatedKind, id: string) {
 }
 
 /* ---------------- deals: quotation, lost reason ---------------- */
+/** The deal's quotation while it is still being worked on: the deal goes on through it, not beside it. A declined one is over. */
+export const liveQuote = (d: Data, deal: Deal) => (deal.quoteId ? d.quotations.find(q => q.id === deal.quoteId && q.status !== 'Declined') : undefined)
+/** The last day something happened with a deal: it was made, moved, changed, quoted, or an activity was booked or done. */
+export const dealTouched = (d: Data, deal: Deal): string => deal.lastTouch ?? [deal.created, ...deal.history.map(h => h.date), ...activitiesFor(d, 'deal', deal.id).flatMap(a => [a.created, a.doneOn ?? ''])].reduce((m, x) => (x > m ? x : m), '')
+/** How many days an open deal has been quiet, when that is long enough to be shown as inactive; else 0. */
+export function dealQuietDays(d: Data, deal: Deal, on = today()): number {
+  if (deal.stage === 'Won' || deal.stage === 'Lost') return 0
+  const n = daysBetween(dealTouched(d, deal), on)
+  return n >= (d.crmSetup?.inactiveDays ?? 14) ? n : 0
+}
 export const LOST_REASONS = ['Price too high', 'Went with a competitor', 'No budget', 'Project cancelled or delayed', 'No response', 'Delivery time', 'Other'] as const
 /** Turn a deal into a draft quotation with its lines (through an enquiry, so the sales flow stays one path). The deal moves to Proposal. */
 export function quoteDeal(d: Data, id: string, by: string, on = today()) {
   const deal = d.deals.find(x => x.id === id) ?? fail('Deal not found.')
-  if (deal.quoteId && d.quotations.some(q => q.id === deal.quoteId)) fail(`${deal.no} already has quotation ${d.quotations.find(q => q.id === deal.quoteId)!.no}.`)
+  { const q = liveQuote(d, deal); if (q) fail(`${deal.no} already has quotation ${q.no}.`) }
   if (deal.soId) fail(`${deal.no} is already converted to a sales order.`)
   if (deal.stage === 'Lost') fail(`${deal.no} is lost. Reopen it by moving it to another stage first.`)
   if (!deal.lines.length) fail(`${deal.no} has no item lines yet. Edit the deal and add the items to quote.`)
   const e = createEnquiry(d, { customerId: deal.customerId, source: 'Email', subject: deal.title, owner: deal.owner, wh: deal.wh, lines: deal.lines, date: on })
-  const q = quoteEnquiry(d, e.id, { draft: true, by, date: on })
+  const q = quoteEnquiry(d, e.id, { draft: true, by, date: on, ...(deal.fx ? { fx: deal.fx } : {}) })
   deal.quoteId = q.id
   if (['Lead', 'Qualified'].includes(deal.stage) && openStages(d).some(s => s.key === 'Proposal')) moveDeal(d, deal.id, 'Proposal', on)
   audit(d, by, deal.id, deal.no, 'Quotation prepared', q.no)

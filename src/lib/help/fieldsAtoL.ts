@@ -112,6 +112,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'by-transfer': 'The quantity to bring from another warehouse to meet this request, instead of buying.',
   'calling-code': 'The country dialling code of the phone number, such as +971. It follows the country; change it for a number from elsewhere.',
   'came-from': 'Where the candidate heard of the job or was found, for example a referral or a job site.',
+  'competitor': 'Who else is quoting for this deal, if you know. It helps to price the offer and to see later whom you lose to.',
+  'inactive-after': 'How many days an open deal may go with no change, stage move or activity before the pipeline marks it inactive.',
   'campaign': 'The marketing campaign this lead or deal came from. Tag it so the campaign\'s results count it.',
   'card': 'The amount paid by card.',
   'card-provider': 'The company that issues the salary card, for employees paid through a card instead of a bank account.',

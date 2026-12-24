@@ -16,9 +16,11 @@ export type CrmTable = 'crm_lead' | 'deal' | 'crm_activity' | 'enquiry'
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`
 const MY_TEAMS = (p: Principal, c: string) => `SELECT tm.user_id FROM crm_team t JOIN crm_team_member tm ON tm.company_id=t.company_id AND tm.team_id=t.id WHERE t.company_id=${c} AND t.active AND t.manager_id=${lit(p.userId)}`
 
-/** The rule for one alias (a table with company_id, branch_id, owner_id and created_by), or '' when this person sees every record. */
-function rule(p: Principal, a: string): string {
-  const mine = `${a}.owner_id=${lit(p.userId)}`
+/** The rule for one alias (a table with company_id, branch_id, owner_id and created_by), or '' when this person sees every record.
+ *  A deal also belongs to the people working on it beside its owner. */
+function rule(p: Principal, a: string, table: CrmTable): string {
+  const helps = table === 'deal' ? ` OR EXISTS (SELECT 1 FROM deal_member dm WHERE dm.company_id=${a}.company_id AND dm.deal_id=${a}.id AND dm.user_id=${lit(p.userId)})` : ''
+  const mine = `${a}.owner_id=${lit(p.userId)}${helps}`
   const parts: string[] = []
   if (p.branches !== 'all') parts.push(`(${a}.branch_id IS NULL${p.branches.length ? ` OR ${a}.branch_id IN (${p.branches.map(lit).join(',')})` : ''} OR ${mine})`)
   const own = `${mine} OR (${a}.owner_id IS NULL AND ${a}.created_by=${lit(p.userId)})`
@@ -28,12 +30,12 @@ function rule(p: Principal, a: string): string {
 }
 /** A SQL condition (starting with AND) that keeps only the records this person may see; empty when they may see all. */
 export function crmSql(p: Principal, alias: string, table: CrmTable): string {
-  const r = rule(p, alias)
+  const r = rule(p, alias, table)
   if (!r) return ''
   if (table !== 'crm_activity') return ` AND ${r}`
   return ` AND ((${r})
-    OR (${alias}.rel_kind='lead' AND EXISTS (SELECT 1 FROM crm_lead vl WHERE vl.company_id=${alias}.company_id AND vl.id=${alias}.rel_id AND ${rule(p, 'vl')}))
-    OR (${alias}.rel_kind='deal' AND EXISTS (SELECT 1 FROM deal vd WHERE vd.company_id=${alias}.company_id AND vd.id=${alias}.rel_id AND ${rule(p, 'vd')})))`
+    OR (${alias}.rel_kind='lead' AND EXISTS (SELECT 1 FROM crm_lead vl WHERE vl.company_id=${alias}.company_id AND vl.id=${alias}.rel_id AND (${rule(p, 'vl', 'crm_lead')})))
+    OR (${alias}.rel_kind='deal' AND EXISTS (SELECT 1 FROM deal vd WHERE vd.company_id=${alias}.company_id AND vd.id=${alias}.rel_id AND (${rule(p, 'vd', 'deal')}))))`
 }
 /** May this person see that one record? */
 export async function crmVisible(tx: Tx, p: Principal, table: CrmTable, id: string): Promise<boolean> {
@@ -143,6 +145,10 @@ export const DEFAULT_STAGES: Stage[] = [
 export async function stagesOf(tx: Tx, companyId: string): Promise<Stage[]> {
   const r = (await tx.query<Stage>('SELECT key, label, probability, committed, active FROM crm_stage WHERE company_id=$1 ORDER BY active DESC, position, key', [companyId])).rows
   return r.length ? r : DEFAULT_STAGES
+}
+/** The company's own CRM limits, or the defaults. */
+export async function crmLimits(tx: Tx, companyId: string): Promise<{ inactiveDays: number }> {
+  return (await tx.query<{ inactiveDays: number }>('SELECT inactive_days AS "inactiveDays" FROM crm_setting WHERE company_id=$1', [companyId])).rows[0] ?? { inactiveDays: 14 }
 }
 /** A stage a deal may move to: one of the company's own in use, Won or Lost. */
 export async function requireStage(tx: Tx, companyId: string, key: string): Promise<{ first: boolean }> {

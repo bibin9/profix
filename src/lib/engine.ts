@@ -752,6 +752,8 @@ export function acceptQuote(d: Data, id: string, date = today()): SalesOrder {
   if (q.validUntil < date) fail(`${q.no} expired on ${q.validUntil}. Issue a new quotation.`)
   const so = createSO(d, { customerId: q.customerId, wh: q.wh, lines: q.lines, date, by: q.createdBy ?? q.owner, ...(q.fx ? { fx: q.fx } : q.inAed ? { fx: { currency: currencyCode() } } : {}) })
   so.quoteId = q.id
+  // the deal it was made from is won with this order
+  for (const deal of d.deals) if (deal.quoteId === q.id && !deal.soId) { if (deal.stage !== 'Won') moveDeal(d, deal.id, 'Won', date); deal.soId = so.id; deal.lostReason = undefined }
   q.status = 'Accepted'; q.decidedOn = date; q.soId = so.id
   const c = d.customers.find(x => x.id === q.customerId)
   if (c) c.stage = 'Customer'

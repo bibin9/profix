@@ -194,7 +194,7 @@ interface SInvList { id: string; docNo: string; date: string; dueDate: string; c
 interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
 interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
-interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
+interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; quoteId: string | null; currency: string | null; fxRate: string | null; competitor: string; contactId: string | null; members: string[]; version: number; lastTouch: string; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { reversed?: boolean; advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; branchId?: string | null; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { reversed?: boolean; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
@@ -690,7 +690,8 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   d.targetsBySalesman = true
   d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, ...crmOwn(x), stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: x.wh ?? wh0,
     lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
-    ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}) }))
+    ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}),
+    ...(x.quoteId ? { quoteId: x.quoteId } : {}), ...(x.currency ? { fx: { currency: x.currency, rate: n(x.fxRate ?? '1') } } : {}), ...(x.competitor ? { competitor: x.competitor } : {}), ...(x.contactId ? { contactId: x.contactId } : {}), members: x.members, version: x.version, lastTouch: x.lastTouch, ...(x.wh ? {} : { noStore: true }) }))
   d.salesReturns = cns.map((c): SalesReturn => {
     const back = d.movements.filter(m => m.docId === c.id)
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
@@ -1038,10 +1039,10 @@ export const markQuoteSentOnServer = (id: string, via: 'email' | 'whatsapp' | 'h
 /** A quotation to a customer, from the branch of the warehouse chosen. */
 type QLineIn = { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }
 const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(l.tax ? { taxCode: l.tax } : {}) }))
-export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean; validDays?: number }) =>
+export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean; validDays?: number; dealId?: string }) =>
   // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
   // BRD 20 Dec (BR-104): draft saves it as a draft; left out, it is submitted (ready to send)
-  api<SQuote & { autoSubmit?: AutoSubmit }>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}), ...(q.validDays ? { validDays: q.validDays } : {}) })
+  api<SQuote & { autoSubmit?: AutoSubmit }>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}), ...(q.validDays ? { validDays: q.validDays } : {}), ...(q.dealId ? { dealId: q.dealId } : {}) })
 /** BRD 20 Dec (BR-105): change a quotation that is not accepted or declined; customer and branch stay, validity keeps its length. */
 export const updateQuoteOnServer = (id: string, q: { customerId: string; branchId: string; wh?: string; date: string; validDays: number; version: number; lines: QLineIn[]; fx?: { currency: string; rate: number } }) =>
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
@@ -1062,9 +1063,15 @@ export async function quoteEnquiryOnServer(e: { id: string; customerId: string; 
   return q
 }
 /** CRM: a pipeline deal, with item lines or an estimated amount. */
-export const dealOnServer = (x: { title: string; customerId: string; owner: string; ownerId?: string; branchId?: string | null; stage: string; expectedClose: string; wh?: string; amount?: number; source?: string; nextStep?: string; lines: { sku: string; qty: number; price: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/deals', { title: x.title, customerId: x.customerId, ...ownBody(x), stage: x.stage, expectedClose: x.expectedClose, ...(x.wh ? { wh: x.wh } : {}),
-    ...(x.amount ? { amount: dec(x.amount, 2) } : {}), source: x.source ?? '', nextStep: x.nextStep ?? '', lines: x.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })) })
+export interface SDealIn { title: string; customerId: string; owner: string; ownerId?: string; branchId?: string | null; stage: string; expectedClose: string; wh?: string; amount?: number; source?: string; nextStep?: string
+  lines: QLineIn[]; fx?: { currency: string; rate: number }; competitor?: string; contactId?: string; members?: string[] }
+/** A new deal, or (with its id and version) the changes to one. */
+export const dealOnServer = (x: SDealIn, was?: { id: string; version: number }) =>
+  api<{ id: string; docNo: string }>(was ? 'PUT' : 'POST', was ? `/deals/${was.id}` : '/deals', { title: x.title, customerId: x.customerId, ...ownBody(x), ...(was ? { version: was.version } : { stage: x.stage }), expectedClose: x.expectedClose, ...(x.wh ? { wh: x.wh } : {}),
+    ...(x.amount ? { amount: dec(x.amount, 2) } : {}), source: x.source ?? '', nextStep: x.nextStep ?? '', competitor: x.competitor ?? '', contactId: x.contactId || null, ...(x.members ? { members: x.members } : {}),
+    ...(x.fx && x.fx.currency !== currencyCode() ? { fx: { currency: x.fx.currency, rate: String(x.fx.rate) } } : {}), lines: x.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
+/** After how many quiet days an open deal is shown as inactive. */
+export const crmLimitsOnServer = (inactiveDays: number) => api('PUT', '/crm-setup/limits', { inactiveDays })
 export const dealStageOnServer = (id: string, stage: string, reason = '') => api('POST', `/deals/${id}/stage`, { stage, reason })
 /** A won deal becomes a sales order with its lines; the deal is then closed. */
 export async function convertDealOnServer(x: { id: string; customerId: string; wh: string; lines: { sku: string; qty: number; price: number }[] }) {

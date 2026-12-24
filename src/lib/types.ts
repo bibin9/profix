@@ -697,6 +697,11 @@ export interface Deal {
   amount?: number; source?: string; leadId?: string; contactId?: string; quoteId?: string; lostReason?: string; nextStep?: string
   /** Server: the user it belongs to (owner is their name) and its branch; no branch is every branch (CRM stage 0). */
   ownerId?: string; branchId?: string
+  /** CRM stage 1: the currency the customer is quoted in (amounts stay in the company's own) and who else is bidding. Server:
+   *  the users working on it beside the owner, its version, and the last day something happened with it. */
+  fx?: DocFx; competitor?: string; members?: string[]; version?: number; lastTouch?: string
+  /** Server: no store was chosen (wh is then the user's first store, for a document made from the deal). */
+  noStore?: boolean
 }
 
 export interface CompanyProfile {

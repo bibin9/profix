@@ -791,11 +791,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Drag a card to the next stage, or use its arrows.', see: 'Probability and the weighted forecast change with the stage.' },
       { do: 'Open the deal. Under Activities add a Task, Call or Meeting with a date, so the next step is never forgotten.' },
       { do: 'Click Create quotation.', see: 'A draft quotation opens with the deal\'s lines and the deal moves to Proposal.' },
-      { do: 'Click Edit to change the owner, close date, next step or estimated amount.' },
+      { do: 'Click Edit to change its items, amount, currency, competitor, contact, next step, owner or the colleagues working on it.' },
     ] },
     { title: 'Close it', clicks: [
       { do: 'Won: click Mark won and create sales order (or accept the quotation).' },
       { do: 'Lost: click Mark lost and choose why, such as Price too high.', see: 'CRM Reports totals lost deals by reason.' },
+    ] },
+    { title: 'See the deals as a list', clicks: [
+      { do: 'Click List beside the filters. Click a heading to sort. Board brings the columns back.', see: 'The same deals, with the same filters.' },
+      { do: 'In Show, choose the inactive deals, those past their expected close, or yours.' },
     ] },
   ], flows: ['lead-to-order'], terms: ['Pipeline', 'Lead', 'Activity'] },
   'crm:leads': { purpose: 'People who may buy, kept apart from customers until they are qualified. Each lead has a source, rating, owner and estimated value; converting it makes the customer, its contact and a deal in one step.', steps: [

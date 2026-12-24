@@ -7,7 +7,9 @@ import { PostingError } from './engine'
 export interface DealStageDef { key: string; label: string; probability: number; /** counted as committed in the forecast */ committed: boolean; active: boolean }
 export interface CrmTeam { id: string; name: string; managerId: string; members: string[]; active: boolean }
 /** What every CRM screen needs of the setup: stages, teams (managers only), and the users a record may be given to. */
-export interface CrmSetup { stages: DealStageDef[]; teams: CrmTeam[]; people: { id: string; name: string }[]; scope: 'all' | 'team' | 'own'; canEdit: boolean }
+export interface CrmSetup { stages: DealStageDef[]; teams: CrmTeam[]; people: { id: string; name: string }[]; scope: 'all' | 'team' | 'own'; canEdit: boolean
+  /** Server: everyone who may work on a deal beside its owner. */ colleagues?: { id: string; name: string }[]
+  /** An open deal with nothing happening for this many days is inactive (14 unless set). */ inactiveDays?: number }
 export const DEFAULT_STAGES: DealStageDef[] = [
   { key: 'Lead', label: 'Lead', probability: 10, committed: false, active: true }, { key: 'Qualified', label: 'Qualified', probability: 25, committed: false, active: true },
   { key: 'Proposal', label: 'Proposal', probability: 50, committed: false, active: true }, { key: 'Negotiation', label: 'Negotiation', probability: 75, committed: true, active: true },
@@ -56,4 +58,9 @@ export function saveTeam(d: Data, t: Omit<CrmTeam, 'id'> & { id?: string }, by: 
   const row: CrmTeam = { id: t.id ?? `team-${s.teams.length + 1}-${Date.now()}`, name, managerId: t.managerId, members: t.members.filter(m => m !== t.managerId), active: t.active }
   s.teams = t.id ? s.teams.map(x => (x.id === t.id ? row : x)) : [...s.teams, row]
   audit(d, by, row.id, 'CRM Settings', t.id ? 'Sales team changed' : 'Sales team added', name)
+}
+/** Demo: after how many quiet days an open deal is inactive. */
+export function saveInactiveDays(d: Data, days: number) {
+  if (!Number.isInteger(days) || days < 1 || days > 365) fail('Enter 1 to 365 days.')
+  setupOf(d).inactiveDays = days
 }

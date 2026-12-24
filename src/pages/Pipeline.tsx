@@ -4,9 +4,17 @@ import { useApp } from '../lib/store'
 import { dealValue, moveDeal, convertDeal } from '../lib/engine'
 import { convertDealOnServer, dealStageOnServer } from '../lib/server'
 import { type Deal, type DealStage } from '../lib/types'
-import { boardStages, isOpenStage, openStages, stageProb } from '../lib/stages'
-import { Btn, PageHeader } from '../components/ui'
-import { t } from '../lib/i18n'
+import { boardStages, isOpenStage, openStages, stageLabel, stageProb } from '../lib/stages'
+import { Badge, Btn, PageHeader } from '../components/ui'
+import { DataTable } from '../components/DataTable'
+import { useBranchName } from '../components/CrmFields'
+import { dealQuietDays, dealTouched, liveQuote } from '../lib/crm'
+import { fmtFx } from '../lib/currency'
+import { t, tf } from '../lib/i18n'
+
+type Show = 'all' | 'mine' | 'inactive' | 'late'
+const VIEW_KEY = 'profix.pipeline.view'
+const savedView = (): 'board' | 'list' => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'board' } catch { return 'board' } }
 
 /* a small picture and a hint for an empty stage (graphics review 11 Dec: "Drop a deal here alone looks unfinished") */
 const STAGE_HINT: Record<string, string | undefined> = {
@@ -28,7 +36,7 @@ function StageArt({ stage }: { stage: DealStage }) {
     </svg>
   )
 }
-import { cx, daysBetween, fmtAED, fmtAEDShort, shortDate, today } from '../lib/util'
+import { cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, round2, shortDate, today } from '../lib/util'
 import { customerStage } from '../lib/partyStage'
 
 const initials = (n: string) => n.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase()
@@ -40,8 +48,13 @@ export function Pipeline() {
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<DealStage | null>(null)
   const owners = [...new Set(idx.data.deals.map(d => d.owner))].sort()
+  const { user } = useApp(), branchName = useBranchName()
+  const [show, setShow] = useState<Show>('all')
+  const [view, setView] = useState<'board' | 'list'>(savedView)
+  const pickView = (v: 'board' | 'list') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window: not kept */ } }
   const deals = useMemo(() => idx.data.deals.filter(d => (owner === 'all' || d.owner === owner) &&
-    (!q.trim() || `${d.no} ${d.title} ${idx.customers.get(d.customerId)?.name}`.toLowerCase().includes(q.trim().toLowerCase()))), [idx, owner, q])
+    (show === 'all' || (show === 'mine' ? d.ownerId === user.id || !!d.members?.includes(user.id) || (!d.ownerId && d.owner === user.name.split(' ')[0]) : show === 'inactive' ? dealQuietDays(idx.data, d) > 0 : isOpenStage(d.stage) && d.expectedClose < today())) &&
+    (!q.trim() || `${d.no} ${d.title} ${idx.customers.get(d.customerId)?.name}`.toLowerCase().includes(q.trim().toLowerCase()))), [idx, owner, q, show, user])
   const open = deals.filter(d => isOpenStage(d.stage))
   const openValue = open.reduce((s, d) => s + dealValue(d), 0)
   const weighted = open.reduce((s, d) => s + dealValue(d) * stageProb(idx.data, d.stage), 0)
@@ -50,6 +63,10 @@ export function Pipeline() {
   const won = deals.filter(d => d.stage === 'Won'), lost = deals.filter(d => d.stage === 'Lost')
   const winRate = won.length + lost.length ? won.length / (won.length + lost.length) : 0
   const { can, server, serverAct } = useApp()
+  const multi = server && idx.data.branches.length > 1
+  const rows = view === 'list' ? deals.map(d => { const v = dealValue(d), quiet = dealQuietDays(idx.data, d)
+    return { _id: d.id, no: d.no, title: d.title, customer: idx.customers.get(d.customerId)?.name ?? '', key: d.stage, stage: stageLabel(idx.data, d.stage), value: v, cur: d.fx ? fmtFx(round2(v / d.fx.rate), d.fx.currency) : '', weighted: isOpenStage(d.stage) ? round2(v * stageProb(idx.data, d.stage)) : 0,
+      close: d.expectedClose, late: isOpenStage(d.stage) && d.expectedClose < today(), owner: d.owner, branch: branchName(d.branchId), next: d.nextStep ?? '', quote: idx.data.quotations.find(x => x.id === d.quoteId)?.no ?? '', touched: dealTouched(idx.data, d), quiet } }) : []
   const move = (d: Deal, stage: DealStage) => { if (!can('crm', 'post')) return; if (d.stage !== stage) { if (server) { if (!d.soId) void serverAct(() => dealStageOnServer(d.id, stage), `${d.no} moved to ${named(stage)}.`) } else act(x => moveDeal(x, d.id, stage), `${d.no} moved to ${named(stage)}.`) } }
 
   return (
@@ -65,9 +82,18 @@ export function Pipeline() {
       <div className="toolbar slim">
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter deals…" aria-label="Filter deals" /></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{owners.map(o => <option key={o}>{o}</option>)}</select></label>
+        <label className="tf inline"><span>Show</span><select value={show} onChange={e => setShow(e.target.value as Show)} data-testid="pipe-show"><option value="all">{t('All deals')}</option><option value="mine">{t('Mine and those I work on')}</option><option value="inactive">{tf('Inactive for {n} days or more', { n: idx.data.crmSetup?.inactiveDays ?? 14 })}</option><option value="late">{t('Past the expected close')}</option></select></label>
+        <div className="seg" role="tablist" aria-label={t('View')}>{([['board', 'Board'], ['list', 'List']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => pickView(k)} data-testid={`pipe-view-${k}`}>{t(l)}</button>)}</div>
         <span className="chips-count">Values exclude VAT · probability: {openStages(idx.data).map(s => `${s.label} ${s.probability}%`).join(', ')}</span>
       </div>
-      <div className="board" style={{ '--cols': columns.length } as CSSProperties} role="list" aria-label="Pipeline stages">
+      {view === 'list' && <div className="card table-card" data-testid="deal-list"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'deal', id: String(r._id) })} rowName={r => String(r.no)} empty={<span>{t('No deals here. Change the filters, or add one with New deal.')}</span>}
+        cols={[{ key: 'no', label: 'Deal' }, { key: 'title', label: 'Title' }, { key: 'customer', label: 'Customer' },
+          { key: 'stage', label: 'Stage', render: r => <Badge tone={r.key === 'Won' ? 'green' : r.key === 'Lost' ? 'red' : 'blue'}>{String(r.stage)}</Badge> },
+          { key: 'value', label: 'Value', type: 'aed', total: true, render: r => <>{fmtAED(Number(r.value))}{r.cur ? <span className="muted small nowrap"> {String(r.cur)}</span> : null}</> }, { key: 'weighted', label: 'Weighted', type: 'aed', total: true },
+          { key: 'close', label: 'Expected close', type: 'date', render: r => <span className={r.late ? 'neg' : ''}>{fmtDate(String(r.close))}</span> }, { key: 'owner', label: 'Owner' }, ...(multi ? [{ key: 'branch', label: 'Branch' }] : []),
+          { key: 'next', label: 'Next step' }, { key: 'quote', label: 'Quotation' },
+          { key: 'touched', label: 'Last activity', type: 'date', render: r => <>{fmtDate(String(r.touched))}{Number(r.quiet) > 0 && <> <Badge tone="amber">{tf('{n} days quiet', { n: Number(r.quiet) })}</Badge></>}</> }]} /></div>}
+      {view === 'board' && <div className="board" style={{ '--cols': columns.length } as CSSProperties} role="list" aria-label="Pipeline stages">
         {columns.map(({ key: stage, label }, ci) => {
           const col = deals.filter(d => d.stage === stage).sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
           const total = col.reduce((s, d) => s + dealValue(d), 0)
@@ -97,8 +123,10 @@ export function Pipeline() {
                         <b className="deal-value">{fmtAED(dealValue(d))}</b>
                         <span className={cx('deal-date', late && 'neg')} title="Expected close"><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${daysBetween(d.expectedClose, today())}d late` : ''}</span>
                       </div>
+                      {dealQuietDays(idx.data, d) > 0 && <div className="deal-quiet"><Badge tone="amber">{tf('Inactive for {n} days', { n: dealQuietDays(idx.data, d) })}</Badge></div>}
                       {d.stage === 'Won' && (d.soId
                         ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: d.soId! }) }}>{idx.data.salesOrders.find(s => s.id === d.soId)?.no} created</button>
+                        : liveQuote(idx.data, d) ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'quote', id: d.quoteId! }) }}>{tf('Open {no}', { no: liveQuote(idx.data, d)!.no })}</button>
                         : <Btn perm={['crm', 'post']} size="sm" variant="primary" icon={<FileText size={14} />} data-testid={`convert-${d.no}`} onClick={e => { e.stopPropagation(); if (server) { void serverAct(() => convertDealOnServer({ id: d.id, customerId: d.customerId, wh: d.wh, lines: d.lines }), r => `${d.no} converted into sales order ${r.docNo}.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }) }); return } let id = ''; if (act(x => { id = convertDeal(x, d.id).id }, `${d.no} converted into a sales order.`)) openDrawer({ kind: 'so', id }) }}>Create sales order</Btn>)}
                       {!d.soId && <div className="deal-move" onClick={e => e.stopPropagation()}>
                         <button className="icon-btn" aria-label={`Move ${d.no} back to ${back?.label ?? ''}`} disabled={!back} onClick={() => back && move(d, back.key)}><ChevronLeft size={15} /></button>
@@ -111,7 +139,7 @@ export function Pipeline() {
             </section>
           )
         })}
-      </div>
+      </div>}
     </div>
   )
 }
