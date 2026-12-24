@@ -6,12 +6,14 @@ import type { Quotation } from './types'
  * - Pending Approval: an approval rule in Workflow Studio holds it, sent for approval or not yet
  * - Rejected: the approver rejected it, or the customer declined it
  * - Expired: the expiry date passed before it was accepted or declined (those keep their own status)
+ * - Revised: a newer version of it was made (CRM stage 1)
  * - Draft: only while the company keeps the draft step for quotations
  */
-export type QuoteApproval = 'Draft' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Expired'
+export type QuoteApproval = 'Draft' | 'Pending Approval' | 'Approved' | 'Rejected' | 'Expired' | 'Revised'
 export const QUOTE_APPROVALS: readonly QuoteApproval[] = ['Pending Approval', 'Approved', 'Rejected', 'Expired']
 
 export function quoteApproval(q: Pick<Quotation, 'status' | 'proc'>, expired: boolean): QuoteApproval {
+  if (q.status === 'Revised') return 'Revised'
   if (q.status === 'Accepted') return 'Approved'
   if (q.status === 'Declined') return 'Rejected'
   if (expired) return 'Expired'

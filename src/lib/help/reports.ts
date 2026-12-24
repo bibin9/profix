@@ -14,17 +14,17 @@ export const REPORT_KEYS: { key: string; label: string }[] = [
 ]
 
 const where: Click = { do: 'Pick the branch and warehouse in the location picker at the top of the page. The chips under the filters show everything applied: click × on a chip to remove it, or Clear all.' }
-const chart = (title: string, what: string): Click => ({ do: `The ${title} chart shows ${what}. Click a bar or a slice of the Share of total donut to show only those rows in the table.`, see: 'A chip names the filter. Click the bar again, or × on the chip, to show every row.' })
+export const chart = (title: string, what: string): Click => ({ do: `The ${title} chart shows ${what}. Click a bar or a slice of the Share of total donut to show only those rows in the table.`, see: 'A chip names the filter. Click the bar again, or × on the chip, to show every row.' })
 const heads: Click = { do: 'Point at a column heading with a dotted underline to read what it means. On a phone, press and hold the heading.' }
 const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clicks: [
   { do: 'Click Columns to choose which columns show.' },
   { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
   { do: 'Click Export and choose Excel, PDF, CSV or HTML, or Print to print it.' },
 ] }
-const rep = (purpose: string, read: Click[], o: Partial<ScreenHelp> = {}): ScreenHelp =>
+export const rep = (purpose: string, read: Click[], o: Partial<ScreenHelp> = {}): ScreenHelp =>
   ({ purpose, steps: [{ title: 'Read the report', clicks: [where, ...read, heads] }, save], keys: REPORT_KEYS, ...o })
-const range: Click = { do: 'Set From and To, or pick a Period such as Last 7 days, Last 30 days or This month.' }
-const asOf: Click = { do: 'Change As of to see the figures on any earlier day.' }
+export const range: Click = { do: 'Set From and To, or pick a Period such as Last 7 days, Last 30 days or This month.' }
+export const asOf: Click = { do: 'Change As of to see the figures on any earlier day.' }
 
 export const REPORT_HELP: Record<string, ScreenHelp> = {
   'reports:stock-valuation': rep('Quantity and value on hand at each location on the as-of date, valued at moving average cost.', [

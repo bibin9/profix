@@ -1,3 +1,4 @@
+import { CrmSettingsPage } from './CrmSettings'
 import { SlideTab, useSlide } from '../components/Slide'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { CashVatPage } from '../components/CashVat'
@@ -94,6 +95,9 @@ import { Spark } from '../components/Kpi'
 import { byUnit, fmtByUnit } from '../lib/metrics'
 import type { Item, ModuleId } from '../lib/types'
 import { findItem } from '../drawers/common'
+import { MyWorkPage } from './MyWork'
+import { ConversationsPage } from './crm/Conversations'
+import { ComplaintsPage } from './crm/Complaints'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
@@ -489,7 +493,7 @@ function Enquiries() {
       { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
-const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Ready to send', 'Sent', 'Accepted', 'Declined', 'Expired', 'All']
+const QT_TABS: readonly string[] = ['Draft', 'Awaiting approval', 'Ready to send', 'Sent', 'Accepted', 'Declined', 'Expired', 'Revised', 'All']
 function Quotations() {
   const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
@@ -787,8 +791,12 @@ export function ModulePage({ route }: { route: Route }) {
     case 'crm/suppliers': return <Parties type="suppliers" />
     case 'crm/contacts': return <ContactsPage />
     case 'crm/leads': return <LeadsPage />
+    case 'crm/conversations': return <ConversationsPage />
+    case 'crm/complaints': return <ComplaintsPage />
+    case 'crm/my-work': return <MyWorkPage />
     case 'crm/activities': return <ActivitiesPage />
     case 'crm/forecast': return <ForecastPage />
+    case 'crm/settings': return <CrmSettingsPage />
     case 'crm/lead-rules': return <LeadRulesPage />
     case 'crm/reports': return <CrmReportsPage />
     case 'crm/campaigns': return <CampaignsPage />

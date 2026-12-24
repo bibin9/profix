@@ -1,5 +1,5 @@
 import { dealValue, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, stockLineValue, transitLines, whInScope, VAT_RATE, type Index } from './engine'
-import { STAGE_PROBABILITY } from './types'
+import { stageProb } from './stages'
 import { addDays, daysBetween, round2 } from './util'
 
 const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
@@ -87,7 +87,7 @@ export function pipeline(idx: Index, from: string, to: string) {
   const wonIn = idx.data.deals.filter(d => d.stage === 'Won' && (d.history.at(-1)?.date ?? '') >= from && (d.history.at(-1)?.date ?? '') <= to)
   const closed = idx.data.deals.filter(d => d.stage === 'Won' || d.stage === 'Lost')
   return {
-    open: round2(open.reduce((s, d) => s + dealValue(d), 0)), weighted: round2(open.reduce((s, d) => s + dealValue(d) * STAGE_PROBABILITY[d.stage], 0)), openCount: open.length,
+    open: round2(open.reduce((s, d) => s + dealValue(d), 0)), weighted: round2(open.reduce((s, d) => s + dealValue(d) * stageProb(idx.data, d.stage), 0)), openCount: open.length,
     won: round2(wonIn.reduce((s, d) => s + dealValue(d), 0)), winRate: closed.length ? closed.filter(d => d.stage === 'Won').length / closed.length : 0,
     lateCount: open.filter(d => d.expectedClose < to).length,
   }

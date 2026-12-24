@@ -154,7 +154,7 @@ test('every flow offers its own documents, and the tool holds only what fits it'
     const r = await ask(t.id, 'Something needs approval')
     assert.equal(r.b.status, 'question', t.flow); assert.equal(r.b.question, 'Which document?')
     const docs = seen[0].tools[0].input_schema.properties.approvals.items.properties.document.enum, steps = S.catalog.flows.find((f: any) => f.id === t.flow).steps.filter((s: any) => s.gate).map((s: any) => s.id)
-    assert.deepEqual(docs, steps)
+    assert.deepEqual(docs, steps.length ? steps : ['none'])
     assert.ok(!JSON.stringify(seen[0].tools).includes('"enum":[]'), 'an empty list is not a valid schema')
   }
 })

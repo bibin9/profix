@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
 import { can, isScreenBased, screenCan, roleDocsSql, type Principal } from '../access.js'
+import { crmSql, type CrmTable } from '../crmAccess.js'
 import { me } from '../app.js'
 import { POSTING_TYPES } from './postingDrafts.js'
 
@@ -22,6 +23,8 @@ const SALES = (p: Principal) => can(p, 'sales', 'view') || can(p, 'finance', 'vi
 const CRM = (p: Principal) => can(p, 'crm', 'view') || can(p, 'sales', 'view')
 /** Masters, enquiries and deals belong to no branch: $3 is still bound, so name its type. */
 /** Filled in per person when the query runs: documents by role (16 Dec). */
+/** Filled in the same way: the CRM records this person sees, by branch, team and owner (CRM stage 0). */
+const CRM_RULE = (alias: string, table: CrmTable) => `/*CRM:${alias}:${table}*/`
 const ROLE_DOCS = (alias: string) => `/*ROLE_DOCS:${alias}*/`
 /** The screen each result group belongs to: a role given screens one by one (16 Dec) searches only those. */
 const TYPE_SCREEN: Record<string, string> = {
@@ -87,11 +90,11 @@ export const SOURCES: Source[] = [
   { type: 'enquiries', label: 'Enquiries', allowed: CRM,
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, d.subject, d.status::text) AS sub, d.doc_date AS date, NULL AS ref
             FROM enquiry d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
-           WHERE d.company_id=$1 AND ${ANY_BR} AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.subject ILIKE $2) ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
+           WHERE d.company_id=$1 AND ${ANY_BR} AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.subject ILIKE $2)${CRM_RULE('d', 'enquiry')} ORDER BY d.doc_date DESC, d.doc_no DESC LIMIT $4` },
   { type: 'deals', label: 'Pipeline deals', allowed: CRM,
     sql: `SELECT d.id, d.doc_no || ' · ' || d.title AS title, concat_ws(' · ', c.name, d.stage::text) AS sub, NULL::date AS date, NULL AS ref
             FROM deal d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
-           WHERE d.company_id=$1 AND ${ANY_BR} AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.title ILIKE $2) ORDER BY d.doc_no DESC LIMIT $4` },
+           WHERE d.company_id=$1 AND ${ANY_BR} AND (d.doc_no ILIKE $2 OR c.name ILIKE $2 OR d.title ILIKE $2)${CRM_RULE('d', 'deal')} ORDER BY d.doc_no DESC LIMIT $4` },
   { type: 'purchase-orders', label: 'Purchase orders', allowed: p => can(p, 'procurement', 'view'),
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', s.name, NULLIF(d.supplier_ref, ''), d.status::text) AS sub, d.doc_date AS date, NULL AS ref
             FROM purchase_order d JOIN party s ON s.company_id=d.company_id AND s.id=d.supplier_id
@@ -189,7 +192,7 @@ export async function searchRoutes(app: FastifyInstance) {
       for (const s of SOURCES) {
         if (!s.allowed(p)) continue
         if (isScreenBased(p.perms) && TYPE_SCREEN[s.type] && !screenCan(p.perms, TYPE_SCREEN[s.type]!, 'view')) continue
-        const sql = s.sql.replace(/\/\*ROLE_DOCS:(\w+)\*\//g, (_m, a: string) => roleDocsSql(p, a)).replace('/*DRAFT_KINDS*/', draftKinds(p)).replace('/*RETURN_KINDS*/', returnKinds(p))
+        const sql = s.sql.replace(/\/\*ROLE_DOCS:(\w+)\*\//g, (_m, a: string) => roleDocsSql(p, a)).replace(/\/\*CRM:(\w+):(\w+)\*\//g, (_m, a: string, t: string) => crmSql(p, a, t as CrmTable)).replace('/*DRAFT_KINDS*/', draftKinds(p)).replace('/*RETURN_KINDS*/', returnKinds(p))
         const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(sql, [p.companyId, like, branches, q.limit])
         if (r.rows.length) out.push({ type: s.type, label: s.label, hits: r.rows.map(x => ({ id: x.id, title: x.title, sub: x.sub ?? '', date: x.date == null ? null : (x.date instanceof Date ? x.date.toISOString() : String(x.date)).slice(0, 10), ref: x.ref })) })
       }

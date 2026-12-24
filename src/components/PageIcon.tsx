@@ -1,6 +1,6 @@
 import {
   BarChart3, Boxes, ShoppingCart, BadgeDollarSign, Landmark, Users, IdCard, FolderKanban, Factory, ReceiptText, Database, Building2, Settings,
-  Package, Warehouse, ArrowLeftRight, PackageCheck, ClipboardList, FileText, HandCoins, Wallet, Banknote, MessageSquareText, FileSignature,
+  Package, Warehouse, ArrowLeftRight, PackageCheck, ClipboardList, FileText, HandCoins, Wallet, Banknote, MessageSquareText, MessageSquareWarning, FileSignature,
   Receipt, Undo2, Target, Kanban, CalendarCheck, CalendarDays, ListChecks, Clock3, Hammer, Truck, Scale, BookOpen, Percent, Contact, UserPlus,
 } from 'lucide-react'
 import { createElement, type ReactNode } from 'react'
@@ -24,7 +24,7 @@ const PAGE: Record<string, LucideIcon> = {
   'sales:invoices': Receipt, 'sales:returns': Undo2, 'sales:packages': Truck,
   'finance:bills': FileText, 'finance:supplier-payments': Wallet, 'finance:receipts': HandCoins,
   'finance:bank': Banknote, 'finance:balances': Scale, 'finance:journal': BookOpen, 'finance:vat': Percent,
-  'crm:leads': UserPlus, 'crm:pipeline': Kanban, 'crm:forecast': Target, 'crm:customers': Contact, 'crm:suppliers': Building2,
+  'crm:leads': UserPlus, 'crm:my-work': ListChecks, 'crm:conversations': MessageSquareText, 'crm:complaints': MessageSquareWarning, 'crm:pipeline': Kanban, 'crm:forecast': Target, 'crm:customers': Contact, 'crm:suppliers': Building2,
   'hr:employees': IdCard, 'hr:attendance': CalendarCheck, 'hr:leave': CalendarDays, 'hr:payroll': Banknote,
   'projects:tasks': ListChecks, 'projects:timesheets': Clock3, 'manufacturing:work-orders': Hammer,
 }

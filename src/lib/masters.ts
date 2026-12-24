@@ -1,3 +1,4 @@
+import { stageDefs } from './stages'
 import type { Data, ModuleId } from './types'
 import { isReportGroup } from './transactions'
 
@@ -28,6 +29,7 @@ export const MASTERS: MasterDef[] = [
   { id: 'categories', group: 'inventory', label: 'Item Categories', module: 'inventory', page: 'categories', blurb: 'The categories and groups items are filed and reported under.', count: d => new Set(d.items.map(i => i.group)).size },
   { id: 'price-lists', group: 'inventory', label: 'Price Lists', module: 'sales', page: 'price-lists', blurb: 'Selling prices for trade, wholesale or project customers.', count: d => (d.priceLists ?? []).length },
   { id: 'contacts', group: 'crm', label: 'Contacts', module: 'crm', page: 'contacts', blurb: 'The people at your customers and suppliers.', count: d => (d.contacts ?? []).length },
+  { id: 'crm-settings', group: 'crm', label: 'CRM Settings', module: 'crm', page: 'settings', blurb: 'The stages of your sales pipeline with the chance of winning at each, and your sales teams.', count: d => stageDefs(d).filter(s => s.active).length },
   { id: 'lead-rules', group: 'crm', label: 'Lead Scoring & Assignment', module: 'crm', page: 'lead-rules', blurb: 'Who gets each new lead (by city or in turn), and how leads are scored A to D.', count: d => (d.leadRouting?.owners ?? []).length },
   { id: 'employees', group: 'hr', label: 'Employees', module: 'hr', page: 'employees', blurb: 'Your staff: pay, visa, bank and joining details.', count: d => d.employees.filter(e => e.status !== 'Left').length },
   { id: 'devices', group: 'hr', label: 'Punching Machines', module: 'hr', page: 'devices', blurb: 'Attendance devices, staff device IDs and punch log imports.', count: d => (d.punchDevices ?? []).length },

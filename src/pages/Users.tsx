@@ -90,12 +90,16 @@ export function UsersRoles() {
   const [docsDraft, setDocsDraft] = useState<Record<string, boolean>>({})
   const docsOf = (r: Role) => (r.id in docsDraft ? docsDraft[r.id]! : !!r.roleDocsOnly)
   const setDocs = (r: Role, v: boolean) => setDocsDraft(d => { const out = { ...d }; if (v === !!r.roleDocsOnly) delete out[r.id]; else out[r.id] = v; return out })
-  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }) }
+  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }); setCrmDraft(d => { const out = { ...d }; delete out[id]; return out }) }
+  // CRM stage 0: which leads, deals, activities and enquiries the role sees; waits for Save role too
+  const [crmDraft, setCrmDraft] = useState<Record<string, NonNullable<Role['crmScope']>>>({})
+  const crmOf = (r: Role) => crmDraft[r.id] ?? r.crmScope ?? 'all'
+  const setCrm = (r: Role, v: NonNullable<Role['crmScope']>) => setCrmDraft(d => { const out = { ...d }; if (v === (r.crmScope ?? 'all')) delete out[r.id]; else out[r.id] = v; return out })
   // client list 23 Dec (DN-04): the right to deliver without stock, saved with the role like its ticks
   const [noStockDraft, setNoStockDraft] = useState<Record<string, boolean>>({})
   const noStockOf = (r: Role) => r.id === 'owner' || (r.id in noStockDraft ? noStockDraft[r.id]! : !!r.deliverNoStock)
   const setNoStock = (r: Role, v: boolean) => setNoStockDraft(d => { const out = { ...d }; if (v === !!r.deliverNoStock) delete out[r.id]; else out[r.id] = v; return out })
-  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft || r.id in noStockDraft
+  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft || r.id in noStockDraft || r.id in crmDraft
   // screen by screen (16 Dec, like WB ERP): each module opens to its screens, each with its own ticks
   const [openMods, setOpenMods] = useState<ReadonlySet<string>>(new Set())
   const toggleMod = (id: string) => setOpenMods(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -113,7 +117,7 @@ export function UsersRoles() {
     return scr ? tf('{name}: {on} of {of} module permissions, and rights on {n} single screens', { name: r.name, on: k.on, of: k.of, n: scr }) : tf('{name}: {on} of {of} permissions', { name: r.name, on: k.on, of: k.of }) }
   const saveRole = (r: Role) => { if (!dirty(r)) return
     const perms = permDraft[r.id] ?? r.perms, roleDocsOnly = docsOf(r)
-    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
+    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}), ...(r.id in crmDraft ? { crmScope: crmDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
     else if (act(d => { const y = d.roles.find(z => z.id === r.id)!; y.perms = perms; y.roleDocsOnly = roleDocsOnly }, `${r.name} saved.`) !== false) dropPerms(r.id) }
   // a module's screens in the grid: Home and Help always open, so they are not listed
   const screensOfModule = (m: typeof MODULES[number]) => m.pages.filter(pg => !(m.id === 'reports' && (pg.id === 'home' || pg.id === 'help')))
@@ -174,6 +178,16 @@ export function UsersRoles() {
           </Field>
           <span className="small muted">{tr('Applies to sales invoices and purchase bills: lists, panels, search and price history.')}</span>
         </div>
+        {server && <div className="role-docs" data-testid="role-crm">
+          <Field label="CRM records this role sees">
+            <select value={crmOf(role)} disabled={!editable || role.locked || !within(role)} onChange={e => setCrm(role, e.target.value as NonNullable<Role['crmScope']>)} data-testid="role-crm-scope">
+              <option value="all">{tr('Every record in its branches')}</option>
+              <option value="team">{tr('Records of the teams they manage, and their own')}</option>
+              <option value="own">{tr('Only their own records')}</option>
+            </select>
+          </Field>
+          <span className="small muted">{tr('Applies to leads, deals, activities and enquiries: lists, panels, search and reports. Teams are set in CRM > CRM Settings.')}</span>
+        </div>}
         {server && <div className="role-docs" data-testid="role-no-stock">
           <Field label="Delivery without stock">
             <select value={noStockOf(role) ? 'yes' : 'no'} disabled={!editable || role.locked || !within(role) || user.roleId !== 'owner'} onChange={e => setNoStock(role, e.target.value === 'yes')} data-testid="role-no-stock-pick">
