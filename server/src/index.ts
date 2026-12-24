@@ -88,3 +88,6 @@ setInterval(async () => {
   sending = true
   try { await sendAllDue(db) } catch (e) { console.error('approval emails failed:', (e as Error).message) } finally { sending = false }
 }, 30_000).unref()
+
+// The notes of which tables changed (changes.ts) are needed for a day at most: older ones are dropped every hour.
+setInterval(() => { withTx(db, tx => tx.query('SELECT change_log_trim()')).catch(e => console.error('trimming the change notes failed:', (e as Error).message)) }, 60 * 60_000).unref()

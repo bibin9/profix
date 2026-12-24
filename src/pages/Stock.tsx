@@ -1,3 +1,4 @@
+import { NewestNote } from '../components/NewestNote'
 import { tStatus, tf } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
@@ -27,6 +28,7 @@ export function StockEntries() {
         actions={<><Btn perm={['inventory', 'post']} variant="primary" icon={<PackageMinus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue' })} data-testid="ste-new-issue">Material issue</Btn>
           <Btn perm={['inventory', 'post']} icon={<PackagePlus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Receipt' })} data-testid="ste-new-receipt">Material receipt</Btn></>} />
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }}>{tStatus(o)}</button>)}{drafts.tab}</div></div>
+      <NewestNote list="stockEntries" held={(idx.data.stockEntries ?? []).length} />
       {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'ste', id: r._id })} empty={<EmptyState title="No stock entries">Issue or receive goods with the buttons above.</EmptyState>}
         cols={[{ key: 'no', label: 'Entry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'purpose', label: 'Purpose', render: r => <StatusBadge status={String(r.purpose)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'reason', label: 'Reason' }, { key: 'lines', label: 'Lines', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'by', label: 'By' }]} /></div>}
     </div>

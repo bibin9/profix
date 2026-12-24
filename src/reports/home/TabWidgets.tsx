@@ -11,6 +11,7 @@ import { useChartMotion } from '../../lib/motion'
 import { isScreenBased } from '../../lib/screens'
 import { addMonths } from '../../lib/salesperf'
 import { SERVER, api } from '../../lib/server'
+import { ChartLoading } from '../../components/ui'
 import { useApp, type Route } from '../../lib/store'
 import { currencyCode, cx, fmtDate, fmtQty, monthLabel } from '../../lib/util'
 import { FcTable } from '../charts/ChartCard'
@@ -91,7 +92,7 @@ export function DailyW(p: WP) {
       </span>{canOpen && <OpenLink label="Open Sales Performance" go={() => navigate({ module: 'reports', page: 'sales-performance' } as Route)} testid="hw-daily-sales" />}</>}
       foot={<span className="hw-legend">{(['met', 'near', 'below', 'holiday', 'off', 'future'] as const).map(k => <span key={k}><i className={`dg-key dg-${k}`} aria-hidden>{DAY_SIGN[k]}</i>{tr(DAY_WORDS[k])}</span>)}
         <span className="muted" data-testid="hw-daily-days">{tr(cal?.set ? 'Working days and holidays come from Working hours and holidays in Workflow Studio.' : 'Monday to Friday, until working hours and holidays are set in Workflow Studio.')}</span></span>}>
-      {!cal ? <div className="chart-loading" aria-busy="true" /> : !g.rows.length ? <Empty>{tr('No salespeople yet, and no sales in this month.')}</Empty> : <>
+      {!cal ? <ChartLoading /> : !g.rows.length ? <Empty>{tr('No salespeople yet, and no sales in this month.')}</Empty> : <>
         {noTarget && <p className="hd-hint" data-testid="hw-daily-notarget">{tr('No sales targets are set for this month. Set them in Sales Performance to see each day against its target.')}</p>}
         <div className="hw-table-wrap dg-wrap" ref={box} tabIndex={0} role="region" aria-label={tr('Daily sales against target')}><table className="hw-table dg" data-testid="hw-daily-tbl">
           <caption className="sr-only">{tr('Daily sales against target')}, {monthLabel(month)}</caption>
@@ -295,7 +296,7 @@ export function CheckW(p: WP) {
     <Frame cfg={p.cfg} title="Data checks" basis="list" sel={null} edit={p.edit} testid="hw-data-checks" meta={state.data ? (bad ? tf('{n} to look at', { n: bad }) : tr('Everything agrees')) : tr('Reading the books')}
       tools={<button type="button" className="hw-tool" onClick={() => setAgain(n => n + 1)} data-testid="hw-data-checks-again"><RefreshCw size={15} aria-hidden /><span>{tr('Check again')}</span></button>}
       foot={state.data && !state.data.whole ? <span className="muted" data-testid="hw-data-checks-part">{tr('The ledger and bank statement checks cover the whole company, so they show with All branches chosen and access to every branch.')}</span> : undefined}>
-      {state.error ? <Empty>{tr('The checks could not be read. Choose Check again.')}</Empty> : !state.data ? <div className="chart-loading" aria-busy="true" /> : <ul className="hd-checks">
+      {state.error ? <Empty>{tr('The checks could not be read. Choose Check again.')}</Empty> : !state.data ? <ChartLoading /> : <ul className="hd-checks">
         {state.data.checks.map(c => { const w = CHECKS[c.id]; if (!w) return null
           return <li key={c.id} className={c.ok ? 'ok' : 'bad'} data-testid={`hw-check-${c.id}`}>
             {c.ok ? <CheckCircle2 size={18} aria-label={tr('In order')} /> : <AlertTriangle size={18} aria-label={tr('To look at')} />}

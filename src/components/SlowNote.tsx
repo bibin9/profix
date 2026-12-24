@@ -26,7 +26,7 @@ export function SlowNote({ what, testid = 'slow-note' }: { what: string; testid?
   </span>
 }
 
-/** A chart's loading box, as before, that explains itself after a long wait. */
+/** A chart's loading box, as UAT's (it says Loading… in words, UAT 24 Dec), that explains itself after a long wait. */
 export function ChartLoading({ what = 'Loading the chart.', testid = 'chart-slow' }: { what?: string; testid?: string }) {
-  return <div className="chart-loading" aria-busy="true"><SlowNote what={what} testid={testid} /></div>
+  return <div className="chart-loading" role="status" aria-busy="true"><span className="chart-loading-text">{t('Loading…')}</span><SlowNote what={what} testid={testid} /></div>
 }

@@ -397,8 +397,12 @@ export interface ListValue { list: string; code: string; name: string; parent: s
 export interface BankAccountRec { id: string; account: string; ledgerName: string; bankName: string; accountName: string; accountNo: string; iban: string | null; swift: string | null; bankBranch: string; currency: string; branchId: string | null; costCentre: string | null; active: boolean; version: number; balance: string
   /** A bank kept in a foreign currency: its balance in that currency (null for a base-currency bank). */
   balanceFx?: string | null }
+/** The lists that hold only the newest 500 documents. */
+export type NewestList = 'quotations' | 'salesOrders' | 'salesReturns' | 'purchaseOrders' | 'goodsReceipts' | 'transfers' | 'stockEntries'
 export interface Data {
   version: number; seededOn: string; company: CompanyProfile
+  /** Server: how many documents each list has in all; the lists themselves hold the newest 500 (24 Dec). */
+  listTotals?: Partial<Record<NewestList, number>>
   /** Server only: the signed-in role may not see stock cost, so every cost on these books was withheld (sent as null).
    *  Cost-derived figures (gross profit, margin, stock value) then show as Restricted, never as zero (lib/costAccess). */
   costRestricted?: boolean

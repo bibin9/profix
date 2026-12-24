@@ -1,3 +1,4 @@
+import { SlideBar } from '../components/Slide'
 import { tCount, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
@@ -180,13 +181,13 @@ export function LeadsPage() {
         <Kpi icon={<TrendingUp size={18} />} label="Conversion rate" value={`${Math.round(s.conversionRate * 100)}%`} sub="of leads decided (converted or not qualified)" />
         <Kpi icon={<CalendarClock size={18} />} label="Follow-ups overdue" value={String(s.overdue)} sub={`${s.dueToday} due today`} tone={s.overdue ? 'amber' : 'teal'} onClick={() => openDrawer({ kind: 'activity-new' })} />
       </div>
-      <div className="toolbar slim">
+      <SlideBar testid="leads-bar"><div className="toolbar slim">
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by name, company, email or phone" aria-label="Filter leads" data-testid="lead-filter" /></label>
         <div className="seg" role="tablist">{LEAD_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lead-tab-${o}`}>{o === 'Unqualified' ? 'Not qualified' : o}</button>)}</div>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <label className="tf inline"><span>Source</span><select value={source} onChange={e => setSource(e.target.value)}><option value="all">All</option>{LEAD_SOURCES.map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{tCount(rows.length, 'lead', 'leads')}</span>
-      </div>
+      </div></SlideBar>
       <div className="card table-card" data-testid="lead-list"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'lead', id: String(r._id) })} rowName={r => String(r.no)}
         empty={<span>No leads here. Add one with New lead.</span>}
         cols={[{ key: 'no', label: 'Lead' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Company' }, { key: 'city', label: 'City' }, { key: 'source', label: 'Source' },

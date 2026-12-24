@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MODULES } from '../src/lib/store'
-import { LIBRARY, type LibTarget } from '../src/reports/builder'
+import { LIBRARY, type LibTarget } from '../src/reports/reportBuilder'
 import { CATEGORIES, hubEntries, hubSections, misView, needsSetup, catOf } from '../src/reports/mis/catalog'
 import { REPORT_AREAS, START_HERE, menuTargets, shownAreas, areaOf } from '../src/lib/reportMenu'
 import { REPORT_GROUPS, reportGroupLabel } from '../src/lib/transactions'

@@ -3,6 +3,7 @@
 // tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { SlideBar } from '../components/Slide'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
@@ -210,7 +211,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
         <Kpi label="VAT" value={type ? fmtAEDShort(money2('vat')) : '—'} sub={type ? t('On these documents') : t('Totals by type are below')} icon={<Scale size={18} />} />
         <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
       </div>}
-      <div className="toolbar slim" data-testid="reg-filters">
+      <SlideBar testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
         <label className="tf"><span>{side === 'sales' ? 'Customer' : 'Supplier'}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party"><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
@@ -223,7 +224,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
         {prices && <label className="tf"><span>Amount to</span><input type="number" min="0" inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} style={{ width: 110 }} data-testid="reg-max" /></label>}
         <label className="tf"><span>Search</span><input value={text} onChange={e => setText(e.target.value)} placeholder={t('Any part of a number, name or reference')} data-testid="reg-search" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'By line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`reg-${v ? 'lines' : 'summary'}`}>{t(l)}</button>)}</div>
-      </div>
+      </div></SlideBar>
       {err && <p className="field-error" data-testid="reg-error">{err}</p>}
       {r?.truncated && <p className="muted small" data-testid="reg-truncated">{t('Only the latest 5,000 documents are listed. Narrow the dates or filters to see the rest.')}</p>}
       {!detail ? <>
@@ -232,9 +233,9 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
           <Btn size="sm" onClick={() => exportSelectedCsv(cols, ticked, title[0])} data-testid="reg-sel-export">Export selected</Btn>
         </SelectBar>
         <div className="card table-card" data-testid="reg-table"><DataTable rows={rows} select={sel} onRowClick={x => open(x._doc as SDocRegRow)} cols={cols}
-          empty={<EmptyState title="No documents">{t('Nothing matches these dates and filters.')}</EmptyState>} /></div>
+          empty={r || err ? <EmptyState title="No documents">{t('Nothing matches these dates and filters.')}</EmptyState> : 'Loading…'} /></div>
       </> : <div className="card table-card" data-testid="reg-lines"><DataTable rows={lines} onRowClick={x => { const d = r?.rows.find(y => y.type === x._type && y.id === x._docId); if (d) open(d) }} cols={lineCols}
-        empty={<EmptyState title="No lines">{t('Nothing matches these dates and filters.')}</EmptyState>} /></div>}
+        empty={r || err ? <EmptyState title="No lines">{t('Nothing matches these dates and filters.')}</EmptyState> : 'Loading…'} /></div>}
       {r && prices && !detail && <div className="card" style={{ marginTop: 12 }} data-testid="reg-type-totals">
         <h3 style={{ margin: '0 0 8px' }}>{t('Totals by type')}</h3>
         <DataTable rows={types.map(x => ({ _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}

@@ -212,7 +212,7 @@ export function ServerEmployeesPage() {
       </div>
       <div className="card table-card" data-testid="emp-list"><DataTable tools rows={shown.map(e => ({ _id: e.id, no: e.empNo, name: e.name, designation: e.designation, department: e.department, branch: e.branchName, nationality: e.nationality, joinDate: e.joinDate,
           pay: n(e.monthlyPay), status: e.status === 'Left' ? 'Left' : e.onLeave ? 'On leave' : 'Active', docs: e.docs[0] ? docText(e.docs[0]) : '', urgent: !!e.docs[0] && e.docs[0].days < 15 }))}
-        onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No employees here."
+        onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty={data ? 'No employees here.' : 'Loading…'}
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
           { key: 'joinDate', label: 'Joined', type: 'date' }, { key: 'pay', label: 'Monthly pay', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
           { key: 'docs', label: 'Documents', render: r => r.docs ? <Badge tone={r.urgent ? 'red' : 'amber'}>{String(r.docs)}</Badge> : <span className="muted">OK</span> }]} /></div>
@@ -247,7 +247,7 @@ export function ServerDocumentsPage() {
         </div>
       </Section>}
       <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, empId: a.e.id, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
-        highlight={r => n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty="No document expires in this window."
+        highlight={r => n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty={rows ? 'No document expires in this window.' : 'Loading…'}
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'doc', label: 'Document' }, { key: 'date', label: 'Expires', type: 'date' },
           { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' },
           ...(canEdit ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: Row) => rn && rn.empId === r.empId && rn.doc === r.doc ? null : <Btn size="sm" onClick={e => { e.stopPropagation(); setRn({ empId: String(r.empId), name: String(r.name), doc: r.doc as 'Visa' | 'Emirates ID' | 'Passport', current: String(r.date), expiry: '', number: '' }) }} data-testid={`doc-renew-${r.no}-${String(r.doc).replace(' ', '-')}`}>Renew</Btn> }] : [])]} /></div>
@@ -334,7 +334,7 @@ export function ServerLeavePage() {
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }} data-testid={`lv-tab-${o}`}>{tr(o)}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}{drafts.tab}</div></div>
       {drafts.on ? drafts.table : <div className="card table-card" data-testid="lv-list"><DataTable tools rows={shown.map(x => ({ _id: x.id, no: x.docNo, name: x.name, type: x.type, from: x.from, to: x.to, days: n(x.days), status: x.status, by: x.requestedByName ?? '' }))}
-        onRowClick={r => { setOpen(String(r._id)); setAsking(false) }} empty="No leave requests here."
+        onRowClick={r => { setOpen(String(r._id)); setAsking(false) }} empty={d ? 'No leave requests here.' : 'Loading…'}
         cols={[{ key: 'no', label: 'Request' }, { key: 'name', label: 'Employee' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Working days', type: 'num' },
           { key: 'by', label: 'Requested by' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
     </div>

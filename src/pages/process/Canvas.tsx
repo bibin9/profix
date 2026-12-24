@@ -1,3 +1,5 @@
+import { cx } from '../../lib/util'
+import { SlideSide, useSlide } from '../../components/Slide'
 import '@xyflow/react/dist/base.css'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Background, Controls, EdgeLabelRenderer, BaseEdge, getSmoothStepPath, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, getStraightPath, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
@@ -90,6 +92,9 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
   const edit = !ro && !narrow
   const gate = step.gate!, docType = gate.docType
   const [sel, setSel] = useState('')
+  const side = useSlide(), putSide = useRef(side.put)
+  // a step picked on the chart is there to be read or changed: its settings slide back in
+  useEffect(() => { if (sel) putSide.current(false) }, [sel])
   const [drag, setDrag] = useState<What | null>(null)
   const [full, setFull] = useState(false)
   const [groupFor, setGroupFor] = useState<{ rule: string; at: number } | null>(null)
@@ -248,7 +253,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
       </div>
       {from}
       {narrow && !ro && <p className="small muted" data-testid="cv-narrow">{tx('On a small screen the chart is only shown. Use the Simple view to change it.')}</p>}
-      <div className="cv-body">
+      <div className={cx('cv-body', (!narrow || node) && side.off && 'cv-side-off')}>
         <div className={`cv-chart${drag ? ' cv-dragging' : ''}`} ref={box} dir="ltr" data-testid="cv-chart">
           <ReactFlow nodes={nodes} edges={edges} nodeTypes={NODES} edgeTypes={LINES} nodesConnectable={false} edgesFocusable={false} elementsSelectable deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={null}
             minZoom={0.2} maxZoom={1.6} zoomOnScroll={full} preventScrolling={full} zoomOnDoubleClick={false}
@@ -261,7 +266,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
             {map && <MiniMap pannable zoomable position="bottom-right" nodeClassName={n => `cv-mini-${(n.data as { n: ChartNode }).n.kind}`} style={{ width: 150, height: 96 }} />}
           </ReactFlow>
         </div>
-        {(!narrow || node) && <aside className="cv-side" aria-label={tx('Settings of the step')} data-testid="cv-side">
+        {(!narrow || node) && <SlideSide s={side} end stack={1100} label="Settings" away="Slide the settings panel away" back="Slide the settings panel back" testid="cv-panel"><aside className="cv-side" aria-label={tx('Settings of the step')} data-testid="cv-side">
           {!node ? <Overview rules={rules} names={names} found={found} onPick={pick} edit={edit} creditAsks={creditAsks} onReady={onReady} />
             : <><header><h3>{node.kind === 'rule' ? tf('Rule {n}', { n: node.ruleAt! + 1 }) : node.kind === 'level' ? tf('Approval {n}', { n: levelNo(node.rule!.levels, node.levelAt!) }) : node.kind === 'credit' ? tx('Built in') : node.kind === 'join' ? tx('Come together') : node.kind === 'start' ? tx('Start') : tx('End')}</h3>
               <button type="button" className="btn btn-ghost" onClick={() => setSel('')} aria-label={tx('Close')} data-testid="cv-side-close"><X size={16} /></button></header>
@@ -285,7 +290,7 @@ function Studio({ step, rules, others, onRules, setup, branchId, names, ro, narr
                   <RuleFlags r={node.rule!} onChange={r => onRules(changeRule(rules, r))} /></div>
                 : node.kind === 'level' ? <div className="cv-form" key={node.id}><LevelFields docType={docType} l={node.level!} no={node.levelAt! + 1} setup={setup} onChange={p => onRules(changeLevel(rules, node.rule!.id, node.levelAt!, p), 'name' in p || 'min' in p || 'escalateAfterHours' in p ? `level:${node.id}:${Object.keys(p)[0]}` : '')} onNewGroup={() => setGroupFor({ rule: node.rule!.id, at: node.levelAt! })} /></div>
                 : <Words node={node} names={names} />}</>}
-        </aside>}
+        </aside></SlideSide>}
       </div>
       {groupFor && <GroupPop setup={setup} onClose={() => setGroupFor(null)} onSaved={async id => { await reload(); const l = rules.find(r => r.id === groupFor.rule)?.levels[groupFor.at]; onRules(changeLevel(rules, groupFor.rule, groupFor.at, { groups: [...(l?.groups ?? []), id] })); setGroupFor(null) }} />}
     </div>

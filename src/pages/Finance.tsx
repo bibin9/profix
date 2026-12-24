@@ -30,7 +30,7 @@ import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, typ
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
 import type { Account, Payment } from '../lib/types'
 import { askedTab, BILLS_TAB_KEY, clearAskedTab, useStartTab } from '../lib/startTab'
-import { ChartLoading } from '../components/SlowNote'
+import { ChartLoading as SlowChartLoading } from '../components/SlowNote'
 
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
@@ -520,7 +520,7 @@ export function BankCash() {
           return <button key={b.code} className={cx('bank-card', account === b.code && 'on', round2(bal) < 0 && 'is-neg')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {tAccount(b.name)}</small><b>{fmtAED(bal)}</b>{round2(bal) < 0 && <small className="bank-neg-tag">{tr('Below zero')}</small>}</span></button>
         })}
       </div>
-      {canSee('finance') && <Suspense fallback={<ChartLoading testid="bank-chart-slow" />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
+      {canSee('finance') && <Suspense fallback={<SlowChartLoading testid="bank-chart-slow" />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
       <Section title="Reconciliation" className="rec-card">
         <div className="rec-grid">
           <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>

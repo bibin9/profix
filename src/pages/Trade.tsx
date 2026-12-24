@@ -27,7 +27,7 @@ import {
 import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, openingStockOnServer, amortizationOnServer, postAmortizationOnServer } from '../lib/server'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange } from '../lib/util'
-import { ChartLoading } from '../components/SlowNote'
+import { ChartLoading as SlowChartLoading } from '../components/SlowNote'
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
@@ -335,7 +335,7 @@ export function MonthlyAgeingPage() {
   const { server, shown } = useApp()
   // four charts (12 Dec): receivables and payables side by side by days past due, under the monthly table
   return <>{server ? <ServerMonthlyAgeingPage /> : <DemoMonthlyAgeingPage />}
-    {shown('finance') && <Suspense fallback={<ChartLoading testid="ageing-chart-slow" />}><AgeingCard /></Suspense>}</>
+    {shown('finance') && <Suspense fallback={<SlowChartLoading testid="ageing-chart-slow" />}><AgeingCard /></Suspense>}</>
 }
 
 function DemoMonthlyAgeingPage() {

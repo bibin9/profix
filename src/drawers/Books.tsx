@@ -135,7 +135,8 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
   const billable = idx.data.pos.filter(p => unbilledReceipts(idx.data, p.id).length || (server && canBillAhead(idx.data, p)))
   // raised from a supplier's screen (10 Dec): their unbilled orders if they have any, else a bill without an order
   const supBillable = supplierId ? billable.filter(p => p.supplierId === supplierId) : billable
-  const [mode, setMode] = useState<'po' | 'expense' | 'items'>(df.mode ?? (poTab && (poId || supBillable.length) ? 'po' : 'expense'))
+  // 24 Dec: goods bought without an order come before expenses, as the tab and as the start (item bills are server only)
+  const [mode, setMode] = useState<'po' | 'expense' | 'items'>(df.mode ?? (poTab && (poId || supBillable.length) ? 'po' : server ? 'items' : 'expense'))
   // goods bought without a PO (server): the bill receives them into this store
   const myWhs = idx.data.warehouses.filter(w => myBranches.some(b => b.id === w.branchId))
   const [wh, setWh] = useState(df.wh ?? (prefs.warehouse !== 'all' && myWhs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : myWhs.find(w => w.branchId === branchId)?.id ?? myWhs[0]?.id ?? ''))
@@ -278,7 +279,7 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
       <div>
       {server && !draft?.amend && <ReadBillButton again={!!reading} onRead={fillFrom} />}
       {reading && <BillPoints rows={points} newSupplier={reading.fill.newSupplier} onTick={tick} onSupplier={setSup} />}
-      <div className="seg" role="tablist" style={{ marginBottom: 12 }}>{poTab && <button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button>}<button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button>{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}</div>
+      <div className="seg" role="tablist" style={{ marginBottom: 12 }}>{poTab && <button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button>}{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}<button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button></div>
       {/* 14 Dec (combine pending documents): the supplier's received, unbilled orders on one bill */}
       {server && mode === 'po' && (supplierId ?? poDoc?.supplierId) && <PendingForParty kind="bill" partyId={(supplierId ?? poDoc?.supplierId)!} />}
       {/* round 3 (13 Dec): a supplier marked "UAE, not VAT registered" charges no VAT, and none on their bill can be claimed */}
