@@ -14,14 +14,19 @@ const fail = (m: string): never => { throw new PostingError(m) }
 export interface Contact {
   id: string; name: string; partyType: 'customer' | 'supplier'; partyId: string; role: string
   email: string; phone: string; primary?: boolean; optIn: boolean; lastContact?: string; note?: string
+  /** Server: the day they agreed or asked us to stop, how we know, and whether they asked to stop. */
+  consentOn?: string | null; consentHow?: string; optedOut?: boolean
 }
 export const CAMPAIGN_CHANNELS = ['Email', 'WhatsApp', 'Exhibition', 'Social media', 'Event'] as const
 export type CampaignChannel = typeof CAMPAIGN_CHANNELS[number]
 export type CampaignStatus = 'Planned' | 'Running' | 'Completed'
+/** Beyond the stage and the city (server): what they buy, their group, type or industry, and whether leads are asked as well. */
+export interface Segment { leads?: boolean; categories?: string[]; industries?: string[]; groupIds?: string[]; sku?: string; itemCategory?: string; bought?: 'within' | 'not-within' | 'never'; days?: number; minSales?: number }
 export interface Campaign {
   id: string; no: string; name: string; channel: CampaignChannel; start: string; end: string; budget: number; spent: number
   /** Who it goes to: contacts at customers in these lead stages and cities (empty = everyone), who agreed to marketing. */
   stages: string[]; cities: string[]; message: string; sentOn?: string; reached?: number; by: string
+  subject?: string; templateId?: string | null; segment?: Segment
 }
 
 /** The campaign the Campaigns screen opens on, when another screen asked for one. */
@@ -49,6 +54,16 @@ function setPrimaryIn(d: Data, c: Contact, party: Party) {
   c.primary = true
   // the company record shows its main contact
   party.contact = c.name; if (c.phone) party.phone = c.phone; if (c.email) party.email = c.email
+}
+export function editContact(d: Data, id: string, p: Pick<Contact, 'name' | 'role' | 'email' | 'phone'>, by: string) {
+  const c = contacts(d).find(x => x.id === id) ?? fail('Contact not found.'), party = partyOf(d, c) ?? fail('Company not found.'), email = p.email.trim()
+  if (!p.name.trim()) fail('Enter the contact\'s name.')
+  if (!email && !p.phone.trim()) fail('Enter an email or a phone number.')
+  if (!emailOk(email)) fail('That email address does not look right.')
+  if (email && contacts(d).some(x => x.id !== id && x.email.toLowerCase() === email.toLowerCase())) fail(`${email} is already a contact.`)
+  Object.assign(c, { name: p.name.trim(), role: p.role.trim(), email, phone: p.phone.trim() })
+  if (c.primary) setPrimaryIn(d, c, party)
+  audit(d, by, party.id, party.code, 'Contact changed', c.name)
 }
 export function makePrimary(d: Data, id: string, by: string) {
   const c = contacts(d).find(x => x.id === id) ?? fail('Contact not found.')
@@ -167,6 +182,8 @@ export interface Lead {
   disqualifyReason?: string; convertedOn?: string; customerId?: string; contactId?: string; dealId?: string
   /** CRM stage 1: a company (the default) or a person, its TRN, the products it asked about, and the leads merged into it. */
   partyType?: 'company' | 'individual'; trn?: string; items?: LeadItem[]; mergedFrom?: { id: string; no: string; name: string; on: string }[]
+  /** Agreed to marketing; the rest as on a contact (server). */
+  optIn?: boolean; optedOut?: boolean; consentOn?: string | null; consentHow?: string
 }
 export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting', 'Visit', 'Email'] as const
 export const REPEATS = ['Daily', 'Weekly', 'Monthly'] as const

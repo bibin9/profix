@@ -11,9 +11,10 @@ import { saveInactiveDays, saveStages, saveTeam, setupOf, stageDefs, stagesProbl
 import { ACTIVITY_TYPES } from '../lib/crm'
 import { allOutcomes, outcomesProblem, saveOutcomes, type Outcome } from '../lib/outcomes'
 import { WrapSelect } from '../components/MasterSelect'
+import { MessageTemplates } from './crm/MessageTemplates'
 import { Badge, Btn, EmptyState, Field, Modal, PageHeader, Section } from '../components/ui'
 
-type Tab = 'stages' | 'outcomes' | 'teams' | 'owners'
+type Tab = 'templates' | 'stages' | 'outcomes' | 'teams' | 'owners'
 export function CrmSettingsPage() {
   const { idx, server, can, branchesAllowed, navigate } = useApp()
   const setup = idx.data.crmSetup
@@ -24,11 +25,11 @@ export function CrmSettingsPage() {
     <div className="settings">
       <PageHeader title="CRM Settings" subtitle={<span className="muted">{tr('The stages of your sales pipeline and the sales teams. The CRM screens and figures use them.')}</span>} />
       {canEdit && <div className="seg role-tabs" role="tablist" data-testid="crm-set-tabs">
-        {([['stages', 'Pipeline stages'], ['outcomes', 'Activity outcomes'], ['teams', 'Sales teams'], ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
+        {([['stages', 'Pipeline stages'], ['outcomes', 'Activity outcomes'], ['teams', 'Sales teams'], ...(server ? [['templates', 'Message templates']] : []), ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`crm-tab-${k}`}>{tr(label)}</button>)}
       </div>}
       {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} />{server && can('settings', 'create') && <Section title="Automatic actions" actions={<Btn size="sm" icon={<Workflow size={14} />} onClick={() => { showFlow('crm'); navigate({ module: 'settings', page: 'process' } as Route) }} data-testid="crm-auto-open">Open Workflow Studio</Btn>}>
-        <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'outcomes' ? <Outcomes /> : tab === 'teams' ? <Teams /> : <Owners />}
+        <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'templates' ? <MessageTemplates /> : tab === 'outcomes' ? <Outcomes /> : tab === 'teams' ? <Teams /> : <Owners />}
     </div>
   )
 }

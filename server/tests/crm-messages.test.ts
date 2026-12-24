@@ -212,6 +212,11 @@ test('what a customer writes lands in the conversation once, tells the salespers
   // a lead who writes was contacted; a number nobody knows waits to be linked
   await post(inbound('971552223344', 'Interested', 'wamid.in.2')); assert.equal(((await ok(get('/api/leads', SAL))) as unknown as R[]).find(x => x.id === lead)!.status, 'Contacted')
   await post(inbound('971509998877', 'Do you sell cable?', 'wamid.in.3'))
+  // a customer with the number only on its own form, who can also be written to without adding a contact
+  await owner.query(`INSERT INTO party (company_id, id, code, kind, name, contact, email, phone) SELECT company_id, 'only-form', 'C-ONLY', 'customer', 'Form Only Trading', 'Samir', 'samir@form.example', '+971 50 777 6655' FROM party WHERE id=$1`, [party])
+  await post(inbound('971507776655', 'Is it ready?', 'wamid.in.9')); const f = (await ok(get('/api/conversations?q=ready', SAL))).rows[0]; assert.equal(f.key, 'customer:only-form'); assert.equal(f.person, 'Samir')
+  assert.deepEqual((await people('customer', 'only-form')).map(x => [x.kind, x.name, x.open]), [['customer', 'Samir', true]])
+  assert.equal((await ok(send('/api/messages', { about: { kind: 'customer', id: 'only-form' }, personId: 'only-form', channel: 'WhatsApp', body: 'Yes {contact}' }, SAL))).status, 'sent')
   const u = (await ok(get('/api/conversations?q=cable', SAL))).rows[0]; assert.equal(u.key, 'number:971509998877'); assert.equal((await ok(get('/api/conversations/number/971509998877', SAL))).rows.length, 1)
   assert.equal((await ok(send('/api/conversations/number/971509998877/link', { kind: 'customer', id: party }, SAL))).moved, 1)
   assert.equal((await ok(send('/api/conversations/handled', { key: `customer:${party}` }, SAL))).handled, 1)

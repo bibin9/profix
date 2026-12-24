@@ -23,6 +23,7 @@ import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { LeadImport, LeadMerge } from './CrmLeads'
 import { CustomerMerge } from './CustomerMore'
 import { CampaignForm } from '../components/CampaignFields'
+import { MessageForm } from '../components/Conversation'
 import { ContactForm } from '../components/ContactFields'
 import { ReceiptNew, DocPick } from './Direct'
 import { GRNNew, GRNView, GRNMulti, DirectReturnNew, DNNew } from './AnyStage'
@@ -66,7 +67,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'unit-new', 'branch-new', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
-  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
+  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
   'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
@@ -111,6 +112,7 @@ function one(d: DrawerSpec, k: string) {
     case 'deal': return <DealView key={k} id={d.id} />
     case 'deal-edit': return <DealNew key={k} editId={d.id} />
     case 'contact-new': return <ContactForm key={k} pick={d.pick} typed={d.typed} partyId={d.partyId} />
+    case 'message-new': return <MessageForm key={k} about={d.about} note={d.note} />
     case 'deal-new': return <DealNew key={k} preset={d.preset} />
     case 'invoice-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SONew direct postingDraft={x} />}</DraftLoader> : <SONew key={k} direct customerId={d.customerId} />
     case 'receipt-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <ReceiptNew draft={x} />}</DraftLoader> : <ReceiptNew key={k} customerId={d.customerId} invoiceIds={d.invoiceIds} />

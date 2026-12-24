@@ -9,7 +9,7 @@ import { me } from '../app.js'
 import { sealKey } from '../ask.js'
 import { EMAIL_RE, mailReady, mailSettings } from '../mail.js'
 import { checkNumber, metaTemplates, newVerifyToken, signedBy, waMobile, waNumber, waReady, waSettings, WaError, WA_OPTED_OUT, waErrorText, type WaRow } from '../whatsapp.js'
-import { fill, queueMessages, sendMessages, setConsent, stopAddress, unknownField, valuesIn, type Channel, type Values } from '../messages.js'
+import { fill, queueAgain, queueMessages, sendMessages, setConsent, stopAddress, unknownField, valuesIn, type Channel, type Values } from '../messages.js'
 import { baseUrl, isCrmManager } from './campaigns.js'
 
 /*
@@ -39,7 +39,7 @@ const seenSql = (p: Principal) => {
 const tell = (tx: Tx, companyId: string, userId: string | null, title: string, body: string, about: About | null) => userId
   ? tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, title, body) SELECT $1,u.id,'crm.message',$3,$4,$5,$6 FROM app_user u WHERE u.company_id=$1 AND u.id=$2 AND u.active`, [companyId, userId, about?.kind ?? null, about?.id ?? null, title.slice(0, 200), body.slice(0, 300)]) : null
 
-interface Person { kind: 'contact' | 'lead'; id: string; name: string; role: string; email: string; phone: string; optIn: boolean; optedOut: boolean; whatsapp: string; /** they wrote on WhatsApp in the last 24 hours, so a message in your own words may go */ open: boolean }
+interface Person { /** customer: the person and address on the customer itself */ kind: 'contact' | 'lead' | 'customer'; id: string; name: string; role: string; email: string; phone: string; optIn: boolean; optedOut: boolean; whatsapp: string; /** they wrote on WhatsApp in the last 24 hours, so a message in your own words may go */ open: boolean }
 
 export async function messageRoutes(app: FastifyInstance) {
   const db = app.db
@@ -62,6 +62,13 @@ export async function messageRoutes(app: FastifyInstance) {
     const rows = (await tx.query<Omit<Person, 'whatsapp' | 'open'>>(x.partyId
       ? `SELECT 'contact' AS kind, id, name, role, email, phone, opt_in AS "optIn", opted_out AS "optedOut" FROM crm_contact WHERE company_id=$1 AND party_id=$2 ORDER BY is_primary DESC, name`
       : `SELECT 'lead' AS kind, id, name, designation AS role, email, phone, opt_in AS "optIn", opted_out AS "optedOut" FROM crm_lead WHERE company_id=$1 AND id=$2`, [companyId, x.partyId ?? x.leadId])).rows
+    // many customers have only the person and address on their own form; offered unless a contact already has both of them
+    if (x.partyId) {
+      const c = (await tx.query<{ name: string; contact: string; email: string; phone: string }>('SELECT name, contact, email, phone FROM party WHERE company_id=$1 AND id=$2', [companyId, x.partyId])).rows[0]
+      const known = (v: string, of: (r: { email: string; phone: string }) => string) => !v || rows.some(r => of(r) === v)
+      const mail = (r: { email: string }) => r.email.trim().toLowerCase(), num = (r: { phone: string }) => waMobile(r.phone)
+      if (c && !(known(mail(c), mail) && known(num(c), num))) rows.push({ kind: 'customer', id: x.partyId, name: c.contact || c.name, role: '', email: c.email, phone: c.phone, optIn: false, optedOut: false })
+    }
     const nums = rows.map(r => waMobile(r.phone)).filter(Boolean)
     const wrote = new Set(nums.length ? (await tx.query<{ a: string }>(`SELECT DISTINCT address AS a FROM crm_message WHERE company_id=$1 AND channel='WhatsApp' AND direction='in' AND at > now() - interval '24 hours' AND provider_id IS NOT NULL AND address = ANY($2)`, [companyId, nums])).rows.map(r => r.a) : [])
     return rows.map(r => { const n = waMobile(r.phone); return { ...r, whatsapp: n, open: wrote.has(n) } })
@@ -202,7 +209,7 @@ export async function messageRoutes(app: FastifyInstance) {
     await withCompany(db, p.companyId, async tx => {
       const m = (await tx.query<{ lead_id: string | null; deal_id: string | null; party_id: string | null }>('SELECT lead_id, deal_id, party_id FROM crm_message WHERE company_id=$1 AND id=$2 AND NOT marketing', [p.companyId, id])).rows[0]
       if (!m || (m.deal_id && !(await crmVisible(tx, p, 'deal', m.deal_id))) || (m.lead_id && !m.party_id && !(await crmVisible(tx, p, 'crm_lead', m.lead_id)))) throw notFound('Message')
-      if (!(await tx.query(`UPDATE crm_message SET status='queued', attempts=0, next_try_at=now(), error=NULL WHERE company_id=$1 AND id=$2 AND (status='failed' OR (status='queued' AND error IS NOT NULL))`, [p.companyId, id])).rowCount) throw conflict('This message did not fail.')
+      if (!(await queueAgain(tx, p.companyId, { id }))) throw conflict('This message did not fail.')
     })
     await sendMessages(db, p.companyId, id)
     return withCompany(db, p.companyId, async tx => (await tx.query(`SELECT ${MESSAGE} FROM crm_message m WHERE m.company_id=$1 AND m.id=$2`, [p.companyId, id])).rows[0])
@@ -404,15 +411,20 @@ async function received(tx: Tx, companyId: string, m: Incoming, profile: string)
   const last = 'length(regexp_replace(x.phone,\'\\D\',\'\',\'g\')) >= 8 AND right(regexp_replace(x.phone,\'\\D\',\'\',\'g\'),9)=right($2,9)'
   const k = (await tx.query<{ id: string; name: string; party_id: string; salesman_id: string | null }>(`SELECT x.id, x.name, x.party_id, p.salesman_id FROM crm_contact x JOIN party p ON p.company_id=x.company_id AND p.id=x.party_id WHERE x.company_id=$1 AND ${last} ORDER BY (p.kind='customer') DESC, x.is_primary DESC LIMIT 1`, [companyId, from])).rows[0]
   const l = k ? undefined : (await tx.query<{ id: string; name: string; owner_id: string | null; customer_id: string | null }>(`SELECT x.id, x.name, x.owner_id, x.customer_id FROM crm_lead x WHERE x.company_id=$1 AND x.merged_into IS NULL AND ${last} ORDER BY (x.status <> 'Unqualified') DESC, x.created DESC LIMIT 1`, [companyId, from])).rows[0]
+  // else the customer whose own form has the number, or whoever this number was last recorded with
+  const c = k || l ? undefined : (await tx.query<{ party_id: string | null; lead_id: string | null; name: string; to_user: string | null }>(
+    `SELECT * FROM (SELECT 1 AS o, 0::bigint AS s, x.id AS party_id, NULL::text AS lead_id, COALESCE(NULLIF(x.contact,''),x.name) AS name, x.salesman_id AS to_user FROM party x WHERE x.company_id=$1 AND x.kind='customer' AND ${last}
+       UNION ALL (SELECT 2, m.seq, m.party_id, m.lead_id, m.person, COALESCE((SELECT salesman_id FROM party x WHERE x.company_id=$1 AND x.id=m.party_id), (SELECT owner_id FROM crm_lead x WHERE x.company_id=$1 AND x.id=m.lead_id))
+                    FROM crm_message m WHERE m.company_id=$1 AND m.address=$2 AND (m.party_id IS NOT NULL OR m.lead_id IS NOT NULL) ORDER BY m.seq DESC LIMIT 1)) q ORDER BY o, s DESC LIMIT 1`, [companyId, from])).rows[0]
   // the last thing we wrote to this number says which deal, and which campaign, this answers
   const to = (await tx.query<{ deal_id: string | null; campaign_id: string | null; created_by: string | null }>(`SELECT deal_id, campaign_id, created_by FROM crm_message WHERE company_id=$1 AND address=$2 AND direction='out' AND sent_at > now() - interval '14 days' ORDER BY seq DESC LIMIT 1`, [companyId, from])).rows[0]
   const id = randomUUID(), stop = STOP.has(text.toLowerCase().replace(/[.!،,]+$/, '').trim())
   const r = await tx.query(`INSERT INTO crm_message (company_id, id, channel, direction, status, address, person, body, contact_id, party_id, lead_id, deal_id, campaign_id, provider_id, at, handled_at) VALUES ($1,$2,'WhatsApp','in','received',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT DO NOTHING`,
-    [companyId, id, from, k?.name ?? l?.name ?? profile.slice(0, 120), text, k?.id ?? null, k?.party_id ?? l?.customer_id ?? null, l?.id ?? null, to?.deal_id ?? null, to?.campaign_id ?? null, m.id, when(m.timestamp), stop ? new Date() : null])
+    [companyId, id, from, k?.name ?? l?.name ?? (c?.name || profile.slice(0, 120)), text, k?.id ?? null, k?.party_id ?? l?.customer_id ?? c?.party_id ?? null, l?.id ?? c?.lead_id ?? null, to?.deal_id ?? null, to?.campaign_id ?? null, m.id, when(m.timestamp), stop ? new Date() : null])
   if (!r.rowCount) return
   if (stop) await stopAddress(tx, companyId, 'WhatsApp', from, 'Wrote STOP on WhatsApp', id)
   if (l) await tx.query(`UPDATE crm_lead SET last_activity=(now() AT TIME ZONE 'Asia/Dubai')::date, status=CASE WHEN status='New' THEN 'Contacted' ELSE status END, version=version+1 WHERE company_id=$1 AND id=$2`, [companyId, l.id])
   if (stop) return
-  const who = l?.owner_id ?? k?.salesman_id ?? to?.created_by ?? null
-  await tell(tx, companyId, who, `${k?.name ?? l?.name ?? (profile || '+' + from)} wrote on WhatsApp`, text, k ? { kind: 'customer', id: k.party_id } : l ? { kind: 'lead', id: l.id } : null)
+  const who = l?.owner_id ?? k?.salesman_id ?? c?.to_user ?? to?.created_by ?? null
+  await tell(tx, companyId, who, `${k?.name ?? l?.name ?? (c?.name || profile || '+' + from)} wrote on WhatsApp`, text, k ? { kind: 'customer', id: k.party_id } : l ? { kind: 'lead', id: l.id } : c?.party_id ? { kind: 'customer', id: c.party_id } : c?.lead_id ? { kind: 'lead', id: c.lead_id } : null)
 }

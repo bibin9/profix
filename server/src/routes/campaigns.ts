@@ -9,7 +9,7 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { mailReady, mailSettings } from '../mail.js'
 import { waReady, waSettings } from '../whatsapp.js'
-import { audienceOf, fill, queueMessages, sendMessages, unknownField, valuesIn, type Channel, type Segment, type Values } from '../messages.js'
+import { audienceOf, fill, queueAgain, queueMessages, sendMessages, unknownField, valuesIn, type Channel, type Segment, type Values } from '../messages.js'
 
 /* CRM › Campaigns (moved here from crmplus.ts in CRM stage 3): what a campaign costs, who it goes to and the message, which really
    goes out by email or WhatsApp from a queue. Viewing needs CRM view, everything else CRM create; the company may keep sending
@@ -196,7 +196,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     const r = await withCompany(db, p.companyId, async tx => {
       if ((await setting(tx, p.companyId)).managers && !isCrmManager(p)) throw forbidden('Only a sales manager sends campaigns.')
       if (!(await byId(tx, p.companyId, id))) throw notFound('Campaign')
-      const n = (await tx.query(`UPDATE crm_message SET status='queued', attempts=0, next_try_at=now(), error=NULL WHERE company_id=$1 AND campaign_id=$2 AND status='failed'`, [p.companyId, id])).rowCount ?? 0
+      const n = await queueAgain(tx, p.companyId, { campaignId: id })
       if (!n) throw conflict('No message failed.')
       await audit(tx, p, 'retry', 'campaign', id, null, { again: n }, req.ip)
       return { again: n }

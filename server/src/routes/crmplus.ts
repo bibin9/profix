@@ -273,6 +273,26 @@ export async function crmPlusRoutes(app: FastifyInstance) {
       return contactById(tx, p.companyId, id)
     })
   })
+  /** Correct a name, a job title, an email or a number. The company they work for stays; agreeing to marketing has its own step. */
+  app.put('/contacts/:id', async req => {
+    const p = me(req); edit(p)
+    const { id } = req.params as { id: string }
+    const b = z.object({ name: z.string().trim().max(120), role: z.string().trim().max(80).default(''), email: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default('') }).parse(req.body)
+    if (!b.name) throw badRequest('Enter the contact\'s name.')
+    if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number.')
+    if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    return withCompany(db, p.companyId, async tx => {
+      const was = (await tx.query<{ name: string; role: string; email: string; phone: string; is_primary: boolean }>('SELECT name, role, email, phone, is_primary FROM crm_contact WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!was) throw notFound('Contact')
+      checkFields(b, was, { name: 'person', email: 'email', phone: 'phone' })
+      if (b.email && (await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND lower(email)=lower($2) AND id <> $3', [p.companyId, b.email, id])).rowCount) throw conflict(`${b.email} is already a contact.`)
+      await tx.query('UPDATE crm_contact SET name=$3, role=$4, email=$5, phone=$6, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.role, b.email, b.phone])
+      // the company record shows its main contact
+      if (was.is_primary) await makeMain(tx, p.companyId, id)
+      await audit(tx, p, 'update', 'contact', id, { name: was.name, role: was.role, email: was.email, phone: was.phone }, b, req.ip)
+      return contactById(tx, p.companyId, id)
+    })
+  })
   app.post('/contacts/:id/primary', async req => {
     const p = me(req); edit(p)
     const { id } = req.params as { id: string }

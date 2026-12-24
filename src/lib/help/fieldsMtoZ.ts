@@ -459,4 +459,9 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'period': 'Which month, quarter or year the target is for.',
   'target': 'What has to be reached by the end of the period.',
   'sales-team': 'The team the target is for. Everything its members sell counts. Teams are set up in CRM Settings.',
+  'message-template': 'Start from wording your company has prepared. A sales manager adds and changes the templates in CRM Settings.',
+  'messages-a-minute': 'How many campaign messages leave in one minute. Too many at once and a mail provider may block your account.',
+  'name-at-meta': 'The name of the template in your WhatsApp Business account, exactly as Meta has it: small letters, numbers and underscores.',
+  'narrow-it-down': 'Reach only some of the people above, such as one customer group, those who bought a product, or those who have not bought for a while.',
+  'they-are': 'Whether the person behind this number is someone at a customer or one of your leads.',
 }

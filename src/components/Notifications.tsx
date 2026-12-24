@@ -1,5 +1,6 @@
 import { opensWaiting } from '../lib/openDoc'
 import { ls } from '../lib/tenants'
+import { showConversation } from '../lib/crmMessages'
 import { Art } from './Art'
 import { t, tf } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -59,6 +60,8 @@ export function Notifications() {
     const t = today(), out: Note[] = []
     for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
+      // a customer or a lead wrote: the conversation with them
+      if (s.event === 'crm.message') { navigate({ module: 'crm', page: 'conversations' } as Route); showConversation(s.docType && s.docId ? `${s.docType}:${s.docId}` : null); return }
       // payroll has no panel of its own: who decides goes to My Tasks, who prepared it to the Payroll screen
       // a customer, supplier or item: My Tasks shows what is new or changed, and opens the record from there
       if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }

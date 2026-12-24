@@ -2,9 +2,10 @@
 import { useState } from 'react'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
-import { addContact, type Contact } from '../lib/crm'
-import { contactOnServer } from '../lib/server'
-import { Drawer, Field, Btn } from './ui'
+import { addContact, editContact, type Contact } from '../lib/crm'
+import { tf } from '../lib/i18n'
+import { contactEditOnServer, contactOnServer } from '../lib/server'
+import { Drawer, Field, Btn, Modal } from './ui'
 import { MasterSelect } from './MasterSelect'
 import { Actions } from '../drawers/common'
 
@@ -37,4 +38,15 @@ export function ContactForm({ pick, typed, partyId }: { pick?: string; typed?: s
     footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="con-save">Save contact</Btn></Actions>}>
     <ContactFields f={f} setF={setF} fixed />
   </Drawer>
+}
+/** Correct a contact's name, job title, email or number, on the Contacts page and on the customer. */
+export function ContactEdit({ c, onClose }: { c: Contact; onClose: () => void }) {
+  const { busy, user } = useApp(), run = useRun(), [fix, setFix] = useState(c)
+  return <Modal title={tf('Edit {name}', { name: c.name })} onClose={onClose} testid="con-edit-pop" actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !fix.name.trim() || (!fix.email.trim() && !fix.phone.trim())} onClick={() => void run(dd => editContact(dd, fix.id, fix, user.id), () => contactEditOnServer(fix.id, fix), 'Contact saved.').then(done => { if (done) onClose() })} data-testid="con-edit-save">Save</Btn></>}>
+        <div className="form-grid">
+          <Field label="Name"><input value={fix.name} onChange={e => setFix({ ...fix, name: e.target.value })} data-testid="con-edit-name" /></Field>
+          <Field label="Job title"><input value={fix.role} onChange={e => setFix({ ...fix, role: e.target.value })} /></Field>
+          <Field label="Email"><input value={fix.email} onChange={e => setFix({ ...fix, email: e.target.value })} data-testid="con-edit-email" /></Field>
+          <Field label="Mobile / WhatsApp"><input value={fix.phone} onChange={e => setFix({ ...fix, phone: e.target.value })} data-testid="con-edit-phone" /></Field>
+        </div></Modal>
 }

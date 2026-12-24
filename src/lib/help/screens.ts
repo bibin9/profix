@@ -899,23 +899,39 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'crm:contacts': { purpose: 'The people you deal with at each customer and supplier. Each company can have several contacts; one is the main contact that documents are addressed to.', steps: [
     { title: 'Add a contact', clicks: [
       { do: 'Click New contact, type the name, choose the company they work for and their job title.' },
-      { do: 'Enter their email and mobile. Tick "Agreed to receive offers" only if they said yes.', see: 'Only contacts who agreed are included in campaigns.' },
+      { do: 'Enter their email and mobile. Tick "Agreed to receive offers" only if they said yes.', see: 'Only contacts who agreed are included in campaigns. PROfix keeps the day they agreed and how you know.' },
       { do: 'Tick "Main contact" if documents should be addressed to them, then click Save contact.' },
     ] },
     { title: 'Keep in touch', clicks: [
       { do: 'Click Log a call after you speak to someone and type what you talked about.', see: 'Last contact shows today\'s date.' },
       { do: 'The tile "Not contacted in 60 days" shows customer contacts nobody has spoken to lately.' },
       { do: 'Untick Marketing if someone asks not to receive offers.' },
+      { do: 'Click Edit to correct a name, an email or a number.' },
     ] },
   ], mistakes: ['Ticking "Agreed to marketing" for someone who never agreed. UAE and GCC data rules expect consent.'], terms: ['Contact', 'Marketing consent'] },
+  'crm:conversations': { purpose: 'The emails and WhatsApp messages with your customers and leads in one place. The ones waiting for an answer come first.', steps: [
+    { title: 'Answer someone', clicks: [
+      { do: 'Click a conversation on the left.', see: 'Everything written both ways opens on the right.' },
+      { do: 'Click Write a message, choose email or WhatsApp, then write it or pick a template, and click Send.', see: 'The message is in the conversation, with whether it was sent, delivered or refused.' },
+      { do: 'If nothing needs to be written, click No answer needed.', see: 'It is no longer waiting.' },
+    ] },
+    { title: 'Keep a message that went outside PROfix', clicks: [
+      { do: 'Click Note one, say who wrote, when and what, and click Save.' },
+    ] },
+    { title: 'Someone writes from a number you do not know', clicks: [
+      { do: 'Open it, click Who is this? and choose the customer or the lead.', see: 'The messages move to its record.' },
+    ] },
+  ], tips: ['Answers on WhatsApp arrive here by themselves once your WhatsApp number is connected in Settings. Answers by email arrive in your own mailbox: write the important ones down with Note one.'], terms: ['Lead', 'Contact'] },
   'crm:campaigns': { purpose: 'Marketing pushes such as an exhibition stand, an email offer or a WhatsApp broadcast, with what each cost and the enquiries, quotations and orders it brought in.', steps: [
     { title: 'Plan a campaign', clicks: [
       { do: 'Click New campaign. Name it, choose the channel and the dates, and enter the budget.' },
       { do: 'Tick the customer stages and cities to reach.', see: 'Will reach shows how many contacts who agreed to marketing it will go to.' },
-      { do: 'Write the message and click Create campaign.' },
+      { do: 'Click Narrow it down to reach only one customer group, buyers of a product, or customers who have not bought for a while.' },
+      { do: 'Pick a message template or write the message, then click Create campaign.' },
     ] },
     { title: 'Run it', clicks: [
-      { do: 'For an email or WhatsApp campaign, click Send while it is running.', see: 'The number of contacts reached is recorded.' },
+      { do: 'For an email or WhatsApp campaign, click Send while it is running, or Send later to choose a day and time.', see: 'You see how many messages are waiting, sent and failed. For WhatsApp you also see delivered and read.' },
+      { do: 'If some failed, open Who did not get it to see why. Correct the address, then click Try the failed ones again.' },
       { do: 'Record what you spend as the bills come in: type the amount and click Record spend.' },
       { do: 'When someone enquires because of it, choose the campaign under From campaign on the new enquiry.' },
     ] },
@@ -1410,6 +1426,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Watch the usage', clicks: [{ do: 'AI usage this month shows the tokens used against the limit, by user, and the latest questions.' }] },
   ], mistakes: ['Setting the limit too low. A typical question uses a few thousand tokens.'], flows: ['ai-ask'] },
   'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfix with the PDF, with delivered and read ticks). Every message is logged.', steps: [
+    { title: 'Connect your own WhatsApp Business number (online system)', clicks: [
+      { do: 'Copy the phone number ID, the business account ID, a permanent access token and the app secret from your Meta app into the form, tick Send WhatsApp messages from PROfix, and click Save.', see: 'PROfix asks Meta for the number and shows On beside it.' },
+      { do: 'Enter the callback URL and the verify token shown below the form in Meta, so that answers and delivery reports come in.', see: 'Last heard from WhatsApp shows a time after the first message.' },
+      { do: 'Bring your approved templates in from CRM Settings › Message templates.' },
+    ] },
     { title: 'Connect', clicks: [
       { do: 'Open the Connection tab and choose Manual or Meta WhatsApp Cloud API.' },
       { do: 'Manual: enter your business WhatsApp number, choose the WhatsApp app or WhatsApp Web, and click Save and switch on.' },

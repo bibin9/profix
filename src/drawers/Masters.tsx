@@ -1,3 +1,5 @@
+import { ContactEdit } from '../components/ContactFields'
+import { ConversationPanel } from '../components/Conversation'
 import { stageLabel } from '../lib/stages'
 import { tStatus, t as tx, tf } from '../lib/i18n'
 import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
@@ -933,7 +935,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
 }
 /** On a customer: its people, deals and the activity timeline (Zoho-style account view). */
 function CustomerCrm({ id }: { id: string }) {
-  const { idx, openDrawer } = useApp()
+  const [fix, setFix] = useState<ReturnType<typeof contacts>[number] | null>(null)
+  const { idx, openDrawer, can } = useApp()
   const people = contacts(idx.data).filter(c => c.partyType === 'customer' && c.partyId === id)
   const deals = idx.data.deals.filter(x => x.customerId === id).sort((a, b) => b.created.localeCompare(a.created))
   return <>
@@ -943,9 +946,11 @@ function CustomerCrm({ id }: { id: string }) {
         : <p className="muted small">No deals yet.</p>}
     </Section>
     <Section title={`Contacts (${people.length})`}>
-      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}</li>)}</ul> : <p className="muted small">No contacts yet. Add them under Masters › Contacts.</p>}
+      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="link small" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">No contacts yet. Add them under Masters › Contacts.</p>}
     </Section>
     <ActivityPanel kind="customer" id={id} />
+    <ConversationPanel about={{ kind: 'customer', id }} />
+    {fix && <ContactEdit c={fix} onClose={() => setFix(null)} />}
   </>
 }
 export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {

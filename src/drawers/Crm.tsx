@@ -1,3 +1,4 @@
+import { ConversationPanel } from '../components/Conversation'
 import { t as tx, tf } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
 import { MasterSelect } from '../components/MasterSelect'
@@ -67,7 +68,7 @@ export function LeadView({ id }: { id: string }) {
         {l.dealId && <Btn onClick={() => openDrawer({ kind: 'deal', id: l.dealId! })}>Open deal</Btn>}
       </Actions>}>
       <KV items={[['Email', l.email || '—'], ['Phone', l.phone || '—'], ['Source', `${l.source}${camp ? ` · ${camp.name}` : ''}`], ['Industry', l.industry ?? '—'], ...(l.partyType === 'individual' ? [['Type', 'Individual'] as [string, string]] : []), ...(l.trn ? [['TRN', l.trn] as [string, string]] : []), ...(l.mergedFrom?.length ? [['Merged into this lead', l.mergedFrom.map(m => `${m.no} ${m.name}, ${fmtDate(m.on)}`).join('; ')] as [string, string]] : []), ['Estimated value', fmtAED(l.estValue)], ['Created', fmtDate(l.created)], ...(server ? [['Branch', branchName(l.branchId)] as [string, string]] : []),
-        ['Last activity', l.lastActivity ? fmtDate(l.lastActivity) : 'None yet'], ...(l.convertedOn ? [['Converted', fmtDate(l.convertedOn)] as [string, string]] : []), ...(l.disqualifyReason ? [['Not qualified because', l.disqualifyReason] as [string, string]] : [])]} />
+        ...(l.optIn !== undefined ? [['Marketing', l.optIn ? `${tx('Agreed')}${l.consentOn ? ` · ${tx(l.consentHow ?? '')} ${fmtDate(l.consentOn)}` : ''}` : l.optedOut ? tx('Asked us to stop') : tx('Has not agreed')] as [string, string]] : []), ['Last activity', l.lastActivity ? fmtDate(l.lastActivity) : 'None yet'], ...(l.convertedOn ? [['Converted', fmtDate(l.convertedOn)] as [string, string]] : []), ...(l.disqualifyReason ? [['Not qualified because', l.disqualifyReason] as [string, string]] : [])]} />
       {(() => { const sc = leadScore(d, l); return <Section title={<>Lead score <Badge tone={gradeTone(sc.grade)}>{sc.score} / 100 · grade {sc.grade}</Badge></>}>
         <div data-testid="lead-score">
           <p className="small muted">How likely this lead is to buy, worked out from what you know and how recently you talked. A is 60 or more, B 40 to 59, C 20 to 39, D under 20. Work the A and B leads first.</p>
@@ -105,6 +106,7 @@ export function LeadView({ id }: { id: string }) {
         <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />
+      <ConversationPanel about={{ kind: 'lead', id: l.id }} closed={closed} />
       <History docId={l.id} kind="lead" />
     </Drawer>
   )
@@ -146,6 +148,7 @@ export function LeadForm({ id }: { id?: string }) {
         <Field label="Industry"><select value={f.industry ?? ''} onChange={e => set('industry', e.target.value)}>{LEAD_INDUSTRIES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Lead source"><select value={f.source} onChange={e => set('source', e.target.value)} data-testid="lead-source">{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <CampaignPick hint="Tag it to count towards the campaign's results" value={f.campaignId ?? ''} onChange={v => setF(x => ({ ...x, campaignId: v || undefined }))} testid="lead-campaign" list={campaigns(d)} />
+        {server && <Field label="Marketing"><label className="check"><input type="checkbox" checked={!!f.optIn} onChange={e => set('optIn', e.target.checked)} data-testid="lead-optin" /> {tx('Agreed to receive offers and news')}</label></Field>}
         <Field label="Rating"><select value={f.rating} onChange={e => set('rating', e.target.value as Lead['rating'])} data-testid="lead-rating">{LEAD_RATINGS.map(x => <option key={x}>{x}</option>)}</select></Field>
         <OwnerField value={f} auto={!existing && auto && d.crmSetup?.scope !== 'own'} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="lead-owner" />
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="lead-branch" />

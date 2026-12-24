@@ -46,6 +46,7 @@ export const LEAD_IMPORT: ImportDef = { id: 'leads' as ImportKind, label: 'Leads
   C('owner', 'Owner', 'Full name or email of the user. Blank: your lead assignment rules, or nobody yet.', 'Aisha Karim', ['assigned to', 'salesperson', 'sales person', 'lead owner', 'salesman']),
   C('branch', 'Branch', 'Branch name or code. Blank: the owner’s branch.', 'Dubai', ['office']),
   C('campaign', 'Campaign', 'Campaign name or number.', '', ['campaign name']),
+  C('optIn', 'Agreed to marketing', 'Yes only when they said so. Blank: No.', 'No', ['marketing', 'opt in', 'consent', 'marketing consent']),
   C('notes', 'Notes', '', 'Asked for a price on 40 panels', ['note', 'remarks', 'comments', 'description']),
 ] }
 export interface LeadRow { line: number; ok: boolean; label: string; errors: string[]; notes: string[]; no?: string }
@@ -72,7 +73,7 @@ export function importLeads(d: Data, rows: { line: number; values: Record<string
     const camp = g('campaign') ? campaigns(d).find(c => [c.name, c.no].some(x => x.toLowerCase() === g('campaign').toLowerCase())) : undefined
     if (g('campaign') && !camp) errors.push(`Campaign "${g('campaign')}" is not on the list.`)
     const f = { name: g('name') || g('company'), company: g('company'), designation: g('designation'), email: g('email'), phone: g('phone'), city: g('city'), industry: g('industry') || undefined, source: one('source', 'Source', LEAD_SOURCES, 'Website'), rating: one('rating', 'Rating', LEAD_RATINGS, 'Warm'),
-      partyType: one('partyType', 'Type', ['Company', 'Individual'] as const, 'Company').toLowerCase() as Lead['partyType'], trn: g('trn').replace(/[\s-]/g, ''), owner: g('owner'), estValue: Number.isFinite(value) ? value : 0, notes: g('notes'), campaignId: camp?.id, items }
+      partyType: one('partyType', 'Type', ['Company', 'Individual'] as const, 'Company').toLowerCase() as Lead['partyType'], trn: g('trn').replace(/[\s-]/g, ''), owner: g('owner'), estValue: Number.isFinite(value) ? value : 0, notes: g('notes'), campaignId: camp?.id, items, ...(g('optIn') ? { optIn: one('optIn', 'Agreed to marketing', ['Yes', 'No'] as const, 'No') === 'Yes' } : {}) }
     const label = [f.name, f.company].filter((x, i, a) => x && a.indexOf(x) === i).join(', ') || `Row ${r.line}`
     const notes = similarTo(d, f).map(s => `Looks like ${s.label}.`)
     let no: string | undefined

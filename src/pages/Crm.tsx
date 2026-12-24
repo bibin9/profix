@@ -12,13 +12,15 @@ import { boardStages, stageLabel, stageProb } from '../lib/stages'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { contactOnServer, contactStepOnServer, campaignStepOnServer, activityOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
-import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, CAMPAIGN_KEY, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Contact } from '../lib/crm'
+import { addContact, audience, campaignResults, campaignStatus, campaigns, contacts, CAMPAIGN_KEY, logTouch, makePrimary, partyOf, recordSpend, sendCampaign, setOptIn, type Campaign, type Contact } from '../lib/crm'
 import { CrmCalendar } from '../components/CrmCalendar'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, Badge } from '../components/ui'
+import { Btn, PageHeader, Section, Badge, Modal } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { ContactFields } from '../components/ContactFields'
-import { CampaignFields, blankCampaign, useSaveCampaign } from '../components/CampaignFields'
+import { ContactEdit, ContactFields } from '../components/ContactFields'
+import { CampaignSend } from './crm/CampaignSend'
+import { campaignTrace } from '../lib/crmReports'
+import { CampaignFields, blankCampaign, draftOfCampaign, goesOut, useSaveCampaign, type CampaignDraft } from '../components/CampaignFields'
 import { LeadBulkBar } from '../drawers/CrmLeads'
 import { HandOver, useMayHandOver } from '../drawers/CrmActs'
 import { SelectBar, useSelection } from '../components/Selection'
@@ -34,8 +36,9 @@ export function ContactsPage() {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<'all' | 'customer' | 'supplier'>('all')
   const [add, setAdd] = useState(false)
-  const [f, setF] = useState<Omit<Contact, 'id'>>({ name: '', partyType: 'customer', partyId: d.customers[0]?.id ?? '', role: '', email: '', phone: '', optIn: true })
+  const [f, setF] = useState<Omit<Contact, 'id'>>({ name: '', partyType: 'customer', partyId: d.customers[0]?.id ?? '', role: '', email: '', phone: '', optIn: false })
   const [touch, setTouch] = useState<{ id: string; note: string } | null>(null)
+  const [fix, setFix] = useState<Contact | null>(null)
   const canEdit = can('crm', 'create')
   const rows = contacts(d).filter(c => kind === 'all' || c.partyType === kind).filter(c => !q.trim() || `${c.name} ${c.role} ${c.email} ${partyOf(d, c)?.name}`.toLowerCase().includes(q.trim().toLowerCase()))
 
@@ -51,7 +54,7 @@ export function ContactsPage() {
       </div>
       {add && <Section title="New contact">
         <ContactFields f={f} setF={setF} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => addContact(dd, f, user.id), () => contactOnServer(f), 'Contact added.').then(done => { if (done) { setAdd(false); setF({ ...f, name: '', role: '', email: '', phone: '', primary: false }) } })} data-testid="con-save">Save contact</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => addContact(dd, f, user.id), () => contactOnServer(f), 'Contact added.').then(done => { if (done) { setAdd(false); setF({ ...f, name: '', role: '', email: '', phone: '', primary: false, optIn: false }) } })} data-testid="con-save">Save contact</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {touch && <div className="inline-form" data-testid="con-touch">
         <input value={touch.note} onChange={e => setTouch({ ...touch, note: e.target.value })} placeholder="What did you talk about?" aria-label="Note" data-testid="con-touch-note" />
@@ -64,13 +67,15 @@ export function ContactsPage() {
       <div className="card table-card" data-testid="con-list"><DataTable cols={[
         { key: 'name', label: 'Name', render: r => <span>{String(r.name)}{r.primary ? <> <Badge tone="teal">Main</Badge></> : null}</span> },
         { key: 'company', label: 'Company' }, { key: 'role', label: 'Job title' }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' },
-        { key: 'optIn', label: 'Marketing', render: r => canEdit ? <label className="check small"><input type="checkbox" checked={!!r.optIn} onChange={e => { const on = e.target.checked; void run(dd => setOptIn(dd, String(r._id), on, user.id), () => contactStepOnServer(String(r._id), 'opt-in', { on })) }} aria-label={`Marketing for ${r.name}`} data-testid={`con-opt-${r._id}`} /> {r.optIn ? 'Yes' : 'No'}</label> : (r.optIn ? 'Yes' : 'No') },
+        { key: 'optIn', label: 'Marketing', render: r => canEdit ? <label className="check small"><input type="checkbox" checked={!!r.optIn} onChange={e => { const on = e.target.checked; void run(dd => setOptIn(dd, String(r._id), on, user.id), () => contactStepOnServer(String(r._id), 'opt-in', { on })) }} aria-label={`Marketing for ${r.name}`} data-testid={`con-opt-${r._id}`} /> {r.optIn ? 'Yes' : 'No'}{r.why ? <span className="muted" data-testid={`con-why-${r._id}`}> · {String(r.why)}</span> : null}</label> : <span>{r.optIn ? 'Yes' : 'No'}{r.why ? <span className="muted small"> · {String(r.why)}</span> : null}</span> },
         { key: 'last', label: 'Last contact', type: 'date' },
         { key: 'act', label: '', noSort: true, noCsv: true, render: r => <span className="rem-acts">
+          {canEdit && <button className="link small" onClick={() => setFix(contacts(d).find(c => c.id === r._id) ?? null)} data-testid={`con-edit-${r._id}`}>Edit</button>}
           {canEdit && <button className="link small" onClick={() => setTouch({ id: String(r._id), note: '' })} data-testid={`con-log-${r._id}`}>Log a call</button>}
           {canEdit && !r.primary && <button className="link small" onClick={() => void run(dd => makePrimary(dd, String(r._id), user.id), () => contactStepOnServer(String(r._id), 'primary'), 'Main contact changed.')} data-testid={`con-main-${r._id}`}>Make main</button>}
           <button className="link small" onClick={() => openDrawer({ kind: 'party', type: r.pt === 'customer' ? 'customers' : 'suppliers', id: String(r.pid) })}>Company</button></span> },
-      ]} rows={rows.map(c => ({ _id: c.id, name: c.name, primary: !!c.primary, company: partyOf(d, c)?.name ?? '', role: c.role, email: c.email, phone: c.phone, optIn: c.optIn, last: c.lastContact, pt: c.partyType, pid: c.partyId }))} empty="No contacts match." /></div>
+      ]} rows={rows.map(c => ({ _id: c.id, name: c.name, primary: !!c.primary, company: partyOf(d, c)?.name ?? '', role: c.role, email: c.email, phone: c.phone, optIn: c.optIn, why: c.consentOn ? `${c.optedOut ? t('asked to stop') + ', ' : ''}${t(c.consentHow ?? '')} ${fmtDate(c.consentOn)}` : '', last: c.lastContact, pt: c.partyType, pid: c.partyId }))} empty="No contacts match." /></div>
+      {fix && <ContactEdit c={fix} onClose={() => setFix(null)} />}
     </div>
   )
 }
@@ -80,16 +85,18 @@ export function CampaignsPage() {
   const { idx, user, busy, can, server } = useApp()
   const run = useRun()
   const d = idx.data
-  const t = today()
+  const day = today()
   const list = [...campaigns(d)].sort((a, b) => b.start.localeCompare(a.start))
-  const [open, setOpen] = useState<string | null>(() => list.find(c => c.id === ss.get(CAMPAIGN_KEY))?.id ?? list.find(c => campaignStatus(c, t) === 'Running')?.id ?? list[0]?.id ?? null)
+  const [open, setOpen] = useState<string | null>(() => list.find(c => c.id === ss.get(CAMPAIGN_KEY))?.id ?? list.find(c => campaignStatus(c, day) === 'Running')?.id ?? list[0]?.id ?? null)
   useEffect(() => { ss.remove(CAMPAIGN_KEY) }, [])
   const [add, setAdd] = useState(false)
   const [f, setF] = useState(() => blankCampaign()), saveCampaign = useSaveCampaign()
-  const [spend, setSpend] = useState('')
+  const [spend, setSpend] = useState(''), [edit, setEdit] = useState<CampaignDraft | null>(null)
   const sel = list.find(c => c.id === open)
-  const res = sel ? campaignResults(d, sel) : null
-  const all = list.map(c => ({ c, r: campaignResults(d, c) }))
+  // everything the campaign led to: its leads as well as its enquiries, as the Campaign Return report counts it
+  const results = (c: Campaign) => { const r = campaignTrace(d, c), n = r.leads + r.enquiries; return { ...campaignResults(d, c), ...r, roi: c.spent ? r.won / c.spent : null, costPerEnquiry: n ? c.spent / n : null } }
+  const res = sel ? results(sel) : null
+  const all = list.map(c => ({ c, r: results(c) }))
   const spent = list.reduce((s, c) => s + c.spent, 0), won = all.reduce((s, x) => s + x.r.won, 0)
   const canEdit = can('crm', 'create')
   const tone = (s: string) => (s === 'Running' ? 'green' : s === 'Planned' ? 'blue' : 'neutral') as 'green' | 'blue' | 'neutral'
@@ -99,9 +106,9 @@ export function CampaignsPage() {
       <PageHeader title="Campaigns" subtitle={<span className="muted">An exhibition, an email offer or a WhatsApp broadcast. Tag enquiries with the campaign that brought them in, and see the quotations and orders it led to against what it cost.</span>}
         actions={canEdit ? <Btn variant="primary" onClick={() => setAdd(!add)} data-testid="cmp-new">New campaign</Btn> : undefined} />
       <div className="kpis kpis-4">
-        <Kpi icon={<Megaphone size={18} />} label="Running" value={String(list.filter(c => campaignStatus(c, t) === 'Running').length)} sub={`${list.filter(c => campaignStatus(c, t) === 'Planned').length} planned`} />
+        <Kpi icon={<Megaphone size={18} />} label="Running" value={String(list.filter(c => campaignStatus(c, day) === 'Running').length)} sub={`${list.filter(c => campaignStatus(c, day) === 'Planned').length} planned`} />
         <Kpi icon={<Wallet size={18} />} label="Spent" value={fmtAED(spent)} sub={`of ${fmtAED(list.reduce((s, c) => s + c.budget, 0))} budget`} />
-        <Kpi icon={<Users size={18} />} label="Enquiries from campaigns" value={String(all.reduce((s, x) => s + x.r.enquiries, 0))} sub={`${all.reduce((s, x) => s + x.r.orders, 0)} became orders`} />
+        <Kpi icon={<Users size={18} />} label="Enquiries from campaigns" value={String(all.reduce((s, x) => s + x.r.enquiries + x.r.leads, 0))} sub={`${all.reduce((s, x) => s + x.r.orders, 0)} became orders`} />
         <Kpi icon={<TrendingUp size={18} />} label="Orders won" value={fmtAED(won)} sub={spent ? `${(won / spent).toFixed(1)} × what was spent` : 'nothing spent yet'} tone="green" testid="cmp-won" />
       </div>
 
@@ -110,17 +117,20 @@ export function CampaignsPage() {
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(f).then(id => { if (id) { setAdd(false); setOpen(id) } })} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
-      {sel && res && <Section title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, t))}>{campaignStatus(sel, t)}</Badge></>}>
+      {sel && res && <Section title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, day))}>{campaignStatus(sel, day)}</Badge></>}>
         <div data-testid="cmp-detail">
-          <p className="small muted">{sel.no} · {sel.channel} · {fmtRange(sel.start, sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
+          <p className="small muted">{sel.no} · {sel.channel} · {fmtRange(sel.start, sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn && sel.reached != null && !server ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
+          {sel.subject && <p className="small"><b>{sel.subject}</b></p>}
           {sel.message && <p className="cmp-msg">“{sel.message}”</p>}
+          {server && goesOut(sel.channel) && <CampaignSend c={sel} />}
           <div className="cmp-funnel" data-testid="cmp-funnel">
-            {([['Reached', sel.reached ?? (sel.channel === 'Email' || sel.channel === 'WhatsApp' ? 0 : '—')], ['Enquiries', res.enquiries], ['Quotations', res.quotes], ['Orders', res.orders], ['Won', fmtAED(res.won)], ['Spent', `${fmtAED(sel.spent)} of ${fmtAED(sel.budget)}`], ['Return', res.roi === null ? '—' : `${res.roi.toFixed(1)} ×`], ['Cost per enquiry', res.costPerEnquiry === null ? '—' : fmtAED(res.costPerEnquiry)]] as [string, string | number][]).map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}
+            {([...(server && goesOut(sel.channel) ? [] : [['Reached', sel.reached ?? (goesOut(sel.channel) ? 0 : '—')]]), ['Leads', res.leads], ['Enquiries', res.enquiries], ['Quotations', res.quotes], ['Orders', res.orders], ['Won', fmtAED(res.won)], ['Spent', `${fmtAED(sel.spent)} of ${fmtAED(sel.budget)}`], ['Return', res.roi === null ? '—' : `${res.roi.toFixed(1)} ×`], ['Cost per enquiry', res.costPerEnquiry === null ? '—' : fmtAED(res.costPerEnquiry)]] as [string, string | number][]).map(([k, v]) => <div key={k}><small>{t(k)}</small><b>{v}</b></div>)}
           </div>
           {canEdit && <div className="inline-form">
-            {(sel.channel === 'Email' || sel.channel === 'WhatsApp') && !sel.sentOn && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => sendCampaign(dd, sel.id, user.id), () => campaignStepOnServer(sel.id, 'send'), () => server ? `Sent to ${audience(d, sel).length} contacts.` : `Sent to ${audience(d, sel).length} contacts. (In the demo nothing leaves the browser.)`)} data-testid="cmp-send">Send to {audience(d, sel).length} contacts</Btn>}
+            {!server && goesOut(sel.channel) && !sel.sentOn && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => sendCampaign(dd, sel.id, user.id), () => Promise.reject(new Error('')), () => `Sent to ${audience(d, sel).length} contacts. (In the demo nothing leaves the browser.)`)} data-testid="cmp-send">Send to {audience(d, sel).length} contacts</Btn>}
             <label className="tf"><span>Add spend (AED)</span><input value={spend} onChange={e => setSpend(e.target.value)} inputMode="decimal" data-testid="cmp-spend" /></label>
             <Btn disabled={busy} onClick={() => void run(dd => recordSpend(dd, sel.id, Number(spend), user.id), () => campaignStepOnServer(sel.id, 'spend', { amount: Number(spend) }), 'Spend recorded.').then(done => { if (done) setSpend('') })} data-testid="cmp-spend-save">Record spend</Btn>
+            {server && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={() => setEdit(draftOfCampaign(sel))} data-testid="cmp-edit">Edit</Btn>}
           </div>}
           <DataTable compact cols={[
             { key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'subject', label: 'Asked for' }, { key: 'status', label: 'Status' },
@@ -128,12 +138,16 @@ export function CampaignsPage() {
         </div>
       </Section>}
 
+      {edit && <Modal wide title={`Edit ${edit.name}`} onClose={() => setEdit(null)} testid="cmp-edit-pop" actions={<><Btn onClick={() => setEdit(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(edit).then(id => { if (id) setEdit(null) })} data-testid="cmp-edit-save">Save</Btn></>}>
+        {sel?.sentOn && <p className="small muted">{t('It has been sent, so its message and who it went to stay as they were.')}</p>}
+        <CampaignFields f={edit} setF={setEdit} sent={!!sel?.sentOn} /></Modal>}
+
       <Section title="All campaigns">
         <div data-testid="cmp-list"><DataTable compact cols={[
           { key: 'name', label: 'Campaign' }, { key: 'channel', label: 'Channel' }, { key: 'start', label: 'Starts', type: 'date' }, { key: 'end', label: 'Ends', type: 'date' },
           { key: 'spent', label: 'Spent', type: 'aed', total: true }, { key: 'enq', label: 'Enquiries', type: 'num', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true },
           { key: 'status', label: 'Status', render: r => <Badge tone={tone(String(r.status))}>{String(r.status)}</Badge> },
-        ]} rows={all.map(({ c, r }) => ({ _id: c.id, name: c.name, channel: c.channel, start: c.start, end: c.end, spent: c.spent, enq: r.enquiries, won: r.won, status: campaignStatus(c, t) }))} onRowClick={r => setOpen(String(r._id))} empty="No campaigns yet." /></div>
+        ]} rows={all.map(({ c, r }) => ({ _id: c.id, name: c.name, channel: c.channel, start: c.start, end: c.end, spent: c.spent, enq: r.enquiries, won: r.won, status: campaignStatus(c, day) }))} onRowClick={r => setOpen(String(r._id))} empty="No campaigns yet." /></div>
       </Section>
     </div>
   )

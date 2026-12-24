@@ -793,8 +793,8 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
 }
 
 /* ---------------- CRM: contacts, campaigns, leads, tasks, calls and meetings ---------------- */
-export interface SCampaign { id: string; no: string; name: string; channel: Campaign['channel']; start: string; end: string; budget: number; spent: number; stages: string[]; cities: string[]; message: string; sentOn: string | null; reached: number | null; by: string | null }
-export const mapCampaign = (c: SCampaign): Campaign => ({ id: c.id, no: c.no, name: c.name, channel: c.channel, start: c.start, end: c.end, budget: c.budget, spent: c.spent, stages: c.stages, cities: c.cities, message: c.message, by: c.by ?? '',
+export interface SCampaign { id: string; no: string; name: string; channel: Campaign['channel']; start: string; end: string; budget: number; spent: number; stages: string[]; cities: string[]; message: string; subject: string; templateId: string | null; segment: Campaign['segment']; sentOn: string | null; reached: number | null; by: string | null }
+export const mapCampaign = (c: SCampaign): Campaign => ({ id: c.id, no: c.no, name: c.name, channel: c.channel, start: c.start, end: c.end, budget: c.budget, spent: c.spent, stages: c.stages, cities: c.cities, message: c.message, subject: c.subject, templateId: c.templateId, segment: c.segment ?? {}, by: c.by ?? '',
   ...(c.sentOn ? { sentOn: c.sentOn } : {}), ...(c.reached != null ? { reached: c.reached } : {}) })
 /** The user a CRM record belongs to and its branch, as the server names them (CRM stage 0). */
 interface SOwn { ownerId?: string | null; branchId?: string | null }
@@ -808,8 +808,8 @@ export const crmUnmatchedOnServer = () => api<SUnmatched[]>('GET', '/crm-setup/u
 export const crmMatchOwnerOnServer = (owner: string, userId: string) => api<{ records: number }>('POST', '/crm-setup/match-owner', { owner, userId })
 export interface SLead extends SOwn { id: string; no: string; name: string; company: string; designation: string; email: string; phone: string; city: string; industry: string; source: string; status: Lead['status']; rating: Lead['rating']; owner: string
   assignedBy: string | null; estValue: number; campaignId: string | null; notes: string | null; created: string; lastActivity: string | null; disqualifyReason: string | null; convertedOn: string | null; customerId: string | null; contactId: string | null; dealId: string | null; version: number
-  partyType: 'company' | 'individual'; trn: string; items: LeadItem[]; mergedFrom: NonNullable<Lead['mergedFrom']> }
-export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no: l.no, name: l.name, company: l.company, email: l.email, phone: l.phone, city: l.city, source: l.source, status: l.status, rating: l.rating, owner: l.owner, ...crmOwn(l), estValue: l.estValue, created: l.created, version: l.version,
+  partyType: 'company' | 'individual'; trn: string; items: LeadItem[]; mergedFrom: NonNullable<Lead['mergedFrom']>; optIn: boolean; optedOut: boolean; consentOn: string | null; consentHow: string }
+export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no: l.no, name: l.name, company: l.company, email: l.email, phone: l.phone, city: l.city, source: l.source, status: l.status, rating: l.rating, owner: l.owner, ...crmOwn(l), estValue: l.estValue, created: l.created, version: l.version, optIn: l.optIn, optedOut: l.optedOut, consentOn: l.consentOn, consentHow: l.consentHow,
   ...(l.designation ? { designation: l.designation } : {}), ...(l.industry ? { industry: l.industry } : {}), ...(l.assignedBy ? { assignedBy: l.assignedBy } : {}), ...(l.campaignId ? { campaignId: l.campaignId } : {}), ...(l.notes ? { notes: l.notes } : {}),
   ...(l.lastActivity ? { lastActivity: l.lastActivity } : {}), ...(l.disqualifyReason ? { disqualifyReason: l.disqualifyReason } : {}), ...(l.convertedOn ? { convertedOn: l.convertedOn } : {}),
   ...(l.customerId ? { customerId: l.customerId } : {}), ...(l.contactId ? { contactId: l.contactId } : {}), ...(l.dealId ? { dealId: l.dealId } : {}),
@@ -821,12 +821,13 @@ export const mapActivity = (a: SActivity): Activity => ({ id: a.id, no: a.no, ty
   ...(a.outcome ? { outcome: a.outcome } : {}), ...(a.doneOn ? { doneOn: a.doneOn } : {}),
   ...(a.repeat ? { repeat: a.repeat } : {}), ...(a.repeatFrom ? { repeatFrom: a.repeatFrom } : {}), ...(a.repeatUntil ? { repeatUntil: a.repeatUntil } : {}), ...(a.remindMin != null ? { remindMin: a.remindMin } : {}) })
 export const contactOnServer = (b: Omit<Contact, 'id'>) => api<Contact>('POST', '/contacts', { name: b.name, partyId: b.partyId, role: b.role, email: b.email, phone: b.phone, optIn: b.optIn, primary: !!b.primary })
+export const contactEditOnServer = (id: string, b: Pick<Contact, 'name' | 'role' | 'email' | 'phone'>) => api<Contact>('PUT', `/contacts/${id}`, { name: b.name, role: b.role, email: b.email, phone: b.phone })
 export const contactStepOnServer = (id: string, step: 'primary' | 'opt-in' | 'touch', body: object = {}) => api<Contact>('POST', `/contacts/${id}/${step}`, body)
-export const campaignOnServer = (b: { name: string; channel: Campaign['channel']; start: string; end: string; budget: number; stages: string[]; cities: string[]; message: string }) => api<SCampaign>('POST', '/campaigns', b)
+export const campaignOnServer = (b: Pick<Campaign, 'name' | 'channel' | 'start' | 'end' | 'budget' | 'stages' | 'cities' | 'message' | 'subject' | 'templateId' | 'segment'> & { id?: string }) => { const { id, ...x } = b; return api<SCampaign>(id ? 'PUT' : 'POST', `/campaigns${id ? `/${id}` : ''}`, x) }
 export const campaignStepOnServer = (id: string, step: 'send' | 'spend', body: object = {}) => api<SCampaign>('POST', `/campaigns/${id}/${step}`, body)
 export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { branchId?: string | null; id?: string; version?: number; followUp?: string }) => {
   const body = { name: b.name, company: b.company, designation: b.designation ?? '', email: b.email, phone: b.phone, city: b.city, industry: b.industry ?? '', source: b.source, rating: b.rating, ...ownBody(b), assignedBy: b.assignedBy ?? null,
-    estValue: b.estValue || 0, campaignId: b.campaignId ?? null, notes: b.notes ?? null, partyType: b.partyType ?? 'company', trn: b.trn ?? '', items: b.items ?? [], ...(b.id ? {} : { followUp: b.followUp || null }) }
+    estValue: b.estValue || 0, campaignId: b.campaignId ?? null, notes: b.notes ?? null, partyType: b.partyType ?? 'company', trn: b.trn ?? '', items: b.items ?? [], ...(b.optIn !== undefined ? { optIn: b.optIn } : {}), ...(b.id ? {} : { followUp: b.followUp || null }) }
   return b.id ? api<SLead>('PUT', `/leads/${b.id}`, { ...body, version: b.version ?? 1 }) : api<SLead>('POST', '/leads', body)
 }
 export const leadStatusOnServer = (id: string, status: Lead['status'], reason = '') => api<SLead>('POST', `/leads/${id}/status`, { status, reason })

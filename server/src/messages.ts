@@ -124,6 +124,16 @@ export async function queueMessages(tx: Tx, companyId: string, ms: NewMessage[])
   return rows.map(r => r.id)
 }
 
+/** Failed ones wait to go again, to the address the person has now: a wrong one is usually corrected first. */
+export async function queueAgain(tx: Tx, companyId: string, where: { id: string } | { campaignId: string }): Promise<number> {
+  const rows = (await tx.query<{ id: string; channel: Channel; address: string; email: string | null; phone: string | null }>(
+    `SELECT m.id, m.channel, m.address, CASE WHEN m.contact_id IS NOT NULL THEN k.email WHEN m.party_id IS NULL THEN l.email END AS email, CASE WHEN m.contact_id IS NOT NULL THEN k.phone WHEN m.party_id IS NULL THEN l.phone END AS phone
+       FROM crm_message m LEFT JOIN crm_contact k ON k.company_id=m.company_id AND k.id=m.contact_id LEFT JOIN crm_lead l ON l.company_id=m.company_id AND l.id=m.lead_id
+      WHERE m.company_id=$1 AND ${'id' in where ? 'm.id=$2' : 'm.campaign_id=$2'} AND (m.status='failed'${'id' in where ? ` OR (m.status='queued' AND m.error IS NOT NULL)` : ''}) FOR UPDATE OF m`, [companyId, 'id' in where ? where.id : where.campaignId])).rows
+  for (const m of rows) await tx.query(`UPDATE crm_message SET status='queued', attempts=0, next_try_at=now(), error=NULL, address=$3 WHERE company_id=$1 AND id=$2`, [companyId, m.id, (m.channel === 'Email' ? m.email?.trim().toLowerCase() : waMobile(m.phone)) || m.address])
+  return rows.length
+}
+
 interface Out { id: string; channel: Channel; address: string; subject: string; body: string; template: WaTemplate | null; marketing: boolean; token: string | null; base_url: string; attempts: number; contact_id: string | null; lead_id: string | null; party_id: string | null; ok: boolean }
 /** Send what is due for one company. `only`: just this message, without waiting for the campaign ones before it. */
 export async function sendMessages(db: Db, companyId: string, only?: string): Promise<{ sent: number; refused: number }> {
