@@ -2,6 +2,7 @@ import { DN_STATUS } from './deliveryNotes.js'
 import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { can, isScreenBased, screenCan, notFound, forbidden, type Principal } from '../access.js'
+import { crmVisible } from '../crmAccess.js'
 import { me } from '../app.js'
 
 /*
@@ -145,7 +146,7 @@ export async function relatedOf(tx: Tx, p: Principal, type: RelatedType, id: str
     if (!list.length) continue
     const may = mayOpen(p, t)
     for (const r of (await tx.query<{ id: string; doc_no: string; doc_date: string; status: string; amount: string | null; branch: string | null }>(`SELECT x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD') AS doc_date, x.status, x.amount, x.branch FROM (${KINDS[t].sql}) x ORDER BY x.doc_date, x.doc_no`, [c, list])).rows) {
-      const open = may && (r.branch == null || p.branches === 'all' || p.branches.includes(r.branch))
+      const open = may && (r.branch == null || p.branches === 'all' || p.branches.includes(r.branch)) && (t !== 'enquiry' || await crmVisible(tx, p, 'enquiry', r.id))
       const here = t === type && r.id === id
       if (here && !open) throw may ? notFound('Document') : forbidden('Your role cannot see this document.')
       out.push({ type: t, id: r.id, no: r.doc_no, date: r.doc_date, status: r.status, amount: open ? r.amount : null, open, ...(here ? { here: true } : {}) })

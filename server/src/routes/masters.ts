@@ -359,7 +359,8 @@ const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, addres
   agency_id AS "agencyId", legal_agency_id AS "legalAgencyId", trade_licence_no AS "tradeLicenceNo", agency_name AS "agencyName",
   title, contact_title AS "contactTitle", vat_status AS "vatStatus", id_no AS "idNo", foreign_tax_no AS "foreignTaxNo",
   ct_no AS "ctNo", to_char(trade_licence_expiry, 'YYYY-MM-DD') AS "tradeLicenceExpiry",
-  (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode", unapproved`
+  (SELECT x.code FROM party x WHERE x.company_id=party.company_id AND x.id=party.counterpart_id) AS "counterpartCode", unapproved,
+  merged_into AS "mergedInto", to_char(merged_on, 'YYYY-MM-DD') AS "mergedOn"`
 
 /** What a customer and its linked supplier share: who they are and where. Terms, VAT and limits stay per side. */
 /**
@@ -372,7 +373,7 @@ async function trnFree(tx: Tx, companyId: string, kind: string, trn: string | nu
   // two saves at once with the same TRN wait for each other here
   await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`party-trn:${companyId}:${kind}:${trn}`])
   const r = (await tx.query<{ code: string; name: string }>(
-    `SELECT code, name FROM party WHERE company_id=$1 AND kind=$2 AND trn=$3 AND id <> $4 ORDER BY code LIMIT 1`,
+    `SELECT code, name FROM party WHERE company_id=$1 AND kind=$2 AND trn=$3 AND id <> $4 AND merged_into IS NULL ORDER BY code LIMIT 1`,
     [companyId, kind, trn, selfId ?? ''])).rows[0]
   if (r) throw conflict(`TRN ${trn} is already on ${kind} ${r.code} · ${r.name}. Open that ${kind} instead of adding it again.`)
 }
@@ -582,6 +583,7 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   partyChecks(kind, b)
   const before = (await tx.query(`SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, id])).rows[0]
   if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
+  if (before.mergedInto && b.active) throw conflict(`${before.name} was merged into another customer, so it stays inactive.`)
   checkFields(b, before, PARTY_TEXT)
   await partyLists(tx, p.companyId, b, before)
   if ((b.trn ?? null) !== (before.trn ?? null)) {

@@ -41,7 +41,7 @@ export const DRAWER_SCREEN: Record<string, string> = {
   'item': 'inventory:items', 'item-new': 'inventory:items', 'item-edit': 'inventory:items', 'unit-new': 'inventory:units',
   'transfer': 'inventory:transfers', 'transfer-new': 'inventory:transfers', 'transfer-request-new': 'inventory:transfers', 'ste': 'inventory:entries', 'ste-new': 'inventory:entries', 'count-new': 'inventory:count', 'stock-figure': 'inventory:stock',
   'party-new': 'crm:customers', 'party-edit': 'crm:customers', 'party': 'crm:customers',
-  'lead': 'crm:leads', 'lead-new': 'crm:leads', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'activity-new': 'crm:activities',
+  'lead': 'crm:leads', 'lead-new': 'crm:leads', 'lead-import': 'crm:leads', 'lead-merge': 'crm:leads', 'customer-merge': 'crm:customers', 'campaign-new': 'crm:campaigns', 'contact-new': 'crm:contacts', 'deal': 'crm:pipeline', 'deal-new': 'crm:pipeline', 'deal-edit': 'crm:pipeline', 'activity-new': 'crm:activities',
   'enquiry': 'sales:enquiries', 'enquiry-new': 'sales:enquiries', 'enquiry-edit': 'sales:enquiries', 'quote': 'sales:quotations', 'quote-new': 'sales:quotations', 'quote-edit': 'sales:quotations', 'quote-multi': 'sales:quotations',
   'so': 'sales:orders', 'so-new': 'sales:orders', 'so-multi': 'sales:orders', 'dn-new': 'sales:orders', 'dn': 'sales:orders',
   'invoice': 'sales:invoices', 'invoice-new': 'sales:invoices', 'srn': 'sales:returns', 'srn-new': 'sales:returns', 'return-multi': 'sales:returns', 'ret-direct': 'sales:returns', 'salesman-new': 'sales:salesmen',
@@ -160,6 +160,13 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'campaigns': { screen: 'crm:campaigns', block: 'all' },
   'contacts': { screen: 'crm:contacts', block: 'all' },
   'lead-routing': { screen: 'crm:lead-rules', block: 'all' },
+  // the stages, teams and people every CRM screen needs are read by all of them; changing them is this screen's
+  'crm-setup': { screen: 'crm:settings', block: 'write' },
+  'sales-goals': { screen: 'crm:forecast', block: 'write' },
+  // CRM stage 3: templates are read by the message form; a lead, deal or customer shows its own messages
+  'crm-templates': { screen: 'crm:settings', block: 'write' },
+  'conversations': { screen: 'crm:conversations', block: 'all' },
+  'tickets': { screen: 'crm:complaints', block: 'all' },
   // Reports: the report screens' own figures (Home reads the books the role already has)
   'reports': { screen: 'reports:report-hub', block: 'all' },
   'report-data': { screen: 'reports:report-hub', block: 'all' },

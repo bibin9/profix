@@ -3,7 +3,7 @@ import type { BuyOrderId, SaleOrderId } from './docOrder'
 
 /* Process Setup on the screens (server build): the shapes the server answers with, and the calls. */
 
-export type Flow = 'sales' | 'purchase' | 'transfer' | 'books' | 'masters'
+export type Flow = 'sales' | 'purchase' | 'transfer' | 'books' | 'masters' | 'crm'
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** The documents held where they are posted (Workflow Studio 1B): what waits for approval is their draft. */
 export type ProcPostingType = 'delivery' | 'invoice' | 'receipt' | 'grn' | 'bill' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost' | 'expense_claim' | 'leave'
@@ -29,8 +29,11 @@ export interface Skip { step: string; name: string; conditions: Cond }
 export interface OutsideLink { id: string; name: string; host: string; details: boolean; active: boolean }
 export interface Notify { event: string; maker: boolean; approvers: boolean; roles: string[]; users: string[]; channels: ('inapp' | 'email')[] }
 /** Workflow Studio, Phase 3 step 4: a step a document can wait at, and what PROfix does then. */
-export interface ActionTrigger { flow: Flow; id: string; step: string; label: string; /** the moment itself, for a message sent at once */ said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
-export interface Automation { id: string; active: boolean; on: string; days: number; act: 'task' | 'draft' | 'send'; /** send: the outside system that is told */ link?: string; title: string; maker: boolean; roles: string[]; users: string[]; positions: Position[]; groups: string[]; due?: number; email?: true; stays?: true; amountFrom?: number; branchIds?: string[]; partyIds?: string[] }
+export interface ActionTrigger { flow: Flow; id: string; step: string; label: string; /** the moment itself, for a message sent at once */ said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice'; /** the days count down to its date */ before?: true }
+/** CRM stage 2a: a follow-up PROfix plans for the salesperson. */
+export type FollowUpType = 'Call' | 'Visit' | 'Meeting' | 'Email' | 'Task'
+export type AutoPosition = Position | 'sales_manager'
+export interface Automation { id: string; active: boolean; on: string; days: number; act: 'task' | 'draft' | 'send' | 'followup' | 'notify'; followUp?: FollowUpType; /** send: the outside system that is told */ link?: string; title: string; maker: boolean; roles: string[]; users: string[]; positions: AutoPosition[]; groups: string[]; due?: number; email?: true; stays?: true; amountFrom?: number; branchIds?: string[]; partyIds?: string[] }
 /** One task PROfix made, as its person or the setup screen sees it. */
 export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
   status: 'open' | 'done' | 'moved' | 'failed' | 'sending' | 'sent'; problem: string; note: string; /** a message to an outside system, not a task */ message?: true; madeAt: string; closedAt: string | null; closedBy: string; /** the document may be opened by this person */ opens: boolean; mine: boolean }
@@ -54,7 +57,7 @@ export interface WorkCalendar { active: boolean; version: number; hours: DayHour
 export interface Setup {
   calendar: WorkCalendar
   canEdit: boolean
-  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; triggers: ActionTrigger[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[]; masterWhat: { id: string; label: string }[] }
+  catalog: { flows: { id: Flow; label: string; steps: StepInfo[]; rules: (keyof Rules)[]; defaults: Def }[]; events: { id: string; label: string; group: string; flow?: Flow }[]; fields: CondField[]; triggers: ActionTrigger[]; crmPositions?: { id: AutoPosition; label: string; help: string }[]; positions: { id: Position; label: string; help: string }[]; saleOrders: OrderChoice<SaleOrderId>[]; buyOrders: OrderChoice<BuyOrderId>[]; masterWhat: { id: string; label: string }[] }
   roles: { id: string; name: string }[]; branches: { id: string; name: string; code: string; managerId: string | null }[]; departments: string[]; categories: string[]
   users: { id: string; name: string; roleId: string; department: string; managerId: string | null }[]; templates: Template[]
   links: OutsideLink[]; heads: { department: string; userId: string }[]; groups: ApproverGroup[]; warehouses: { id: string; name: string }[]; partyGroups: { id: string; name: string }[]; currencies: string[]; parties: { id: string; name: string }[]; mailReady: boolean
@@ -95,6 +98,11 @@ export function applyOverride(base: Def, o?: Override | null): Def {
     approvals: o.approvals ?? base.approvals, notifications: o.notifications ?? base.notifications,
     ...(o.automations ?? base.automations ? { automations: o.automations ?? base.automations } : {}) }
 }
+
+/** CRM Settings opens the Workflow Studio at the CRM. */
+let flowNext: Flow | null = null
+export const showFlow = (f: Flow) => { flowNext = f }
+export const takeFlowNext = () => { const f = flowNext; flowNext = null; return f }
 
 export const processSetupOnServer = () => api<Setup>('GET', '/process/setup')
 export const newTemplateOnServer = (b: { flow: Flow; scopeKind: 'branch' | 'department'; branchId?: string; department?: string }) => api<{ id: string }>('POST', '/process/templates', b)

@@ -19,6 +19,9 @@ import type { Tx } from './db.js'
 import { can, type Principal } from './access.js'
 import { D, Decimal } from './money.js'
 import { smartAlerts } from './alerts.js'
+import { crmSql } from './crmAccess.js'
+import { ticketSetup } from './tickets.js'
+import { customerSuggestions, opens, suggestionsOn } from './crmSuggest.js'
 
 /* ---------------- settings and the key ---------------- */
 
@@ -45,21 +48,22 @@ export function openKey(sealed: string): string | null {
   } catch { return null }
 }
 
-export interface AiSettingsRow { enabled: boolean; /** Phase 5: supplier bills read from their file */ readBills: boolean; apiKeyEnc: string | null; keyHint: string | null; model: AiModel; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null }
+export interface AiSettingsRow { enabled: boolean; /** Phase 5: supplier bills read from their file */ readBills: boolean; /** CRM stage 4: customer summaries and message drafts */ crmHelp: boolean; apiKeyEnc: string | null; keyHint: string | null; model: AiModel; monthlyTokenCap: number; updatedAt: string | null; updatedBy: string | null }
 export async function aiSettings(tx: Tx, companyId: string): Promise<AiSettingsRow> {
-  const r = (await tx.query<AiSettingsRow>(`SELECT enabled, read_bills AS "readBills", api_key_enc AS "apiKeyEnc", key_hint AS "keyHint", model, monthly_token_cap AS "monthlyTokenCap",
+  const r = (await tx.query<AiSettingsRow>(`SELECT enabled, read_bills AS "readBills", crm_help AS "crmHelp", api_key_enc AS "apiKeyEnc", key_hint AS "keyHint", model, monthly_token_cap AS "monthlyTokenCap",
       to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "updatedAt", (SELECT name FROM app_user u WHERE u.company_id=s.company_id AND u.id=s.updated_by) AS "updatedBy"
      FROM ai_settings s WHERE company_id=$1`, [companyId])).rows[0]
-  return r ? { ...r, model: (AI_MODELS as readonly string[]).includes(r.model) ? r.model : 'claude-opus-5-5' } : { enabled: false, readBills: false, apiKeyEnc: null, keyHint: null, model: 'claude-opus-5-5', monthlyTokenCap: 300000, updatedAt: null, updatedBy: null }
+  return r ? { ...r, model: (AI_MODELS as readonly string[]).includes(r.model) ? r.model : 'claude-opus-5-5' } : { enabled: false, readBills: false, crmHelp: false, apiKeyEnc: null, keyHint: null, model: 'claude-opus-5-5', monthlyTokenCap: 300000, updatedAt: null, updatedBy: null }
 }
 
 /** Tokens used this calendar month (Dubai time), for the whole company. */
 export async function monthUsage(tx: Tx, companyId: string) {
-  const r = (await tx.query<{ used: string; questions: string; bills: string; month: string }>(
-    `SELECT coalesce(sum(input_tokens + output_tokens),0) AS used, count(*) FILTER (WHERE status='ok' AND NOT 'read_bill' = ANY(tools)) AS questions,
+  const r = (await tx.query<{ used: string; questions: string; bills: string; written: string; month: string }>(
+    `SELECT coalesce(sum(input_tokens + output_tokens),0) AS used, count(*) FILTER (WHERE status='ok' AND NOT tools && ARRAY['read_bill','crm_brief','crm_draft']) AS questions,
+            count(*) FILTER (WHERE status='ok' AND tools && ARRAY['crm_brief','crm_draft']) AS written,
             count(*) FILTER (WHERE status='ok' AND 'read_bill' = ANY(tools)) AS bills, to_char(date_trunc('month', now()),'YYYY-MM') AS month
        FROM ai_usage WHERE company_id=$1 AND at >= date_trunc('month', now())`, [companyId])).rows[0]!
-  return { used: Number(r.used), questions: Number(r.questions), bills: Number(r.bills), month: r.month }
+  return { used: Number(r.used), questions: Number(r.questions), bills: Number(r.bills), written: Number(r.written), month: r.month }
 }
 
 /* ---------------- the tools: read-only, each with the user's own permissions ---------------- */
@@ -76,6 +80,9 @@ const seesMargin = (p: Principal) => can(p, 'finance', 'view')
 const SALES_BY = ['customer', 'item', 'category', 'brand', 'branch', 'salesman', 'month'] as const
 const PURCH_BY = ['supplier', 'item', 'branch', 'month'] as const
 const EXP_BY = ['account', 'month'] as const
+const LEADS_BY = ['status', 'source', 'owner', 'month'] as const
+const DEALS_BY = ['stage', 'owner', 'customer', 'lost_reason', 'month'] as const
+const COMPLAINTS_BY = ['status', 'category', 'priority', 'customer', 'owner'] as const
 
 /** The tool list Claude sees. Strict schemas: the inputs are checked again with zod before anything runs. */
 export const TOOLS: Anthropic.Beta.BetaTool[] = [
@@ -98,10 +105,21 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     input_schema: { type: 'object', additionalProperties: false, required: ['search', 'below_reorder_only', 'top'], properties: { search: { type: 'string', description: 'Word to match in item name or code, or empty' }, below_reorder_only: { type: 'boolean' }, top: { type: 'integer' } } } },
   { name: 'smart_alerts', strict: true, description: 'The smart alerts the user can see today: overdue invoices, late payers, bills due, short and slow stock, unusual expenses, low margin, cash flow trend. Use for "what needs my attention".',
     input_schema: { type: 'object', additionalProperties: false, required: [], properties: {} } },
+  { name: 'leads_summary', strict: true, description: 'CRM leads added in a date range, counted one way, with how many became customers. Use for questions about new leads, lead sources and conversion.',
+    input_schema: { type: 'object', additionalProperties: false, required: ['from', 'to', 'group_by', 'top'], properties: { from: { type: 'string' }, to: { type: 'string' }, group_by: { type: 'string', enum: [...LEADS_BY] }, top: { type: 'integer' } } } },
+  { name: 'deals_summary', strict: true, description: 'CRM deals grouped one way with their value before VAT. which=open: the pipeline today (the dates are not used); won or lost: deals closed that way in the date range. Use for questions about the pipeline, deals won or lost, and why deals are lost (group_by lost_reason).',
+    input_schema: { type: 'object', additionalProperties: false, required: ['which', 'from', 'to', 'group_by', 'top'], properties: { which: { type: 'string', enum: ['open', 'won', 'lost'] }, from: { type: 'string' }, to: { type: 'string' }, group_by: { type: 'string', enum: [...DEALS_BY] }, top: { type: 'integer' } } } },
+  { name: 'complaints_summary', strict: true, description: 'Customer complaints opened in a date range, counted one way, with how many are still open.',
+    input_schema: { type: 'object', additionalProperties: false, required: ['from', 'to', 'group_by', 'top'], properties: { from: { type: 'string' }, to: { type: 'string' }, group_by: { type: 'string', enum: [...COMPLAINTS_BY] }, top: { type: 'integer' } } } },
+  { name: 'customer_suggestions', strict: true, description: 'Customers who need a contact, worked out from their buying habits: stopped buying at their usual pace, items due to be bought again, sales or margin that fell, items similar customers buy. Use for "which customers are we losing", "who should I call".',
+    input_schema: { type: 'object', additionalProperties: false, required: ['top'], properties: { top: { type: 'integer' } } } },
   { name: 'show_answer', strict: true, description: 'Give the final answer. Call this once, last. `answer` is two to four plain sentences for the user, quoting figures only from tool results. `data_ref` is the ref of the tool result to show as a table (or empty). `chart` is how to draw it.',
     input_schema: { type: 'object', additionalProperties: false, required: ['answer', 'data_ref', 'chart'], properties: {
       answer: { type: 'string' }, data_ref: { type: 'string' }, chart: { type: 'string', enum: ['bar', 'line', 'pie', 'none'] } } } },
 ]
+
+/** Left out for a role with no CRM. */
+const CRM_TOOLS = new Set(['leads_summary', 'deals_summary', 'complaints_summary', 'customer_suggestions'])
 
 const clampTop = (n: number) => Math.max(1, Math.min(50, Math.round(n || 10)))
 const period = (from: string, to: string) => { const a = dateStr.parse(from), b = dateStr.parse(to); if (b < a) throw new Error('The end date is before the start date.'); return [a, b] as const }
@@ -242,6 +260,46 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       return { ref, title: 'Smart alerts today', columns: [{ key: 'name', label: 'Alert', type: 'text' }, { key: 'detail', label: 'Detail', type: 'text' }, { key: 'amount', label: 'AED', type: 'money' }],
         rows: a.alerts.map(x => ({ name: x.title, detail: x.detail, amount: x.amount ?? null })), report: { module: 'reports', page: 'assist' } }
     }
+    case 'leads_summary': {
+      if (!opens(p, 'leads', 'crm')) throw new NotAllowed('Your role cannot see leads.')
+      const q = z.object({ from: z.string(), to: z.string(), group_by: z.enum(LEADS_BY), top: z.number() }).parse(input), [from, to] = period(q.from, q.to)
+      const key = { status: 'x.status', source: 'x.source', owner: 'x.owner', month: "to_char(x.created,'YYYY-MM')" }[q.group_by]
+      const rows = (await tx.query<{ name: string; n: number; won: number }>(`SELECT ${key} AS name, count(*)::int AS n, count(*) FILTER (WHERE x.status='Converted')::int AS won FROM crm_lead x
+          WHERE x.company_id=$1 AND x.merged_into IS NULL AND x.created BETWEEN $2::date AND $3::date${crmSql(p, 'x', 'crm_lead')} GROUP BY 1 ORDER BY ${q.group_by === 'month' ? '1' : '2 DESC, 1'}`, [p.companyId, from, to])).rows
+      return { ref, title: `Leads ${from} to ${to} by ${q.group_by}`, columns: [{ key: 'name', label: q.group_by[0]!.toUpperCase() + q.group_by.slice(1), type: 'text' }, { key: 'leads', label: 'Leads', type: 'number' }, { key: 'converted', label: 'Converted', type: 'number' }, { key: 'rate', label: 'Conversion', type: 'pct' }],
+        rows: rows.slice(0, clampTop(q.top)).map(r => ({ name: r.name, leads: r.n, converted: r.won, rate: (100 * r.won / r.n).toFixed(1) })), totals: { leads: String(rows.reduce((t, r) => t + r.n, 0)), converted: String(rows.reduce((t, r) => t + r.won, 0)) },
+        notes: ['Only the leads your role may see.'], report: { module: 'crm', page: 'leads' } }
+    }
+    case 'deals_summary': {
+      if (!opens(p, 'deals', 'crm')) throw new NotAllowed('Your role cannot see deals.')
+      const q = z.object({ which: z.enum(['open', 'won', 'lost']), from: z.string(), to: z.string(), group_by: z.enum(DEALS_BY), top: z.number() }).parse(input), [from, to] = q.which === 'open' ? [on, on] : period(q.from, q.to)
+      const closed = `COALESCE((SELECT max(g.at_date) FROM deal_stage_log g WHERE g.company_id=x.company_id AND g.deal_id=x.id AND g.stage=x.stage), x.created)`
+      const key = { stage: 'COALESCE((SELECT s.label FROM crm_stage s WHERE s.company_id=x.company_id AND s.key=x.stage), x.stage)', owner: 'x.owner', customer: 'c.name', lost_reason: "COALESCE(NULLIF(x.lost_reason,''),'(none)')", month: `to_char(${q.which === 'open' ? 'x.expected_close' : closed},'YYYY-MM')` }[q.group_by]
+      // a deal with items is worth its items, one without them its estimate, as on the pipeline
+      const rows = (await tx.query<{ name: string; n: number; value: string }>(`SELECT ${key} AS name, count(*)::int AS n, sum(COALESCE((SELECT sum(l.qty * l.unit_price) FROM deal_line l WHERE l.company_id=x.company_id AND l.deal_id=x.id), x.amount, 0))::text AS value FROM deal x JOIN party c ON c.company_id=x.company_id AND c.id=x.customer_id
+          WHERE x.company_id=$1 AND ${q.which === 'open' ? `x.stage NOT IN ('Won','Lost') AND $2::date IS NOT NULL AND $3::date IS NOT NULL` : `x.stage='${q.which === 'won' ? 'Won' : 'Lost'}' AND ${closed} BETWEEN $2::date AND $3::date`}${crmSql(p, 'x', 'deal')} GROUP BY 1 ORDER BY ${q.group_by === 'month' ? '1' : '3 DESC, 1'}`, [p.companyId, from, to])).rows
+      return { ref, title: q.which === 'open' ? `Open deals today by ${q.group_by}` : `Deals ${q.which} ${from} to ${to} by ${q.group_by}`, columns: [{ key: 'name', label: (q.group_by[0]!.toUpperCase() + q.group_by.slice(1)).replace('_', ' '), type: 'text' }, { key: 'value', label: 'Value (AED)', type: 'money' }, { key: 'deals', label: 'Deals', type: 'number' }],
+        rows: rows.slice(0, clampTop(q.top)).map(r => ({ name: r.name, value: D(r.value).toFixed(2), deals: r.n })), totals: { value: f2(rows.reduce((t, r) => t.plus(r.value), D(0))), deals: String(rows.reduce((t, r) => t + r.n, 0)) },
+        notes: ['Before VAT. Only the deals your role may see.'], report: { module: 'crm', page: 'pipeline' } }
+    }
+    case 'complaints_summary': {
+      if (!opens(p, 'tickets', 'crm')) throw new NotAllowed('Your role cannot see complaints.')
+      const q = z.object({ from: z.string(), to: z.string(), group_by: z.enum(COMPLAINTS_BY), top: z.number() }).parse(input), [from, to] = period(q.from, q.to)
+      const cats = new Map((await ticketSetup(tx, p.companyId)).categories.map(c => [c.id, c.label]))
+      const key = { status: 'x.status', category: 'x.category', priority: 'x.priority', customer: 'c.name', owner: "COALESCE(u.name,'(nobody)')" }[q.group_by]
+      const rows = (await tx.query<{ name: string; n: number; open: number }>(`SELECT ${key} AS name, count(*)::int AS n, count(*) FILTER (WHERE x.status IN ('New','In progress','Waiting'))::int AS open FROM crm_ticket x JOIN party c ON c.company_id=x.company_id AND c.id=x.customer_id LEFT JOIN app_user u ON u.company_id=x.company_id AND u.id=x.owner_id
+          WHERE x.company_id=$1 AND x.status <> 'Cancelled' AND (x.opened_at AT TIME ZONE 'Asia/Dubai')::date BETWEEN $2::date AND $3::date${crmSql(p, 'x', 'crm_ticket')} GROUP BY 1 ORDER BY 2 DESC, 1`, [p.companyId, from, to])).rows
+      return { ref, title: `Complaints ${from} to ${to} by ${q.group_by}`, columns: [{ key: 'name', label: q.group_by[0]!.toUpperCase() + q.group_by.slice(1), type: 'text' }, { key: 'complaints', label: 'Complaints', type: 'number' }, { key: 'open', label: 'Still open', type: 'number' }],
+        rows: rows.slice(0, clampTop(q.top)).map(r => ({ name: q.group_by === 'category' ? cats.get(r.name) ?? r.name : r.name, complaints: r.n, open: r.open })), totals: { complaints: String(rows.reduce((t, r) => t + r.n, 0)), open: String(rows.reduce((t, r) => t + r.open, 0)) }, report: { module: 'crm', page: 'complaints' } }
+    }
+    case 'customer_suggestions': {
+      if (!opens(p, 'sales-invoices', 'sales', 'finance') || !can(p, 'crm', 'view')) throw new NotAllowed('Your role cannot see customer suggestions.')
+      if (!(await suggestionsOn(tx, p.companyId))) throw new NotAllowed('Suggestions are switched off. A sales manager can switch them on in CRM Settings.')
+      const list = await customerSuggestions(tx, p, on), say = (s: typeof list[number]) => s.kind === 'quiet' ? `Usually buys every ${s.p.every} days; last bought ${s.p.since} days ago` : s.kind === 'repeat' ? `Due to buy again: ${s.items!.map(i => i.name).join(', ')}`
+        : s.kind === 'drop' ? `Sales ${s.p.now} in the last ${s.p.days} days, ${s.p.before} in the ${s.p.days} before` : s.kind === 'margin' ? `Margin ${s.p.now}%, was ${s.p.before}%` : `${s.p.both} of ${s.p.of} other customers who buy ${s.p.with} also buy ${s.p.item}`
+      return { ref, title: 'Customers to contact', columns: [{ key: 'name', label: 'Customer', type: 'text' }, { key: 'why', label: 'Why', type: 'text' }, { key: 'owner', label: 'Salesman', type: 'text' }],
+        rows: list.slice(0, clampTop(z.object({ top: z.number() }).parse(input).top)).map(s => ({ name: s.name, why: say(s), owner: s.owner })), totals: { customers: String(list.length) }, report: { module: 'crm', page: 'my-work' } }
+    }
   }
   throw new Error(`There is no tool called ${name}.`)
 }
@@ -260,7 +318,7 @@ const system = (p: Principal, on: string, roleName: string, branches: string) =>
   `Today is ${on} (Asia/Dubai). Amounts are in AED. The user's role is ${roleName}; they work in ${branches}.`,
   'Use only the tools to get figures. Never invent, estimate or round figures beyond what a tool returned. Pick sensible dates: "last month" is the previous calendar month, "this year" starts on 1 January.',
   'If a tool says the role is not allowed, tell the user plainly that their role cannot see that, and do not try to work it out another way.',
-  'If the question is not about the company\'s books, say briefly that you can only answer questions about the books.',
+  'Leads, deals, complaints and which customers to contact belong to the books too. If the question is about something else, say briefly that you can only answer questions about the books.',
   'Finish by calling show_answer exactly once: two to four short sentences in plain words, then the ref of the tool result to show as a table, and a chart type (bar for rankings, line for months, pie for shares, none for a single figure).',
 ].join('\n')
 
@@ -280,7 +338,7 @@ export async function ask(opts: {
     // the cap holds within a question too: stop before a call that would start past it
     if (opts.usedSoFar + input + output >= settings.monthlyTokenCap) return { status: 'capped', answer: 'The company\'s monthly AI allowance ran out while answering. An administrator can raise the cap in Settings.', data: null, chart: 'none', tools, tokens: { input, output } }
     const res = await client.beta.messages.create({
-      model: settings.model, max_tokens: 4096, system: system(p, on, opts.roleName, opts.branchNames), tools: TOOLS, tool_choice: { type: 'auto' },
+      model: settings.model, max_tokens: 4096, system: system(p, on, opts.roleName, opts.branchNames), tools: can(p, 'crm', 'view') ? TOOLS : TOOLS.filter(t => !CRM_TOOLS.has(t.name)), tool_choice: { type: 'auto' },
       output_config: { effort: 'low' }, messages,
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     })

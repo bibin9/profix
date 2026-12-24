@@ -19,6 +19,7 @@ export const GRID_AR: Record<string, string> = {
   'Low to high': 'تصاعدي',
   'High to low': 'تنازلي',
   'Show filters': 'إظهار عوامل التصفية',
+  'Show more of {group}: {shown} of {n} shown': 'عرض المزيد من {group}: ظاهر {shown} من {n}',
   'Hide filters': 'إخفاء عوامل التصفية',
   'Text size': 'حجم النص',
   'Smaller text': 'نص أصغر',

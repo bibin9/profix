@@ -6,6 +6,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, badRequest, HttpError, type Principal } from '../access.js'
 import type { ModuleId } from '../access.js'
 import { me } from '../app.js'
+import { requireCrm } from '../crmAccess.js'
 
 /**
  * Supporting documents (a supplier's invoice scan, a signed delivery note, a customer's LPO) on sales and
@@ -42,6 +43,8 @@ const TYPES = {
   return_request: ['return_request', 'finance', ['finance', 'procurement'], true],
   // BR-104 stage 3 (22 Dec): files attached to a posting draft; on Submit they move to the posted document
   posting_draft: ['posting_draft', 'sales', ['sales', 'finance', 'procurement', 'inventory'], true],
+  // CRM stage 3c: photos and papers of a customer's complaint
+  ticket: ['crm_ticket', 'crm', ['crm'], false],
 } as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean | 'wh']>
 type DocType = keyof typeof TYPES
 const DocTypeZ = z.enum(Object.keys(TYPES) as [DocType, ...DocType[]])
@@ -81,6 +84,9 @@ export async function attachmentRoutes(app: FastifyInstance) {
     const b = branch === 'wh' ? `(SELECT w.branch_id FROM warehouse w WHERE w.company_id=d.company_id AND w.id=d.wh)` : branch ? 'branch_id' : 'NULL'
     const r = (await cq(db, p.companyId, `SELECT ${b} AS b FROM ${table} d WHERE company_id=$1 AND ${key} ${kind} LIMIT 1`, [p.companyId, id])).rows[0]
     if (!r) throw notFound('Document')
+    // an enquiry follows the CRM's rule: branch, team and owner (CRM stage 0)
+    if (t === 'enquiry') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'enquiry', id, 'Document')).catch(e => { throw r.b && !canBranch(p, r.b) ? forbidden('That document is in a branch you do not have access to.') : e })
+    if (t === 'ticket') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'crm_ticket', id, 'Document'))
     if (r.b && !canBranch(p, r.b)) throw forbidden('That document is in a branch you do not have access to.')
   }
 

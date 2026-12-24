@@ -28,7 +28,9 @@ export const mailReady = (s: MailSettingsRow) => s.enabled && !!s.host && !!s.fr
 
 export const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
 
-export interface OutMail { to: string[]; cc?: string[]; subject: string; text: string; attachment?: { filename: string; content: Buffer } }
+export interface OutMail { to: string[]; cc?: string[]; subject: string; text: string; attachment?: { filename: string; content: Buffer }
+  /** Campaigns: the opt-out headers, and no blind copy of each one to the company's own mailbox. */
+  headers?: Record<string, string>; noCopy?: boolean }
 
 /** Send one email through the company's account. Throws with the mail server's own words when it refuses. */
 export async function sendMail(s: MailSettingsRow, m: OutMail): Promise<{ messageId: string }> {
@@ -42,7 +44,7 @@ export async function sendMail(s: MailSettingsRow, m: OutMail): Promise<{ messag
   const from = s.fromName ? { name: s.fromName, address: s.fromEmail } : s.fromEmail
   const info = await t.sendMail({
     from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), subject: m.subject, text: m.text,
-    ...(s.replyTo ? { replyTo: s.replyTo } : {}), ...(s.bcc ? { bcc: s.bcc } : {}),
+    ...(s.replyTo ? { replyTo: s.replyTo } : {}), ...(s.bcc && !m.noCopy ? { bcc: s.bcc } : {}), ...(m.headers ? { headers: m.headers } : {}),
     ...(m.attachment ? { attachments: [{ filename: m.attachment.filename, content: m.attachment.content, contentType: 'application/pdf' }] } : {}),
   })
   t.close()
