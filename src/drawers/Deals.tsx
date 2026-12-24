@@ -1,3 +1,5 @@
+import { SuggestionPanel } from '../components/Suggestions'
+import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
 import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
@@ -90,6 +92,8 @@ export function DealView({ id }: { id: string }) {
         </div>
         {d.soId && <p className="small">Converted into <b>{so?.no}</b>. The deal is closed; deliver the order from Sales.</p>}
       </Section>
+      {!d.soId && <SuggestionPanel about={{ kind: 'deal', id: d.id }} />}
+      <CustomerSummary about={{ kind: 'deal', id: d.id }} />
       <ActivityPanel kind="deal" id={d.id} />
       <ConversationPanel about={{ kind: 'deal', id: d.id }} />
       {d.lines.length > 0 ? <Section title="Quoted lines">

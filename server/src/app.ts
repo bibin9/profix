@@ -82,6 +82,7 @@ import { estimateRoutes } from './routes/estimates.js'
 import { campaignRoutes } from './routes/campaigns.js'
 import { messageRoutes } from './routes/messages.js'
 import { ticketRoutes } from './routes/tickets.js'
+import { suggestionRoutes } from './routes/suggestions.js'
 import { crmPlusRoutes } from './routes/crmplus.js'
 import { leadToolRoutes } from './routes/leadtools.js'
 import { crmSetupRoutes } from './routes/crmsetup.js'
@@ -317,6 +318,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(campaignRoutes, { prefix: '/api' })
   await app.register(messageRoutes, { prefix: '/api' })
   await app.register(ticketRoutes, { prefix: '/api' })
+  await app.register(suggestionRoutes, { prefix: '/api' })
   await app.register(leadToolRoutes, { prefix: '/api' })
   await app.register(crmSetupRoutes, { prefix: '/api' })
   await app.register(customerMergeRoutes, { prefix: '/api' })

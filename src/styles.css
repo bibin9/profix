@@ -1629,6 +1629,14 @@ h4.mt { margin-top: 14px; }
 .act-body .act-done { margin-top: 8px; }
 .act-item > .rem-acts { flex: none; white-space: nowrap; }
 .act-item .link svg { vertical-align: -2px; }
+.act-body button.link { text-align: start; }
+.brief-row { margin-bottom: 14px; }
+@media (max-width: 640px) {
+  /* the actions go under the text on a phone, not over it */
+  .act-item { flex-wrap: wrap; row-gap: 6px; }
+  .act-item > .act-body { flex: 1 1 calc(100% - 42px); }
+  .act-item > .rem-acts { flex: 1 1 100%; padding-inline-start: 42px; gap: 8px 14px; white-space: normal; }
+}
 .cal-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .cal-nav { display: flex; align-items: center; gap: 6px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-inline-start: 1px solid var(--line); }

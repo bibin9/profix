@@ -394,6 +394,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'what-for': 'What it is for.',
   'what-happened': 'What happened to the stock, such as damaged, expired or found.',
   'what-is-wrong': 'What is wrong, in your own words.',
+  'what-is-it-about': 'What the message is for. The draft is written around it.',
   'what-it-is': 'What kind of account or record this is.',
   'what-should-be-revised': 'Tell the maker what to change. They see it on the document and in their notifications.',
   'what-was-done': 'What the technician did on the visit.',

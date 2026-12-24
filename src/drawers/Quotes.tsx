@@ -155,7 +155,7 @@ function QuoteTotals({ lines, rate }: { lines: { sku: string; qty: number; amoun
   return <div className="totals" data-testid="qn-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{own ? tx('VAT') : VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
 }
 
-export function QuoteNew({ fromEnquiry, customerId, editId, reviseId }: { fromEnquiry?: string; customerId?: string; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
+export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: { fromEnquiry?: string; customerId?: string; /** what a suggestion starts it with */ items?: { sku: string; qty: number }[]; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a saved quotation (server): its lines, prices and store; the customer stays
   const editing = editId ? idx.data.quotations.find(x => x.id === editId) : undefined
@@ -176,7 +176,7 @@ export function QuoteNew({ fromEnquiry, customerId, editId, reviseId }: { fromEn
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
   const [f, setF] = useState({ customerId: from?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
-  const [lines, setLines] = useState<EditLine[]>(() => (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
+  const [lines, setLines] = useState<EditLine[]>(() => !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]

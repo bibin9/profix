@@ -10,6 +10,7 @@ import { crmLimitsOnServer, crmMatchOwnerOnServer, crmOutcomesOnServer, crmStage
 import { saveInactiveDays, saveStages, setupOf, stageDefs, stagesProblem, type DealStageDef } from '../lib/stages'
 import { ACTIVITY_TYPES } from '../lib/crm'
 import { allOutcomes, outcomesProblem, saveOutcomes, type Outcome } from '../lib/outcomes'
+import { suggestionsSwitchOnServer } from '../lib/suggestions'
 import { WrapSelect } from '../components/MasterSelect'
 import { MessageTemplates } from './crm/MessageTemplates'
 import { ComplaintSettings } from './crm/ComplaintSettings'
@@ -30,10 +31,19 @@ export function CrmSettingsPage() {
         {([['stages', 'Pipeline stages'], ['outcomes', 'Activity outcomes'], ['teams', 'Sales teams'], ...(server ? [['templates', 'Message templates'], ['complaints', 'Complaints']] : []), ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`crm-tab-${k}`}>{tr(label)}</button>)}
       </div>}
-      {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} />{server && can('settings', 'create') && <Section title="Automatic actions" actions={<Btn size="sm" icon={<Workflow size={14} />} onClick={() => { showFlow('crm'); navigate({ module: 'settings', page: 'process' } as Route) }} data-testid="crm-auto-open">Open Workflow Studio</Btn>}>
+      {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} />{server && <SuggestionSwitch canEdit={canEdit} />}{server && can('settings', 'create') && <Section title="Automatic actions" actions={<Btn size="sm" icon={<Workflow size={14} />} onClick={() => { showFlow('crm'); navigate({ module: 'settings', page: 'process' } as Route) }} data-testid="crm-auto-open">Open Workflow Studio</Btn>}>
         <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'templates' ? <MessageTemplates /> : tab === 'complaints' ? <ComplaintSettings /> : tab === 'outcomes' ? <Outcomes /> : tab === 'teams' ? <Teams /> : <Owners />}
     </div>
   )
+}
+
+/* ================= suggestions (stage 4) ================= */
+function SuggestionSwitch({ canEdit }: { canEdit: boolean }) {
+  const { idx, serverAct, busy } = useApp(), on = !!idx.data.crmSetup?.suggestions
+  const set = (v: boolean) => { if (v !== on) void serverAct(() => suggestionsSwitchOnServer(v), v ? 'Suggestions are on.' : 'Suggestions are off.') }
+  return <Section title="Suggestions"><div className="card pad ctl-list"><div className="ctl-row"><div><b>{tr('Suggest what to do next')}</b>
+    <p className="small muted">{tr('Worked out from your own invoices and activities, without AI: customers who stopped buying, items due to be bought again, falling sales or margin, items bought together, and deals left alone. Each one says why. They show on My Work, the customer and the deal.')}</p></div>
+    <div className="seg" role="group" aria-label={tr('Suggestions')}><button className={on ? 'on' : ''} disabled={!canEdit || busy} onClick={() => set(true)} data-testid="sug-on">{tr('On')}</button><button className={!on ? 'on' : ''} disabled={!canEdit || busy} onClick={() => set(false)} data-testid="sug-off">{tr('Off')}</button></div></div></div></Section>
 }
 
 /* ================= the stages ================= */

@@ -1,5 +1,6 @@
 /* My Work: what one person has to do next, in one place. Overdue and today first, each marked done where it stands, then
  * the week ahead, leads with nobody following up, deals gone quiet, and quotations still waiting for an answer. */
+import { WorkSuggestions } from '../components/Suggestions'
 import { useState } from 'react'
 import { CalendarClock, CheckCircle2, Pencil, Plus, TrendingUp, UserPlus } from 'lucide-react'
 import { ActivityCancel, ActivityDone, typeIcon } from '../drawers/Crm'
@@ -28,14 +29,15 @@ export function MyWorkPage() {
   return <div>
     <PageHeader title="My Work" subtitle={<span className="muted">{t('What to do next: follow-ups due, leads and deals that need one, and quotations waiting for an answer.')}</span>}
       actions={<><Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Task' })} data-testid="mw-new">New task</Btn></>} />
-    {people.length > 0 && <div className="toolbar slim"><label className="tf inline"><span>Work of</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="mw-who"><option value="">{`${user.name} (${t('me')})`}</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>}
+    {people.length > 0 && <div className="toolbar slim"><label className="tf inline"><span>{t('Work of')}</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="mw-who"><option value="">{`${user.name} (${t('me')})`}</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>}
     <div className="kpis kpis-4">
-      <Kpi icon={<CalendarClock size={18} />} label="Overdue" value={String(w.overdue.length)} sub="past their due date" tone={w.overdue.length ? 'red' : 'teal'} testid="mw-kpi-overdue" />
+      <Kpi icon={<CalendarClock size={18} />} label="Overdue" value={String(w.overdue.length)} sub={t('past their due date')} tone={w.overdue.length ? 'red' : 'teal'} testid="mw-kpi-overdue" />
       <Kpi icon={<CheckCircle2 size={18} />} label="Due today" value={String(w.today.length)} sub={tCount(w.week.length, 'more this week', 'more this week')} />
-      <Kpi icon={<UserPlus size={18} />} label="Leads to contact" value={String(w.leads.length)} sub="nothing booked" tone={w.leads.length ? 'amber' : 'teal'} />
-      <Kpi icon={<TrendingUp size={18} />} label="Deals to chase" value={String(w.deals.length)} sub="late, quiet or nothing booked" tone={w.deals.length ? 'amber' : 'teal'} />
+      <Kpi icon={<UserPlus size={18} />} label="Leads to contact" value={String(w.leads.length)} sub={t('nothing booked')} tone={w.leads.length ? 'amber' : 'teal'} />
+      <Kpi icon={<TrendingUp size={18} />} label="Deals to chase" value={String(w.deals.length)} sub={t('late, quiet or nothing booked')} tone={w.deals.length ? 'amber' : 'teal'} />
     </div>
     <Section title="Overdue and today"><WorkList list={[...w.overdue, ...w.today]} empty={t('Nothing is due. Well done.')} testid="mw-due" /></Section>
+    {server && setup?.suggestions && <WorkSuggestions who={person.id} />}
     <Section title="Next 7 days"><WorkList list={w.week} empty={t('Nothing is booked for the next 7 days.')} testid="mw-week" /></Section>
     <div className="ms-two">
       <Section title="Leads with no follow-up"><div data-testid="mw-leads">{!w.leads.length ? <None text="Every open lead has a follow-up booked." /> : <DataTable compact rows={w.leads.map(l => ({ _id: l.id, no: l.no, name: l.name, company: l.company, status: l.status, created: l.created }))} rowName={r => String(r.no)}
@@ -69,8 +71,8 @@ function WorkList({ list, empty, testid }: { list: Activity[]; empty: string; te
       {closing === a.id && <ActivityDone a={a} onDone={() => setClosing(null)} />}
     </div>
     {can('crm', 'create') && closing !== a.id && <span className="rem-acts">
-      <button type="button" className="link small" onClick={() => setClosing(a.id)} data-testid={`mw-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
-      <button type="button" className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })} data-testid={`mw-edit-${a.no}`}><Pencil size={13} /> Edit</button>
+      <button type="button" className="link small" onClick={() => setClosing(a.id)} data-testid={`mw-done-${a.no}`}><CheckCircle2 size={13} /> {t('Done')}</button>
+      <button type="button" className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })} data-testid={`mw-edit-${a.no}`}><Pencil size={13} /> {t('Edit')}</button>
       {mayHand && <button type="button" className="link small" onClick={() => setHanding(a)} data-testid={`mw-hand-${a.no}`}><UserPlus size={13} /> {t('Hand over')}</button>}
       <ActivityCancel a={a} testid={`mw-cancel-${a.no}`} /></span>}
   </li>)}</ul>{handing && <HandOver list={[handing]} onClose={() => setHanding(null)} />}</div>

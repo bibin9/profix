@@ -432,4 +432,5 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'interested-in-the-category': 'Only those who bought an item of this category, were quoted one, or have one on a deal or a lead.',
   'interested-in-the-item': 'Only those who bought this item, were quoted it, or have it on a deal or a lead.',
   'language-at-meta': 'The language code Meta approved the template under, such as en, en_US or ar.',
+  'in-your-words': 'What the message should say, in a few words. The draft is built on it.',
 }

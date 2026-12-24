@@ -9,6 +9,7 @@ import { t as tr, tf } from '../lib/i18n'
 import { cx, fmtDate } from '../lib/util'
 import { Badge, Btn, Drawer, Field, Section } from './ui'
 import { MasterSelect } from './MasterSelect'
+import { DraftHelp } from './CrmWriting'
 import { showNumber } from '../lib/whatsapp'
 import { Actions } from '../drawers/common'
 
@@ -82,6 +83,7 @@ function Compose({ th, about, note, reload, templates, quotes, busy, onSend }: {
       {!note && list.length > 0 && <Field label="Message template"><select value={f.templateId} onChange={e => pick(e.target.value)} data-testid="msg-template"><option value="">{tr('None: I write it here')}</option>{list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
       {quotes.length > 0 && <Field label="About the quotation"><select value={f.quoteId} onChange={e => setF({ ...f, quoteId: e.target.value })} data-testid="msg-quote"><option value="">{tr('None')}</option>{quotes.map(q => <option key={q.id} value={q.id}>{q.no}</option>)}</select></Field>}
       {!wa && <Field label="Subject" wide><input value={f.subject} maxLength={200} onChange={e => setF({ ...f, subject: e.target.value })} data-testid="msg-subject" /></Field>}
+      {!note && !(wa && approved && sends) && <DraftHelp about={about} channel={f.channel} to={who?.name ?? ''} filled={!!f.body.trim()} onDraft={(subject, body) => setF(o => ({ ...o, body, templateId: '', ...(subject ? { subject } : {}) }))} />}
       <Field label="Message" wide hint={!note && t ? tr('The words in { } are filled in when it is sent.') : undefined}><textarea rows={8} value={f.body} readOnly={!note && wa && approved && sends} maxLength={4000} dir="auto" onChange={e => setF({ ...f, body: e.target.value })} data-testid="msg-body" /></Field>
     </div>
     {!note && !sends && <p className="small muted" data-testid="msg-why">{tr(!wa ? 'Email sending is not set up yet. An administrator does it in Settings › Email Sending.' : th.whatsapp ? 'They have not written on WhatsApp in the last 24 hours, so WhatsApp takes only a template Meta has approved. Choose one, or open the message in your own WhatsApp.' : 'WhatsApp is not connected to PROfix, so the message opens in your own WhatsApp and is kept here.')}</p>}

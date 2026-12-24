@@ -7,6 +7,7 @@ import { badRequest, can, canBranch, conflict, forbidden, notFound, permsCan, ty
 import { crmLimits, outcomesOf, ownersAllowed, stagesOf, type Outcome, type CrmTable, type Stage } from '../crmAccess.js'
 import { me } from '../app.js'
 import { PRIORITIES, ticketSetup } from '../tickets.js'
+import { suggestionsOn } from '../crmSuggest.js'
 
 /* CRM Settings (CRM BRD, stage 0): the company's own deal stages, its sales teams, and matching the owner names typed
    before owners were users. Every CRM screen reads GET /crm-setup; changing it needs CRM post and export (a sales manager). */
@@ -45,7 +46,7 @@ export async function crmSetupRoutes(app: FastifyInstance) {
         .map(u => ({ id: u.id, name: u.name }))
       // who may work on a deal beside its owner: anyone who works in the CRM or in sales, also in another team or branch
       const colleagues = users.filter(u => u.agent || permsCan(u.perms, 'crm', 'view') || permsCan(u.perms, 'sales', 'view')).map(u => ({ id: u.id, name: u.name }))
-      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), outcomes: await outcomesOf(tx, p.companyId), tickets: await ticketSetup(tx, p.companyId),
+      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), outcomes: await outcomesOf(tx, p.companyId), tickets: await ticketSetup(tx, p.companyId), suggestions: await suggestionsOn(tx, p.companyId),
         ticketTeams: (await tx.query('SELECT id, name FROM crm_team WHERE company_id=$1 AND active ORDER BY lower(name)', [p.companyId])).rows, scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
     })
   })
@@ -114,6 +115,18 @@ export async function crmSetupRoutes(app: FastifyInstance) {
       await tx.query('INSERT INTO crm_setting (company_id, outcomes) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET outcomes=$2', [p.companyId, JSON.stringify(next)])
       await audit(tx, p, 'update', 'crm_outcomes', p.companyId, { outcomes: before }, { outcomes: next }, req.ip)
       return { outcomes: await outcomesOf(tx, p.companyId) }
+    })
+  })
+
+  /** CRM stage 4: suggestions with their reasons, off until a sales manager switches them on. */
+  app.put('/crm-setup/suggestions', async req => {
+    const p = me(req); manage(p)
+    const b = z.object({ on: z.boolean() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const before = await suggestionsOn(tx, p.companyId)
+      await tx.query('INSERT INTO crm_setting (company_id, suggestions) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET suggestions=$2', [p.companyId, b.on])
+      await audit(tx, p, 'update', 'crm_suggestions', p.companyId, { on: before }, b, req.ip)
+      return { suggestions: b.on }
     })
   })
 

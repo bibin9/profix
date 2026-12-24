@@ -1,3 +1,4 @@
+import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
 import { t as tx, tf } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
@@ -105,6 +106,7 @@ export function LeadView({ id }: { id: string }) {
       {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table" data-testid="lead-products"><thead><tr><th>Item</th><th className="num">Quantity</th><th>Note</th></tr></thead>
         <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
+      {!closed && <CustomerSummary about={{ kind: 'lead', id: l.id }} />}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />
       <ConversationPanel about={{ kind: 'lead', id: l.id }} closed={closed} />
       <History docId={l.id} kind="lead" />
@@ -165,7 +167,7 @@ export function LeadForm({ id }: { id?: string }) {
 type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; ownerId?: string; branchId?: BranchPick; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string; repeat?: Repeat; repeatUntil: string; remindMin?: number }
 /** The minutes a new one starts with. */
 const usualMinutes = (t?: ActivityType) => (t === 'Meeting' ? 45 : t === 'Visit' ? 60 : t === 'Call' ? 10 : 0)
-export function ActivityForm({ id, type, related, due, time }: { id?: string; due?: string; time?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
+export function ActivityForm({ id, type, related, due, time, subject }: { id?: string; due?: string; time?: string; subject?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
   const { idx, user, closeDrawer, busy, server } = useApp()
   const run = useRun()
   const d = idx.data
@@ -173,7 +175,7 @@ export function ActivityForm({ id, type, related, due, time }: { id?: string; du
   const me = useMeAsOwner()
   const [f, setF] = useState<ActForm>(existing
     ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, ownerId: existing.ownerId, ...(server ? { branchId: existing.branchId ?? null } : {}), priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '', repeat: existing.repeat, repeatUntil: existing.repeatUntil ?? '', remindMin: existing.remindMin }
-    : { type: type ?? 'Task', subject: '', due: due ?? today(), time: time ?? '', ...me, priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' || type === 'Visit' ? usualMinutes(type) : 10, location: '', notes: '', done: false, outcome: '', repeatUntil: '' })
+    : { type: type ?? 'Task', subject: subject ?? '', due: due ?? today(), time: time ?? '', ...me, priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' || type === 'Visit' ? usualMinutes(type) : 10, location: '', notes: '', done: false, outcome: '', repeatUntil: '' })
   const set = <K extends keyof ActForm>(k: K, v: ActForm[K]) => setF(x => ({ ...x, [k]: v }))
   // opened from a lead, that lead is the only choice: the other leads are not listed behind a field that cannot change
   const fixed = !!related && !existing
@@ -234,7 +236,7 @@ export function ActivityDone({ a, onDone }: { a: Activity; onDone?: () => void }
 export function ActivityCancel({ a, testid }: { a: Activity; testid: string }) {
   const { user, busy } = useApp(), run = useRun()
   const [ask, setAsk] = useState(false)
-  return <><button type="button" className="link small" disabled={busy} onClick={() => (a.repeat ? setAsk(true) : void run(x => cancelActivity(x, a.id, user.id), () => cancelActivityOnServer(a.id), 'Cancelled.'))} data-testid={testid}><XCircle size={13} /> Cancel</button>
+  return <><button type="button" className="link small" disabled={busy} onClick={() => (a.repeat ? setAsk(true) : void run(x => cancelActivity(x, a.id, user.id), () => cancelActivityOnServer(a.id), 'Cancelled.'))} data-testid={testid}><XCircle size={13} /> {tx('Cancel')}</button>
     {ask && <CancelRepeating a={a} onClose={() => setAsk(false)} />}</>
 }
 export function CancelRepeating({ a, onClose }: { a: Activity; onClose: () => void }) {
@@ -255,13 +257,13 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
   const [closing, setClosing] = useState<string | null>(null)
   const edit = can('crm', 'create')
   return (
-    <Section title={`Activities · ${list.filter(a => a.status === 'Open').length} open`} actions={edit && !closed ? <>
+    <Section title={tf('Activities · {n} open', { n: list.filter(a => a.status === 'Open').length })} actions={edit && !closed ? <>
       <Btn size="sm" icon={<ListTodo size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Task', related: { kind, id } })} data-testid="ap-task">Task</Btn>
       <Btn size="sm" icon={<Phone size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Call', related: { kind, id } })} data-testid="ap-call">Call</Btn>
       <Btn size="sm" icon={<Users size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Meeting', related: { kind, id } })} data-testid="ap-meeting">Meeting</Btn>
       <Btn size="sm" icon={<MapPin size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Visit', related: { kind, id } })} data-testid="ap-visit">Visit</Btn>
       <Btn size="sm" icon={<Mail size={14} />} onClick={() => openDrawer({ kind: 'activity-new', type: 'Email', related: { kind, id } })} data-testid="ap-email">Email</Btn></> : undefined}>
-      {!list.length ? <p className="muted small">No tasks, calls or meetings yet. Add the next follow-up so it has a date and an owner.</p> : (
+      {!list.length ? <p className="muted small">{tx('No tasks, calls or meetings yet. Add the next follow-up so it has a date and an owner.')}</p> : (
         <ul className="act-list" data-testid={`ap-list-${kind}`}>
           {list.map(a => { const b = activityBucket(a); return <li key={a.id} className={cx('act-item', a.status !== 'Open' && 'act-closed')}>
             <span className="act-ico" aria-hidden>{typeIcon(a.type)}</span>
@@ -273,7 +275,7 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
               {closing === a.id && <ActivityDone a={a} onDone={() => setClosing(null)} />}
             </div>
             {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">
-              <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> Done</button>
+              <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> {tx('Done')}</button>
               <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>{tx('Edit')}</button>
               <ActivityCancel a={a} testid={`ap-cancel-${a.no}`} /></span>}
           </li> })}

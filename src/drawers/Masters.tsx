@@ -1,3 +1,5 @@
+import { SuggestionPanel } from '../components/Suggestions'
+import { CustomerSummary } from '../components/CrmWriting'
 import { ContactEdit } from '../components/ContactFields'
 import { ConversationPanel } from '../components/Conversation'
 import { CustomerTickets } from './Tickets'
@@ -941,13 +943,15 @@ function CustomerCrm({ id }: { id: string }) {
   const people = contacts(idx.data).filter(c => c.partyType === 'customer' && c.partyId === id)
   const deals = idx.data.deals.filter(x => x.customerId === id).sort((a, b) => b.created.localeCompare(a.created))
   return <>
-    <Section title={`Deals (${deals.length})`}>
+    <SuggestionPanel about={{ kind: 'customer', id }} />
+    <CustomerSummary about={{ kind: 'customer', id }} />
+    <Section title={tf('Deals ({n})', { n: deals.length })}>
       {deals.length ? <table className="dt"><thead><tr><th>{tx('Deal')}</th><th>{tx('Stage')}</th><th>{tx('Owner')}</th><th>{tx('Expected close')}</th><th className="num">{tx('Value')}</th></tr></thead>
         <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={stageLabel(idx.data, x.stage)} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
-        : <p className="muted small">No deals yet.</p>}
+        : <p className="muted small">{tx('No deals yet.')}</p>}
     </Section>
-    <Section title={`Contacts (${people.length})`}>
-      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="link small" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">No contacts yet. Add them under Masters › Contacts.</p>}
+    <Section title={tf('Contacts ({n})', { n: people.length })}>
+      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="link small" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">{tx('No contacts yet. Add them under Masters › Contacts.')}</p>}
     </Section>
     <ActivityPanel kind="customer" id={id} />
     <CustomerTickets id={id} />

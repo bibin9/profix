@@ -136,11 +136,11 @@ function one(d: DrawerSpec, k: string) {
     case 'customer-merge': return <CustomerMerge key={k} id={d.id} />
     case 'lead-merge': return <LeadMerge key={k} id={d.id} from={d.from} />
     case 'campaign-new': return <CampaignForm key={k} pick={d.pick} typed={d.typed} />
-    case 'activity-new': return <ActivityForm key={k} id={d.id} due={d.due} time={d.time} type={d.type} related={d.related} />
+    case 'activity-new': return <ActivityForm key={k} id={d.id} due={d.due} time={d.time} subject={d.subject} type={d.type} related={d.related} />
     case 'enquiry': return <EnquiryView key={k} id={d.id} />
     case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} />
     case 'enquiry-edit': return <EnquiryNew key={k} editId={d.id} />
-    case 'quote-new': return <QuoteNew key={k} reviseId={d.revise} fromEnquiry={d.fromEnquiry} customerId={d.customerId} />
+    case 'quote-new': return <QuoteNew key={k} reviseId={d.revise} fromEnquiry={d.fromEnquiry} customerId={d.customerId} items={d.items} />
     case 'quote-edit': return <QuoteNew key={k} editId={d.id} />
     case 'quote': return <OlderDoc key={k} kind="quote" id={d.id}><QuoteView id={d.id} /></OlderDoc>
     case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />
