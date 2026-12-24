@@ -776,7 +776,7 @@ test.describe('CRM on the server', () => {
     await okToast(page, 'Campaign created')
     await noServerRefusal(page)
     await expect(page.locator('main')).toContainText(name)
-    // campaigns really go out since 24 Dec (crm-messages.spec): without a mail account and a subject there is nothing to send yet
+    // campaigns really go out since 24 Dec (the CRM messages spec): without a mail account and a subject there is nothing to send yet
     await expect(page.getByTestId('cmp-why')).toContainText('Email sending is not set up')
     await expect(page.getByTestId('cmp-why')).toContainText('Write the subject')
     await expect(page.getByTestId('cmp-send')).toHaveCount(0)
