@@ -352,7 +352,7 @@ test.describe('expense claims on the server', () => {
     const M = new Date().toISOString().slice(0, 7), u = uniq()
     empName = `Ravi Menon ${u}`
     emp = (await apiPost<{ id: string }>(page, '/employees', { name: empName, nationality: 'Indian', department: 'Sales', designation: 'Sales Executive', branchId: 'BR-DXB', joinDate: `${M}-01`, basic: '4000', housing: '1000', transport: '500',
-      visaExpiry: '2027-10-01', eidNo: `784-1991-12${String(Date.now()).slice(-5)}-1`, eidExpiry: '2027-10-01', passportNo: `P${u}`, passportExpiry: '2030-01-01', laborCardNo: `1000000${String(Date.now()).slice(-7)}`, payMethod: 'cash', leaveBalance: 0 })).id
+      visaExpiry: '2027-10-01', eidNo: `784-1991-12${String(Date.now()).slice(-5)}-1`, eidExpiry: '2027-10-01', passportNo: `P1${u}`, passportExpiry: '2030-01-01', laborCardNo: `1000000${String(Date.now()).slice(-7)}`, payMethod: 'cash', leaveBalance: 0 })).id
     await page.goto('/#/hr/claims')
     await page.getByTestId('claim-new').click()
     await expect(page.getByTestId('claim-emp').locator('option', { hasText: empName })).toHaveCount(1)

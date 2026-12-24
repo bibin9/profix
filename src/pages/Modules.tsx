@@ -258,13 +258,13 @@ function ItemDataChecks() {
   const skus = (xs: string[]) => <>{xs.slice(0, 8).map((k, i) => <Fragment key={k}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: k })}>{k}</button></Fragment>)}{xs.length > 8 && ` ${t('and')} ${xs.length - 8} ${t('more')}`}</>
   return (
     <div className="banner info item-checks" data-testid="item-checks">
-      <div><b>{t('Item data to check')}:</b> {[c.noPrice.length && `${c.noPrice.length} ${t(c.noPrice.length === 1 ? 'item has list price 0' : 'items have list price 0')}`,
+      <div><b>{t('Item data to check')}:</b> {[c.noPrice.length && `${c.noPrice.length} ${t(c.noPrice.length === 1 ? 'stock item has list price 0' : 'stock items have list price 0')}`,
         c.categoryClashes.length && `${c.categoryClashes.length} ${t(c.categoryClashes.length === 1 ? 'category is written two ways' : 'categories are written two ways')}`,
         c.shouting.length && `${c.shouting.length} ${t(c.shouting.length === 1 ? 'name is in capitals' : 'names are in capitals')}`,
         c.oddCategory.length && `${c.oddCategory.length} ${t(c.oddCategory.length === 1 ? 'item may be in the wrong category' : 'items may be in the wrong category')}`].filter(Boolean).join(' · ')}
         {' '}<button type="button" className="link" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="item-checks-toggle">{t(open ? 'Hide' : 'Show')}</button></div>
       {open && <ul className="item-checks-list">
-        {c.noPrice.length > 0 && <li data-testid="item-checks-price">{t('List price 0')}: {skus(c.noPrice)}</li>}
+        {c.noPrice.length > 0 && <li data-testid="item-checks-price">{t('Stock items with list price 0')}: {skus(c.noPrice)}</li>}
         {c.categoryClashes.map(g => <li key={g.join('|')} data-testid="item-checks-category">{t('Same category, different capitals')}: {g.join(', ')}</li>)}
         {c.oddCategory.length > 0 && <li data-testid="item-checks-odd-category">{t('Category may be wrong')}: {c.oddCategory.slice(0, 8).map((o, i) => <Fragment key={o.sku}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: o.sku })}>{o.sku}</button> ({o.category} → {o.looksLike}?)</Fragment>)}{c.oddCategory.length > 8 && ` ${t('and')} ${c.oddCategory.length - 8} ${t('more')}`}</li>}
         {c.shouting.length > 0 && <li data-testid="item-checks-caps">{t('Names in capitals, check the spelling')}: {skus(c.shouting)}</li>}
