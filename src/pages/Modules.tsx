@@ -84,6 +84,7 @@ import { FullViewButton } from '../components/FullView'
 import { ListBulkActions, SelectBar, useSelection } from '../components/Selection'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
+import { NewestNote } from '../components/NewestNote'
 import type { ArtName } from '../components/Art'
 import { grnBilling } from '../lib/grnBilling'
 import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
@@ -314,7 +315,7 @@ function Transfers() {
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: transferLeft(l) }))) : [],
     transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + round2(transferLeft(l) * avgCostAsOf(idx, l.sku, today())), 0))),
   }))
-  return <ListPage title="Transfers" sub="Request, approve, dispatch and receive stock between warehouses and branches." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
+  return <ListPage notice={<NewestNote list="transfers" held={idx.data.transfers.length} />} title="Transfers" sub="Request, approve, dispatch and receive stock between warehouses and branches." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
     tabs={{ value: tab, set: setTab, options: server ? ['All', 'Draft', 'Requested', 'Awaiting my approval', 'Approved', 'In Transit', 'Partially Received', 'Received', 'Rejected'] : ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'], count: tb => idx.data.transfers.filter(t => (scope.has(t.fromWh) || scope.has(t.toWh) || !!t.actions?.includes('approve')) && inTab(t, tb)).length }}
     actions={<>{server && <Btn perm={['inventory', 'create']} icon={<Send size={16} />} onClick={() => openDrawer({ kind: 'transfer-request-new' })} data-testid="request-transfer">Request stock</Btn>}<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn></>}
@@ -348,7 +349,7 @@ function PurchaseOrders() {
     <div className={late ? 'tone-red' : 'tone-zero'}><span>{t('Late deliveries')}</span><b data-testid="po-sum-late">{late}</b><small>{t('past the expected date')}</small></div>
     <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small>{trend.some(v => v > 0) && <span className="sum-spark" title={t('Ordered, last 6 months')} data-testid="po-sum-spark"><Spark values={trend} /></span>}</div>
   </div>
-  return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
+  return <ListPage notice={<NewestNote list="purchaseOrders" held={idx.data.pos.length} />} title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
     mine={r => !!r._by && sameUser(String(r._by), user)}
     tabs={{ value: tab, set: setTab, options: ['All', ...(server ? ['Draft'] : []), ...(idx.data.pos.some(p => !p.cancelled && !p.draft && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
@@ -383,7 +384,7 @@ function GoodsReceipts() {
     // an older receipt of several orders, shown from its orders: once
     .filter(r => !seen.has(r._id) && !!seen.add(r._id))
     .sort((a, b) => b.date.localeCompare(a.date))
-  return <ListPage drafts={['grn']} title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
+  return <ListPage notice={<NewestNote list="goodsReceipts" held={(idx.data.grns ?? []).length} />} drafts={['grn']} title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
     bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
@@ -498,7 +499,7 @@ function Quotations() {
   const rows = allRows.filter(r => tab === 'All' || r.status === tab)
   // 22 Dec: accepted ÷ (accepted + declined); a draft was counted as decided, so 12 of 15 showed as 75% (see lib/winRate)
   const win = quoteWinRate(all)
-  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${win.decided ? tf('Win rate {pct}%: {won} accepted of {n} decided (accepted or declined). Open and expired quotes are not counted.', { pct: win.pct, won: win.accepted, n: win.decided }) : t('Win rate shows once a quote is accepted or declined.')}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+  return <ListPage notice={<NewestNote list="quotations" held={idx.data.quotations.length} />} title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${win.decided ? tf('Win rate {pct}%: {won} accepted of {n} decided (accepted or declined). Open and expired quotes are not counted.', { pct: win.pct, won: win.accepted, n: win.decided }) : t('Win rate shows once a quote is accepted or declined.')}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     bulk={{ noun: ['quotation', 'quotations'], all: new Set(idx.data.quotations.map(x => x.id)), del: 'quotation', delModule: 'sales' }}
     mine={r => !!r.owner && sameUser(r.owner, user)}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS], count: qCount }}
@@ -535,7 +536,7 @@ function SalesOrders() {
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: lastDeliveryDate(s), value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
     shipped: soShippedShare(s), billed: progressOf(s)?.billedShare ?? null, saleStatus: progressOf(s)?.status ?? shownStatus(s),
   }))
-  return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
+  return <ListPage notice={<NewestNote list="salesOrders" held={idx.data.salesOrders.length} />} title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
     actions={<>{server && anyBranch(idx.data, branchesAllowed, deliversAlone) && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}

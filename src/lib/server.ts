@@ -508,6 +508,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     recruit: only(hrv, () => api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: only(fin || proc, () => api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: only(fin, () => api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: only(proc, () => api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: only(proc, () => api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
+    totals: only(sal || fin || proc || inv, () => api<NonNullable<Data['listTotals']>>('GET', '/books/totals'), {}),
     grns: only(proc, () => api<SGrn[]>('GET', '/goods-receipts'), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
@@ -748,6 +749,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   if (ests) d.estimates = ests.map(mapEstimate)
   const recruit = await early.recruit
   if (recruit) { d.jobOpenings = recruit.openings.map(mapJob); d.applicants = recruit.applicants.map(mapApplicant) }
+  d.listTotals = await early.totals
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)

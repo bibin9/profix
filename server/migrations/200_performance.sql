@@ -18,3 +18,6 @@ CREATE INDEX purchase_bill_order ON purchase_bill (company_id, po_id) WHERE po_i
 
 -- journals posted since the screens' last read
 CREATE INDEX IF NOT EXISTS journal_posted ON journal (company_id, posted_at);
+
+-- where work waits (Workflow Studio): when each document was made, confirmed, sent, without opening the audit rows themselves
+CREATE INDEX IF NOT EXISTS audit_entity_step ON audit_log (company_id, entity, action, entity_id, at);
