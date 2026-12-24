@@ -47,7 +47,7 @@ export function LeadTwin({ f, id }: { f: { name: string; company: string; email:
     if (!company.trim() && !email.trim() && !phone.trim() && !trn.trim()) { setR({ stop: null, similar: [] }); return }
     let live = true
     const timer = setTimeout(() => {
-      if (server) { leadCheckOnServer({ id, name: '-', company, email, phone, trn }).then(x => { if (live) setR(x) }, () => { /* the save says what is wrong */ }); return }
+      if (server) { leadCheckOnServer({ id, company, email, phone, trn }).then(x => { if (live) setR(x) }, () => { /* the save says what is wrong */ }); return }
       let stop: string | null = null
       try { saveLead({ ...d, counters: { ...d.counters }, leads: structuredClone(leads(d)), audit: [], activities: [] }, { id, name: '-', company, email, phone: phone || '0000', trn, city: '', source: 'Website', rating: 'Warm', owner: '-', estValue: 0 }, '-') } catch (e) { const m = (e as Error).message; if (/ is already /.test(m)) stop = m }
       setR({ stop, similar: similarTo(d, f, id) })

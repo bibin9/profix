@@ -51,9 +51,9 @@ export function LeadView({ id }: { id: string }) {
   const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', items: !!l.items?.length && l.items.every(i => { const it = idx.items.get(i.sku); return !!it && !it.inactive && it.price > 0 }), deal: l.estValue > 0 || !!l.items?.length, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' && openStages(d).some(s => s.key === 'Qualified') ? 'Qualified' : openStages(d)[0].key, expectedClose: addDays(today(), 30) })
   return (
     <Drawer wide title={<>{l.no} · {l.name} <Badge tone={leadTone(l.status)}>{l.status}</Badge> <Badge tone={ratingTone(l.rating)}>{l.rating}</Badge></>}
-      subtitle={<>{l.designation ? `${l.designation}, ` : ''}{l.company || 'No company'} · {l.city} · owner {l.owner}</>}
+      subtitle={<>{l.designation ? `${l.designation}, ` : ''}{[l.company || (l.partyType === 'individual' ? 'Individual' : 'No company'), l.city, `owner ${l.owner}`].filter(Boolean).join(' · ')}</>}
       footer={<Actions>
-        {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'post']} variant="primary" icon={<UserCheck size={16} />} disabled={busy} onClick={startConvert} data-testid="lead-convert">Convert</Btn>}
+        {!closed && !conv && l.status !== 'Unqualified' && <Btn perm={['crm', 'post']} variant="primary" icon={<UserCheck size={16} />} disabled={busy} onClick={startConvert} data-testid="lead-convert">Convert</Btn>}
         {!closed && <Btn perm={['crm', 'create']} icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'lead-new', id: l.id })} data-testid="lead-edit">Edit</Btn>}
         {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'create']} variant="ghost" icon={<Ban size={16} />} onClick={() => setUnq('')} data-testid="lead-unqualify">Not qualified</Btn>}
         {!closed && leads(d).some(x => x.id !== l.id && x.status !== 'Converted') && <Btn perm={['crm', 'post']} variant="ghost" icon={<Merge size={16} />} onClick={() => openDrawer({ kind: 'lead-merge', id: l.id })} data-testid="lead-merge">Merge a double</Btn>}

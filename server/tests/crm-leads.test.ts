@@ -72,7 +72,7 @@ test('import: every row checked first, nothing saved; then the good rows are add
   ]
   const c = await ok(req('POST', '/api/leads/import', 'layla', { rows }))
   assert.deepEqual(c.rows.map((r: any) => r.ok), [true, false, false, false, true]); assert.equal(c.added, 0)
-  assert.match(c.rows[1].errors.join(), /already lead/); assert.equal(c.rows[2].errors.length, 5, c.rows[2].errors.join('|')); assert.match(c.rows[3].errors.join(), /email or a phone/)
+  assert.match(c.rows[1].errors.join(), /same as row 2/); assert.equal(c.rows[2].errors.length, 5, c.rows[2].errors.join('|')); assert.match(c.rows[3].errors.join(), /email or a phone/)
   assert.equal((await ok(req('GET', '/api/leads', 'layla'))).length, before, 'the check saves nothing')
   const s = await ok(req('POST', '/api/leads/import', 'layla', { rows, save: true })); assert.equal(s.added, 2)
   const all = await ok(req('GET', '/api/leads', 'layla')); assert.equal(all.length, before + 2)

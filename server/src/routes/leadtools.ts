@@ -6,7 +6,7 @@ import { badRequest, can, conflict, forbidden, requirePerm, type Principal } fro
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { crmVisible, ownerFor, userByName, type Owner } from '../crmAccess.js'
-import { LeadIn, addLead, checkLead, leadById, ownerOf, requireUnmerged, seen, similarTo, type Lead } from './crmplus.js'
+import { LeadIn, addLead, checkLead, leadById, ownerOf, requireUnmerged, sameLead, seen, similarTo, type Lead } from './crmplus.js'
 
 /* Working on many leads at once (CRM stage 1): looking for a double before saving, bringing leads in from a sheet with
    every row checked first, changing the owner, status or campaign of the ticked leads, and merging two that are the same. */
@@ -14,11 +14,11 @@ const LEAD_BATCH = 500
 const SOURCES = ['Website', 'Referral', 'Exhibition', 'Cold call', 'Email campaign', 'WhatsApp', 'Walk-in', 'Social media', 'Partner']
 const edit = (p: Principal) => { if (!can(p, 'crm', 'create')) throw forbidden('Your role cannot change CRM records.') }
 /** Work that is undone on its own when it is refused, so the rest of the batch goes on. */
-async function attempt<T>(tx: Tx, work: () => Promise<T>, undo = false): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+async function attempt<T>(tx: Tx, work: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   await tx.query('SAVEPOINT one')
   try {
     const value = await work()
-    await tx.query(undo ? 'ROLLBACK TO SAVEPOINT one' : 'RELEASE SAVEPOINT one')
+    await tx.query('RELEASE SAVEPOINT one')
     return { ok: true, value }
   } catch (e) {
     await tx.query('ROLLBACK TO SAVEPOINT one')
@@ -76,11 +76,10 @@ export async function leadToolRoutes(app: FastifyInstance) {
   /** While a lead is typed: what would stop it, and what looks like it. Nothing is saved. */
   app.post('/leads/check', async req => {
     const p = me(req); edit(p)
-    const b = z.object({ id: z.string().nullish(), name: z.string().max(120).default(''), company: z.string().max(160).default(''), email: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''), trn: z.string().trim().max(20).default('') }).parse(req.body)
+    const b = z.object({ id: z.string().nullish(), company: z.string().max(160).default(''), email: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''), trn: z.string().trim().max(20).default('') }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const id = b.id && await crmVisible(tx, p, 'crm_lead', b.id) ? b.id : undefined
-      const r = await attempt(tx, () => checkLead(tx, p, LeadIn.parse({ name: b.name || '-', company: b.company, email: b.email, phone: b.phone || (b.email ? '' : '0000'), trn: b.trn, source: 'Website' }), id), true)
-      return { stop: !r.ok && / is already /.test(r.error) ? r.error : null, similar: await similarTo(tx, p, b, id) }
+      return { stop: await sameLead(tx, p, b, id, id ? await leadById(tx, p.companyId, id) : null) || null, similar: await similarTo(tx, p, b, id) }
     })
   })
 
@@ -90,13 +89,16 @@ export async function leadToolRoutes(app: FastifyInstance) {
     const b = z.object({ rows: z.array(Row).min(1, 'There are no rows to bring in.').max(LEAD_BATCH, `Bring in up to ${LEAD_BATCH} rows at a time.`), save: z.boolean().default(false) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const rows: { line: number; ok: boolean; label: string; errors: string[]; notes: string[]; no?: string }[] = []
+      const given = new Map<string, number>()
       await tx.query('SAVEPOINT sheet')
       for (const r of b.rows) {
         const { errors, body } = await rowToLead(tx, p, r.values)
         const label = [body.name, body.company].filter((x, i, a) => x && a.indexOf(x) === i).join(', ') || `Row ${r.line}`
         const x = await attempt(tx, async () => { const l = LeadIn.parse(body); const similar = await similarTo(tx, p, l); if (errors.length) { await checkLead(tx, p, l); return { similar, lead: null } } return { similar, lead: await addLead(tx, p, l, req.ip, { importRow: r.line }) } })
-        if (!x.ok) errors.push(x.error)
-        rows.push({ line: r.line, ok: !errors.length, label, errors: [...new Set(errors)], notes: x.ok ? x.value.similar.map(s => `Looks like ${s.label}.`) : [], ...(b.save && x.ok && x.value.lead ? { no: x.value.lead.no } : {}) })
+        // a double of a row above is named by its row: the number it would get is not real until the sheet is saved
+        if (!x.ok) errors.push(x.error.replace(/ is already lead (\S+) /, (m, no: string) => (given.has(no) ? ` is the same as row ${given.get(no)} ` : m)))
+        else if (x.value.lead) given.set(x.value.lead.no, r.line)
+        rows.push({ line: r.line, ok: !errors.length, label, errors: [...new Set(errors)], notes: x.ok ? x.value.similar.map(s => `Looks like ${s.label}.`.replace(/^Looks like (\S+) /, (m, no: string) => (given.has(no) ? `Looks like row ${given.get(no)}: ` : m))) : [], ...(b.save && x.ok && x.value.lead ? { no: x.value.lead.no } : {}) })
       }
       if (!b.save) await tx.query('ROLLBACK TO SAVEPOINT sheet')
       else await audit(tx, p, 'import', 'lead', 'import', null, { rows: rows.length, added: rows.filter(r => r.ok).length }, req.ip)

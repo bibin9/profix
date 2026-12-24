@@ -813,7 +813,7 @@ export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created' | 
   return b.id ? api<SLead>('PUT', `/leads/${b.id}`, { ...body, version: b.version ?? 1 }) : api<SLead>('POST', '/leads', body)
 }
 export const leadStatusOnServer = (id: string, status: Lead['status'], reason = '') => api<SLead>('POST', `/leads/${id}/status`, { status, reason })
-export const leadCheckOnServer = (b: { id?: string; name: string; company: string; email: string; phone: string; trn: string }) => api<{ stop: string | null; similar: Alike[] }>('POST', '/leads/check', b)
+export const leadCheckOnServer = (b: { id?: string; company: string; email: string; phone: string; trn: string }) => api<{ stop: string | null; similar: Alike[] }>('POST', '/leads/check', b)
 export const leadImportOnServer = (rows: { line: number; values: Record<string, string> }[], save: boolean) => api<{ rows: LeadRow[]; added: number }>('POST', '/leads/import', { rows, save })
 export const leadBulkOnServer = (ids: string[], c: { ownerId?: string; status?: string; reason?: string; campaignId?: string | null }) => api<BulkOutcome[]>('POST', '/leads/bulk', { ids, ...c })
 export const leadMergeOnServer = (id: string, from: string, take: string[]) => api<SLead>('POST', `/leads/${id}/merge`, { from, take })

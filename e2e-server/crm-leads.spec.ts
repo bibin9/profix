@@ -41,7 +41,7 @@ test('sales: a new lead with products and a first call; "+ New campaign" keeps w
   await shot(page, 'sales-new-lead-filled')
   await page.getByTestId('lead-save').click()
   await expect(page.getByTestId('lead-products')).toContainText('for the lobby')
-  await expect(page.getByTestId('ap-list-lead')).toContainText(`Call Mona Saif ${T}`)
+  await expect(page.getByTestId('ap-list-lead')).toContainText(`Follow up with Mona Saif ${T}`)
   await shot(page, 'sales-lead-with-products-and-call')
   // edit keeps the products and offers no first follow-up
   await page.getByTestId('lead-edit').click(); await expect(page.getByTestId('lead-followup')).toHaveCount(0); await expect(page.getByTestId('lead-item-qty-0')).toHaveValue('40')
@@ -66,7 +66,7 @@ test('import: every row\'s error shows before anything is saved, then the good r
   const before = (await get<L[]>(page, '/leads')).length
   await page.getByTestId('li-file').setInputFiles({ name: 'expo.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await expect(page.getByTestId('li-counts')).toContainText('2 ready'); await expect(page.getByTestId('li-counts')).toContainText('3 with errors')
-  await expect(page.getByTestId('li-rows')).toContainText('is not one of Website'); await expect(page.getByTestId('li-unknown')).toContainText('Shoe size')
+  await expect(page.getByTestId('li-rows')).toContainText('is the same as row 3'); await expect(page.getByTestId('li-rows')).toContainText('is not one of Website'); await expect(page.getByTestId('li-unknown')).toContainText('Shoe size')
   await shot(page, 'sales-import-errors-per-row')
   expect((await get<L[]>(page, '/leads')).length).toBe(before)
   await page.getByTestId('li-show-all').click(); await shot(page, 'sales-import-all-rows')
@@ -102,11 +102,11 @@ test('owner: merge a double; its number opens the lead that stayed', async ({ pa
   await page.getByTestId('lead-merge').click(); await expect(page.getByTestId('merge-save')).toHaveCount(0)
   await pick(page, 'merge-other', gone.id); await page.getByTestId('merge-company-other').check(); await shot(page, 'owner-merge-choose')
   await page.getByTestId('merge-save').click(); await expect(toast(page)).toContainText(`merged into ${keep.no}`)
-  await expect(page.locator('.drawer').last()).toContainText('Second Co'); await expect(page.locator('.drawer').last()).toContainText(gone.no); await expect(page.getByTestId('ap-list-lead')).toContainText('Call Double Person')
+  await expect(page.locator('.drawer').last()).toContainText('Second Co'); await expect(page.locator('.drawer').last()).toContainText(gone.no); await expect(page.getByTestId('ap-list-lead')).toContainText('Follow up with Double Person')
   await shot(page, 'owner-merged-lead')
   expect(await lead(page, gone.name)).toBeUndefined()
   // opened by the old id (a link kept from before): the lead that stayed
-  await page.goto('about:blank'); await page.goto(`/#/crm/leads?open=lead:${gone.id}`).catch(() => undefined)
+  await page.goto('about:blank'); await page.goto(`/?panel=${encodeURIComponent(JSON.stringify({ kind: 'lead', id: gone.id }))}#/crm/leads`); await expect(page.locator('.drawer').last()).toContainText(keep.no)
 })
 
 test('sales: convert a person with the products on the deal; Convert goes away', async ({ page }) => {

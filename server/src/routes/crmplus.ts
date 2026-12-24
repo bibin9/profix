@@ -117,7 +117,7 @@ export const nameKey = (s: string) => s.toLowerCase().normalize('NFKC').replace(
 const alike = (a: string, b: string) => !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 5 && (a.startsWith(b + ' ') || b.startsWith(a + ' '))))
 type Reach = { email: string; phone: string; trn: string }
 /** The lead or the customer that already has this email, phone number or TRN; only what changed is looked for on a lead already here. */
-async function sameLead(tx: Tx, p: Principal, b: Reach, id?: string, cur?: Reach | null): Promise<string> {
+export async function sameLead(tx: Tx, p: Principal, b: Reach, id?: string, cur?: Reach | null): Promise<string> {
   const other = `x.company_id=$1 AND x.status <> 'Converted' AND x.merged_into IS NULL AND x.id <> $3`
   const looks: [string, string, string, string | null][] = [
     [b.email, b.email.toLowerCase(), `lower(x.email)=$2`, `SELECT p.name FROM crm_contact c JOIN party p ON p.company_id=c.company_id AND p.id=c.party_id WHERE c.company_id=$1 AND lower(c.email)=$2`],
@@ -192,7 +192,7 @@ export async function addLead(tx: Tx, p: Principal, b: LeadBody, ip: string, how
   if (b.followUp) {
     const aid = randomUUID(), ano = await nextDocNo(tx, p.companyId, 'ACT', t)
     await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, rel_kind, rel_id, direction, created, created_by, owner_id, branch_id) VALUES ($1,$2,$3,'Call',$4,$5,$6,$7,'lead',$8,'Outbound',$9,$10,$11,$12)`,
-      [p.companyId, aid, ano, `Call ${b.name}`.slice(0, 200), b.followUp, owner.name, b.rating === 'Hot' ? 'High' : 'Normal', id, t, p.userId, owner.id, branchId])
+      [p.companyId, aid, ano, `Follow up with ${b.name}`.slice(0, 200), b.followUp, owner.name, b.rating === 'Hot' ? 'High' : 'Normal', id, t, p.userId, owner.id, branchId])
   }
   return (await leadById(tx, p.companyId, id))!
 }

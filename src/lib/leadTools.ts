@@ -43,7 +43,7 @@ export const LEAD_IMPORT: ImportDef = { id: 'leads' as ImportKind, label: 'Leads
   C('rating', 'Rating', `${LEAD_RATINGS.join(', ')}. Blank: Warm.`, 'Hot', ['priority', 'temperature']),
   C('estValue', 'Estimated value', 'In AED.', '25000', ['value', 'amount', 'expected value', 'budget', 'est value']),
   C('products', 'Products', 'SKUs or item names, with ; between them.', 'LED-12; LED-24', ['products of interest', 'items', 'interested in', 'product']),
-  C('owner', 'Owner', 'Full name or email of the user. Blank: your lead assignment rules.', 'Aisha Karim', ['assigned to', 'salesperson', 'sales person', 'lead owner', 'salesman']),
+  C('owner', 'Owner', 'Full name or email of the user. Blank: your lead assignment rules, or nobody yet.', 'Aisha Karim', ['assigned to', 'salesperson', 'sales person', 'lead owner', 'salesman']),
   C('branch', 'Branch', 'Branch name or code. Blank: the owner’s branch.', 'Dubai', ['office']),
   C('campaign', 'Campaign', 'Campaign name or number.', '', ['campaign name']),
   C('notes', 'Notes', '', 'Asked for a price on 40 panels', ['note', 'remarks', 'comments', 'description']),
@@ -53,6 +53,7 @@ export interface LeadRow { line: number; ok: boolean; label: string; errors: str
 export function importLeads(d: Data, rows: { line: number; values: Record<string, string> }[], by: string): LeadRow[] {
   // a row that has an error already is still checked for the others, on a copy made once
   let copy: Data | undefined
+  const given = new Map<string, number>()
   return rows.map(r => {
     const g = (k: string) => (r.values[k] ?? '').trim(), errors: string[] = []
     const one = <T extends string>(k: string, label: string, list: readonly T[], or: T): T => {
@@ -75,7 +76,7 @@ export function importLeads(d: Data, rows: { line: number; values: Record<string
     const label = [f.name, f.company].filter((x, i, a) => x && a.indexOf(x) === i).join(', ') || `Row ${r.line}`
     const notes = similarTo(d, f).map(s => `Looks like ${s.label}.`)
     let no: string | undefined
-    try { if (errors.length) saveLead(copy ??= structuredClone(d), f, by); else no = saveLead(d, f, by).no } catch (e) { errors.push((e as Error).message) }
+    try { if (errors.length) saveLead(copy ??= structuredClone(d), f, by); else { no = saveLead(d, f, by).no; given.set(no, r.line) } } catch (e) { errors.push((e as Error).message.replace(/ is already lead (\S+) /, (m, x: string) => (given.has(x) ? ` is the same as row ${given.get(x)} ` : m))) }
     return { line: r.line, ok: !errors.length, label, errors: [...new Set(errors)], notes, no }
   })
 }

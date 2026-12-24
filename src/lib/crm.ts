@@ -219,7 +219,7 @@ export function saveLead(d: Data, p: LeadInput, by: string): Lead {
   const l: Lead = { ...clean, ...(routed ? { owner: routed.owner, assignedBy: routed.why } : { owner: clean.owner?.trim() || 'Unassigned' }), id: uid('lead'), no: nextNo(d, 'LD'), status: p.status ?? 'New', created: p.created ?? today() }
   ;(d.leads ??= []).push(l)
   audit(d, by, l.id, l.no, 'Lead created', `${l.name}${l.company ? `, ${l.company}` : ''} · ${l.source}${routed ? ` · assigned to ${l.owner}: ${routed.why}` : ''}`)
-  if (followUp) saveActivity(d, { type: 'Call', subject: `Call ${l.name}`, due: followUp, owner: l.owner, priority: l.rating === 'Hot' ? 'High' : 'Normal', related: { kind: 'lead', id: l.id }, direction: 'Outbound' }, by)
+  if (followUp) saveActivity(d, { type: 'Call', subject: `Follow up with ${l.name}`, due: followUp, owner: l.owner, priority: l.rating === 'Hot' ? 'High' : 'Normal', related: { kind: 'lead', id: l.id }, direction: 'Outbound' }, by)
   return l
 }
 export function setLeadStatus(d: Data, id: string, status: LeadStatus, by: string, reason?: string) {
