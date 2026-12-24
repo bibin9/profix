@@ -82,13 +82,15 @@ export async function crmSetupRoutes(app: FastifyInstance) {
     })
   })
 
-  /** The company's limits: after how many days without anything happening an open deal is shown as inactive. */
+  /** The company's limits: after how many quiet days an open deal is inactive, and how long after its date an open activity is
+   *  reported to the team's manager (0: never). One left out stays. */
   app.put('/crm-setup/limits', async req => {
     const p = me(req); manage(p)
-    const b = z.object({ inactiveDays: z.number().int('Enter whole days.').min(1, 'Enter 1 to 365 days.').max(365, 'Enter 1 to 365 days.') }).parse(req.body)
+    const b = z.object({ inactiveDays: z.number().int('Enter whole days.').min(1, 'Enter 1 to 365 days.').max(365, 'Enter 1 to 365 days.').optional(),
+      escalateDays: z.number().int('Enter whole days.').min(0, 'Enter 0 to 90 days.').max(90, 'Enter 0 to 90 days.').optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const before = await crmLimits(tx, p.companyId)
-      await tx.query('INSERT INTO crm_setting (company_id, inactive_days) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET inactive_days=$2', [p.companyId, b.inactiveDays])
+      const before = await crmLimits(tx, p.companyId), next = { ...before, ...b }
+      await tx.query('INSERT INTO crm_setting (company_id, inactive_days, escalate_days) VALUES ($1,$2,$3) ON CONFLICT (company_id) DO UPDATE SET inactive_days=$2, escalate_days=$3', [p.companyId, next.inactiveDays, next.escalateDays])
       await audit(tx, p, 'update', 'crm_limits', p.companyId, before, b, req.ip)
       return crmLimits(tx, p.companyId)
     })

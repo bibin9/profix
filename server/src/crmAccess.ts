@@ -147,8 +147,8 @@ export async function stagesOf(tx: Tx, companyId: string): Promise<Stage[]> {
   return r.length ? r : DEFAULT_STAGES
 }
 /** The company's own CRM limits, or the defaults. */
-export async function crmLimits(tx: Tx, companyId: string): Promise<{ inactiveDays: number }> {
-  return (await tx.query<{ inactiveDays: number }>('SELECT inactive_days AS "inactiveDays" FROM crm_setting WHERE company_id=$1', [companyId])).rows[0] ?? { inactiveDays: 14 }
+export async function crmLimits(tx: Tx, companyId: string): Promise<{ inactiveDays: number; escalateDays: number }> {
+  return (await tx.query<{ inactiveDays: number; escalateDays: number }>('SELECT inactive_days AS "inactiveDays", escalate_days AS "escalateDays" FROM crm_setting WHERE company_id=$1', [companyId])).rows[0] ?? { inactiveDays: 14, escalateDays: 2 }
 }
 /** A stage a deal may move to: one of the company's own in use, Won or Lost. */
 export async function requireStage(tx: Tx, companyId: string, key: string): Promise<{ first: boolean }> {
