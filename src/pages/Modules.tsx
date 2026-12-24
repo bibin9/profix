@@ -1,3 +1,4 @@
+import { CrmSettingsPage } from './CrmSettings'
 import { SlideTab, useSlide } from '../components/Slide'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { ReturnRequestList } from '../drawers/ReturnRequest'
@@ -787,6 +788,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'crm/leads': return <LeadsPage />
     case 'crm/activities': return <ActivitiesPage />
     case 'crm/forecast': return <ForecastPage />
+    case 'crm/settings': return <CrmSettingsPage />
     case 'crm/lead-rules': return <LeadRulesPage />
     case 'crm/reports': return <CrmReportsPage />
     case 'crm/campaigns': return <CampaignsPage />

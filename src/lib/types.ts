@@ -269,6 +269,8 @@ export interface Enquiry {
   lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: EnquiryStatus; quoteId?: string; lostReason?: string
   /** The marketing campaign that brought it in. */
   campaignId?: string
+  /** Server: the user it belongs to and its branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
 }
 export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
 /** 21 Dec (client): a quoted line the customer declined on accepting, in full or in part. */
@@ -465,7 +467,7 @@ export interface Data {
   checkins?: import('./checkin').Checkin[]
   musters?: import('./muster').MusterSheet[]; punchDevices?: import('./punch').PunchDevice[]; punchImports?: import('./punch').PunchImport[]
   recurring?: import('./books').RecurringProfile[]; customerAdvances?: import('./books').CustomerAdvance[]; bankRules?: import('./books').BankRule[]
-  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; leadRouting?: import('./crmplus').LeadRouting
+  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; leadRouting?: import('./crmplus').LeadRouting; crmSetup?: import('./stages').CrmSetup; /** Server: the CRM forecast reads the salesmen's own targets (CRM stage 0). */ targetsBySalesman?: boolean
   supplierAdvances?: import('./terms').SupplierAdvance[]; paymentTerms?: import('./terms').PaymentTerms[]
   jobOpenings?: import('./talent').JobOpening[]; applicants?: import('./talent').Applicant[]
   appraisalCycles?: import('./talent').AppraisalCycle[]; appraisals?: import('./talent').Appraisal[]
@@ -683,9 +685,8 @@ export interface SavedView {
   createdAt: string
 }
 
-export const DEAL_STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
-export type DealStage = typeof DEAL_STAGES[number]
-export const STAGE_PROBABILITY: Record<DealStage, number> = { Lead: 0.1, Qualified: 0.25, Proposal: 0.5, Negotiation: 0.75, Won: 1, Lost: 0 }
+/** The key of one of the company's own stages (src/lib/stages.ts), 'Won' or 'Lost'. */
+export type DealStage = string
 export interface Deal {
   id: string; no: string; title: string; customerId: string; owner: string; stage: DealStage
   created: string; expectedClose: string; wh: string
@@ -694,6 +695,8 @@ export interface Deal {
   /** CRM: an estimated amount when no item lines are known yet, where the deal came from, the lead it was converted from,
    *  the main contact, the quotation made from it and why it was lost. */
   amount?: number; source?: string; leadId?: string; contactId?: string; quoteId?: string; lostReason?: string; nextStep?: string
+  /** Server: the user it belongs to (owner is their name) and its branch; no branch is every branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
 }
 
 export interface CompanyProfile {
@@ -753,7 +756,9 @@ export interface Role { id: string; name: string; description: string; locked?: 
   /** Sees only the sales invoices and purchase bills posted by users with this same role (16 Dec). */
   roleDocsOnly?: boolean
   /** May send goods out on a delivery note before the store holds them, where Workflow Studio allows it (client list 23 Dec, DN-04). */
-  deliverNoStock?: boolean }
+  deliverNoStock?: boolean
+  /** The CRM records the role sees: of its branches (unset or all), of the teams the user manages, or their own (CRM stage 0). */
+  crmScope?: 'all' | 'team' | 'own' }
 export interface AppUser { id: string; name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; active: boolean }
 
 /** A folder for saved reports (20 Dec): for everyone, or for the person who made it. */

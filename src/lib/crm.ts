@@ -2,6 +2,7 @@
    an email offer or a WhatsApp broadcast) whose enquiries, quotations and orders are traced back so the return on the
    spend shows. Ideas follow ERPNext's Contact, Campaign and Email Campaign; the code is our own. */
 import { assignOwner } from './crmplus'
+import { openStages } from './stages'
 import type { Data, Party, Deal, DealStage } from './types'
 import { PostingError, nextNo, addParty, createDeal, moveDeal, createEnquiry, quoteEnquiry } from './engine'
 import { audit } from './approvals'
@@ -156,6 +157,8 @@ export interface Lead {
   campaignId?: string; notes?: string; created: string; lastActivity?: string
   /** Set when an assignment rule picked the owner. */
   assignedBy?: string
+  /** Server: the user it belongs to (owner is their name) and its branch; no branch is every branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
   disqualifyReason?: string; convertedOn?: string; customerId?: string; contactId?: string; dealId?: string
 }
 export const ACTIVITY_TYPES = ['Task', 'Call', 'Meeting'] as const
@@ -168,6 +171,8 @@ export interface Activity {
   /** Calls: inbound or outbound and minutes talked. Meetings: where, and how long. */
   direction?: 'Outbound' | 'Inbound'; minutes?: number; location?: string
   notes?: string; outcome?: string; doneOn?: string; created: string; by: string
+  /** Server: the user it belongs to and its branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
 }
 export const leads = (d: Data) => d.leads ?? []
 export const activities = (d: Data) => d.activities ?? []
@@ -305,7 +310,7 @@ export function quoteDeal(d: Data, id: string, by: string, on = today()) {
   const e = createEnquiry(d, { customerId: deal.customerId, source: 'Email', subject: deal.title, owner: deal.owner, wh: deal.wh, lines: deal.lines, date: on })
   const q = quoteEnquiry(d, e.id, { draft: true, by, date: on })
   deal.quoteId = q.id
-  if (['Lead', 'Qualified'].includes(deal.stage)) moveDeal(d, deal.id, 'Proposal', on)
+  if (['Lead', 'Qualified'].includes(deal.stage) && openStages(d).some(s => s.key === 'Proposal')) moveDeal(d, deal.id, 'Proposal', on)
   audit(d, by, deal.id, deal.no, 'Quotation prepared', q.no)
   return q
 }

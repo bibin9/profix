@@ -28,7 +28,7 @@ export const PAGE_NEEDS: Record<string, IndustryId[]> = {
   'procurement:receipts': STOCK, 'procurement:returns': STOCK, 'procurement:landed-costs': ['trading', 'manufacturing', 'retail'],
   'procurement:requests': ['manufacturing', 'contracting'], 'procurement:rfqs': B2B,
   'sales:enquiries': B2B, 'sales:quotations': B2B, 'sales:returns': STOCK, 'sales:price-lists': ['trading', 'retail', 'manufacturing'], 'sales:portal': B2B,
-  'crm:pipeline': B2B, 'procurement:advances': B2B, 'finance:customer-advances': B2B, 'crm:forecast': B2B, 'crm:lead-rules': B2B,
+  'crm:pipeline': B2B, 'procurement:advances': B2B, 'finance:customer-advances': B2B, 'crm:forecast': B2B, 'crm:lead-rules': B2B, 'crm:settings': B2B,
   'sales:packages': ['trading', 'manufacturing', 'contracting'],
   'projects:estimates': ['contracting'], 'projects:tasks': JOBS, 'projects:timesheets': JOBS, 'projects:service': ['services', 'contracting'],
   'hr:shifts': ['retail', 'manufacturing', 'services'], 'hr:muster': JOBS,

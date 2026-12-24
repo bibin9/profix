@@ -1,3 +1,4 @@
+import { stageLabel } from '../lib/stages'
 import { ss } from '../lib/tenants'
 import { serverMoveDoc } from '../lib/movedoc'
 import { insideOf } from '../lib/oneHome'
@@ -308,7 +309,7 @@ export const SOURCES: Source[] = [
     fields: [F('no', 'Deal'), F('title', 'Title'), F('created', 'Created', 'date'), F('month', 'Month'), F('expectedClose', 'Expected close', 'date'), F('customer', 'Customer'), F('owner', 'Owner'), F('stage', 'Stage'), F('value', 'Value', 'aed')],
     defaults: ['no', 'title', 'customer', 'stage', 'expectedClose', 'value'],
     rows: idx => idx.data.deals.map(d => ({ _id: d.id, _open: { kind: 'deal', id: d.id }, no: d.no, title: d.title, created: d.created, month: month(d.created), expectedClose: d.expectedClose, customer: idx.customers.get(d.customerId)?.name,
-      owner: idx.data.users.find(u => u.id === d.owner)?.name ?? d.owner, stage: d.stage, value: round2(d.lines.reduce((s, l) => s + l.qty * l.price, 0)) })),
+      owner: idx.data.users.find(u => u.id === d.owner)?.name ?? d.owner, stage: stageLabel(idx.data, d.stage), value: round2(d.lines.reduce((s, l) => s + l.qty * l.price, 0)) })),
   },
 ]
 export const sourceById = (id: string) => SOURCES.find(s => s.id === id)

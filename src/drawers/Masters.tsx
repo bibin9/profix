@@ -1,3 +1,4 @@
+import { stageLabel } from '../lib/stages'
 import { tStatus, t as tx, tf } from '../lib/i18n'
 import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
 import { listHelp } from '../lib/help/fields'
@@ -937,7 +938,7 @@ function CustomerCrm({ id }: { id: string }) {
   return <>
     <Section title={`Deals (${deals.length})`}>
       {deals.length ? <table className="dt"><thead><tr><th>{tx('Deal')}</th><th>{tx('Stage')}</th><th>{tx('Owner')}</th><th>{tx('Expected close')}</th><th className="num">{tx('Value')}</th></tr></thead>
-        <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={x.stage} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
+        <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={stageLabel(idx.data, x.stage)} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
         : <p className="muted small">No deals yet.</p>}
     </Section>
     <Section title={`Contacts (${people.length})`}>

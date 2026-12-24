@@ -434,4 +434,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'signing-key': 'A secret both sides know. The other system uses it to check that a message is really from PROfix.',
   'what-should-happen': 'Say in your own words how the process should run, for example which documents wait for approval, above which amount, and who approves. You see the result before anything is added.',
   'your-answer': 'What the AI still needs to know before it can prepare your request.',
+  // CRM stage 0: CRM Settings, and the owner and branch of CRM records
+  'manager': 'The person who leads the team. A role that sees its teams shows this person the records of every member.',
+  'team': 'A group of salespeople with one manager.',
+  'team-name': 'What the team is called, for example Dubai Projects. Each team needs its own name.',
 }

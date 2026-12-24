@@ -110,7 +110,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Anything past its expected date shows Late in red at the top of the screen.' },
     ] },
   ], mistakes: ['Packing before the delivery is posted: post the delivery from the sales order first, then it appears in the To pack queue.'], terms: ['Package', 'Shipment', 'Delivery note (DN)'] },
-  'crm:forecast': { purpose: 'A monthly sales target for each salesperson, and how the month is going: what is already won, what is committed (deals in Negotiation that close this month), the best case (every open deal that closes this month) and the weighted pipeline (each deal\'s value times the chance of its stage). Use it in the weekly sales meeting.', steps: [
+  'crm:forecast': { purpose: 'A monthly sales target for each salesperson, and how the month is going: what is already won, what is committed (deals in a stage marked as committed, at first Negotiation, that close this month), the best case (every open deal that closes this month) and the weighted pipeline (each deal\'s value times the chance of its stage). Use it in the weekly sales meeting.', steps: [
     { title: 'Set the targets', clicks: [
       { do: 'Choose the month and click Set targets. Type each salesperson\'s target before VAT and click Save targets.' },
       { do: 'Click Copy to next 3 months to use the same targets ahead. Months that already have a target keep theirs.' },
@@ -120,6 +120,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a salesperson to see the deals behind their numbers; click a deal to open it.' },
     ] },
   ], terms: ['Sales target', 'Forecast', 'Weighted pipeline'], tips: ['If the gap to target is bigger than the weighted pipeline, the month will likely be missed: add deals or move closing dates forward with the customer.'] },
+  'crm:settings': { purpose: 'How your CRM works: the stages a deal goes through with the chance of winning at each, and the sales teams. A sales manager changes them; everyone else sees the stages.', steps: [
+    { title: 'Set the pipeline stages', clicks: [
+      { do: 'Under Pipeline stages, change a name or a chance of winning, move a stage with the arrows, or click Add a stage.' },
+      { do: 'Tick Committed in the forecast for the stages where the deal is nearly yours.', see: 'Forecast & Targets counts their deals as committed.' },
+      { do: 'Click Save stages.', see: 'The pipeline board shows the new columns at once.' },
+    ] },
+    { title: 'Set up a sales team', clicks: [
+      { do: 'Under Sales teams, click New team. Name it, choose the manager, tick the members and save.' },
+      { do: 'In Users & Roles, set "CRM records this role sees" to "Records of the teams they manage" for the role of your team leaders.' },
+    ] },
+  ], terms: ['Weighted pipeline'], tips: ['A stage with deals in it cannot be switched off. Move its deals first.', 'Renaming a stage keeps its deals and their history.'] },
   'crm:lead-rules': { purpose: 'Two things that keep leads moving. Lead scoring gives every lead a score from 0 to 100 and a grade A to D, from its rating, value, source, how complete it is and how recently you talked, so the team calls the best leads first. Assignment rules give a new lead with no owner to a salesperson: by city, or in turn (round robin), so no lead waits.', steps: [
     { title: 'Choose how leads are assigned', clicks: [
       { do: 'Pick Manual, In turn (round robin) or By city, then in turn.' },

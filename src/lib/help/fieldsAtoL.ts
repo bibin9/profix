@@ -402,4 +402,10 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'finish-within': 'How many days the person has. The date counts from the day the task is made.',
   'how-soon': 'Whether the task is made at once, or only when the document still waits after a number of days.',
   'address-to-send-to': 'Where PROfix sends the message. The other system gives you this address. Only addresses that start with https:// are used.',
+  // CRM stage 0: CRM Settings, and the owner and branch of CRM records
+  'belongs-to': 'The user the records with this name should belong to from now on.',
+  'chance-of-winning-pct': 'How likely a deal at this stage is to be won, from 0 to 100. The weighted pipeline multiplies each deal by it.',
+  'committed-in-the-forecast': 'Tick it for stages where the deal is nearly yours. The forecast counts their deals as committed.',
+  'crm-records-this-role-sees': 'Which leads, deals, activities and enquiries the role sees: every record in its branches, those of the teams the user manages, or only their own.',
+  'in-use': 'Whether deals can be put in this stage. A stage with deals in it cannot be switched off until they are moved.',
 }

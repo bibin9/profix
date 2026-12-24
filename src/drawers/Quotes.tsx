@@ -1,4 +1,5 @@
 import { RelatedDocs } from './Related'
+import { BranchField, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
@@ -71,6 +72,7 @@ function FlowSteps({ enquiryId, quoteId, soId, here }: { enquiryId?: string; quo
 }
 
 export function EnquiryView({ id }: { id: string }) {
+  const branchName = useBranchName()
   const { idx, act, openDrawer, busy, user, server, serverAct, can } = useApp()
   const e = idx.data.enquiries.find(x => x.id === id)
   const [reason, setReason] = useState('')
@@ -86,7 +88,7 @@ export function EnquiryView({ id }: { id: string }) {
     <Drawer wide del={{ type: 'enquiry', id: e.id }} top={<Btn icon={<Printer size={16} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
-        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow><AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
+        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow>{server && <AsideRow label="Branch">{branchName(e.branchId)}</AsideRow>}<AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
           {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
         {/* BRD 20 Dec (BR-104, BR-105): a draft is changed and submitted; an open enquiry not yet quoted can still be changed */}
@@ -110,18 +112,18 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a draft or open enquiry (server); the customer stays
   const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
-  const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; wh: string; campaignId?: string }>(editing ? { customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '', wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort(), me = useMeAsOwner()
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
   const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}) })))
   const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
   const att = usePendingFiles()
   const save = (draft = false) => {
-    const body = { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }
+    const body = { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, ownerId: f.ownerId, branchId: f.branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }
     if (server && editing) return void serverAct(() => updateEnquiryOnServer(editing.id, body), `${editing.no} changed.`).then(r => { if (r) openDrawer({ kind: 'enquiry', id: editing.id }, true) })
     if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? draftSaved(r, `Enquiry ${r.docNo}`, `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.`, `Enquiry ${r.docNo} saved and submitted. It is open, ready to quote.`) : `Enquiry ${r.docNo} recorded.`)
       .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })
-    let id = ''; if (act(d => { const e = createEnquiry(d, { ...f, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
+    let id = ''; if (act(d => { const e = createEnquiry(d, { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
   return (
     <Drawer wide cancel={!!editing} dirty={!!editing && JSON.stringify([f, lines]) !== first} title={editing ? tf('Change enquiry {no}', { no: editing.no }) : 'New enquiry'} subtitle={editing ? tx('Change what the customer asked for. The customer stays the same.') : 'Record what the customer asked for. Prepare the quotation from it in one click.'}
       footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="enq-save-changes">Save changes</Btn>
@@ -131,7 +133,8 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
         <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
-        <Field label="Owner"><input list="enq-owners" value={f.owner} onChange={e => setF({ ...f, owner: e.target.value })} /><datalist id="enq-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+        <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="enq-owner" />
+        <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="enq-branch" />
         <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
       </div>
       <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} />

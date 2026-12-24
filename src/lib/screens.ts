@@ -160,6 +160,8 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'campaigns': { screen: 'crm:campaigns', block: 'all' },
   'contacts': { screen: 'crm:contacts', block: 'all' },
   'lead-routing': { screen: 'crm:lead-rules', block: 'all' },
+  // the stages, teams and people every CRM screen needs are read by all of them; changing them is this screen's
+  'crm-setup': { screen: 'crm:settings', block: 'write' },
   // Reports: the report screens' own figures (Home reads the books the role already has)
   'reports': { screen: 'reports:report-hub', block: 'all' },
   'report-data': { screen: 'reports:report-hub', block: 'all' },

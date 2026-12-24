@@ -7,10 +7,12 @@ import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { leadOnServer, leadStatusOnServer, convertLeadOnServer, activityOnServer, completeActivityOnServer, cancelActivityOnServer } from '../lib/server'
 import {
-  ACTIVITY_TYPES, LEAD_INDUSTRIES, LEAD_RATINGS, LEAD_SOURCES, CRM_OWNERS, activities, activitiesFor, activityBucket, cancelActivity, campaigns, completeActivity, convertLead, leads,
+  ACTIVITY_TYPES, LEAD_INDUSTRIES, LEAD_RATINGS, LEAD_SOURCES, activities, activitiesFor, activityBucket, cancelActivity, campaigns, completeActivity, convertLead, leads,
   relatedLabel, saveActivity, saveLead, setLeadStatus, type Activity, type ActivityType, type Lead, type LeadStatus, type RelatedKind,
 } from '../lib/crm'
-import { DEAL_STAGES, type DealStage } from '../lib/types'
+import { openStages } from '../lib/stages'
+import { BranchField, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
+import { type DealStage } from '../lib/types'
 import { leadScore, routing } from '../lib/crmplus'
 import { Drawer, Field, KV, Section, Badge, Btn } from '../components/ui'
 import { Actions } from './common'
@@ -21,11 +23,11 @@ const ratingTone = (r: string) => (r === 'Hot' ? 'red' : r === 'Warm' ? 'amber' 
 export const leadTone = (s: string) => (s === 'Converted' ? 'green' : s === 'Unqualified' ? 'neutral' : s === 'Qualified' ? 'teal' : s === 'Contacted' ? 'blue' : 'amber') as 'green' | 'neutral' | 'teal' | 'blue' | 'amber'
 export const bucketTone = (b: string) => (b === 'Overdue' ? 'red' : b === 'Today' ? 'amber' : b === 'Done' ? 'green' : b === 'Cancelled' ? 'neutral' : 'blue') as 'red' | 'amber' | 'green' | 'neutral' | 'blue'
 const typeIcon = (t: ActivityType) => (t === 'Call' ? <Phone size={14} /> : t === 'Meeting' ? <Users size={14} /> : <ListTodo size={14} />)
-const firstName = (n: string) => n.split(' ')[0]
 
 /* ---------------- lead ---------------- */
 export function LeadView({ id }: { id: string }) {
   const { idx, user, busy, openDrawer, can, prefs, server } = useApp()
+  const branchName = useBranchName()
   const run = useRun()
   const d = idx.data
   const l = leads(d).find(x => x.id === id)
@@ -42,7 +44,7 @@ export function LeadView({ id }: { id: string }) {
     void run(x => { cid = convertLead(x, l.id, o, user.id).customer.id }, async () => { cid = (await convertLeadOnServer(l.id, o)).customerId }, () => `${l.no} converted: customer, contact${conv.deal ? ' and deal' : ''} created.`)
       .then(done => { if (done) { setConv(null); openDrawer({ kind: 'party', type: 'customers', id: cid }) } })
   }
-  const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', deal: l.estValue > 0, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' ? 'Qualified' : 'Lead', expectedClose: addDays(today(), 30) })
+  const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', deal: l.estValue > 0, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' && openStages(d).some(s => s.key === 'Qualified') ? 'Qualified' : openStages(d)[0].key, expectedClose: addDays(today(), 30) })
   return (
     <Drawer wide title={<>{l.no} · {l.name} <Badge tone={leadTone(l.status)}>{l.status}</Badge> <Badge tone={ratingTone(l.rating)}>{l.rating}</Badge></>}
       subtitle={<>{l.designation ? `${l.designation}, ` : ''}{l.company || 'No company'} · {l.city} · owner {l.owner}</>}
@@ -56,7 +58,7 @@ export function LeadView({ id }: { id: string }) {
         {l.customerId && <Btn onClick={() => openDrawer({ kind: 'party', type: 'customers', id: l.customerId! })}>Open customer</Btn>}
         {l.dealId && <Btn onClick={() => openDrawer({ kind: 'deal', id: l.dealId! })}>Open deal</Btn>}
       </Actions>}>
-      <KV items={[['Email', l.email || '—'], ['Phone', l.phone || '—'], ['Source', `${l.source}${camp ? ` · ${camp.name}` : ''}`], ['Industry', l.industry ?? '—'], ['Estimated value', fmtAED(l.estValue)], ['Created', fmtDate(l.created)],
+      <KV items={[['Email', l.email || '—'], ['Phone', l.phone || '—'], ['Source', `${l.source}${camp ? ` · ${camp.name}` : ''}`], ['Industry', l.industry ?? '—'], ['Estimated value', fmtAED(l.estValue)], ['Created', fmtDate(l.created)], ...(server ? [['Branch', branchName(l.branchId)] as [string, string]] : []),
         ['Last activity', l.lastActivity ? fmtDate(l.lastActivity) : 'None yet'], ...(l.convertedOn ? [['Converted', fmtDate(l.convertedOn)] as [string, string]] : []), ...(l.disqualifyReason ? [['Not qualified because', l.disqualifyReason] as [string, string]] : [])]} />
       {(() => { const sc = leadScore(d, l); return <Section title={<>Lead score <Badge tone={gradeTone(sc.grade)}>{sc.score} / 100 · grade {sc.grade}</Badge></>}>
         <div data-testid="lead-score">
@@ -84,7 +86,7 @@ export function LeadView({ id }: { id: string }) {
           {conv.deal && <>
             <Field label="Deal title" wide><input value={conv.title} onChange={e => setConv({ ...conv, title: e.target.value })} data-testid="conv-title" /></Field>
             <Field label="Amount (AED, before VAT)"><input type="number" min={0} step={500} value={conv.amount} onChange={e => setConv({ ...conv, amount: Number(e.target.value) })} data-testid="conv-amount" /></Field>
-            <Field label="Stage"><select value={conv.stage} onChange={e => setConv({ ...conv, stage: e.target.value as DealStage })}>{DEAL_STAGES.filter(s => s !== 'Won' && s !== 'Lost').map(s => <option key={s}>{s}</option>)}</select></Field>
+            <Field label="Stage"><select value={conv.stage} onChange={e => setConv({ ...conv, stage: e.target.value })} data-testid="conv-stage">{openStages(d).map(s => <option key={s.key} value={s.key}>{s.label}</option>)}</select></Field>
             <Field label="Expected close"><input type="date" value={conv.expectedClose} onChange={e => setConv({ ...conv, expectedClose: e.target.value })} /></Field>
           </>}
         </div>
@@ -98,13 +100,13 @@ export function LeadView({ id }: { id: string }) {
 
 const blankLead = (owner: string): Omit<Lead, 'id' | 'no' | 'status' | 'created'> & { status?: LeadStatus } => ({ name: '', company: '', designation: '', email: '', phone: '', city: 'Dubai', industry: 'Contracting', source: 'Website', rating: 'Warm', owner, estValue: 0, notes: '' })
 export function LeadForm({ id }: { id?: string }) {
-  const { idx, user, openDrawer, busy } = useApp()
+  const { idx, user, openDrawer, busy, server } = useApp()
   const run = useRun()
   const d = idx.data
   const existing = id ? leads(d).find(x => x.id === id) : undefined
-  const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(d)])]
+  const me = useMeAsOwner()
   const auto = routing(d).mode !== 'manual'
-  const [f, setF] = useState(existing ? { ...existing } : blankLead(auto ? '' : firstName(user.name)))
+  const [f, setF] = useState<Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { status?: LeadStatus; branchId?: BranchPick }>(existing ? { ...existing, ...(server ? { branchId: existing.branchId ?? null } : {}) } : { ...blankLead(''), ...(auto && d.crmSetup?.scope !== 'own' ? { owner: '' } : me) })
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }))
   const save = () => {
     let lid = ''
@@ -112,7 +114,7 @@ export function LeadForm({ id }: { id?: string }) {
     const srv = async () => {
       lid = (await leadOnServer({ ...f, ...(!existing && (!f.owner?.trim() || f.owner === 'Unassigned') ? { owner: '', assignedBy: undefined } : {}), id: existing?.id })).id
     }
-    void run(x => { lid = saveLead(x, { ...f, id: existing?.id }, user.id).id }, srv, existing ? 'Lead saved.' : 'Lead added.').then(done => { if (done) openDrawer({ kind: 'lead', id: lid }, true) })
+    void run(x => { lid = saveLead(x, { ...f, branchId: undefined, id: existing?.id }, user.id).id }, srv, existing ? 'Lead saved.' : 'Lead added.').then(done => { if (done) openDrawer({ kind: 'lead', id: lid }, true) })
   }
   return (
     <Drawer wide title={existing ? `Edit ${existing.no}` : 'New lead'} subtitle="A person who may buy. Qualify them, then convert into a customer, contact and deal."
@@ -128,7 +130,8 @@ export function LeadForm({ id }: { id?: string }) {
         <Field label="Lead source"><select value={f.source} onChange={e => set('source', e.target.value)} data-testid="lead-source">{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Campaign" hint="Tag it to count towards the campaign's results"><select value={f.campaignId ?? ''} onChange={e => set('campaignId', e.target.value || undefined)}><option value="">None</option>{campaigns(d).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
         <Field label="Rating"><select value={f.rating} onChange={e => set('rating', e.target.value as Lead['rating'])} data-testid="lead-rating">{LEAD_RATINGS.map(x => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Owner" hint={!existing && auto ? 'Leave empty to assign by the lead assignment rules' : undefined}><input list="lead-owners" value={f.owner} placeholder={auto ? 'Auto-assign' : ''} onChange={e => set('owner', e.target.value)} data-testid="lead-owner" /><datalist id="lead-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+        <OwnerField value={f} auto={!existing && auto && d.crmSetup?.scope !== 'own'} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="lead-owner" />
+        <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="lead-branch" />
         <Field label="Estimated value (AED)"><input type="number" min={0} step={500} value={f.estValue} onChange={e => set('estValue', Number(e.target.value))} data-testid="lead-value" /></Field>
         <Field label="Notes" wide><textarea rows={3} value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} placeholder="What they need, budget, timing, who decides" /></Field>
       </div>
@@ -137,20 +140,20 @@ export function LeadForm({ id }: { id?: string }) {
 }
 
 /* ---------------- activities ---------------- */
-type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string }
+type ActForm = { id?: string; type: ActivityType; subject: string; due: string; time: string; owner: string; ownerId?: string; branchId?: BranchPick; priority: Activity['priority']; related: { kind: RelatedKind; id: string }; direction: 'Outbound' | 'Inbound'; minutes: number; location: string; notes: string; done: boolean; outcome: string }
 export function ActivityForm({ id, type, related }: { id?: string; type?: ActivityType; related?: { kind: RelatedKind; id: string } }) {
-  const { idx, user, closeDrawer, busy } = useApp()
+  const { idx, user, closeDrawer, busy, server } = useApp()
   const run = useRun()
   const d = idx.data
   const existing = id ? activities(d).find(a => a.id === id) : undefined
-  const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(d)])]
+  const me = useMeAsOwner()
   const [f, setF] = useState<ActForm>(existing
-    ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '' }
-    : { type: type ?? 'Task', subject: '', due: today(), time: '', owner: firstName(user.name), priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' ? 45 : 10, location: '', notes: '', done: false, outcome: '' })
+    ? { id: existing.id, type: existing.type, subject: existing.subject, due: existing.due, time: existing.time ?? '', owner: existing.owner, ownerId: existing.ownerId, ...(server ? { branchId: existing.branchId ?? null } : {}), priority: existing.priority, related: existing.related, direction: existing.direction ?? 'Outbound', minutes: existing.minutes ?? 0, location: existing.location ?? '', notes: existing.notes ?? '', done: false, outcome: '' }
+    : { type: type ?? 'Task', subject: '', due: today(), time: '', ...me, priority: 'Normal', related: related ?? { kind: 'lead', id: leads(d).find(l => l.status !== 'Converted' && l.status !== 'Unqualified')?.id ?? '' }, direction: 'Outbound', minutes: type === 'Meeting' ? 45 : 10, location: '', notes: '', done: false, outcome: '' })
   const set = <K extends keyof ActForm>(k: K, v: ActForm[K]) => setF(x => ({ ...x, [k]: v }))
   const options = f.related.kind === 'lead' ? leads(d).filter(l => l.status !== 'Converted' || l.id === f.related.id).map(l => [l.id, `${l.no} · ${l.name}${l.company ? `, ${l.company}` : ''}`])
     : f.related.kind === 'deal' ? d.deals.filter(x => (x.stage !== 'Won' && x.stage !== 'Lost') || x.id === f.related.id).map(x => [x.id, `${x.no} · ${x.title}`]) : d.customers.filter(c => !c.internal).map(c => [c.id, c.name])
-  const save = () => { void run(x => saveActivity(x, { ...f, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), () => activityOnServer({ ...f, minutes: f.type === 'Task' ? undefined : f.minutes }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
+  const save = () => { void run(x => saveActivity(x, { ...f, branchId: undefined, minutes: f.type === 'Task' ? undefined : f.minutes }, user.id), () => activityOnServer({ ...f, minutes: f.type === 'Task' ? undefined : f.minutes }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
   const verb = f.type === 'Call' ? 'call' : f.type === 'Meeting' ? 'meeting' : 'task'
   return (
     <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log a ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
@@ -164,9 +167,10 @@ export function ActivityForm({ id, type, related }: { id?: string; type?: Activi
           : <select value={f.related.id} onChange={e => set('related', { ...f.related, id: e.target.value })} data-testid="act-rel" disabled={!!related && !existing}><option value="">Choose…</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>}</Field>
         <Field label={f.done ? 'Date' : 'Due'}><input type="date" value={f.due} onChange={e => set('due', e.target.value)} data-testid="act-due" /></Field>
         {f.type !== 'Task' && <Field label="Time"><input type="time" value={f.time} onChange={e => set('time', e.target.value)} /></Field>}
-        <Field label="Owner"><input list="act-owners" value={f.owner} onChange={e => set('owner', e.target.value)} data-testid="act-owner" /><datalist id="act-owners">{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+        <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="act-owner" />
         <Field label="Priority"><select value={f.priority} onChange={e => set('priority', e.target.value as Activity['priority'])}><option>High</option><option>Normal</option><option>Low</option></select></Field>
         {f.type === 'Call' && <Field label="Direction"><select value={f.direction} onChange={e => set('direction', e.target.value as 'Outbound' | 'Inbound')}><option>Outbound</option><option>Inbound</option></select></Field>}
+        {<BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="act-branch" />}
         {f.type !== 'Task' && <Field label="Minutes"><input type="number" min={0} value={f.minutes} onChange={e => set('minutes', Number(e.target.value))} /></Field>}
         {f.type === 'Meeting' && <Field label="Where" wide><input value={f.location} onChange={e => set('location', e.target.value)} placeholder="Client office, site, showroom or video call" /></Field>}
         <Field label="Notes" wide><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>

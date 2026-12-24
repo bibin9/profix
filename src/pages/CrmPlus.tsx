@@ -3,7 +3,8 @@ import { WrapSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { Copy, Gauge, Route, Save, Target, TrendingUp, Trophy, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { leadRoutingOnServer } from '../lib/server'
+import { committedWords, isCommitted, stageLabel } from '../lib/stages'
+import { leadRoutingOnServer, salesTargetOnServer } from '../lib/server'
 import { CRM_OWNERS, leads } from '../lib/crm'
 import { copyTargets, forecast, leadScore, loadByOwner, monthsFrom, routing, saveRouting, setTarget, targetFor, type RoutingMode } from '../lib/crmplus'
 import { gradeTone } from '../drawers/Crm'
@@ -17,7 +18,7 @@ const pctText = (p: number | null) => (p === null ? 'no target' : `${Math.round(
 
 /* ================= Forecast & Targets ================= */
 export function ForecastPage() {
-  const { idx, act, user, busy, can, openDrawer } = useApp()
+  const { idx, act, user, busy, can, openDrawer, server, serverAct } = useApp()
   const d = idx.data
   const m0 = today().slice(0, 7)
   const months = monthsFrom(m0, 4)
@@ -26,26 +27,39 @@ export function ForecastPage() {
   const [edit, setEdit] = useState<Record<string, string> | null>(null)
   const rows = forecast(d, month)
   const tot = rows.reduce((s, r) => ({ target: s.target + r.target, won: s.won + r.won, commit: s.commit + r.commit, best: s.best + r.best, weighted: s.weighted + r.weighted }), { target: 0, won: 0, commit: 0, best: 0, weighted: 0 })
-  const canEdit = can('crm', 'post')
-  const owners = [...new Set([...CRM_OWNERS(d), ...rows.map(r => r.owner)])].sort()
+  // one set of targets (CRM stage 0): on the server they are the salesmen's own, the same as in Sales Performance, set with the same right
+  const sellers = (d.salesmen ?? []).filter(s => s.active !== false)
+  const canEdit = server ? can('sales', 'create') && can('sales', 'post') : can('crm', 'post')
+  const owners = server ? sellers.map(s => s.name) : [...new Set([...CRM_OWNERS(d), ...rows.map(r => r.owner)])].sort()
   const startEdit = () => setEdit(Object.fromEntries(owners.map(o => [o, String(targetFor(d, o, month) || '')])))
-  const saveAll = () => { if (edit && act(dd => { for (const [o, v] of Object.entries(edit)) if (v !== '' || targetFor(dd, o, month)) setTarget(dd, o, month, Number(v || 0), user.id) }, `Targets for ${monthLabel(month)} saved.`)) setEdit(null) }
+  const sellerId = (name: string) => sellers.find(s => s.name === name)!.id
+  const saveOnServer = async () => {
+    const jobs = Object.entries(edit!).filter(([o, v]) => Number(v || 0) !== targetFor(d, o, month))
+    if (await serverAct(async () => { for (const [o, v] of jobs) await salesTargetOnServer(sellerId(o), month, Number(v || 0)); return jobs.length }, `Targets for ${monthLabel(month)} saved.`) !== undefined) setEdit(null)
+  }
+  const copyOnServer = () => {
+    // a month that already has a target of its own keeps it
+    const jobs = sellers.flatMap(s => { const amount = targetFor(d, s.name, month); return amount ? later.filter(m => !(d.salesmanTargets ?? []).some(t => t.salesmanId === s.id && t.month === m)).map(m => [s.id, m, amount] as const) : [] })
+    void serverAct(async () => { for (const [id, m, v] of jobs) await salesTargetOnServer(id, m, v); return jobs.length }, copied(jobs.length))
+  }
+  const copied = (n: number) => n ? `${n} targets copied to the next 3 months (months that already had a target kept theirs).` : 'The next 3 months already have targets: nothing to copy.'
+  const saveAll = () => { if (edit && server) { void saveOnServer(); return } if (edit && act(dd => { for (const [o, v] of Object.entries(edit)) if (v !== '' || targetFor(dd, o, month)) setTarget(dd, o, month, Number(v || 0), user.id) }, `Targets for ${monthLabel(month)} saved.`)) setEdit(null) }
   const later = monthsFrom(month, 4).slice(1)
   const [sel, setSel] = useState<string | null>(null)
   const selRow = rows.find(r => r.owner === sel)
 
   return (
     <div>
-      <PageHeader title="Forecast & Targets" subtitle={<span className="muted">A monthly sales target for each salesperson, and how the month is shaping up: what is already won, what is committed (deals in Negotiation closing this month), the best case (every open deal closing this month) and the weighted pipeline (each deal times its stage probability).</span>}
+      <PageHeader title="Forecast & Targets" subtitle={<span className="muted">A monthly sales target for each salesperson, and how the month is shaping up: what is already won, what is committed (deals in a stage marked as committed, closing this month), the best case (every open deal closing this month) and the weighted pipeline (each deal times its stage probability).</span>}
         actions={<>
           <label className="tf inline"><span>Month</span><select value={month} onChange={e => { setMonth(e.target.value); setEdit(null); setSel(null) }} data-testid="fc-month">{[prevM, ...months].map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
           {canEdit && !edit && <Btn variant="primary" icon={<Target size={16} />} onClick={startEdit} data-testid="fc-set-targets">Set targets</Btn>}
-          {canEdit && !edit && <Btn icon={<Copy size={16} />} disabled={busy} onClick={() => { let n = 0; act(dd => { n = copyTargets(dd, month, later, user.id) }, () => n ? `${n} targets copied to the next 3 months (months that already had a target kept theirs).` : 'The next 3 months already have targets: nothing to copy.') }} data-testid="fc-copy">Copy to next 3 months</Btn>}
+          {canEdit && !edit && <Btn icon={<Copy size={16} />} disabled={busy} onClick={() => { if (server) { copyOnServer(); return } let n = 0; act(dd => { n = copyTargets(dd, month, later, user.id) }, () => copied(n)) }} data-testid="fc-copy">Copy to next 3 months</Btn>}
         </>} />
       <div className="kpis kpis-4" data-testid="fc-kpis">
         <Kpi icon={<Target size={18} />} label="Team target" value={fmtAED(tot.target)} sub={monthLabel(month)} />
         <Kpi icon={<Trophy size={18} />} label="Won so far" value={fmtAED(tot.won)} sub={tot.target ? `${Math.round(tot.won / tot.target * 100)}% of target` : 'no target set'} tone={tot.target && tot.won >= tot.target ? 'green' : 'teal'} />
-        <Kpi icon={<TrendingUp size={18} />} label="Won + committed" value={fmtAED(tot.won + tot.commit)} sub="if every Negotiation deal closes" />
+        <Kpi icon={<TrendingUp size={18} />} label="Won + committed" value={fmtAED(tot.won + tot.commit)} sub={`if every ${committedWords(d) || 'committed'} deal closes`} />
         <Kpi icon={<Gauge size={18} />} label="Gap to target" value={fmtAED(Math.max(0, tot.target - tot.won))} sub={`weighted pipeline ${fmtAED(tot.weighted)}`} tone={tot.target - tot.won > tot.weighted ? 'amber' : 'teal'} />
       </div>
 
@@ -68,8 +82,8 @@ export function ForecastPage() {
       </Section>
 
       {selRow && <Section title={`${selRow.owner}: deals in ${monthLabel(month)}`} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
-        <div data-testid="fc-deals"><DataTable compact cols={[{ key: 'no', label: 'Deal' }, { key: 'title', label: 'Title' }, { key: 'stage', label: 'Stage', render: r => <Badge tone={r.stage === 'Won' ? 'green' : r.stage === 'Negotiation' ? 'teal' : 'blue'}>{String(r.stage)}</Badge> }, { key: 'close', label: 'Expected close', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
-          rows={selRow.deals.map(x => ({ _id: x.id, no: x.no, title: x.title, stage: x.stage, close: x.expectedClose, amount: x.lines.reduce((s, l) => s + l.qty * l.price, 0) }))} onRowClick={r => openDrawer({ kind: 'deal', id: String(r._id) })} /></div>
+        <div data-testid="fc-deals"><DataTable compact cols={[{ key: 'no', label: 'Deal' }, { key: 'title', label: 'Title' }, { key: 'stage', label: 'Stage', render: r => <Badge tone={r.stage === 'Won' ? 'green' : isCommitted(d, String(r.key)) ? 'teal' : 'blue'}>{String(r.stage)}</Badge> }, { key: 'close', label: 'Expected close', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
+          rows={selRow.deals.map(x => ({ _id: x.id, no: x.no, title: x.title, key: x.stage, stage: stageLabel(d, x.stage), close: x.expectedClose, amount: x.lines.reduce((s, l) => s + l.qty * l.price, 0) }))} onRowClick={r => openDrawer({ kind: 'deal', id: String(r._id) })} /></div>
       </Section>}
     </div>
   )
@@ -86,7 +100,7 @@ export function LeadRulesPage() {
   const d = idx.data
   const r = routing(d)
   // on the server the salespeople are the company's own (full test, 9 Dec); the demo keeps its sample names
-  const all = [...new Set([...(server ? (d.salesmen ?? []).filter(s => s.active !== false).map(s => s.name) : ['Aisha', 'Rohan', 'Fatima', 'Layla']), ...CRM_OWNERS(d), ...r.owners])].sort()
+  const all = [...new Set([...(server ? (d.crmSetup?.people ?? (d.salesmen ?? []).filter(s => s.active !== false)).map(s => s.name) : ['Aisha', 'Rohan', 'Fatima', 'Layla']), ...CRM_OWNERS(d), ...r.owners])].sort()
   const [f, setF] = useState({ mode: r.mode, owners: r.owners, cities: Object.entries(r.cityOwners).map(([city, owner]) => ({ city, owner })) })
   const load = loadByOwner(d)
   const open = leads(d).filter(l => !['Converted', 'Unqualified'].includes(l.status)).map(l => ({ l, s: leadScore(d, l) })).sort((a, b) => b.s.score - a.s.score)

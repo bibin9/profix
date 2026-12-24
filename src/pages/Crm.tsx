@@ -1,3 +1,4 @@
+import { useBranchName } from '../components/CrmFields'
 import { SlideBar } from '../components/Slide'
 import { tCount, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
@@ -6,7 +7,7 @@ import { ACTIVITY_TYPES, CRM_OWNERS, LEAD_SOURCES, activities, activityBucket, c
 import { ActivityDone, bucketTone, gradeTone, leadTone } from '../drawers/Crm'
 import { leadScore } from '../lib/crmplus'
 import { dealValue } from '../lib/engine'
-import { DEAL_STAGES, STAGE_PROBABILITY } from '../lib/types'
+import { boardStages, stageLabel, stageProb } from '../lib/stages'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
@@ -156,8 +157,9 @@ export function CampaignsPage() {
 /* =================== Leads =================== */
 const LEAD_TABS = ['Open', 'New', 'Contacted', 'Qualified', 'Converted', 'Unqualified', 'All'] as const
 export function LeadsPage() {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, server } = useApp()
   const d = idx.data
+  const branchName = useBranchName(), multi = server && d.branches.length > 1
   const [owner, setOwner] = useState('all')
   const [source, setSource] = useState('all')
   const [q, setQ] = useState('')
@@ -170,7 +172,7 @@ export function LeadsPage() {
     && (!q.trim() || `${l.no} ${l.name} ${l.company} ${l.email} ${l.phone} ${l.city}`.toLowerCase().includes(q.trim().toLowerCase())))
     .slice().reverse().map(l => { const next = activities(d).filter(a => a.status === 'Open' && a.related.kind === 'lead' && a.related.id === l.id).sort((a, b) => a.due.localeCompare(b.due))[0]
       const sc = leadScore(d, l)
-      return { _id: l.id, no: l.no, score: sc.score, grade: sc.grade, name: l.name, company: l.company, city: l.city, source: l.source, rating: l.rating, owner: l.owner, value: l.estValue, status: l.status, created: l.created, last: l.lastActivity ?? '', next: next ? `${next.type}: ${next.subject}` : '', nextDue: next?.due ?? '', overdue: next ? next.due < today() : false } })
+      return { _id: l.id, no: l.no, score: sc.score, grade: sc.grade, name: l.name, company: l.company, city: l.city, source: l.source, rating: l.rating, owner: l.owner, branch: branchName(l.branchId), value: l.estValue, status: l.status, created: l.created, last: l.lastActivity ?? '', next: next ? `${next.type}: ${next.subject}` : '', nextDue: next?.due ?? '', overdue: next ? next.due < today() : false } })
   return (
     <div>
       <PageHeader title="Leads" subtitle={<span className="muted">People who may buy, kept apart from customers until they are qualified. Work each one with calls, meetings and tasks, then convert it into a customer, a contact and a deal in one step.</span>}
@@ -193,7 +195,7 @@ export function LeadsPage() {
         cols={[{ key: 'no', label: 'Lead' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Company' }, { key: 'city', label: 'City' }, { key: 'source', label: 'Source' },
           { key: 'rating', label: 'Rating', render: r => <Badge tone={r.rating === 'Hot' ? 'red' : r.rating === 'Warm' ? 'amber' : 'blue'}>{String(r.rating)}</Badge> },
           { key: 'score', label: 'Score', type: 'num', render: r => <Badge tone={gradeTone(String(r.grade))}>{String(r.score)} · {String(r.grade)}</Badge> },
-          { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'owner', label: 'Owner' },
+          { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'owner', label: 'Owner' }, ...(multi ? [{ key: 'branch', label: 'Branch' }] : []),
           { key: 'next', label: 'Next follow-up', render: r => r.next ? <span className={r.overdue ? 'neg' : ''}>{String(r.next)} · {fmtDate(String(r.nextDue))}</span> : <span className="muted">None booked</span> },
           { key: 'status', label: 'Status', render: r => <Badge tone={leadTone(String(r.status))}>{r.status === 'Unqualified' ? 'Not qualified' : String(r.status)}</Badge> }]} /></div>
     </div>
@@ -203,9 +205,10 @@ export function LeadsPage() {
 /* =================== Activities =================== */
 const ACT_TABS = ['Open', 'Overdue', 'Today', 'Upcoming', 'Done', 'All'] as const
 export function ActivitiesPage() {
-  const { idx, openDrawer, user, can } = useApp()
+  const { idx, openDrawer, user, can, server } = useApp()
   const run = useRun()
   const d = idx.data
+  const branchName = useBranchName(), multi = server && d.branches.length > 1
   const [type, setType] = useState<'all' | ActivityType>('all')
   const [owner, setOwner] = useState('all')
   const [closing, setClosing] = useState<string | null>(null)
@@ -234,14 +237,14 @@ export function ActivitiesPage() {
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">{tCount(list.length, 'activity', 'activities')}</span>
       </div>
-      <div className="card table-card" data-testid="act-list"><DataTable rows={list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' }))}
+      <div className="card table-card" data-testid="act-list"><DataTable rows={list.map(a => ({ _id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), aboutKind: a.related.kind, due: a.status === 'Done' ? a.doneOn ?? a.due : a.due, time: a.time ?? '', owner: a.owner, branch: branchName(a.branchId), priority: a.priority, bucket: activityBucket(a), outcome: a.outcome ?? '' }))}
         rowName={r => String(r.no)} onRowClick={r => { const a = activities(d).find(x => x.id === r._id); if (a) openRel(a) }}
         rowActions={can('crm', 'create') ? [{ label: 'Mark done', icon: <CheckCircle2 size={15} />, onClick: r => setClosing(String(r._id)), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
           { label: 'Edit', icon: <Pencil size={15} />, onClick: r => openDrawer({ kind: 'activity-new', id: String(r._id) }), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' },
           { label: 'Cancel', icon: <XCircle size={15} />, onClick: r => void run(x => cancelActivity(x, String(r._id), user.id), () => cancelActivityOnServer(String(r._id)), 'Cancelled.'), show: r => r.bucket !== 'Done' && r.bucket !== 'Cancelled' }] : undefined}
         empty={<span>Nothing here. Book the next follow-up with New task.</span>}
         cols={[{ key: 'type', label: 'Type' }, { key: 'subject', label: 'Subject' }, { key: 'about', label: 'About', render: r => <span>{String(r.about)} <span className="muted small">({String(r.aboutKind)})</span></span> },
-          { key: 'due', label: 'Date', type: 'date' }, { key: 'time', label: 'Time' }, { key: 'owner', label: 'Owner' }, { key: 'priority', label: 'Priority' }, { key: 'outcome', label: 'Outcome' },
+          { key: 'due', label: 'Date', type: 'date' }, { key: 'time', label: 'Time' }, { key: 'owner', label: 'Owner' }, ...(multi ? [{ key: 'branch', label: 'Branch' }] : []), { key: 'priority', label: 'Priority' }, { key: 'outcome', label: 'Outcome' },
           { key: 'bucket', label: 'Status', render: r => <Badge tone={bucketTone(String(r.bucket))}>{String(r.bucket)}</Badge> }]} /></div>
     </div>
   )
@@ -273,14 +276,14 @@ export function CrmReportsPage() {
   const d = idx.data
   const s = crmSummary(d)
   const open = d.deals.filter(x => x.stage !== 'Won' && x.stage !== 'Lost')
-  const stages = DEAL_STAGES.map(st => { const ls = d.deals.filter(x => x.stage === st); const v = ls.reduce((a, x) => a + dealValue(x), 0); return { stage: st, deals: ls.length, value: v, weighted: v * STAGE_PROBABILITY[st] } })
+  const stages = boardStages(d).map(({ key: st, label }) => { const ls = d.deals.filter(x => x.stage === st); const v = ls.reduce((a, x) => a + dealValue(x), 0); return { stage: label, deals: ls.length, value: v, weighted: v * stageProb(d, st) } })
   const funnelMax = Math.max(1, ...s.byStatus.map(x => x.leads))
   return (
     <div>
       <PageHeader title="CRM Reports" subtitle={<span className="muted">Where leads come from and how many convert, the pipeline by stage and by salesperson, follow-up discipline and why deals are lost. Click a section to open the list behind it.</span>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Target size={18} />} label="Open leads" value={String(s.openLeads)} sub={`conversion ${Math.round(s.conversionRate * 100)}%`} onClick={() => navigate({ module: 'crm', page: 'leads' })} />
-        <Kpi icon={<TrendingUp size={18} />} label="Open pipeline" value={fmtAED(open.reduce((a, x) => a + dealValue(x), 0))} sub={`${open.length} deals · weighted ${fmtAED(open.reduce((a, x) => a + dealValue(x) * STAGE_PROBABILITY[x.stage], 0))}`} onClick={() => navigate({ module: 'crm', page: 'pipeline' })} />
+        <Kpi icon={<TrendingUp size={18} />} label="Open pipeline" value={fmtAED(open.reduce((a, x) => a + dealValue(x), 0))} sub={`${open.length} deals · weighted ${fmtAED(open.reduce((a, x) => a + dealValue(x) * stageProb(d, x.stage), 0))}`} onClick={() => navigate({ module: 'crm', page: 'pipeline' })} />
         <Kpi icon={<CalendarClock size={18} />} label="Closing this month" value={String(s.closingThisMonth.length)} sub={fmtAED(s.closingThisMonth.reduce((a, x) => a + dealValue(x), 0))} />
         <Kpi icon={<ListTodo size={18} />} label="Deals with no follow-up" value={String(s.staleDeals.length)} sub="no activity booked or done in 14 days" tone={s.staleDeals.length ? 'amber' : 'teal'} onClick={() => navigate({ module: 'crm', page: 'activities' })} />
       </div>
@@ -305,7 +308,7 @@ export function CrmReportsPage() {
         <div data-testid="crm-rep-owner"><DataTable compact rows={s.byOwner.map(x => ({ _id: x.owner, ...x }))} cols={[{ key: 'owner', label: 'Owner' }, { key: 'leads', label: 'Open leads', type: 'num', total: true }, { key: 'openDeals', label: 'Open deals', type: 'num', total: true }, { key: 'pipeline', label: 'Pipeline', type: 'aed', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true }, { key: 'winRate', label: 'Win rate', type: 'pct' }, { key: 'openActs', label: 'Open activities', type: 'num', total: true }, { key: 'overdue', label: 'Overdue', type: 'num', total: true }, { key: 'done30', label: 'Done, 30 days', type: 'num', total: true }]} /></div>
       </Section>
       {s.staleDeals.length > 0 && <Section title="Open deals with no follow-up">
-        <ul className="plain">{s.staleDeals.map(x => <li key={x.id}><b>{x.no}</b> {x.title} · {x.owner} · {x.stage} · {fmtAED(dealValue(x))} · close {fmtDate(x.expectedClose)}</li>)}</ul>
+        <ul className="plain">{s.staleDeals.map(x => <li key={x.id}><b>{x.no}</b> {x.title} · {x.owner} · {stageLabel(d, x.stage)} · {fmtAED(dealValue(x))} · close {fmtDate(x.expectedClose)}</li>)}</ul>
       </Section>}
     </div>
   )

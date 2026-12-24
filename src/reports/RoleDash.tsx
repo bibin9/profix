@@ -18,7 +18,7 @@ import { payablesFromBills, cashPosition, journalFor, monthName, PAY_DUE_LABEL, 
 import { BILLS_TAB_KEY, openTabNext } from '../lib/startTab'
 import { docAlerts, onLeave, monthOf, fixedPay, decideLeave } from '../lib/hr'
 import { AR_BUCKETS, arBucket } from './defs'
-import { DEAL_STAGES } from '../lib/types'
+import { boardStages, stageLabel } from '../lib/stages'
 
 const AXIS = { fontSize: 12, fill: '#4a5568' }
 
@@ -117,7 +117,7 @@ export function SalesDash() {
     const cur = salesBetween(idx, from, t, prefs.branch), prev = salesBetween(idx, pFrom, pTo, prefs.branch)
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
     const open = idx.data.salesOrders.filter(so => (so.status === 'Confirmed' || so.status === 'Partly delivered' || so.status === 'On credit hold') && whs.has(so.wh))
-    const stages = DEAL_STAGES.filter(s => s !== 'Lost').map(s => ({ name: s, value: Math.round(idx.data.deals.filter(d => d.stage === s && !(s === 'Won' && d.soId)).reduce((a, d) => a + dealValue(d), 0)), count: idx.data.deals.filter(d => d.stage === s && !(s === 'Won' && d.soId)).length }))
+    const stages = boardStages(idx.data).filter(s => s.key !== 'Lost').map(({ key: s, label }) => ({ name: label, value: Math.round(idx.data.deals.filter(d => d.stage === s && !(s === 'Won' && d.soId)).reduce((a, d) => a + dealValue(d), 0)), count: idx.data.deals.filter(d => d.stage === s && !(s === 'Won' && d.soId)).length }))
     const late = idx.data.deals.filter(d => !['Won', 'Lost'].includes(d.stage) && d.expectedClose < t).sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
     const toConvert = idx.data.deals.filter(d => d.stage === 'Won' && !d.soId)
     const custs = new Map<string, number>()
@@ -181,7 +181,7 @@ export function SalesDash() {
           {m.late.map(d => (
             <li key={d.id} className="att att-amber">
               <span className="att-icon" aria-hidden><CalendarClock size={18} /></span>
-              <span className="att-text"><span className="att-title"><b>{d.no}</b> {d.title} was expected to close {fmtDate(d.expectedClose)}</span><span className="att-detail">{d.stage} · {idx.customers.get(d.customerId)?.name} · {fmtAED(dealValue(d))} · owner {d.owner}</span></span>
+              <span className="att-text"><span className="att-title"><b>{d.no}</b> {d.title} was expected to close {fmtDate(d.expectedClose)}</span><span className="att-detail">{stageLabel(idx.data, d.stage)} · {idx.customers.get(d.customerId)?.name} · {fmtAED(dealValue(d))} · owner {d.owner}</span></span>
               <span className="att-actions"><Btn size="sm" onClick={() => openDrawer({ kind: 'deal', id: d.id })}>Open deal</Btn></span>
             </li>
           ))}

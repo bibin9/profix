@@ -24,6 +24,7 @@ import { PARTY_PROFILE_KEYS } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
+import type { CrmSetup, CrmTeam, DealStageDef } from './stages'
 import { DEFAULT_UNITS } from './units'
 import type { JournalEntry, SourceKind } from './accounting'
 import { currencyCode, round2 } from './util'
@@ -151,7 +152,7 @@ export async function detectServer(): Promise<boolean> {
   } catch { return false }
 }
 
-export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
+export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; crmScope?: 'all' | 'team' | 'own'; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
   | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt' | 'posting_draft'
@@ -189,8 +190,8 @@ interface SMove { id: string; date: string; sku: string; wh: string; kind: strin
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean; payFirst?: boolean }
 interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
-interface SEnquiry { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
-interface SDeal { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
+interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
+interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; lines: { sku: string; qty: string; unitPrice: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { reversed?: boolean; advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; branchId?: string | null; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { reversed?: boolean; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
 interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
@@ -479,7 +480,7 @@ async function readMoves(api: Read): Promise<SMove[]> {
 export async function loadServerData(me: Me, changes: BookChanges | null = null): Promise<Data> {
   const d = emptyData()
   limitPerms = me.perms as Perms
-  const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms])
+  const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms, me.user.crmScope])
   if (books.key !== key) { forgetBooks(); books.key = key }
   // every list below is read through these: one kept from the last read is used again while nothing it is made from changed
   kept.start(changes)
@@ -504,6 +505,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     customReports: only(may('reports'), () => api<SCustomReports>('GET', '/custom-reports'), null),
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
+    crmSetup: only(crm || sal, () => api<CrmSetup>('GET', '/crm-setup'), null),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
     customerPrices: only(sal || fin, () => api<SCustomerPrice[]>('GET', '/customer-prices?status=current'), []),
     customerGroups: only(sal || fin, () => api<SCustomerGroup[]>('GET', '/customer-groups'), []),
@@ -567,7 +569,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(a.purpose ? { purpose: a.purpose } : {}) }))
-  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}), ...(r.deliverNoStock ? { deliverNoStock: true } : {}) }))
+  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}), ...(r.deliverNoStock ? { deliverNoStock: true } : {}), ...(r.crmScope && r.crmScope !== 'all' ? { crmScope: r.crmScope } : {}) }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
   // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from
   // the session, so the screens follow that role's own rights and screens and never fall back to another role's
@@ -678,10 +680,12 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   // CRM: enquiries and pipeline deals
   const [enqs, dls] = await Promise.all([early.enquiries, early.deals])
   const ln = (ls: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...unitIn(l) }))
-  d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, wh: e.wh ?? wh0,
+  d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, ...crmOwn(e), wh: e.wh ?? wh0,
     lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}) }))
   for (const e of d.enquiries) if (e.quoteId) { const q = d.quotations.find(x => x.id === e.quoteId); if (q) q.enquiryId = e.id }
-  d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: x.wh ?? wh0,
+  { const cs = await early.crmSetup; if (cs) d.crmSetup = cs }
+  d.targetsBySalesman = true
+  d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, ...crmOwn(x), stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: x.wh ?? wh0,
     lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
     ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}) }))
   d.salesReturns = cns.map((c): SalesReturn => {
@@ -773,31 +777,41 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
 export interface SCampaign { id: string; no: string; name: string; channel: Campaign['channel']; start: string; end: string; budget: number; spent: number; stages: string[]; cities: string[]; message: string; sentOn: string | null; reached: number | null; by: string | null }
 export const mapCampaign = (c: SCampaign): Campaign => ({ id: c.id, no: c.no, name: c.name, channel: c.channel, start: c.start, end: c.end, budget: c.budget, spent: c.spent, stages: c.stages, cities: c.cities, message: c.message, by: c.by ?? '',
   ...(c.sentOn ? { sentOn: c.sentOn } : {}), ...(c.reached != null ? { reached: c.reached } : {}) })
-export interface SLead { id: string; no: string; name: string; company: string; designation: string; email: string; phone: string; city: string; industry: string; source: string; status: Lead['status']; rating: Lead['rating']; owner: string
+/** The user a CRM record belongs to and its branch, as the server names them (CRM stage 0). */
+interface SOwn { ownerId?: string | null; branchId?: string | null }
+const crmOwn = (x: SOwn) => ({ ...(x.ownerId ? { ownerId: x.ownerId } : {}), ...(x.branchId ? { branchId: x.branchId } : {}) })
+/** What a form sends: the user when one is chosen, else the name; the branch only when it was chosen (null: every branch). */
+const ownBody = (x: { owner: string; ownerId?: string; branchId?: string | null }) => ({ owner: x.owner, ...(x.ownerId ? { ownerId: x.ownerId } : {}), ...(x.branchId !== undefined ? { branchId: x.branchId } : {}) })
+export const crmStagesOnServer = (stages: DealStageDef[]) => api<{ stages: DealStageDef[] }>('PUT', '/crm-setup/stages', { stages })
+export const crmTeamOnServer = (t: Omit<CrmTeam, 'id'> & { id?: string }) => api<CrmTeam>(t.id ? 'PUT' : 'POST', `/crm-setup/teams${t.id ? `/${t.id}` : ''}`, { name: t.name, managerId: t.managerId, members: t.members, active: t.active })
+export interface SUnmatched { owner: string; leads: number; deals: number; activities: number; enquiries: number }
+export const crmUnmatchedOnServer = () => api<SUnmatched[]>('GET', '/crm-setup/unmatched')
+export const crmMatchOwnerOnServer = (owner: string, userId: string) => api<{ records: number }>('POST', '/crm-setup/match-owner', { owner, userId })
+export interface SLead extends SOwn { id: string; no: string; name: string; company: string; designation: string; email: string; phone: string; city: string; industry: string; source: string; status: Lead['status']; rating: Lead['rating']; owner: string
   assignedBy: string | null; estValue: number; campaignId: string | null; notes: string | null; created: string; lastActivity: string | null; disqualifyReason: string | null; convertedOn: string | null; customerId: string | null; contactId: string | null; dealId: string | null; version: number }
-export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no: l.no, name: l.name, company: l.company, email: l.email, phone: l.phone, city: l.city, source: l.source, status: l.status, rating: l.rating, owner: l.owner, estValue: l.estValue, created: l.created, version: l.version,
+export const mapLead = (l: SLead): Lead & { version: number } => ({ id: l.id, no: l.no, name: l.name, company: l.company, email: l.email, phone: l.phone, city: l.city, source: l.source, status: l.status, rating: l.rating, owner: l.owner, ...crmOwn(l), estValue: l.estValue, created: l.created, version: l.version,
   ...(l.designation ? { designation: l.designation } : {}), ...(l.industry ? { industry: l.industry } : {}), ...(l.assignedBy ? { assignedBy: l.assignedBy } : {}), ...(l.campaignId ? { campaignId: l.campaignId } : {}), ...(l.notes ? { notes: l.notes } : {}),
   ...(l.lastActivity ? { lastActivity: l.lastActivity } : {}), ...(l.disqualifyReason ? { disqualifyReason: l.disqualifyReason } : {}), ...(l.convertedOn ? { convertedOn: l.convertedOn } : {}),
   ...(l.customerId ? { customerId: l.customerId } : {}), ...(l.contactId ? { contactId: l.contactId } : {}), ...(l.dealId ? { dealId: l.dealId } : {}) })
-export interface SActivity { id: string; no: string; type: Activity['type']; subject: string; due: string; time: string | null; owner: string; priority: Activity['priority']; status: Activity['status']; relKind: Activity['related']['kind']; relId: string
+export interface SActivity extends SOwn { id: string; no: string; type: Activity['type']; subject: string; due: string; time: string | null; owner: string; priority: Activity['priority']; status: Activity['status']; relKind: Activity['related']['kind']; relId: string
   direction: 'Outbound' | 'Inbound' | null; minutes: number | null; location: string | null; notes: string | null; outcome: string | null; doneOn: string | null; created: string; by: string | null }
-export const mapActivity = (a: SActivity): Activity => ({ id: a.id, no: a.no, type: a.type, subject: a.subject, due: a.due, owner: a.owner, priority: a.priority, status: a.status, related: { kind: a.relKind, id: a.relId }, created: a.created, by: a.by ?? '',
+export const mapActivity = (a: SActivity): Activity => ({ id: a.id, no: a.no, type: a.type, subject: a.subject, due: a.due, owner: a.owner, ...crmOwn(a), priority: a.priority, status: a.status, related: { kind: a.relKind, id: a.relId }, created: a.created, by: a.by ?? '',
   ...(a.time ? { time: a.time } : {}), ...(a.direction ? { direction: a.direction } : {}), ...(a.minutes != null ? { minutes: a.minutes } : {}), ...(a.location ? { location: a.location } : {}), ...(a.notes ? { notes: a.notes } : {}),
   ...(a.outcome ? { outcome: a.outcome } : {}), ...(a.doneOn ? { doneOn: a.doneOn } : {}) })
 export const contactOnServer = (b: Omit<Contact, 'id'>) => api<Contact>('POST', '/contacts', { name: b.name, partyId: b.partyId, role: b.role, email: b.email, phone: b.phone, optIn: b.optIn, primary: !!b.primary })
 export const contactStepOnServer = (id: string, step: 'primary' | 'opt-in' | 'touch', body: object = {}) => api<Contact>('POST', `/contacts/${id}/${step}`, body)
 export const campaignOnServer = (b: { name: string; channel: Campaign['channel']; start: string; end: string; budget: number; stages: string[]; cities: string[]; message: string }) => api<SCampaign>('POST', '/campaigns', b)
 export const campaignStepOnServer = (id: string, step: 'send' | 'spend', body: object = {}) => api<SCampaign>('POST', `/campaigns/${id}/${step}`, body)
-export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created'> & { id?: string; version?: number }) => {
-  const body = { name: b.name, company: b.company, designation: b.designation ?? '', email: b.email, phone: b.phone, city: b.city, industry: b.industry ?? '', source: b.source, rating: b.rating, owner: b.owner, assignedBy: b.assignedBy ?? null,
+export const leadOnServer = (b: Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { branchId?: string | null; id?: string; version?: number }) => {
+  const body = { name: b.name, company: b.company, designation: b.designation ?? '', email: b.email, phone: b.phone, city: b.city, industry: b.industry ?? '', source: b.source, rating: b.rating, ...ownBody(b), assignedBy: b.assignedBy ?? null,
     estValue: b.estValue || 0, campaignId: b.campaignId ?? null, notes: b.notes ?? null }
   return b.id ? api<SLead>('PUT', `/leads/${b.id}`, { ...body, version: b.version ?? 1 }) : api<SLead>('POST', '/leads', body)
 }
 export const leadStatusOnServer = (id: string, status: Lead['status'], reason = '') => api<SLead>('POST', `/leads/${id}/status`, { status, reason })
 export const convertLeadOnServer = (id: string, b: { customerId?: string; deal?: { title: string; amount: number; stage: string; expectedClose: string; wh: string } }) =>
   api<{ customerId: string; dealId: string | null; dealNo: string | null }>('POST', `/leads/${id}/convert`, b)
-export const activityOnServer = (b: { id?: string; type: Activity['type']; subject: string; due: string; time?: string; owner: string; priority: Activity['priority']; related: Activity['related']; direction?: string; minutes?: number; location?: string; notes?: string; done?: boolean; outcome?: string }) => {
-  const body = { type: b.type, subject: b.subject, due: b.due, time: b.time || null, owner: b.owner, priority: b.priority, related: b.related, direction: b.direction ?? null, minutes: b.minutes ?? null, location: b.location || null, notes: b.notes || null, done: !!b.done, outcome: b.outcome || null }
+export const activityOnServer = (b: { id?: string; type: Activity['type']; subject: string; due: string; time?: string; owner: string; ownerId?: string; branchId?: string | null; priority: Activity['priority']; related: Activity['related']; direction?: string; minutes?: number; location?: string; notes?: string; done?: boolean; outcome?: string }) => {
+  const body = { type: b.type, subject: b.subject, due: b.due, time: b.time || null, ...ownBody(b), priority: b.priority, related: b.related, direction: b.direction ?? null, minutes: b.minutes ?? null, location: b.location || null, notes: b.notes || null, done: !!b.done, outcome: b.outcome || null }
   return b.id ? api<SActivity>('PUT', `/activities/${b.id}`, body) : api<SActivity>('POST', '/activities', body)
 }
 export const completeActivityOnServer = (id: string, outcome: string, followUp?: { type: Activity['type']; subject: string; due: string }) => api<{ activity: SActivity }>('POST', `/activities/${id}/complete`, { outcome, followUp: followUp ?? null })
@@ -973,7 +987,7 @@ export const patchUserOnServer = (id: string, patch: { roleId?: string; active?:
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',
   perms: { ...Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])),
     ...Object.fromEntries(Object.entries(r.perms).filter(([k, v]) => k.includes(':') && (SERVER_MODULES as readonly string[]).includes(k.split(':')[0]!) && (v ?? []).length > 0)) },
-  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}), ...(r.deliverNoStock !== undefined ? { deliverNoStock: r.deliverNoStock } : {}) })
+  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}), ...(r.deliverNoStock !== undefined ? { deliverNoStock: r.deliverNoStock } : {}), ...(r.crmScope !== undefined ? { crmScope: r.crmScope } : {}) })
 /** A customer's lead stage. */
 export async function partyStageOnServer(id: string, stage: NonNullable<Party['stage']>) {
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/customers/${id}`)
@@ -1024,8 +1038,8 @@ export const updateQuoteOnServer = (id: string, q: { customerId: string; branchI
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
-const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
-  ({ customerId: e.customerId, source: e.source, subject: e.subject, owner: e.owner, ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
+const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; ownerId?: string; branchId?: string | null; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
+  ({ customerId: e.customerId, source: e.source, subject: e.subject, ...ownBody(e), ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const enquiryOnServer = (e: Parameters<typeof enquiryBody>[0] & { draft?: boolean }) =>
   api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
 /** BRD 20 Dec (BR-104, BR-105): change a draft or open enquiry; submit a draft (it is Open, ready to quote). */
@@ -1039,8 +1053,8 @@ export async function quoteEnquiryOnServer(e: { id: string; customerId: string; 
   return q
 }
 /** CRM: a pipeline deal, with item lines or an estimated amount. */
-export const dealOnServer = (x: { title: string; customerId: string; owner: string; stage: string; expectedClose: string; wh?: string; amount?: number; source?: string; nextStep?: string; lines: { sku: string; qty: number; price: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/deals', { title: x.title, customerId: x.customerId, owner: x.owner, stage: x.stage, expectedClose: x.expectedClose, ...(x.wh ? { wh: x.wh } : {}),
+export const dealOnServer = (x: { title: string; customerId: string; owner: string; ownerId?: string; branchId?: string | null; stage: string; expectedClose: string; wh?: string; amount?: number; source?: string; nextStep?: string; lines: { sku: string; qty: number; price: number }[] }) =>
+  api<{ id: string; docNo: string }>('POST', '/deals', { title: x.title, customerId: x.customerId, ...ownBody(x), stage: x.stage, expectedClose: x.expectedClose, ...(x.wh ? { wh: x.wh } : {}),
     ...(x.amount ? { amount: dec(x.amount, 2) } : {}), source: x.source ?? '', nextStep: x.nextStep ?? '', lines: x.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price) })) })
 export const dealStageOnServer = (id: string, stage: string, reason = '') => api('POST', `/deals/${id}/stage`, { stage, reason })
 /** A won deal becomes a sales order with its lines; the deal is then closed. */

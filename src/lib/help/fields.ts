@@ -46,6 +46,9 @@ export function filterHelp(label: string): string {
 /** Words that the source scanner finds inside a label expression but that are not field names: a message shown
  *  instead of the label, or a value. Listed in the inventory as exceptions, with the reason. */
 export const NOT_A_FIELD: Record<string, string> = {
+  'name-typed': 'A column heading: the owner name that was typed on older CRM records.',
+  'leads': 'A column heading: how many leads.', 'deals': 'A column heading: how many deals.', 'deals-now': 'A column heading: how many deals are in the stage.',
+  'activities': 'A column heading: how many activities.', 'enquiries': 'A column heading: how many enquiries.',
   'made': 'A column heading: when an automatic task was made.',
   'field': 'A column heading of what is new or changed on a record.',
   'now': 'A column heading of what is new or changed on a record.',
