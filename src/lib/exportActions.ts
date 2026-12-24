@@ -59,6 +59,11 @@ const emit = () => subs.forEach(f => f())
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const usePageExportOverride = () => useSyncExternalStore(subscribe, () => current, () => null)
 
+/* A report page that shows no report yet (the report builder's first page): there is nothing to export or send, so the bar hides both buttons. */
+let noReport = false
+export const useNoReportYet = () => useSyncExternalStore(subscribe, () => noReport, () => false)
+export function useNothingToExport() { useLayoutEffect(() => { noReport = true; emit(); return () => { noReport = false; emit() } }, []) }
+
 /**
  * A screen's Export button. On a report page (the bar above the page has the Export button) it hands the screen's own
  * files to that button and returns nothing, so the screen keeps one Export button. Elsewhere it returns the button.

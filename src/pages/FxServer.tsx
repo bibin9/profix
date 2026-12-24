@@ -8,7 +8,8 @@ import {
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, Section, Field, Modal, EmptyState, Badge } from '../components/ui'
 import { printHtml } from '../lib/printDoc'
-import { currencyDp } from '../lib/currency'
+import { t } from '../lib/i18n'
+import { currencyDp, rateOn } from '../lib/currency'
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
 
 /* Multi-currency accounting on the server (MC-001): the currency master with symbol, decimals and status (MC-02), the
@@ -38,8 +39,10 @@ export function CurrencyMasterSection({ onAdded }: { onAdded?: (code: string) =>
   const [edit, setEdit] = useState<{ code: string; name: string; symbol: string; decimals: string; active: boolean; base: boolean } | null>(null)
   useEffect(() => { currenciesOnServer().then(x => { setList(x); setErr('') }, e => setErr((e as Error).message)) }, [idx.data])
   const mayEdit = can('finance', 'post') || can('settings', 'create')
+  // with no rate kept, a pegged currency shows its fixed rate, as the table above does; any other says Not set (UAT 24 Dec)
+  const peg = (code: string) => (list?.base === 'AED' ? rateOn(idx.data, code, today()) : 0)
   const rows: Row[] = (list?.currencies ?? []).map(c => ({ _id: c.code, code: c.code, name: c.name, symbol: c.symbol, decimals: c.decimals, status: c.active ? 'Active' : 'Inactive', base: c.base,
-    rate: c.rate, rateDate: c.rateDate, direction: c.base ? 'Base currency' : c.direction ?? '', history: c.history.length }))
+    rate: c.rate, rateDate: c.rateDate, direction: c.base ? 'Base currency' : c.rate != null ? c.direction ?? '' : peg(c.code) ? `1 ${c.code} = ${peg(c.code)} ${list!.base}` : t('Not set'), history: c.history.length }))
   const save = () => { if (!edit) return
     const dp = Number(edit.decimals)
     void serverAct(() => currencyPutOnServer(edit.code, { name: edit.name.trim(), symbol: edit.symbol.trim(), decimals: dp, active: edit.active }), `${edit.code} saved.`)
@@ -47,7 +50,7 @@ export function CurrencyMasterSection({ onAdded }: { onAdded?: (code: string) =>
   return (
     <Section title="Currency master" actions={mayAdd ? <Btn icon={<Plus size={15} />} onClick={() => setAdding({ code: '', name: '', symbol: '', decimals: '2' })} data-testid="cur-new">New currency</Btn> : undefined}>
       {err && <p className="banner warn small">{err}</p>}
-      <DataTable tools rows={rows} compact empty={<EmptyState title="No currencies yet" />}
+      <DataTable tools rows={rows} compact empty={list || err ? <EmptyState title="No currencies yet" /> : 'Loading…'}
         cols={[{ key: 'code', label: 'ISO code', render: r => <b>{String(r.code)}{r.base ? <> <Badge tone="blue">Base</Badge></> : null}</b> }, { key: 'name', label: 'Name' }, { key: 'symbol', label: 'Symbol' },
           { key: 'decimals', label: 'Decimals', type: 'num' }, { key: 'status', label: 'Status', render: r => <span className={cx(r.status === 'Active' ? 'pos' : 'muted')}>{String(r.status)}</span> },
           { key: 'direction', label: 'Latest rate' }, { key: 'rateDate', label: 'Effective from', type: 'date' }, { key: 'history', label: 'Rates kept', type: 'num' },
@@ -100,7 +103,7 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
       </div>
       {err && <p className="banner warn small">{err}</p>}
       {r && <p className="small" data-testid="fxr-totals">Realised <b className={n(r.realised) < 0 ? 'neg' : 'pos'}>{fmtAED(n(r.realised))}</b> (4300) · Unrealised <b className={n(r.unrealised) < 0 ? 'neg' : 'pos'}>{fmtAED(n(r.unrealised))}</b> (4310) · Net <b>{fmtAED(n(r.net))}</b></p>}
-      <DataTable tools rows={rows} compact empty={<EmptyState title="No exchange gain or loss in these dates" />}
+      <DataTable tools rows={rows} compact empty={r || err || from > to ? <EmptyState title="No exchange gain or loss in these dates" /> : 'Loading…'}
         cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'kind', label: 'Type' }, { key: 'journal', label: 'Journal' }, { key: 'party', label: 'Party' }, { key: 'foreign', label: 'Amount' }, { key: 'rate', label: 'Settlement rate' },
           { key: 'docs', label: 'Documents at their own rate' }, { key: 'gain', label: 'Gain / (loss)', type: 'aed', total: true, render: x => <span className={Number(x.gain) < 0 ? 'neg' : 'pos'}>{fmtAED(Number(x.gain))}</span> }]} />
     </Section>

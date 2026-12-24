@@ -233,9 +233,9 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
           <Btn size="sm" onClick={() => exportSelectedCsv(cols, ticked, title[0])} data-testid="reg-sel-export">Export selected</Btn>
         </SelectBar>
         <div className="card table-card" data-testid="reg-table"><DataTable rows={rows} select={sel} onRowClick={x => open(x._doc as SDocRegRow)} cols={cols}
-          empty={<EmptyState title="No documents">{t('Nothing matches these dates and filters.')}</EmptyState>} /></div>
+          empty={r || err ? <EmptyState title="No documents">{t('Nothing matches these dates and filters.')}</EmptyState> : 'Loading…'} /></div>
       </> : <div className="card table-card" data-testid="reg-lines"><DataTable rows={lines} onRowClick={x => { const d = r?.rows.find(y => y.type === x._type && y.id === x._docId); if (d) open(d) }} cols={lineCols}
-        empty={<EmptyState title="No lines">{t('Nothing matches these dates and filters.')}</EmptyState>} /></div>}
+        empty={r || err ? <EmptyState title="No lines">{t('Nothing matches these dates and filters.')}</EmptyState> : 'Loading…'} /></div>}
       {r && prices && !detail && <div className="card" style={{ marginTop: 12 }} data-testid="reg-type-totals">
         <h3 style={{ margin: '0 0 8px' }}>{t('Totals by type')}</h3>
         <DataTable rows={types.map(x => ({ _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}

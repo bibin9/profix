@@ -69,6 +69,10 @@ function oddCategory(items: ItemLike[]): ItemChecks['oddCategory'] {
   })
   return out
 }
+/** An item named like a discount ("DISCOUNT", "Trade rebate", "خصم"). As a sales line it ADDS its price: a document's
+ *  discount is its Disc % column or its discount box, never an item (UAT 24 Dec: a DISCOUNT line of 10 made the invoice
+ *  10 higher). The line says so; nothing is refused or changed. */
+export const namedLikeDiscount = (it?: { name: string; sku?: string } | null) => !!it && /(^|[^\p{L}])(discounts?|rebates?|خصم|الخصم|حسم)([^\p{L}]|$)/iu.test(`${it.sku ?? ''} ${it.name}`)
 /** What one item needs looked at, for its own panel. */
 export function itemAttention(item: ItemLike, all: ItemLike[]): string[] {
   const c = itemChecks(all)

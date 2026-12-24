@@ -4,7 +4,7 @@
  * Every figure opens its source: a document, a filtered Transactions list, or an item. The rules are in lib/party360.ts. */
 import { lazy, Suspense, useMemo } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { Section, StatusBadge } from '../components/ui'
+import { ChartLoading, Section, StatusBadge } from '../components/ui'
 import { Btn } from './common'
 import { t as tx, tf, tfParts, tCount } from '../lib/i18n'
 import { invoicesFirst } from '../lib/docOrder'
@@ -163,7 +163,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
             ? <p className="muted small" data-testid="p360-trend-note">{tx(isCust ? 'No sales in the last 12 months.' : 'No purchases in the last 12 months.')}</p>
             : !trendDrawable(series)
               ? <p className="small" data-testid="p360-trend-note">{tf('Only one month of the last 12 has figures: {month}, {amount}. The chart appears once two months have figures.', { month: monthYear(series.find(s => Math.abs(s.value) > 0.004)!.month), amount: fmtAED(total) })}</p>
-              : <Suspense fallback={<div className="chart-loading p360-chart" aria-busy="true" />}><Party360Chart data={chartData} side={side} onPick={pickMonth} /></Suspense>}
+              : <Suspense fallback={<ChartLoading className="p360-chart" />}><Party360Chart data={chartData} side={side} onPick={pickMonth} /></Suspense>}
           {withFigures > 0 && <p className="small" data-testid="p360-trend-total">{tfParts(isCust ? 'Net sales, excl. VAT: {total}' : 'Purchases, excl. VAT: {total}', {
             total: <button key="t" className="link num" onClick={() => onFilter(tx(isCust ? 'Invoice' : 'Bill'), new Set(rows.filter(r => r.kind === (isCust ? 'Invoice' : 'Bill') && r.date >= `${series[0].month}-01`).map(r => rowKey(r.kind, r.no))))}>{fmtAED(total)}</button> })}</p>}
           {isCust && top.length > 0 && <div className="p360-top" data-testid="p360-top">

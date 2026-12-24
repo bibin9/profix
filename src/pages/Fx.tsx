@@ -12,6 +12,7 @@ import { Btn, PageHeader, Section, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
 import { CurrencyMasterSection, FxGainLossSection, RevaluationRunsSection } from './FxServer'
+import { t as tr } from '../lib/i18n'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx, currencyCode } from '../lib/util'
 
 export function CurrenciesPage() {
@@ -41,8 +42,8 @@ export function CurrenciesPage() {
         <Kpi label="US dollar" value="3.6725" sub="Fixed peg since 1997" tone="navy" icon={<Globe2 size={18} />} />
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => setCur(String(r._id))} highlight={r => r._id === cur}
-        cols={[{ key: 'code', label: 'Currency' }, { key: 'name', label: 'Name' }, { key: 'rate', label: `${currencyCode()} per unit`, type: 'num', render: r => <b>{Number(r.rate)}</b> },
-          { key: 'change', label: '30 days', cls: 'num', render: r => r.pegged ? <span className="muted">{String(r.pegged)}</span> : <span className={cx(Number(r.change) > 0 ? 'pos' : Number(r.change) < 0 ? 'neg' : 'muted')}>{(Number(r.change) * 100).toFixed(2)}%</span> },
+        cols={[{ key: 'code', label: 'Currency' }, { key: 'name', label: 'Name' }, { key: 'rate', label: `${currencyCode()} per unit`, type: 'num', render: r => Number(r.rate) > 0 ? <b>{Number(r.rate)}</b> : <span className="muted" data-testid={`fx-unset-${r.code}`}>{tr('Not set')}</span> },
+          { key: 'change', label: '30 days', cls: 'num', render: r => r.pegged ? <span className="muted">{String(r.pegged)}</span> : !(Number(r.rate) > 0) ? <span className="muted">—</span> : <span className={cx(Number(r.change) > 0 ? 'pos' : Number(r.change) < 0 ? 'neg' : 'muted')}>{(Number(r.change) * 100).toFixed(2)}%</span> },
           { key: 'parties', label: 'Used by' }, { key: 'open', label: `Open (${currencyCode()})`, type: 'aed', total: true }]} /></div>
       {server && <CurrencyMasterSection onAdded={setCur} />}
       <div className="two-col">
@@ -53,7 +54,7 @@ export function CurrenciesPage() {
           <div className="form-grid">
             <Field label="Currency"><CurrencySelect value={cur} onChange={setCur} testid="fx-cur" /></Field>
             <Field label="From date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
-            <Field label={`${currencyCode()} per 1 unit`} helpId="aed-per-1-unit" hint={Number(rate) > 0 ? `1 ${cur} = ${Number(rate)} ${currencyCode()}` : `Today: ${rateOn(d, cur, t)}`}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
+            <Field label={`${currencyCode()} per 1 unit`} helpId="aed-per-1-unit" hint={Number(rate) > 0 ? `1 ${cur} = ${Number(rate)} ${currencyCode()}` : rateOn(d, cur, t) > 0 ? `Today: ${rateOn(d, cur, t)}` : tr('No rate is set yet')}><input type="number" min={0} step={0.0001} value={rate} onChange={e => setRateIn(e.target.value)} data-testid="fx-new-rate" /></Field>
           </div>
           <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => { const okMsg = `1 ${cur} = AED ${rate} from ${fmtDate(date)}.`
             if (server) { if (!(Number(rate) > 0)) return; void serverAct(() => fxRateOnServer(cur, date, Number(rate)), okMsg).then(x => { if (x) setRateIn('') }); return }

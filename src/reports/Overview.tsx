@@ -6,13 +6,15 @@ import { useSteadyChart } from '../lib/chartData'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { AlertTriangle, PackageSearch, Truck, ClipboardList, Wallet, Boxes, Clock, PackageCheck } from 'lucide-react'
+import { AlertTriangle, PackageSearch, Truck, ClipboardList, Wallet, Boxes, Clock, PackageCheck, CalendarClock, ReceiptText } from 'lucide-react'
 import { Kpi } from '../components/Kpi'
 import { HRDash, FinanceDash, SalesDash, Greeting, PeriodSelect } from './RoleDash'
 import { useApp, defaultFilters, type DrawerSpec, type Route } from '../lib/store'
 import { reportById } from './defs'
 import { Btn, PageHeader, ScopeBadge } from '../components/ui'
-import { addDays, fmtAED, fmtAEDShort, fmtQty, shortDate, today, fmtAxis } from '../lib/util'
+import { billBalance } from '../lib/accounting'
+import { apDueDetail, apDueTitle, attTitle, overdueDetail } from './home/attentionText'
+import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtQty, shortDate, today, fmtAxis } from '../lib/util'
 import { whInScope } from '../lib/engine'
 import type { Filters, ModuleId, PermAction } from '../lib/types'
 
@@ -28,7 +30,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
   const emb = useContext(DashEmbed)
   const homeAtt = useContext(HomeAttention)
   const [weeks, setWeeks] = useState(12)
-  const { idx, prefs, openDrawer, navigate, setReportState, setPrefs, can, branchesAllowed } = useApp()
+  const { idx, prefs, openDrawer, navigate, setReportState, setPrefs, can, shown, pagesOf, branchesAllowed } = useApp()
   const seeAR = can('finance', 'view'), seePO = can('procurement', 'view')
   const t = today()
   const f: Filters = { ...defaultFilters(), branch: prefs.branch, warehouse: prefs.warehouse, asOf: t }
@@ -40,7 +42,12 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
     const po = run('procurement-status').filter(r => r.outstanding > 0)
     const ar = run('receivables-aging')
     const overdue = ar.filter(r => r.late > 0)
+    const whs = new Set(whInScope(idx, prefs.branch, prefs.warehouse).map(w => w.id))
+    const bills = idx.data.bills.filter(b => { const left = daysBetween(t, b.dueDate); return b.date <= t && (prefs.branch === 'all' || b.branchId === prefs.branch) && billBalance(b) > 0 && left >= 0 && left <= 14 })
     return {
+      toDeliver: idx.data.salesOrders.filter(o => (o.status === 'Confirmed' || o.status === 'Partly delivered') && whs.has(o.wh)).length,
+      onHold: idx.data.salesOrders.filter(o => o.status === 'On credit hold' && whs.has(o.wh)).length,
+      billsDue: bills.length, billsDueValue: bills.reduce((s, b) => s + billBalance(b), 0),
       value: val.reduce((s, r) => s + r.value, 0), skus: new Set(val.map(r => r.sku)).size,
       low, lowSkus: new Set(low.map(r => r.sku)).size,
       transit, transitValue: transit.reduce((s, r) => s + r.value, 0), transitDocs: new Set(transit.map(r => r.transfer)).size,
@@ -96,6 +103,20 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
     id: 'po' + r._po, tone: 'amber', icon: <Clock size={18} />, title: <><b>{r.po}</b> from {r.supplier} is {r.overdue} days overdue</>,
     detail: `Expected at ${r.warehouse}. Outstanding lines remain to be received.`, actions: [{ label: 'Open PO', run: () => openDrawer({ kind: 'po', id: r._po }) }],
   }) }
+  // UAT 24 Dec: this list said 0 while Home's own list showed an order to deliver and a bill due. The same matters are named
+  // here too, one line each, with the same words and the same screen to open.
+  const opens = (m: ModuleId, pg: string) => shown(m) && pagesOf(m).some(x => x.id === pg)
+  if (shown('sales')) {
+    const orders = opens('sales', 'orders') ? [{ label: tr('Orders'), run: () => navigate({ module: 'sales', page: 'orders' } as Route) }] : []
+    if (k.toDeliver) attention.push({ id: 'so', tone: 'blue', icon: <CalendarClock size={18} />, title: attTitle(k.toDeliver, 'sales order to deliver', 'sales orders to deliver'), detail: tr('Confirmed and not yet delivered in full.'), actions: orders })
+    if (k.onHold) attention.push({ id: 'hold', tone: 'amber', icon: <AlertTriangle size={18} />, title: attTitle(k.onHold, 'order on credit hold', 'orders on credit hold'), detail: tr('Waiting for a credit decision.'), actions: orders })
+  }
+  if (seeAR) {
+    if (k.overdue.length) { const old = k.overdue.reduce((a, r) => (r.late > a.late ? r : a)); attention.push({ id: 'overdue', tone: 'amber', icon: <Wallet size={18} />, title: attTitle(k.overdue.length, 'overdue invoice', 'overdue invoices'),
+      detail: overdueDetail(fmtAED(k.overdueValue), String(old.invoice), Number(old.late)), actions: [{ label: tr('Receivables'), run: () => goReport('receivables-aging') }] }) }
+    if (k.billsDue) attention.push({ id: 'ap-due', tone: 'blue', icon: <ReceiptText size={18} />, title: apDueTitle(k.billsDue), detail: apDueDetail(fmtAED(k.billsDueValue)),
+      actions: opens('finance', 'bills') ? [{ label: tr('Bills'), run: () => navigate({ module: 'finance', page: 'bills' } as Route) }] : [] })
+  }
   const byCust = new Map<string, { v: number; id: string }>()
   for (const r of k.overdue) if (r.late > 60) byCust.set(r.customer, { v: (byCust.get(r.customer)?.v ?? 0) + r.balance, id: r._cid })
   if (seeAR) for (const [c, { v, id }] of [...byCust].sort((a, b) => b[1].v - a[1].v).slice(0, 3)) attention.push({
@@ -154,7 +175,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
       </div>
       {!homeAtt && <div className="card attention">
         <div className="card-head"><h3>{tr('Needs attention')} <span className="count">{attention.length}</span></h3><span className="muted small">Issues the team can act on now</span></div>
-        {attention.length === 0 ? <div className="empty"><div className="empty-title">All clear</div><div className="empty-text">No stock, transfer, purchasing or collection issues for this branch.</div></div> : (
+        {attention.length === 0 ? <div className="empty"><div className="empty-title">All clear</div><div className="empty-text">No stock, transfer, sales, purchasing or collection issues for this branch.</div></div> : (
           <ul className="att-list">
             {attention.slice(0, 8).map(a => (
               <li key={a.id} className={`att att-${a.tone}`}>

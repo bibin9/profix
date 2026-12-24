@@ -4,6 +4,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { Btn } from '../components/ui'
 import { cx } from '../lib/util'
 import { moduleById } from '../lib/store'
+import { useNothingToExport } from '../lib/exportActions'
 import { kindOf, kindsFor, sourceById, type BuilderSpec, type ReportKind, type Source } from './reportBuilder'
 
 /* The report builder's first page (24 Dec): the report's name, the kind of report and what it is about, then on to the steps. */
@@ -27,6 +28,7 @@ function Sketch({ kind }: { kind: ReportKind }) {
 }
 
 export function BuilderStart({ spec, fresh, sources, onGo, onCancel }: { spec: BuilderSpec; /** a new report, not the one open now */ fresh: boolean; sources: Source[]; onGo: (p: { name: string; kind: ReportKind; source: string }) => void; onCancel: () => void }) {
+  useNothingToExport()
   const [name, setName] = useState(fresh ? '' : spec.name)
   const [source, setSource] = useState(spec.source)
   const [picked, setPicked] = useState<ReportKind>(fresh ? 'list' : kindOf(spec))

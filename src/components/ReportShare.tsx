@@ -11,7 +11,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
 import { ExportMenu } from './ExportMenu'
-import { useExportActions, useScreenReport, usePageExportOverride, type ExportFormat } from '../lib/exportActions'
+import { useExportActions, useNoReportYet, useScreenReport, usePageExportOverride, type ExportFormat } from '../lib/exportActions'
 
 /** UX review 11 Dec, problem 6: the Report Library is a list of reports, so Export and WhatsApp wait until one is open. */
 const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home', 'report-hub'])
@@ -66,6 +66,7 @@ export function ReportShare() {
     setWa(null)
   }
   const phones = [...new Map([...idx.data.customers, ...idx.data.suppliers].filter(p => p.phone && !p.internal).map(p => [p.phone, `${p.contact || p.name} · ${p.name}`])).entries()]
+  if (useNoReportYet()) return null
   return (
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
