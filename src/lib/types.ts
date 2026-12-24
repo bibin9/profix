@@ -674,6 +674,8 @@ export interface Prefs {
   menu?: 'simple' | 'full'
   /** Screens starred in the Quick Actions panel (keys like tx:quotation, master:items, page:finance:vat). Unset: a starter set. */
   quickFav?: string[]
+  /** The figures this user chose for CRM Home (CRM stage 2d). Unset: the usual ones for their kind of work. */
+  crmKpis?: string[]
 }
 
 export interface Filters {
@@ -685,6 +687,8 @@ export interface Filters {
   ageing?: string
   /** CRM reports (stage 2c): one salesperson by name; unset means everyone. */
   person?: string
+  /** CRM reports (stage 2d): one city of the customer or lead; unset means every territory. */
+  city?: string
   segment: { key: string; value: string; label: string } | null
 }
 export interface SavedView {

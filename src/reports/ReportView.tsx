@@ -6,7 +6,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { useGoReport } from './dashBits'
 import { ss } from '../lib/tenants'
 import { CAMPAIGN_KEY } from '../lib/crm'
-import { crmPeople, NOBODY } from '../lib/crmReports'
+import { crmCities, crmPeople, NOBODY } from '../lib/crmReports'
 import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -72,6 +72,7 @@ export function filterChips(def: ReportDef, f: Filters, names: { branch: string;
   if (f.sku !== 'all' && def.filters.includes('sku')) chips.push({ k: 'sku', label: `${tr('SKU')}: ${names.sku}` })
   if (f.customer !== 'all' && def.filters.includes('customer')) chips.push({ k: 'customer', label: `${tr('Customer')}: ${names.customer}` })
   if (f.person && f.person !== 'all' && def.filters.includes('person')) chips.push({ k: 'person', label: `${tr('Salesperson')}: ${tr(f.person)}` })
+  if (f.city && f.city !== 'all' && def.filters.includes('city')) chips.push({ k: 'city', label: `${tr('Territory')}: ${tr(f.city)}` })
   if (def.filters.includes('buckets') && !isStd(f.ageing ?? lastBounds('ar'))) chips.push({ k: 'ageing', label: `${tr('Age buckets')}: ${presetLabel(f.ageing ?? lastBounds('ar'))}` })
   if (f.segment) chips.push({ k: 'segment', label: f.segment.label })
   return chips.map(c => ({ ...c, removable: !((c.k === 'asOf' && f.asOf === d.asOf) || (c.k === 'range' && f.from === d.from && f.to === d.to)) }))
@@ -292,6 +293,8 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">{tr('All customers')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</WrapSelect></label>}
         {def.filters.includes('person') && <label className="tf"><span>{tr('Salesperson')}</span><select value={f.person ?? 'all'} onChange={e => setF({ person: e.target.value })} data-testid="rf-person">
           <option value="all">{tr('All salespeople')}</option>{crmPeople(idx.data).map(n => <option key={n} value={n}>{n}</option>)}<option value={NOBODY}>{tr(NOBODY)}</option></select></label>}
+        {def.filters.includes('city') && <label className="tf"><span>{tr('Territory')}</span><select value={f.city ?? 'all'} onChange={e => setF({ city: e.target.value })} data-testid="rf-city">
+          <option value="all">{tr('All territories')}</option>{crmCities(idx.data).map(c => <option key={c} value={c}>{tr(c)}</option>)}</select></label>}
         {def.filters.includes('buckets') && <AgeBucketPicker key={f.ageing ?? lastBounds('ar') ?? ''} value={f.ageing ?? lastBounds('ar')} onChange={k => { keepBounds('ar', k); setF({ ageing: k }) }} />}
         <div className="toolbar-spacer" />
         <label className="tf"><span><Layers size={12} /> {tr('Group by')}</span><select value={rs.groupBy} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>

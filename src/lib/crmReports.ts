@@ -11,7 +11,7 @@ import { salesmanName, salesmenOf } from './trade'
 import { profitLines, type ProfitLine } from '../reports/mis/profit'
 import { addDays, daysBetween, round2, today } from './util'
 
-export interface CrmFilter { from: string; to: string; asOf: string; branch: string; customer: string; sku: string; person?: string }
+export interface CrmFilter { from: string; to: string; asOf: string; branch: string; customer: string; sku: string; person?: string; /** the city of the customer, or of the lead before there is one */ city?: string }
 export const NOBODY = 'Not assigned'
 const isAll = (v?: string) => !v || v === 'all'
 const pct = (part: number, whole: number) => (whole ? part / whole : 0)
@@ -30,6 +30,11 @@ export function crmPeople(d: Data): string[] {
 const person = (name: string | undefined) => (!name || name === 'Unassigned' ? NOBODY : name)
 /** A record with no branch belongs to every branch, as on the CRM lists. */
 const inBranch = (f: CrmFilter, branchId: string | undefined) => isAll(f.branch) || !branchId || branchId === f.branch
+const inCity = (f: CrmFilter, city: string | undefined) => isAll(f.city) || (city || 'Not set') === f.city
+const isCust = (f: CrmFilter, id: string | undefined) => isAll(f.customer) || id === f.customer
+const custCity = (idx: Index, id: string | undefined) => (id ? idx.customers.get(id)?.city : undefined)
+/** Every city a customer or a lead is in, for the Territory filter. */
+export const crmCities = (d: Data): string[] => [...new Set([...d.customers.filter(c => !c.internal).map(c => c.city), ...leads(d).map(l => l.city)].map(c => c || 'Not set'))].sort((a, b) => a.localeCompare(b))
 const byPerson = (f: CrmFilter, name: string) => isAll(f.person) || f.person === name
 const dealBranch = (idx: Index, x: Deal) => x.branchId ?? (x.noStore ? undefined : idx.whs.get(x.wh)?.branchId)
 const branchName = (idx: Index, id: string | undefined) => (id ? idx.branches.get(id)?.name ?? '' : 'All branches')
@@ -50,7 +55,7 @@ export interface LeadRow {
 export function leadRows(idx: Index, f: CrmFilter): LeadRow[] {
   const d = idx.data, deals = new Map(d.deals.map(x => [x.id, x])), camp = new Map(campaigns(d).map(c => [c.id, c.name])), touch = new Map<string, string>()
   for (const a of activities(d)) if (a.related.kind === 'lead' && a.status === 'Done' && a.doneOn) { const t = touch.get(a.related.id); if (!t || a.doneOn < t) touch.set(a.related.id, a.doneOn) }
-  return leads(d).filter(l => l.created >= f.from && l.created <= f.to && inBranch(f, l.branchId) && byPerson(f, person(l.owner)) && hasSku(l.items, f.sku)).map(l => {
+  return leads(d).filter(l => l.created >= f.from && l.created <= f.to && inBranch(f, l.branchId) && byPerson(f, person(l.owner)) && isCust(f, l.customerId) && inCity(f, l.city) && hasSku(l.items, f.sku)).map(l => {
     const deal = l.dealId ? deals.get(l.dealId) : undefined, first = touch.get(l.id), won = deal?.stage === 'Won'
     return { id: l.id, no: l.no, name: l.name, company: l.company, created: l.created, month: monthOf(l.created), source: l.source || 'Not set', owner: person(l.owner), branch: branchName(idx, l.branchId), city: l.city || 'Not set', industry: l.industry || 'Not set', campaign: (l.campaignId && camp.get(l.campaignId)) || 'No campaign',
       status: l.status, estValue: l.estValue, leads: 1, qualified: l.status === 'Qualified' || l.status === 'Converted' ? 1 : 0, converted: l.status === 'Converted' ? 1 : 0,
@@ -73,15 +78,16 @@ export function funnelRows(idx: Index, f: CrmFilter): FunnelRow[] {
   const inRange = (day: string) => day >= f.from && day <= f.to
   const out: FunnelRow[] = []
   for (const l of leads(d)) {
-    if (!inRange(l.created) || !inBranch(f, l.branchId) || !byPerson(f, person(l.owner))) continue
+    if (!inRange(l.created) || !inBranch(f, l.branchId) || !byPerson(f, person(l.owner)) || !isCust(f, l.customerId) || !inCity(f, l.city)) continue
     const deal = l.dealId ? dealOf.get(l.dealId) : undefined
+    if (!hasSku([...(l.items ?? []), ...(deal?.lines ?? [])], f.sku)) continue
     const reached = deal ? at(deal) : l.status === 'Qualified' || l.status === 'Converted' ? 2 : l.status === 'Contacted' || spoken.has(l.id) ? 1 : 0
     out.push(row({ id: l.id, kind: 'lead', no: l.no, title: l.company || l.name, date: l.created, owner: person(l.owner), branch: branchName(idx, l.branchId), source: l.source || 'Not set', start: 0, reached,
       state: deal ? state(deal) : l.status === 'Unqualified' ? 'Not qualified' : 'Open', value: deal ? dealValue(deal) : l.estValue }))
   }
   for (const x of d.deals) {
     const b = dealBranch(idx, x)
-    if (fromLead.has(x.id) || x.leadId || !inRange(x.created) || !inBranch(f, b) || !byPerson(f, person(x.owner))) continue
+    if (fromLead.has(x.id) || x.leadId || !inRange(x.created) || !inBranch(f, b) || !byPerson(f, person(x.owner)) || !isCust(f, x.customerId) || !inCity(f, custCity(idx, x.customerId)) || !hasSku(x.lines, f.sku)) continue
     out.push(row({ id: x.id, kind: 'deal', no: x.no, title: x.title, date: x.created, owner: person(x.owner), branch: branchName(idx, b), source: x.source || 'Not set', start: 3, reached: at(x), state: state(x), value: dealValue(x) }))
   }
   return out.sort((a, b) => b.date.localeCompare(a.date))
@@ -101,7 +107,7 @@ export interface DealAgeRow { id: string; no: string; title: string; customerId:
 /** Open deals today: how long each has been open, in its stage and without anything happening. */
 export function dealAgeRows(idx: Index, f: CrmFilter, on = today()): DealAgeRow[] {
   const d = idx.data
-  return d.deals.filter(x => x.stage !== 'Won' && x.stage !== 'Lost' && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && (isAll(f.customer) || x.customerId === f.customer) && hasSku(x.lines, f.sku)).map(x => {
+  return d.deals.filter(x => x.stage !== 'Won' && x.stage !== 'Lost' && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && isCust(f, x.customerId) && inCity(f, custCity(idx, x.customerId)) && hasSku(x.lines, f.sku)).map(x => {
     const days = Math.max(0, daysBetween(x.created, on)), since = x.history.at(-1)?.date ?? x.created, value = dealWorth(x, f.sku)
     return { id: x.id, no: x.no, title: x.title, customerId: x.customerId, customer: custName(idx, x.customerId), city: idx.customers.get(x.customerId)?.city || 'Not set', owner: person(x.owner), branch: branchName(idx, dealBranch(idx, x)), stage: stageLabel(d, x.stage), created: x.created,
       days, inStage: Math.max(0, daysBetween(since, on)), quiet: Math.max(0, daysBetween(dealTouched(d, x), on)), close: x.expectedClose, late: x.expectedClose && x.expectedClose < on ? daysBetween(x.expectedClose, on) : 0, band: ageBand(days), value, weighted: round2(value * stageProb(d, x.stage)) }
@@ -112,7 +118,7 @@ export const lostOn = (x: Deal) => [...x.history].reverse().find(h => h.stage ==
 /** Deals lost in the period, by the day they were lost. */
 export function lostRows(idx: Index, f: CrmFilter): LostRow[] {
   const d = idx.data
-  return d.deals.filter(x => x.stage === 'Lost' && lostOn(x) >= f.from && lostOn(x) <= f.to && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && (isAll(f.customer) || x.customerId === f.customer) && hasSku(x.lines, f.sku)).map(x => {
+  return d.deals.filter(x => x.stage === 'Lost' && lostOn(x) >= f.from && lostOn(x) <= f.to && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && isCust(f, x.customerId) && inCity(f, custCity(idx, x.customerId)) && hasSku(x.lines, f.sku)).map(x => {
     const before = [...x.history].reverse().find(h => h.stage !== 'Lost')
     return { id: x.id, no: x.no, title: x.title, customer: custName(idx, x.customerId), city: idx.customers.get(x.customerId)?.city || 'Not set', owner: person(x.owner), branch: branchName(idx, dealBranch(idx, x)), source: x.source || 'Not set', reason: x.lostReason || 'Not recorded', competitor: x.competitor || 'Not recorded',
       from: before ? stageLabel(d, before.stage) : '', lostOn: lostOn(x), month: monthOf(lostOn(x)), days: Math.max(0, daysBetween(x.created, lostOn(x))), deals: 1 as const, value: dealWorth(x, f.sku) }
@@ -132,7 +138,7 @@ export interface QuoteRow { id: string; no: string; date: string; month: string;
 export function quoteRows(idx: Index, f: CrmFilter, on = today()): QuoteRow[] {
   const d = idx.data, owner = quoteOwners(d), sees = seesPerson(d), withDeal = new Set(d.deals.map(x => x.quoteId).filter(Boolean))
   return d.quotations.filter(q => (q.status === 'Sent' || q.status === 'Accepted' || q.status === 'Declined' || q.status === 'Expired') && q.date >= f.from && q.date <= f.to && inBranch(f, idx.whs.get(q.wh)?.branchId)
-    && (isAll(f.customer) || q.customerId === f.customer) && hasSku(q.lines, f.sku) && sees(owner(q)) && byPerson(f, owner(q))).map(q => {
+    && isCust(f, q.customerId) && inCity(f, custCity(idx, q.customerId)) && hasSku(q.lines, f.sku) && sees(owner(q)) && byPerson(f, owner(q))).map(q => {
     const value = quoteWorth(q, f.sku), ok = q.status === 'Accepted', refused = ok ? sum((q.declines ?? []).filter(x => isAll(f.sku) || x.sku === f.sku), x => x.value) : 0
     const decided = q.accepted?.on ?? q.decidedOn
     return { id: q.id, no: q.no, date: q.date, month: monthOf(q.date), customer: custName(idx, q.customerId), city: idx.customers.get(q.customerId)?.city || 'Not set', owner: owner(q), branch: branchName(idx, idx.whs.get(q.wh)?.branchId), from: withDeal.has(q.id) ? 'From a deal' : q.enquiryId ? 'From an enquiry' : 'Made directly',
@@ -159,7 +165,7 @@ export function customerValueRows(idx: Index, f: CrmFilter): CustomerValueRow[] 
   const out: CustomerValueRow[] = []
   for (const [id, ls] of by) {
     const c = idx.customers.get(id), owner = who(id, c?.salesmanId)
-    if (!c || c.internal || !byPerson(f, owner) || (!isAll(f.customer) && id !== f.customer)) continue
+    if (!c || c.internal || !byPerson(f, owner) || !isCust(f, id) || !inCity(f, c.city)) continue
     const sales = ls.filter(l => l.kind === 'sale'); if (!sales.length) continue
     const first = sales.reduce((m, l) => (l.date < m ? l.date : m), sales[0]!.date), last = sales.reduce((m, l) => (l.date > m ? l.date : m), sales[0]!.date)
     const net = sum(ls, l => l.net), n = new Set(sales.map(l => l.invoiceId)).size, months = Math.max(1, round2((daysBetween(first, f.asOf) + 1) / 30.4375)), known = ls.every(l => l.cost != null)
@@ -172,7 +178,7 @@ export const QUIET_BANDS = ['31 to 60 days', '61 to 90 days', '91 to 180 days', 
 export interface QuietRow { id: string; customer: string; city: string; phone: string; owner: string; last: string | null; days: number | null; band: string; every: number | null; invoices: number; sales: number; contacted: string | null; openDeals: number }
 /** Customers with no invoice for more than 30 days on the date, and those who never bought. */
 export function quietRows(idx: Index, f: CrmFilter): QuietRow[] {
-  const d = idx.data, who = keeper(d), value = new Map(customerValueRows(idx, { ...f, person: 'all', customer: 'all' }).map(r => [r.id, r])), dealCust = new Map(d.deals.map(x => [x.id, x.customerId])), spoke = new Map<string, string>()
+  const d = idx.data, who = keeper(d), value = new Map(customerValueRows(idx, { ...f, person: 'all', customer: 'all', city: 'all' }).map(r => [r.id, r])), dealCust = new Map(d.deals.map(x => [x.id, x.customerId])), spoke = new Map<string, string>()
   const note = (id: string | undefined, day: string | undefined) => { if (id && day && day <= f.asOf && day > (spoke.get(id) ?? '')) spoke.set(id, day) }
   for (const a of activities(d)) if (a.status === 'Done') note(a.related.kind === 'customer' ? a.related.id : a.related.kind === 'deal' ? dealCust.get(a.related.id) : undefined, a.doneOn)
   for (const c of contacts(d)) if (c.partyType === 'customer') note(partyOf(d, c)?.id, c.lastContact)
@@ -180,7 +186,7 @@ export function quietRows(idx: Index, f: CrmFilter): QuietRow[] {
   for (const c of d.customers) {
     if (c.internal || c.inactive || c.mergedInto || c.id === 'c-walkin' || (!isAll(f.customer) && c.id !== f.customer)) continue
     const v = value.get(c.id), owner = who(c.id, c.salesmanId)
-    if (!byPerson(f, owner) || (v && v.since <= 30)) continue
+    if (!byPerson(f, owner) || !inCity(f, c.city) || (v && v.since <= 30)) continue
     out.push({ id: c.id, customer: c.name, city: c.city || 'Not set', phone: c.phone, owner, last: v?.last ?? null, days: v?.since ?? null, band: !v ? 'Never bought' : v.since <= 60 ? QUIET_BANDS[0] : v.since <= 90 ? QUIET_BANDS[1] : v.since <= 180 ? QUIET_BANDS[2] : QUIET_BANDS[3],
       every: v && v.invoices > 1 ? Math.round(daysBetween(v.first, v.last) / (v.invoices - 1)) : null, invoices: v?.invoices ?? 0, sales: v?.sales ?? 0, contacted: spoke.get(c.id) ?? null, openDeals: d.deals.filter(x => x.customerId === c.id && x.stage !== 'Won' && x.stage !== 'Lost').length })
   }
@@ -201,7 +207,7 @@ export function retentionRows(idx: Index, f: CrmFilter): RetentionRow[] {
   const out: RetentionRow[] = []
   for (const [id, m] of by) {
     const c = idx.customers.get(id), owner = who(id, c?.salesmanId), months = [...m.keys()].sort()
-    if (!c || c.internal || !months.length || !byPerson(f, owner)) continue
+    if (!c || c.internal || !months.length || !byPerson(f, owner) || !inCity(f, c.city)) continue
     for (let k = monthOf(f.from); k <= monthOf(f.to); k = nextMonth(k, 1)) {
       const now = m.has(k), prev = m.has(nextMonth(k, -1))
       if (!now && !prev) continue
@@ -221,10 +227,19 @@ function movedAfter(a: Activity, deals: Map<string, Deal>, leadOf: Map<string, L
   const x = a.related.kind === 'deal' ? deals.get(a.related.id) : undefined
   return !!x && x.history.slice(1).some(h => h.stage !== 'Lost' && within(h.date))
 }
+/** Whether an activity is about a customer, a place and an item the figures are narrowed to. */
+function aboutFilter(idx: Index, f: CrmFilter): (a: Activity) => boolean {
+  if (isAll(f.customer) && isAll(f.city) && isAll(f.sku)) return () => true
+  const deals = new Map(idx.data.deals.map(x => [x.id, x])), leadOf = new Map(leads(idx.data).map(l => [l.id, l]))
+  return ({ related: { kind, id } }) => {
+    const x = kind === 'deal' ? deals.get(id) : undefined, l = kind === 'lead' ? leadOf.get(id) : undefined, c = kind === 'customer' ? id : x?.customerId ?? l?.customerId
+    return isCust(f, c) && inCity(f, l ? l.city : custCity(idx, c)) && hasSku(x?.lines ?? l?.items, f.sku)
+  }
+}
 /** Activities planned for the period, by their due date. Cancelled ones are left out. */
 export function followRows(idx: Index, f: CrmFilter, on = today()): FollowRow[] {
-  const d = idx.data, deals = new Map(d.deals.map(x => [x.id, x])), leadOf = new Map(leads(d).map(l => [l.id, l]))
-  return activities(d).filter(a => a.status !== 'Cancelled' && a.due >= f.from && a.due <= f.to && inBranch(f, a.branchId) && byPerson(f, person(a.owner))).map(a => {
+  const d = idx.data, deals = new Map(d.deals.map(x => [x.id, x])), leadOf = new Map(leads(d).map(l => [l.id, l])), about = aboutFilter(idx, f)
+  return activities(d).filter(a => a.status !== 'Cancelled' && a.due >= f.from && a.due <= f.to && inBranch(f, a.branchId) && byPerson(f, person(a.owner)) && about(a)).map(a => {
     const done = a.status === 'Done', day = done ? a.doneOn ?? a.due : null, onTime = done && day! <= a.due
     return { id: a.id, no: a.no, type: a.type, subject: a.subject, about: relatedLabel(d, a.related), owner: person(a.owner), branch: branchName(idx, a.branchId), due: a.due, month: monthOf(a.due), doneOn: day, result: (onTime ? 'On time' : done ? 'Late' : a.due < on ? 'Overdue' : 'Planned') as FollowRow['result'],
       planned: 1 as const, done: (done ? 1 : 0) as 0 | 1, onTime: (onTime ? 1 : 0) as 0 | 1, overdue: (!done && a.due < on ? 1 : 0) as 0 | 1, moved: (movedAfter(a, deals, leadOf) ? 1 : 0) as 0 | 1, outcome: a.outcome ?? '' }
@@ -252,19 +267,32 @@ export function campaignRows(idx: Index, f: CrmFilter, on = today()): CampaignRo
 }
 
 /* ---------------- salespeople ---------------- */
+export interface WonRow { id: string; no: string; title: string; customer: string; owner: string; wonOn: string; value: number }
+/** Deals won in the period, by the day they were won. */
+export function wonRows(idx: Index, f: CrmFilter): WonRow[] {
+  return idx.data.deals.filter(x => x.stage === 'Won' && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && isCust(f, x.customerId) && inCity(f, custCity(idx, x.customerId)) && hasSku(x.lines, f.sku))
+    .map(x => ({ id: x.id, no: x.no, title: x.title, customer: custName(idx, x.customerId), owner: person(x.owner), wonOn: wonOn(x) ?? x.expectedClose, value: dealWorth(x, f.sku) }))
+    .filter(x => x.wonOn >= f.from && x.wonOn <= f.to).sort((a, b) => b.wonOn.localeCompare(a.wonOn))
+}
+/** The sales and credit note lines of the period, of the people this user may see. */
+export function soldLines(idx: Index, f: CrmFilter): ProfitLine[] {
+  const own = scopePeople(idx.data)
+  return salesLines(idx).filter(l => l.date >= f.from && l.date <= f.to && inBranch(f, l.branchId) && (!own || own.has(l.salesman)) && (isAll(f.person) || (l.salesmanId ? l.salesman : NOBODY) === f.person)
+    && isCust(f, l.customerId) && (isAll(f.sku) || l.sku === f.sku) && inCity(f, custCity(idx, l.customerId)))
+}
 export interface PersonRow { owner: string; leads: number; converted: number; leadRate: number | null; quotes: number; accepted: number; quoteRate: number | null; quoted: number; acceptedValue: number; won: number; wonValue: number; lost: number; pipeline: number; visits: number; calls: number; done: number; planned: number; onTime: number | null; overdue: number; sales: number }
 /** Each salesperson's work and results in the period, from the same rows as the other CRM reports. */
 export function personRows(idx: Index, f: CrmFilter, on = today()): PersonRow[] {
-  const d = idx.data, one = { ...f, customer: 'all', sku: 'all' }
-  const L = leadRows(idx, one), Q = quoteRows(idx, one, on), F = followRows(idx, one, on), open = dealAgeRows(idx, one, on), lost = lostRows(idx, one)
-  const wonDeals = d.deals.filter(x => x.stage === 'Won' && inBranch(f, dealBranch(idx, x)) && (wonOn(x) ?? x.expectedClose) >= f.from && (wonOn(x) ?? x.expectedClose) <= f.to)
-  const doneIn = activities(d).filter(a => a.status === 'Done' && (a.doneOn ?? a.due) >= f.from && (a.doneOn ?? a.due) <= f.to && inBranch(f, a.branchId))
+  const d = idx.data, about = aboutFilter(idx, f)
+  const L = leadRows(idx, f), Q = quoteRows(idx, f, on), F = followRows(idx, f, on), open = dealAgeRows(idx, f, on), lost = lostRows(idx, f)
+  const wonDeals = wonRows(idx, f)
+  const doneIn = activities(d).filter(a => a.status === 'Done' && (a.doneOn ?? a.due) >= f.from && (a.doneOn ?? a.due) <= f.to && inBranch(f, a.branchId) && about(a))
   const sold = new Map<string, number>()
-  for (const l of salesLines(idx)) if (l.salesmanId && l.date >= f.from && l.date <= f.to && inBranch(f, l.branchId)) sold.set(l.salesman, (sold.get(l.salesman) ?? 0) + l.net)
+  for (const l of soldLines(idx, f)) if (l.salesmanId) sold.set(l.salesman, (sold.get(l.salesman) ?? 0) + l.net)
   return crmPeople(d).filter(n => byPerson(f, n)).map(owner => {
-    const l = L.filter(x => x.owner === owner), q = Q.filter(x => x.owner === owner), a = F.filter(x => x.owner === owner), w = wonDeals.filter(x => person(x.owner) === owner), mine = doneIn.filter(x => person(x.owner) === owner), done = a.filter(x => x.done)
+    const l = L.filter(x => x.owner === owner), q = Q.filter(x => x.owner === owner), a = F.filter(x => x.owner === owner), w = wonDeals.filter(x => x.owner === owner), mine = doneIn.filter(x => person(x.owner) === owner), done = a.filter(x => x.done)
     return { owner, leads: l.length, converted: l.filter(x => x.converted).length, leadRate: l.length ? pct(l.filter(x => x.converted).length, l.length) : null, quotes: q.length, accepted: q.filter(x => x.accepted).length, quoteRate: q.length ? pct(q.filter(x => x.accepted).length, q.length) : null,
-      quoted: sum(q, x => x.value), acceptedValue: sum(q, x => x.acceptedValue), won: w.length, wonValue: sum(w, dealValue), lost: lost.filter(x => x.owner === owner).length, pipeline: sum(open.filter(x => x.owner === owner), x => x.value),
+      quoted: sum(q, x => x.value), acceptedValue: sum(q, x => x.acceptedValue), won: w.length, wonValue: sum(w, x => x.value), lost: lost.filter(x => x.owner === owner).length, pipeline: sum(open.filter(x => x.owner === owner), x => x.value),
       visits: mine.filter(x => x.type === 'Visit' || x.type === 'Meeting').length, calls: mine.filter(x => x.type === 'Call').length, done: done.length, planned: a.length, onTime: done.length ? pct(done.filter(x => x.onTime).length, done.length) : null, overdue: a.filter(x => x.overdue).length, sales: round2(sold.get(owner) ?? 0) }
   }).filter(r => r.leads || r.quotes || r.won || r.lost || r.pipeline || r.visits || r.calls || r.planned || r.sales).sort((a, b) => b.sales - a.sales || b.wonValue - a.wonValue || a.owner.localeCompare(b.owner))
 }

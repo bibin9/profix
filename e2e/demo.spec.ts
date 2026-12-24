@@ -1105,7 +1105,8 @@ test('module home pages: shortcuts with counts, number cards, trend chart and li
   for (const m of ['sales', 'procurement', 'inventory', 'finance', 'crm', 'hr']) {
     await page.goto('/#/' + m)
     await expect(page.getByTestId('ws-' + m)).toBeVisible()
-    await expect(page.locator('.ws-card')).toHaveCount(4)
+    // CRM Home shows its dashboard's eight usual figures (CRM stage 2d)
+    await expect(page.locator('.ws-card')).toHaveCount(m === 'crm' ? 8 : 4)
   }
   await page.goto('/#/sales')
   await shot(page, `95-sales-home-${info.project.name}`)

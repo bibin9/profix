@@ -795,7 +795,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Revalue', clicks: [{ do: 'Click Post revaluation. It reverses itself the next day automatically.' }] },
   ], terms: ['Exchange revaluation'] },
   // ---------- CRM ----------
-  'crm:home': home('customers and suppliers', ['quote-to-cash']),
+  'crm:home': {
+    purpose: 'The starting point of the CRM: your pipeline, sales, target, conversion and follow-ups for the days you choose, compared with the days before.',
+    steps: [{ title: 'Read the dashboard', clicks: [
+      { do: 'Choose the period, salesperson, customer, territory or product in the row above the figures. The branch is the one at the top of the page.', see: 'Every figure and chart on the page follows.' },
+      { do: 'Click a figure to see the records behind it.', see: 'The list, the report or the popup shows the same records the figure counts.' },
+      { do: 'Click Choose figures to pick which ones you see.', see: 'Your choice is kept for you and changes nobody else\'s screen.' },
+      { do: 'Use the shortcuts at the top and the lists at the side to open a screen, make a new record or run a report.' },
+    ] }],
+    tips: ['A salesperson opens on their own figures. Managers and owners open on everyone they may see.', 'The figures are compared with the same days of the month, quarter or year before. The open pipeline and overdue follow-ups are as they stand today, so they have no earlier figure.', 'Targets are set for people, branches and the company, so Target achieved has no figure when a customer, territory or product is chosen.'], flows: ['quote-to-cash'],
+  },
   'crm:pipeline': { purpose: 'Deals (opportunities) by stage, from Lead to Won or Lost, with value, probability and the weighted forecast. Won deals become sales orders.', steps: [
     { title: 'Add a deal', clicks: [
       { do: 'Click New deal. Type a title, choose the customer, owner, stage, expected close date, source and contact.' },

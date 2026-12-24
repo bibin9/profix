@@ -11,7 +11,7 @@ import { campaignRows, customerValueRows, dealAgeRows, followRows, funnelRows, f
 import type { BuildCtx, ReportDef } from './defs'
 import { chartFrom, rw } from './reportBits'
 
-const crm = (f: Filters): CrmFilter => ({ from: f.from, to: f.to, asOf: f.asOf, branch: f.branch, customer: f.customer, sku: f.sku, person: f.person })
+const crm = (f: Filters): CrmFilter => ({ from: f.from, to: f.to, asOf: f.asOf, branch: f.branch, customer: f.customer, sku: f.sku, person: f.person, city: f.city })
 const total = (rs: Row[], k: string) => rs.reduce((s, r) => s + (Number(r[k]) || 0), 0)
 /** Nothing to divide by is said with a dash, never as 0. */
 const NONE = null as unknown as number
@@ -37,7 +37,7 @@ const leadConversion: ReportDef = {
   id: 'crm-leads', title: 'Lead Conversion', short: 'Lead Conversion', defaultDays: 90, defaultGroupBy: 'owner', noWarehouse: true,
   description: 'Leads that came in during the period, how many became customers and how long it took.',
   method: 'Leads are counted by the day they were added. Conversion is the leads converted until today divided by all leads added in the period, whatever their status. First contact is the first call, visit, meeting, email or task marked done for the lead. Open leads can still convert, so a recent period reads lower at first.',
-  filters: ['range', 'branch', 'sku', 'person'],
+  filters: ['range', 'branch', 'sku', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(leadRows(idx, crm(f)))
     return { rows, groupable: ['owner', 'source', 'status', 'month', 'branch', 'city', 'industry', 'campaign'],
@@ -56,7 +56,7 @@ const sources: ReportDef = {
   id: 'crm-sources', title: 'Lead Source Effectiveness', short: 'Lead Sources', defaultDays: 180, defaultGroupBy: 'source', noWarehouse: true,
   description: 'What each lead source led to: leads qualified, quoted and won, and the value won.',
   method: `Leads are counted by the day they were added, with the deal each became until today. Qualified counts leads qualified or converted. Quoted and won are the value of that deal. Won per lead is the value won divided by all leads from the source. ${MONEY}`,
-  filters: ['range', 'branch', 'sku', 'person'],
+  filters: ['range', 'branch', 'sku', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(leadRows(idx, crm(f)))
     return { rows, groupable: ['source', 'campaign', 'owner', 'industry', 'city', 'month', 'branch'],
@@ -76,7 +76,7 @@ const funnel: ReportDef = {
   id: 'crm-funnel', title: 'Sales Funnel', short: 'Sales Funnel', defaultDays: 180, noWarehouse: true,
   description: 'How far leads and deals got: from lead to contacted, qualified, deal, quotation and won.',
   method: `Each row is one piece of business, counted by the day it started: a lead together with the deal it became, or a deal opened without a lead. A step counts everything that got that far or further, until today. Carried on is the part of the step before that went on; deals opened without a lead join at Deal opened and are left out of the step before. A lost deal stays at the furthest step it reached. ${MONEY}`,
-  filters: ['range', 'branch', 'person'],
+  filters: ['range', 'branch', 'person', 'city'],
   build: ({ idx, f }) => {
     const src = funnelRows(idx, crm(f)), rows = id(src), steps = funnelSteps(src), most = Math.max(1, ...steps.map(s => s.count))
     return { rows, groupable: ['step', 'state', 'owner', 'source', 'month', 'branch'],
@@ -95,7 +95,7 @@ const dealAge: ReportDef = {
   id: 'crm-ageing', title: 'Open Deals Ageing', short: 'Deals Ageing', noWarehouse: true,
   description: 'How long each open deal has been open, in its stage and without anything happening.',
   method: `Open deals as they stand today. Days open count from the day the deal was made, days in stage from its last move, and quiet days from the last change, activity or quotation. Weighted value is the value times the chance of its stage in CRM Settings. When one item is chosen, the value is that item's lines only. ${MONEY}`,
-  filters: ['branch', 'customer', 'sku', 'person'],
+  filters: ['branch', 'customer', 'sku', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(dealAgeRows(idx, crm(f)))
     return { rows, groupable: ['band', 'stage', 'owner', 'customer', 'city', 'branch'],
@@ -113,7 +113,7 @@ const lost: ReportDef = {
   id: 'crm-lost', title: 'Lost Deals', short: 'Lost Deals', defaultDays: 180, defaultGroupBy: 'reason', noWarehouse: true,
   description: 'Deals lost in the period with the reason, the competitor and the stage they were lost from.',
   method: `Deals are counted by the day they were marked lost. A deal opened again leaves the report. When one item is chosen, the value is that item's lines only. Lost enquiries and declined quotations have their own reports. ${MONEY}`,
-  filters: ['range', 'branch', 'customer', 'sku', 'person'],
+  filters: ['range', 'branch', 'customer', 'sku', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(lostRows(idx, crm(f)))
     return { rows, groupable: ['reason', 'competitor', 'from', 'owner', 'customer', 'source', 'month', 'city', 'branch'],
@@ -129,7 +129,7 @@ const quotes: ReportDef = {
   id: 'crm-conversion', title: 'Quotation Conversion', short: 'Quotation Conversion', defaultDays: 90, defaultGroupBy: 'owner', noWarehouse: true,
   description: 'Quotations sent to customers and how many were accepted, in number and in value.',
   method: `Quotations are counted by their date once they have gone to the customer: waiting, accepted, declined or expired. Drafts, those waiting for approval or ready to send, and versions replaced by a newer one are left out. Conversion is the quotations accepted until today divided by all of them. Accepted value leaves out the lines the customer declined. The salesperson is the owner of the deal or enquiry, else whoever made the quotation. ${MONEY}`,
-  filters: ['range', 'branch', 'customer', 'sku', 'person'],
+  filters: ['range', 'branch', 'customer', 'sku', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(quoteRows(idx, crm(f)))
     return { rows, groupable: ['owner', 'result', 'customer', 'from', 'month', 'city', 'branch'],
@@ -147,7 +147,7 @@ const inactive: ReportDef = {
   id: 'crm-inactive', title: 'Inactive Customers', short: 'Inactive Customers', noWarehouse: true,
   description: 'Customers with no invoice for more than 30 days, and those who never bought.',
   method: `Days count from the last invoice until the as-of date. Usually buys every is the average time between a customer's invoices. Last contact is the last activity marked done with the customer or on one of its deals. Customers switched off, merged into another or of the same group are left out. ${MONEY}`,
-  filters: ['asOf', 'branch', 'customer', 'person'],
+  filters: ['asOf', 'branch', 'customer', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(quietRows(idx, crm(f)))
     return { rows, groupable: ['band', 'owner', 'city'],
@@ -162,7 +162,7 @@ const retention: ReportDef = {
   id: 'crm-retention', title: 'Customer Retention', short: 'Customer Retention', defaultDays: 180, defaultGroupBy: 'month', noWarehouse: true,
   description: 'Month by month: customers kept from the month before, new, back again, and not kept.',
   method: `A customer is kept when they were invoiced in the month and in the month before. Retention is the customers kept divided by the customers of the month before. New is their first invoice ever; came back means they bought earlier but not in the month before; not kept bought in the month before and not in this one. The current month is not over, so it reads lower. ${MONEY}`,
-  filters: ['range', 'branch', 'customer', 'person'],
+  filters: ['range', 'branch', 'customer', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows: Row[] = retentionRows(idx, crm(f)).map(r => ({ ...r, _id: r.key }))
     return { rows, groupable: ['month', 'status', 'owner', 'customer', 'city'],
@@ -179,11 +179,11 @@ const person: ReportDef = {
   id: 'crm-people', title: 'Salesperson Performance', short: 'Salesperson Performance', noWarehouse: true,
   description: 'Each salesperson\'s leads, quotations, deals, visits, follow-ups and sales in the period.',
   method: `Leads by the day they were added, quotations by their date, deals by the day they were won or lost, visits and calls by the day they were done, follow-ups by their due date, and sales by invoice and credit note date. The open pipeline is as it stands today. On time is the follow-ups done by their due date divided by those done. Click a figure to see the records behind it. Targets are on Forecast & Targets. ${MONEY}`,
-  filters: ['range', 'branch', 'person'],
+  filters: ['range', 'branch', 'person', 'city'],
   build: ({ idx, f, go }: BuildCtx) => {
-    const rows: Row[] = personRows(idx, crm(f)).map(r => ({ ...r, _id: r.owner }))
+    const rows: Row[] = personRows(idx, { ...crm(f), customer: 'all', sku: 'all' }).map(r => ({ ...r, _id: r.owner }))
     const to = (k: string, label: string, report: string, o: Partial<Col> = {}, seg?: Filters['segment']): Col => ({ key: k, label, type: 'num', total: true, ...o,
-      render: r => (r[k] == null ? <span className="muted">—</span> : !go || !r[k] ? (o.type === 'aed' ? fmtAED(r[k]) : fmtQty(r[k])) : link(o.type === 'aed' ? fmtAED(r[k]) : fmtQty(r[k]), () => go(report, { from: f.from, to: f.to, customer: ALL_TIME, sku: ALL_TIME, person: r.owner, segment: seg ?? null }), `${t(label)}: ${r.owner}`)) })
+      render: r => (r[k] == null ? <span className="muted">—</span> : !go || !r[k] ? (o.type === 'aed' ? fmtAED(r[k]) : fmtQty(r[k])) : link(o.type === 'aed' ? fmtAED(r[k]) : fmtQty(r[k]), () => go(report, { from: f.from, to: f.to, customer: ALL_TIME, sku: ALL_TIME, person: r.owner, city: f.city ?? ALL_TIME, segment: seg ?? null }), `${t(label)}: ${r.owner}`)) })
     const segOf = (key: string, value: string, label: string) => ({ key, value, label: `${t(label)}: ${rw(value)}` })
     const part = (a: string, b: string) => ({ type: 'pct' as const, total: true, totalFn: share(a, b) })
     return { rows, groupable: [],
@@ -201,7 +201,7 @@ const followUps: ReportDef = {
   id: 'crm-follow-ups', title: 'Follow-up Effectiveness', short: 'Follow-ups', defaultGroupBy: 'owner', noWarehouse: true,
   description: 'Planned calls, visits, meetings, emails and tasks: done on time, late or overdue, and what moved after them.',
   method: 'Activities are counted by their due date; cancelled ones are left out. On time means marked done on or before the due date. Moved forward means the deal moved to another open stage or was won, or the lead was converted, within 14 days after the activity was done. It shows what followed, not what caused it.',
-  filters: ['range', 'branch', 'person'],
+  filters: ['range', 'branch', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(followRows(idx, crm(f)))
     return { rows, groupable: ['owner', 'type', 'result', 'outcome', 'month', 'branch'],
@@ -227,7 +227,7 @@ const campaignReturn: ReportDef = {
       chart: drawn({ title: 'Orders won by campaign', kind: 'bar', segmentKey: 'name', valueType: 'aed', data: chartFrom(rows, 'name', r => r.won) }),
       cols: [{ key: 'name', label: 'Campaign', locked: true, render: r => (openCampaign ? link(r.name, () => openCampaign(r.id), r.name) : r.name) }, words('channel', 'Channel'), { key: 'start', label: 'Starts', type: 'date' }, { key: 'end', label: 'Ends', type: 'date', defaultHidden: true }, words('status', 'Status'),
         { key: 'budget', label: 'Budget', type: 'aed', total: true, defaultHidden: true }, { key: 'spent', label: 'Spent', type: 'aed', total: true },
-        { key: 'leads', label: 'Leads', type: 'num', total: true, render: r => (r.leads && go ? link(fmtQty(r.leads), () => go('crm-leads', { from: '2000-01-01', to: f.to, sku: ALL_TIME, person: ALL_TIME, segment: { key: 'campaign', value: r.name, label: `${t('Campaign')}: ${r.name}` } }), `${t('Leads')}: ${r.name}`) : fmtQty(r.leads)) },
+        { key: 'leads', label: 'Leads', type: 'num', total: true, render: r => (r.leads && go ? link(fmtQty(r.leads), () => go('crm-leads', { from: '2000-01-01', to: f.to, sku: ALL_TIME, person: ALL_TIME, city: ALL_TIME, segment: { key: 'campaign', value: r.name, label: `${t('Campaign')}: ${r.name}` } }), `${t('Leads')}: ${r.name}`) : fmtQty(r.leads)) },
         { key: 'enquiries', label: 'Enquiries', type: 'num', total: true, render: r => (r.enquiries && openCampaign ? link(fmtQty(r.enquiries), () => openCampaign(r.id), `${t('Enquiries')}: ${r.name}`) : fmtQty(r.enquiries)) },
         { key: 'costEach', label: 'Cost per response', type: 'aed', total: true, totalFn: rs => { const n = total(rs, 'responses'); return n ? total(rs, 'spent') / n : NONE } }, { key: 'converted', label: 'Converted', type: 'num', total: true, defaultHidden: true }, { key: 'quotes', label: 'Quotations', type: 'num', total: true }, { key: 'orders', label: 'Orders', type: 'num', total: true }, { key: 'won', label: 'Orders won', type: 'aed', total: true }, { key: 'roi', label: 'Return %', type: 'pct', total: true, totalFn: back }],
       empty: 'No campaigns ran in this period.' }
@@ -238,7 +238,7 @@ const customerValue: ReportDef = {
   id: 'crm-customer-value', title: 'Customer Lifetime Value', short: 'Lifetime Value', noWarehouse: true,
   description: 'What each customer has been worth since their first invoice, and their yearly pace.',
   method: `Sales are invoices less credit notes from the first invoice in these books until the as-of date; balances brought in from older books are not sales here. Gross profit takes off the cost of the goods. A year at this pace is the average month since the first invoice times 12: an indication, not a forecast, and rough for a customer of only a month or two. ${MONEY}`,
-  filters: ['asOf', 'branch', 'customer', 'sku', 'person'],
+  filters: ['asOf', 'branch', 'customer', 'sku', 'person', 'city'],
   build: ({ idx, f }) => {
     const rows = id(customerValueRows(idx, crm(f)))
     return { rows, groupable: ['owner', 'city'],

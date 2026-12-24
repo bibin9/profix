@@ -21,7 +21,7 @@ import { boundsOf, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuc
 
 export { rw }
 
-export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer' | 'buckets' | 'person'
+export type FilterKey = 'asOf' | 'range' | 'branch' | 'warehouse' | 'category' | 'brand' | 'group' | 'sku' | 'customer' | 'buckets' | 'person' | 'city'
 export interface ChartSpec { title: string; kind: 'bar' | 'pie'; segmentKey: string; valueType: 'aed' | 'qty' | 'count'; data: { name: string; value: number }[]
   /** Every group, not just the top ten the bars show: the share pie needs the whole. */ whole?: { name: string; value: number }[]
   /** A group that can be left out of the bars when it dwarfs the rest, e.g. opening stock (round 12). */ outlier?: string }

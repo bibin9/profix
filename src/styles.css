@@ -4375,3 +4375,15 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .ps-tick-find { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; }
 .ps-tick-find input { flex: 0 1 320px; min-width: 0; font-size: 15px; color: var(--text); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--surface-2); }
 .grid-pager [data-testid="grid-page"] { white-space: nowrap; }
+/* CRM stage 2d: the dashboard on CRM Home */
+.crm-dash { margin-bottom: 14px; }
+.crm-dash .toolbar { margin-bottom: 8px; }
+.crm-dash-range { margin: 0 2px 10px; }
+.crm-dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.crm-dash-grid > .card { margin: 0; }
+.crm-dash-open { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+[dir=rtl] .crm-dash-open svg { transform: scaleX(-1); }
+.crm-dash .kpi-delta { display: inline-flex; }
+.crm-dash-ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 12px 0; }
+@media (max-width: 1100px) { .crm-dash-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .crm-dash-ticks { grid-template-columns: minmax(0, 1fr); } .crm-dash .ws-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

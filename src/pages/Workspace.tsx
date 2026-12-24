@@ -1,9 +1,11 @@
-import { isRtl, t as tr, tCount } from '../lib/i18n'
+import { isRtl, t as tr, tCount, tf } from '../lib/i18n'
 // Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
 // one trend chart, and link cards for every screen, report and create action of the module.
 import { backOrderRows } from '../lib/backorders'
 import { crmSummary } from '../lib/crm'
-import { dealValue } from '../lib/engine'
+import type { DashFilter } from '../lib/crmDash'
+import { dealAgeRows, leadRows } from '../lib/crmReports'
+import { CrmDashboard, useCrmDash } from './crm/Dashboard'
 import { useMemo, type ReactNode } from 'react'
 import { projectSummary, slaDue } from '../lib/projects'
 import { woNeeds, produced } from '../lib/manufacturing'
@@ -43,7 +45,7 @@ const sumBy = <T,>(list: T[], name: (x: T) => string | undefined, val: (x: T) =>
 }
 
 const since6 = () => months()[0] + '-01'
-function build(m: ModuleId, idx: Index): WS {
+function build(m: ModuleId, idx: Index, crm?: DashFilter): WS {
   const d = idx.data, t = today(), mtd = t.slice(0, 7)
   const soVal = (lines: { qty: number; price: number }[]) => lines.reduce((s, l) => s + l.qty * l.price, 0)
   switch (m) {
@@ -139,15 +141,11 @@ function build(m: ModuleId, idx: Index): WS {
       const cs = crmSummary(d, t)
       return {
         blurb: 'Leads, deals, follow-ups, customers and campaigns.',
-        cards: [
-          { label: 'Open leads', value: n(cs.openLeads), sub: `${cs.hotLeads} hot · ${Math.round(cs.conversionRate * 100)}% convert`, go: ['crm', 'leads'] },
-          { label: 'Open pipeline', value: fmtAEDShort(open.reduce((s, x) => s + dealValue(x), 0)), sub: plural(open.length, 'deal'), go: ['crm', 'pipeline'] },
-          { label: 'Follow-ups overdue', value: n(cs.overdue), sub: `${cs.dueToday} due today`, go: ['crm', 'activities'] },
-          { label: 'Closing this month', value: n(cs.closingThisMonth.length), sub: fmtAEDShort(cs.closingThisMonth.reduce((s, x) => s + dealValue(x), 0)), go: ['crm', 'reports'] },
-        ],
-        shorts: [{ page: 'leads', count: `${cs.openLeads} open` }, { page: 'pipeline', count: `${open.length} open` }, { page: 'activities', count: `${cs.overdue} overdue`, tone: cs.overdue ? 'warn' : undefined }, { page: 'reports' }, { page: 'customers' }, { page: 'contacts', count: `${(d.contacts ?? []).length} people` }, { page: 'campaigns', count: `${(d.campaigns ?? []).filter(c => c.start <= t && c.end >= t).length} running` }, { page: 'suppliers' }],
-        chart: { title: 'New leads by month', aed: false, data: byMonth(d.leads ?? [], l => l.created, () => 1) },
-        pie: { title: 'Open deals by stage', sub: 'Value at selling price', aed: true, data: sumBy(open, x => x.stage, x => soVal(x.lines)) },
+        // its figures are the dashboard's (src/pages/crm/Dashboard.tsx)
+        cards: [],
+        shorts: [{ page: 'leads', count: tf('{n} open', { n: cs.openLeads }) }, { page: 'pipeline', count: tf('{n} open', { n: open.length }) }, { page: 'activities', count: tf('{n} overdue', { n: cs.overdue }), tone: cs.overdue ? 'warn' : undefined }, { page: 'reports' }, { page: 'customers' }, { page: 'contacts', count: tf('{n} people', { n: (d.contacts ?? []).length }) }, { page: 'campaigns', count: tf('{n} running', { n: (d.campaigns ?? []).filter(c => c.start <= t && c.end >= t).length }) }, { page: 'suppliers' }],
+        chart: { title: 'New leads by month', aed: false, data: byMonth(leadRows(idx, { ...crm!, from: since6(), to: t }), l => l.created, () => 1) },
+        pie: { title: 'Open deals by stage', sub: 'Value at selling price', aed: true, data: sumBy(dealAgeRows(idx, crm!), x => x.stage, x => x.value) },
         create: [{ label: 'Lead', spec: { kind: 'lead-new' }, perm: 'crm' }, { label: 'Deal', spec: { kind: 'deal-new' }, perm: 'crm' }, { label: 'Task, call or meeting', spec: { kind: 'activity-new' }, perm: 'crm' }, { label: 'Customer', spec: { kind: 'party-new', type: 'customers' }, perm: 'crm' }],
       }
     }
@@ -214,10 +212,11 @@ function build(m: ModuleId, idx: Index): WS {
 
 export function Workspace({ module: m }: { module: ModuleId }) {
   const { idx, navigate, allPagesOf, openDrawer, can, available } = useApp()
-  const ws = useMemo(() => build(m, idx), [m, idx])
+  const crmDash = useCrmDash()
+  const ws = useMemo(() => build(m, idx, crmDash.f), [m, idx, crmDash.f])
   const pages = allPagesOf(m).filter(p => p.id !== 'home')
   const ok = (mod: ModuleId, p: string) => available(mod) && can(mod, 'view') && allPagesOf(mod).some(x => x.id === p)
-  const lib = LIBRARY.filter(a => a.module === m || (m === 'crm' && a.module === 'sales')).flatMap(a => a.reports).filter(r => !('later' in r.target) && !('page' in r.target && !ok(r.target.page[0], r.target.page[1])))
+  const lib = LIBRARY.filter(a => a.module === m || (m === 'crm' && a.module === 'sales')).sort((a, b) => Number(b.module === m) - Number(a.module === m)).flatMap(a => a.reports).filter(r => !('later' in r.target) && !('page' in r.target && !ok(r.target.page[0], r.target.page[1])))
   const go = (c: Card) => { if (c.go && ok(c.go[0], c.go[1])) navigate({ module: c.go[0], page: c.go[1] }) }
   const fmt = (v: number) => ws.chart.aed ? fmtAEDShort(v) : String(v)
   // UAT 11 Dec: Finance's labels wrapped ("AED" above "-6,000") in a fixed 70px axis; size it to the longest label
@@ -231,14 +230,14 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   const anim = useChartMotion(ws.chart.data)
   return (
     <div className="ws-page" data-testid={`ws-${m}`}>
-      <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{ws.blurb}</span>} />
+      <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{tr(ws.blurb)}</span>} />
       <div className="ws-shorts" aria-label="Shortcuts">
         {ws.shorts.filter(s => pages.some(p => p.id === s.page)).map(s => (
           <button key={s.page} className="ws-short" onClick={() => navigate({ module: m, page: s.page })} data-testid={`ws-short-${s.page}`}>
-            <b>{pages.find(p => p.id === s.page)!.label}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
+            <b>{tr(pages.find(p => p.id === s.page)!.label)}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
           </button>))}
       </div>
-      <div className="ws-cards">
+      {m === 'crm' ? <CrmDashboard dash={crmDash} /> : <div className="ws-cards">
         {ws.cards.map(c => {
           const link = c.go && ok(c.go[0], c.go[1])
           return (
@@ -246,18 +245,18 @@ export function Workspace({ module: m }: { module: ModuleId }) {
               <span className="ws-card-label">{c.label}</span><span className="ws-card-value">{c.value}</span>{c.sub && <span className="small muted">{c.sub}</span>}
             </button>)
         })}
-      </div>
+      </div>}
       <div className="ws-body">
         <div className="ws-left">
         <section className="card chart-card">
-          <div className="card-head"><h3>{ws.chart.title}</h3><span className="small muted">Last 6 months</span></div>
-          <ResponsiveContainer width="100%" height={220}>
+          <div className="card-head"><h3>{tr(ws.chart.title)}</h3><span className="small muted">{tr('Last 6 months')}</span></div>
+          <div><ResponsiveContainer width="100%" height={220}>
             <BarChart data={ws.chart.data} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
-              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmt} width={yW} tick={{ fontSize: 12 }} />
+              <CartesianGrid vertical={false} stroke="#e6eaf0" /><XAxis reversed={isRtl()} dataKey="name" tick={{ fontSize: 12 }} /><YAxis allowDecimals={ws.chart.aed} orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmt} width={yW} tick={{ fontSize: 12 }} />
               <Tooltip formatter={v => ws.chart.aed ? fmtAED(Number(v)) : String(v)} cursor={{ fill: '#f0f4f8' }} />
               <Bar dataKey="value" fill="var(--teal, #0f766e)" radius={[4, 4, 0, 0]} maxBarSize={48} {...anim} />
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></div>
         </section>
         {/* UAT 11 Dec: Finance home showed no pie because only one customer owed money; every home keeps its pie card,
             a single part draws as a full ring and no parts say why the card is empty */}
@@ -270,15 +269,15 @@ export function Workspace({ module: m }: { module: ModuleId }) {
         </div>
         <div className="ws-links">
           <LinkCard icon={<LayoutGrid size={15} />} title="Screens">
-            {pages.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{p.label}</button>
+            {pages.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{tr(p.label)}</button>
               {LIST_SOURCE[`${m}:${p.id}`] && <button className="icon-btn" title="Open as report" aria-label={`Open ${p.label} as report`} onClick={() => { const s = sourceById(LIST_SOURCE[`${m}:${p.id}`])!; builderLink({ source: s.id, columns: s.defaults, conds: [], groupBy: '', chart: 'none' }) }}><BarChart3 size={13} /></button>}</li>)}
           </LinkCard>
           {ws.create.some(c => can(c.perm, 'create')) && <LinkCard icon={<FilePlus2 size={15} />} title="Create">
-            {ws.create.filter(c => can(c.perm, 'create')).map(c => <li key={c.label}><button className="link" onClick={() => openDrawer(c.spec)} data-testid={`ws-new-${c.label}`}>New {c.label.toLowerCase()}</button></li>)}
+            {ws.create.filter(c => can(c.perm, 'create')).map(c => <li key={c.label}><button className="link" onClick={() => openDrawer(c.spec)} data-testid={`ws-new-${c.label}`}>{tr(`New ${c.label.toLowerCase()}`)}</button></li>)}
           </LinkCard>}
           {lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
-            {lib.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{r.name}</button></li>)}
-            <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>Report library →</button></li>
+            {lib.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{tr(r.name)}</button></li>)}
+            <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{tr('Report library →')}</button></li>
           </LinkCard>}
         </div>
       </div>
@@ -286,5 +285,5 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   )
 }
 function LinkCard({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return <section className="card ws-linkcard"><h3>{icon} {title}</h3><ul>{children}</ul></section>
+  return <section className="card ws-linkcard"><h3>{icon} {tr(title)}</h3><ul>{children}</ul></section>
 }
