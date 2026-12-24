@@ -1,3 +1,4 @@
+import { madeWord } from '../../lib/setupWords'
 import { useEffect, useState } from 'react'
 import { ListTodo, Pencil, Plus, RotateCw, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -51,7 +52,7 @@ export function ActionsSection({ list, own, isCompany, ro, setup, flow, names, r
   const party = (id: string) => [...idx.data.customers, ...idx.data.suppliers, ...setup.parties].find(p => p.id === id)?.name ?? tx('a former customer or supplier')
   const start = () => { const t = triggers.find(x => !list.some(a => a.on === x.id)) ?? triggers[0]!; setEdit({ index: -1, a: { id: newId(), active: true, on: t.id, users: [], groups: [], ...usual(t, setup) } }) }
   return (
-    <Section title={<><ListTodo size={15} aria-hidden /> {tx(flow === 'crm' ? 'Automatic actions' : 'Automatic tasks')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={start} data-testid="ps-auto-new">Add</Btn>}>
+    <Section title={<><ListTodo size={15} aria-hidden /> {tx(flow === 'crm' ? 'Automatic actions' : 'Automatic tasks')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={start} data-testid="ps-auto-new">{tx('Add')}</Btn>}>
       <p className="small muted">{tx(flow === 'crm' ? 'PROfix plans a follow-up for the salesperson, asks someone to act, or tells them, when a lead, deal or customer is left waiting. It counts from the day you publish. It never sends anything to a customer.' : 'PROfix asks someone to act when a document waits, prepares the next document as a draft, or tells an outside system. It never posts, approves or pays.')}</p>
       {!isCompany && <p className="small muted" data-testid="ps-auto-from">{own ? <>{tx('This branch has its own automatic tasks.')} <button className="link small" disabled={ro} onClick={() => onChange(null)} data-testid="ps-auto-company">{tx('Use the company’s instead')}</button></> : tx('These come from the company setup.')}</p>}
       {!list.length ? <p className="small muted" data-testid="ps-auto-empty">{tx('None yet. Everyone finds their own next step, as today.')}</p>
@@ -97,7 +98,7 @@ function ActionPop({ first, isNew, triggers, setup, flow, names, party, isCompan
   const [more] = useState(() => { const a = first; return !!(a.amountFrom !== undefined || a.branchIds?.length || a.partyIds?.length || a.email || a.stays || a.groups.length || a.users.length) })
   const check = (on: boolean, label: React.ReactNode, act: () => void, testid: string, key?: string) => <label key={key ?? testid} className="ps-check"><input type="checkbox" checked={on} onChange={act} data-testid={testid} /> {label}</label>
   return (
-    <Modal title={tx(crm ? isNew ? 'New automatic action' : 'Automatic action' : isNew ? 'New automatic task' : 'Automatic task')} onClose={onClose} actions={<><Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={save} data-testid="ps-auto-save">Save</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
+    <Modal title={tx(crm ? isNew ? 'New automatic action' : 'Automatic action' : isNew ? 'New automatic task' : 'Automatic task')} onClose={onClose} actions={<><Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={save} data-testid="ps-auto-save">{tx('Save')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <div className="ps-pop ps-auto-pop" data-testid="ps-auto-pop">
         <Field label="When" required wide><select value={a.on} onChange={e => pick(e.target.value)} data-testid="ps-auto-on">{triggers.map(x => <option key={x.id} value={x.id}>{tx(send && !late ? x.said : x.label)}</option>)}</select></Field>
         {t.before ? <Field label="Days before" required hint={tx('How many days before the date PROfix acts.')}><input type="number" min={1} max={365} value={a.days || ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} data-testid="ps-auto-days" /></Field> : <Field label="How soon" wide><div className="ps-auto-soon">
@@ -121,7 +122,7 @@ function ActionPop({ first, isNew, triggers, setup, flow, names, party, isCompan
         {!told && <Field label="Finish within (days)" hint={tx(plan ? 'Leave empty: due the same day.' : 'Leave empty for no date. It then shows as overdue once the date has passed.')}><input type="number" min={0} max={365} value={a.due ?? ''} onChange={e => set({ due: whole(e.target.value) })} data-testid="ps-auto-due" /></Field>}</>}
         <details open={more || undefined} data-testid="ps-auto-more"><summary>{tx('More choices')}</summary>
           {!send && <><Field label="Or by group" wide><div className="ps-checks">{setup.groups.filter(g => g.active || a.groups.includes(g.id)).map(g => check(a.groups.includes(g.id), <>{g.name} <span className="muted small">({g.members.length})</span></>, () => who({ groups: tog(a.groups, g.id) }), `ps-auto-group-${g.name}`, g.id))}
-            <button type="button" className="link small" onClick={e => { e.preventDefault(); setGroup(true) }} data-testid="ps-auto-group-new">+ New group</button></div></Field>
+            <button type="button" className="link small" onClick={e => { e.preventDefault(); setGroup(true) }} data-testid="ps-auto-group-new">{tx('+ New group')}</button></div></Field>
           <Field label="Or by named user" wide><div className="ps-checks">{setup.users.map(u => check(a.users.includes(u.id), <>{u.name} <span className="muted small">({setup.roles.find(q => q.id === u.roleId)?.name})</span></>, () => who({ users: tog(a.users, u.id) }), `ps-auto-user-${u.name}`, u.id))}</div></Field></>}
           {t.amount && <Field label="Only from a total of (AED)" hint={tx(t.kind === 'crm_lead' ? 'The estimated value. Leave empty for every lead' : 'Leave empty for every document')}><input inputMode="decimal" value={a.amountFrom ?? ''} onChange={e => { const n = Number(e.target.value); set({ amountFrom: e.target.value.trim() === '' || !Number.isFinite(n) || n < 0 ? undefined : n }) }} data-testid="ps-auto-amount" /></Field>}
           {isCompany && setup.branches.length > 1 && <Field label="Only in these branches" wide hint={tx('None chosen: every branch')}><div className="ps-checks">{setup.branches.map(b => check(!!a.branchIds?.includes(b.id), b.name, () => set({ branchIds: tog(a.branchIds ?? [], b.id) }), `ps-auto-branch-${b.id}`))}</div></Field>}
@@ -146,12 +147,12 @@ function LogPop({ flow, canEdit, onClose }: { flow: Flow; canEdit: boolean; onCl
   const load = () => actionRunsOnServer(flow).then(r => setGot({ rows: r.rows }), e => setGot({ rows: [], err: (e as Error).message }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [flow])
-  return <Modal wide title={tx('What PROfix did')} onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}>
+  return <Modal wide title={tx('What PROfix did')} onClose={onClose} actions={<Btn onClick={onClose}>{tx('Close')}</Btn>}>
     <div className="pa-stack" data-testid="ps-auto-runs">{!got ? <p className="muted">{tx('Loading…')}</p> : got.err ? <p className="ps-problems" role="alert">{got.err}</p>
-      : !got.rows.length ? <EmptyState title="Nothing yet">{tx('Once an automatic task is published, each one made appears here.')}</EmptyState>
-      : <table className="dt dt-stack"><thead><tr><th>{tx('Document')}</th><th>{tx('Task')}</th><th>{tx('For')}</th><th>{tx('Made')}</th><th>{tx('Status')}</th><th /></tr></thead><tbody>{got.rows.map(r => <tr key={r.id} data-testid={`ps-auto-run-${r.docNo}`}>
+      : !got.rows.length ? <EmptyState title={tx('Nothing yet')}>{tx('Once an automatic task is published, each one made appears here.')}</EmptyState>
+      : <table className="dt dt-stack"><thead><tr><th>{tx('Document')}</th><th>{tx('Task')}</th><th>{tx('For')}</th><th>{madeWord()}</th><th>{tx('Status')}</th><th /></tr></thead><tbody>{got.rows.map(r => <tr key={r.id} data-testid={`ps-auto-run-${r.docNo}`}>
         <td><b>{r.docNo}</b></td><td data-stack-label={tx('Task')}><div dir="auto">{r.title}{(r.problem || r.draftNote || r.note) && <div className={r.problem ? 'small ps-problems' : 'small muted'}>{r.problem || r.draftNote || r.note}</div>}</div></td><td data-stack-label={tx('For')}>{r.who || '–'}</td>
-        <td data-stack-label={tx('Made')}>{companyWhen(r.madeAt, { year: false })}</td><td data-stack-label={tx('Status')}><div><Badge tone={WORD[r.status][1]}>{tx(r.status === 'failed' && r.message ? 'Not sent' : WORD[r.status][0])}</Badge>{r.closedBy && <div className="small muted">{r.closedBy}</div>}</div></td>
+        <td data-stack-label={madeWord()}>{companyWhen(r.madeAt, { year: false })}</td><td data-stack-label={tx('Status')}><div><Badge tone={WORD[r.status][1]}>{tx(r.status === 'failed' && r.message ? 'Not sent' : WORD[r.status][0])}</Badge>{r.closedBy && <div className="small muted">{r.closedBy}</div>}</div></td>
         <td>{r.status === 'failed' && canEdit && <Btn size="sm" icon={<RotateCw size={14} />} disabled={busy} onClick={() => void serverAct(() => retryActionOnServer(r.id), x => x.status === 'sending' ? tf('The message about {no} is being sent again.', { no: r.docNo }) : x.status === 'open' ? tf('The task for {no} is made.', { no: r.docNo }) : x.status === 'moved' ? tf('{no} has moved on, so there is nothing left to do.', { no: r.docNo }) : tf('Still not made. {why}', { why: x.problem ?? '' })).then(load)} data-testid={`ps-auto-retry-${r.docNo}`}>{tx('Try again')}</Btn>}</td></tr>)}</tbody></table>}</div>
   </Modal>
 }

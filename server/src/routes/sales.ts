@@ -24,6 +24,7 @@ import { recordHeldCredit } from './settle.js'
 import { autoDeposits } from './advances.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { requireApproved } from '../process/hold.js'
+import { anOrder } from '../orderWords.js'
 import * as proc from '../process/engine.js'
 import { lineUnitOf } from './purchase.js'
 import { posters, returnOrRequest, type RetLine } from './returns.js'
@@ -741,6 +742,13 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
   return { id: did, docNo, journal: j?.docNo ?? null }
 }
 
+/** Why a fully invoiced order takes no delivery note of its own: its goods go out from the invoice, which is named, or are all out. */
+async function invoicedOrder(tx: Tx, companyId: string, o: { id: string; docNo: string }): Promise<string> {
+  const due = (await tx.query<{ no: string }>(`SELECT DISTINCT v.doc_no AS no FROM sales_invoice v JOIN sales_invoice_line l ON l.company_id=v.company_id AND l.invoice_id=v.id
+    WHERE v.company_id=$1 AND COALESCE(l.so_id, v.so_id)=$2 AND l.stock AND l.delivered_qty + l.credited_qty < l.qty ORDER BY 1`, [companyId, o.id])).rows.map(r => r.no)
+  return due.length ? `${o.docNo} is already invoiced. Send its delivery note from the invoice: open ${due.join(', ')} and choose Create delivery note.` : `${o.docNo} is already invoiced and delivered. Nothing is left to send.`
+}
+
 /**
  * Delivery note from a confirmed sales order (9 Dec: order → delivery note → invoice): all that is left, or the lines given,
  * in part if need be. Stock goes out (the order's reservation first), Dr COGS / Cr Inventory. The invoice follows for what
@@ -751,7 +759,7 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
   if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
   requireBranch(p, o0.branchId)
   const st = (await tx.query(`SELECT status FROM sales_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
-  if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before delivering it.' : `A ${st.replace('_', ' ')} order cannot be delivered.`)
+  if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before delivering it.' : st === 'invoiced' ? await invoicedOrder(tx, p.companyId, o0) : `${anOrder(st)} cannot be delivered.`)
   const o = (await readSO(tx, p.companyId, id))!
   if (o.lines.some(l => D(l.toDeliver).gt(0))) mayDeliver(o, how)
   if (b.date < String(o.date).slice(0, 10)) throw badRequest(`The delivery note cannot be dated before order ${o.docNo}.`)
@@ -851,7 +859,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
   const o0 = await readSO(tx, p.companyId, id)
   if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Sales order')
   const st = (await tx.query(`SELECT status FROM sales_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
-  if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before invoicing it.' : `A ${st.replace('_', ' ')} order cannot be invoiced.`)
+  if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before invoicing it.' : `${anOrder(st)} cannot be invoiced${st === 'invoiced' ? ' again: everything on it has been invoiced' : ''}.`)
   const o = (await readSO(tx, p.companyId, id))!
   const c = await customer(tx, p.companyId, o.customerId, 'finish')
   // Workflow Studio 2A: where the invoice comes first, goods still in the store can be invoiced too
@@ -1621,7 +1629,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       requireBranch(p, o.branchId)
-      if (o.status !== 'confirmed') throw conflict(`A ${o.status.replace('_', ' ')} order cannot be changed here.`)
+      if (o.status !== 'confirmed') throw conflict(`${anOrder(o.status)} cannot be changed here.`)
       if (o.lines.some(l => D(l.delivered).gt(0) || D(l.invoiced).gt(0))) throw conflict('Goods on this order have been delivered or invoiced. Add items on its invoice instead (Invoice with changes).')
       const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1, customer_ref=COALESCE($4, customer_ref) WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version, b.customerRef ?? null])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
@@ -1653,7 +1661,7 @@ export async function salesRoutes(app: FastifyInstance) {
         if (action === 'cancel' && o.lines.some(l => D(l.delivered).gt(0))) throw conflict('Goods on this order have been delivered. Invoice what went out, then close the order.')
         if (action === 'close' && o.lines.some(l => D(l.toInvoice).gt(0) && l.kind === 'stock')) throw conflict('Some delivered goods are not invoiced yet. Invoice them before closing the order.')
         const r = await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status = ANY($4)`, [p.companyId, id, to, from])
-        if (!r.rowCount) throw conflict(`A ${o.status.replace('_', ' ')} order cannot be ${action === 'cancel' ? 'cancelled' : 'closed'}.`)
+        if (!r.rowCount) throw conflict(`${anOrder(o.status)} cannot be ${action === 'cancel' ? 'cancelled' : 'closed'}.`)
         await releaseReservations(tx, p.companyId, o)
         if (action === 'cancel') await proc.cancelPending(tx, p, 'sales_order', id, 'the order was cancelled', req.ip)
         await audit(tx, p, action, 'sales_order', id, { status: o.status }, { status: to }, req.ip)
