@@ -2,7 +2,7 @@
  * Money (what is owed by age, and how long payment usually takes), Open documents (each with its one valid next step),
  * Trend (twelve months excl. VAT, and a customer's top items with gross margin) and Credit (limit used, last activity).
  * Every figure opens its source: a document, a filtered Transactions list, or an item. The rules are in lib/party360.ts. */
-import { lazy, Suspense, useMemo } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { Section, StatusBadge } from '../components/ui'
 import { Btn } from './common'
@@ -16,10 +16,17 @@ import { facts } from '../reports/home/data'
 import { marginText } from '../reports/mis/fmt'
 import { cx, fmtAED, fmtDate, monthTick, monthYear, round2, today } from '../lib/util'
 import {
-  AGE_BUCKET_NAME, ageSplit, avgDaysToPay, billNext, billOpen, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries,
+  AGE_BUCKET_NAME, ageSplit, avgDaysToPay, billNext, buyingHabit, billOpen, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries,
   monthsWithFigures, NEXT_LABEL, rowKey, owedLabel, payLabel, poNext, poOpen, quoteNext, quoteOpen, seriesTotal, shareOfTotal, soNext, soOpen,
   topItems, trendDrawable, type NextStep, type OpenDoc, type PartySide,
 } from '../lib/party360'
+
+import { customerRating } from '../lib/ratings'
+import { activitiesFor, activityBucket, contacts } from '../lib/crm'
+import { stageLabel } from '../lib/stages'
+import { customerGroupOf, dealValue } from '../lib/engine'
+import { ActivityDone } from './Crm'
+import { GradeChip } from './Docs'
 
 const Party360Chart = lazy(() => import('./Party360Chart'))
 
@@ -34,7 +41,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
   const { idx, openDrawer, can, server } = useApp()
   const d = idx.data
   const asOf = today()
-  const p = d[side].find(x => x.id === id)
+  const p = (side === 'customers' ? idx.customers : idx.suppliers).get(id)
 
   const v = useMemo(() => {
     if (side === 'customers') {
@@ -192,7 +199,54 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
             ? tfParts('Last activity: {date} {doc}', { date: fmtDate(last.date), doc: <button key="l" className="link" onClick={() => openDrawer(last.open)}>{`${tx(last.kind)} ${last.no}`}</button> })
             : <span className="muted">{tx('No activity yet')}</span>}</p>
         </div>
+        {isCust && <Buying id={id} />}
+        {isCust && can('crm', 'view') && <CrmPart id={id} inactive={p.inactive} />}
       </div>
     </Section>
   )
+}
+
+/** CRM stage 1: how the customer is classed, how often they buy, and when they last did. */
+function Buying({ id }: { id: string }) {
+  const { idx, openDrawer } = useApp(), d = idx.data, asOf = today()
+  const c = idx.customers.get(id)!, invs = d.invoices.filter(i => i.customerId === id)
+  const h = buyingHabit(invs.map(i => i.date), asOf)
+  const lastInv = h.last ? invs.filter(i => i.date === h.last).at(-1) : undefined
+  const classed = [c.category, c.customerType, c.slab && tf('Slab {slab}', { slab: c.slab }), customerGroupOf(d, id)?.name].filter(Boolean) as string[]
+  return <div className="p360-part" data-testid="p360-buying">
+    <h4>{tx('Buying pattern')}</h4>
+    <div className="p360-tags" data-testid="p360-class"><GradeChip r={customerRating(d, id, asOf)} />{classed.map(x => <span key={x} className="pchip">{tx(x)}</span>)}</div>
+    <p className="small" data-testid="p360-every">{h.every === null
+      ? <span className="muted">{tx(h.last ? 'Not enough purchases yet to say how often they buy' : 'No purchases yet')}</span>
+      : tf('Buys about every {days}', { days: tCount(h.every, 'day', 'days') })}</p>
+    {h.last && <p className="small" data-testid="p360-last-buy">{tfParts('Last purchase: {date} {doc}', { date: fmtDate(h.last), doc: lastInv ? <button key="l" className="link" onClick={() => openDrawer({ kind: 'invoice', id: lastInv.id })}>{lastInv.no}</button> : '' })}
+      {' '}<span className="muted">{h.daysSince === 0 ? tx('today') : tf('{days} ago', { days: tCount(h.daysSince!, 'day', 'days') })}</span></p>}
+    {h.late && <p className="small p360-warn" data-testid="p360-late">{tx('Longer than usual since they last bought. A call may help.')}</p>}
+  </div>
+}
+
+/** CRM stage 1: the people, the open deals and the next follow-up, each opening its own record. */
+function CrmPart({ id, inactive }: { id: string; inactive?: boolean }) {
+  const { idx, openDrawer, can } = useApp(), d = idx.data
+  const [closing, setClosing] = useState<string | null>(null)
+  const people = contacts(d).filter(c => c.partyType === 'customer' && c.partyId === id).sort((a, b) => Number(!!b.primary) - Number(!!a.primary))
+  const deals = d.deals.filter(x => x.customerId === id), open = deals.filter(x => x.stage !== 'Won' && x.stage !== 'Lost')
+  const next = activitiesFor(d, 'customer', id).filter(a => a.status === 'Open').sort((a, b) => a.due.localeCompare(b.due))[0]
+  const add = can('crm', 'create') && !inactive
+  return <div className="p360-part" data-testid="p360-crm">
+    <h4>{tx('People, deals and follow-ups')}</h4>
+    <p className="small" data-testid="p360-people">{people.length ? <>{people.slice(0, 3).map(c => <span key={c.id} className="p360-person"><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.phone ? ` · ${c.phone}` : ''}</span>)}
+      {people.length > 3 && <span className="muted">{tf('and {n} more', { n: people.length - 3 })}</span>}</> : <span className="muted">{tx('No contacts yet')}</span>}</p>
+    {open.length ? <ul className="p360-docs">{open.slice(0, 3).map(x => <li key={x.id} data-testid="p360-deal"><button className="link p360-doc-no" onClick={() => openDrawer({ kind: 'deal', id: x.id })}>{x.no}</button>
+      <span className="muted small">{x.title}</span><span className="num p360-doc-amt">{fmtAED(dealValue(x))}</span><StatusBadge status={stageLabel(d, x.stage)} /></li>)}</ul>
+      : <p className="small muted">{tx(deals.length ? 'No open deals' : 'No deals yet')}</p>}
+    {open.length > 3 && <p className="small muted">{tf('and {n} more', { n: open.length - 3 })}</p>}
+    <p className="small" data-testid="p360-next-act">{next ? <>{tf('Next: {type} on {date}', { type: tx(next.type), date: fmtDate(next.due) })} <b>{next.subject}</b> {activityBucket(next) === 'Overdue' && <span className="neg">{tx('Overdue')}</span>}
+      {can('crm', 'create') && <> <button type="button" className="link" onClick={() => setClosing(next.id)} data-testid="p360-act-done">{tx('Done')}</button></>}</> : <span className="muted">{tx('No follow-up planned')}</span>}</p>
+    {add && <div className="p360-acts">
+      <Btn size="sm" onClick={() => openDrawer({ kind: 'activity-new', type: 'Call', related: { kind: 'customer', id }, keep: true })} data-testid="p360-add-act">Add follow-up</Btn>
+      <Btn size="sm" onClick={() => openDrawer({ kind: 'contact-new', partyId: id, keep: true })} data-testid="p360-add-contact">Add contact</Btn>
+      <Btn size="sm" onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id }, keep: true })} data-testid="p360-add-deal">New deal</Btn></div>}
+    {next && closing === next.id && <ActivityDone a={next} onDone={() => setClosing(null)} />}
+  </div>
 }

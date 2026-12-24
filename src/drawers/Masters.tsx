@@ -19,6 +19,7 @@ import { addBranch, addItem, addParty, addWarehouse, customerDiscount, customerE
 import { contacts } from '../lib/crm'
 import { findPartyDupes } from '../lib/partyDupes'
 import { ActivityPanel } from './Crm'
+import { MergeButton, MergedNote } from './CustomerMore'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -949,7 +950,8 @@ function CustomerCrm({ id }: { id: string }) {
 }
 export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
   const { idx, openDrawer, act, server, serverAct, can } = useApp()
-  const p = idx.data[type].find(x => x.id === id)
+  // an inactive one still opens: its documents, balance and history stay
+  const p = (type === 'customers' ? idx.customers : idx.suppliers).get(id)
   if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
   const invs = type === 'customers' ? idx.data.invoices.filter(i => i.customerId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
   const pos = type === 'suppliers' ? idx.data.pos.filter(x => x.supplierId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
@@ -963,9 +965,11 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
         {type === 'customers' && !p.inactive && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
         {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}
         {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
-        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} /></Actions>}>
+        {type === 'customers' && <MergeButton p={p} />}
+        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></Actions>}>
       {server && <MasterApproval kind={type === 'customers' ? 'customer' : 'supplier'} id={p.id} />}
       <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
+      {type === 'customers' && <MergedNote p={p} />}
       {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
       <LicenceWarning expiry={p.tradeLicenceExpiry} />
       <PartyFinance side={type} id={p.id} />

@@ -88,7 +88,7 @@ interface MasterSpec { table: string; key: string; what: string; may: (p: Princi
 const party = (kind: 'customer' | 'supplier'): MasterSpec => ({
   table: 'party', key: 'id', what: kind === 'customer' ? 'customer' : 'supplier', extraWhere: `kind='${kind}'`, nameSql: 'name',
   may: p => can(p, 'crm', 'create') || can(p, kind === 'customer' ? 'sales' : 'procurement', 'create'),
-  refCols: ['customer_id', 'supplier_id', 'party_id', 'counterpart_id'], own: ['party_address', 'crm_contact'],
+  refCols: ['customer_id', 'supplier_id', 'party_id', 'counterpart_id', ...(kind === 'customer' ? ['merged_into'] : [])], own: ['party_address', 'crm_contact'],
 })
 const MASTERS: Record<string, MasterSpec> = {
   item: { table: 'item', key: 'sku', what: 'item', nameSql: "sku || ' · ' || name", may: p => can(p, 'inventory', 'create'),

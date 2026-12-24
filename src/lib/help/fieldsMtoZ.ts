@@ -71,6 +71,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'next-follow-up': 'The day to call this lead first. A call is booked for the owner on that day.',
   'new-status': 'The status every ticked lead gets.',
   'products-of-interest': 'What the lead asked about. The products can go on the deal when the lead is converted.',
+  'the-other-customer': 'The customer entered twice. It goes into the one you have open and is switched off.',
   'the-other-lead': 'The lead that is the same person or company. It goes into the lead you have open.',
   'next-step': 'What has to happen next to move the deal forward, and who does it.',
   'note': 'A note kept with the record for your team. Not printed unless the screen says so.',

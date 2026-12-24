@@ -79,14 +79,16 @@ const canSell = (p: Principal) => can(p, 'sales', 'create') || can(p, 'finance',
 function requireSell(p: Principal) { if (!canSell(p)) throw forbidden('Your role cannot raise sales documents.') }
 function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see sales.') }
 
-/** A customer to sell to. `settle`: an inactive customer may still pay what they owe. */
-export async function customer(tx: Tx, companyId: string, id: string, settle = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string; /** has deposits with something left on them */ held: boolean }>(
-    `SELECT id, name, active, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base,
+/** A customer to sell to. `settle`: an inactive customer may still pay what they owe. `finish`: a document that exists already
+ *  goes on, also where its customer was merged into another one since; only new documents go to the other one. */
+export async function customer(tx: Tx, companyId: string, id: string, settle: boolean | 'finish' = false) {
+  const r = await tx.query<{ id: string; name: string; active: boolean; merged: string | null; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string; /** has deposits with something left on them */ held: boolean }>(
+    `SELECT id, name, active, (SELECT m.code || ' · ' || m.name FROM party m WHERE m.company_id=$1 AND m.id=party.merged_into) AS merged, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base,
             EXISTS (SELECT 1 FROM party_advance a WHERE a.company_id=$1 AND a.kind='customer' AND a.party_id=party.id AND a.amount > COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=$1 AND u.advance_id=a.id), 0)) AS held FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
-  if (!c.active && !settle) throw badRequest(`${c.name} is inactive.`)
+  if (!c.active && c.merged && !settle) throw badRequest(`${c.name} was merged into ${c.merged}. Choose that customer.`)
+  if (!c.active && settle !== true && !c.merged) throw badRequest(`${c.name} is inactive.`)
   // MC-03: the party's currency is its preferred one, filled on new documents; any document may be in another
   return c
 }
@@ -851,7 +853,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
   const st = (await tx.query(`SELECT status FROM sales_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
   if (st !== 'confirmed' && st !== 'partly_invoiced') throw conflict(st === 'draft' ? 'Confirm the order before invoicing it.' : `A ${st.replace('_', ' ')} order cannot be invoiced.`)
   const o = (await readSO(tx, p.companyId, id))!
-  const c = await customer(tx, p.companyId, o.customerId)
+  const c = await customer(tx, p.companyId, o.customerId, 'finish')
   // Workflow Studio 2A: where the invoice comes first, goods still in the store can be invoiced too
   const canQty = (l: SLine) => b.delivered ? D(l.toInvoice) : canInvoiceQty(l)
   const want: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[] = b.lines ?? o.lines.filter(l => canQty(l).gt(0)).map(l => ({ lineNo: l.lineNo, qty: canQty(l) }))
@@ -1030,7 +1032,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
 export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string }, ip?: string) {
   const all = await multiOrders(tx, p, b.orders, 'invoiced')
   const base = all[0]!.o
-  const c = await customer(tx, p.companyId, base.customerId)
+  const c = await customer(tx, p.companyId, base.customerId, 'finish')
   const lines: Parameters<typeof postInvoice>[2]['lines'] = []
   const canQty = (l: SLine) => b.delivered ? D(l.toInvoice) : canInvoiceQty(l)
   const sent = new Map<string, Decimal>()
@@ -1337,7 +1339,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const claim = await tx.query(`UPDATE quotation SET status='accepted', version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This quotation is already ${q.status}.`)
       if (b.acceptedBy || b.acceptedOn) await tx.query('UPDATE quotation SET accepted_by=$3, accepted_on=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.acceptedBy || null, b.acceptedOn ?? null])
-      const c = await customer(tx, p.companyId, q.customerId)
+      const c = await customer(tx, p.companyId, q.customerId, 'finish')
       // ships from the warehouse quoted (UAT review F03); another only when the user picks it on accepting
       const whId = b.wh ?? q.wh
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
@@ -1420,7 +1422,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const qSnap = await proc.snapshotOf(tx, p.companyId, 'quotation', first.id)
       const qDef = await proc.docDef(tx, p.companyId, 'quotation', first.id)
       await proc.requireFields(tx, p, 'sales', 'sales_order', first.branchId, { customerRef: b.customerRef, notes: b.notes || 'from quotations' }, qDef)
-      const c = await customer(tx, p.companyId, first.customerId)
+      const c = await customer(tx, p.companyId, first.customerId, 'finish')
       const whId = b.wh ?? first.wh ?? qs.find(q => q.wh)?.wh
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
       const w = await warehouse(tx, p.companyId, whId)
@@ -1519,7 +1521,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const before = await readSO(tx, p.companyId, id)
       if (!before || !canBranch(p, before.branchId)) throw notFound('Sales order')
       if (before.status !== 'draft') throw conflict('Only a draft order can be edited.')
-      const c = await customer(tx, p.companyId, b.customerId)
+      const c = await customer(tx, p.companyId, b.customerId, b.customerId === before.customerId && 'finish')
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       await proc.requireFields(tx, p, 'sales', 'sales_order', w.branchId, { customerRef: b.customerRef, notes: b.notes }, await proc.docDef(tx, p.companyId, 'sales_order', id))
@@ -1554,7 +1556,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const creditMode = (await proc.docDef(tx, p.companyId, 'sales_order', id))?.rules.creditLimit ?? 'block'
       const claim = await tx.query(`UPDATE sales_order SET status='confirmed', credit_held=false, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
-      const c = await customer(tx, p.companyId, o.customerId)
+      const c = await customer(tx, p.companyId, o.customerId, 'finish')
       if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
       else if (gate.creditApproved) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: 'Approved through Workflow Studio', total: D(o.total).toFixed(2) }, ip)
       else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
@@ -1624,7 +1626,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1, customer_ref=COALESCE($4, customer_ref) WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version, b.customerRef ?? null])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await releaseReservations(tx, p.companyId, o)
-      const c = await customer(tx, p.companyId, o.customerId)
+      const c = await customer(tx, p.companyId, o.customerId, 'finish')
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)

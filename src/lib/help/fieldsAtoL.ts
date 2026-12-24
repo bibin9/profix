@@ -16,6 +16,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'added-by': 'The person who added the supporting document.',
   'added-on': 'The day the supporting document was added.',
   'address': 'The company\'s address as it should print on quotations, invoices and other documents.',
+  'address-name': 'What this address is called, for example Al Quoz store. It tells the customer\'s sites apart.',
   'address-line-1': 'Building, street or office number. Printed on documents and used on e-invoices.',
   'address-line-2': 'More of the address if needed, such as area or landmark. Optional.',
   'adjust-every-price-by': 'Raise or lower every price on the new list by this percentage of the source prices. Type 5 for 5% more, or -10 for 10% less. Leave 0 to copy the prices as they are.',

@@ -90,6 +90,8 @@ export interface Party {
   paymentTermsId?: string
   /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
   vatTreatment?: 'standard' | 'zero' | 'overseas'; country?: string
+  /** Customers (server mode): the customer this one was merged into, and when. Its own documents stay with it. */
+  mergedInto?: string; mergedOn?: string
   /** Switched off (server mode): out of lists and new documents; payments of open balances still go through. */
   inactive?: boolean
   /** New and not approved yet (server mode): it can be chosen, and the document waits for it. */

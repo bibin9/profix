@@ -123,7 +123,7 @@ export async function serviceRoutes(app: FastifyInstance) {
     let invoiceId: string | null = null, invoiceNo: string | null = null
     if (charge.gt(0)) {
       if (!canBill(p)) throw forbidden('Your role cannot invoice the customer. Resolve it at no charge, or ask Sales or Finance to resolve it.')
-      const cust = await customer(tx, p.companyId, c.customerId)
+      const cust = await customer(tx, p.companyId, c.customerId, 'finish')
       const emp = c.empId ? (await tx.query<{ branch_id: string }>('SELECT branch_id FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, c.empId])).rows[0] : undefined
       const whs = (await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM warehouse WHERE company_id=$1 AND active ORDER BY code', [p.companyId])).rows.filter(w => canBranch(p, w.branch_id))
       const wh = whs.find(w => w.branch_id === emp?.branch_id) ?? whs[0]

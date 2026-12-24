@@ -18,7 +18,7 @@ function body(component: string) {
 }
 /** panels that are not a saved document: entry forms, lists, masters, profiles and CRM records */
 const NOT_A_DOCUMENT = new Set(['item', 'deal', 'lead', 'bom', 'project', 'service', 'party', 'profile', 'account', 'group', 'grni', 'stock-figure',
-  'supplier-pay', 'employee', 'payslip', 'order-advance', 'ret-direct', 'doc-pick', 'rfq-ask', 'lead-import', 'lead-merge'])
+  'supplier-pay', 'employee', 'payslip', 'order-advance', 'ret-direct', 'doc-pick', 'rfq-ask', 'lead-import', 'lead-merge', 'customer-merge'])
 /** documents that post to the books: their ledger entries must show */
 const POSTS = ['transfer', 'grn', 'prn', 'ste', 'lcv', 'pdc', 'wo', 'claim', 'srn', 'invoice', 'bill', 'payment', 'journal', 'opening', 'asset', 'so', 'po', 'payroll']
 const views = [...drawers.matchAll(/case '([^']+)':\s*return (?:d\.draftOf \? <DraftLoader .*?<\/DraftLoader> : )?(?:SERVER \? <(\w+)[^:]*: )?<(\w+)/g)]

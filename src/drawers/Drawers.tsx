@@ -21,6 +21,7 @@ import { DealView, DealNew } from './Deals'
 import { ProfileView } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { LeadImport, LeadMerge } from './CrmLeads'
+import { CustomerMerge } from './CustomerMore'
 import { CampaignForm } from '../components/CampaignFields'
 import { ContactForm } from '../components/ContactFields'
 import { ReceiptNew, DocPick } from './Direct'
@@ -65,7 +66,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'unit-new', 'branch-new', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
-  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'campaign-new', 'contact-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
+  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
   'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
@@ -127,6 +128,7 @@ function one(d: DrawerSpec, k: string) {
     case 'lead': return <LeadView key={k} id={d.id} />
     case 'lead-new': return <LeadForm key={k} id={d.id} />
     case 'lead-import': return <LeadImport key={k} />
+    case 'customer-merge': return <CustomerMerge key={k} id={d.id} />
     case 'lead-merge': return <LeadMerge key={k} id={d.id} from={d.from} />
     case 'campaign-new': return <CampaignForm key={k} pick={d.pick} typed={d.typed} />
     case 'activity-new': return <ActivityForm key={k} id={d.id} due={d.due} time={d.time} type={d.type} related={d.related} />

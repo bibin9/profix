@@ -198,7 +198,7 @@ export async function crmRoutes(app: FastifyInstance) {
     const amount = b.amount && D(b.amount).gt(0) ? D(b.amount).toFixed(2) : null
     if (!lines.length && !amount) throw badRequest('Add item lines or an estimated amount.')
     const [currency, rate] = await fxCols(tx, p.companyId, b.fx)
-    if (b.contactId && !(await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND id=$2 AND party_id=$3', [p.companyId, b.contactId, b.customerId])).rowCount) throw badRequest('Choose a contact of the deal\'s customer.')
+    if (b.contactId && !(await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND id=$2 AND party_id IN ($3, (SELECT merged_into FROM party WHERE company_id=$1 AND id=$3))', [p.companyId, b.contactId, b.customerId])).rowCount) throw badRequest('Choose a contact of the deal\'s customer.')
     return { wh, lines, amount: lines.length ? null : amount, currency, rate, contactId: b.contactId || null }
   }
   const saveDealLines = async (tx: Tx, p: Principal, id: string, lines: Awaited<ReturnType<typeof cleanLines>>) => {

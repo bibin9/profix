@@ -3524,6 +3524,14 @@ button.p360-big { color: var(--teal-2); }
 .p360-meter.warn span { background: var(--amber); }
 .p360-meter.danger span { background: var(--red); }
 .p360-warn { color: var(--amber); }
+/* CRM stage 1: the buying pattern and CRM parts, and the other addresses */
+.p360-tags, .p360-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.p360-acts { margin-top: auto; }
+.p360-person { display: block; }
+.addr-list { list-style: none; margin: 0; padding: 0; }
+.addr-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line-2); }
+.addr-list li:last-child { border-bottom: 0; }
+.addr-list svg { margin-top: 3px; color: var(--text-2); }
 .p360-last { margin-top: auto !important; padding-top: 4px; color: var(--text-2); }
 html.dark .p360-part { background: var(--surface-2); border-color: var(--line); }
 html.dark .p360-tip { color: #E6ECF6; }
