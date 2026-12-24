@@ -1,0 +1,131 @@
+/* Slide arrows of the report screens (24 Dec): the arrow sits on the panel's edge, half way down, where the hand expects it */
+.report, .hub { --slide-top: 130px; }
+.report.builder { scroll-margin-top: var(--slide-top); }
+.slide-side { position: sticky; top: var(--slide-top, 12px); min-width: 0; }
+.slide-side > .card, .slide-side > nav, .slide-side > aside, .slide-side > section { position: static !important; }
+.slide-bar { position: relative; min-width: 0; padding-inline-end: 14px; }
+.slide-bar[hidden] { display: none; }
+.slide-arrow { position: absolute; inset-inline-end: -14px; top: min(50%, 300px); transform: translateY(-50%); width: 24px; height: 52px; padding: 0; display: inline-grid; place-items: center; z-index: 2;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--muted); cursor: pointer; box-shadow: 0 1px 4px rgba(16, 24, 40, .16); }
+.slide-side-end > .slide-arrow { inset-inline-end: auto; inset-inline-start: -14px; }
+.slide-bar > .slide-arrow { inset-inline-end: 2px; }
+.slide-arrow:hover, .slide-tab:hover { color: var(--text); border-color: var(--teal); }
+.slide-arrow:focus-visible, .slide-tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.slide-tab { position: sticky; top: var(--slide-top, 12px); display: grid; justify-items: center; align-content: start; gap: 8px; width: 34px; padding: 10px 0; border: 1px solid var(--line); border-inline-start: 3px solid var(--teal); border-radius: 8px;
+  background: var(--card); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; }
+.slide-tab-end { border-inline-start: 1px solid var(--line); border-inline-end: 3px solid var(--teal); }
+.slide-tab span { writing-mode: vertical-rl; }
+/* across the page (a filter bar, or a panel stacked above the page): the tab lies flat */
+.slide-tab-flat { position: static; display: inline-flex; align-items: center; justify-content: center; width: fit-content; padding: 7px 12px 7px 8px; }
+.slide-tab-flat span { writing-mode: horizontal-tb; }
+.slide-tab:has(+ .slide-bar) { margin-block: 8px; }
+/* a panel that is a row across the page: the arrow sits at its end, as on a filter bar */
+.slide-side.slide-row, .doc-lines-wide > .doc-aside.slide-row { position: relative; top: auto; padding-inline-end: 14px; }
+.slide-side.slide-row > .slide-arrow { inset-inline-end: 0; }
+/* stacked above or below the page: the arrow has a line of its own in the corner, never over a field */
+.slide-side.slide-stacked, .doc-grid > .doc-aside.slide-stacked { position: relative; top: 0; }
+.slide-side.slide-stacked > .slide-arrow { inset-inline: auto 8px; top: 8px; transform: none; width: 40px; height: 32px; }
+.slide-side.slide-stacked:not(.doc-aside) > :first-child { padding-block-start: 46px; }
+.slide-side.slide-stacked.doc-aside { padding-block-start: 46px; }
+[dir="rtl"] .slide-ic { transform: scaleX(-1); }
+.slide-out { animation: slide-out .2s ease-in forwards; }
+.slide-in { animation: slide-in .24s ease-out; }
+@keyframes slide-out { to { transform: translateX(var(--slide-to, -60%)); opacity: 0; } }
+@keyframes slide-in { from { transform: translateX(var(--slide-to, -60%)); opacity: 0; } }
+.slide-side-end { --slide-to: 60%; }
+[dir="rtl"] .slide-side, [dir="rtl"] .slide-bar { --slide-to: 60%; }
+[dir="rtl"] .slide-side-end { --slide-to: -60%; }
+@media (prefers-reduced-motion: reduce) { .slide-out, .slide-in { animation: none; } }
+@media (max-width: 1000px) {
+  .rb > .slide-tab { width: 100%; }
+  .rb .slide-bar > .slide-arrow { inset-inline-end: 8px; top: 8px; transform: none; width: 40px; height: 32px; }
+  .rb .slide-bar > .sr-filters { padding-block-start: 46px; }
+}
+@media (max-width: 760px) { .report, .hub { --slide-top: 190px; } }
+@media (max-width: 760px) { .hub > .slide-side, .hub > .slide-tab { display: none; } .hub > .slide-side-end { display: block; } .hub .slide-side-end > .slide-arrow { display: none; } }
+@media print { .slide-arrow, .slide-tab { display: none !important; } }
+
+/* Report builder: panel away, and the finished report on the whole page */
+.rb.rb-side-off { grid-template-columns: 34px minmax(0, 1fr); }
+.rb-side { grid-template-columns: minmax(0, 1fr); }
+.rb-side .rb-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rb-side .rb-dates input { min-width: 0; padding-inline: 8px 6px; }
+.slide-side > .rb-side { max-height: calc(100vh - 150px); }
+@media (max-width: 1000px) { .rb.rb-side-off { grid-template-columns: minmax(0, 1fr); } }
+.rb-on { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border-block-end: 1px solid var(--line); background: var(--surface-2); }
+.rb-on b { font-weight: 700; }
+.rb-on .btn { margin-inline-start: auto; }
+.rb-s-dates { display: flex; flex-wrap: wrap; gap: 10px; }
+.rb-s-dates .field { margin: 0; min-width: 160px; }
+@media print { .rb.rb-side-off { display: block; } }
+
+/* Report builder: the first page (name, kind of report, what it is about) */
+.rs { padding: 18px 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.rs-title { max-width: 520px; margin: 0; }
+.rs fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.rs legend { font-weight: 700; padding: 0; margin-block-end: 8px; }
+.rs-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.rs-kind { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 9px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+.rs-kind.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-soft); }
+.rs-kind.off { cursor: not-allowed; color: var(--muted); }
+.rs-kind:has(input:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
+.rs-kind input, .rs-src input { margin: 3px 0 0; width: 16px; height: 16px; flex: none; }
+.rs-kind .rs-what { grid-column: 2; font-size: 13px; color: var(--muted); }
+.rs-kind svg { grid-column: 1 / -1; width: 100%; height: 74px; margin-block-start: 6px; color: var(--teal); }
+.rs-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 14px 20px; }
+.rs-mod h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.rs-src { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.rs-src:hover { background: var(--surface-2); }
+.rs-src.on { background: var(--teal-soft); font-weight: 600; }
+.rs-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) { .rs { padding: 14px; } .rs-src { min-height: 40px; align-items: center; } .rs-src input { margin: 0; } .rs-acts .btn { flex: 1; justify-content: center; } }
+
+/* Report library: either side panel away */
+@media (min-width: 761px) {
+  .hub.hub-l-off { grid-template-columns: 34px minmax(0, 1fr) 280px; }
+}
+@media (min-width: 1181px) {
+  .hub.hub-r-off { grid-template-columns: 240px minmax(0, 1fr) 34px; }
+  .hub.hub-l-off.hub-r-off { grid-template-columns: 34px minmax(0, 1fr) 34px; }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  .hub.hub-l-off { grid-template-columns: 34px minmax(0, 1fr); }
+  .hub > .slide-side-end, .hub > .slide-tab-end { grid-column: 1 / -1; position: relative; }
+  .hub > .slide-tab-end { width: fit-content; display: flex; padding: 7px 12px; }
+  .hub > .slide-tab-end span { writing-mode: horizontal-tb; }
+}
+
+/* Every other screen with a side panel (24 Dec): the page takes the panel's room when it is slid away */
+.doc-grid.doc-side-off, .est-grid.est-sum-off, .cv-body.cv-side-off { grid-template-columns: minmax(0, 1fr) 34px; }
+.soa-layout.soa-list-off, .help-layout.help-toc-off, .ps-studio.ps-docs-off, .mis-work.mis-views-off { grid-template-columns: 34px minmax(0, 1fr); }
+@media (max-width: 1000px) { .doc-grid.doc-side-off { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1200px) { .est-grid.est-sum-off, .ps-studio.ps-docs-off { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .cv-body.cv-side-off { grid-template-columns: minmax(0, 1fr); } }
+.soa-layout > * { min-width: 0; }
+@media (max-width: 900px) { div.soa-layout, .soa-layout.soa-list-off, .mis-work.mis-views-off { grid-template-columns: minmax(0, 1fr); } .mis-work > .slide-side, .mis-work > .slide-tab { display: none; } }
+@media (max-width: 760px) { .help-layout.help-toc-off { grid-template-columns: minmax(0, 1fr); } }
+.soa-layout, .ps-studio, .help-layout, .mis-work, .est-grid { --slide-top: 130px; }
+/* a document whose side cards lie in a row after its lines */
+@media (min-width: 761px) {
+  .doc-grid.doc-lines-wide.doc-side-off { grid-template-columns: minmax(0, 1fr); }
+  .doc-lines-wide > .slide-tab { order: 1; margin-block-end: 14px; }
+}
+/* the step settings of the Workflow Studio chart keep the chart's height */
+.cv-body > .slide-side { position: relative; top: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+.cv-body > .slide-tab, .ip-body > .slide-tab { position: static; }
+.cv-body > .slide-side:not(.slide-stacked) > .slide-arrow { inset-inline-start: -17px; }
+/* the item finder: filters on one side, the item's details on the other */
+.ip-body > .slide-side { position: relative; top: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+.ip-body > .slide-tab { margin: 12px 6px; height: fit-content; }
+.ip-body.ip-l-off { grid-template-columns: 46px minmax(0, 1fr); }
+.ip-body.ip-has-detail.ip-l-off { grid-template-columns: 46px minmax(0, 1fr) 340px; }
+.ip-body.ip-has-detail.ip-has-insight.ip-l-off { grid-template-columns: 46px minmax(0, 1fr) 440px; }
+.ip-body.ip-has-detail.ip-r-off, .ip-body.ip-has-detail.ip-has-insight.ip-r-off { grid-template-columns: 230px minmax(0, 1fr) 46px; }
+.ip-body.ip-has-detail.ip-l-off.ip-r-off, .ip-body.ip-has-detail.ip-has-insight.ip-l-off.ip-r-off { grid-template-columns: 46px minmax(0, 1fr) 46px; }
+@media (max-width: 760px) { .ip-body.ip-l-off { grid-template-columns: minmax(0, 1fr); } .ip-body > .slide-tab { margin: 6px 12px; } .ip-body > .slide-side.slide-stacked > :first-child { padding-block-start: 12px; padding-inline-end: 60px; } }
+
+/* a list's search, tabs and dates */
+.toolbar.lt-bar { position: relative; }
+.toolbar.lt-bar:has(> .slide-arrow) { padding-inline-end: 30px; }
+.toolbar.lt-bar > .slide-arrow { inset-inline-end: 3px; width: 22px; height: 34px; }
+.toolbar.lt-away > :not(.slide-tab):not(.list-tools):not(.list-clear) { display: none; }

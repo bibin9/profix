@@ -7,6 +7,7 @@ import { t } from '../../lib/i18n'
 import { presets, type CompareMode } from './profit'
 import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
 import { grossProfitBridge, GP_LABEL } from '../../lib/moneyfigures'
+import { SlideBar } from '../../components/Slide'
 import './mis.css'
 
 /* ---------- page frame ---------- */
@@ -39,7 +40,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
   const [open, setOpen] = useState(moreCount > 0)
   const ps = presets(today)
   return (
-    <section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
+    <SlideBar testid="mis-filters"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
       <div className="mis-filter-row">
         <label className="mis-f"><span>{t('Period')}</span>
           <select value={p.preset} onChange={e => { const x = ps.find(q => q.id === e.target.value); set(x ? { preset: x.id, from: x.from, to: x.to } : { preset: 'custom' }) }} data-testid="mis-preset">
@@ -57,7 +58,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
       </div>
       {more && open && <div className="mis-filter-row mis-filter-more">{more}</div>}
       {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtRange(p.from, p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
-    </section>
+    </section></SlideBar>
   )
 }
 export function Select({ label, value, onChange, options, all = 'All', testid }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; name: string }[]; all?: string; testid?: string }) {

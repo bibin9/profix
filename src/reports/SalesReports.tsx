@@ -9,11 +9,12 @@ import { tCount, t as tAria } from '../lib/i18n'
 import { DataTable, toCsv } from '../components/DataTable'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, PageHeader } from '../components/ui'
+import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { cx, downloadText, today } from '../lib/util'
 import { downloadBytes } from '../lib/xlsx'
-import { MONTHS, builderLink, runSpec, sourceById } from './builder'
+import { MONTHS, builderLink, runSpec, sourceById } from './reportBuilder'
 import { outTable, tableXlsx } from './outTable'
-import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReports'
+import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReportRows'
 import { usePageExport } from '../lib/exportActions'
 import { ReportViz } from './rx/ReportViz'
 import { RxEmpty } from './rx/RxEmpty'
@@ -25,6 +26,7 @@ const firstOfYear = () => today().slice(0, 4) + '-01-01'
 export function SalesReportsPage() {
   const { idx, openDrawer, toast, can } = useApp()
   const [id, setId] = useState('all')
+  const side = useSlide('profix.salesReports.list')
   const [f, setF] = useState<SalesFilters>(() => ({ from: firstOfYear(), to: today(), code: '', detail: false }))
   const def = SALES_REPORTS.find(r => r.id === id)!
   const spec = useMemo(() => salesSpec(def, f), [def, f])
@@ -59,8 +61,8 @@ export function SalesReportsPage() {
         <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
         <h1>{def.name}</h1><div>{period}</div>
       </div>
-      <div className="rb">
-        <aside className="rb-side card" aria-label={tAria('Reports')}>
+      <div className={cx('rb', side.off && 'rb-side-off')}>
+        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="sr-list"><aside className="rb-side card" aria-label={tAria('Reports')}>
           {AREAS.map(a => (
             <div key={a} className="rb-block">
               <div className="rb-head"><b>{a}</b></div>
@@ -70,9 +72,9 @@ export function SalesReportsPage() {
                     <input type="radio" name="sr-report" checked={r.id === id} onChange={() => setId(r.id)} data-testid={`sr-${r.id}`} /> {r.name}</label></li>))}
               </ul>
             </div>))}
-        </aside>
+        </aside></SlideSide>
         <section className="rb-main">
-          <div className="card sr-filters" data-testid="sr-filters">
+          <SlideBar testid="sr-filters"><div className="card sr-filters" data-testid="sr-filters">
             {!def.fixed && def.spec.groupBy && <div className="sr-layout" role="radiogroup" aria-label={tAria('Layout')}>
               <label className="check"><input type="radio" name="sr-layout" checked={!f.detail} onChange={() => set({ detail: false })} data-testid="sr-summary" /> Summary</label>
               <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> Detailed</label>
@@ -95,7 +97,7 @@ export function SalesReportsPage() {
             {isTargets ? text('salesman', 'Salesman', 'salesman') : <>{text('docNo', 'Doc no', isSales ? 'invoice' : 'no')}
             {text('customer', 'Customer name', 'customer')}</>}
             {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}
-          </div>
+          </div></SlideBar>
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
             <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
           {!monthWise && <ReportViz rows={out.rows} fields={sourceById(spec.source)?.fields ?? []} dateField={sourceById(spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}

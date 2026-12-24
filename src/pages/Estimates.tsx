@@ -1,3 +1,4 @@
+import { SlideSide, useSlide } from '../components/Slide'
 import { ss } from '../lib/tenants'
 import { ItemOptions } from '../components/LazyOptions'
 import { useEffect, useMemo, useState } from 'react'
@@ -77,6 +78,7 @@ export function EstimatesPage() {
 }
 
 function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) => void }) {
+  const sum = useSlide('profix.estimates.sum')
   const { idx, act, user, busy, openDrawer, server, serverAct, toast, can } = useApp()
   const d = idx.data
   /** A change to the draft: on the local data in the demo; on the server, made on a copy and the draft saved whole. */
@@ -134,7 +136,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
       {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder="Why was it lost? e.g. price, programme" aria-label="Reason" /><Btn variant="danger" onClick={() => void stepTo(dd => loseEstimate(dd, e.id, lost, user.id), 'lose', { reason: lost }, 'Marked as lost.').then(r => { if (r) setLost(null) })} data-testid="est-lost-save">Mark lost</Btn></div>}
       {e.status === 'Submitted' && t.marginPct < min && <p className="warn-text small" data-testid="est-margin-warn">Margin {t.marginPct}% is under the {min}% minimum: only the owner can approve.</p>}
 
-      <div className="est-grid">
+      <div className={cx('est-grid', sum.off && 'est-sum-off')}>
         <div>
           <div className="est-terms">
             {([['overheadPct', 'Overheads %'], ['contingencyPct', 'Contingency %'], ['markupPct', 'Markup %']] as const).map(([k, label]) =>
@@ -182,7 +184,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
           </div>}
           {draft && <DrawingTakeoff estimateId={e.id} save={server ? edit : undefined} />}
         </div>
-        <aside className="est-sum" data-testid="est-summary">
+        <SlideSide s={sum} end stack={1200} label="Build-up" away="Slide the build-up away" back="Slide the build-up back" testid="est-side"><aside className="est-sum" data-testid="est-summary">
           <h4>Build-up</h4>
           <dl>
             <dt>Material</dt><dd>{fmtAED(t.material)}</dd><dt>Labour ({fmtNum(t.hours)} h)</dt><dd>{fmtAED(t.labour)}</dd><dt>Plant</dt><dd>{fmtAED(t.equipment)}</dd><dt>Subcontract</dt><dd>{fmtAED(t.sub)}</dd>
@@ -193,7 +195,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
           </dl>
           <h4><Package size={14} aria-hidden /> Material take-off</h4>
           {mto.length ? <ul className="est-mto">{mto.map(m => <li key={m.sku}><b>{m.sku}</b> {m.qty} <span className={cx('small', m.short ? 'warn-text' : 'muted')}>{m.short ? `${m.short} short` : 'in stock'}</span></li>)}</ul> : <p className="small muted">{e.supply === 'foc' ? 'Client supplies the materials.' : 'No stocked materials.'}</p>}
-        </aside>
+        </aside></SlideSide>
       </div>
     </Section>
   )

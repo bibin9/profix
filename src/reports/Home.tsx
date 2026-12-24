@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
 import { isScreenBased } from '../lib/screens'
-import { ScopeBadge } from '../components/ui'
+import { ChartLoading, ScopeBadge } from '../components/ui'
 import { RefreshRound } from '../components/ListTools'
 import { Delta, Spark, type Tone } from '../components/Kpi'
 import { CountUp, parseShown } from '../lib/motion'
@@ -375,7 +375,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   }
   const kpiCols = tab !== 'overview' && board.length % 3 === 0 ? 'kpis-3' : board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
-    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<div className="chart-loading" aria-busy="true" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
+    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<ChartLoading />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
   const anyWidget = widgets.some(w => !w.hidden && allowed(w))
   const company = data.company.name
 

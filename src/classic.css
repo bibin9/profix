@@ -108,6 +108,8 @@
   html[data-theme="classic"] .hd { --hd-bg: var(--face); --hd-text: var(--ink); --hd-text-2: var(--text-2); --hd-card: var(--paper); --hd-lav: var(--panel); --hd-teal: var(--panel); --hd-blue: var(--panel); --hd-lav-edge: var(--line); --hd-teal-edge: var(--line); --hd-blue-edge: var(--line); --hd-r: 0; }
   html[data-theme="classic"] .hd-head { background: var(--title); padding: 6px 10px; margin-bottom: 8px; }
   html[data-theme="classic"] .hd-head::after { display: none; }
+  /* the period list on Home is a white box here, so its white letters could not be read */
+  html[data-theme="classic"] .hd-period select { color: var(--ink); }
 
   html[data-theme="classic"] .list-search > input { border: 0; box-shadow: none !important; }
 

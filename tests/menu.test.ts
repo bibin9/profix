@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { MODULES, SIMPLE_SECTIONS, defaultPrefs, menuSections } from '../src/lib/store'
 import { TRANSACTIONS } from '../src/lib/transactions'
 import { MASTERS } from '../src/lib/masters'
-import { LIBRARY } from '../src/reports/builder'
+import { LIBRARY } from '../src/reports/reportBuilder'
 
 test('every-module menus are the default (13 Dec), in the asked order; the four menus are still a choice', () => {
   assert.equal(defaultPrefs().menu, 'full')
