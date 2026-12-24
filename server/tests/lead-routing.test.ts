@@ -13,7 +13,7 @@ before(async () => {
 })
 after(async () => teardown?.())
 const req = (method: 'GET' | 'POST' | 'PUT', url: string, cookie: string, payload?: object) => app.inject({ method, url, payload, headers: { cookie } })
-const lead = (city: string, owner = '') => req('POST', '/api/leads', SAL, { name: `Lead ${city} ${Math.random().toString(36).slice(2, 6)}`, company: 'Acme', email: '', phone: '0501234567', city, source: 'Website', rating: 'Warm', owner })
+const lead = (city: string, owner = '') => req('POST', '/api/leads', SAL, { name: `Lead ${city} ${Math.random().toString(36).slice(2, 6)}`, company: 'Acme', email: '', phone: '05' + String(10000000 + Math.floor(Math.random() * 89999999)), city, source: 'Website', rating: 'Warm', owner })
 
 test('manual by default: a new lead with no owner stays unassigned', async () => {
   const r = await req('GET', '/api/lead-routing', SAL); assert.equal(r.statusCode, 200, r.body); assert.equal(r.json().mode, 'manual')
@@ -27,6 +27,7 @@ test('by city, else in turn; a named owner is kept; Finance cannot change the ru
   const a = (await lead('sharjah')).json(); assert.equal(a.owner, 'Rohan Das'); assert.match(a.assignedBy, /Sharjah leads go to/)
   const b = (await lead('Dubai')).json(); const c = (await lead('Dubai')).json()
   assert.deepEqual([b.owner, c.owner], ['Aisha Khan', 'Rohan Das']); assert.match(b.assignedBy, /in turn/)
-  assert.equal((await lead('Dubai', 'Layla')).json().owner, 'Layla')
+  // CRM stage 0: a first name that is one user's becomes that user, shown by the full name
+  assert.equal((await lead('Dubai', 'Layla')).json().owner, 'Layla Haddad')
   assert.equal((await req('GET', '/api/lead-routing', SAL)).json().next, 0)
 })

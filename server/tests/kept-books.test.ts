@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
 import { withCompany } from '../src/db.js'
-import { setup, login } from './helpers.js'
+import { setup, login, PW } from './helpers.js'
 
 /* Performance test 24 Dec: after a save the screens read again only the lists made from a table that changed. What they
    then hold must be exactly what reading everything again would give, after every step of the main flows. */
@@ -82,6 +82,45 @@ test('through the sales and purchase flows the kept books equal a full read afte
   const exp = d.accounts.find(a => a.type === 'Expense' && !a.system)!.code
   await call('POST', '/journals', { branchId: d.branches[0]!.id, date: new Date().toISOString().slice(0, 10), narration: 'kept books', lines: [line(exp, '5.00', '0'), line(d.accounts.find(a => a.bank)!.code, '0', '5.00')] }); await step('a journal')
   assert.ok(most > 0)
+})
+
+test('leads and activities: after each CRM step only what was written is read, and the kept lists equal a full read', async () => {
+  cookie = await login(app, 'layla@marwacoast.example')
+  await same('starting')
+  const step = async (what: string, path?: string) => {
+    const n = await same(what)
+    if (path) { const q = n.quick.filter(a => a.startsWith(`GET ${path}`)); assert.equal(q.length, 1, `${what}: ${path} read once, and not whole again: ${q.join(', ')}`); assert.match(q[0]!, /changedSince=/) }
+  }
+  const lead = (more: object) => call<{ id: string; version: number }>('POST', '/leads', { name: 'Kept Lead', company: 'Kept Co', source: 'Website', ...more })
+  const a = await lead({ email: 'kept-a@kept.example' }); await step('a new lead', '/leads')
+  const b = await lead({ email: 'kept-b@kept.example', name: 'Kept Second', items: [{ sku: 'LED-12', qty: 2 }] }); await step('a second lead with an item', '/leads')
+  await call('POST', `/leads/${a.id}/status`, { status: 'Contacted' }); await step('a new status', '/leads')
+  const act = await call('POST', '/activities', { type: 'Call', subject: 'Kept call', due: '2027-02-01', related: { kind: 'lead', id: a.id } }); await step('a call booked', '/activities')
+  await call('POST', `/activities/${act.id}/complete`, { outcome: 'Wants a price', next: { type: 'Task', subject: 'Send it', due: '2027-01-15' } }); await step('the call held, and the next step', '/activities')
+  await call('POST', `/leads/${a.id}/merge`, { from: b.id, fields: [] }); await step('two leads merged')
+  await call('POST', `/leads/${a.id}/convert`, { deal: { title: 'Kept deal', stage: 'Qualified', amount: 900, expectedClose: '2027-03-01' } }); await step('the lead converted')
+})
+
+test('a team leader: people joining and leaving the team change what is seen, though no lead was written', async () => {
+  cookie = await login(app, 'layla@marwacoast.example')
+  const me = async (who: string) => ((await app.inject({ url: '/api/auth/me', headers: { cookie: await login(app, `${who}@marwacoast.example`) } })).json() as { user: { id: string } }).user.id
+  const [aisha, arjun, yousuf] = [await me('aisha'), await me('arjun'), await me('yousuf')]
+  await call('PUT', '/roles/kept-leader', { name: 'Kept leader', perms: { sales: ['view', 'create'], crm: ['view', 'create'] }, crmScope: 'team' })
+  await call('POST', '/users', { email: 'kept-leader@marwacoast.example', name: 'Kept Leader', roleId: 'kept-leader', branches: 'all', password: PW })
+  await owner.query(`UPDATE app_user SET must_change_pw=false WHERE email='kept-leader@marwacoast.example'`)
+  const boss = await login(app, 'kept-leader@marwacoast.example'), layla = cookie
+  const leader = await me('kept-leader')
+  // one lead each, equal in every way that is counted: only who owns it differs
+  await owner.query(`UPDATE crm_lead SET owner_id=NULL, owner=''  WHERE company_id='marwa' AND owner_id IN ($1,$2)`, [arjun, yousuf])
+  for (const [u, n] of [[arjun, 'Of Arjun'], [yousuf, 'Of Yousuf']] as const) { const l = await call('POST', '/leads', { name: n, company: n, email: `${u}@kept.example`, source: 'Website', ownerId: u }); await call('POST', '/activities', { type: 'Task', subject: n, due: '2027-02-02', ownerId: u, related: { kind: 'lead', id: l.id } }) }
+  let team = await call<{ id: string; version: number }>('POST', '/crm-setup/teams', { name: 'Kept team', managerId: leader, members: [arjun] })
+  const names = async () => (await get<{ name: string }[]>('/leads')).map(l => l.name).filter(n => n.startsWith('Of ')).sort()
+  const asLeader = async (what: string) => { cookie = boss; try { await same(what); return await names() } finally { cookie = layla } }
+  cookie = boss; forgetBooks(); await read(); assert.deepEqual(await names(), ['Of Arjun']); cookie = layla
+  team = await call('PUT', `/crm-setup/teams/${team.id}`, { name: 'Kept team', managerId: leader, members: [yousuf], version: team.version })
+  assert.deepEqual(await asLeader('one person out, another in'), ['Of Yousuf'])
+  await call('PUT', `/crm-setup/teams/${team.id}`, { name: 'Kept team', managerId: leader, members: [aisha], version: team.version })
+  assert.deepEqual(await asLeader('the team changed again'), [])
 })
 
 test('a change by anyone else, and one made straight in the database, are seen too', async () => {

@@ -52,6 +52,7 @@ import { pictureRoutes } from './routes/pictures.js'
 import { reportDataRoutes } from './routes/reportData.js'
 import { searchRoutes } from './routes/search.js'
 import { salesmenRoutes } from './routes/salesmen.js'
+import { salesGoalRoutes } from './routes/salesgoals.js'
 import { fxRoutes } from './routes/fx.js'
 import { mcRoutes } from './routes/mc.js'
 import { crmRoutes } from './routes/crm.js'
@@ -79,7 +80,14 @@ import { eInvSendRoutes } from './routes/einvSend.js'
 import { claimRoutes } from './routes/claims.js'
 import { recruitmentRoutes } from './routes/recruitment.js'
 import { estimateRoutes } from './routes/estimates.js'
+import { campaignRoutes } from './routes/campaigns.js'
+import { messageRoutes } from './routes/messages.js'
+import { ticketRoutes } from './routes/tickets.js'
+import { suggestionRoutes } from './routes/suggestions.js'
 import { crmPlusRoutes } from './routes/crmplus.js'
+import { leadToolRoutes } from './routes/leadtools.js'
+import { crmSetupRoutes } from './routes/crmsetup.js'
+import { customerMergeRoutes } from './routes/customermerge.js'
 import { homeRoutes } from './routes/home.js'
 import { homeFigureRoutes } from './routes/homeFigures.js'
 import { bankFeedRoutes } from './routes/bankfeed.js'
@@ -309,6 +317,13 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(recruitmentRoutes, { prefix: '/api' })
   await app.register(estimateRoutes, { prefix: '/api' })
   await app.register(crmPlusRoutes, { prefix: '/api' })
+  await app.register(campaignRoutes, { prefix: '/api' })
+  await app.register(messageRoutes, { prefix: '/api' })
+  await app.register(ticketRoutes, { prefix: '/api' })
+  await app.register(suggestionRoutes, { prefix: '/api' })
+  await app.register(leadToolRoutes, { prefix: '/api' })
+  await app.register(crmSetupRoutes, { prefix: '/api' })
+  await app.register(customerMergeRoutes, { prefix: '/api' })
   await app.register(homeRoutes, { prefix: '/api' })
   await app.register(homeFigureRoutes, { prefix: '/api' })
   await app.register(bankFeedRoutes, { prefix: '/api' })
@@ -317,6 +332,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(searchRoutes, { prefix: '/api' })
   await app.register(salesmenRoutes, { prefix: '/api' })
+  await app.register(salesGoalRoutes, { prefix: '/api' })
   await app.register(crmRoutes, { prefix: '/api' })
   await app.register(fxRoutes, { prefix: '/api' })
   await app.register(mcRoutes, { prefix: '/api' })

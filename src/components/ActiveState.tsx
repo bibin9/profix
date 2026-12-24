@@ -3,19 +3,20 @@ import { Power, EyeOff } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { setActiveOnServer } from '../lib/server'
 import { Badge, Btn, Modal } from './ui'
+import { tf } from '../lib/i18n'
 
 type Kind = 'items' | 'customers' | 'suppliers'
 const PERM = { items: ['inventory', 'create'], customers: ['crm', 'create'], suppliers: ['crm', 'create'] } as const
 const one = { items: 'item', customers: 'customer', suppliers: 'supplier' }
 
 /** Server mode: switch an item, customer or supplier off (or on again), from its own screen. */
-export function ActiveToggle({ kind, id, name, inactive }: { kind: Kind; id: string; name: string; inactive?: boolean }) {
+export function ActiveToggle({ kind, id, name, inactive, merged }: { kind: Kind; id: string; name: string; inactive?: boolean; /** merged into another customer: it stays inactive */ merged?: boolean }) {
   const { server, serverAct, can } = useApp()
   const [ask, setAsk] = useState(false)
   if (!server) return null
   const [m, a] = PERM[kind]
   const may = can(m, a) || (kind === 'customers' && can('sales', 'create')) || (kind === 'suppliers' && can('procurement', 'create'))
-  if (inactive) return <>{<Badge tone="amber">Inactive</Badge>}{may && <Btn icon={<Power size={15} />} onClick={() => void serverAct(() => setActiveOnServer(kind, id, true), `${name} is active again.`)} data-testid="active-on">Make active</Btn>}</>
+  if (inactive) return <>{<Badge tone="amber">Inactive</Badge>}{may && !merged && <Btn icon={<Power size={15} />} onClick={() => void serverAct(() => setActiveOnServer(kind, id, true), `${name} is active again.`)} data-testid="active-on">Make active</Btn>}</>
   if (!may) return null
   return <>
     <Btn icon={<EyeOff size={15} />} onClick={() => setAsk(true)} data-testid="active-off">Make inactive</Btn>
@@ -44,7 +45,7 @@ export function InactiveList({ kind }: { kind: Kind }) {
       <p className="small muted">Not shown in lists or on new documents. Their history and reports are unchanged.</p>
       <div data-testid="inactive-rows">{rows.map(r => <div key={key(r)} className="wh-row">
         <button className="link" onClick={() => { setOpen(false); openDrawer('sku' in r ? { kind: 'item', sku: r.sku } : { kind: 'party', type: kind as 'customers' | 'suppliers', id: r.id }) }}>{label(r)}</button>
-        {may && <Btn size="sm" onClick={() => void serverAct(() => setActiveOnServer(kind, key(r), true), `${r.name} is active again.`)} data-testid={`inactive-on-${key(r)}`}>Make active</Btn>}
+        {'mergedInto' in r && r.mergedInto ? <span className="muted small">{tf('Merged into {name}', { name: data.customers.concat(data.inactiveCustomers ?? []).find(c => c.id === r.mergedInto)?.name ?? '' })}</span> : may && <Btn size="sm" onClick={() => void serverAct(() => setActiveOnServer(kind, key(r), true), `${r.name} is active again.`)} data-testid={`inactive-on-${key(r)}`}>Make active</Btn>}
       </div>)}</div>
     </Modal>}
   </>
