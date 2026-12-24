@@ -980,7 +980,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose the date and the site, then click Start muster.', see: 'The crew from the site\'s last muster is listed, all marked P (present). Anyone on approved leave is left off.' },
       { do: 'Click H for a half day or A for absent. Double-click Overtime to enter extra hours on a full day (up to 8).', see: 'Hours and labour cost update on each line.' },
       { do: 'To add someone, choose them under Add a worker and click Add. A worker moved between two sites that day can be on both as a half day.' },
-      { do: 'If the site has a punching machine and its log is imported, click Fill from punching machine.', see: 'Everyone who punched is marked present, with overtime from their hours beyond the shift.' },
+      { do: 'If the site has a punching machine and its log is imported, click Fill from punching machine.', see: 'Everyone who punched is marked present, with overtime from their hours beyond the shift. Someone who checked in at the site by phone or by hand is marked too, and the list says so.' },
     ] },
     { title: 'Approve', clicks: [
       { do: 'Click Submit. The site engineer (HR post permission) clicks Approve.', see: 'Each worker\'s hours go on the project\'s timesheet: billable on time-and-materials projects, cost only on fixed-price ones.' },

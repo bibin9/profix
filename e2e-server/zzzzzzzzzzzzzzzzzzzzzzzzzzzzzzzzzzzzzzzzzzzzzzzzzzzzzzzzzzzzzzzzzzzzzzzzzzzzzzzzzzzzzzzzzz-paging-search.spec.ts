@@ -6,7 +6,7 @@ import { test, expect, type Browser, type Locator, type Page } from '@playwright
 /* 23 Dec request: paging and search on every recently built screen, with long lists and as each role that opens them.
    Runs last (its name), because it fills the sample company with hundreds of records. */
 const PW = 'Profix-e2e-2026'
-const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]*$/, '')}/profix_e2e`
+const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]*$/, '')}/${process.env.DB ?? 'profix_e2e'}`
 const SHOTS = process.env.PAGING_SHOTS
 const shot = async (page: Page, name: string) => { if (!SHOTS) return; if (!existsSync(SHOTS)) mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }) }
 const sql = (q: string) => execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-Atqc', q]).toString().trim()

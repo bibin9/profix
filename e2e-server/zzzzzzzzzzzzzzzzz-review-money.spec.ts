@@ -134,6 +134,10 @@ test('item 6: a receipt with money not matched to an invoice shows it under the 
 
 test('items 2 and 4: Home names gross profit on costed sales and says sales are before VAT and balances include VAT', async ({ page }) => {
   await signIn(page, 'layla')
+  // a sale of its own, so the card has a profit to name whichever files ran before this one
+  const cust = (await apiGet<{ customers: { id: string }[] }>(page, '/projects')).customers[0]!.id
+  await apiPost(page, '/sales-invoices', { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date()), customerId: cust, wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
+  await page.reload()
   const sales = page.getByTestId('home-kpi-sales')
   await expect(sales).toContainText('Net sales, before VAT')
   await expect(sales).toContainText('gross profit on costed sales')

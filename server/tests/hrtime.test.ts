@@ -122,3 +122,19 @@ test('punching machine on a site: its log becomes check-ins (double punch once, 
   assert.equal((await ok(get('/api/checkins', HR))).site.some((x: { empId: string }) => x.empId === E), false)
   assert.equal((await send('/api/punch-imports', { deviceId: dev, text: 'nonsense' }, HR)).statusCode, 400)
 })
+
+test('filling a muster marks everyone on the site once; only a punch on the machine is kept as from the device (audit OBS-002)', async () => {
+  // C is on the first site for half the day and checked in on the second by phone; E punched on the second site's machine
+  await ok(send('/api/checkins', { empId: C, time: '13:00', source: 'Mobile', projectId: PRJ2 }, HR))
+  const sheet = async () => (await ok(get(`/api/musters?date=${t}`, HR))).sheets.find((x: { projectId: string }) => x.projectId === PRJ2)
+  const s2 = await sheet(); assert.equal(s2.punches, 2); assert.equal(s2.otherCheckins, 1); assert.ok(s2.actions.includes('fill'))
+  assert.equal((await send(`/api/musters/${s2.id}/fill`, {}, SAL)).statusCode, 403)
+  assert.deepEqual(await ok(send(`/api/musters/${s2.id}/fill`, {}, HR)), { workers: 2, other: 1 })
+  const lines = (await sheet()).lines as { empId: string; mark: string; ot: number; fromDevice: boolean; punch: string }[]
+  assert.equal(lines.length, 2)
+  const c = lines.find(l => l.empId === C)!, e = lines.find(l => l.empId === E)!
+  assert.deepEqual([c.mark, c.ot, c.fromDevice, c.punch], ['H', 0, false, '13:00 (by phone)'])
+  assert.deepEqual([e.mark, e.fromDevice, e.punch], ['P', true, '08:01 – 18:30'])
+  // again: the same two people, not four
+  assert.deepEqual(await ok(send(`/api/musters/${s2.id}/fill`, {}, HR)), { workers: 2, other: 1 }); assert.equal((await sheet()).lines.length, 2)
+})

@@ -2,6 +2,7 @@ node_modules
 dist
 dist-single
 test-results
+test-results-isolated
 playwright-report
 *.tsbuildinfo
 .DS_Store
