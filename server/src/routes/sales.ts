@@ -107,12 +107,15 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
   if (fxRate) return priceLinesInCurrency(tx, p, cust, lines, fxRate, docDiscount, dp)
   const seen = new Set<string>()
   const pre = []
+  // the items of all lines at once, and each VAT code once (performance test, 24 Dec: three questions to the database for every line)
+  const items = new Map((await tx.query<{ sku: string; name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string; has_variants: boolean }>(
+    `SELECT i.sku, i.name, i.kind, i.active, i.has_variants, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku = ANY($2)`,
+    [p.companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, i]))
+  const taxes = new Map<string, Awaited<ReturnType<typeof taxCode>>>()
   for (const l of lines) {
     if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice. Put the total on one line.`)
     seen.add(l.sku)
-    const it = (await tx.query<{ name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string; has_variants: boolean }>(
-      `SELECT i.name, i.kind, i.active, i.has_variants, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2`,
-      [p.companyId, l.sku])).rows[0]
+    const it = items.get(l.sku)
     if (!it) throw notFound(`Item ${l.sku}`)
     if (it.has_variants) throw badRequest(`${l.sku} is a variant template. Choose one of its variants, such as ${l.sku}-…`)
     if (!it.active) throw badRequest(`${l.sku} is inactive.`)
@@ -126,7 +129,9 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     if (net.isNeg()) throw badRequest(`${l.sku}: the discount is more than the line amount.`)
     let code = l.taxCode ?? it.tax_code
     if (cust.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
-    pre.push({ unit: await saleUnitOf(tx, p.companyId, l.sku, l), sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax: await taxCode(tx, p.companyId, code) })
+    const unit = await saleUnitOf(tx, p.companyId, l.sku, l), tax = taxes.get(code) ?? await taxCode(tx, p.companyId, code)
+    taxes.set(code, tax)
+    pre.push({ unit, sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax })
   }
   let calc
   try { calc = calcDocument(pre.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount ?? 0, dp) }
@@ -150,9 +155,10 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
 async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], rate: Decimal, docDiscount?: Decimal, dp = 2) {
   // the item's own price (base currency) when a line gives none, in the document's currency
   const fxLines: LineInT[] = []
+  const own = new Map((await tx.query<{ sku: string; sale_price: string; min_price: string }>('SELECT sku, sale_price, min_price FROM item WHERE company_id=$1 AND sku = ANY($2)', [p.companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, i]))
   for (const l of lines) {
     if (l.unitPrice) { fxLines.push(l); continue }
-    const sp = (await tx.query<{ sale_price: string }>('SELECT sale_price FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku])).rows[0]
+    const sp = own.get(l.sku)
     fxLines.push({ ...l, unitPrice: sp ? r4(D(sp.sale_price).div(rate)) : undefined } as LineInT)
   }
   // checked and calculated in the document's currency, with no minimum price there (it is checked in base below)
@@ -160,7 +166,7 @@ async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment:
   const out = []
   for (const l of fx.lines) {
     const unitPrice = r4(l.unitPrice.mul(rate)), net = r2(l.net.mul(rate)), vat = r2(l.vat.mul(rate))
-    const min = (await tx.query<{ min_price: string }>('SELECT min_price FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku])).rows[0]?.min_price
+    const min = own.get(l.sku)?.min_price
     if (min && D(min).gt(0) && net.div(l.qty).lt(min)) throw conflict(`${l.sku} cannot be sold below ${D(min).toFixed(2)} a unit in the base currency after discount.`)
     const gross = r2(l.qty.mul(unitPrice))
     const discount = gross.gt(net) ? gross.minus(net) : D(0)
@@ -178,11 +184,14 @@ async function saleFacts(tx: Tx, companyId: string, priced: Awaited<ReturnType<t
 }
 
 async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string, priced: Awaited<ReturnType<typeof priceLines>>) {
-  let n = 0
-  for (const l of priced.lines)
-    await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-      [companyId, kind, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.tax.code, l.tax.rate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+  // all lines in one statement, numbered in the order given
+  const col = (f: (l: Priced) => unknown) => priced.lines.map(f)
+  await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix)
+                  SELECT $1, $2, $3, x.n, x.sku, x.description, x.qty, x.unit_price, x.discount, x.tax_code, x.vat_rate, x.net, x.vat, x.uom, x.uom_factor, x.uom_mix
+                    FROM unnest($4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::numeric[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[], $13::text[], $14::numeric[], $15::boolean[])
+                         WITH ORDINALITY AS x(sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix, n) ORDER BY x.n`,
+    [companyId, kind, id, col(l => l.sku), col(l => l.description), col(l => l.qty.toFixed(4)), col(l => l.unitPrice.toFixed(4)), col(l => l.discount.toFixed(2)), col(l => l.tax.code), col(l => l.tax.rate.toFixed(5)),
+      col(l => l.net.toFixed(2)), col(l => l.vat.toFixed(2)), col(l => l.unit.uom), col(l => l.unit.factor.toFixed(6)), col(l => l.unit.mix)])
   await tx.query(`UPDATE ${kind === 'q' ? 'quotation' : 'sales_order'} SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2`,
     [companyId, id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), priced.total.toFixed(2)])
 }
@@ -1528,16 +1537,24 @@ export async function salesRoutes(app: FastifyInstance) {
       else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
       const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, ip)
       const short: string[] = []
-      for (const l of [...o.lines].sort(bySku)) {
-        if (l.kind !== 'stock') continue
-        await tx.query('INSERT INTO stock_balance (company_id, sku, wh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [p.companyId, l.sku, o.wh])
-        const bal = (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [p.companyId, l.sku, o.wh])).rows[0]!
-        const take = Decimal.min(D(l.qty), Decimal.max(D(bal.on_hand).minus(bal.reserved), 0))
-        if (take.lt(l.qty)) short.push(`${l.sku} (${D(l.qty).minus(take).toFixed()} short)`)
-        if (take.gt(0)) await tx.query('UPDATE stock_balance SET reserved = reserved + $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, l.sku, o.wh, take.toFixed(4)])
-        // what is free is held for the order; the rest of the line is back-ordered until stock comes in
-        await tx.query(`UPDATE sales_line SET reserved_qty=$4, back_ordered_qty=$5 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`,
-          [p.companyId, id, l.lineNo, take.toFixed(4), D(l.qty).minus(take).toFixed(4)])
+      // the stock of all lines is held in one go: locked in the order of the item codes, as every other posting does, so two never wait for each other
+      const stock = o.lines.filter(l => l.kind === 'stock').sort(bySku), skus = [...new Set(stock.map(l => l.sku))]
+      if (stock.length) {
+        await tx.query('INSERT INTO stock_balance (company_id, sku, wh) SELECT $1, x.sku, $3 FROM unnest($2::text[]) WITH ORDINALITY AS x(sku, n) ORDER BY x.n ON CONFLICT DO NOTHING', [p.companyId, skus, o.wh])
+        const free = new Map((await tx.query<{ sku: string; on_hand: string; reserved: string }>('SELECT sku, on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku = ANY($2) AND wh=$3 ORDER BY sku COLLATE "C" FOR UPDATE', [p.companyId, skus, o.wh])).rows
+          .map(b => [b.sku, Decimal.max(D(b.on_hand).minus(b.reserved), 0)]))
+        const held = new Map<string, Decimal>(), lines: { no: number; take: Decimal; back: Decimal }[] = []
+        for (const l of stock) {
+          const left = free.get(l.sku)!, take = Decimal.min(D(l.qty), left)
+          if (take.lt(l.qty)) short.push(`${l.sku} (${D(l.qty).minus(take).toFixed()} short)`)
+          free.set(l.sku, left.minus(take)); held.set(l.sku, (held.get(l.sku) ?? D(0)).plus(take))
+          // what is free is held for the order; the rest of the line is back-ordered until stock comes in
+          lines.push({ no: l.lineNo, take, back: D(l.qty).minus(take) })
+        }
+        const taken = [...held].filter(([, q]) => q.gt(0))
+        if (taken.length) await tx.query('UPDATE stock_balance b SET reserved = b.reserved + x.qty FROM unnest($2::text[], $4::numeric[]) AS x(sku, qty) WHERE b.company_id=$1 AND b.sku=x.sku AND b.wh=$3', [p.companyId, taken.map(([k]) => k), o.wh, taken.map(([, q]) => q.toFixed(4))])
+        await tx.query(`UPDATE sales_line l SET reserved_qty=x.take, back_ordered_qty=x.back FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS x(no, take, back) WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id=$2 AND l.line_no=x.no`,
+          [p.companyId, id, lines.map(l => l.no), lines.map(l => l.take.toFixed(4)), lines.map(l => l.back.toFixed(4))])
       }
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, ip)
       await proc.event(tx, p, 'sales', 'sales_order.confirmed', { docType: 'sales_order', docId: id, docNo: o.docNo, branchId: o.branchId, title: `Sales order ${o.docNo} confirmed`, body: `${p.name} confirmed ${o.docNo} for ${o.customerName}: AED ${D(o.total).toFixed(2)}.` })

@@ -7,12 +7,12 @@ import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
-import { builderLink, sourceById } from '../builder'
+import { builderLink, sourceById } from '../reportBuilder'
 import { CATEGORIES, catOf, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 import { SavedReports } from '../SavedReports'
 import { useMedia } from '../../Shell'
-import { seen } from '../savedReports'
+import { seen } from '../savedReportList'
 
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
 

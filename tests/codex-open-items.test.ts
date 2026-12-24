@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { packProblem } from '../src/lib/units'
-import { LIBRARY } from '../src/reports/builder'
+import { LIBRARY } from '../src/reports/reportBuilder'
 
 // Codex report (14 Dec): a BOX holding 1 PCS was left out of the save without a word
 test('packProblem refuses a pack of 1, a pack with no unit, and a part size; accepts real packs and blank rows', () => {

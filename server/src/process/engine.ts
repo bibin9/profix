@@ -847,6 +847,15 @@ export async function event(tx: Tx, p: Principal, flow: Flow, ev: EventId, m: { 
 /** Is this request about something this person's branches see? Customers, suppliers and items belong to every branch. */
 export const sees = (p: Principal, r: Pick<Req, 'doc_type' | 'branch_id'>) => isMaster(r.doc_type) || canBranch(p, r.branch_id)
 
+/** The request, held for this decision. When several people decide it at the same moment, the ones who waited read it once
+ *  more, so they are told what happened to it and never that it does not exist (performance test, 24 Dec). */
+async function held(tx: Tx, p: Principal, requestId: string): Promise<Req> {
+  const read = async () => (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
+  const req = await read() ?? await read()
+  if (!req || !sees(p, req)) throw notFound('Approval request')
+  return req
+}
+
 /* ---- approval requests ----------------------------------------------------------------------------------- */
 const docLabel = (docType: DocType) => GATES[docType].doc
 /** What the history is kept under: a posting document waits as its draft. */
@@ -893,8 +902,7 @@ export async function createRequest(tx: Tx, p: Principal, docType: DocType, d: D
 
 /** Approve, reject (with a reason) or send back for revision (with a reason). */
 export async function decide(tx: Tx, p: Principal, requestId: string, decision: 'approved' | 'rejected' | 'sent_back', reason: string, ip?: string): Promise<{ status: string; level: number; changed?: string; /** approvals asked at the same time that are still missing */ waitingFor?: string; /** what the document did next by itself */ next?: string }> {
-  const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
-  if (!req || !sees(p, req)) throw notFound('Approval request')
+  const req = await held(tx, p, requestId)
   const n = await names(tx, p.companyId)
   await escalateDue(tx, p.companyId, [req], n)
   const d = (await docRows(tx, p.companyId, req.doc_type, [req.doc_id])).get(req.doc_id)
@@ -961,15 +969,13 @@ const bulkOk = (r: Pick<Req, 'rule' | 'doc_type'>) => !!r.rule.bulk && BULK_DOCS
 
 /** One of many approvals given at once: only where the rule the document was sent under allows it. Decided like any other. */
 export async function approveOneOfMany(tx: Tx, p: Principal, requestId: string, ip?: string): Promise<{ docNo: string; status: string; waitingFor?: string; changed?: string; next?: string }> {
-  const r = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
-  if (!r || !sees(p, r)) throw notFound('Approval request')
+  const r = await held(tx, p, requestId)
   if (!bulkOk(r)) throw conflict(`${r.doc_no} is approved on its own, not together with others.`)
   return { docNo: r.doc_no, ...await decide(tx, p, requestId, 'approved', '', ip) }
 }
 
 export async function withdraw(tx: Tx, p: Principal, requestId: string, ip?: string) {
-  const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
-  if (!req || !sees(p, req)) throw notFound('Approval request')
+  const req = await held(tx, p, requestId)
   if (req.requested_by !== p.userId) throw forbidden('Only the person who sent it for approval can take it back.')
   if (req.status !== 'pending') throw conflict(`${req.doc_no} is already ${req.status.replace('_', ' ')}.`)
   await tx.query(`UPDATE approval_request SET status='withdrawn', decided_at=now() WHERE company_id=$1 AND id=$2`, [p.companyId, req.id])
@@ -979,8 +985,7 @@ export async function withdraw(tx: Tx, p: Principal, requestId: string, ip?: str
 
 /** Move the level a request waits at to one person (an approver is away or has left). An administrator does this, with a reason. */
 export async function reassign(tx: Tx, p: Principal, requestId: string, userId: string, reason: string, ip?: string, level?: number) {
-  const req = (await tx.query<Req>('SELECT * FROM approval_request WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, requestId])).rows[0]
-  if (!req || !sees(p, req)) throw notFound('Approval request')
+  const req = await held(tx, p, requestId)
   if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can move an approval to someone else.')
   if (req.status !== 'pending') throw conflict(`${req.doc_no} is already ${req.status.replace('_', ' ')}.`)
   const n = await names(tx, p.companyId), to = n.users.get(userId)
@@ -1069,6 +1074,17 @@ export async function sweep(tx: Tx, companyId: string) {
   await remindDue(tx, companyId, reqs, n, await escalateDue(tx, companyId, reqs, n))
 }
 
+/** The same, before a list of approvals is shown: looked at first without locking anything, and only when one has come due since
+ *  the timer's last run is it escalated or reminded, so opening a list is a plain read (performance test, 24 Dec). */
+async function sweepIfDue(tx: Tx, companyId: string) {
+  const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status='pending' AND (jsonb_path_exists(rule, '$.levels[*].escalateAfterHours') OR jsonb_path_exists(rule, '$.levels[*].remindAfterHours'))`, [companyId])).rows
+  if (!reqs.length) return
+  const cals = await calendars(tx, companyId), now = new Date()
+  if (reqs.some(r => openSides(r).some(s => { const cal = calendarFor(cals, r.branch_id); if (core.isLate(s, cal, now)) return true
+    const due = core.remindersDue(s, cal, now, MOST_REMINDERS), had = r.reminders?.[s.current_level]
+    return due > 0 && !(had?.since === s.level_started_at.toISOString() && had.n >= due) }))) await sweep(tx, companyId)
+}
+
 /** A pending request stops counting the moment its document is changed, cancelled or moved on some other way. */
 export async function cancelPending(tx: Tx, p: Principal, docType: DocType, id: string, why: string, ip?: string) {
   const ctx = await loadCtx(tx, p.companyId)
@@ -1077,16 +1093,23 @@ export async function cancelPending(tx: Tx, p: Principal, docType: DocType, id: 
   if (r.rowCount) await audit(tx, p, 'approval_cancel', entityOf(docType), id, { approval: 'pending' }, { approval: 'cancelled', why }, ip)
 }
 
-/** The approvals list: waiting for me, sent by me, decided by me (My Tasks), and (for those who see the setup) everything, newest first. */
+/** The approvals list: waiting for me, sent by me, decided by me (My Tasks), and (for those who see the setup) everything, newest first.
+ *  Every one that waits is read, however many there are; of those decided, the latest 5,000 (performance test, 24 Dec: with thousands
+ *  waiting, the oldest were left out). */
 export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all' | 'done') {
-  await sweep(tx, p.companyId)
-  const reqs = (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND status NOT IN ('cancelled','withdrawn') AND ($2 <> 'mine' OR status='pending') AND ($2 <> 'sent' OR requested_by=$3)
-    AND ($2 <> 'done' OR EXISTS (SELECT 1 FROM approval_step s WHERE s.company_id=approval_request.company_id AND s.request_id=approval_request.id AND s.approver_id=$3)) ORDER BY (status='pending') DESC, requested_at DESC LIMIT 5000`, [p.companyId, scope, p.userId])).rows
+  await sweepIfDue(tx, p.companyId)
+  const read = async (more: string) => (await tx.query<Req>(`SELECT * FROM approval_request WHERE company_id=$1 AND ($2 <> 'sent' OR requested_by=$3)
+    AND ($2 <> 'done' OR EXISTS (SELECT 1 FROM approval_step s WHERE s.company_id=approval_request.company_id AND s.request_id=approval_request.id AND s.approver_id=$3)) AND ${more}`, [p.companyId, scope, p.userId])).rows
+  const reqs = await read(`status='pending' ORDER BY requested_at DESC`)
+  if (scope !== 'mine') reqs.push(...await read(`status NOT IN ('pending','cancelled','withdrawn') ORDER BY requested_at DESC LIMIT 5000`))
   if (!reqs.length) return []
   const n = await names(tx, p.companyId), dels = await delegations(tx, p.companyId)
-  const steps = (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2) ORDER BY at`, [p.companyId, reqs.map(r => r.id)])).rows
+  const allSteps = (await tx.query<Step>(`SELECT request_id, level_no, approver_id, acting_for, decision, reason, at FROM approval_step WHERE company_id=$1 AND request_id = ANY($2) ORDER BY at`, [p.companyId, reqs.map(r => r.id)])).rows
+  const byRequest = new Map<string, Step[]>()
+  for (const s of allSteps) { const l = byRequest.get(s.request_id); if (l) l.push(s); else byRequest.set(s.request_id, [s]) }
   const out = []
   for (const r of reqs) {
+    const steps = byRequest.get(r.id) ?? []
     const able = mine(r, n, dels, steps, p.userId), canDecide = able.length > 0
     const at = stageOf(r.rule, r.current_level), v = view(r, n, steps, canDecide), acting = able[0]?.actingFor
     if (scope === 'mine' && !canDecide) continue
@@ -1098,7 +1121,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
       requestedBy: n.users.get(r.requested_by)?.name ?? '', requestedAt: r.requested_at.toISOString(), decidedAt: r.decided_at?.toISOString() ?? null,
       waitingFor: v.waitingFor ?? null, dueAt: v.dueAt ?? null, actingFor: acting ? n.users.get(acting)?.name ?? null : null,
       message: v.message,
-      steps: steps.filter(s => s.request_id === r.id).map(s => ({ level: stageOf(r.rule, s.level_no).no, side: stageOf(r.rule, s.level_no).levels.length > 1 ? levelName(r.rule.levels[s.level_no - 1]!, n, { branch_id: r.branch_id, requested_by: r.requested_by, about: r.about }) : null, by: n.users.get(s.approver_id)?.name ?? '', actingFor: s.acting_for ? n.users.get(s.acting_for)?.name ?? null : null, decision: s.decision, reason: s.reason, at: s.at.toISOString() })),
+      steps: steps.map(s => ({ level: stageOf(r.rule, s.level_no).no, side: stageOf(r.rule, s.level_no).levels.length > 1 ? levelName(r.rule.levels[s.level_no - 1]!, n, { branch_id: r.branch_id, requested_by: r.requested_by, about: r.about }) : null, by: n.users.get(s.approver_id)?.name ?? '', actingFor: s.acting_for ? n.users.get(s.acting_for)?.name ?? null : null, decision: s.decision, reason: s.reason, at: s.at.toISOString() })),
       /** may be approved together with others */ bulk: canDecide && bulkOk(r),
       reassigned: sidesOf(r).some(s => !!s.reassigned_to),
       actions: [...(canDecide ? ['approve', 'reject', 'send_back'] : []), ...(r.status === 'pending' && r.requested_by === p.userId ? ['withdraw'] : []), ...(r.status === 'pending' && can(p, 'settings', 'create') && sees(p, r) ? ['reassign'] : [])],
