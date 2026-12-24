@@ -72,6 +72,8 @@ test('Owner: report builder and sales reports keep their own formatted Excel ins
   expect(c.name).toMatch(/\.csv$/)
 
   await page.goto('/#/reports/builder')
+  // 24 Dec: a new report starts on a first page (name, kind, what it is about)
+  await page.getByTestId('rs-go').click()
   await expect(page.getByTestId('rb-save')).toBeVisible()
   await oneExport(page)
   await expect(page.getByTestId('rb-email')).toBeVisible()

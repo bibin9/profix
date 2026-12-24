@@ -1,3 +1,5 @@
+import { cx } from '../lib/util'
+import { SlideSide, useSlide } from './Slide'
 import { WrapSelect } from './MasterSelect'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -49,6 +51,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   /** the basket as it was when the picker was last closed without adding, and where to keep it on close */
   kept?: Basket[]; onKeep?: (b: Basket[]) => void
 }) {
+  const filtersSide = useSlide('profix.picker.filters'), detailSide = useSlide('profix.picker.detail')
   const { server, idx, toast, can } = useApp()
   // who each item was bought from and at what price: purchase prices are cost, so purchasing and finance only
   const seesBuying = can('procurement', 'view') || can('finance', 'view')
@@ -244,8 +247,8 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
           <button type="button" className="icon-btn" aria-label={t('Close')} onClick={onClose} data-testid="ip-close"><X size={18} /></button>
         </header>
 
-        {mode === 'search' ? <div className={wide ? (insight ? 'ip-body ip-has-detail ip-has-insight' : 'ip-body ip-has-detail') : 'ip-body'}>
-          <aside className="ip-filters" aria-label={t('Filters')} data-testid="ip-filters">
+        {mode === 'search' ? <div className={cx('ip-body', wide && 'ip-has-detail', wide && insight && 'ip-has-insight', filtersSide.off && 'ip-l-off', wide && detailSide.off && 'ip-r-off')}>
+          <SlideSide s={filtersSide} stack={760} label="Filters" away="Slide the filters away" back="Slide the filters back" testid="ip-side"><aside className="ip-filters" aria-label={t('Filters')} data-testid="ip-filters">
             {facets.length === 0 && <p className="muted small">{t('Filters appear here from what you search: brand, category, colour, size and more.')}</p>}
             {facets.map((f, n) => <details key={f.key} open={(!phone && n < 4) || (f.values.some(v => isOn(f, v.value)) && !(phone && cat && view === 'table'))} className="ip-facet" data-testid={`ip-facet-${f.key}`}>
               <summary>{t(f.label)}</summary>
@@ -253,7 +256,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                 <input type="checkbox" checked={isOn(f, v.value)} onChange={() => toggleFacet(f, v.value)} data-testid={`ip-f-${f.key}-${v.value}`} />
                 <span className="ip-fv">{v.label ?? v.value}</span><span className="muted small">{v.count}</span></label></li>)}</ul>
             </details>)}
-          </aside>
+          </aside></SlideSide>
           <div className="ip-main">
             <label className="ip-search"><Search size={16} aria-hidden />
               <input ref={searchRef} value={q} onChange={e => typeQ(e.target.value)} onKeyDown={onSearchKey} placeholder={t('Type any words, a code or scan a barcode: e.g. ball pen 0.7 blue')}
@@ -320,10 +323,10 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
               <button type="button" className="btn btn-sm" disabled={offset + PAGE >= total} onClick={() => { setOffset(offset + PAGE); setActive(-1) }} data-testid="ip-next">{t('Next')} <ChevronRight size={14} /></button>
             </div>}
           </div>
-          {wide && <aside className="ip-detail" aria-label={t('Item details')} aria-live="polite" data-testid="ip-detail">
+          {wide && <SlideSide s={detailSide} end label="Item details" away="Slide the item details away" back="Slide the item details back" testid="ip-info"><aside className="ip-detail" aria-label={t('Item details')} aria-live="polite" data-testid="ip-detail">
             {peekSku ? <>{insight && <ItemInsight key={`ii-${peekSku}`} sku={peekSku} mode={insight.mode} party={insight.party} />}<RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" /></>
               : <p className="muted small">{t('Point at an item, or move to it with the arrow keys, to see all its details here.')}</p>}
-          </aside>}
+          </aside></SlideSide>}
         </div> : <PasteRows ctx={ctx} local={local} server={server} allow={allow} onTake={(rs) => {
           setBasket(bs => {
             let out = [...bs]

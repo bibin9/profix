@@ -245,9 +245,11 @@ export const DEC22_SCREENS: Record<string, Add> = {
   ], flows: ['amend-delete'] },
   'reports:builder': { steps: [
     { title: 'Build it step by step', clicks: [
-      { do: 'The builder opens on five steps. In Step 1 pick the columns: click one under Available columns and add it to Display columns. Double-click moves it across too.' },
-      { do: 'In the next steps add filters, choose a column to group by, choose what to total, and pick a chart. Skip any step you do not need.' },
-      { do: 'Click Run report.', see: 'The steps fold and the report shows below them.' },
+      { do: 'A new report starts on a first page: type its name, choose the kind (List, Summary, Matrix or Month wise) and what it is about, then click Continue to the steps.' },
+      { do: 'In Step 1 pick the columns: click one under Available columns and add it to Display columns. Double-click moves it across too.' },
+      { do: 'In the next steps set the dates and filters, choose a column to group by, choose what to total, and pick a chart. Skip any step you do not need.' },
+      { do: 'Click Run report.', see: 'The steps slide away and the report takes the whole page. Click the Steps arrow at the side to bring them back.' },
+      { do: 'On any screen, a round arrow on the edge of a side panel or filter bar slides it away, so the page takes the whole width.', see: 'The small tab left there brings it back, with your filters as they were.' },
       { do: 'To drag fields into boxes instead, choose Drag and drop under Builder layout.', see: 'Your choice is remembered.' },
     ] },
   ] },
