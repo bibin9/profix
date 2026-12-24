@@ -109,5 +109,14 @@ export function isWrongAddress(hash: string, isModule: (m: string) => boolean, i
   if (!first || KEPT_ADDRESSES.has(first)) return false
   return !isModule(first) && !(!h.slice(first.length).replace(/^\//, '') && isAlias(first))
 }
+/** The modules whose screens are listed one by one in App. A page they do not have used to open the last one in that list
+ *  (Company Profile, the Dashboard, All Masters or All Transactions) with no word of why; the other modules already say
+ *  Page not found by themselves (UAT 24 Dec). */
+const LISTED_MODULES = new Set(['reports', 'settings', 'masters', 'transactions'])
+/** True when an address names one of those modules and a page it does not have (#/settings/no-such-page). No page at all
+ *  opens the module as before. `isPage` knows the module's own screens and `isAlias` the addresses that lead elsewhere. */
+export function isWrongPage(module: string, page: string | undefined, isPage: (m: string, p: string) => boolean, isAlias: (m: string, p: string) => boolean): boolean {
+  return !!page && LISTED_MODULES.has(module) && !isPage(module, page) && !isAlias(module, page)
+}
 /** Addresses that are not screens but are used on purpose: the platform console and the old landing link. */
 const KEPT_ADDRESSES = new Set(['admin', 'home', 'main'])

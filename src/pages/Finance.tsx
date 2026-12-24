@@ -17,7 +17,7 @@ import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLos
 import { useGridControls } from '../components/GridControls'
 import { useJustCreated } from '../components/justCreated'
 import { DataTable, toCsv, type Col, type Row, type Sort } from '../components/DataTable'
-import { Btn, PageHeader, Section, StatusBadge, EmptyState } from '../components/ui'
+import { Btn, PageHeader, Section, StatusBadge, EmptyState, ChartLoading } from '../components/ui'
 import { DensityToggle } from '../components/TableBits'
 import { RefreshButton } from '../components/ListTools'
 import { useListColumns } from '../components/ColumnChooser'
@@ -516,7 +516,7 @@ export function BankCash() {
           return <button key={b.code} className={cx('bank-card', account === b.code && 'on', round2(bal) < 0 && 'is-neg')} onClick={() => setAccount(b.code)} data-testid={`bank-${b.code}`}><Landmark size={18} /><span><small>{b.code} · {tAccount(b.name)}</small><b>{fmtAED(bal)}</b>{round2(bal) < 0 && <small className="bank-neg-tag">{tr('Below zero')}</small>}</span></button>
         })}
       </div>
-      {canSee('finance') && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
+      {canSee('finance') && <Suspense fallback={<ChartLoading />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
       <Section title="Reconciliation" className="rec-card">
         <div className="rec-grid">
           <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>
