@@ -1,5 +1,5 @@
 import { RelatedDocs } from './Related'
-import { BranchField, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
+import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
@@ -113,7 +113,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
   // BRD 20 Dec (BR-105): the same form changes a draft or open enquiry (server); the customer stays
   const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort(), me = useMeAsOwner()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN' })
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse) })
   const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}) })))
   const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
@@ -173,7 +173,7 @@ export function QuoteNew({ fromEnquiry, customerId, editId }: { fromEnquiry?: st
   }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
-  const [f, setF] = useState({ customerId: editing?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: editing?.wh || (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN') })
+  const [f, setF] = useState({ customerId: editing?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: editing?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
   const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))

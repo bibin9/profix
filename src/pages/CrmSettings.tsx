@@ -45,7 +45,7 @@ function Stages({ canEdit }: { canEdit: boolean }) {
   }
   return <Section title="Pipeline stages" actions={canEdit ? <Btn size="sm" icon={<Plus size={14} />} onClick={() => setDraft([...rows, { key: '', label: '', probability: 50, committed: false, active: true }])} data-testid="stage-add">Add a stage</Btn> : undefined}>
     <p className="small muted">{tr('A deal moves through the open stages in this order, then to Won or Lost, which are always there. The chance of winning weights the pipeline and the forecast.')}</p>
-    <div className="table-wrap"><table className="dt line-table" data-testid="stage-table">
+    <div className="table-wrap"><table className="dt line-table stage-table" data-testid="stage-table">
       <thead><tr>{canEdit && <th>{tr('Order')}</th>}<th>{tr('Stage')}</th><th className="num">{tr('Chance of winning %')}</th><th>{tr('Committed in the forecast')}</th><th className="num">{tr('Deals now')}</th><th>{tr('In use')}</th></tr></thead>
       <tbody>{rows.map((s, i) => <tr key={s.key || `new-${i}`} data-testid={`stage-row-${i}`}>
         {canEdit && <td><span className="row-btns">
@@ -96,7 +96,7 @@ function Teams() {
       <div className="form-grid">
         <Field label="Team name"><input value={f.name} maxLength={80} onChange={e => setF({ ...f, name: e.target.value })} data-testid="team-name" /></Field>
         <Field label="Manager"><WrapSelect value={f.managerId} onChange={e => setF({ ...f, managerId: e.target.value, members: f.members.filter(m => m !== e.target.value) })} data-testid="team-manager"><option value="">{tr('Choose a person')}</option>{listed.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
-        <Field label="Members" wide><div className="chips" data-testid="team-members">{listed.filter(p => p.id !== f.managerId).map(p => <label key={p.id} className="check"><input type="checkbox" checked={f.members.includes(p.id)} onChange={e => setF({ ...f, members: e.target.checked ? [...f.members, p.id] : f.members.filter(m => m !== p.id) })} /> {p.name}</label>)}</div></Field>
+        <div className="field field-wide" role="group" aria-label={tr('Members')}><span className="field-label">{tr('Members')}</span><div className="chips" data-testid="team-members">{listed.filter(p => p.id !== f.managerId).map(p => <label key={p.id} className="check"><input type="checkbox" checked={f.members.includes(p.id)} onChange={e => setF({ ...f, members: e.target.checked ? [...f.members, p.id] : f.members.filter(m => m !== p.id) })} /> {p.name}</label>)}</div></div>
         <label className="check"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} data-testid="team-active" /> {tr('Active')}</label>
       </div>
     </Modal>}
@@ -119,7 +119,7 @@ function Owners() {
   return <Section title="Match owners">
     <p className="small muted">{tr('Records added before owners were users keep the name that was typed. Choose the user each name stands for, so team and own-record access work for them too.')}</p>
     {!rows ? <p className="muted">{tr('Loading…')}</p> : !rows.length ? <EmptyState title="Every record has an owner who is a user">{tr('There is nothing to match.')}</EmptyState>
-      : <div className="table-wrap"><table className="dt line-table" data-testid="match-table"><thead><tr><th>{tr('Name typed')}</th><th className="num">{tr('Leads')}</th><th className="num">{tr('Deals')}</th><th className="num">{tr('Activities')}</th><th className="num">{tr('Enquiries')}</th><th>{tr('Belongs to')}</th><th aria-label={tr('Match')} /></tr></thead>
+      : <div className="table-wrap"><table className="dt line-table stage-table" data-testid="match-table"><thead><tr><th>{tr('Name typed')}</th><th className="num">{tr('Leads')}</th><th className="num">{tr('Deals')}</th><th className="num">{tr('Activities')}</th><th className="num">{tr('Enquiries')}</th><th>{tr('Belongs to')}</th><th aria-label={tr('Match')} /></tr></thead>
         <tbody>{rows.map(r => <tr key={r.owner}><td><b>{r.owner}</b></td><td className="num">{r.leads}</td><td className="num">{r.deals}</td><td className="num">{r.activities}</td><td className="num">{r.enquiries}</td>
           <td><WrapSelect value={pick[r.owner] ?? ''} aria-label={tf('User for {name}', { name: r.owner })} onChange={e => setPick({ ...pick, [r.owner]: e.target.value })} data-testid={`match-user-${r.owner}`}><option value="">{tr('Choose a person')}</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></td>
           <td>{pick[r.owner] && <Btn size="sm" variant="primary" disabled={busy} onClick={() => void match(r.owner)} data-testid={`match-save-${r.owner}`}>Match</Btn>}</td></tr>)}</tbody></table></div>}

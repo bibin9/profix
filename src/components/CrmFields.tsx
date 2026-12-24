@@ -5,6 +5,8 @@ import { CRM_OWNERS } from '../lib/crm'
 import { Field } from './ui'
 import { MasterSelect, WrapSelect } from './MasterSelect'
 
+/** The store a new sales document starts with: the one picked at the top, the sample company's main store, or the first the user has. */
+export const firstStore = (stores: { id: string }[], picked: string) => (picked !== 'all' ? picked : stores.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : stores[0]?.id ?? '')
 export interface OwnerPick { owner: string; ownerId?: string }
 const firstName = (n: string) => n.split(' ')[0]
 /** Who a new record starts with: the user, or nobody when the assignment rules pick. */

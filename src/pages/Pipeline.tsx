@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Plus, ChevronLeft, ChevronRight, CalendarClock, FileText, Search } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { dealValue, moveDeal, convertDeal } from '../lib/engine'
@@ -67,7 +67,7 @@ export function Pipeline() {
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{owners.map(o => <option key={o}>{o}</option>)}</select></label>
         <span className="chips-count">Values exclude VAT · probability: {openStages(idx.data).map(s => `${s.label} ${s.probability}%`).join(', ')}</span>
       </div>
-      <div className="board" role="list" aria-label="Pipeline stages">
+      <div className="board" style={{ '--cols': columns.length } as CSSProperties} role="list" aria-label="Pipeline stages">
         {columns.map(({ key: stage, label }, ci) => {
           const col = deals.filter(d => d.stage === stage).sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
           const total = col.reduce((s, d) => s + dealValue(d), 0)

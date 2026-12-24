@@ -13,7 +13,7 @@ import { convertDealOnServer, dealOnServer, dealStageOnServer } from '../lib/ser
 import { createDeal, moveDeal, convertDeal, dealValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
 import { boardStages, openStages, stageLabel, stageProb } from '../lib/stages'
-import { BranchField, OwnerField, useBranchName, useMeAsOwner, type BranchPick, type OwnerPick } from '../components/CrmFields'
+import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick, type OwnerPick } from '../components/CrmFields'
 import { type DealStage } from '../lib/types'
 import { Drawer, Field, KV, Section, Badge } from '../components/ui'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
@@ -91,7 +91,7 @@ export function DealView({ id }: { id: string }) {
 export function DealNew({ preset }: { preset?: { stage?: string; customerId?: string } }) {
   const { idx, act, openDrawer, prefs, server, serverAct } = useApp()
   const me = useMeAsOwner(), stages = openStages(idx.data)
-  const [f, setF] = useState({ title: '', customerId: preset?.customerId ?? '', ...me as OwnerPick, branchId: undefined as BranchPick, stage: (preset?.stage ?? stages[0].key) as DealStage, expectedClose: addDays(today(), 30), wh: prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN', source: 'Referral', nextStep: '', contactId: '' })
+  const [f, setF] = useState({ title: '', customerId: preset?.customerId ?? '', ...me as OwnerPick, branchId: undefined as BranchPick, stage: (preset?.stage ?? stages[0].key) as DealStage, expectedClose: addDays(today(), 30), wh: firstStore(idx.data.warehouses, prefs.warehouse), source: 'Referral', nextStep: '', contactId: '' })
   const [mode, setMode] = useState<'items' | 'amount'>('items')
   const [amount, setAmount] = useState(0)
   const [lines, setLines] = useState<EditLine[]>([])
