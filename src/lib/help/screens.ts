@@ -574,6 +574,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Paid on is what the rate is taken on: money collected, sales invoiced or gross profit. You can add an amount for each new customer.' },
       { do: 'To change who looks after a customer, open the customer in CRM and set Salesperson.' },
     ] },
+    { title: 'Take commission back on returns', clicks: [
+      { do: 'Finance ticks Commission is taken back when a sale is returned.', see: 'It starts with the first month that is not approved yet.' },
+      { do: 'Click Details on a salesperson to see each credit note or refund that was taken back. What a month did not earn enough for comes off the next one.' },
+    ] },
     { title: 'Let the sales manager agree first', clicks: [
       { do: 'Finance ticks The sales manager agrees each month before it is approved.' },
       { do: 'The sales manager opens the month and clicks Agree.', see: 'Finance now sees Approve. If a figure changes before that, the month has to be agreed again.' },

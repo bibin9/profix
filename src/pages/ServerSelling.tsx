@@ -3,7 +3,7 @@ import { BadgePercent, Box, CheckCircle2, Layers, PackageCheck, Plus, Tag, Targe
 import { useApp } from '../lib/store'
 import {
   templatesOnServer, templateOnServer, createTemplateOnServer, makeVariantsOnServer, repriceTemplateOnServer,
-  commissionsOnServer, setCommissionPlanOnServer, approveCommissionsOnServer, agreeCommissionsOnServer, commissionAgreeFirstOnServer, type CommissionBasis,
+  commissionsOnServer, setCommissionPlanOnServer, approveCommissionsOnServer, agreeCommissionsOnServer, commissionAgreeFirstOnServer, commissionTakeBackOnServer, type CommissionBasis,
   packagesOnServer, packOnServer, shipOnServer, deliverPackageOnServer, unpackOnServer,
   type STemplate, type SCommissions, type SPackage, type SPackQueue,
 } from '../lib/server'
@@ -124,6 +124,8 @@ export function ServerCommissionsPage() {
   useEffect(() => { void reload() }, [month, idx.data])
   const lines = c?.lines ?? []
   const collected = lines.reduce((s, l) => s + n(l.collected), 0), other = lines.some(l => l.basis !== 'collections')
+  // what counts for the rate and the target is what is left after returns (CRM stage 3d)
+  const net = (l: SCommissions['lines'][number]) => Math.max(0, n(l.collected) - n(l.returned)), back = lines.some(l => n(l.returned) !== 0)
   const sel = lines.find(l => l.userId === open)
   const plan = (id: string) => c?.plans.find(p => p.userId === id)
   const canPlans = !!c?.actions.includes('plans')
@@ -137,7 +139,7 @@ export function ServerCommissionsPage() {
       <div className="kpis kpis-4">
         <Kpi icon={<Wallet size={18} />} label={other ? 'Earned on' : 'Collected'} value={fmtAED(collected)} sub={other ? 'collected, invoiced or profit, as each plan says' : `on salespeople's invoices, ${monthLabel(month)}`} />
         <Kpi icon={<BadgePercent size={18} />} label="Commission" value={fmtAED(n(c?.total))} sub={(k => `${k} ${k === 1 ? 'salesperson' : 'salespeople'}`)(lines.filter(l => n(l.commission) > 0).length)} testid="com-total" />
-        <Kpi icon={<Target size={18} />} label="On target" value={`${lines.filter(l => { const p = plan(l.userId); return p && n(p.target) > 0 && n(l.collected) >= n(p.target) }).length} of ${c?.plans.length ?? 0}`} sub="collected at least the target" />
+        <Kpi icon={<Target size={18} />} label="On target" value={`${lines.filter(l => { const p = plan(l.userId); return p && n(p.target) > 0 && net(l) >= n(p.target) }).length} of ${c?.plans.length ?? 0}`} sub="collected at least the target" />
         <Kpi icon={<CheckCircle2 size={18} />} label={c?.run ? 'Approved' : 'Not approved yet'} value={c?.run ? c.run.docNo : '—'} sub={c?.run ? `by ${c.run.by ?? ''} on ${fmtDate(c.run.date)}; paid with payroll` : 'approve once the month is collected'} tone={c?.run ? 'green' : 'amber'} testid="com-status" />
       </div>
 
@@ -152,16 +154,21 @@ export function ServerCommissionsPage() {
           <Field label="Note"><input value={agree} maxLength={500} onChange={e => setAgree(e.target.value)} data-testid="com-agree-note" /></Field></Modal>}
         <div data-testid="com-table"><DataTable tools cols={[
           { key: 'name', label: 'Salesperson' }, { key: 'plan', label: 'Plan' },
-          { key: 'collected', label: other ? 'Earned on (before VAT)' : 'Collected (before VAT)', type: 'aed', total: true }, { key: 'progress', label: 'Of target', type: 'pct' },
+          { key: 'collected', label: other ? 'Earned on (before VAT)' : 'Collected (before VAT)', type: 'aed', total: true }, ...(back ? [{ key: 'back', label: 'Taken back', type: 'aed' as const, total: true }] : []), { key: 'progress', label: 'Of target', type: 'pct' },
           { key: 'n', label: other ? 'Documents' : 'Payments', type: 'num' }, ...(lines.some(l => l.newCustomers > 0) ? [{ key: 'fresh', label: 'New customers', type: 'num' as const }] : []), { key: 'commission', label: 'Commission', type: 'aed', total: true },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => <button className="link small" onClick={() => setOpen(open === r._id ? null : String(r._id))} data-testid={`com-open-${r._id}`}>{open === r._id ? 'Hide' : 'Details'}</button> },
-        ]} rows={lines.map(l => { const p = plan(l.userId); return { _id: l.userId, name: l.name, plan: p ? `${q(p.rate)}%${n(p.target) ? `, ${q(p.bonusRate)}% above ${fmtAED(n(p.target))}` : ''}${l.basis !== 'collections' ? ` ${t('on')} ${t(BASIS[l.basis]).toLowerCase()}` : ''}` : 'Plan removed', collected: n(l.collected), progress: p && n(p.target) ? n(l.collected) / n(p.target) : null, n: l.invoices.length, fresh: l.newCustomers, commission: n(l.commission) } })}
+        ]} rows={lines.map(l => { const p = plan(l.userId); return { _id: l.userId, name: l.name, plan: p ? `${q(p.rate)}%${n(p.target) ? `, ${q(p.bonusRate)}% above ${fmtAED(n(p.target))}` : ''}${l.basis !== 'collections' ? ` ${t('on')} ${t(BASIS[l.basis]).toLowerCase()}` : ''}` : 'Plan removed', collected: n(l.collected), back: n(l.returned), progress: p && n(p.target) ? net(l) / n(p.target) : null, n: l.invoices.length, fresh: l.newCustomers, commission: n(l.commission) } })}
           empty="No salespeople have a commission plan yet." /></div>
         {sel && <div data-testid="com-detail"><h4>{sel.name}: {sel.basis === 'collections' ? 'payments that earned commission' : t('invoices that earned commission')}</h4><DataTable compact cols={[
           ...(sel.basis === 'collections' ? [{ key: 'date', label: 'Paid on', type: 'date' as const }, { key: 'pay', label: 'Receipt' }] : [{ key: 'date', label: 'Date', type: 'date' as const }]), { key: 'inv', label: 'Invoice' }, { key: 'cust', label: 'Customer' }, { key: 'net', label: sel.basis === 'collections' ? 'Collected (before VAT)' : t(BASIS[sel.basis]), type: 'aed', total: true },
-        ]} rows={sel.invoices.map((x, i) => ({ _id: String(i), invId: x.invoiceId, date: x.date, pay: x.receiptNo, inv: x.invoiceNo, cust: x.customer, net: n(x.net) }))} onRowClick={r => openDrawer({ kind: 'invoice', id: String(r.invId) })} empty="Nothing collected for this salesperson this month." />{sel.newCustomers > 0 && <p className="small" data-testid="com-incentive">{`${tCount(sel.newCustomers, 'new customer', 'new customers')}: ${tf('{amount} more', { amount: fmtAED(n(sel.incentive)) })}`}</p>}</div>}
+        ]} rows={sel.invoices.map((x, i) => ({ _id: String(i), invId: x.invoiceId, date: x.date, pay: x.receiptNo, inv: x.invoiceNo, cust: x.customer, net: n(x.net) }))} onRowClick={r => openDrawer({ kind: 'invoice', id: String(r.invId) })} empty="Nothing collected for this salesperson this month." />{sel.newCustomers > 0 && <p className="small" data-testid="com-incentive">{`${tCount(sel.newCustomers, 'new customer', 'new customers')}: $${tf('{amount} more', { amount: fmtAED(n(sel.incentive)) })}`}</p>}
+          {n(sel.returned) !== 0 && <div data-testid="com-returns"><h4>{t('Taken back on returns')}</h4>{n(sel.carriedIn) > 0 && <p className="small">{tf('{amount} left from the month before', { amount: fmtAED(n(sel.carriedIn)) })}</p>}
+            {!!sel.returns?.length && <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'no', label: 'Credit note' }, { key: 'inv', label: 'Invoice' }, { key: 'cust', label: 'Customer' }, { key: 'net', label: 'Taken back', type: 'aed', total: true }]}
+              rows={sel.returns.map(x => ({ _id: x.id, invId: x.invoiceId, date: x.date, no: x.no, inv: x.invoiceNo, cust: x.customer, net: n(x.net) }))} onRowClick={r => openDrawer({ kind: 'invoice', id: String(r.invId) })} />}
+            {n(sel.carried) > 0 && <p className="small" data-testid="com-carried">{tf('{amount} is more than this month earned, so it comes off the next month', { amount: fmtAED(n(sel.carried)) })}</p>}</div>}</div>}
         <p className="small muted">Who earns it: the salesperson on the invoice. Till sales, opening balances and group companies earn none. Only money received counts, so an unpaid invoice earns nothing until it is paid.</p>
         {other && <p className="small muted">{t('A plan on sales or on profit counts the invoices of the month, paid or not. Profit is on what was delivered, less what it cost.')}</p>}
+        {c?.returnsFrom && <p className="small muted" data-testid="com-returns-note">{t('Returns: on sales or profit, a credit note is taken back in its own month. On money collected, it is taken back when the money is refunded to the customer. A month that is approved does not change.')}</p>}
       </Section>
 
       <Section title="Commission plans" actions={canPlans && !edit && noPlan.length ? <Btn icon={<Plus size={15} />} onClick={() => setEdit({ userId: noPlan[0]!.id, rate: '2', target: '0', bonusRate: '', basis: 'collections', newCustomer: '' })} data-testid="com-plan-new">Add a salesperson</Btn> : undefined}>
@@ -181,6 +188,7 @@ export function ServerCommissionsPage() {
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => canPlans && !edit ? <button className="link small" onClick={() => setEdit({ userId: String(r._id), rate: String(r.rate), target: String(r.target), bonusRate: String(r.bonus), basis: r.basis as CommissionBasis, newCustomer: Number(r.fresh) ? String(r.fresh) : '' })} data-testid={`com-edit-${r._id}`}>Change</button> : null },
         ]} rows={(c?.plans ?? []).map(p => ({ _id: p.userId, name: p.name, rate: q(p.rate), target: n(p.target), bonus: q(p.bonusRate), basis: p.basis, fresh: n(p.newCustomer) }))} empty="No plans yet." /></div>
         {canPlans && <label className="check"><input type="checkbox" checked={!!c?.agreeFirst} disabled={busy} onChange={e => void serverAct(() => commissionAgreeFirstOnServer(e.target.checked), 'Saved.').then(r => { if (r !== undefined) void reload() })} data-testid="com-agree-first" /> {t('The sales manager agrees each month before it is approved')}</label>}
+        {canPlans && <label className="check"><input type="checkbox" checked={!!c?.returnsFrom} disabled={busy} onChange={e => void serverAct(() => commissionTakeBackOnServer(e.target.checked), 'Saved.').then(r => { if (r !== undefined) void reload() })} data-testid="com-take-back" /> {t('Commission is taken back when a sale is returned')}{c?.returnsFrom && <span className="muted small"> · {tf('from {month}', { month: monthLabel(c.returnsFrom) })}</span>}</label>}
         <p className="small muted">Example: at 2% up to AED 120,000 and 3% above, collecting AED 150,000 earns 2,400 + 900 = AED 3,300.</p>
       </Section>
     </div>

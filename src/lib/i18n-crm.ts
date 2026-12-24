@@ -886,4 +886,17 @@ export const CRM_AR: Record<string, string> = {
   'Not resolved': 'لم تُحل',
   'none in the last 30 days': 'لا شيء خلال آخر 30 يومًا',
   'Who looks after this complaint. Left empty, the team picks it up: whoever clicks Start on it takes it.': 'من يعتني بهذه الشكوى. إذا تُرك فارغًا يتولاها الفريق: من ينقر ابدأ العمل عليها يأخذها.',
+  // complaints (stage 3c)
+  'Taken back': 'المسترد',
+  'Taken back on returns': 'المسترد عن المرتجعات',
+  '{amount} left from the month before': '{amount} متبقٍ من الشهر السابق',
+  '{amount} is more than this month earned, so it comes off the next month': '{amount} أكثر مما تحقق هذا الشهر، لذا يُخصم من الشهر التالي',
+  'Commission is taken back when a sale is returned': 'تُسترد العمولة عند إرجاع المبيعات',
+  'from {month}': 'من {month}',
+  'Returns: on sales or profit, a credit note is taken back in its own month. On money collected, it is taken back when the money is refunded to the customer. A month that is approved does not change.': 'المرتجعات: على المبيعات أو الربح يُسترد الإشعار الدائن في شهره. وعلى المبالغ المحصلة يُسترد عند رد المال إلى العميل. والشهر المعتمد لا يتغير.',
+  // complaints (stage 3c)
+  'Take commission back on returns': 'استرداد العمولة عن المرتجعات',
+  'Finance ticks Commission is taken back when a sale is returned.': 'تحدد المالية خيار تُسترد العمولة عند إرجاع المبيعات.',
+  'It starts with the first month that is not approved yet.': 'يبدأ من أول شهر لم يُعتمد بعد.',
+  'Click Details on a salesperson to see each credit note or refund that was taken back. What a month did not earn enough for comes off the next one.': 'انقر التفاصيل عند مندوب لترى كل إشعار دائن أو مبلغ مردود تم استرداده. وما لم يكفِ الشهر لتغطيته يُخصم من الشهر التالي.',
 }

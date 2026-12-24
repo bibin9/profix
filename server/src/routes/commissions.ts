@@ -42,8 +42,8 @@ async function plans(tx: Tx, companyId: string) {
 }
 /** Each salesman's month: money received against their invoices, VAT taken out pro rata; or for a plan on sales or on profit, the invoices
  *  of the month. An amount for each new customer is added: one whose first invoice ever is theirs, in this month. */
-async function compute(tx: Tx, companyId: string, m: string) {
-  const ps = await plans(tx, companyId)
+async function compute(tx: Tx, companyId: string, m: string): Promise<Computed[]> {
+  const ps = await plans(tx, companyId), back = await takenBack(tx, companyId, m, ps)
   const rows = (await tx.query<{ salesman_id: string; receipt_no: string; date: string; invoice_id: string; invoice_no: string; customer: string; net: string }>(
     `SELECT v.salesman_id, r.doc_no AS receipt_no, to_char(r.doc_date,'YYYY-MM-DD') AS date, v.id AS invoice_id, v.doc_no AS invoice_no, c.name AS customer,
             round(a.amount * v.subtotal / nullif(v.total,0), 2) AS net
@@ -65,10 +65,71 @@ async function compute(tx: Tx, companyId: string, m: string) {
   return ps.map(pl => {
     const mine = pl.basis === 'collections' ? rows.filter(r => r.salesman_id === pl.userId) : sold.filter(r => r.salesman_id === pl.userId).map(r => ({ ...r, receipt_no: '', net: pl.basis === 'profit' ? r.profit : r.net }))
     const fresh = D(pl.newCustomer).gt(0) ? won.filter(r => r.salesman_id === pl.userId).length : 0, incentive = D(pl.newCustomer).mul(fresh)
-    const collected = mine.reduce((s, r) => s.plus(r.net), D(0))
-    return { userId: pl.userId, name: pl.name, plan: pl, collected: collected.toFixed(2), commission: Decimal.max(0, commissionOn(pl, collected)).plus(incentive).toFixed(2), basis: pl.basis, newCustomers: fresh, incentive: incentive.toFixed(2),
+    const collected = mine.reduce((s, r) => s.plus(r.net), D(0)), b = back.get(pl.userId), returned = b?.returned ?? D(0), net = collected.minus(returned)
+    return { userId: pl.userId, name: pl.name, plan: pl, collected: collected.toFixed(2), commission: Decimal.max(0, commissionOn(pl, net)).plus(incentive).toFixed(2), basis: pl.basis, newCustomers: fresh, incentive: incentive.toFixed(2),
+      // what the month did not earn enough for is taken back from the next one
+      returned: returned.toFixed(2), carriedIn: (b?.carriedIn ?? D(0)).toFixed(2), carried: (returned.gt(0) ? Decimal.min(returned, Decimal.max(0, net.neg())) : D(0)).toFixed(2), returns: b?.returns ?? [],
       invoices: mine.map(r => ({ receiptNo: r.receipt_no, date: r.date, invoiceId: r.invoice_id, invoiceNo: r.invoice_no, customer: r.customer, net: D(r.net).toFixed(2) })) }
   })
+}
+
+interface TakenBack { id: string; no: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }
+interface Computed { userId: string; name: string; plan: Plan; collected: string; commission: string; basis: Basis; newCustomers: number; incentive: string; returned: string; carriedIn: string; carried: string; returns: TakenBack[];
+  invoices: { receiptNo: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[] }
+const returnsFrom = async (tx: Tx, companyId: string) => (await tx.query<{ m: string | null }>('SELECT commission_returns_from AS m FROM crm_setting WHERE company_id=$1', [companyId])).rows[0]?.m ?? null
+const nextMonth = (m: string, by = 1) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 7)
+/** What is taken back in a month (CRM stage 3d), before VAT. For commission on sales or profit it is the credit note, in the month of its date. For
+ *  commission on money collected it is the money given back to the customer: a credit on an unpaid invoice earned nothing yet, and one kept for the
+ *  customer's next purchase is still collected. Only what earned commission counts, once. A document dated in a month that is approved already goes to the
+ *  first open month after it, and what a month could not cover comes in from the month before. */
+async function takenBack(tx: Tx, companyId: string, m: string, ps: Plan[]) {
+  const out = new Map<string, { returned: Decimal; carriedIn: Decimal; returns: TakenBack[] }>(), from = await returnsFrom(tx, companyId)
+  if (!from || m < from || !ps.length) return out
+  const runs = (await tx.query<{ month: string; user_id: string; basis: Basis; carried: string; earned: string[]; taken: string[] }>(
+    `SELECT r.month, l.user_id, l.basis, l.carried, ARRAY(SELECT DISTINCT e->>'invoiceId' FROM jsonb_array_elements(l.detail) e) AS earned, ARRAY(SELECT e->>'id' FROM jsonb_array_elements(l.returns) e) AS taken
+       FROM commission_run r LEFT JOIN commission_run_line l ON l.company_id=r.company_id AND l.run_id=r.id WHERE r.company_id=$1`, [companyId])).rows
+  const approved = new Set(runs.map(r => r.month)), taken = new Set(runs.flatMap(r => r.taken ?? [])), paidOn = new Map<string, Basis>()
+  for (const r of runs) for (const i of r.earned ?? []) paidOn.set(`${r.user_id}:${i}`, r.basis)
+  const open = (x: string) => { while (approved.has(x)) x = nextMonth(x); return x }
+  const rows = (await tx.query<{ kind: 'credit' | 'refund'; id: string; no: string; date: string; salesman_id: string; invoice_id: string; invoice_no: string; customer: string; sold: string; paid: string[]; net: string; profit: string; most: string }>(
+    `WITH n AS (
+       SELECT 'credit' AS kind, 'cn:'||n.id AS id, n.doc_no AS no, n.doc_date AS d, n.invoice_id, n.subtotal AS net,
+              -- what was cancelled before it was delivered had no profit yet; the rest is what was credited less the cost that came back into stock
+              (SELECT COALESCE(sum(CASE WHEN NOT i.stock THEN c.net ELSE round(c.net * (1 - (c.qty - c.returned_qty) / c.qty * LEAST(1, GREATEST(0, i.qty - i.delivered_qty) / NULLIF(k.kept, 0))), 2) END), 0)
+                 FROM credit_note_line c JOIN sales_invoice_line i ON i.company_id=c.company_id AND i.invoice_id=n.invoice_id AND i.line_no=c.invoice_line_no
+                 CROSS JOIN LATERAL (SELECT GREATEST(sum(z.qty - z.returned_qty), 0.0001) AS kept FROM credit_note_line z JOIN credit_note zn ON zn.company_id=z.company_id AND zn.id=z.credit_id
+                                      WHERE z.company_id=c.company_id AND zn.invoice_id=n.invoice_id AND z.invoice_line_no=c.invoice_line_no) k
+                WHERE c.company_id=n.company_id AND c.credit_id=n.id)
+              - COALESCE((SELECT sum(s.value) FROM stock_move s WHERE s.company_id=n.company_id AND s.doc_type='CN' AND s.doc_id=n.id AND s.kind='return_in'), 0) AS profit
+         FROM credit_note n WHERE n.company_id=$1 AND n.invoice_id IS NOT NULL AND n.doc_date BETWEEN $2 AND $3
+       UNION ALL
+       SELECT 'refund', 'rf:'||u.id, n.doc_no, u.doc_date, n.invoice_id, round(u.amount * n.subtotal / NULLIF(n.total, 0), 2), 0
+         FROM party_advance_use u JOIN party_advance a ON a.company_id=u.company_id AND a.id=u.advance_id AND a.kind='customer' JOIN credit_note n ON n.company_id=a.company_id AND a.ref='Credit note '||n.doc_no AND n.customer_id=a.party_id
+        WHERE u.company_id=$1 AND u.kind='refund' AND n.invoice_id IS NOT NULL AND u.doc_date BETWEEN $2 AND $3)
+     SELECT n.kind, n.id, n.no, to_char(n.d,'YYYY-MM-DD') AS date, v.salesman_id, v.id AS invoice_id, v.doc_no AS invoice_no, c.name AS customer, to_char(v.doc_date,'YYYY-MM') AS sold, n.net, n.profit,
+            ARRAY(SELECT DISTINCT to_char(r.doc_date,'YYYY-MM') FROM customer_receipt_allocation a JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id WHERE a.company_id=v.company_id AND a.invoice_id=v.id) AS paid,
+            (SELECT COALESCE(sum(round(a.amount * v.subtotal / NULLIF(v.total, 0), 2)), 0) FROM customer_receipt_allocation a WHERE a.company_id=v.company_id AND a.invoice_id=v.id) AS most
+       FROM n JOIN sales_invoice v ON v.company_id=$1 AND v.id=n.invoice_id JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
+      WHERE v.salesman_id = ANY($4) AND NOT v.opening AND c.counterpart_id IS NULL AND NOT EXISTS (SELECT 1 FROM pos_sale s WHERE s.company_id=v.company_id AND s.invoice_id=v.id)
+      ORDER BY n.d, n.no, n.id`, [companyId, `${from}-01`, monthEnd(m), ps.map(x => x.userId)])).rows
+  const given = new Map<string, Decimal>(), later = (x: string) => x >= from && !approved.has(x)
+  const before = nextMonth(m, -1), carry = new Map<string, string>()
+  if (before >= from) for (const l of approved.has(before) ? runs.filter(r => r.month === before && r.user_id).map(r => ({ userId: r.user_id, carried: r.carried })) : await compute(tx, companyId, before)) carry.set(l.userId, l.carried)
+  for (const pl of ps) {
+    const returns: TakenBack[] = []
+    for (const r of rows.filter(x => x.salesman_id === pl.userId)) {
+      const was = paidOn.get(`${pl.userId}:${r.invoice_id}`), basis = was ?? pl.basis
+      if ((basis === 'collections') !== (r.kind === 'refund') || (!was && !(basis === 'collections' ? r.paid.some(later) : later(r.sold)))) continue
+      let net = D(basis === 'profit' ? r.profit : r.net)
+      // money given back never takes more than what was collected on the invoice
+      if (basis === 'collections') { const so = given.get(r.invoice_id) ?? D(0); net = Decimal.min(net, Decimal.max(0, D(r.most).minus(so))); given.set(r.invoice_id, so.plus(net)) }
+      if (taken.has(r.id) || open(r.date.slice(0, 7)) !== m || net.isZero()) continue
+      returns.push({ id: r.id, no: r.no, date: r.date, invoiceId: r.invoice_id, invoiceNo: r.invoice_no, customer: r.customer, net: net.toFixed(2) })
+    }
+    const carriedIn = D(carry.get(pl.userId) ?? 0), returned = returns.reduce((s, x) => s.plus(x.net), carriedIn)
+    if (returns.length || carriedIn.gt(0)) out.set(pl.userId, { returned, carriedIn, returns })
+  }
+  return out
 }
 
 type Line = { userId: string; commission: string }
@@ -94,7 +155,7 @@ export async function commissionRoutes(app: FastifyInstance) {
         `SELECT r.id, r.doc_no AS "docNo", to_char(r.doc_date,'YYYY-MM-DD') AS date, r.total, u.name AS by FROM commission_run r LEFT JOIN app_user u ON u.company_id=r.company_id AND u.id=r.approved_by
           WHERE r.company_id=$1 AND r.month=$2`, [p.companyId, m])).rows[0] ?? null
       const lines = run
-        ? (await tx.query(`SELECT l.user_id AS "userId", u.name, l.collected, l.commission, l.basis, l.new_customers AS "newCustomers", l.incentive, l.detail AS invoices FROM commission_run_line l JOIN app_user u ON u.company_id=l.company_id AND u.id=l.user_id
+        ? (await tx.query(`SELECT l.user_id AS "userId", u.name, l.collected, l.commission, l.basis, l.new_customers AS "newCustomers", l.incentive, l.returned, l.carried_in AS "carriedIn", l.carried, l.returns, l.detail AS invoices FROM commission_run_line l JOIN app_user u ON u.company_id=l.company_id AND u.id=l.user_id
               WHERE l.company_id=$1 AND l.run_id=$2 ORDER BY u.name`, [p.companyId, run.id])).rows
         : await compute(tx, p.companyId, m)
       // a salesperson without Finance sees only their own commission and plan
@@ -105,7 +166,7 @@ export async function commissionRoutes(app: FastifyInstance) {
       const users = all ? (await tx.query<{ id: string; name: string }>(`SELECT id, name FROM app_user WHERE company_id=$1 AND active ORDER BY name`, [p.companyId])).rows : []
       const post = can(p, 'finance', 'post'), agreed = run || !first ? null : await agreement(tx, p.companyId, m, lines as Line[])
       const total = shown.reduce((s: Decimal, l) => s.plus(l.commission), D(0))
-      return { month: m, run: all ? run : run && { ...run, total: total.toFixed(2) }, lines: shown, plans: ps, users, total: total.toFixed(2),
+      return { month: m, run: all ? run : run && { ...run, total: total.toFixed(2) }, lines: shown, plans: ps, users, total: total.toFixed(2), returnsFrom: await returnsFrom(tx, p.companyId),
         agreeFirst: first, agreed: agreed && { by: agreed.by, at: agreed.at, note: agreed.note, stands: agreed.stands },
         actions: [...(!run && post && m <= today().slice(0, 7) && total.gt(0) && (!first || agreed?.stands) ? ['approve'] : []),
           ...(first && !run && manages(p) && m <= today().slice(0, 7) && total.gt(0) && !agreed?.stands && !(lines as Line[]).some(l => l.userId === p.userId && D(l.commission).gt(0)) ? ['agree'] : []), ...(post ? ['plans'] : [])] }
@@ -132,15 +193,24 @@ export async function commissionRoutes(app: FastifyInstance) {
     })
   })
 
-  /** Whether the sales manager agrees each month before Finance approves it. */
+  /** Whether the sales manager agrees each month before Finance approves it, and whether commission is taken back on returns, from the first month still open. */
   app.put('/commission-plans', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
-    const b = z.object({ agreeFirst: z.boolean() }).parse(req.body)
+    const b = z.object({ agreeFirst: z.boolean().optional(), takeBack: z.boolean().optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const before = await agreeFirst(tx, p.companyId)
-      await tx.query('INSERT INTO crm_setting (company_id, commission_agree) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET commission_agree=$2', [p.companyId, b.agreeFirst])
-      await audit(tx, p, 'update', 'commission_plan', 'agree-first', { agreeFirst: before }, b, req.ip)
+      if (b.agreeFirst !== undefined) {
+        const before = await agreeFirst(tx, p.companyId)
+        await tx.query('INSERT INTO crm_setting (company_id, commission_agree) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET commission_agree=$2', [p.companyId, b.agreeFirst])
+        await audit(tx, p, 'update', 'commission_plan', 'agree-first', { agreeFirst: before }, { agreeFirst: b.agreeFirst }, req.ip)
+      }
+      const since = await returnsFrom(tx, p.companyId)
+      if (b.takeBack !== undefined && b.takeBack !== !!since) {
+        let from: string | null = null
+        if (b.takeBack) { const done = new Set((await tx.query<{ month: string }>('SELECT month FROM commission_run WHERE company_id=$1', [p.companyId])).rows.map(r => r.month)); from = today().slice(0, 7); while (done.has(from)) from = nextMonth(from) }
+        await tx.query('INSERT INTO crm_setting (company_id, commission_returns_from) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET commission_returns_from=$2', [p.companyId, from])
+        await audit(tx, p, 'update', 'commission_plan', 'take-back', { takeBackFrom: since }, { takeBackFrom: from }, req.ip)
+      }
       return { ok: true }
     })
   })
@@ -187,8 +257,9 @@ export async function commissionRoutes(app: FastifyInstance) {
       // booked at the month's end, or today for the month still running
       const date = monthEnd(b.month) < t ? monthEnd(b.month) : t
       await tx.query('INSERT INTO commission_run (company_id, id, doc_no, month, doc_date, total, approved_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [p.companyId, id, docNo, b.month, date, total.toFixed(2), p.userId])
-      for (const l of lines) await tx.query('INSERT INTO commission_run_line (company_id, run_id, user_id, collected, commission, detail, basis, new_customers, incentive) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-        [p.companyId, id, l.userId, l.collected, l.commission, JSON.stringify(l.invoices), l.basis, l.newCustomers, l.incentive])
+      // someone whose returns took the whole month is kept with it, so that what is left comes off the next one
+      for (const l of computed.filter(x => D(x.commission).gt(0) || D(x.returned).gt(0))) await tx.query('INSERT INTO commission_run_line (company_id, run_id, user_id, collected, commission, detail, basis, new_customers, incentive, returned, carried_in, carried, returns) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
+        [p.companyId, id, l.userId, l.collected, l.commission, JSON.stringify(l.invoices), l.basis, l.newCustomers, l.incentive, l.returned, l.carriedIn, l.carried, JSON.stringify(l.returns)])
       const branchId = p.branches === 'all' ? (await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1 ORDER BY id LIMIT 1', [p.companyId])).rows[0]!.id : p.branches[0]!
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId, sourceType: 'commission_run', sourceId: id, narration: `Sales commission ${b.month} (${docNo}): ${lines.length} salesmen, paid with payroll`,
         lines: [{ purpose: 'commission_expense', debit: total }, { purpose: 'commission_payable', credit: total }] })

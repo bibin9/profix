@@ -1928,10 +1928,12 @@ export const repriceTemplateOnServer = (sku: string, price: string) => api<STemp
 
 export type CommissionBasis = 'collections' | 'revenue' | 'profit'
 export interface SCommissionPlan { userId: string; name: string; rate: string; target: string; bonusRate: string; basis: CommissionBasis; newCustomer: string }
-export interface SCommissionLine { userId: string; name: string; collected: string; commission: string; basis: CommissionBasis; newCustomers: number; incentive: string; invoices: { receiptNo: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[] }
-export interface SCommissions { month: string; run: { id: string; docNo: string; date: string; total: string; by: string | null } | null; lines: SCommissionLine[]; plans: SCommissionPlan[]; users: { id: string; name: string }[]; total: string; actions: string[]
+export interface SCommissionLine { userId: string; name: string; collected: string; commission: string; basis: CommissionBasis; newCustomers: number; incentive: string;
+  /** CRM stage 3d: taken back on returns, with what the month before left, and what is left for the next */ returned?: string; carriedIn?: string; carried?: string; returns?: { id: string; no: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[]; invoices: { receiptNo: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[] }
+export interface SCommissions { month: string; /** commission is taken back on returns from this month */ returnsFrom?: string | null; run: { id: string; docNo: string; date: string; total: string; by: string | null } | null; lines: SCommissionLine[]; plans: SCommissionPlan[]; users: { id: string; name: string }[]; total: string; actions: string[]
   /** CRM stage 2b: the sales manager agrees the month first, and what was agreed (it stands while the figures stay the same). */ agreeFirst: boolean; agreed: { by: string; at: string; note: string; stands: boolean } | null }
 export const agreeCommissionsOnServer = (month: string, total: string, note: string) => api<{ month: string; total: string }>('POST', '/commissions/agree', { month, total, note })
+export const commissionTakeBackOnServer = (takeBack: boolean) => api<{ ok: true }>('PUT', '/commission-plans', { takeBack })
 export const commissionAgreeFirstOnServer = (agreeFirst: boolean) => api<{ ok: true }>('PUT', '/commission-plans', { agreeFirst })
 export const commissionsOnServer = (month: string) => api<SCommissions>('GET', `/commissions?month=${month}`)
 export const setCommissionPlanOnServer = (userId: string, b: { rate: string; target: string; bonusRate: string; basis?: CommissionBasis; newCustomer?: string }) => api<{ ok: true }>('PUT', `/commission-plans/${encodeURIComponent(userId)}`, b)
