@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { CalendarClock, FileUp } from 'lucide-react'
 import { Btn, Field, Modal } from '../../components/ui'
 import { MasterSelect } from '../../components/MasterSelect'
 import { ApiError } from '../../lib/server'
 import { companyDay, companyTime, companyWhen } from '../../lib/when'
-import { t as tx, tf } from '../../lib/i18n'
+import { t as tx, tf, tfParts } from '../../lib/i18n'
 import { readFileOnServer, type FileKind, type FileRead, type Override, type Setup, type Template, type Version } from '../../lib/process'
 
 /* Workflow Studio: publishing a draft now or at a set date and time (23 Dec), and reading a workflow from a file. */
@@ -22,9 +22,9 @@ export function PublishPop({ scope, flowLabel, busy, set, onClose, onPublish, on
   const at = day && time ? uae(day, time) : null, bad = !at || Number.isNaN(at.getTime()) ? tx('Choose the date and the time.') : at.getTime() < now + 60_000 ? tx('Choose a time that is still to come.') : at.getTime() > now + YEAR ? tx('Choose a time within the next year.') : ''
   const wait = busy || note.trim().length < 3 || (later && !!bad)
   return (
-    <Modal title={set ? tx('Change the time') : `Publish ${flowLabel.toLowerCase()} setup`} onClose={onClose} actions={<><Btn variant="primary" disabled={wait} onClick={() => void (later ? onSchedule(note.trim(), at!.toISOString()) : onPublish(note.trim()))} data-testid="ps-publish-save">{later ? tx('Set the time') : 'Publish'}</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
-      <p>This applies to <b>{scope}</b> for documents started from {later ? tx('that time') : 'now'} on. Documents already in progress keep the setup they started with. The change is recorded in the audit log.</p>
-      <Field label="What changed?" required wide hint="A few words for the version history"><input value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder="e.g. Orders above AED 50,000 need Finance approval" data-testid="ps-publish-note" /></Field>
+    <Modal title={set ? tx('Change the time') : tf('Publish {flow} setup', { flow: flowLabel.toLowerCase() })} onClose={onClose} actions={<><Btn variant="primary" disabled={wait} onClick={() => void (later ? onSchedule(note.trim(), at!.toISOString()) : onPublish(note.trim()))} data-testid="ps-publish-save">{later ? tx('Set the time') : tx('Publish')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
+      <p>{tfParts<React.ReactNode>(later ? 'This applies to {scope} for documents started from that time on.' : 'This applies to {scope} for documents started from now on.', { scope: <b key="scope">{scope}</b> }).map((x, i) => <Fragment key={i}>{x}</Fragment>)} {tx('Documents already in progress keep the setup they started with. The change is recorded in the audit log.')}</p>
+      <Field label="What changed?" required wide hint={tx('A few words for the version history')}><input value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder={tx('e.g. Orders above AED 50,000 need Finance approval')} data-testid="ps-publish-note" /></Field>
       {!set && <p className="ps-when"><span className="seg" role="group" aria-label={tx('When to publish')}>
         <button type="button" className={later ? '' : 'on'} aria-pressed={!later} onClick={() => setLater(false)} data-testid="ps-publish-now">{tx('Now')}</button>
         <button type="button" className={later ? 'on' : ''} aria-pressed={later} onClick={() => setLater(true)} data-testid="ps-publish-later">{tx('At a set time')}</button></span></p>}
@@ -71,7 +71,7 @@ export function ImportPop({ setup, tpl, parties, onClose, onUse }: { setup: Setu
     if (r?.definition) onUse(r.definition, r.notes)
   }
   return (
-    <Modal title={tx('Import a workflow')} onClose={onClose} actions={<>{read && <Btn variant="primary" disabled={busy || left > 0} onClick={() => void use()} data-testid="ps-import-use">{tx('Show it on the screen')}</Btn>}<Btn onClick={onClose}>Cancel</Btn></>}>
+    <Modal title={tx('Import a workflow')} onClose={onClose} actions={<>{read && <Btn variant="primary" disabled={busy || left > 0} onClick={() => void use()} data-testid="ps-import-use">{tx('Show it on the screen')}</Btn>}<Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <div className="ps-pop ps-import" data-testid="ps-import">
         <p className="small muted">{tx('Choose a file made with Export in Versions, from this company or another. It replaces what is on the screen. Nothing is saved or published until you do it.')}</p>
         <label className="btn ps-file"><FileUp size={15} aria-hidden /> {file ? tx('Choose another file') : tx('Choose file')}<input type="file" accept=".json,application/json" className="sr-only" onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} data-testid="ps-import-file" /></label>
