@@ -11,7 +11,9 @@ const C: Record<string, string> = {}
 const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, who: string, payload?: object) => app.inject({ method, url, payload, headers: { cookie: C[who]! } })
 const ok = async (r: ReturnType<typeof req>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() as any }
 const refused = async (r: ReturnType<typeof req>, re: RegExp) => { const x = await r; assert.ok(x.statusCode >= 400 && x.statusCode < 500, `${x.statusCode} ${x.body}`); assert.match(x.body, re) }
-const D = '2026-12-24'
+// the company's own day (Dubai), so the test works on any day: a fixed date fell before the order the server dates today
+const D = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
+const plus = (days: number) => new Date(Date.parse(`${D}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 before(async () => {
   ({ app, owner, teardown } = await setup())
   await ok2()
@@ -26,7 +28,7 @@ async function ok2() {
 after(async () => teardown?.())
 let n = 0
 const cust = (more: object = {}) => ok(req('POST', '/api/customers', 'layla', { name: `Harbour Trading ${++n} LLC`, phone: `05011122${String(n).padStart(2, '0')}`, city: 'Dubai', ...more }))
-const quote = (customerId: string, send = true) => ok(req('POST', '/api/quotations', 'layla', { date: D, validUntil: '2027-01-24', customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '40' }], ...(send ? {} : { draft: true }) }))
+const quote = (customerId: string, send = true) => ok(req('POST', '/api/quotations', 'layla', { date: D, validUntil: plus(31), customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '40' }], ...(send ? {} : { draft: true }) }))
 const books = async () => (await owner.query(`SELECT count(*) AS n, sum(debit) AS d, md5(string_agg(l::text, '|' ORDER BY l::text)) AS h FROM journal_line l`)).rows[0]
 
 test('CRM records and empty details move; documents and the ledger do not change; the other one is switched off', async () => {
@@ -34,8 +36,8 @@ test('CRM records and empty details move; documents and the ledger do not change
   await ok(req('POST', '/api/contacts', 'layla', { partyId: keep.id, name: 'Omar Nasser', email: 'omar@keep.example' }))
   await ok(req('POST', '/api/contacts', 'layla', { partyId: gone.id, name: 'Rana Saleh', email: 'rana@gone.example' }))
   await ok(req('POST', `/api/customers/${gone.id}/addresses`, 'layla', { label: 'Site store', address: 'Plot 12, DIP', city: '', defaultDelivery: true }))
-  await ok(req('POST', '/api/activities', 'layla', { type: 'Call', subject: 'Ask about the site', related: { kind: 'customer', id: gone.id }, due: '2026-12-30' }))
-  const deal = await ok(req('POST', '/api/deals', 'layla', { title: 'New store fit-out', customerId: gone.id, stage: 'Lead', expectedClose: '2027-02-01', amount: '9000' }))
+  await ok(req('POST', '/api/activities', 'layla', { type: 'Call', subject: 'Ask about the site', related: { kind: 'customer', id: gone.id }, due: plus(6) }))
+  const deal = await ok(req('POST', '/api/deals', 'layla', { title: 'New store fit-out', customerId: gone.id, stage: 'Lead', expectedClose: plus(39), amount: '9000' }))
   const inv = await ok(req('POST', '/api/sales-invoices', 'layla', { date: D, customerId: gone.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 2, unitPrice: '40' }] }))
   const q = await quote(gone.id), draft = await quote(gone.id, false), was = await books()
 
@@ -69,7 +71,7 @@ test('CRM records and empty details move; documents and the ledger do not change
   await ok(req('POST', `/api/customers/${third.id}/merge`, 'layla', { from: keep.id }))
   assert.equal((await ok(req('GET', `/api/customers/${gone.id}`, 'layla'))).mergedInto, third.id, 'the chain leads to the one that is left')
 })
-const quoteRaw = (customerId: string) => req('POST', '/api/quotations', 'layla', { date: D, validUntil: '2027-01-24', customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
+const quoteRaw = (customerId: string) => req('POST', '/api/quotations', 'layla', { date: D, validUntil: plus(31), customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
 
 test('only a sales manager merges; not into itself, not counter sales, not an unknown one', async () => {
   const a = await cust(), b = await cust()
@@ -83,11 +85,11 @@ test('only a sales manager merges; not into itself, not counter sales, not an un
 
 test('a deal with a quotation stays with the customer it was quoted to, and can still be edited', async () => {
   const keep = await cust(), gone = await cust()
-  const d = await ok(req('POST', '/api/deals', 'layla', { title: 'Quoted already', customerId: gone.id, stage: 'Lead', expectedClose: '2027-02-01', amount: '500' }))
+  const d = await ok(req('POST', '/api/deals', 'layla', { title: 'Quoted already', customerId: gone.id, stage: 'Lead', expectedClose: plus(39), amount: '500' }))
   const q = await quote(gone.id)
   await owner.query('UPDATE deal SET quote_id=$2 WHERE id=$1', [d.id, q.id])
   const r = await ok(req('POST', `/api/customers/${keep.id}/merge`, 'layla', { from: gone.id }))
   assert.equal(r.moves.deals, 0)
   assert.equal((await owner.query('SELECT customer_id FROM deal WHERE id=$1', [d.id])).rows[0].customer_id, gone.id)
-  await ok(req('PUT', `/api/deals/${d.id}`, 'layla', { title: 'Quoted already, revised', customerId: gone.id, stage: 'Lead', expectedClose: '2027-02-01', amount: '600', version: d.version ?? 1 }))
+  await ok(req('PUT', `/api/deals/${d.id}`, 'layla', { title: 'Quoted already, revised', customerId: gone.id, stage: 'Lead', expectedClose: plus(39), amount: '600', version: d.version ?? 1 }))
 })
