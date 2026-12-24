@@ -1,9 +1,11 @@
+import { onWord } from '../../lib/setupWords'
 import { FindTicks, useFindPages } from '../../components/PagedRows'
 import { useState } from 'react'
 import { Pencil, Plus, Users } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ApiError } from '../../lib/server'
 import { Badge, Btn, Field, Modal, Section } from '../../components/ui'
+import { listComma, t as tx, tf } from '../../lib/i18n'
 import { saveGroupOnServer, savePeopleOnServer, type ApproverGroup, type Setup } from '../../lib/process'
 
 /* Process Setup › Approvers (22 Dec): who the branch managers, department heads and reporting managers are, and the
@@ -20,15 +22,15 @@ export function GroupPop({ group, setup, onClose, onSaved }: { group?: ApproverG
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
-    try { const r = await saveGroupOnServer({ ...(group ? { id: group.id, was: { name: group.name, members: group.members, active: group.active } } : {}), name: name.trim(), members, active }); toast('ok', `Group ${name.trim()} saved.`); await onSaved(r.id) } catch (e) { toast('err', say(e)) } finally { setBusy(false) }
+    try { const r = await saveGroupOnServer({ ...(group ? { id: group.id, was: { name: group.name, members: group.members, active: group.active } } : {}), name: name.trim(), members, active }); toast('ok', tf('Group {name} saved.', { name: name.trim() })); await onSaved(r.id) } catch (e) { toast('err', say(e)) } finally { setBusy(false) }
   }
   return (
-    <Modal title={group ? `Approver group: ${group.name}` : 'New approver group'} onClose={onClose} actions={<>
-      <Btn variant="primary" disabled={busy || !name.trim() || !members.length} onClick={() => void save()} data-testid="ps-group-save">Save group</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
+    <Modal title={group ? tf('Approver group: {name}', { name: group.name }) : tx('New approver group')} onClose={onClose} actions={<>
+      <Btn variant="primary" disabled={busy || !name.trim() || !members.length} onClick={() => void save()} data-testid="ps-group-save">{tx('Save group')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <div className="ps-pop" data-testid="ps-group-pop">
         <div className="form-grid">
-          <Field label="Group name" required><input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder="e.g. Big deals committee" data-testid="ps-group-name" /></Field>
-          {group && <Field label="Group is"><select value={active ? 'on' : 'off'} onChange={e => setActive(e.target.value === 'on')} data-testid="ps-group-active"><option value="on">On</option><option value="off">Off (kept, not used)</option></select></Field>}
+          <Field label="Group name" required><input value={name} onChange={e => setName(e.target.value)} maxLength={60} placeholder={tx('e.g. Big deals committee')} data-testid="ps-group-name" /></Field>
+          {group && <Field label="Group is"><select value={active ? 'on' : 'off'} onChange={e => setActive(e.target.value === 'on')} data-testid="ps-group-active"><option value="on">{onWord()}</option><option value="off">{tx('Off (kept, not used)')}</option></select></Field>}
         </div>
         <Field label="Members" required wide><div className="ps-checks"><FindTicks items={setup.users} text={u => `${u.name} ${setup.roles.find(r => r.id === u.roleId)?.name ?? ''}`} ticked={u => members.includes(u.id)} label="Members" testid="ps-group-user" row={u => <label key={u.id} className="ps-check"><input type="checkbox" checked={members.includes(u.id)} onChange={() => setMembers(members.includes(u.id) ? members.filter(x => x !== u.id) : [...members, u.id])} data-testid={`ps-group-user-${u.name}`} /> {u.name} <span className="muted small">({setup.roles.find(r => r.id === u.roleId)?.name})</span></label>} /></div></Field>
       </div>
@@ -56,28 +58,28 @@ export function ApproversBody({ setup, onSaved }: { setup: Setup; onSaved: () =>
   const dirty = changed.branches.length + changed.heads.length + changed.users.length > 0
   const save = async () => {
     setBusy(true)
-    try { await savePeopleOnServer(changed); await onSaved(); toast('ok', 'Approvers saved. Approvals follow this from now on.') } catch (e) { toast('err', say(e)) } finally { setBusy(false) }
+    try { await savePeopleOnServer(changed); await onSaved(); toast('ok', tx('Approvers saved. Approvals follow this from now on.')) } catch (e) { toast('err', say(e)) } finally { setBusy(false) }
   }
-  const person = (value: string, on: (v: string) => void, label: string, testid: string, not?: string) => <select value={value} disabled={ro} aria-label={label} onChange={e => on(e.target.value)} data-testid={testid}><option value="">Not set</option>{setup.users.filter(u => u.id !== not).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+  const person = (value: string, on: (v: string) => void, label: string, testid: string, not?: string) => <select value={value} disabled={ro} aria-label={label} onChange={e => on(e.target.value)} data-testid={testid}><option value="">{tx('Not set')}</option>{setup.users.filter(u => u.id !== not).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
   return <>
-    <p className="small muted">An approval rule can ask for a position (such as the branch manager) or a group instead of naming a person. Set who they are here once. A position that is not set goes to the Owner, so nothing gets stuck.</p>
-    <Section title="Branch managers"><div className="form-grid" data-testid="ps-branch-managers">{setup.branches.map(b => <Field key={b.id} label={b.name}>{person(f.branches[b.id] ?? '', v => setF({ ...f, branches: { ...f.branches, [b.id]: v } }), `Manager of ${b.name}`, `ps-bm-${b.code}`)}</Field>)}</div></Section>
-    <Section title="Department heads">{!departments.length ? <p className="small muted" data-testid="ps-heads-empty">Give your users a department below, then choose its head here.</p>
-      : <div className="form-grid" data-testid="ps-heads">{departments.map(d => <Field key={d} label={d}>{person(f.heads[d] ?? '', v => setF({ ...f, heads: { ...f.heads, [d]: v } }), `Head of ${d}`, `ps-head-${d}`)}</Field>)}</div>}</Section>
-    <Section title="Users: department and reporting manager">
+    <p className="small muted">{tx('An approval rule can ask for a position (such as the branch manager) or a group instead of naming a person. Set who they are here once. A position that is not set goes to the Owner, so nothing gets stuck.')}</p>
+    <Section title={tx('Branch managers')}><div className="form-grid" data-testid="ps-branch-managers">{setup.branches.map(b => <Field key={b.id} label={b.name}>{person(f.branches[b.id] ?? '', v => setF({ ...f, branches: { ...f.branches, [b.id]: v } }), tf('Manager of {name}', { name: b.name }), `ps-bm-${b.code}`)}</Field>)}</div></Section>
+    <Section title={tx('Department heads')}>{!departments.length ? <p className="small muted" data-testid="ps-heads-empty">{tx('Give your users a department below, then choose its head here.')}</p>
+      : <div className="form-grid" data-testid="ps-heads">{departments.map(d => <Field key={d} label={d}>{person(f.heads[d] ?? '', v => setF({ ...f, heads: { ...f.heads, [d]: v } }), tf('Head of {name}', { name: d }), `ps-head-${d}`)}</Field>)}</div>}</Section>
+    <Section title={tx('Users: department and reporting manager')}>
       <datalist id="ps-people-depts">{departments.map(d => <option key={d} value={d} />)}</datalist>
       {setup.users.length > 12 && people.box}{people.none}
-      {!people.none && <div className="table-scroll"><table className="dt" data-testid="ps-people"><thead><tr><th>User</th><th>Department</th><th>Reports to</th></tr></thead><tbody>{people.rows.map(u => <tr key={u.id}>
+      {!people.none && <div className="table-scroll"><table className="dt" data-testid="ps-people"><thead><tr><th>{tx('User')}</th><th>{tx('Department')}</th><th>{tx('Reports to')}</th></tr></thead><tbody>{people.rows.map(u => <tr key={u.id}>
         <td>{u.name}<div className="small muted">{setup.roles.find(r => r.id === u.roleId)?.name}</div></td>
-        <td><input list="ps-people-depts" value={f.users[u.id]?.department ?? ''} disabled={ro} maxLength={80} aria-label={`Department of ${u.name}`} onChange={e => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, department: e.target.value } } })} data-testid={`ps-dept-${u.name}`} /></td>
-        <td>{person(f.users[u.id]?.managerId ?? '', v => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, managerId: v } } }), `${u.name} reports to`, `ps-mgr-${u.name}`, u.id)}</td></tr>)}</tbody></table></div>}
+        <td><input list="ps-people-depts" value={f.users[u.id]?.department ?? ''} disabled={ro} maxLength={80} aria-label={tf('Department of {name}', { name: u.name })} onChange={e => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, department: e.target.value } } })} data-testid={`ps-dept-${u.name}`} /></td>
+        <td>{person(f.users[u.id]?.managerId ?? '', v => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, managerId: v } } }), tf('{name} reports to', { name: u.name }), `ps-mgr-${u.name}`, u.id)}</td></tr>)}</tbody></table></div>}
       {people.pager}
     </Section>
-    {!ro && <div className="inline-form ps-people-save"><Btn variant="primary" disabled={busy || !dirty} onClick={() => void save()} data-testid="ps-people-save">Save approvers</Btn>{dirty && <Btn variant="ghost" onClick={() => setF(start())}>Undo changes</Btn>}</div>}
-    <Section title={<><Users size={15} aria-hidden /> Approver groups</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setPop('new')} data-testid="ps-group-new">New group</Btn>}>
-      {!setup.groups.length ? <p className="small muted">No groups yet. A group is a named list of people, for example a committee where any two must agree.</p> : <ul className="ps-list" data-testid="ps-group-list">{setup.groups.map(g => <li key={g.id} className={g.active ? '' : 'off'}>
-        <div><b>{g.name}</b> {!g.active && <Badge tone="neutral">Off</Badge>}<div className="small">{g.members.map(m => setup.users.find(u => u.id === m)?.name ?? 'a former user').join(', ')}</div></div>
-        {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={`Edit ${g.name}`} onClick={() => setPop(g)} data-testid={`ps-group-edit-${g.name}`}><Pencil size={15} /></button></span>}</li>)}</ul>}
+    {!ro && <div className="inline-form ps-people-save"><Btn variant="primary" disabled={busy || !dirty} onClick={() => void save()} data-testid="ps-people-save">{tx('Save approvers')}</Btn>{dirty && <Btn variant="ghost" onClick={() => setF(start())}>{tx('Undo changes')}</Btn>}</div>}
+    <Section title={<><Users size={15} aria-hidden /> {tx('Approver groups')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setPop('new')} data-testid="ps-group-new">{tx('New group')}</Btn>}>
+      {!setup.groups.length ? <p className="small muted">{tx('No groups yet. A group is a named list of people, for example a committee where any two must agree.')}</p> : <ul className="ps-list" data-testid="ps-group-list">{setup.groups.map(g => <li key={g.id} className={g.active ? '' : 'off'}>
+        <div><b>{g.name}</b> {!g.active && <Badge tone="neutral">{tx('Off')}</Badge>}<div className="small">{g.members.map(m => setup.users.find(u => u.id === m)?.name ?? tx('a former user')).join(listComma())}</div></div>
+        {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={tf('Edit {name}', { name: g.name })} onClick={() => setPop(g)} data-testid={`ps-group-edit-${g.name}`}><Pencil size={15} /></button></span>}</li>)}</ul>}
     </Section>
     {pop && <GroupPop group={pop === 'new' ? undefined : pop} setup={setup} onClose={() => setPop(null)} onSaved={async () => { setPop(null); await onSaved() }} />}
   </>

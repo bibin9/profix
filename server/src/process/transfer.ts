@@ -3,6 +3,7 @@ import type { Tx } from '../db.js'
 import { badRequest } from '../access.js'
 import { CATALOG, FLOWS, isGroup, parseOverride, type Cond, type FieldId, type Flow, type Group, type Override, type Test } from './model.js'
 import { checkRefs, parseDef, type TplRow } from './versions.js'
+import { withArticle } from '../orderWords.js'
 
 /* Workflow Studio: a setup version as a file, and a file read back as a setup. The file names what the rules point at (roles,
    people, branches and so on), so another company, or this one later, can match them. Reading a file saves nothing: the
@@ -72,7 +73,7 @@ export async function readFile(tx: Tx, companyId: string, t: TplRow, raw: unknow
   const read = FileZ.safeParse(raw)
   if (!read.success) throw badRequest('This is not a workflow file from PROfix, or it was changed after it was exported.')
   const f = read.data
-  if (f.flow !== t.flow) throw badRequest(`This file holds a ${label(f.flow)} workflow. Open ${label(f.flow)} and import it there.`)
+  if (f.flow !== t.flow) throw badRequest(`This file holds ${withArticle(label(f.flow))} workflow. Open ${label(f.flow)} and import it there.`)
   let def: Override
   try { def = parseOverride(t.flow, f.definition) } catch { throw badRequest('This is not a workflow file from PROfix, or it was changed after it was exported.') }
   const notes: string[] = []

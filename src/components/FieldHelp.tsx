@@ -68,7 +68,7 @@ function descBox() {
 export function FieldLabel({ text, help, id, as = 'span', required }: { text: string; help?: string; id?: string; as?: 'span' | 'legend'; required?: boolean }) {
   const h = help ? { key: id ?? helpKey(text), text: help } : fieldHelp(text, id)
   const Tag = as
-  return <Tag className="field-label">{t(text)}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}{h && <FieldHelp label={t(text)} text={h.text} hkey={h.key} />}</Tag>
+  return <Tag className="field-label">{t(text)}{required && <span className="field-req" aria-hidden="true" title={t('Required')}> *</span>}{h && <FieldHelp label={t(text)} text={h.text} hkey={h.key} />}</Tag>
 }
 
 /** The bubble, mounted once for the whole app, and the keyboard, column-heading and touch handling around it. */

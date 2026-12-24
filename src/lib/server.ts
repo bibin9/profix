@@ -493,8 +493,13 @@ async function readMoves(api: Read): Promise<SMove[]> {
   return rows
 }
 
-/** The company's books from the server, in the shape the screens use. */
-export async function loadServerData(me: Me, changes: BookChanges | null = null): Promise<Data> {
+/** The screens that show nothing from the books themselves (Workflow Studio, My Tasks): opened fresh, they show as soon as the
+ *  small lists are here (people, branches, value lists, customers and suppliers) and the books follow behind them (24 Dec). */
+export const LIGHT_SCREENS = ['settings/process', 'reports/approvals']
+export const isLightScreen = (r: { module: string; page?: string }) => LIGHT_SCREENS.includes(`${r.module}/${(r.page ?? '').split('?')[0]}`)
+/** The company's books from the server, in the shape the screens use. light: only the small lists, for a first look at one of
+ *  the screens above; the rest stays empty, and whoever asks for it must read the whole books next. */
+export async function loadServerData(me: Me, changes: BookChanges | null = null, light = false): Promise<Data> {
   const d = emptyData()
   limitPerms = me.perms as Perms
   const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms, me.user.crmScope])
@@ -506,8 +511,9 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   // (403), which put about 28 refused calls and console errors on every page for Sales, HR and Warehouse and slowed phones.
   // The checks are the same ones the server makes for each list; the screens get the same empty list as before.
   const may = (m: string, a = 'view') => permsCan(me.perms as Perms, m, a as PermAction) // a module tick or any of its screens' (16 Dec)
-  const fin = may('finance'), proc = may('procurement'), sets = may('settings'), hrv = may('hr')
-  const inv = may('inventory'), sal = may('sales'), crm = may('crm')
+  const has = (m: string) => !light && may(m) // a list of the books themselves: left out of a light read
+  const fin = has('finance'), proc = has('procurement'), sets = may('settings'), hrv = has('hr')
+  const inv = has('inventory'), sal = has('sales'), crm = has('crm')
   const only = <T,>(ok: boolean, read: () => Promise<T>, fallback: T): Promise<T> => ok ? safe(read(), fallback) : Promise.resolve(fallback)
   // Every list is asked for at once, so the books arrive in one round trip instead of eight one after another
   // (on a distant server each round trip costs seconds: UAT "Loading your books…").
@@ -534,7 +540,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     assets: only(fin, () => api<SAsset[]>('GET', '/assets'), []),
     claims: only(fin || hrv, () => api<SClaim[]>('GET', '/expense-claims'), []),
     // estimates need Projects (the server's rule): a role without it does not ask (16 Dec, no refused call on every load)
-    estimates: only(may('projects'), () => api<SEstimate[]>('GET', '/estimates'), null),
+    estimates: only(has('projects'), () => api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: only(crm, () => api<Contact[]>('GET', '/contacts'), null), crmCampaigns: only(crm, () => api<SCampaign[]>('GET', '/campaigns'), null),
     crmLeads: only(crm, () => keptRows<SLead>('/leads', changes, l => l.created), null), leadRouting: only(crm, () => api<LeadRoutingS>('GET', '/lead-routing'), null), budgets: only(fin, () => api<{ rows: { year: string; account: string; cc: string; amount: string }[] }>('GET', '/budgets'), null), crmActs: only(crm, () => keptRows<SActivity>('/activities', changes, a => a.due), null),
     crmTickets: only(crm, () => keptRows<Ticket>('/tickets', changes, x => x.opened), null),
@@ -549,8 +555,8 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     only(inv, () => keptAs('items', changes, readItems), null),
-    only(crm || sal, () => all<SParty>('/customers?active=all', api), []),
-    only(crm || proc, () => all<SParty>('/suppliers?active=all', api), []),
+    only(may('crm') || may('sales'), () => all<SParty>('/customers?active=all', api), []),
+    only(may('crm') || may('procurement'), () => all<SParty>('/suppliers?active=all', api), []),
     only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),

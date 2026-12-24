@@ -417,7 +417,7 @@ export function Field({ label, children, hint, wide, required, help, helpId }: {
     if (!c) return
     if (required) { if (!c.hasAttribute('aria-required')) c.setAttribute('aria-required', 'true') } else if (c.getAttribute('aria-required') === 'true') c.removeAttribute('aria-required')
   })
-  return <label ref={box} className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title="Required"> *</span>}{fh && <FieldHelp label={t(label)} text={fh.text} hkey={fh.key} />}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
+  return <label ref={box} className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title={t('Required')}> *</span>}{fh && <FieldHelp label={t(label)} text={fh.text} hkey={fh.key} />}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
 }
 /** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
 let errSeq = 0
