@@ -7,10 +7,11 @@ import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
-import { builderLink, sourceById } from '../builder'
+import { builderLink, builderStart, sourceById } from '../builder'
 import { CATEGORIES, catOf, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 import { SavedReports } from '../SavedReports'
+import { SlideSide, useSlide } from '../../components/Slide'
 import { useMedia } from '../../Shell'
 import { seen } from '../savedReports'
 
@@ -61,6 +62,7 @@ export function ReportHub() {
   const star = (id: string) => setFavs(toggleFavourite(user.id, id))
   const pick = (c: CatId | 'favs' | 'saved') => { setCat(c); try { sessionStorage.setItem(HUB_CAT, c) } catch { /* ignore */ } }
 
+  const left = useSlide('profix.library.areas'), right = useSlide('profix.library.shortcuts')
   const s = q.trim().toLowerCase()
   // round 4 (20 Dec): saved reports get a tab of their own, in folders, where they can be moved, renamed or removed
   const savedAll = seen(idx.data.customReports, user.id).filter(r => ok(sourceById(r.source)?.module ?? 'reports'))
@@ -129,7 +131,7 @@ export function ReportHub() {
     <MisPage className="hub-page" testid="report-hub">
       <ReportHead eyebrow="Reports" title="Report library" tone="teal"
         what="Every report, grouped by the business question it answers. Star the ones you use; recently opened reports are kept on the right."
-        actions={<button type="button" className="mis-btn" onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder"><Wand2 size={15} aria-hidden /> {t('Report builder')}</button>} />
+        actions={<button type="button" className="mis-btn" onClick={builderStart} data-testid="lib-builder"><Wand2 size={15} aria-hidden /> {t('Report builder')}</button>} />
       <label className="hub-search">
         <Search size={17} aria-hidden />
         <input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search every report: name, purpose or keyword…')} aria-label={t('Search reports')} data-testid="hub-search" />
@@ -146,12 +148,12 @@ export function ReportHub() {
         </div>
       )}
 
-      <div className="hub">
-        <nav className="hub-cats" role="tablist" aria-orientation="vertical" aria-label={t('Report categories')}>
+      <div className={cx('hub', left.off && 'hub-l-off', right.off && 'hub-r-off')}>
+        <SlideSide s={left} label="Report areas" away="Slide the report areas away" back="Slide the report areas back" testid="hub-areas"><nav className="hub-cats" role="tablist" aria-orientation="vertical" aria-label={t('Report categories')}>
           {order.map((c, i) => c === 'favs' ? <div key="f">{catButton(c, i)}<div className="hub-sep" /></div> : catButton(c, i))}
-        </nav>
+        </nav></SlideSide>
 
-        <section className="hub-list" id="hub-panel" role="tabpanel" aria-labelledby={s ? undefined : `hub-tab-${view}`} aria-label={s ? t('Search results') : undefined} data-testid="hub-panel">
+        <section className="hub-list" id="hub-panel" role="tabpanel" aria-labelledby={s || left.off ? undefined : `hub-tab-${view}`} aria-label={s ? t('Search results') : left.off ? t(onSaved ? 'Saved reports' : curCat?.label ?? 'Favourites') : undefined} data-testid="hub-panel">
           <div className="hub-list-head">
             <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : onSaved ? t('Saved reports') : t(curCat?.label ?? 'Favourites')}</h2>
             <p>{s ? t('Matching the name, purpose or keywords.') : onSaved ? t('Reports saved from the report builder, by folder. Move, rename or remove them here.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
@@ -173,7 +175,7 @@ export function ReportHub() {
             </details>))}
         </div>
 
-        <aside className="hub-aside" aria-label={t('Shortcuts')}>
+        <SlideSide s={right} end label="Shortcuts" away="Slide the shortcuts away" back="Slide the shortcuts back" testid="hub-shortcuts"><aside className="hub-aside" aria-label={t('Shortcuts')}>
           {savedShown.length > 0 && <div data-testid="hub-saved">
             <h3><BookOpen size={13} aria-hidden /> {t('Saved reports')}</h3>
             <ul>{savedShown.map(r => <li key={r.id}><button type="button" onClick={() => builderLink(r)} data-testid={`hub-saved-${r.name}`} title={`${sourceById(r.source)?.label ?? ''} · ${r.visibility === 'private' ? t('only you') : t('everyone')}`}>{r.name}</button>
@@ -194,7 +196,7 @@ export function ReportHub() {
             <dt>{t('Needs setup')}</dt><dd>{t('The books do not hold what this report needs yet; it opens with the exact data requirement instead of figures. Listed last in each area.')}</dd>
             <dt>{t('Limited')}</dt><dd>{t('Works, with a stated gap in the underlying data.')}</dd>
           </dl>
-        </aside>
+        </aside></SlideSide>
       </div>
     </MisPage>
   )

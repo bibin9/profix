@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { AR, setLang, t } from '../src/lib/i18n'
 import { GRID_AR } from '../src/lib/i18n-grid'
+import { SOURCES, kindOf as reportKind, kindsFor, withKind } from '../src/reports/builder'
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 
@@ -132,8 +133,33 @@ test('the Report Builder opens step by step, keeps the drag-and-drop layout one 
   // the steps are the default, and the choice is remembered
   assert.match(s, /localStorage\.getItem\(VIEW_KEY\) === 'design' \? 'design' : 'steps'/)
   assert.match(s, /useState<number\[\]>\(\[1\]\)/, 'only Step 1 starts open')
-  for (const added of ['rb-steps', 'rb-view-steps', 'rb-view-design', 'rb-avail', 'rb-display', 'rb-cols-add', 'rb-cols-remove', 'rb-cols-up', 'rb-cols-down', 'rb-s-add-filter', 'rb-s-group', 'rb-s-shape-normal', 'rb-s-chart', 'rb-run', 'rb-cancel', 'rb-side-slide', 'rb-side-open', 'id="rb-result"']) assert.ok(s.includes(added), `added: ${added}`)
+  for (const added of ['rb-steps', 'rb-view-steps', 'rb-view-design', 'rb-avail', 'rb-display', 'rb-cols-add', 'rb-cols-remove', 'rb-cols-up', 'rb-cols-down', 'rb-s-add-filter', 'rb-s-group', 'rb-s-shape-normal', 'rb-s-chart', 'rb-run', 'rb-cancel', 'testid="rb-side"', 'id="rb-result"']) assert.ok(s.includes(added), `added: ${added}`)
+  const slide = readFileSync('src/components/Slide.tsx', 'utf8')
+  for (const part of ['`${testid}-slide`', '`${testid}-open`']) assert.ok(slide.includes(part), `the shared arrow and tab: ${part}`)
   setLang('ar'); try {
     for (const k of ['Select columns to display', 'Available columns', 'Display columns', 'Filter options', 'Select column to group', 'Select summary type', 'Charts', 'Run report', 'Step by step', 'Drag and drop', 'Slide the settings panel away', 'Slide the settings panel back', 'Hold Ctrl (or Shift) and click to pick several. Double-click a column to move it across.']) assert.notEqual(t(k), k, k)
   } finally { setLang('en') }
+})
+
+test('the first page of the Report Builder: each kind of report opens ready to run, for every list it is offered for', () => {
+  for (const s of SOURCES) {
+    const base = { id: '', name: 'x', source: s.id, columns: s.defaults, conds: [], groupBy: '', chart: 'none' as const }
+    assert.equal(reportKind(base), 'list', s.id)
+    for (const k of kindsFor(s)) {
+      const made = withKind(base, k)
+      assert.equal(reportKind(made), k, `${s.id} as ${k}`)
+      assert.deepEqual(made.columns, base.columns, `${s.id} as ${k} keeps its columns`)
+      const known = (key?: string) => s.fields.some(f => f.key === key)
+      if (k === 'summary') assert.ok(known(made.groupBy), `${s.id}: grouped by a real field`)
+      if (k === 'matrix') { assert.ok(known(made.matrix!.rows) && known(made.matrix!.cols)); assert.notEqual(made.matrix!.rows, made.matrix!.cols, `${s.id}: two different fields`) }
+      if (k === 'month') { assert.ok(s.dateField, `${s.id}: months need a date`); assert.ok(known(made.pivot!.measure)) }
+      // the same kind again changes nothing, and going back to a list clears it
+      assert.equal(withKind(made, k), made)
+      assert.equal(reportKind(withKind(made, 'list')), 'list')
+    }
+    if (!s.dateField) assert.ok(!kindsFor(s).includes('month'), s.id)
+  }
+  // a report set up by hand keeps its own grouping when its kind is not changed
+  const own = { id: 'r1', name: 'Mine', source: 'sales-invoices', columns: ['no'], conds: [], groupBy: 'branch', chart: 'pie' as const }
+  assert.equal(withKind(own, 'summary').groupBy, 'branch')
 })

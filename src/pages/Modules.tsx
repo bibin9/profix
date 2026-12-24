@@ -1,3 +1,4 @@
+import { SlideTab, useSlide } from '../components/Slide'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { ReturnRequestList } from '../drawers/ReturnRequest'
 import { NotFoundPage } from '../components/NotFound'
@@ -14,7 +15,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useJustCreated } from '../components/justCreated'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search, Send } from 'lucide-react'
+import { ChevronLeft, Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search, Send } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
@@ -157,6 +158,9 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
   const phone = useMedia('(max-width: 760px)')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const foldable = phone && !!(tabs || g.dateBox)
+  // 24 Dec: a slide arrow puts the search, tabs and dates away for a longer list; the tab left behind says how many still narrow it
+  const bar = useSlide(), barAway = bar.off && !phone
+  const narrowed = (g.q.trim() ? 1 : 0) + (g.preset !== 'All dates' ? 1 : 0) + g.colFilters.count + (mineOn ? 1 : 0) + (tabs && tabs.value !== tabs.options[0] ? 1 : 0)
   const applied = tabs && tabs.value !== tabs.options[0] ? 1 : 0
   // a tab with nothing in it while the list has records elsewhere: say so, with one button back to every record (retest review 11 Dec)
   const tabEmpty = !!tabs && offerShowAll(tabs.value, tabs.options, rows.length)
@@ -165,7 +169,8 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
       {/* nothing at all yet: the empty state's button is the one primary action, so the header's New steps back (retest review 11 Dec) */}
       <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{t(sub)}</span>}</>} actions={firstUse?.none && firstUse.action && actions ? <span className="pg-actions-quiet" data-testid="list-actions-quiet">{actions}</span> : actions} info={info} />
       {summary}
-      <div className={cx('toolbar slim', foldable && !filtersOpen && 'lt-folded')}>
+      <div className={cx('toolbar slim lt-bar', foldable && !filtersOpen && 'lt-folded', barAway && 'lt-away')}>
+        {barAway && <SlideTab s={bar} label={narrowed ? tf('Filters ({n})', { n: narrowed }) : 'Filters'} back="Slide the filters back" testid="list-filters-open" flat />}
         {g.searchBox}
         {foldable && <button type="button" className="btn btn-default lt-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="list-filters-toggle"><SlidersHorizontal size={16} aria-hidden /> {t(filtersOpen ? 'Hide filters' : 'Filters')}{applied ? ` (${applied})` : ''}</button>}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => { const n = tabs.count?.(o)
@@ -187,6 +192,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
         <RefreshButton />
         <FullViewButton />
         </span>
+        {!phone && !bar.off && <button type="button" className="slide-arrow" aria-expanded aria-label={t('Slide the filters away')} title={t('Slide the filters away')} onClick={() => bar.slide(true)} data-testid="list-filters-slide"><ChevronLeft size={16} aria-hidden className="slide-ic" /></button>}
       </div>
       {phone && g.colFilters.on && <div className="colf-panel" data-testid="colf-panel">{lc.visibleCols.map(c => g.colFilters.cell(c, true))}{g.colFilters.clearButton}</div>}
       {notice}

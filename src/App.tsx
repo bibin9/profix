@@ -77,6 +77,7 @@ import './r10-look.css'
 import './touch.css'
 import './full-names.css'
 import './grid-tools.css'
+import './components/slide.css'
 import './usability-21dec.css'
 import './classic.css'
 

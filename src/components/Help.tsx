@@ -1,3 +1,5 @@
+import { cx } from '../lib/util'
+import { SlideSide, useSlide } from './Slide'
 import { TALLY_KEYS } from './TallyKeys'
 import { ss } from '../lib/tenants'
 import { BRAND_HTML, logoSvg, tagline } from '../lib/brand'
@@ -106,6 +108,7 @@ export function HelpPage() {
   const { navigate, data } = app
   const [q, setQ] = useState('')
   const [everything, setEverything] = useState(false)
+  const toc = useSlide('profix.help.contents')
   const scope = useHelpScope(everything)
   const s = q.trim().toLowerCase()
   const hit = (txt: string) => !s || txt.toLowerCase().includes(s)
@@ -129,8 +132,8 @@ export function HelpPage() {
         <label className="help-search"><Search size={16} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search the manual, for example: post-dated cheque, return, VAT" aria-label="Search the manual" data-testid="help-search" /></label>
         <label className="small"><input type="checkbox" checked={everything} onChange={e => setEverything(e.target.checked)} data-testid="help-all" /> Show all industries and editions</label>
       </div>
-      <div className="help-layout">
-        <nav className="help-toc" aria-label="Contents">
+      <div className={cx('help-layout', toc.off && 'help-toc-off')}>
+        <SlideSide s={toc} stack={760} label="Contents" away="Slide the contents away" back="Slide the contents back" testid="help-toc"><nav className="help-toc" aria-label="Contents">
           <b>Contents</b>
           {guides.length > 0 && <button className="link" onClick={() => jump('start')}>1. Getting started</button>}
           {flows.length > 0 && <button className="link" onClick={() => jump('flows')}>2. Workflows ({flows.length})</button>}
@@ -138,7 +141,7 @@ export function HelpPage() {
           {mods.length > 0 && <button className="link" onClick={() => jump('screens')}>3. Screen by screen</button>}
           {mods.map(x => <button key={x.m.id} className="link sub" onClick={() => jump('mod-' + x.m.id)}>{t(x.m.label)}</button>)}
           {terms.length > 0 && <button className="link" onClick={() => jump('glossary')}>4. Glossary ({terms.length})</button>}
-        </nav>
+        </nav></SlideSide>
         <div className="help-main">
           {!guides.length && !flows.length && !mods.length && !terms.length && <p className="muted" data-testid="help-empty">Nothing matches "{q}". Try a simpler word, such as "invoice" or "stock".</p>}
           {guides.length > 0 && <section id="help-start"><h2>1. Getting started</h2>
