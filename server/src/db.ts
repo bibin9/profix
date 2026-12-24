@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { noteChanges, reading, ReadLimit, watchQueries } from './changes.js'
 
 // NUMERIC stays a string (exact); money and quantities are handled with decimal.js (money.ts).
 // DATE stays a plain YYYY-MM-DD string, never shifted by time zone.
@@ -23,8 +24,12 @@ export function createPool(url = process.env.DATABASE_URL): Db {
   const pool = new pg.Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX ?? 20), connectionTimeoutMillis: 10_000 })
   // An idle connection dropped by the server (restart, failover) must not crash the process; the pool replaces it.
   pool.on('error', e => console.error('database connection lost:', e.message))
+  pool.on('connect', watchQueries)
+  readLimit.set(pool, new ReadLimit(Math.max(1, Math.floor((pool.options.max ?? 20) * 0.6))))
   return pool
 }
+/** Reading requests share a part of the pool, so a crowd reading its books never keeps a save waiting (changes.ts). */
+const readLimit = new WeakMap<Db, ReadLimit>()
 
 /*
  * Checks that must see a transaction's finished work (Workflow Studio 1B: the approval gates of posted documents): they run
@@ -50,7 +55,9 @@ async function withChecks<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
 }
 
 async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  const tx = await db.connect()
+  const reader = reading.getStore(), limit = reader && readLimit.get(db)
+  if (reader && limit) await limit.take(reader)
+  const tx = await db.connect().catch(e => { if (reader && limit) limit.give(reader); throw e })
   try {
     // BEGIN and the transaction's settings in one round trip (a simple query may hold several statements), since each
     // trip to the database costs its network latency (UAT 8 Dec: about 150 ms each)
@@ -63,6 +70,7 @@ async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise
     throw e
   } finally {
     tx.release()
+    if (reader && limit) limit.give(reader)
   }
 }
 
@@ -114,6 +122,7 @@ export async function migrate(owner: Db): Promise<string[]> {
   }
   await ensureAppRole(owner)
   await owner.query(await readFile(path.join(ROOT, 'db', 'grants.sql'), 'utf8'))
+  await noteChanges(owner)
   return applied
 }
 

@@ -1,7 +1,7 @@
 /* The report library: every report in eight business categories, with what it answers.
    Existing reports keep their own screens and addresses; this only lists them. */
 import type { ModuleId } from '../../lib/types'
-import { LIBRARY, homeKey, type LibEntry, type LibTarget } from '../builder'
+import { LIBRARY, homeKey, type LibEntry, type LibTarget } from '../reportBuilder'
 import { ss, ls } from '../../lib/tenants'
 
 /* Seven areas (UAT review 11 Dec, "Reports menu"), named the same in the Reports menu and in these tabs. The ids stay as

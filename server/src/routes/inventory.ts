@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { DocIds } from '../docIds.js'
 import { randomUUID } from 'node:crypto'
 import { gatePosting } from '../process/posting.js'
 import { withCompany, cq, type Tx } from '../db.js'
@@ -463,11 +464,12 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/adjustments', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
+    const q = z.object({ ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(`SELECT a.id, a.doc_no AS "docNo", a.doc_date AS date, a.wh, a.reason, a.notes, a.account, a.purpose, a.damage_type AS "damageType", a.posted_by AS "postedBy"
           FROM stock_adjustment a JOIN warehouse w ON w.company_id=a.company_id AND w.id=a.wh
-         WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+         WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) AND ($3::text[] IS NULL OR a.id = ANY($3)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
       // a stock count's own figures: counted is the balance its posting left, and the system quantity is that less the difference
@@ -487,23 +489,23 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/transfers', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
-    const q = z.object({ status: z.string().optional(), branch: z.string().optional(), full: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), branch: z.string().optional(), full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", t.to_wh AS "toWh", w.name AS "toName", t.status,
               (SELECT sum(qty) FROM transfer_line l WHERE l.company_id=t.company_id AND l.transfer_id=t.id) AS qty
          FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
         WHERE t.company_id=$1 AND ($2::text IS NULL OR t.status=$2) AND ($3::text IS NULL OR f.branch_id=$3 OR w.branch_id=$3)
-          AND ($4::text[] IS NULL OR f.branch_id = ANY($4) OR w.branch_id = ANY($4))
-        ORDER BY t.doc_date DESC, t.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.branch ?? null, branches])).rows
+          AND ($4::text[] IS NULL OR f.branch_id = ANY($4) OR w.branch_id = ANY($4)) AND ($5::text[] IS NULL OR t.id = ANY($5))
+        ORDER BY t.doc_date DESC, t.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.branch ?? null, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readTransferMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
-      return [...await proc.decorate(tx, p, 'transfer', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
+      const docs = await readTransferMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
+      return [...await proc.decorate(tx, p, 'transfer', out as { id: string; actions: string[] }[])]
     })
   })
 
@@ -1093,7 +1095,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     ['vat_payment', 'vat_return', 'doc_no'],
   ]
   // every source document's number in one list, joined to the journals once (was one lookup per journal: 3 s for a year's ledger)
-  const SOURCE_NOS = SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1`).join(' UNION ALL ')
+  const sourceNos = (only = '') => SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1${only.replace('?', t)}`).join(' UNION ALL ')
+  // for the few journals posted since the last read, only their own documents are looked up (performance test, 24 Dec: 3 s for one new journal)
+  const SOURCE_NOS = sourceNos(), SOURCE_NOS_NEW = sourceNos(` AND x.id = ANY(ARRAY(SELECT f.source_id FROM fresh f WHERE f.source_type='?'))`)
   app.get('/gl', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
@@ -1101,20 +1105,22 @@ export async function inventoryRoutes(app: FastifyInstance) {
     // all of them, so a screen refreshing after a save takes what is new instead of the whole ledger again. Journals never
     // change once posted (append-only in the database), so what the screen holds stays right.
     const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), postedSince: z.string().datetime({ offset: true }).optional() }).parse(req.query)
-    const sql =
-      `WITH src AS (${SOURCE_NOS}),
+    const args = [p.companyId, q.from ?? null, q.to ?? null, q.postedSince ?? null]
+    const sqlFor = (news: boolean) =>
+      `WITH ${news ? 'fresh AS MATERIALIZED (SELECT j.id, j.source_type, j.source_id FROM journal j WHERE j.company_id=$1 AND j.posted_at >= $4), ' : ''}src AS (${news ? SOURCE_NOS_NEW : SOURCE_NOS}),
             ln AS (SELECT l.journal_id, json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id, 'narration', NULLIF(l.narration,'')) ORDER BY l.id) AS lines
-                     FROM journal_line l WHERE l.company_id=$1 AND ($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4)) GROUP BY l.journal_id)
+                     FROM journal_line l WHERE l.company_id=$1 AND ${news ? 'l.journal_id = ANY(ARRAY(SELECT f.id FROM fresh f))' : '($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4))'} GROUP BY l.journal_id)
        SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
               s.no AS "sourceNo", ln.lines
          FROM journal j JOIN ln ON ln.journal_id=j.id LEFT JOIN src s ON s.source_type=j.source_type AND s.id=j.source_id
         WHERE j.company_id=$1 AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)
           AND ($4::timestamptz IS NULL OR j.posted_at >= $4)
         ORDER BY j.journal_date DESC, j.doc_no DESC`
-    const args = [p.companyId, q.from ?? null, q.to ?? null, q.postedSince ?? null]
-    if (!q.postedSince) return (await cq(db, p.companyId, sql, args)).rows
+    if (!q.postedSince) return (await cq(db, p.companyId, sqlFor(false), args)).rows
     return withCompany(db, p.companyId, async tx => {
-      const rows = (await tx.query(sql, args)).rows
+      // a first read asks from the beginning of time, and an import may post thousands: those are read as the whole ledger is
+      const few = (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM (SELECT 1 FROM journal WHERE company_id=$1 AND posted_at >= $2 LIMIT 1001) x', [p.companyId, q.postedSince])).rows[0]!.n <= 1000
+      const rows = (await tx.query(sqlFor(few), args)).rows
       const c = await tx.query<{ total: number; asOf: string }>(
         `SELECT count(*)::int AS total, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "asOf" FROM journal j
           WHERE j.company_id=$1 AND EXISTS (SELECT 1 FROM journal_line l WHERE l.company_id=j.company_id AND l.journal_id=j.id)`, [p.companyId])

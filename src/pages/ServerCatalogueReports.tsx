@@ -14,6 +14,7 @@ import { useOnReportBar, usePageExport } from '../lib/exportActions'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Badge, Btn, EmptyState, PageHeader, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
+import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { cx, csvEscape, downloadText, fmtAEDShort, fmtDate, fmtQty, fmtRate, rateOut, today } from '../lib/util'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
@@ -66,6 +67,7 @@ export function ServerCatalogueReportsPage() {
   const onBar = useOnReportBar()
   const [fs, setF] = useState<Filters>(START)
   const [group, setGroup] = useState<SCatGroup | null>(null)
+  const side = useSlide('profix.catReports.list')
   const [sku, setSku] = useState<SCatItem | null>(null)
   const set = (p: Partial<Filters>) => { setF(x => ({ ...x, ...p })); setGroup(null); setSku(null) }
   const opts = useLoad<SCatOptions>(() => catalogueOptionsOnServer(), [idx.data])
@@ -164,17 +166,17 @@ export function ServerCatalogueReportsPage() {
           <Btn icon={<Printer size={16} />} onClick={print} disabled={!tbl.rows.length} data-testid="cr-print">Print or PDF</Btn>
         </>} />
       {opts.err && <EmptyState art="lock" title="Not for your role">{opts.err}</EmptyState>}
-      {o && <div className="rb">
-        <aside className="rb-side card" aria-label="Reports">
+      {o && <div className={cx('rb', side.off && 'rb-side-off')}>
+        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label="Reports">
           <div className="rb-block"><div className="rb-head"><b>Reports</b></div>
             <ul className="sr-list" role="radiogroup" aria-label="Reports">
               {allowed.map(x => <li key={x.id}><label className={cx('check', x.id === f.report && 'on')} title={x.what}>
                 <input type="radio" name="cr-report" checked={x.id === f.report} onChange={() => set({ report: x.id, by: defaultBy(x.id) })} data-testid={`cr-${x.id}`} /> {x.name}</label></li>)}
             </ul></div>
           <p className="small muted">{def.what}</p>
-        </aside>
+        </aside></SlideSide>
         <section className="rb-main">
-          <div className="card sr-filters" data-testid="cr-filters">
+          <SlideBar testid="cr-filters"><div className="card sr-filters" data-testid="cr-filters">
             {def.dated && <>
               <label className="field"><span className="field-label">From</span><input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value || firstOfYear() })} data-testid="cr-from" /></label>
               <label className="field"><span className="field-label">To</span><input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value || today() })} data-testid="cr-to" /></label>
@@ -206,7 +208,7 @@ export function ServerCatalogueReportsPage() {
             {f.report === 'movers' && <label className="field"><span className="field-label">Fast movers make up</span>
               <select value={f.fast} onChange={e => set({ fast: Number(e.target.value) })} data-testid="cr-fast">{[50, 60, 70, 80, 90].map(v => <option key={v} value={v}>{v}% of sales</option>)}</select></label>}
             {(f.catId || f.brand || f.family || f.attrName || f.branchId || f.wh) && <Btn variant="link" onClick={() => set({ catId: '', brand: '', family: '', attrName: '', attrValue: '', branchId: '', wh: '' })} data-testid="cr-clear">Clear filters</Btn>}
-          </div>
+          </div></SlideBar>
 
           {t && <div className="kpis kpis-4" data-testid="cr-kpis">
             {sales && <Kpi label="Net sales" value={fmtAEDShort(n(t.net))} sub={`${plural(t.invoices ?? 0, 'document')} · ${plural(t.customers ?? 0, 'customer')}`} icon={<BarChart3 size={18} />} testid="cr-kpi-net" />}

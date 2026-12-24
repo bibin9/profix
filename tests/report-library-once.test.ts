@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hubDistinct, hubEntries, type HubEntry } from '../src/reports/mis/catalog'
-import { homeKey } from '../src/reports/builder'
+import { homeKey } from '../src/reports/reportBuilder'
 
 /** What an entry opens. A statement that is a tab of Financial Statements opens that page (13 Dec, one home per report). */
 const key = (e: HubEntry) => 'mis' in e.target ? JSON.stringify(e.target) : homeKey(e.target)
@@ -45,7 +45,7 @@ test('folding does not change the entries it was given', () => {
 })
 
 test('the "All … reports" pages list each screen in one page only, the old names found by search (21 Dec, "remove any duplicated links on reports")', async () => {
-  const { reportsInGroup } = await import('../src/reports/builder')
+  const { reportsInGroup } = await import('../src/reports/reportBuilder')
   const { REPORT_GROUPS } = await import('../src/lib/transactions')
   const where = new Map<string, string[]>()
   for (const g of REPORT_GROUPS) for (const e of reportsInGroup(g.id)) if ('page' in e.target) { const k = homeKey(e.target); where.set(k, [...(where.get(k) ?? []), `${g.id}: ${e.name}`]) }

@@ -21,6 +21,8 @@ test('a No access page shows no report Export or print header', () => {
 
 test('the books load skips lists the role may not open, by the server\'s own checks', () => {
   const load = server.slice(server.indexOf('export async function loadServerData'), server.indexOf('d.company = { ...d.company'))
+  // read as it is, kept and topped up (keptDocs), or with the older documents that were opened (withOlder)
+  const askedOnlyWhen = (who: string, path: string) => new RegExp(`only\\(${who.replace(/\|/g, '\\|')}, \\(\\) => (?:api<[^\\n]*?'GET', |keptDocs<\\w+>\\(|withOlder<\\w+>\\('\\w+', )'${path.replace(/[?&/]/g, m => '\\' + m)}'[,)]`).test(load)
   const gated: [string, string][] = [
     ['fin', '/bank-accounts'], ['fin', '/account-groups'], ['fin', '/supplier-payments'], ['proc', '/purchase-returns'], ['fin', '/pdcs'],
     ['fin', '/vat-returns'], ['fin', '/bank-recs'], ['fin', '/recurring'], ['fin', '/amortizations'], ['fin', '/assets'],
@@ -29,7 +31,7 @@ test('the books load skips lists the role may not open, by the server\'s own che
     ['proc', '/goods-receipts'], ['fin', '/accounts'], ['sets', '/users'], ['sets', '/roles'], ['proc', '/purchase-orders?full=1'],
     ['fin', '/purchase-bills'], ['fin', '/contras'], ['fin', '/journals?sourceType=manual&limit=500'],
   ]
-  for (const [who, path] of gated) assert.ok(load.includes(`only(${who}, () => api<`) && load.includes(`'GET', '${path}')`) && new RegExp(`only\\(${who.replace(/\|/g, '\\|')}, \\(\\) => api<[^\\n]*?'GET', '${path.replace(/[?&/]/g, m => '\\' + m)}'\\)`).test(load), `${path} is asked for only when ${who}`)
+  for (const [who, path] of gated) assert.ok(askedOnlyWhen(who, path), `${path} is asked for only when ${who}`)
   const more: [string, string][] = [
     ['inv || sal || proc', '/item-categories'], ['sal || fin', '/pos'], ['sal || fin', '/report-data/sales'], ['fin || sal', '/customer-receipts'],
     ['sal || fin', '/salesmen'], ['sal || fin', '/salesman-targets'], ['crm || sal', '/deals'], ['sal || fin', '/price-lists'],
@@ -37,12 +39,12 @@ test('the books load skips lists the role may not open, by the server\'s own che
     ['crm', '/lead-routing'], ['crm', '/activities'], ['inv', '/stock-cost-adjustments'], ['sal || fin', '/sales-invoices'],
     ['sal || fin', '/sales-orders?full=1'], ['inv', '/transfers?full=1'], ['inv', '/adjustments'], ['sal || fin', '/quotations?full=1'], ['sal || fin', '/credit-notes'],
   ]
-  for (const [who, path] of more) assert.ok(new RegExp(`only\\(${who.replace(/\|/g, '\\|')}, \\(\\) => api<[^\\n]*?'GET', '${path.replace(/[?&/]/g, m => '\\' + m)}'\\)`).test(load), `${path} is asked for only when ${who}`)
-  assert.match(load, /only\(inv, readItems, null\)/)
-  assert.match(load, /only\(inv, readMoves, \[\]\)/)
-  assert.match(load, /only\(crm \|\| sal, \(\) => all<SParty>\('\/customers\?active=all'\), \[\]\)/)
-  assert.match(load, /only\(crm \|\| proc, \(\) => all<SParty>\('\/suppliers\?active=all'\), \[\]\)/)
-  assert.match(load, /gl: only\(fin, readGl, null\)/)
+  for (const [who, path] of more) assert.ok(askedOnlyWhen(who, path), `${path} is asked for only when ${who}`)
+  assert.match(load, /only\(inv, \(\) => keptAs\('items', changes, readItems\), null\)/)
+  assert.match(load, /only\(inv, \(\) => keptAs\('moves', changes, readMoves\), \[\]\)/)
+  assert.match(load, /only\(crm \|\| sal, \(\) => all<SParty>\('\/customers\?active=all', api\), \[\]\)/)
+  assert.match(load, /only\(crm \|\| proc, \(\) => all<SParty>\('\/suppliers\?active=all', api\), \[\]\)/)
+  assert.match(load, /gl: only\(fin, \(\) => keptAs\('gl', changes, readGl\), null\)/)
   assert.match(load, /const fin = may\('finance'\), proc = may\('procurement'\), sets = may\('settings'\), hrv = may\('hr'\)/)
   // lists every role may open are still asked for as before
   for (const path of ['/lists', '/list-values', '/uom-compounds', '/company', '/uoms', '/fx-rates']) assert.ok(new RegExp(`safe\\(api<[^\\n]*?'GET', '${path.replace(/\//g, '\\/')}'\\)`).test(load), path)

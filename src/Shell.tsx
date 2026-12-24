@@ -19,7 +19,7 @@ import { api, SERVER } from './lib/server'
 import type { SearchGroup } from './lib/server'
 import { masterById, masterOf, isMasterPage, isMasterGroup, MASTER_GROUPS } from './lib/masters'
 import { masterCreate } from './pages/Masters'
-import { LIBRARY, REPORT_PAGE_GROUP } from './reports/builder'
+import { LIBRARY, REPORT_PAGE_GROUP } from './reports/reportBuilder'
 import { TRANSACTIONS, REPORT_GROUPS, TX_GROUPS } from './lib/transactions'
 import { insideOf } from './lib/oneHome'
 import { START_HERE, areaOf, entryKey, shownAreas, type ReportMenuAccess, type ReportMenuEntry, type ShownArea } from './lib/reportMenu'
@@ -908,6 +908,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
   const headRef = useRef<HTMLElement>(null)
   const phone = useMedia('(max-width: 760px)')
   const [slid, setSlid] = useHideOnScroll(!!onMenu && phone, headRef)
+  const notFound = useNotFoundShown() // a wrong #/settings address lights up nothing, like the menu
   const settingsMenu = useSettingsMenuOpen()
   const { idx, prefs, setPrefs, navigate, route, branchesAllowed, shown, server, switchCompany, busy, openDrawer, can } = useApp()
   const cos = server ? idx.data.myCompanies ?? [] : []
@@ -951,7 +952,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
         {/* menu layout and light/dark mode live in the account menu (UX-018: a calmer top bar) */}
         {/* the header Settings opens the same Settings menu as the top menu (review 11 Dec: "same word, different place");
             without a top menu (side menu, phone) it opens Settings itself */}
-        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && 'btn-on')} onClick={e => { if (!openTopMenu('settings', e.currentTarget)) navigate({ module: 'settings' }) }} data-testid="settings-btn" data-opens-menu title={t('Settings: company profile, users, rules, connections and data tools')} aria-label={t('Settings')} aria-expanded={settingsMenu}><Settings size={18} /><span className="hide-sm">{t('Settings')}</span></button>}
+        {shown('settings') && <button className={cx('btn btn-ghost layout-toggle', route.module === 'settings' && !notFound && 'btn-on')} onClick={e => { if (!openTopMenu('settings', e.currentTarget)) navigate({ module: 'settings' }) }} data-testid="settings-btn" data-opens-menu title={t('Settings: company profile, users, rules, connections and data tools')} aria-label={t('Settings')} aria-expanded={settingsMenu}><Settings size={18} /><span className="hide-sm">{t('Settings')}</span></button>}
         <RecentButton />
         <Notifications />
         <button className="btn btn-ghost layout-toggle lang-btn" onClick={() => setPrefs(p => ({ ...p, lang: p.lang === 'ar' ? 'en' : 'ar' }))} data-testid="lang-toggle"

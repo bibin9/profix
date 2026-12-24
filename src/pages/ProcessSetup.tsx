@@ -1,3 +1,5 @@
+import { cx } from '../lib/util'
+import { SlideSide, useSlide } from '../components/Slide'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
@@ -41,6 +43,7 @@ const MODE_LABEL: Record<StepMode, string> = { mandatory: 'Mandatory', optional:
 const when = (iso: string | null) => iso ? companyWhen(iso) : ''
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function ProcessSetupPage() {
+  const docs = useSlide('profix.studio.docs')
   const { toast, branchesAllowed, idx } = useApp()
   void branchesAllowed
   const [setup, setSetup] = useState<Setup | null>(null)
@@ -215,10 +218,10 @@ export function ProcessSetupPage() {
       {tpl.draft && <ScheduleNote draft={tpl.draft} ro={viewOnly} busy={busy} onChange={() => setPop('time')} onNow={() => setPop('publish')}
         onCancel={() => void run(() => unscheduleOnServer(tpl.id), tx('The time is cancelled. The draft is still here, to change or publish.')).then(r => { if (r) void load() })} />}
 
-      <div className="ps-studio">
-      <StudioDocs flows={setup.catalog.flows} flow={flow} step={chart ? chart.id : panel?.kind === 'step' ? panel.step : null} locked={dirty}
+      <div className={cx('ps-studio', docs.off && 'ps-docs-off')}>
+      <SlideSide s={docs} stack={1200} label="Documents" away="Slide the documents away" back="Slide the documents back" testid="ps-docs-side"><StudioDocs flows={setup.catalog.flows} flow={flow} step={chart ? chart.id : panel?.kind === 'step' ? panel.step : null} locked={dirty}
         rulesOf={(f, gate) => (f === flow ? shown : companyDef(f)).approvals.filter(r => r.active && r.gate === gate).length}
-        onPick={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } if (view === 'canvas') { setChartStep(step); setPanel(null) } else setPanel({ kind: 'step', step }) }} />
+        onPick={(f, step) => { if (f !== flow) { setFlow(f); setTplId('') } if (view === 'canvas') { setChartStep(step); setPanel(null) } else setPanel({ kind: 'step', step }) }} /></SlideSide>
       {chart ? <Suspense fallback={<p className="muted" style={{ padding: 20 }}>{tx('Opening the chart…')}</p>}>
         <Canvas step={chart} rules={shown.approvals.filter(r => r.gate === chart.gate!.gate)} others={shown.approvals.filter(r => r.gate !== chart.gate!.gate).map(r => r.name)} onRules={(r, key) => setGate(chart.gate!.gate, r, key)}
           setup={setup} branchId={tpl.branchId} names={names} ro={ro} narrow={narrow} creditAsks={chart.gate!.docType === 'sales_order' && shown.rules.creditLimit === 'approval'} reload={() => load()} toast={toast}
