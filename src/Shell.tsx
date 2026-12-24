@@ -27,7 +27,7 @@ import { misView, openMisView, setLibraryTab } from './reports/mis/catalog'
 import type { Route } from './lib/store'
 import { roleOpensDrawer, isScreenBased } from './lib/screens'
 import { findItem } from './drawers/common'
-import { t, tRole } from './lib/i18n'
+import { t, t as tr, tRole } from './lib/i18n'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
 import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark, Tagline, Wordmark } from './components/Art'
@@ -692,7 +692,7 @@ function useServerSearch(q: string, on: boolean) {
 }
 /** The search box: in the top bar (Ctrl+K or /) and, larger, on the home page. */
 export function GlobalSearch({ home }: { home?: boolean } = {}) {
-  const { idx, openDrawer, toast, server } = useApp()
+  const { idx, openDrawer, toast, server, booksReady } = useApp()
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState(0)
@@ -736,6 +736,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     const it = findItem(idx.data.items, q)
     if (it && it.barcode === q.trim()) { openDrawer({ kind: 'item', sku: it.sku }); setQ(''); setOpen(false); return }
     if (hits[sel]) hits[sel].open()
+    else if (!booksReady) toast('info', t('Loading your books…'))
     else if (q.trim()) toast('info', `Nothing matches “${q}”.`)
   }
   return (
@@ -752,8 +753,8 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
       {!home && <kbd title="Press Ctrl+K (or /) to search">Ctrl K</kbd>}
       {open && q.trim() && (
         <div className="search-pop" role="listbox">
-          {hits.length === 0 && server && remote?.q !== q.trim() && <div className="search-empty" data-testid="search-pending">Searching…</div>}
-          {hits.length === 0 && !(server && remote?.q !== q.trim()) && <div className="search-empty">No matches. Try a SKU (LED-12), a barcode (100002), a customer, or a document number (TRF-0042).</div>}
+          {hits.length === 0 && (!booksReady || server && remote?.q !== q.trim()) && <div className="search-empty" data-testid="search-pending">Searching…</div>}
+          {hits.length === 0 && booksReady && !(server && remote?.q !== q.trim()) && <div className="search-empty">No matches. Try a SKU (LED-12), a barcode (100002), a customer, or a document number (TRF-0042).</div>}
           {hits.map((h, i) => (
             <div key={h.group + h.label}>
               {(i === 0 || hits[i - 1].group !== h.group) && <div className="search-group">{h.group}</div>}
@@ -976,7 +977,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
 
 /** Keyboard-style barcode scanners type digits very fast and end with Enter. Catch scans outside inputs and open the item. */
 export function useScanner() {
-  const { idx, openDrawer, toast } = useApp()
+  const { idx, openDrawer, toast, booksReady } = useApp()
   useEffect(() => {
     let buf = '', last = 0
     const h = (e: KeyboardEvent) => {
@@ -986,7 +987,8 @@ export function useScanner() {
       if (now - last > 60) buf = ''
       last = now
       if (e.key === 'Enter') {
-        if (buf.length >= 5) {
+        if (buf.length >= 5 && !booksReady) toast('info', tr('Loading your books…'))
+        else if (buf.length >= 5) {
           const it = idx.data.items.find(i => i.barcode === buf)
           if (it) { openDrawer({ kind: 'item', sku: it.sku }); toast('info', `Scanned ${buf}: ${it.sku} ${it.name}`) } else toast('err', `Barcode ${buf} is not in the item master.`)
         }
@@ -994,7 +996,7 @@ export function useScanner() {
       } else if (/^[0-9A-Za-z-]$/.test(e.key)) buf += e.key
     }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
-  }, [idx, openDrawer, toast])
+  }, [idx, openDrawer, toast, booksReady])
 }
 export { MODULES }
 
@@ -1222,17 +1224,17 @@ export function Breadcrumbs() {
   const notFound = useNotFoundShown()
   // a wrong link sits in no menu, so the trail names no menu either: Home › Page not found (review 11 Dec, batch 6)
   if (notFound) return (
-    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+    <nav className="crumbs" aria-label={t('Breadcrumb')} data-testid="breadcrumbs">
       <PageBack />
-      <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
+      <button onClick={() => navigate({ module: 'reports' })} aria-label={t('Home')}><Home size={14} /></button>
       <ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t('Page not found')}</b></span>
       <span className="crumbs-help"><RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
   if (mx) return (
-    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+    <nav className="crumbs" aria-label={t('Breadcrumb')} data-testid="breadcrumbs">
       <PageBack />
-      <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
+      <button onClick={() => navigate({ module: 'reports' })} aria-label={t('Home')}><Home size={14} /></button>
       <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters' })}>{t('Lists')}</button>
       {/* the menu group the master sits under (Accounts, Inventory, HR & Payroll, CRM), so the trail follows the menu path
           Masters › Accounts › Customers even on a screen another module keeps (review 11 Dec, naming) */}
@@ -1244,7 +1246,7 @@ export function Breadcrumbs() {
   // the trail is built from the real route (UX review 11 Dec, problem 5): Home is not a page under Reports, so on Home
   // it reads "Home" alone, not "Home › Reports › Home"; the Reports step opens Reports itself, the Report Library
   if (route.module === 'reports' && pid === 'home') return (
-    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+    <nav className="crumbs" aria-label={t('Breadcrumb')} data-testid="breadcrumbs">
       <PageBack />
       <span aria-current="page" className="crumbs-home"><Home size={14} aria-hidden /> <b>{t('Home')}</b></span>
       <span className="crumbs-help"><RefreshRound testid="screen-refresh" /><HelpButton /></span>
@@ -1252,9 +1254,9 @@ export function Breadcrumbs() {
   )
   const reportsHome = route.module === 'reports' && SERVER && pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined
   return (
-    <nav className="crumbs" aria-label="Breadcrumb" data-testid="breadcrumbs">
+    <nav className="crumbs" aria-label={t('Breadcrumb')} data-testid="breadcrumbs">
       <PageBack />
-      <button onClick={() => navigate({ module: 'reports' })} aria-label="Home"><Home size={14} /></button>
+      <button onClick={() => navigate({ module: 'reports' })} aria-label={t('Home')}><Home size={14} /></button>
       {prefs.menu === 'full' ? fullReport(prefs.menu, route.module, pid) ? <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>
         : sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
         // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen

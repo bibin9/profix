@@ -1005,7 +1005,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide dirty={linesEntered(startLines, lines)} title={direct ? draftTitle(postingDraft, 'sales invoice', 'New sales invoice') : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain">Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.</span> <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={linesEntered(startLines, lines)} title={direct ? draftTitle(postingDraft, 'sales invoice', 'New sales invoice') : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain" data-testid="inv-explain">{tx(!server || can('sales', 'post') ? 'Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.' : 'The tax invoice is posted. The goods stay in the warehouse until the warehouse sends the delivery note.')}</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}

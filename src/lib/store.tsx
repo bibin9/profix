@@ -24,7 +24,7 @@ import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { applyFont } from './fonts'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
-import { SERVER, ApiError, booksChanged, booksOf, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
+import { SERVER, ApiError, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -208,6 +208,10 @@ interface Ctx {
   tour: boolean; setTour: (on: boolean) => void
   /** Server mode: the books live in the PROfix server's database (see lib/server.ts). */
   server: boolean; serverReady: boolean
+  /** False while a screen that needs no books (Workflow Studio, My Tasks) shows and the books are still on their way. */
+  booksReady: boolean
+  /** The books could not be read behind such a screen: the wait offers Try again. */
+  booksFailed: boolean
   /** The session ended with work open: the screen stays as it was behind the sign-in, and signing in again as the same person carries on (usability audit UX-022). */
   sessionHeld: boolean
   /** 'change' when the user must set a new password first; then call it again with `next`. */
@@ -323,6 +327,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [signedIn, setSignedIn] = useState(() => { return !SERVER && !!ss.get('qanat.auth') })
   const [serverReady, setServerReady] = useState(!SERVER)
+  const [booksReady, setBooksReady] = useState(!SERVER)
+  const [booksFailed, setBooksFailed] = useState(false)
   const [heldFor, setHeldFor] = useState<string | null>(null)
   const userNow = useRef(prefs.currentUser)
   useEffect(() => { userNow.current = prefs.currentUser }, [prefs.currentUser])
@@ -530,7 +536,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---- server mode ----
   /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
   const readSeq = useRef(0), readShown = useRef(0)
-  const reload = useCallback(async (fresh = false) => {
+  const reload = useCallback(async (fresh = false, light = false) => {
     const seq = ++readSeq.current
     // asked for beside the session: what changed since the last read, so only the lists that changed are read again
     const changed = booksChanged()
@@ -541,7 +547,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // this person's own settings (20 Dec) load beside the books; a refresh of the same person keeps what is on screen
     const prevUser = userNow.current
     const newPerson = fresh || prevUser !== me.user.id
-    const [d, mine] = await Promise.all([changed.then(c => loadServerData(me, c)), newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)])
+    const [d, mine] = await Promise.all([changed.then(c => loadServerData(me, c, light)), newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)])
     // for tracing a slow sign-in: the slowest lists, in the browser console and in window.__profixLoad
     try {
       const slow = [...loadStats.timings].sort((a, b) => b.ms - a.ms).slice(0, 8)
@@ -549,7 +555,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
     // an older read that finishes after a newer one never puts its records back
-    if (seq > readShown.current) { readShown.current = seq; dataRef.current = d; setData(d) }
+    if (seq > readShown.current) { readShown.current = seq; dataRef.current = d; setData(d); setBooksReady(!light); setBooksFailed(false) }
     // a new person in this browser: their own display and saved views. Nothing kept on the server yet: the same person
     // keeps what this browser has (and it is sent up); someone else starts from the standard look, and the previous
     // person's views are put aside in this browser for them, not shown to the next person
@@ -578,10 +584,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (mine) setTimeout(userSettingsApplied, 0)
     return me.user.id
   }, [])
+  /** Reads the whole books behind a screen that opened without them. Whatever was opened meanwhile waits, and says so. */
+  const readBooks = useCallback(() => {
+    reload().catch(e => {
+      if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
+      else setBooksFailed(true)
+    })
+  }, [reload, toast])
   useEffect(() => {
     if (!SERVER) return
-    reload(newSession).then(() => setSignedIn(true), () => setSignedIn(false)).finally(() => setServerReady(true))
-  }, [reload, newSession])
+    // Workflow Studio and My Tasks show nothing from the books: they open on the small lists, and the books follow (24 Dec)
+    const light = isLightScreen(parseHash('reports'))
+    reload(newSession, light).then(() => { setSignedIn(true); if (light) setTimeout(readBooks, 0) }, () => setSignedIn(false)).finally(() => setServerReady(true))
+  }, [reload, readBooks, newSession])
   const serverSignIn = useCallback(async (email: string, password: string, next?: string): Promise<boolean | 'change'> => {
     try {
       const r = await serverLogin(email, password)
@@ -709,7 +724,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, screenOpen,
     signedIn, signIn, signOut, tour, setTour,
-    server: SERVER, serverReady, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, refresh, refreshTick, refreshing, switchCompany,
+    server: SERVER, serverReady, booksReady, booksFailed, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, refresh, refreshTick, refreshing, switchCompany,
   }
   return <C.Provider value={value}>{children}</C.Provider>
 }

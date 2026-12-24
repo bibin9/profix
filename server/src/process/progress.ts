@@ -146,7 +146,7 @@ async function trail(tx: Tx, companyId: string, ids: string[], n: proc.Names): P
       const no = i + 1, side = open.get(no), by = steps.filter(s => s.request_id === r.id && s.level_no === no)
       const due = side ? proc.lateAt(side, n) : null
       const state = side ? side.done ? 'done' : 'waiting' : by.some(s => s.decision === 'rejected' || s.decision === 'sent_back') ? 'stopped' : r.status === 'approved' || by.some(s => s.decision === 'approved') ? 'done' : 'later'
-      return { level: no, who: proc.levelName(l, n, side ?? { branch_id: r.branch_id, requested_by: r.requested_by }), state, together: !!l.with && i > 0, escalated: !!side && !side.done && side.escalated, since: side && !side.done ? new Date(side.level_started_at).toISOString() : null, dueAt: due?.toISOString() ?? null,
+      return { level: no, who: side && !side.done ? proc.waitName(side, n, steps) : proc.levelName(l, n, side ?? { branch_id: r.branch_id, requested_by: r.requested_by }), state, together: !!l.with && i > 0, escalated: !!side && !side.done && side.escalated, since: side && !side.done ? new Date(side.level_started_at).toISOString() : null, dueAt: due?.toISOString() ?? null,
         by: by.map(s => ({ name: name(s.approver_id), actingFor: name(s.acting_for), decision: s.decision, reason: s.reason, at: new Date(s.at).toISOString() })) }
     })
     const list = out.get(r.doc_id) ?? []
