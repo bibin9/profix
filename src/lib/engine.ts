@@ -7,6 +7,7 @@ import type { CostAdjustment, DocFx,
   Data, DocLine, Item, Movement, MovementKind, DocType, Transfer, PurchaseOrder, SalesOrder,
   Invoice, Party, Branch, Warehouse, Account, Uom, LineUnit, LineDisc, Deal, DealStage, Enquiry, EnquirySource, Quotation, SODelivery,
 } from './types'
+import { markShown } from './crmIndex'
 import { approvalsOn } from './industry'
 import { applyDiscounts, checkBottomPrice, controlsOf, overdueInvoices, salesmanForCustomer } from './trade'
 import { addDays, round2, round4, today, uid, currencyCode } from './util'
@@ -508,6 +509,7 @@ export interface Index {
   reserved: Map<string, number>
 }
 export function buildIndex(data: Data): Index {
+  markShown(data)
   const sorted = [...data.movements].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.seq - b.seq))
   const items = new Map([...(data.inactiveItems ?? []), ...data.items].map(i => [i.sku, i]))
   const fifo = data.company.valuation === 'fifo'
@@ -733,6 +735,23 @@ export function quoteEnquiry(d: Data, id: string, p: { lines?: { sku: string; qt
   e.quoteId = q.id; e.status = 'Quoted'
   return q
 }
+/** A new version of a quotation the customer has, or that expired: a draft with the same lines; the old one is closed and
+ *  stays readable. The enquiry and the deal go on with the new one. */
+export function reviseQuote(d: Data, id: string, by?: string, date = today()): Quotation {
+  const old = d.quotations.find(x => x.id === id) ?? fail('Quotation not found.')
+  if (!canReviseQuote(old, date)) fail(`${old.no} is ${old.status.toLowerCase()} and cannot be revised.`)
+  const seen = old.versions ?? [versionOf(old)], q: Quotation = { ...structuredClone(old), id: uid('qt'), no: `${seen[0].no}-R${seen.length}`, date, validUntil: addDays(date, 14), status: 'Draft', createdBy: by }
+  delete q.approvalId; delete q.decidedOn; delete q.soId
+  old.status = 'Revised'
+  d.quotations.push(q)
+  const all = [...seen.map(v => ({ ...v, status: 'Revised' as const })), versionOf(q)]
+  for (const v of all) { const x = d.quotations.find(y => y.id === v.id); if (x) x.versions = all }
+  for (const e of d.enquiries) if (e.quoteId === old.id) e.quoteId = q.id
+  for (const x of d.deals) if (x.quoteId === old.id && !x.soId) x.quoteId = q.id
+  return q
+}
+const versionOf = (q: Quotation) => ({ id: q.id, no: q.no, date: q.date, total: round2(docValue(q.lines) * (1 + VAT_RATE)), status: q.status })
+export const canReviseQuote = (q: Quotation, on = today()) => q.status === 'Sent' || quoteExpired(q, on)
 export function loseEnquiry(d: Data, id: string, reason: string) {
   const e = d.enquiries.find(x => x.id === id) ?? fail('Enquiry not found.')
   if (e.quoteId) fail(`${e.no} has been quoted. Decline the quotation instead.`)
@@ -752,6 +771,8 @@ export function acceptQuote(d: Data, id: string, date = today()): SalesOrder {
   if (q.validUntil < date) fail(`${q.no} expired on ${q.validUntil}. Issue a new quotation.`)
   const so = createSO(d, { customerId: q.customerId, wh: q.wh, lines: q.lines, date, by: q.createdBy ?? q.owner, ...(q.fx ? { fx: q.fx } : q.inAed ? { fx: { currency: currencyCode() } } : {}) })
   so.quoteId = q.id
+  // the deal it was made from is won with this order
+  for (const deal of d.deals) if (deal.quoteId === q.id && !deal.soId) { if (deal.stage !== 'Won') moveDeal(d, deal.id, 'Won', date); deal.soId = so.id; deal.lostReason = undefined }
   q.status = 'Accepted'; q.decidedOn = date; q.soId = so.id
   const c = d.customers.find(x => x.id === q.customerId)
   if (c) c.stage = 'Customer'

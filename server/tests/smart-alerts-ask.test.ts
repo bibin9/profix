@@ -164,7 +164,7 @@ test('Ask: "sales last month by customer" runs the sales tool with the user\'s o
   const first = seen[0]!
   assert.equal(first.headers['x-api-key'] ?? first.headers.authorization?.replace(/^Bearer /, ''), 'sk-ant-api03-TESTKEY_abcdefghijklmnop-WXYZ')
   assert.equal(first.body.model, 'claude-opus-5-5'); assert.equal(first.body.output_config.effort, 'low')
-  assert.deepEqual(first.body.tools.map((t: any) => t.name).sort(), ['expenses', 'payables', 'profit_and_loss', 'purchases_summary', 'receivables', 'sales_summary', 'show_answer', 'smart_alerts', 'stock_on_hand'])
+  assert.deepEqual(first.body.tools.map((t: any) => t.name).sort(), ['complaints_summary', 'customer_suggestions', 'deals_summary', 'expenses', 'leads_summary', 'payables', 'profit_and_loss', 'purchases_summary', 'receivables', 'sales_summary', 'show_answer', 'smart_alerts', 'stock_on_hand'])
   assert.match(first.body.system, /Layla|Owner/)
 })
 

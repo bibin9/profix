@@ -63,7 +63,7 @@ export function salesChain(f: SalesFacts): ChainStep[] {
   const sold = !!f.order || !!f.directInvoice
   const accepted = f.quote?.status === 'Accepted'
   const quote: ChainStep = f.quote
-    ? { key: 'quote', label: 'Quotation', sub: accepted ? f.quote.no : `${f.quote.no} · ${f.quote.status}`, state: accepted || sold ? 'done' : f.lost || ['Declined', 'Expired', 'Lost'].includes(f.quote.status) ? 'todo' : 'current' }
+    ? { key: 'quote', label: 'Quotation', sub: accepted ? f.quote.no : `${f.quote.no} · ${f.quote.status}`, state: accepted || sold ? 'done' : f.lost || ['Declined', 'Expired', 'Lost', 'Revised'].includes(f.quote.status) ? 'todo' : 'current' }
     : sold ? { key: 'quote', label: 'Quotation', sub: 'Direct sale, no quotation', state: 'done', skip: true }
       : { key: 'quote', label: 'Quotation', sub: f.lost ? 'Lost' : 'To prepare', state: f.lost ? 'todo' : 'current' }
   const order: ChainStep = f.order

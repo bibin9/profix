@@ -16,7 +16,7 @@ export function daysBetween(a: string, b: string): number {
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 // Arabic screens show Arabic month names, in the same day-month-year order (review, Arabic section)
 const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
-const monthName = (i: number) => (getLang() === 'ar' ? MONTHS_AR : MONTHS_EN)[i]
+export const monthName = (i: number) => (getLang() === 'ar' ? MONTHS_AR : MONTHS_EN)[i]
 /** '2026-12' as a short month label in the reader's language: 'Dec 26' or 'ديسمبر 26'. */
 export const monthLabel = (ym: string) => { const [y, m] = ym.split('-'); return `${monthName(Number(m) - 1)} ${y.slice(2)}` }
 /** Round 4 (C4): a month with its full year, "Dec 2026", where "Dec 26" could be read as the 26th of December. */

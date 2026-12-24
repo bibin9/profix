@@ -1,5 +1,6 @@
 import type { Tx } from '../db.js'
 import { can, canBranch, docVisible, isScreenBased, notFound, forbidden, permsCan, screenCan, SCREEN_PATHS, type ModuleId, type Principal } from '../access.js'
+import { crmVisible } from '../crmAccess.js'
 import { D, Decimal } from '../money.js'
 import { CHILDREN, PARENTS, loadDoc, type DocType as ChainType } from '../routes/chaindelete.js'
 import { POSTING_TYPES, mayViewDraft, sourcesOf } from '../routes/postingDrafts.js'
@@ -51,7 +52,7 @@ const WH_BRANCH = (col: string) => `(SELECT w.branch_id FROM warehouse w WHERE w
 const CREATED = { by: 'x.created_by', at: 'x.created_at' }, POSTED = { by: 'x.posted_by', at: 'x.posted_at' }, NO_TIME = { by: 'x.created_by', at: 'NULL::timestamptz' }
 /** Where each document belongs, and who made it and when. */
 const FACTS: Record<ChainType, { branch: string; by: string; at: string }> = {
-  enquiry: { branch: WH_BRANCH('wh'), ...CREATED }, deal: { branch: 'NULL', by: 'NULL', at: 'NULL::timestamptz' }, quotation: { branch: 'x.branch_id', ...NO_TIME }, sales_order: { branch: 'x.branch_id', ...NO_TIME },
+  enquiry: { branch: 'NULL', ...CREATED }, deal: { branch: 'NULL', by: 'NULL', at: 'NULL::timestamptz' }, quotation: { branch: 'x.branch_id', ...NO_TIME }, sales_order: { branch: 'x.branch_id', ...NO_TIME },
   delivery_note: { branch: WH_BRANCH('wh'), ...POSTED }, sales_invoice: { branch: 'x.branch_id', ...POSTED }, delivery_receipt: { branch: '(SELECT v.branch_id FROM sales_invoice v WHERE v.company_id=x.company_id AND v.id=x.invoice_id)', ...POSTED },
   customer_receipt: { branch: 'x.branch_id', ...POSTED }, credit_note: { branch: 'x.branch_id', ...POSTED }, material_request: { branch: 'x.branch_id', by: 'x.requested_by', at: 'x.created_at' }, rfq: { branch: 'x.branch_id', ...CREATED },
   purchase_order: { branch: 'x.branch_id', ...CREATED }, goods_receipt: { branch: WH_BRANCH('wh'), ...POSTED }, purchase_bill: { branch: 'x.branch_id', ...POSTED }, supplier_payment: { branch: 'x.branch_id', ...POSTED }, purchase_return: { branch: 'x.branch_id', ...POSTED },
@@ -80,7 +81,7 @@ async function family(tx: Tx, p: Principal, type: ChainType, id: string): Promis
     if (!d) continue
     const f = FACTS[t], table = GATES_TABLE[t], r = (await tx.query<{ branch: string | null; by: string | null; at: Date | null }>(`SELECT ${f.branch} AS branch, ${f.by} AS by, ${f.at} AS at FROM ${table} x WHERE x.company_id=$1 AND x.id=$2`, [p.companyId, x])).rows[0]!
     if (!r.at) r.at = (await tx.query<{ at: Date }>('SELECT at FROM audit_log WHERE company_id=$1 AND entity=$2 AND entity_id=$3 ORDER BY id LIMIT 1', [p.companyId, table, x])).rows[0]?.at ?? null
-    const open = mayOpen(p, t) && (!r.branch || canBranch(p, r.branch)) && (t !== 'sales_invoice' && t !== 'purchase_bill' || await docVisible(tx, p, t, x))
+    const open = mayOpen(p, t) && (!r.branch || canBranch(p, r.branch)) && (t !== 'enquiry' && t !== 'deal' || await crmVisible(tx, p, t, x)) && (t !== 'sales_invoice' && t !== 'purchase_bill' || await docVisible(tx, p, t, x))
     out.push({ type: t, id: x, no: d.no, date: d.date, status: d.status, branches: [r.branch], by: r.by, at: r.at, open })
   }
   return out.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.no.localeCompare(b.no))
