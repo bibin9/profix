@@ -142,8 +142,9 @@ test('leave sent by the only HR officer waits for the Owner, in her own list and
 test('the Studio in Arabic: every flow, panel and the canvas, with only names left as they are written', async ({ page }) => {
   test.setTimeout(120_000)
   await signIn(page, 'layla')
-  const s = await api(page, 'get', '/process/setup')
-  const names = [...s.users, ...s.branches, ...(s.warehouses ?? []), ...(s.parties ?? []), ...(s.partyGroups ?? [])].map((x: Row) => String(x.name)).concat(s.departments ?? [], s.categories ?? [], ['PROfix', 'AED', 'VAT', 'React Flow', 'Alt+C'])
+  const s = await api(page, 'get', '/process/setup'), companies: Row[] = []
+  for (const kind of ['customers', 'suppliers']) { const r = await api(page, 'get', `/${kind}`); companies.push(...(Array.isArray(r) ? r : r.rows ?? r[kind])) }
+  const names = [...s.users, ...s.branches, ...(s.warehouses ?? []), ...(s.parties ?? []), ...(s.partyGroups ?? []), ...companies].map((x: Row) => String(x.name)).concat(s.departments ?? [], s.categories ?? [], ['PROfix', 'AED', 'VAT', 'React Flow', 'Alt+C'])
     .sort((a, b) => b.length - a.length)
   await go(page, 'settings/process'); await page.getByTestId('user-menu').click(); await page.getByTestId('lang-toggle').click(); await page.keyboard.press('Escape')
   const left = async (where: string) => {
