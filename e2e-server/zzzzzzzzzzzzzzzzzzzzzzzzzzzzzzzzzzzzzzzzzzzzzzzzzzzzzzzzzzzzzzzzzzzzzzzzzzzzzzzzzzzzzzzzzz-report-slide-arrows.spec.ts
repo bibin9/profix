@@ -97,7 +97,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) for (const who of ROLES) for (c
   })
 }
 
-for (const [name, prefs] of [['light', {}], ['dark', { dark: true }], ['classic', { look: 'classic' }]] as const) {
+for (const [name, prefs] of [['light', {}], ['dark', { dark: true }], ['classic', { look: 'classic', dark: false }]] as const) {
   test(`the first page: every kind of report runs · ${name}`, async ({ browser }) => {
     test.setTimeout(120_000)
     const { ctx, page, errors } = await signIn(browser, 'desktop', 'layla', {})

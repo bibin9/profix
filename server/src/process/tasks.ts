@@ -196,12 +196,14 @@ async function returned(tx: Tx, p: Principal): Promise<TaskRow[]> {
   return rows.filter(r => open.has(`${r.docType}:${r.docId}`)).map(fromEngine)
 }
 
-/** One box of My Tasks, waiting ones first, newest first. */
+/** One box of My Tasks, waiting ones first, newest first. What waits for this person starts with what is overdue, then what has
+ *  waited longest, so nothing old is lost at the end of a long list (performance test, 24 Dec). */
 export async function tasks(tx: Tx, p: Principal, box: Box): Promise<TaskRow[]> {
   if (box === 'returned') return returned(tx, p)
   const out = (await proc.inbox(tx, p, box)).map(fromEngine)
   for (const type of MODULE_TASKS) out.push(...(await moduleRows(tx, p, type, box)).map(x => x.row))
   const when = (r: TaskRow) => (box === 'done' ? r.steps.at(-1)?.at || r.decidedAt : null) || r.requestedAt
+  if (box === 'mine') return out.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.requestedAt.localeCompare(b.requestedAt) || a.docNo.localeCompare(b.docNo))
   return out.sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || when(b).localeCompare(when(a)) || b.docNo.localeCompare(a.docNo))
 }
 

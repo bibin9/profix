@@ -5,8 +5,8 @@ import { useApp } from '../lib/store'
 import { Btn, Modal } from '../components/ui'
 import { FieldLabel } from '../components/FieldHelp'
 import type { ModuleId, ReportFolder } from '../lib/types'
-import { builderLink, sourceById, type BuilderSpec } from './builder'
-import { byFolder, foldersFor, mayChange, seen } from './savedReports'
+import { builderLink, sourceById, type BuilderSpec } from './reportBuilder'
+import { byFolder, foldersFor, mayChange, seen } from './savedReportList'
 import { deleteCustomReportOnServer, deleteReportFolderOnServer, moveCustomReportOnServer, renameReportFolderOnServer } from '../lib/server'
 
 /*

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { AR, setLang, t } from '../src/lib/i18n'
 import { GRID_AR } from '../src/lib/i18n-grid'
-import { SOURCES, kindOf as reportKind, kindsFor, withKind } from '../src/reports/builder'
+import { SOURCES, kindOf as reportKind, kindsFor, withKind } from '../src/reports/reportBuilder'
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 

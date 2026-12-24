@@ -4,7 +4,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { Btn } from '../components/ui'
 import { cx } from '../lib/util'
 import { moduleById } from '../lib/store'
-import { kindOf, kindsFor, sourceById, type BuilderSpec, type ReportKind, type Source } from './builder'
+import { kindOf, kindsFor, sourceById, type BuilderSpec, type ReportKind, type Source } from './reportBuilder'
 
 /* The report builder's first page (24 Dec): the report's name, the kind of report and what it is about, then on to the steps. */
 const KINDS: { id: ReportKind; label: string; what: string }[] = [

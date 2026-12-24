@@ -22,7 +22,12 @@ const oneExport = async (page: Page) => {
   for (const b of ['PDF', 'Excel', 'CSV', 'Export CSV', 'Export to Excel', 'Excel (CSV)', 'Print / PDF']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0)
   await expect(page.locator('.export-trigger:visible')).toHaveCount(1)
 }
-const menu = async (page: Page, id: string) => { await page.getByTestId(id).click(); return page.getByTestId(`${id}-menu`).getByRole('menuitem') }
+// a menu closes when the page under it scrolls, as it does just after a report opens: it is then opened again
+const menu = async (page: Page, id: string) => {
+  const list = page.getByTestId(`${id}-menu`)
+  await expect(async () => { if (!(await list.count())) await page.getByTestId(id).click(); await page.waitForTimeout(400); expect(await list.count()).toBe(1) }).toPass({ timeout: 10_000 })
+  return list.getByRole('menuitem')
+}
 const take = async (page: Page, id: string, fmt: string) => {
   if (!(await page.getByTestId(`${id}-menu`).count())) await page.getByTestId(id).click()
   const dl = page.waitForEvent('download')
