@@ -343,7 +343,7 @@ function ThemePicker() {
     <Section title="Theme and brand colour" className="span-2">
       <p className="muted small">Pick a look for the whole app: menus, buttons, highlights and charts. It applies to every user of this company straight away.{!admin && ` ${t('Only an administrator can change this.')}`}</p>
       <div className="themes">
-        {THEMES.map(t => (
+        {THEMES.filter(t => t.id !== 'classic').map(t => (
           <button key={t.id} className={cx('theme-card', cur === t.id && 'on')} aria-pressed={cur === t.id} disabled={!admin} onClick={() => apply({ theme: t.id }, t.name)} data-testid={`theme-${t.id}`}>
             <span className="theme-prev"><span style={{ background: t.navy }}><i /><i style={{ background: t.accent }} /><i /></span><span><b style={{ background: t.accent }} /><em /><em /></span></span>
             <span className="theme-name">{t.name}</span>
