@@ -4,6 +4,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
+import { crmVisible } from '../crmAccess.js'
 import { POSTED_DELETE, mayDeletePostedRole } from './chaindelete.js'
 
 /*
@@ -74,7 +75,7 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   estimate: { label: 'Estimate' }, recurring_profile: { label: 'Recurring document' }, fixed_asset: { label: 'Fixed asset' }, expense_claim: { label: 'Expense claim' },
   expense_claim_line: { label: 'Expense claim', parent: { table: 'expense_claim', fk: 'claim_id' } }, budget: { label: 'Budget' }, interco_charge: { label: 'Inter-company charge' },
   bank_rule: { label: 'Bank rule' }, bank_rec: { label: 'Bank reconciliation' }, bank_rec_cleared: { label: 'Bank reconciliation' }, bank_feed_line: { label: 'Bank statement line' },
-  amortization: { label: 'Prepaid / amortisation schedule' }, crm_lead: { label: 'Lead' }, payment_reminder: { label: 'Payment reminder' }, portal_access: { label: 'Customer portal access' },
+  amortization: { label: 'Prepaid / amortisation schedule' }, crm_lead: { label: 'Lead' }, crm_activity: { label: 'CRM activity' }, crm_team: { label: 'CRM team' }, payment_reminder: { label: 'Payment reminder' }, portal_access: { label: 'Customer portal access' },
   party_advance: { label: 'Advance' }, advance_application: { label: 'Advance applied' }, staff_advance: { label: 'Staff advance' }, final_settlement: { label: 'Final settlement' },
   opening_batch: { label: 'Opening balances' }, salesman_profile: { label: 'Salesman' }, employee: { label: 'Employee' },
 }
@@ -141,7 +142,7 @@ const statusOf = (row: Record<string, unknown>) => String(row.status ?? '')
 /** Documents whose rows the application role may not delete directly: a draft goes through delete_draft_document (105). */
 const DRAFT_ONLY = new Set(['purchase_order', 'transfer'])
 const DOCS: Record<string, DocSpec> = {
-  enquiry: { table: 'enquiry', label: 'Enquiry', module: 'sales', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.wh)`,
+  enquiry: { table: 'enquiry', label: 'Enquiry', module: 'sales',
     draft: () => null, refs: [{ table: 'quotation', col: 'id', label: 'Quotation', kind: 'quote', where: `id = (SELECT quote_id FROM enquiry WHERE company_id=$1 AND id=$2)` }],
     remove: async (tx, p, row) => { await tx.query('DELETE FROM enquiry_line WHERE company_id=$1 AND enquiry_id=$2', [p.companyId, row.id]) } },
   quotation: { table: 'quotation', label: 'Quotation', module: 'sales', branchSql: 'x.branch_id',
@@ -234,7 +235,7 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query(`UPDATE sales_line SET bo_source_type=NULL, bo_source_id=NULL, bo_source_no=NULL, bo_expected=NULL WHERE company_id=$1 AND bo_source_type='transfer' AND bo_source_id=$2`, [p.companyId, row.id])
       await tx.query('DELETE FROM transfer_line WHERE company_id=$1 AND transfer_id=$2', [p.companyId, row.id])
     } },
-  deal: { table: 'deal', label: 'Deal', module: 'crm', branchSql: `(SELECT branch_id FROM warehouse w WHERE w.company_id=x.company_id AND w.id=x.wh)`,
+  deal: { table: 'deal', label: 'Deal', module: 'crm',
     draft: () => null, refs: [{ table: 'sales_order', col: 'id', label: 'Sales order', kind: 'so', where: `id = (SELECT so_id FROM deal WHERE company_id=$1 AND id=$2)` }],
     remove: async (tx, p, row) => {
       await tx.query('DELETE FROM deal_stage_log WHERE company_id=$1 AND deal_id=$2', [p.companyId, row.id])
@@ -400,6 +401,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
   if (d) {
     const row = (await tx.query(`SELECT x.*, ${d.branchSql ?? 'NULL'} AS _branch FROM ${d.table} x WHERE x.company_id=$1 AND x.id=$2 FOR UPDATE`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
     if (!row || (row._branch && !canBranch(p, String(row._branch)))) throw notFound(d.label)
+    if ((type === 'enquiry' || type === 'deal') && !(await crmVisible(tx, p, type, id))) throw notFound(d.label)
     const allowed = can(p, d.module, 'create')
     const blockers: Blocker[] = []
     for (const r of d.refs) {

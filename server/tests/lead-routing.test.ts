@@ -27,6 +27,7 @@ test('by city, else in turn; a named owner is kept; Finance cannot change the ru
   const a = (await lead('sharjah')).json(); assert.equal(a.owner, 'Rohan Das'); assert.match(a.assignedBy, /Sharjah leads go to/)
   const b = (await lead('Dubai')).json(); const c = (await lead('Dubai')).json()
   assert.deepEqual([b.owner, c.owner], ['Aisha Khan', 'Rohan Das']); assert.match(b.assignedBy, /in turn/)
-  assert.equal((await lead('Dubai', 'Layla')).json().owner, 'Layla')
+  // CRM stage 0: a first name that is one user's becomes that user, shown by the full name
+  assert.equal((await lead('Dubai', 'Layla')).json().owner, 'Layla Haddad')
   assert.equal((await req('GET', '/api/lead-routing', SAL)).json().next, 0)
 })

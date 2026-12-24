@@ -11,6 +11,7 @@ import { me } from '../app.js'
 import * as proc from '../process/engine.js'
 import { afterDraftSave, branchOfWh } from '../draftSwitch.js'
 import { saleUnitOf, type SaleUnit } from './sales.js'
+import { branchFor, branchOfStore, crmSql, crmVisible, ownerFor, requireStage, stagesOf } from '../crmAccess.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const num = (label: string) => z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,4})?$/.test(v), `${label}: a number of zero or more`)
@@ -20,8 +21,11 @@ const Line = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: num('Q
 export const SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
 // BRD 20 Dec (BR-104): draft true saves the enquiry as a draft; left out it is Open at once, as before
 const EnqIn = z.object({ customerId: z.string().min(1), source: z.enum(SOURCES).default('Phone'), subject: z.string().trim().max(200), owner: z.string().trim().max(80).default(''),
+  // CRM stage 0: the owner as a user, and the branch it belongs to (left out: the store's, or the owner's)
+  ownerId: z.string().nullish(), branchId: z.string().nullish(),
   wh: z.string().nullish(), date: dateStr.optional(), lines: z.array(Line).max(200).default([]), draft: z.boolean().default(false) })
-export const STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
+/** A stage of the company's own pipeline, Won or Lost (checked against the pipeline when used). */
+const StageKey = z.string().trim().min(1).max(40)
 
 const salesView = (p: Principal) => { if (!can(p, 'sales', 'view') && !can(p, 'crm', 'view')) throw forbidden('Your role cannot see enquiries.') }
 const crmView = (p: Principal) => { if (!can(p, 'crm', 'view') && !can(p, 'sales', 'view')) throw forbidden('Your role cannot see the pipeline.') }
@@ -60,9 +64,9 @@ export async function crmRoutes(app: FastifyInstance) {
     const p = me(req)
     salesView(p)
     return (await cq(db, p.companyId,
-      `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason",
+      `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.owner_id AS "ownerId", e.branch_id AS "branchId", e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason",
               COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
-         FROM enquiry e WHERE e.company_id=$1 ORDER BY e.doc_date DESC, e.doc_no DESC`, [p.companyId])).rows
+         FROM enquiry e WHERE e.company_id=$1${crmSql(p, 'e', 'enquiry')} ORDER BY e.doc_date DESC, e.doc_no DESC`, [p.companyId])).rows
   })
 
   app.post('/enquiries', async req => {
@@ -75,10 +79,12 @@ export async function crmRoutes(app: FastifyInstance) {
       const wh = await storeFor(tx, p, b.wh)
       await proc.requireStep(tx, p, 'sales', 'enquiry', wh ? (await tx.query<{ b: string }>('SELECT branch_id AS b FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, wh])).rows[0]?.b ?? null : null)
       const lines = await cleanLines(tx, p.companyId, b.lines, false)
+      const owner = await ownerFor(tx, p, b)
+      const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id })
       const date = b.date ?? today()
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'ENQ', date)
-      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, b.owner || 'Unassigned', wh, p.userId, b.draft ? 'Draft' : 'Open'])
+      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by, status, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, owner.name, wh, p.userId, b.draft ? 'Draft' : 'Open', owner.id, branchId])
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
       await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
@@ -88,9 +94,10 @@ export async function crmRoutes(app: FastifyInstance) {
     return !b.draft ? out : afterDraftSave(app, req, { flow: 'sales', step: 'enquiry', branchId: await branchOfWh(db, p.companyId, wh), saved: out, submit: `/api/enquiries/${out.id}/submit` })
   })
 
-  const enquiry = async (tx: Tx, companyId: string, id: string) => {
-    const e = (await tx.query<{ id: string; doc_no: string; status: string; quote_id: string | null; customer_id: string }>('SELECT id, doc_no, status, quote_id, customer_id FROM enquiry WHERE company_id=$1 AND id=$2 FOR UPDATE', [companyId, id])).rows[0]
-    if (!e) throw notFound('Enquiry')
+  const enquiry = async (tx: Tx, p: Principal, id: string) => {
+    const companyId = p.companyId
+    const e = (await tx.query<{ id: string; doc_no: string; status: string; quote_id: string | null; customer_id: string; owner: string; owner_id: string | null; branch_id: string | null }>('SELECT id, doc_no, status, quote_id, customer_id, owner, owner_id, branch_id FROM enquiry WHERE company_id=$1 AND id=$2 FOR UPDATE', [companyId, id])).rows[0]
+    if (!e || !(await crmVisible(tx, p, 'enquiry', id))) throw notFound('Enquiry')
     return e
   }
 
@@ -101,17 +108,19 @@ export async function crmRoutes(app: FastifyInstance) {
     const b = EnqIn.omit({ draft: true }).parse(req.body)
     if (!b.subject) throw badRequest('Say briefly what the customer is asking for.')
     return withCompany(db, p.companyId, async tx => {
-      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      const e = await enquiry(tx, p, (req.params as { id: string }).id)
       if (!['Draft', 'Open'].includes(e.status) || e.quote_id) throw conflict(`${e.doc_no} is ${e.quote_id ? 'quoted' : e.status.toLowerCase()} and cannot be changed.`)
       if (b.customerId !== e.customer_id) throw badRequest('The customer of an enquiry cannot be changed. Record a new enquiry for the other customer.')
       const wh = await storeFor(tx, p, b.wh)
       const lines = await cleanLines(tx, p.companyId, b.lines, false)
-      const before = (await tx.query('SELECT source, subject, owner, wh FROM enquiry WHERE company_id=$1 AND id=$2', [p.companyId, e.id])).rows[0]
-      await tx.query('UPDATE enquiry SET source=$3, subject=$4, owner=$5, wh=$6 WHERE company_id=$1 AND id=$2', [p.companyId, e.id, b.source, b.subject, b.owner || 'Unassigned', wh])
+      const owner = await ownerFor(tx, p, b, { id: e.owner_id, name: e.owner })
+      const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id }, { branchId: e.branch_id })
+      const before = (await tx.query('SELECT source, subject, owner, wh, branch_id AS "branchId" FROM enquiry WHERE company_id=$1 AND id=$2', [p.companyId, e.id])).rows[0]
+      await tx.query('UPDATE enquiry SET source=$3, subject=$4, owner=$5, wh=$6, owner_id=$7, branch_id=$8 WHERE company_id=$1 AND id=$2', [p.companyId, e.id, b.source, b.subject, owner.name, wh, owner.id, branchId])
       await tx.query('DELETE FROM enquiry_line WHERE company_id=$1 AND enquiry_id=$2', [p.companyId, e.id])
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, e.id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
-      await audit(tx, p, 'update', 'enquiry', e.id, before, { source: b.source, subject: b.subject, owner: b.owner, wh, lines: b.lines.length }, req.ip)
+      await audit(tx, p, 'update', 'enquiry', e.id, before, { source: b.source, subject: b.subject, owner: owner.name, wh, branchId, lines: b.lines.length }, req.ip)
       return { id: e.id, docNo: e.doc_no }
     })
   })
@@ -120,7 +129,7 @@ export async function crmRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot record enquiries.')
     return withCompany(db, p.companyId, async tx => {
-      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      const e = await enquiry(tx, p, (req.params as { id: string }).id)
       if (e.status !== 'Draft') throw conflict(`${e.doc_no} is already ${e.status.toLowerCase()}.`)
       await tx.query(`UPDATE enquiry SET status='Open' WHERE company_id=$1 AND id=$2`, [p.companyId, e.id])
       await audit(tx, p, 'submit', 'enquiry', e.id, { status: 'Draft' }, { status: 'Open' }, req.ip)
@@ -133,7 +142,7 @@ export async function crmRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot close enquiries.')
     const b = z.object({ reason: z.string().trim().max(200).default('') }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      const e = await enquiry(tx, p, (req.params as { id: string }).id)
       if (e.quote_id) throw conflict(`${e.doc_no} has been quoted. Decline the quotation instead.`)
       if (e.status !== 'Open') throw conflict(`${e.doc_no} is already ${e.status.toLowerCase()}.`)
       await tx.query(`UPDATE enquiry SET status='Lost', lost_reason=$3 WHERE company_id=$1 AND id=$2`, [p.companyId, e.id, b.reason || 'No reason given'])
@@ -148,7 +157,7 @@ export async function crmRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot quote.')
     const b = z.object({ quoteId: z.string().min(1) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const e = await enquiry(tx, p.companyId, (req.params as { id: string }).id)
+      const e = await enquiry(tx, p, (req.params as { id: string }).id)
       if (e.quote_id) throw conflict(`${e.doc_no} already has a quotation. A duplicate quotation was blocked.`)
       if (e.status === 'Lost') throw conflict(`${e.doc_no} is closed as lost.`)
       if (e.status === 'Draft') throw conflict(`${e.doc_no} is a draft. Submit it first.`)
@@ -164,36 +173,39 @@ export async function crmRoutes(app: FastifyInstance) {
     const p = me(req)
     crmView(p)
     return (await cq(db, p.companyId,
-      `SELECT d.id, d.doc_no AS "docNo", d.title, d.customer_id AS "customerId", d.owner, d.stage, d.created, d.expected_close AS "expectedClose", d.wh, d.amount, d.source,
+      `SELECT d.id, d.doc_no AS "docNo", d.title, d.customer_id AS "customerId", d.owner, d.owner_id AS "ownerId", d.branch_id AS "branchId", d.stage, d.created, d.expected_close AS "expectedClose", d.wh, d.amount, d.source,
               d.lost_reason AS "lostReason", d.next_step AS "nextStep", d.so_id AS "soId",
               COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), '[]'::json) AS lines,
               COALESCE((SELECT json_agg(json_build_object('date', h.at_date, 'stage', h.stage) ORDER BY h.seq) FROM deal_stage_log h WHERE h.company_id=d.company_id AND h.deal_id=d.id), '[]'::json) AS history
-         FROM deal d WHERE d.company_id=$1 ORDER BY d.created DESC, d.doc_no DESC`, [p.companyId])).rows
+         FROM deal d WHERE d.company_id=$1${crmSql(p, 'd', 'deal')} ORDER BY d.created DESC, d.doc_no DESC`, [p.companyId])).rows
   })
 
   app.post('/deals', async req => {
     const p = me(req)
     if (!can(p, 'crm', 'create')) throw forbidden('Your role cannot add deals.')
-    const b = z.object({ title: z.string().trim().max(200), customerId: z.string().min(1), owner: z.string().trim().max(80).default(''), stage: z.enum(STAGES).default('Lead'),
+    const b = z.object({ title: z.string().trim().max(200), customerId: z.string().min(1), owner: z.string().trim().max(80).default(''), ownerId: z.string().nullish(), branchId: z.string().nullish(), stage: StageKey.optional(),
       expectedClose: dateStr, wh: z.string().nullish(), amount: num('Estimated amount').optional(), source: z.string().trim().max(60).default(''), nextStep: z.string().trim().max(200).default(''),
       date: dateStr.optional(), lines: z.array(Line).max(200).default([]) }).parse(req.body)
     if (!b.title) throw badRequest('Give the deal a short title.')
     if (b.stage === 'Won' || b.stage === 'Lost') throw badRequest('A new deal starts open.')
     return withCompany(db, p.companyId, async tx => {
       const c = await partyFor(tx, p.companyId, b.customerId)
+      const stage = b.stage ?? (await stagesOf(tx, p.companyId)).find(s => s.active)!.key, { first } = await requireStage(tx, p.companyId, stage)
       const wh = await storeFor(tx, p, b.wh)
       const lines = await cleanLines(tx, p.companyId, b.lines, true)
       const amount = b.amount && D(b.amount).gt(0) ? D(b.amount).toFixed(2) : null
       if (!lines.length && !amount) throw badRequest('Add item lines or an estimated amount.')
+      const owner = await ownerFor(tx, p, b)
+      const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id })
       const date = b.date ?? today()
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'DEAL', date)
-      await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [p.companyId, id, docNo, b.title, b.customerId, b.owner || 'Unassigned', b.stage, date, b.expectedClose, wh, lines.length ? null : amount, b.source, b.nextStep, p.userId])
+      await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by, owner_id, branch_id)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [p.companyId, id, docNo, b.title, b.customerId, owner.name, stage, date, b.expectedClose, wh, lines.length ? null : amount, b.source, b.nextStep, p.userId, owner.id, branchId])
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO deal_line VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty, l.price])
-      await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, date, b.stage, p.userId])
-      if (c.stage === 'Lead' && b.stage !== 'Lead') await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2`, [p.companyId, c.id])
+      await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, date, stage, p.userId])
+      if (c.stage === 'Lead' && !first) await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2`, [p.companyId, c.id])
       await audit(tx, p, 'create', 'deal', id, null, { docNo, ...b }, req.ip)
       return { id, docNo }
     })
@@ -203,11 +215,11 @@ export async function crmRoutes(app: FastifyInstance) {
   app.post('/deals/:id/stage', async req => {
     const p = me(req)
     if (!can(p, 'crm', 'post')) throw forbidden('Your role cannot move deals.')
-    const b = z.object({ stage: z.enum(STAGES), reason: z.string().trim().max(200).default(''), soId: z.string().optional() }).parse(req.body)
+    const b = z.object({ stage: StageKey, reason: z.string().trim().max(200).default(''), soId: z.string().optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const d = (await tx.query<{ id: string; doc_no: string; stage: string; so_id: string | null; customer_id: string }>('SELECT id, doc_no, stage, so_id, customer_id FROM deal WHERE company_id=$1 AND id=$2 FOR UPDATE',
         [p.companyId, (req.params as { id: string }).id])).rows[0]
-      if (!d) throw notFound('Deal')
+      if (!d || !(await crmVisible(tx, p, 'deal', d.id))) throw notFound('Deal')
       if (d.so_id) throw conflict(`${d.doc_no} is already converted to a sales order and is closed.`)
       if (b.soId) {
         if (b.stage !== 'Won') throw badRequest('Only a won deal becomes a sales order.')
@@ -215,12 +227,13 @@ export async function crmRoutes(app: FastifyInstance) {
         if (!so || so.customer_id !== d.customer_id) throw badRequest('That sales order is not for this deal\'s customer.')
       }
       if (d.stage === b.stage && !b.soId) return { ok: true }
+      const { first } = await requireStage(tx, p.companyId, b.stage)
       const seq = Number((await tx.query<{ n: string }>('SELECT COALESCE(max(seq),0)+1 AS n FROM deal_stage_log WHERE company_id=$1 AND deal_id=$2', [p.companyId, d.id])).rows[0]!.n)
       if (d.stage !== b.stage) await tx.query('INSERT INTO deal_stage_log VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, d.id, seq, today(), b.stage, p.userId])
       await tx.query('UPDATE deal SET stage=$3, lost_reason=$4, so_id=COALESCE($5, so_id) WHERE company_id=$1 AND id=$2',
         [p.companyId, d.id, b.stage, b.stage === 'Lost' ? (b.reason || 'No reason given') : null, b.soId ?? null])
       if (b.soId) await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2`, [p.companyId, d.customer_id])
-      else if (b.stage !== 'Lost' && b.stage !== 'Lead') await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2 AND stage='Lead'`, [p.companyId, d.customer_id])
+      else if (b.stage !== 'Lost' && !first) await tx.query(`UPDATE party SET stage='Qualified' WHERE company_id=$1 AND id=$2 AND stage='Lead'`, [p.companyId, d.customer_id])
       await audit(tx, p, 'stage', 'deal', d.id, { stage: d.stage }, { stage: b.stage, soId: b.soId, reason: b.reason }, req.ip)
       return { ok: true }
     })

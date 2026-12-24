@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { can, canBranch, forbidden, notFound, type ModuleId, type Principal } from '../access.js'
+import { crmVisible } from '../crmAccess.js'
 import { me } from '../app.js'
 
 /**
@@ -32,8 +33,8 @@ export const DOCS = {
   credit_note: { table: 'credit_note', entities: ['credit_note'], view: ['sales', 'finance'],
     branches: `ARRAY[(SELECT i.branch_id FROM sales_invoice i WHERE i.company_id=t.company_id AND i.id=t.invoice_id)]`, stamps: [['posted_by', 'posted_at', 'post']] },
   customer_receipt: { table: 'customer_receipt', entities: ['customer_receipt'], view: ['finance', 'sales'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
-  enquiry: { table: 'enquiry', entities: ['enquiry'], view: ['sales', 'crm'], branches: `ARRAY[${WH('wh')}]`, stamps: [['created_by', 'created_at', 'create']] },
-  deal: { table: 'deal', entities: ['deal'], view: ['crm'], branches: `ARRAY[${WH('wh')}]`, stamps: [['created_by', null, 'create']] },
+  enquiry: { table: 'enquiry', entities: ['enquiry'], view: ['sales', 'crm'], branches: 'ARRAY[]::text[]', stamps: [['created_by', 'created_at', 'create']] },
+  deal: { table: 'deal', entities: ['deal'], view: ['crm'], branches: 'ARRAY[]::text[]', stamps: [['created_by', null, 'create']] },
   purchase_order: { table: 'purchase_order', entities: ['purchase_order'], view: ['procurement'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
   purchase_bill: { table: 'purchase_bill', entities: ['purchase_bill'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
   supplier_payment: { table: 'supplier_payment', entities: ['supplier_payment'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
@@ -62,6 +63,8 @@ const KindZ = z.enum(Object.keys(DOCS) as [HistoryKind, ...HistoryKind[]])
 const BY_ENTITY = new Map<string, HistoryKind>(Object.entries(DOCS).flatMap(([k, d]) => d.entities.map(e => [e, k as HistoryKind] as const)))
 
 const mayView = (p: Principal, d: DocDef) => d.view.some(m => can(p, m, 'view')) && (!d.wholeCompany || p.branches === 'all')
+/** An enquiry or a deal follows the CRM's rule: branch, team and owner (CRM stage 0). */
+const crmOk = async (tx: Tx, p: Principal, k: HistoryKind, id: string) => (k !== 'enquiry' && k !== 'deal') || crmVisible(tx, p, k, id)
 const branchOk = (p: Principal, bs: (string | null)[]) => {
   const named = bs.filter((b): b is string => !!b)
   return !named.length || named.some(b => canBranch(p, b))
@@ -145,7 +148,7 @@ export async function docHistory(tx: Tx, p: Principal, kind: HistoryKind, id: st
   if (!mayView(p, d)) throw forbidden('Your role cannot see this document.')
   const row = await readDoc(tx, p.companyId, d, id)
   if (!row) throw notFound('Document')
-  if (!branchOk(p, row.branches as (string | null)[])) throw notFound('Document')
+  if (!branchOk(p, row.branches as (string | null)[]) || !(await crmOk(tx, p, kind, id))) throw notFound('Document')
   const docNo = String(row.docNo ?? '')
   const out = await ownSteps(tx, p.companyId, kind, id, row)
 
@@ -168,7 +171,7 @@ export async function docHistory(tx: Tx, p: Principal, kind: HistoryKind, id: st
     const od: DocDef = DOCS[k]
     if (!mayView(p, od)) return undefined
     const o = await readDoc(tx, p.companyId, od, oid)
-    return o && branchOk(p, o.branches as (string | null)[]) ? o : undefined
+    return o && branchOk(p, o.branches as (string | null)[]) && await crmOk(tx, p, k, oid) ? o : undefined
   }
   for (const [k, oid] of related.values()) {
     const o = await open(k, oid)

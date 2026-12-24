@@ -6,6 +6,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, badRequest, HttpError, type Principal } from '../access.js'
 import type { ModuleId } from '../access.js'
 import { me } from '../app.js'
+import { requireCrm } from '../crmAccess.js'
 
 /**
  * Supporting documents (a supplier's invoice scan, a signed delivery note, a customer's LPO) on sales and
@@ -81,6 +82,8 @@ export async function attachmentRoutes(app: FastifyInstance) {
     const b = branch === 'wh' ? `(SELECT w.branch_id FROM warehouse w WHERE w.company_id=d.company_id AND w.id=d.wh)` : branch ? 'branch_id' : 'NULL'
     const r = (await cq(db, p.companyId, `SELECT ${b} AS b FROM ${table} d WHERE company_id=$1 AND ${key} ${kind} LIMIT 1`, [p.companyId, id])).rows[0]
     if (!r) throw notFound('Document')
+    // an enquiry follows the CRM's rule: branch, team and owner (CRM stage 0)
+    if (t === 'enquiry') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'enquiry', id, 'Document'))
     if (r.b && !canBranch(p, r.b)) throw forbidden('That document is in a branch you do not have access to.')
   }
 
