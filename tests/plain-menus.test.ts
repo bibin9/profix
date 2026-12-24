@@ -65,6 +65,6 @@ test('the jargon screens each have a plain line in the menu', () => {
   const tx = (id: string) => TRANSACTIONS.find(x => x.id === id)?.blurb ?? ''
   for (const id of ['goods-receipt', 'landed-cost', 'pdc']) assert.ok(tx(id).length > 10, id)
   for (const id of ['units', 'accounts']) assert.ok((MASTERS.find(x => x.id === id)?.blurb ?? '').length > 10, id)
-  const lib = readFileSync(new URL('../src/reports/builder.ts', import.meta.url), 'utf8')
+  const lib = readFileSync(new URL('../src/reports/reportBuilder.ts', import.meta.url), 'utf8')
   for (const p of ['monthly-ageing', 'payables-ageing', 'ledger']) assert.match(lib, new RegExp(`what: '[^']{10,}', target: \\{ page: \\['finance', '${p}'\\]`), p)
 })
