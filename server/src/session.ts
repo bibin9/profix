@@ -21,7 +21,7 @@ export async function endSession(db: Db, token: string) {
 /** Resolve a session cookie to the user, role and branches. Inactive users and companies get nothing. */
 export async function loadPrincipal(db: Db, token: string): Promise<Principal | null> {
   // one round trip, no transaction: the lookup is a single read through a SECURITY DEFINER function (run on every request)
-  const r = await db.query<{ company_id: string; user_id: string; name: string; email: string | null; role_id: string; perms: Perms; all_branches: boolean; branches: string[] | null; must_change_pw: boolean; username: string | null; role_name: string | null; role_docs_only: boolean | null }>(
+  const r = await db.query<{ company_id: string; user_id: string; name: string; email: string | null; role_id: string; perms: Perms; all_branches: boolean; branches: string[] | null; must_change_pw: boolean; username: string | null; role_name: string | null; role_docs_only: boolean | null; crm_scope: 'all' | 'team' | 'own' | null }>(
     'SELECT * FROM auth_session($1)', [sha256(token)])
   const row = r.rows[0]
   if (!row) return null
@@ -32,5 +32,6 @@ export async function loadPrincipal(db: Db, token: string): Promise<Principal | 
     ...(row.username ? { username: row.username } : {}),
     ...(row.role_name ? { roleName: row.role_name } : {}),
     ...(row.role_docs_only ? { roleDocsOnly: true } : {}),
+    ...(row.crm_scope && row.crm_scope !== 'all' ? { crmScope: row.crm_scope } : {}),
   }
 }

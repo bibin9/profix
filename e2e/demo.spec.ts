@@ -1105,6 +1105,7 @@ test('module home pages: shortcuts with counts, number cards, trend chart and li
   for (const m of ['sales', 'procurement', 'inventory', 'finance', 'crm', 'hr']) {
     await page.goto('/#/' + m)
     await expect(page.getByTestId('ws-' + m)).toBeVisible()
+    // CRM Home shows its dashboard's first four figures; Show more brings the rest
     await expect(page.locator('.ws-card')).toHaveCount(4)
   }
   await page.goto('/#/sales')
@@ -2148,7 +2149,9 @@ test('CRM: add a contact, log a call, opt out; campaign results, create and send
   await row.getByRole('button', { name: 'Log a call' }).click()
   await page.getByTestId('con-touch-note').fill('Asked for LED panel prices')
   await page.getByTestId('con-touch-save').click()
-  await expect(row.getByRole('checkbox')).toBeChecked()
+  // nobody is taken to have agreed: it is ticked once they say yes (24 Dec)
+  await expect(row.getByRole('checkbox')).not.toBeChecked()
+  await row.getByRole('checkbox').check()
   await row.getByRole('checkbox').uncheck()
   await expect(row).toContainText('No')
   await page.goto('/#/crm/campaigns')

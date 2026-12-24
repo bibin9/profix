@@ -813,7 +813,7 @@ function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
       body: `Dear ${s?.contact || s?.name || 'supplier'},\n\nPlease find attached our purchase order ${po.no} dated ${fmtDate(po.date)}. Kindly confirm the delivery date.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
-export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], postingDraft }: { direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
+export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], accepted, postingDraft }: { /** who at the customer accepted the quotation, and when */ accepted?: { by?: string; on?: string }; direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
   /** BR-104 stage 3: a direct sales invoice opened again from its saved draft */ postingDraft?: DraftEdit } = {}) {
   const att = usePendingFiles()
   const pdf = (postingDraft?.form ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; riskReason: string; fxp: FxPick }>
@@ -957,10 +957,10 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo }),
       r => 'stillDraft' in r && r.stillDraft ? `Sales order ${r.docNo} changed. It is still a draft: Submit it from the order when it is ready.` : r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true, declines),
+    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true, declines, accepted),
       r => r.waiting ? `${quote.no} is not accepted yet. ${r.waiting}` : draftSaved(r, `Sales order ${r.docNo}`, `${quote.no} ${declines.length ? 'partly accepted' : 'accepted'}. Sales order ${r.docNo} saved as a draft with the ${declines.length ? 'accepted' : 'quoted'} lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged. Submit it from the order.`, `${quote.no} accepted. Sales order ${r.docNo} saved and confirmed.`))
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, false, declines),
+    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, false, declines, accepted),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     // PROfix save concept (BR-104 stage 3): Save keeps the invoice as a draft; Submit posts it (and issues the stock)

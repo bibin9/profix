@@ -22,7 +22,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00
 const slaDue = (opened: string, priority: string) => new Date(new Date(opened + 'T09:00:00Z').getTime() + (SLA_HOURS[priority] ?? 72) * 3600000).toISOString().slice(0, 10)
 const canBill = (p: Principal) => can(p, 'sales', 'create') || can(p, 'finance', 'create') || can(p, 'projects', 'post')
 
-async function warranty(tx: Tx, companyId: string, serial: string) {
+export async function warranty(tx: Tx, companyId: string, serial: string) {
   const u = (await tx.query<{ sku: string; status: string; out_kind: string | null; out_date: string | null; party: string | null; party_id: string | null }>(
     `SELECT s.sku, s.status, s.out_kind, to_char(s.out_date,'YYYY-MM-DD') AS out_date, p.name AS party, s.party_id FROM item_serial s LEFT JOIN party p ON p.company_id=s.company_id AND p.id=s.party_id
       WHERE s.company_id=$1 AND lower(s.serial_no)=lower($2)`, [companyId, serial.trim()])).rows[0]
@@ -123,7 +123,7 @@ export async function serviceRoutes(app: FastifyInstance) {
     let invoiceId: string | null = null, invoiceNo: string | null = null
     if (charge.gt(0)) {
       if (!canBill(p)) throw forbidden('Your role cannot invoice the customer. Resolve it at no charge, or ask Sales or Finance to resolve it.')
-      const cust = await customer(tx, p.companyId, c.customerId)
+      const cust = await customer(tx, p.companyId, c.customerId, 'finish')
       const emp = c.empId ? (await tx.query<{ branch_id: string }>('SELECT branch_id FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, c.empId])).rows[0] : undefined
       const whs = (await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM warehouse WHERE company_id=$1 AND active ORDER BY code', [p.companyId])).rows.filter(w => canBranch(p, w.branch_id))
       const wh = whs.find(w => w.branch_id === emp?.branch_id) ?? whs[0]

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
 import { badRequest, canBranch, forbidden, isScreenBased, permsCan, roleDocsSql, screenCan, type Principal } from '../access.js'
+import { crmSql } from '../crmAccess.js'
 import { D, Decimal } from '../money.js'
 import { me } from '../app.js'
 
@@ -67,9 +68,9 @@ const hasSku = (table: string, key: string, alias: string, extra = '') => `AND (
 const noSku = 'AND $4::text IS NULL'
 const COLS = 't, id, doc_no, doc_date, party_id, branch_id, wh, person_id, person_text, ref, status, currency, net, vat, total, settled'
 const TYPE_SQL = (p: Principal): Record<string, string> => ({
-  enquiry: `SELECT 'enquiry', e.id, e.doc_no, e.doc_date, e.customer_id, NULL::text, e.wh, e.created_by, NULLIF(e.owner,'Unassigned'), e.subject, e.status, NULL::text,
+  enquiry: `SELECT 'enquiry', e.id, e.doc_no, e.doc_date, e.customer_id, e.branch_id, e.wh, e.created_by, NULLIF(e.owner,'Unassigned'), e.subject, e.status, NULL::text,
       ${sumLines('enquiry_line', 'enquiry_id', 'e', 'round(l.qty * COALESCE(l.unit_price,0), 2)')}, NULL::numeric, ${sumLines('enquiry_line', 'enquiry_id', 'e', 'round(l.qty * COALESCE(l.unit_price,0), 2)')}, NULL::numeric
-    FROM enquiry e WHERE e.company_id=$1 AND e.doc_date BETWEEN $2 AND $3 ${hasSku('enquiry_line', 'enquiry_id', 'e')}`,
+    FROM enquiry e WHERE e.company_id=$1 AND e.doc_date BETWEEN $2 AND $3 ${hasSku('enquiry_line', 'enquiry_id', 'e')}${crmSql(p, 'e', 'enquiry')}`,
   quotation: `SELECT 'quotation', q.id, q.doc_no, q.doc_date, q.customer_id, q.branch_id, q.wh, q.created_by, NULL::text, NULL::text, q.status, q.currency, q.subtotal, q.vat, q.total, NULL::numeric
     FROM quotation q WHERE q.company_id=$1 AND q.doc_date BETWEEN $2 AND $3 ${hasSku('sales_line', 'doc_id', 'q', " AND l.doc_kind='q'")}`,
   sales_order: `SELECT 'sales_order', o.id, o.doc_no, o.doc_date, o.customer_id, o.branch_id, o.wh, COALESCE(o.salesman_id, o.created_by), NULL::text, NULLIF(o.customer_ref,''), o.status, o.currency, o.subtotal, o.vat, o.total, NULL::numeric
@@ -181,7 +182,7 @@ export async function registerRoutes(app: FastifyInstance) {
            FROM (${union}) AS x(${COLS})
            LEFT JOIN party pt ON pt.company_id=$1 AND pt.id=x.party_id LEFT JOIN warehouse w ON w.company_id=$1 AND w.id=x.wh
            LEFT JOIN branch br ON br.company_id=$1 AND br.id=COALESCE(x.branch_id, w.branch_id) LEFT JOIN app_user u ON u.company_id=$1 AND u.id=x.person_id
-          WHERE ($5::text IS NULL OR x.party_id=$5) AND ($6::text IS NULL OR COALESCE(x.branch_id, w.branch_id)=$6) AND ($7::text[] IS NULL OR COALESCE(x.branch_id, w.branch_id) = ANY($7))
+          WHERE ($5::text IS NULL OR x.party_id=$5) AND ($6::text IS NULL OR COALESCE(x.branch_id, w.branch_id)=$6) AND ($7::text[] IS NULL OR x.t='enquiry' OR COALESCE(x.branch_id, w.branch_id) = ANY($7))
             AND ($8::text IS NULL OR x.wh=$8) AND ($9::text IS NULL OR x.person_id=$9)
           ORDER BY x.doc_date DESC, x.doc_no DESC LIMIT 5001`,
         [p.companyId, q.from, q.to, q.sku ?? null, q.partyId ?? null, q.branchId ?? null, p.branches === 'all' ? null : p.branches, q.wh ?? null, q.person ?? null])).rows

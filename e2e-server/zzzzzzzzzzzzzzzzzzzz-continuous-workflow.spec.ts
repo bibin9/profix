@@ -283,7 +283,7 @@ test('BR-54 (sales and finance): linked documents from an invoice show its recei
 
 test('BR-57 (owner): a converted lead goes on to its first quotation, and the button goes once it is made', async ({ page }) => {
   await signIn(page, 'layla')
-  const lead = await post(page, '/leads', { name: `Huda Saleh ${REF}`, company: `CW Lighting Studio ${REF} LLC`, phone: '+971 50 555 0142', source: 'Website', city: 'Dubai' })
+  const lead = await post(page, '/leads', { name: `Huda Saleh ${REF}`, company: `CW Lighting Studio ${REF} LLC`, phone: `+971 50 ${String(Date.now()).slice(-7)}`, source: 'Website', city: 'Dubai' })
   await post(page, `/leads/${lead.id}/convert`, {})
   await page.goto('/#/crm/leads')
   // the list opens on Open leads once there are open ones (earlier specs add some); a converted lead is under All
