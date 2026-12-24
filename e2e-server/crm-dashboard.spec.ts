@@ -11,7 +11,10 @@ async function signIn(page: Page, who: string) {
   await page.getByTestId('login-email').fill(`${who}@marwacoast.example`); await page.getByTestId('login-password').fill(PW); await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
-const home = async (page: Page, branch?: string) => { await page.goto('/#/crm/home'); await page.reload(); if (branch) await page.getByTestId('branch-select').first().selectOption(branch); await expect(page.getByTestId('crm-dash')).toBeVisible() }
+const home = async (page: Page, branch?: string) => { await page.goto('/#/crm/home'); await page.reload(); if (branch) await page.getByTestId('branch-select').first().selectOption(branch); await expect(page.getByTestId('crm-dash')).toBeVisible()
+  // it starts light (24 Dec); these tests look at all of it
+  if (await page.getByTestId('ws-more').getAttribute('aria-expanded') === 'false') await page.getByTestId('ws-more').click()
+  const wide = page.getByTestId('cd-more-filters'); if (await wide.count()) await wide.click() }
 const card = (page: Page, label: string) => page.getByTestId(`ws-card-${label}`)
 const value = (page: Page, label: string) => card(page, label).locator('.ws-card-value')
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -55,6 +58,20 @@ test('Owner: every filter narrows every figure, and each figure opens the record
   // the territory, then back to everything
   await home(page); await page.getByTestId('cd-clear').click(); await expect(page.getByTestId('cd-clear')).toHaveCount(0); await page.getByTestId('cd-city').selectOption('Al Ain'); await expect(card(page, 'Lead conversion')).toContainText('0 of 1 new leads'); await card(page, 'Lead conversion').click()
   await expect(page.locator('[data-report]')).toContainText(`Noor Cafe ${T}`); await expect(page.locator('.chips')).toContainText('Territory: Al Ain'); await shot(page, 'leads-of-one-territory')
+})
+
+test('CRM Home starts light: four figures, two charts and the people; Show more brings the rest and is remembered', async ({ page }) => {
+  await signIn(page, 'layla')
+  const light = async () => { await expect(page.locator('.crm-dash .ws-card')).toHaveCount(4); await expect(page.locator('.chart-card')).toHaveCount(2); await expect(page.locator('.ws-linkcard')).toHaveCount(1); await expect(page.getByTestId('cd-customer')).toHaveCount(0) }
+  await page.goto('/#/crm/home'); await page.reload(); if (await page.getByTestId('ws-more').getAttribute('aria-expanded') === 'true') await page.getByTestId('ws-more').click()
+  await light(); await shot(page, 'home-light', true)
+  // the deals by stage stand beside the sales, and the filters open when they are needed
+  await expect(page.getByTestId('ws-pie-crm')).toBeVisible(); await page.getByTestId('cd-more-filters').click(); await page.getByTestId('cd-customer').selectOption({ label: `Dash Interiors ${T}` }); await expect(page.getByTestId('cd-more-filters')).toHaveCount(0); await expect(value(page, 'Sales')).toHaveText('AED 200')
+  await page.reload(); await expect(page.getByTestId('cd-customer')).not.toHaveValue('all') // a filter that is set is never hidden
+  await page.getByTestId('cd-clear').click(); await page.getByTestId('ws-more').click(); await expect(page.locator('.crm-dash .ws-card')).toHaveCount(8); await expect(page.locator('.chart-card')).toHaveCount(6); await expect(page.locator('.ws-linkcard')).toHaveCount(3)
+  await page.reload(); await expect(page.locator('.crm-dash .ws-card')).toHaveCount(8); await page.getByTestId('ws-more').click(); await light()
+  await page.setViewportSize({ width: 390, height: 844 }); await page.reload(); await light(); expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1); await shot(page, 'home-light-phone', true)
+  await signIn(page, 'aisha'); await page.goto('/#/crm/home'); await expect(card(page, 'Follow-ups overdue')).toBeVisible(); await expect(page.getByTestId('cd-next')).toBeVisible(); await shot(page, 'home-light-salesperson-phone', true)
 })
 
 test('Periods compare with the same days before, and a custom range takes any days', async ({ page }) => {

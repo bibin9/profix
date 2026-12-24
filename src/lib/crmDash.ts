@@ -54,6 +54,8 @@ export const USUAL: Record<DashView, KpiId[]> = {
   manager: ['leads', 'pipeline', 'overdue', 'closing', 'sales', 'target', 'conversion', 'quoteRate'],
   salesperson: ['leads', 'pipeline', 'overdue', 'closing', 'sales', 'target', 'today', 'waiting'],
 }
+/** The four that CRM Home starts with; the others come with Show more. */
+export const TOP: Record<DashView, KpiId[]> = { owner: ['sales', 'target', 'pipeline', 'overdue'], manager: ['sales', 'target', 'pipeline', 'overdue'], salesperson: ['overdue', 'today', 'pipeline', 'target'] }
 const isAll = (v?: string) => !v || v === 'all'
 const total = <T,>(a: T[], f: (x: T) => number) => round2(a.reduce((s, x) => s + f(x), 0))
 const rate = (part: number, whole: number) => (whole ? part / whole : null)

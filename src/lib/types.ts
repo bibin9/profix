@@ -676,6 +676,8 @@ export interface Prefs {
   quickFav?: string[]
   /** The figures this user chose for CRM Home (CRM stage 2d). Unset: the usual ones for their kind of work. */
   crmKpis?: string[]
+  /** CRM Home shows its other figures, charts and links as well (24 Dec: the page was too crowded). */
+  crmMore?: boolean
 }
 
 export interface Filters {

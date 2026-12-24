@@ -4383,6 +4383,11 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .crm-dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
 .crm-dash-grid > .card { margin: 0; }
 .crm-dash-open { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ws-more { display: flex; justify-content: center; margin: 4px 0 20px; }
+.ws-body.lite, .ws-body.lite .ws-links { grid-template-columns: minmax(0, 1fr); }
+.ws-body.lite .ws-linkcard ul { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+/* on a phone the shortcuts are one row that slides sideways */
+@media (max-width: 600px) { .ws-crm .ws-shorts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -12px; padding-inline: 12px; } .ws-crm .ws-short { flex: none; } }
 [dir=rtl] .crm-dash-open svg { transform: scaleX(-1); }
 .crm-dash .kpi-delta { display: inline-flex; }
 .crm-dash-ticks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 12px 0; }

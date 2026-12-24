@@ -89,6 +89,7 @@ export async function customerMergeRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE party_address SET party_id=$3, is_default_delivery=is_default_delivery AND $4, version=version+1 WHERE company_id=$1 AND party_id=$2`, [...arg, !hasDefault])
       await tx.query(`UPDATE crm_activity SET rel_id=$3, version=version+1 WHERE company_id=$1 AND rel_kind='customer' AND rel_id=$2`, arg)
       await tx.query('UPDATE crm_lead SET customer_id=$3 WHERE company_id=$1 AND customer_id=$2', arg)
+      await tx.query('UPDATE crm_message SET party_id=$3 WHERE company_id=$1 AND party_id=$2', arg)
       await tx.query(`UPDATE deal SET customer_id=$3, version=version+1 WHERE company_id=$1 AND customer_id=$2 AND ${NOTHING_MADE.deal}`, arg)
       await tx.query(`UPDATE enquiry SET customer_id=$3 WHERE company_id=$1 AND customer_id=$2 AND ${NOTHING_MADE.enquiry}`, arg)
 

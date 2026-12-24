@@ -6,6 +6,7 @@ import { badRequest, can, conflict, forbidden, requirePerm, type Principal } fro
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { crmVisible, ownerFor, userByName, type Owner } from '../crmAccess.js'
+import { setConsent } from '../messages.js'
 import { LeadIn, activityById, addLead, checkLead, leadById, ownerOf, requireUnmerged, sameLead, seen, similarTo, type Lead } from './crmplus.js'
 
 /* Working on many leads at once (CRM stage 1): looking for a double before saving, bringing leads in from a sheet with
@@ -63,7 +64,8 @@ async function rowToLead(tx: Tx, p: Principal, v: Record<string, string>) {
   }
   const name = g('name') || g('company')
   return { errors, body: { name, company: g('company'), designation: g('designation'), email: g('email'), phone: g('phone'), city: g('city'), industry: g('industry'), source, rating, partyType: type, trn: g('trn').replace(/[\s-]/g, ''),
-    estValue: Number.isFinite(value) ? value : 0, notes: g('notes') || null, ownerId, branchId, campaignId, items } }
+    estValue: Number.isFinite(value) ? value : 0, notes: g('notes') || null, ownerId, branchId, campaignId, items,
+    ...(g('optIn') ? { optIn: one('optIn', 'Agreed to marketing', ['Yes', 'No'], 'No') === 'Yes' } : {}) } }
 }
 
 /** The details that can be taken from the other lead when two are merged. */
@@ -188,6 +190,10 @@ export async function leadToolRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE crm_lead SET ${keys.map((f, i) => `${FIELDS[f]}=$${i + 6}`).join(', ')}, status=$3, disqualify_reason=CASE WHEN $3='Unqualified' THEN disqualify_reason END, created=LEAST(created, $4::date), last_activity=GREATEST(last_activity, $5::date), version=version+1 WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, status, (gone as unknown as { created: string }).created, gone.lastActivity, ...keys.map(f => next[f])])
       const moved = (await tx.query(`UPDATE crm_activity SET rel_id=$3, version=version+1 WHERE company_id=$1 AND rel_kind='lead' AND rel_id=$2`, [p.companyId, gone.id, id])).rowCount ?? 0
+      await tx.query('UPDATE crm_message SET lead_id=$3 WHERE company_id=$1 AND lead_id=$2', [p.companyId, gone.id, id])
+      // one of them asked us to stop: so did the lead that stays
+      if (gone.optedOut) await setConsent(tx, p.companyId, { kind: 'lead', id }, false, `Asked to stop as lead ${gone.no}`, p.userId)
+      else if (gone.optIn && !keep.optedOut) await setConsent(tx, p.companyId, { kind: 'lead', id }, true, `Agreed as lead ${gone.no}`, p.userId)
       let n = keep.items.length
       for (const i of gone.items) if (!keep.items.some(k => k.sku === i.sku)) await tx.query('INSERT INTO crm_lead_item (company_id, lead_id, line_no, sku, qty, note) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, i.sku, i.qty, i.note])
       await audit(tx, p, 'merge', 'lead', id, { no: keep.no, name: keep.name, email: keep.email, phone: keep.phone, company: keep.company }, { mergedNo: gone.no, took: b.take, activitiesMoved: moved, other: gone }, req.ip)

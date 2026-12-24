@@ -5,6 +5,7 @@ import { syncAdmin } from './admin-sync.js'
 import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
 import { tick } from './process/actions.js'
+import { sendAllMessages } from './messages.js'
 import { crmSweep } from './crmReminders.js'
 import { sendAllDue } from './process/outbox.js'
 import { sendAllLinks } from './process/links.js'
@@ -101,6 +102,14 @@ setInterval(async () => {
     for (const id of ids) await withCompany(db, id, tx => crmSweep(tx, id)).catch(e => console.error(`CRM reminders failed for ${id}:`, (e as Error).message))
   } catch (e) { console.error('CRM reminders failed:', (e as Error).message) } finally { reminding = false }
 }, 60_000).unref()
+
+// CRM stage 3: campaign emails and WhatsApp messages leave from the queue in the database, a few a minute, one run at a time.
+let writing = false
+setInterval(async () => {
+  if (writing) return
+  writing = true
+  try { await sendAllMessages(db) } catch (e) { console.error('CRM messages failed:', (e as Error).message) } finally { writing = false }
+}, 10_000).unref()
 
 // The notes of which tables changed (changes.ts) are needed for a day at most: older ones are dropped every hour.
 setInterval(() => { withTx(db, tx => tx.query('SELECT change_log_trim()')).catch(e => console.error('trimming the change notes failed:', (e as Error).message)) }, 60 * 60_000).unref()

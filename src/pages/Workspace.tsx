@@ -10,11 +10,11 @@ import { useMemo, type ReactNode } from 'react'
 import { projectSummary, slaDue } from '../lib/projects'
 import { woNeeds, produced } from '../lib/manufacturing'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowRight, BarChart3, FilePlus2, LayoutGrid, Wand2 } from 'lucide-react'
+import { ArrowRight, BarChart3, ChevronDown, ChevronUp, FilePlus2, LayoutGrid, Wand2 } from 'lucide-react'
 import { useApp, moduleById, type DrawerSpec } from '../lib/store'
 import { costRestricted } from '../lib/costAccess'
 import type { ModuleId } from '../lib/types'
-import { PageHeader } from '../components/ui'
+import { Btn, PageHeader } from '../components/ui'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, monthLabel, round2, today } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
 import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, type Index } from '../lib/engine'
@@ -211,8 +211,10 @@ function build(m: ModuleId, idx: Index, crm?: DashFilter): WS {
 }
 
 export function Workspace({ module: m }: { module: ModuleId }) {
-  const { idx, navigate, allPagesOf, openDrawer, can, available } = useApp()
+  const { idx, prefs, setPrefs, navigate, allPagesOf, openDrawer, can, available } = useApp()
   const crmDash = useCrmDash()
+  // 24 Dec: CRM Home was too crowded. It starts with what matters most; Show more brings the rest and stays as chosen
+  const lite = m === 'crm' && !prefs.crmMore
   const ws = useMemo(() => build(m, idx, crmDash.f), [m, idx, crmDash.f])
   const pages = allPagesOf(m).filter(p => p.id !== 'home')
   const ok = (mod: ModuleId, p: string) => available(mod) && can(mod, 'view') && allPagesOf(mod).some(x => x.id === p)
@@ -228,8 +230,16 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   }, [ws])
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(ws.chart.data)
+  // UAT 11 Dec: Finance home showed no pie because only one customer owed money; every home keeps its pie card,
+  // a single part draws as a full ring and no parts say why the card is empty
+  const pie = ws.pie && <section className="card chart-card ws-pie" data-testid={`ws-pie-${m}`}>
+      <div className="card-head"><h3>{tr(ws.pie.title)}</h3><span className="small muted">{tr(ws.pie.sub)}</span></div>
+      {ws.pie.data.some(x => x.value > 0)
+        ? <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={ws.pie.aed ? 'Total' : 'Count'} testid={`ws-pie-${m}-chart`} minSlices={1} />
+        : <p className="ws-pie-empty muted" data-testid={`ws-pie-${m}-empty`}>{tr(ws.pie.empty ?? 'Nothing to show here yet. This fills in as you post.')}</p>}
+    </section>
   return (
-    <div className="ws-page" data-testid={`ws-${m}`}>
+    <div className={m === 'crm' ? 'ws-page ws-crm' : 'ws-page'} data-testid={`ws-${m}`}>
       <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{tr(ws.blurb)}</span>} />
       <div className="ws-shorts" aria-label="Shortcuts">
         {ws.shorts.filter(s => pages.some(p => p.id === s.page)).map(s => (
@@ -237,7 +247,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
             <b>{tr(pages.find(p => p.id === s.page)!.label)}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
           </button>))}
       </div>
-      {m === 'crm' ? <CrmDashboard dash={crmDash} /> : <div className="ws-cards">
+      {m === 'crm' ? <CrmDashboard dash={crmDash} more={!lite}>{pie}</CrmDashboard> : <div className="ws-cards">
         {ws.cards.map(c => {
           const link = c.go && ok(c.go[0], c.go[1])
           return (
@@ -246,8 +256,8 @@ export function Workspace({ module: m }: { module: ModuleId }) {
             </button>)
         })}
       </div>}
-      <div className="ws-body">
-        <div className="ws-left">
+      <div className={lite ? 'ws-body lite' : 'ws-body'}>
+        {!lite && <div className="ws-left">
         <section className="card chart-card">
           <div className="card-head"><h3>{tr(ws.chart.title)}</h3><span className="small muted">{tr('Last 6 months')}</span></div>
           <div><ResponsiveContainer width="100%" height={220}>
@@ -258,29 +268,23 @@ export function Workspace({ module: m }: { module: ModuleId }) {
             </BarChart>
           </ResponsiveContainer></div>
         </section>
-        {/* UAT 11 Dec: Finance home showed no pie because only one customer owed money; every home keeps its pie card,
-            a single part draws as a full ring and no parts say why the card is empty */}
-        {ws.pie && <section className="card chart-card ws-pie" data-testid={`ws-pie-${m}`}>
-          <div className="card-head"><h3>{tr(ws.pie.title)}</h3><span className="small muted">{tr(ws.pie.sub)}</span></div>
-          {ws.pie.data.some(x => x.value > 0)
-            ? <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={ws.pie.aed ? 'Total' : 'Count'} testid={`ws-pie-${m}-chart`} minSlices={1} />
-            : <p className="ws-pie-empty muted" data-testid={`ws-pie-${m}-empty`}>{tr(ws.pie.empty ?? 'Nothing to show here yet. This fills in as you post.')}</p>}
-        </section>}
-        </div>
+        {m !== 'crm' && pie}
+        </div>}
         <div className="ws-links">
-          <LinkCard icon={<LayoutGrid size={15} />} title="Screens">
+          {!lite && <LinkCard icon={<LayoutGrid size={15} />} title="Screens">
             {pages.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{tr(p.label)}</button>
               {LIST_SOURCE[`${m}:${p.id}`] && <button className="icon-btn" title="Open as report" aria-label={`Open ${p.label} as report`} onClick={() => { const s = sourceById(LIST_SOURCE[`${m}:${p.id}`])!; builderLink({ source: s.id, columns: s.defaults, conds: [], groupBy: '', chart: 'none' }) }}><BarChart3 size={13} /></button>}</li>)}
-          </LinkCard>
+          </LinkCard>}
           {ws.create.some(c => can(c.perm, 'create')) && <LinkCard icon={<FilePlus2 size={15} />} title="Create">
             {ws.create.filter(c => can(c.perm, 'create')).map(c => <li key={c.label}><button className="link" onClick={() => openDrawer(c.spec)} data-testid={`ws-new-${c.label}`}>{tr(`New ${c.label.toLowerCase()}`)}</button></li>)}
           </LinkCard>}
-          {lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
+          {!lite && lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
             {lib.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{tr(r.name)}</button></li>)}
             <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{tr('Report library →')}</button></li>
           </LinkCard>}
         </div>
       </div>
+      {m === 'crm' && <div className="ws-more"><Btn icon={lite ? <ChevronDown size={16} /> : <ChevronUp size={16} />} onClick={() => setPrefs(p => ({ ...p, crmMore: lite }))} aria-expanded={!lite} data-testid="ws-more">{tr(lite ? 'Show more figures, charts and reports' : 'Show less')}</Btn></div>}
     </div>
   )
 }
