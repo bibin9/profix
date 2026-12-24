@@ -2677,8 +2677,9 @@ html[data-theme="midnight"] .tn-rail .msub.open .msub-head, html[data-theme="mid
 .look-opt i { display: block; width: 100%; height: 22px; border-radius: 6px; background: linear-gradient(90deg, var(--navy) 0 30%, var(--bg) 30%); border: 1px solid var(--line-2); }
 .look-daylight i { background: linear-gradient(90deg, #111b32 0 30%, #eef2f8 30% 80%, #6146d9 80%); }
 .look-midnight i { background: linear-gradient(90deg, #10192d 0 30%, #172238 30% 80%, #42dede 80%); }
-html[data-theme="daylight"] .kpi, html[data-theme="midnight"] .kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--teal) 6%, var(--card)) 0%, var(--card) 55%); }
-html[data-theme="daylight"] .kpi:nth-child(2n), html[data-theme="midnight"] .kpi:nth-child(2n) { background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 7%, var(--card)) 0%, var(--card) 55%); }
+/* UAT 24 Dec: a solid headline tile (kpi-rich) keeps its own fill; this tint made its white text unreadable */
+html[data-theme="daylight"] .kpi:where(:not(.kpi-rich)), html[data-theme="midnight"] .kpi:where(:not(.kpi-rich)) { background: linear-gradient(160deg, color-mix(in srgb, var(--teal) 6%, var(--card)) 0%, var(--card) 55%); }
+html[data-theme="daylight"] .kpi:where(:not(.kpi-rich)):nth-child(2n), html[data-theme="midnight"] .kpi:where(:not(.kpi-rich)):nth-child(2n) { background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 7%, var(--card)) 0%, var(--card) 55%); }
 .login-brand .login-logo, html.dark .sb-mobile .logo { --wm-accent: #6fd8d8; }
 /* while a chart screen's code loads: a quiet placeholder, no spinner loop */
 .page-loading { min-height: 50vh; }
@@ -2687,6 +2688,9 @@ html[data-theme="daylight"] .kpi:nth-child(2n), html[data-theme="midnight"] .kpi
 @keyframes audit-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .audit-loading svg { animation: none; } }
 .chart-loading { min-height: 260px; border-radius: var(--radius); background: var(--surface-2); }
+/* UAT 24 Dec: a chart still loading says so, instead of a blank grey panel */
+.chart-loading:has(> .chart-loading-text) { display: grid; place-items: center; }
+.chart-loading-text { padding: 4px 12px; border-radius: 999px; background: var(--card); color: var(--text-2); font-size: 13px; }
 /* the warehouse picker inside a screen's location badge */
 .scope .scope-wh { border: 0; background: transparent; color: inherit; font: inherit; padding: 0 2px; cursor: pointer; max-width: 220px; }
 .scope .scope-wh:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; border-radius: 4px; }
@@ -3842,6 +3846,8 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
    text field already does (.field input:disabled) */
 .line-table input:disabled, .line-table select:disabled, .field select:disabled { background: var(--surface-3); color: var(--muted); cursor: not-allowed; }
 .line-lock-note { display: flex; align-items: center; gap: 4px; white-space: normal; }
+.line-disc-note { white-space: normal; max-width: 46ch; }
+.line-disc-note svg { vertical-align: -1px; }
 
 /* Round 7 (combined regression, 15 Dec): tablets in portrait (761 to 1024 px) after full-width documents (BR-90, BR-93), the
    tax code column (BR-91) and the touch changes met on one screen. A saved order's Edit and Print take a row of their own
@@ -4001,9 +4007,10 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
    open over the panel). Top menu layout: below the menu bar; side menu layout: below the top bar. Phones and tablets keep
    their own bars and are unchanged. */
 /* only while a full-width panel is the top layer: a Help panel or popup over it covers the bar as before */
-html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app.top-layout .topnav { z-index: 55; }
+/* 24 Dec: nor over a popup opened from the form (it hid the title and close button of Find items); the menu is asleep then */
+html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))):not(:has(.modal-wrap)) .app.top-layout .topnav { z-index: 55; }
 .app.top-layout .drawer-wrap.drawer-wrap-page { top: 54px; }
-html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))) .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar { z-index: 55; }
+html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))):not(:has(.modal-wrap)) .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .topbar { z-index: 55; }
 .app:not(.top-layout):not(.mobile-layout):not(.tablet-nav) .drawer-wrap.drawer-wrap-page { top: var(--top-h); }
 
 /* client feedback 16 Dec: a long chosen name (customer, supplier, item) wraps onto more lines and shows in full; a short one

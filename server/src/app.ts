@@ -90,6 +90,8 @@ import { factoryResetRoutes } from './routes/factoryreset.js'
 import { recordRoutes } from './routes/records.js'
 import { processRoutes } from './routes/process.js'
 import { registerSaveOnce } from './once.js'
+import { KEEP_HEADER, reading, TABLES_HEADER, tablesRead, type Reading } from './changes.js'
+import { bookRoutes } from './routes/books.js'
 import { procReportRoutes } from './routes/procreports.js'
 import { registerRoutes } from './routes/registers.js'
 import { catReportRoutes } from './routes/catreports.js'
@@ -177,6 +179,22 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
     if (req.principal && req.url.startsWith('/api/')) requireScreenForPath(req.principal, req.method, req.url)
   })
 
+  // a request that only reads: it takes a reader's place in the database (saves keep theirs), and for a list the screens may
+  // keep, the tables it was made from go back with it (changes.ts)
+  const readings = new WeakMap<FastifyRequest, Reading>()
+  app.addHook('onRequest', (req, _reply, done) => {
+    if (req.method !== 'GET' || !req.url.startsWith('/api/') || req.url === '/api/health') return done()
+    const r: Reading = { tables: new Set(), sql: new Set(), places: 0, keep: req.headers[KEEP_HEADER] === '1' }
+    readings.set(req, r)
+    reading.run(r, done)
+  })
+  app.addHook('onSend', async (req, reply) => {
+    const r = readings.get(req)
+    if (!r?.keep || reply.statusCode !== 200) return
+    const tables = await tablesRead(db, r)
+    if (tables) reply.header(TABLES_HEADER, tables.join(','))
+  })
+
   // security headers on every response (security review S01, S03): HTTPS only once on HTTPS, no framing by other sites,
   // a referrer policy and no camera, microphone or location; the content policy is enforced (security review F4)
   app.addHook('onSend', async (req, reply) => {
@@ -255,6 +273,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(hrRoutes, { prefix: '/api' })
   await app.register(purchaseRoutes, { prefix: '/api' })
   await app.register(salesRoutes, { prefix: '/api' })
+  await app.register(bookRoutes, { prefix: '/api' })
   await app.register(listRoutes, { prefix: '/api' })
   await app.register(landedChargeRoutes, { prefix: '/api' })
   await app.register(customerPriceRoutes, { prefix: '/api' })

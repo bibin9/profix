@@ -1,4 +1,4 @@
-import type { BuilderSpec } from './builder'
+import type { BuilderSpec } from './reportBuilder'
 import type { ReportFolder } from '../lib/types'
 
 /*

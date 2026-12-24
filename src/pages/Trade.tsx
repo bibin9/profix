@@ -13,7 +13,7 @@ import { useApp } from '../lib/store'
 import { ServerMonthlyAgeingPage } from './ServerClosing'
 import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge, FormCtl } from '../components/ui'
+import { Btn, PageHeader, Section, StatusBadge, EmptyState, ChartLoading, Field, ScopeBadge, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { MasterSelect } from '../components/MasterSelect'
 import { DemoScope } from './Finance'
@@ -334,7 +334,7 @@ export function MonthlyAgeingPage() {
   const { server, shown } = useApp()
   // four charts (12 Dec): receivables and payables side by side by days past due, under the monthly table
   return <>{server ? <ServerMonthlyAgeingPage /> : <DemoMonthlyAgeingPage />}
-    {shown('finance') && <Suspense fallback={<div className="chart-loading" aria-busy="true" />}><AgeingCard /></Suspense>}</>
+    {shown('finance') && <Suspense fallback={<ChartLoading />}><AgeingCard /></Suspense>}</>
 }
 
 function DemoMonthlyAgeingPage() {

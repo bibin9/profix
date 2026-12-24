@@ -19,7 +19,7 @@ import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, type Index } 
 import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
 import { pdcMaturity } from '../lib/tax'
 import { dunning } from '../lib/reminders'
-import { LIBRARY, builderLink, LIST_SOURCE, sourceById } from '../reports/builder'
+import { LIBRARY, builderLink, LIST_SOURCE, sourceById } from '../reports/reportBuilder'
 import { RxPie } from '../reports/rx/RxPie'
 
 export { WORKSPACE_MODULES } from './workspaceModules'

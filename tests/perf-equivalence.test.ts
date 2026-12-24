@@ -4,7 +4,7 @@ import { seedData } from '../src/lib/seed'
 import { balance, buildIndex, invoiceBalance, avgCostAsOf, soReserves, deliveredQty, type Index } from '../src/lib/engine'
 import { demandForecast, paymentRisk } from '../src/lib/ai'
 import { demoAllocation } from '../src/lib/backorders'
-import { SOURCES } from '../src/reports/builder'
+import { SOURCES } from '../src/reports/reportBuilder'
 import { addDays, daysBetween, fmtAED, round2, today } from '../src/lib/util'
 import type { Data } from '../src/lib/types'
 

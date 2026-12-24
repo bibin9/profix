@@ -145,6 +145,8 @@ html.dark .mob-logo .wordmark { color: var(--text); }
    (retest review 11 Dec) */
 .pg-actions-quiet { display: contents; }
 .pg-actions-quiet .btn-primary { background: var(--card); border-color: var(--line-strong); color: var(--text); }
+/* 24 Dec: the dark looks give the main button dark letters for its bright fill; on the quiet one they could not be read */
+html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 .pg-actions-quiet .btn-primary:hover:not(:disabled) { background: var(--card); border-color: var(--action); color: var(--text); }
 
 /* Company Profile (retest review 11 Dec): the Save bar stays in view at the bottom while something is unsaved, and the

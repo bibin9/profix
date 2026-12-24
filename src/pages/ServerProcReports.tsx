@@ -1,6 +1,7 @@
 // BRD v1.2 stream B: payables ageing (BR-43), due and overdue payables printout (BR-44), purchase register (BR-45) and
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
+import { SlideBar } from '../components/Slide'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -106,7 +107,7 @@ export function ServerPayablesAgeingPage() {
       </div>
       {err && <p className="field-error" data-testid="pa-error">{err}</p>}
       <div className="card table-card" data-testid="pa-table"><DataTable tools searchScope caption="Payables Ageing" rows={rows} onRowClick={x => setDrill(String(x._id) === drill ? null : String(x._id))} highlight={x => String(x._id) === drill}
-        empty={<EmptyState title="Nothing owed">No supplier bill is open on this date.</EmptyState>}
+        empty={r || err ? <EmptyState title="Nothing owed">No supplier bill is open on this date.</EmptyState> : 'Loading…'}
         cols={[{ key: 'name', label: 'Supplier', sticky: true, noProfile: true }, { key: 'code', label: 'Code', defaultHidden: true }, ...buckets.map(b => ({ key: b.id, label: b.label, type: 'aed' as const, total: true })), { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'docs', label: 'Bills', type: 'num' }, { key: 'oldest', label: 'Oldest (days past due)', type: 'num', render: x => Number(x.oldest) > 0 ? String(x.oldest) : '-' }, { key: 'cur', label: 'Foreign currency', defaultHidden: true }]} /></div>
       {r && <Section title={drill ? `Bills of ${idx.suppliers.get(drill)?.name ?? ''}` : 'Bills behind the figures'}>
         <PayDocsTable docs={docs} onOpen={id => openDrawer({ kind: 'bill', id })} />
@@ -211,7 +212,7 @@ export function ServerPurchaseRegisterPage() {
         <Kpi label="Discounts received" value={fmtAEDShort(n(r.totals.lineDiscount) + n(r.totals.docDiscount))} sub="Line and bill discounts" tone="green" icon={<Wallet size={18} />} />
         <Kpi label="Still to pay" value={fmtAEDShort(n(r.totals.outstanding))} sub="On these bills" tone={n(r.totals.outstanding) ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>}
-      <div className="toolbar slim">
+      <SlideBar testid="preg-bar"><div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="preg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
@@ -220,14 +221,14 @@ export function ServerPurchaseRegisterPage() {
         <label className="tf"><span>Returns</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">Include</option><option value="exclude">Leave out</option><option value="only">Only returns</option></select></label>
         <label className="tf"><span>Invoice no.</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder="Any part of it" data-testid="preg-invoice" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
-      </div>
+      </div></SlideBar>
       {err && <p className="field-error" data-testid="preg-error">{err}</p>}
-      {!detail ? <div className="card table-card" data-testid="preg-table"><DataTable rows={rows} onRowClick={open} empty={<EmptyState title="No purchases">No supplier bill or return in this period for this choice.</EmptyState>}
+      {!detail ? <div className="card table-card" data-testid="preg-table"><DataTable rows={rows} onRowClick={open} empty={r || err ? <EmptyState title="No purchases">No supplier bill or return in this period for this choice.</EmptyState> : 'Loading…'}
         cols={[{ key: 'no', label: 'Document', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'ref', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'trn', label: 'Supplier TRN', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true },
           { key: 'po', label: 'PO' }, { key: 'grn', label: 'GRN' }, { key: 'gross', label: 'Gross', type: 'aed', total: true }, { key: 'lineDisc', label: 'Line discount', type: 'aed', total: true }, { key: 'docDisc', label: 'Bill discount', type: 'aed', total: true },
           { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'aed', total: true },
           { key: 'status', label: 'Status', render: x => <Badge tone={tone(String(x.status))}>{STATUS_LABEL[String(x.status)] ?? String(x.status)}</Badge>, value: x => STATUS_LABEL[String(x.status)] ?? '' }, { key: 'cur', label: 'Currency', defaultHidden: true }]} /></div>
-        : <div className="card table-card" data-testid="preg-lines"><DataTable rows={lines} onRowClick={open} empty={<EmptyState title="No lines">No bill line in this period for this choice.</EmptyState>}
+        : <div className="card table-card" data-testid="preg-lines"><DataTable rows={lines} onRowClick={open} empty={r || err ? <EmptyState title="No lines">No bill line in this period for this choice.</EmptyState> : 'Loading…'}
           cols={[{ key: 'no', label: 'Bill', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'item', label: 'Item or account' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'unit', label: 'Unit' },
             { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'rate', label: 'Rate', type: 'aed' }, { key: 'gross', label: 'Gross', type: 'aed', total: true }, { key: 'disc', label: 'Discount', type: 'aed', total: true }, { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'grn', label: 'GRN' }, { key: 'po', label: 'PO' }]} /></div>}
       {r && <p className="small" data-testid="preg-control">Check: bills in the register {fmtAED(n(r.control.bills))} · posted to Accounts Payable {fmtAED(n(r.control.postedAp))} · difference {fmtAED(n(r.control.difference))}</p>}
@@ -267,7 +268,7 @@ export function ServerGrnRegisterPage() {
         <Kpi label="Received, not billed" value={fmtAEDShort(n(r.totals.unbilledValue))} sub="Goods received not invoiced" tone={n(r.totals.unbilledValue) ? 'amber' : 'green'} icon={<Receipt size={18} />} />
         <Kpi label="Against the stock ledger" value={n(r.control.difference) === 0 ? 'Agrees' : `${r.control.difference} off`} sub={`${n(r.control.registerQty)} units in, ${n(r.control.stockLedgerQty)} in the stock ledger`} tone={n(r.control.difference) === 0 ? 'green' : 'red'} icon={<Scale size={18} />} />
       </div>}
-      <div className="toolbar slim">
+      <SlideBar testid="greg-bar"><div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="greg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="greg-to" /></label>
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={v => { setBranch(v); setWh('') }} />
@@ -277,13 +278,13 @@ export function ServerGrnRegisterPage() {
         <label className="tf"><span>GRN no.</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder="Any part of it" data-testid="greg-grn" /></label>
         <label className="tf"><span>Batch</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder="Any part of it" data-testid="greg-batch" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
-      </div>
+      </div></SlideBar>
       {err && <p className="field-error" data-testid="greg-error">{err}</p>}
-      {!detail ? <div className="card table-card" data-testid="greg-table"><DataTable rows={rows} onRowClick={open} empty={<EmptyState title="No receipts">No goods receipt in this period for this choice.</EmptyState>}
+      {!detail ? <div className="card table-card" data-testid="greg-table"><DataTable rows={rows} onRowClick={open} empty={r || err ? <EmptyState title="No receipts">No goods receipt in this period for this choice.</EmptyState> : 'Loading…'}
         cols={[{ key: 'no', label: 'GRN', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'dn', label: 'Delivery note' }, { key: 'orders', label: 'Purchase orders' }, { key: 'wh', label: 'Warehouse' }, { key: 'branch', label: 'Branch', defaultHidden: true },
           { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'billed', label: 'Billed qty', type: 'qty', total: true }, { key: 'unbilled', label: 'To bill qty', type: 'qty', total: true }, { key: 'unbilledValue', label: 'To bill value', type: 'aed', total: true },
           { key: 'billing', label: 'Billing', render: x => <Badge tone={tone(String(x.billing))}>{STATUS_LABEL[String(x.billing)]}</Badge>, value: x => STATUS_LABEL[String(x.billing)] ?? '' }, { key: 'by', label: 'Received by', defaultHidden: true }]} /></div>
-        : <div className="card table-card" data-testid="greg-lines"><DataTable rows={lines} onRowClick={open} empty={<EmptyState title="No lines">No goods receipt line in this period for this choice.</EmptyState>}
+        : <div className="card table-card" data-testid="greg-lines"><DataTable rows={lines} onRowClick={open} empty={r || err ? <EmptyState title="No lines">No goods receipt line in this period for this choice.</EmptyState> : 'Loading…'}
           cols={[{ key: 'no', label: 'GRN', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'po', label: 'Order line' }, { key: 'item', label: 'Item' }, { key: 'unit', label: 'Unit' }, { key: 'uomQty', label: 'Qty in unit', type: 'qty' }, { key: 'qty', label: 'Qty (stock unit)', type: 'qty', total: true },
             { key: 'cost', label: 'Cost', type: 'aed' }, { key: 'value', label: 'Value', type: 'aed', total: true }, { key: 'billed', label: 'Billed', type: 'qty', total: true }, { key: 'unbilled', label: 'To bill', type: 'qty', total: true }, { key: 'batches', label: 'Batch and expiry' }]} /></div>}
     </div>
