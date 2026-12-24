@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { sampleDocuments } from './sample-documents'
 
 /*
  * Design leftovers (11 Dec): page-title pictures, Home's "updated N min ago", empty pipeline stages, six-month sparks on
@@ -17,6 +18,8 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const top = (page: Page) => page.locator('aside.drawer').last()
+
+test.beforeAll(async ({ request }) => { await sampleDocuments(request) })
 
 for (const [who, path] of [['aisha', '/#/sales/orders'], ['arjun', '/#/finance/bills'], ['yousuf', '/#/inventory/transfers'], ['mariam', '/#/hr/employees']] as const)
   test(`page titles carry a small picture: ${who} on ${path}`, async ({ page }) => {
@@ -87,6 +90,8 @@ test('transfer route: units sent and received under the warehouses', async ({ pa
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/transfers')
   const first = page.locator('.dt tbody tr').first()
+  // the list fills a moment after the page opens; an empty one shows one row that says so
+  await expect(first).toBeVisible({ timeout: 20_000 })
   test.skip(!(await first.count()) || (await first.locator('.empty-cell').count()) > 0, 'no transfers for this warehouse')
   await first.click()
   await expect(top(page).getByTestId('tr-route-qty')).toContainText(/\d/)
