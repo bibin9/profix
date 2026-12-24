@@ -10,6 +10,7 @@ import { draftOff } from '../draftSwitch.js'
 import { recurringDraftDeleted, recurringDraftPosted } from './recurring.js'
 import type { Flow } from '../process/model.js'
 import { submitting, sendDraft, draftRequest, draftStates, dropDraftRequest, requireNotWaiting, type DraftState, type Held, type Submitting } from '../process/posting.js'
+import { withArticle } from '../orderWords.js'
 
 /*
  * BRD 20 Dec (BR-104), stage 3: Save then Submit on the screens that post to stock or the books.
@@ -133,7 +134,7 @@ function typeOf(docType: string): TypeInfo {
   return t
 }
 function checkPath(t: TypeInfo, path: string) {
-  if (!t.paths.some(re => re.test(path))) throw badRequest(`This is not how a ${t.label.toLowerCase()} is posted.`)
+  if (!t.paths.some(re => re.test(path))) throw badRequest(`This is not how ${withArticle(t.label.toLowerCase())} is posted.`)
 }
 const amountOf = (v: unknown): string | null => {
   if (v === null || v === undefined || v === '') return null
@@ -350,7 +351,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const b = SaveZ.parse(req.body)
     const t = typeOf(b.docType)
     checkPath(t, b.path)
-    if (!mayCreate(p, t)) throw forbidden(`Your role cannot make a ${t.label.toLowerCase()}.`)
+    if (!mayCreate(p, t)) throw forbidden(`Your role cannot make ${withArticle(t.label.toLowerCase())}.`)
     requireScreenForPath(p, 'POST', `/api${b.path}`)
     const branchId = await withCompany(app.db, p.companyId, tx => branchOf(tx, p, b.path, b.payload))
     if (branchId && !canBranch(p, branchId)) throw forbidden('That branch is not one you work in.')

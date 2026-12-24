@@ -2,7 +2,7 @@ import { Children, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tf } from '../lib/i18n'
 import { RecordInfo } from './RecordPreview'
 import { newOptionText } from '../lib/masterSave'
 import type { RecKind } from '../lib/preview/records'
@@ -133,12 +133,12 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   useEffect(() => { if (depth.current && drawers.length < depth.current) { depth.current = 0; refocus() } }, [drawers.length])
   // a list with no field label around it (Bill to on a sales document) still says what it picks to a screen reader (BRD BR-32)
   // (customers and suppliers: the party a document is for; branch and warehouse lists sit in labelled fields)
-  useEffect(() => { const el = selRef.current; if (el && (kind === 'customer' || kind === 'supplier') && !el.getAttribute('aria-label') && !el.closest('label')) el.setAttribute('aria-label', k.label.charAt(0).toUpperCase() + k.label.slice(1)) }, [kind, k.label])
+  useEffect(() => { const el = selRef.current; if (el && (kind === 'customer' || kind === 'supplier') && !el.getAttribute('aria-label') && !el.closest('label')) el.setAttribute('aria-label', tr(k.label.charAt(0).toUpperCase() + k.label.slice(1))) }, [kind, k.label])
   const long = useLongChoice(selRef)
   return (
     <span className="ms-pick">
       <span className={long ? 'ms-sel ms-long' : 'ms-sel'}>
-      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
+      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? tf('Alt+C: create a new {what}', { what: tr(k.label) }) : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), keep: true }) }
         rest.onKeyDown?.(e)
       }} onChange={e => {

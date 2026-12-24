@@ -11,6 +11,7 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { SESSION_COOKIE } from '../session.js'
 import { sha256 } from '../password.js'
+import { withArticle } from '../orderWords.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -50,8 +51,8 @@ async function ownAccount(tx: Tx, companyId: string, code: string, type: 'Income
     'SELECT code, type, active, bank, system FROM account WHERE company_id=$1 AND code=$2', [companyId, code])
   const a = r.rows[0]
   if (!a || !a.active) throw badRequest(`Account ${code} is not an active account in ${companyName}.`)
-  if (a.type !== type) throw badRequest(`Account ${code} in ${companyName} is not an ${type.toLowerCase()} account.`)
-  if (a.bank) throw badRequest(`Account ${code} is a bank or cash account; pick an ${type.toLowerCase()} account.`)
+  if (a.type !== type) throw badRequest(`Account ${code} in ${companyName} is not ${withArticle(type.toLowerCase())} account.`)
+  if (a.bank) throw badRequest(`Account ${code} is a bank or cash account; pick ${withArticle(type.toLowerCase())} account.`)
   return a.code
 }
 

@@ -32,10 +32,10 @@ export function LinkPop({ link, onClose, onSaved }: { link?: OutsideLink; onClos
   }
   const copy = async () => { try { await navigator.clipboard.writeText(key); toast('ok', tx('Key copied.')) } catch { toast('err', tx('Select the key and copy it.')) } }
   return <Modal title={saved ? tf('Outside system: {name}', { name: saved.name }) : tx('New outside system')} onClose={onClose} actions={<>
-    {changed && <Btn variant="primary" disabled={busy || !!problem} title={problem || undefined} onClick={() => void save()} data-testid="ps-link-save">Save</Btn>}<Btn onClick={onClose} data-testid="ps-link-close">{tx(changed ? 'Cancel' : 'Close')}</Btn></>}>
+    {changed && <Btn variant="primary" disabled={busy || !!problem} title={problem || undefined} onClick={() => void save()} data-testid="ps-link-save">{tx('Save')}</Btn>}<Btn onClick={onClose} data-testid="ps-link-close">{tx(changed ? 'Cancel' : 'Close')}</Btn></>}>
     <div className="ps-pop" data-testid="ps-link-pop">
       <Field label="Name of the other system" required wide><input value={f.name} maxLength={60} placeholder={tx('e.g. Delivery company')} onChange={e => setF({ ...f, name: e.target.value })} data-testid="ps-link-name" /></Field>
-      <Field label="Address to send to" required={!saved} wide hint={saved ? tf('Sends to {host}. Leave empty to keep it.', { host: saved.host }) : tx('The other system gives it to you, often called a webhook address. It starts with https://')}><input type="url" inputMode="url" autoComplete="off" value={f.url} maxLength={1000} placeholder="https://" onChange={e => setF({ ...f, url: e.target.value })} data-testid="ps-link-url" /></Field>
+      <Field label="Address to send to" required={!saved} wide hint={saved ? tf('Sends to {host}. Leave empty to keep it.', { host: saved.host }) : tx('The other system gives it to you, often called a webhook address. It starts with https://')}><input type="url" inputMode="url" autoComplete="off" value={f.url} maxLength={1000} placeholder={tx('https://')} onChange={e => setF({ ...f, url: e.target.value })} data-testid="ps-link-url" /></Field>
       <div className="ps-checks"><label className="ps-check"><input type="checkbox" checked={f.details} onChange={() => setF({ ...f, details: !f.details })} data-testid="ps-link-details" /> {tx('Also send the customer, supplier or employee name and the total')}</label>
         {saved && <label className="ps-check"><input type="checkbox" checked={f.active} onChange={() => setF({ ...f, active: !f.active })} data-testid="ps-link-active" /> {tx('Switched on')}</label>}</div>
       <p className="small muted">{tx('It is always told the kind of document, its number, its branch and what happened. It can change nothing in PROfix.')}</p>
@@ -52,7 +52,7 @@ export function LinkPop({ link, onClose, onSaved }: { link?: OutsideLink; onClos
 export function LinksPop({ setup, reload, onClose }: { setup: Setup; reload: () => Promise<unknown>; onClose: () => void }) {
   const { serverAct, busy } = useApp()
   const [pop, setPop] = useState<OutsideLink | 'new' | null>(null)
-  return <Modal title={tx('Outside systems')} onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}>
+  return <Modal title={tx('Outside systems')} onClose={onClose} actions={<Btn onClick={onClose}>{tx('Close')}</Btn>}>
     <div className="ps-pop" data-testid="ps-links">
       <p className="small muted">{tx('PROfix can tell another system, such as a delivery company or your website, that a document reached a step. Add it here, then choose it in an automatic task.')}</p>
       {!setup.links.length ? <p className="small muted" data-testid="ps-links-empty">{tx('None yet.')}</p> : <ul className="ps-list">{setup.links.map(l => <li key={l.id} className={l.active ? undefined : 'off'} data-testid={`ps-link-${l.name}`}>
