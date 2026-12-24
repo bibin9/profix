@@ -28,6 +28,10 @@ export const THEMES: Theme[] = [
     darkSurface: true, primary: '#b7a5ff', onPrimary: '#17112d', onAccent: '#0c1222', palette: ['#42dede', '#b7a5ff', '#76a9ff', '#f2bc66'], wmAccent: '#6fd8d8',
     surface: { '--bg': '#0c1222', '--card': '#172238', '--surface': '#172238', '--surface-2': '#1b2841', '--surface-3': '#202e48', '--th-bg': '#202e48', '--line': '#34445e', '--line-2': '#27364f', '--line-strong': '#46587a', '--text': '#f1f5fc', '--text-2': '#afbcd2', '--muted': '#9fafc8', '--field-line': '#5d7091', '--radius': '16px', '--shadow': '0 1px 2px rgba(0, 0, 0, .35), 0 6px 18px rgba(0, 0, 0, .22)',
       '--teal-soft': '#2b2a52', '--teal-hover': '#1f2c47', '--teal-line': '#5b5597', '--teal-2': '#7ff0f0' } },
+  // 24 Dec: the look of long-serving desktop business software: grey window face, blue title bars, square corners, ruled grids (classic.css)
+  { id: 'classic', name: 'Classic', navy: '#1f3f77', navy2: '#2c4f8c', navy3: '#3a5f9f', navyText: '#e6ecf7', accent: '#1f4e9e', dark: '#5c78a8', muted: '#7d7a70',
+    primary: '#e4e2da', onPrimary: '#000000', palette: ['#1f4e9e', '#7d98c4', '#3f7a3f', '#b98a1e'],
+    surface: { '--bg': '#e4e2da', '--card': '#ffffff', '--surface': '#ffffff', '--surface-2': '#f1efe8', '--surface-3': '#dedbd1', '--th-bg': '#d6d3c8', '--line': '#a9a69b', '--line-2': '#c9c6bb', '--line-strong': '#7f7c72', '--text': '#000000', '--text-2': '#2b2b2b', '--muted': '#4d4b45', '--field-line': '#7f7c72', '--radius': '0px', '--shadow': 'none' } },
   { id: 'plum', name: 'Aubergine & Rose', navy: '#291e31', navy2: '#362640', navy3: '#4c3657', navyText: '#e0d2e6', accent: '#994162', dark: '#513854', muted: '#a68da5' },
 ]
 const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255] }

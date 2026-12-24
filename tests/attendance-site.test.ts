@@ -137,6 +137,8 @@ test('punch import: new days, double punches, night shifts, duplicates, unknown 
 test('site punching machine fills the muster, and hours are never timesheeted twice', () => {
   const { d, day } = setup()
   const site = P.devices(d).find(x => x.projectId)!
+  // the sample company may already hold a punch at this site on that day (it depends on the weekday it is seeded)
+  C.checkins(d).splice(0, Infinity, ...C.checkins(d).filter(c => c.date !== day))
   const crew = d.employees.filter(e => e.missionProjectId === site.projectId && e.joinDate < day && !C.checkins(d).some(c => c.empId === e.id && c.date === day))
   assert.ok(crew.length)
   const log = crew.map(e => `${P.punchIdOf(e)}\t${day} 06:50:00\t0\n${P.punchIdOf(e)}\t${day} 19:40:00\t1`).join('\n')

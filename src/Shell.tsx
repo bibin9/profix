@@ -855,7 +855,7 @@ function UserMenu() {
           <button role="menuitemcheckbox" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, dark: !p.dark })) }} aria-checked={!!prefs.dark} data-testid="dark-toggle"
             title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={15} /> : <Moon size={15} />} {t(prefs.dark ? 'Light mode' : 'Dark mode')}</button>
           <div className="look-pick" role="group" aria-label={t('Look')} data-testid="look-pick">
-            {([['company', 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={(prefs.look ?? 'daylight') === id} className={cx('look-opt', `look-${id}`, (prefs.look ?? 'daylight') === id && 'on')}
+            {([['company', 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight'], ['classic', 'Classic']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={(prefs.look ?? 'daylight') === id} className={cx('look-opt', `look-${id}`, (prefs.look ?? 'daylight') === id && 'on')}
               onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id}`}><i aria-hidden />{t(name)}</button>)}
           </div>
           <div className="ts-pick" role="group" aria-label={t('Text size')} data-testid="text-size">
