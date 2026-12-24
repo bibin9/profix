@@ -155,7 +155,8 @@ export function quotesBy(s: Scope, r: Range, sel: Selection | null): { rows: Quo
   const rows = QUOTE_STAGES.map((name): QuoteRow => ({ name, count: 0, value: 0, list: [] }))
   for (const q of s.idx.data.quotations as Quotation[]) {
     const b = s.idx.whs.get(q.wh)?.branchId
-    if (q.status === 'Draft' || q.date < r.from || q.date > r.to || !ok(b) || (br && b !== br) || (cust && q.customerId !== cust)) continue
+    // a revised one is counted once, as its latest version
+    if (q.status === 'Draft' || q.status === 'Revised' || q.date < r.from || q.date > r.to || !ok(b) || (br && b !== br) || (cust && q.customerId !== cust)) continue
     const k = q.soId || q.status === 'Accepted' ? 0 : q.status === 'Declined' ? 3 : q.status === 'Expired' || (q.status === 'Sent' && !!q.validUntil && q.validUntil < s.today) ? 4 : q.status === 'Sent' ? 1 : 2
     const value = round2(q.lines.reduce((a, l) => a + (l.lineNet ?? l.qty * l.price), 0))
     rows[k].count++; rows[k].value = round2(rows[k].value + value)

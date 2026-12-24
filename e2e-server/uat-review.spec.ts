@@ -879,7 +879,7 @@ test('8 Dec request: list pages search, filter by date range, sort by column and
   await expect(page.getByTestId('grid-page')).toHaveText(`1 / ${Math.ceil(count / 50)}`)
   await shot(page, 'req-grid-page-1')
   await page.getByTestId('grid-next').click()
-  await expect(rows).toHaveCount(count - 50)
+  await expect(rows).toHaveCount(Math.min(50, count - 50)) // earlier files may have left more than two pages
   await page.getByTestId('grid-prev').click()
   await expect(rows).toHaveCount(50)
   // newest first: the last invoice saved is at the top of page 1
@@ -941,6 +941,7 @@ test('8 Dec design polish: statuses carry an icon as well as colour, cards 12px 
     toolbarPad: getComputedStyle(document.querySelector('.toolbar')!).paddingLeft,
   }))
   // Daylight is the default look since 10 Dec: its cards are 14px (the user's brief: 12 to 16px corners); the company theme keeps 12px
+  await page.getByTestId('user-menu').click(); await page.getByTestId('look-daylight').click() // an earlier file may have changed her look
   expect(await sizes()).toEqual({ card: '14px', btn: '8px', toolbarPad: '16px' })
   await page.getByTestId('user-menu').click(); await page.getByTestId('look-company').click()
   expect(await sizes()).toEqual({ card: '12px', btn: '8px', toolbarPad: '16px' })

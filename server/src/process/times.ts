@@ -1,5 +1,6 @@
 import type { Tx } from '../db.js'
 import { can, canBranch, docVisible, isScreenBased, SCREEN_PATHS, screenCan, type Principal } from '../access.js'
+import { crmVisible } from '../crmAccess.js'
 import * as proc from './engine.js'
 import { CATALOG, DOC_TYPES, GATES, stagesOf, testsOf, type ApprovalRule, type Def, type Flow } from './model.js'
 import { calendarFor, dayHours, workedMs } from './calendar.js'
@@ -15,7 +16,7 @@ import { mayOpen } from './progress.js'
 
 /** Whose time it is: the company's own people, the customer, the supplier, or the days a supplier allows for payment. */
 export type Whose = 'team' | 'customer' | 'supplier' | 'terms'
-export type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave'
+export type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave' | 'crm_lead' | 'deal' | 'crm_ticket'
 interface Wait { id: string; what: string; whose: Whose; kind: DocKind; sql: string }
 
 const AUDIT = (entity: string, actions: string, fn: 'min' | 'max' = 'min') => `(SELECT ${fn}(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='${entity}' AND a.entity_id=x.id AND a.action IN (${actions}))`
@@ -32,6 +33,14 @@ const JOIN_DELIVERED = FIRST('del', `SELECT d.so_id AS k, d.posted_at AS at FROM
   UNION ALL SELECT l.so_id, d.posted_at FROM delivery_note_line l JOIN delivery_note d ON d.company_id=l.company_id AND d.id=l.delivery_id WHERE l.company_id=$1 AND l.so_id IS NOT NULL
   UNION ALL SELECT v.so_id, d.posted_at FROM delivery_note d JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id WHERE d.company_id=$1`)
 const CONFIRMED = (entity: string, made: string) => `COALESCE(${AUDIT(entity, `'confirm'`)}, ${made})`
+/** A day as the moment it starts in the UAE. */
+const DAY_OF = (d: string) => `((${d})::timestamp AT TIME ZONE 'Asia/Dubai')`
+/** A lead or a deal may belong to no branch: then its owner's only branch, or the company's first, so that someone is asked. */
+const CRM_BRANCH = `COALESCE(x.branch_id, (SELECT min(b.branch_id) FROM user_branch b WHERE b.company_id=x.company_id AND b.user_id=x.owner_id HAVING count(*) = 1), (SELECT b.id FROM branch b WHERE b.company_id=x.company_id ORDER BY b.active DESC, b.id LIMIT 1))`
+const LEAD_NAME = `COALESCE(NULLIF(x.company, ''), x.name)`
+const LEAD_MADE = `COALESCE(${AUDIT('lead', `'create'`)}, ${DAY_OF('x.created')})`
+const LEAD_MET = `CASE WHEN x.status <> 'New' THEN LEAST(${AUDIT('lead', `'status','convert'`)}, ${DAY_OF('x.last_activity')}, ${DAY_OF('x.converted_on')}) END`
+const LOST = DAY_OF(`(SELECT max(l.at_date) FROM deal_stage_log l WHERE l.company_id=x.company_id AND l.deal_id=x.id AND l.stage='Lost')`)
 const SO_MADE = AUDIT('sales_order', `'create'`)
 
 /** Each wait: its documents with a start, an end (null when it has not come), and whether it is still waited for. $1 company, $2 branches. */
@@ -128,10 +137,50 @@ export const WAITS: Partial<Record<Flow, Wait[]>> = {
       SELECT x.id, x.doc_no AS no, ${EMP} AS party, (SELECT e.branch_id FROM employee e WHERE e.company_id=x.company_id AND e.id=x.emp_id) AS branch, x.requested_at AS s, ${AUDIT('leave_request', `'approve','reject'`)} AS e, x.status='Requested' AS waits
         FROM leave_request x WHERE x.company_id=$1` },
   ],
+  crm: [
+    { id: 'lead', what: 'New lead, until it is first contacted', whose: 'team', kind: 'crm_lead', sql: `
+      SELECT x.id, x.doc_no AS no, ${LEAD_NAME} AS party, ${CRM_BRANCH} AS branch, ${LEAD_MADE} AS s, ${LEAD_MET} AS e, x.status='New' AS waits
+        FROM crm_lead x WHERE x.company_id=$1 AND x.merged_into IS NULL` },
+    { id: 'lead_open', what: 'Lead contacted, until it is converted or closed', whose: 'customer', kind: 'crm_lead', sql: `
+      SELECT x.id, x.doc_no AS no, ${LEAD_NAME} AS party, ${CRM_BRANCH} AS branch, COALESCE(${LEAD_MET}, ${LEAD_MADE}) AS s,
+             CASE WHEN x.status IN ('Converted','Unqualified') THEN COALESCE((SELECT max(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='lead' AND a.entity_id=x.id AND a.action IN ('convert','status')), ${DAY_OF('x.converted_on')}) END AS e,
+             x.status IN ('Contacted','Qualified') AS waits
+        FROM crm_lead x WHERE x.company_id=$1 AND x.merged_into IS NULL AND x.status <> 'New'` },
+    { id: 'deal', what: 'Deal made, until it is won or lost', whose: 'customer', kind: 'deal', sql: `
+      SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, COALESCE(${AUDIT('deal', `'create'`)}, ${DAY_OF('x.created')}) AS s,
+             CASE WHEN x.stage IN ('Won','Lost') THEN COALESCE(${AUDIT('deal', `'stage'`, 'max')}, ${DAY_OF('(SELECT max(l.at_date) FROM deal_stage_log l WHERE l.company_id=x.company_id AND l.deal_id=x.id)')}) END AS e, x.stage NOT IN ('Won','Lost') AS waits
+        FROM deal x WHERE x.company_id=$1` },
+  ],
+}
+
+/** The moments of the CRM that are no step to measure: a date that comes near or has passed, and records nobody looks after. */
+export const CRM_MOMENTS: Record<string, string> = {
+  deal_quiet: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch,
+      GREATEST(${DAY_OF('x.created')}, ${DAY_OF(`(SELECT max(a.done_on) FROM crm_activity a WHERE a.company_id=x.company_id AND a.rel_kind='deal' AND a.rel_id=x.id AND a.status='Done')`)}) AS s, NULL::timestamptz AS e,
+      x.stage NOT IN ('Won','Lost') AND NOT EXISTS (SELECT 1 FROM crm_activity a WHERE a.company_id=x.company_id AND a.rel_kind='deal' AND a.rel_id=x.id AND a.status='Open') AS waits
+    FROM deal x WHERE x.company_id=$1 AND x.stage NOT IN ('Won','Lost')`,
+  deal_late: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, ${DAY_OF('x.expected_close + 1')} AS s, NULL::timestamptz AS e, x.stage NOT IN ('Won','Lost') AND ${DAY_OF('x.expected_close + 1')} <= now() AS waits
+    FROM deal x WHERE x.company_id=$1 AND x.stage NOT IN ('Won','Lost')`,
+  deal_lost: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, COALESCE(${AUDIT('deal', `'stage'`, 'max')}, ${LOST}) AS s, NULL::timestamptz AS e,
+      NOT EXISTS (SELECT 1 FROM crm_activity a WHERE a.company_id=x.company_id AND a.rel_kind='deal' AND a.rel_id=x.id AND a.status='Done' AND ${DAY_OF('a.done_on')} >= ${LOST}) AS waits
+    FROM deal x WHERE x.company_id=$1 AND x.stage='Lost'`,
+  quote_expiring: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, x.branch_id AS branch, ${DAY_OF('x.valid_until')} AS s, NULL::timestamptz AS e, x.status IN ('ready','sent') AND ${DAY_OF('x.valid_until + 1')} > now() AS waits
+    FROM quotation x WHERE x.company_id=$1 AND x.status IN ('ready','sent')`,
+  invoice_overdue: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, x.branch_id AS branch, ${DAY_OF('x.due_date + 1')} AS s, NULL::timestamptz AS e, x.paid + x.credited < x.total AND ${DAY_OF('x.due_date + 1')} <= now() AS waits
+    FROM sales_invoice x WHERE x.company_id=$1 AND x.total > 0 AND x.paid + x.credited < x.total`,
+  // CRM stage 3c: complaints. The time of one that waits for the customer does not run.
+  ticket_new: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, x.opened_at AS s, NULL::timestamptz AS e, x.status='New' AS waits FROM crm_ticket x WHERE x.company_id=$1 AND x.status <> 'Cancelled'`,
+  ticket_late: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, x.due_at AS s, NULL::timestamptz AS e, x.status IN ('New','In progress') AND x.due_at <= now() AS waits FROM crm_ticket x WHERE x.company_id=$1 AND x.status IN ('New','In progress')`,
+  // the last invoice of each customer: a new one starts the count again
+  customer_quiet: `SELECT x.id, x.no, x.party, x.branch, x.s, NULL::timestamptz AS e, true AS waits FROM (
+      SELECT DISTINCT ON (v.customer_id) v.id, v.doc_no AS no, c.name AS party, v.branch_id AS branch, ${DAY_OF('v.doc_date')} AS s FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
+       WHERE v.company_id=$1 AND v.total > v.credited AND c.active AND c.id <> 'c-walkin' ORDER BY v.customer_id, v.doc_date DESC, v.doc_no DESC) x`,
 }
 
 /** Claims and leave are no part of a chain of documents: their own lists say who may read them. */
 export const mayRead = (p: Principal, kind: DocKind) => {
+  if (kind === 'crm_ticket') return isScreenBased(p.perms) ? screenCan(p.perms, SCREEN_PATHS['tickets']!.screen!, 'view') : can(p, 'crm', 'view')
+  if (kind === 'crm_lead') return isScreenBased(p.perms) ? screenCan(p.perms, SCREEN_PATHS['leads']!.screen!, 'view') : can(p, 'crm', 'view')
   if (kind !== 'expense_claim' && kind !== 'leave') return mayOpen(p, kind)
   const screen = SCREEN_PATHS[kind === 'leave' ? 'leaves' : 'expense-claims']?.screen
   return isScreenBased(p.perms) && screen ? screenCan(p.perms, screen, 'view') : can(p, 'hr', 'view') || (kind === 'expense_claim' && can(p, 'finance', 'view'))
@@ -154,7 +203,7 @@ const HOUR = 3600_000, DAY = 24 * HOUR
 /** Below this many documents a figure says little: no comparison, no slowest step and no suggestion is made from it. */
 export const FEW = 3
 const ENOUGH = 5, LONG = 8, OLD_DAYS = 30
-const STEP_OF: Record<string, string> = { invoice_first: 'invoice', dispatch: 'transfer', expense_paid: 'expense_claim' }
+const STEP_OF: Record<string, string> = { lead_open: 'lead', invoice_first: 'invoice', dispatch: 'transfer', expense_paid: 'expense_claim' }
 
 export function figure(hours: number[]): Figure {
   if (!hours.length) return { count: 0, usual: null, longest: null }
@@ -194,6 +243,7 @@ export async function times(tx: Tx, p: Principal, q: { flow: Flow; branchId?: st
       for (const x of sorted) {
         if (docs.length >= most) break
         if ((w.kind === 'sales_invoice' || w.kind === 'purchase_bill') && !await docVisible(tx, p, w.kind, x.doc.id)) { hidden++; continue }
+        if ((w.kind === 'crm_lead' || w.kind === 'deal' || w.kind === 'crm_ticket') && !await crmVisible(tx, p, w.kind, x.doc.id)) { hidden++; continue }
         docs.push({ type: w.kind, id: x.doc.id, no: x.doc.no, party: x.doc.party ?? '', hours: Math.round(x.h * 100) / 100 })
       }
       return { docs, hidden }

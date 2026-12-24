@@ -8,7 +8,9 @@ import { today } from '../stock.js'
 import * as proc from './engine.js'
 import { links, type Link } from './links.js'
 import { triggerOf, type Automation, type Flow, type Trigger } from './model.js'
-import { mayRead, WAITS } from './times.js'
+import { nextDocNo } from '../numbering.js'
+import { crmVisible } from '../crmAccess.js'
+import { CRM_MOMENTS, mayRead, WAITS } from './times.js'
 
 /* Workflow Studio, Phase 3 step 4 (23 Dec): what PROfix does by itself when a document waits at a step. A task for someone, or the
    next document prepared as a draft with its task. Or a message to an outside system (process/links.ts). It never posts, approves or pays anything: a draft is submitted by a
@@ -18,12 +20,21 @@ import { mayRead, WAITS } from './times.js'
    its own, after the document was saved, so that nothing here can stop or slow a document. Each action runs once for a document
    (a unique key), and only for what happens after it was published. One that cannot be made is kept with the reason, to try again. */
 
-const PARTY: Partial<Record<Trigger['kind'], string>> = { quotation: 'customer_id', sales_order: 'customer_id', delivery_note: 'customer_id', sales_invoice: 'customer_id', purchase_order: 'supplier_id', goods_receipt: 'supplier_id', purchase_bill: 'supplier_id' }
-const TABLE: Record<Trigger['kind'], string> = { quotation: 'quotation', sales_order: 'sales_order', delivery_note: 'delivery_note', sales_invoice: 'sales_invoice', material_request: 'material_request', rfq: 'rfq', purchase_order: 'purchase_order', goods_receipt: 'goods_receipt', purchase_bill: 'purchase_bill', transfer: 'transfer', expense_claim: 'expense_claim', leave: 'leave_request' }
-const MAKER: Record<Trigger['kind'], string> = { quotation: 'created_by', sales_order: 'created_by', delivery_note: 'posted_by', sales_invoice: 'posted_by', material_request: 'requested_by', rfq: 'created_by', purchase_order: 'created_by', goods_receipt: 'posted_by', purchase_bill: 'posted_by', transfer: 'created_by', expense_claim: 'created_by', leave: 'requested_by' }
-const waitSql = (flow: Flow, id: string) => WAITS[flow]?.find(w => w.id === id)?.sql
+const PARTY: Partial<Record<Trigger['kind'], string>> = { crm_ticket: 'customer_id', deal: 'customer_id', quotation: 'customer_id', sales_order: 'customer_id', delivery_note: 'customer_id', sales_invoice: 'customer_id', purchase_order: 'supplier_id', goods_receipt: 'supplier_id', purchase_bill: 'supplier_id' }
+const TABLE: Record<Trigger['kind'], string> = { crm_ticket: 'crm_ticket', crm_lead: 'crm_lead', deal: 'deal', quotation: 'quotation', sales_order: 'sales_order', delivery_note: 'delivery_note', sales_invoice: 'sales_invoice', material_request: 'material_request', rfq: 'rfq', purchase_order: 'purchase_order', goods_receipt: 'goods_receipt', purchase_bill: 'purchase_bill', transfer: 'transfer', expense_claim: 'expense_claim', leave: 'leave_request' }
+const MAKER: Record<Trigger['kind'], string> = { crm_ticket: 'owner_id', crm_lead: 'owner_id', deal: 'owner_id', quotation: 'created_by', sales_order: 'created_by', delivery_note: 'posted_by', sales_invoice: 'posted_by', material_request: 'requested_by', rfq: 'created_by', purchase_order: 'created_by', goods_receipt: 'posted_by', purchase_bill: 'posted_by', transfer: 'created_by', expense_claim: 'created_by', leave: 'requested_by' }
+/** The total of a document, as "only from a total of" reads it: a lead's estimated value, a deal's amount or the sum of its lines. */
+const TOTAL = (kind: Trigger['kind']) => kind === 'crm_lead' ? 'd.est_value' : kind === 'deal' ? 'COALESCE(d.amount, (SELECT sum(l.qty * l.unit_price) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), 0) * COALESCE(d.fx_rate, 1)' : 'd.total'
+/** In the CRM the record belongs to its salesperson: the owner of the lead or deal, the deal's owner for its quotation, the salesman of an invoice or of its customer. */
+const SALESPERSON: Partial<Record<Trigger['kind'], string>> = { crm_ticket: 'COALESCE(d.owner_id, d.created_by)', crm_lead: 'd.owner_id', deal: 'd.owner_id',
+  quotation: `COALESCE((SELECT x.owner_id FROM deal x WHERE x.company_id=d.company_id AND x.quote_id=d.id AND x.owner_id IS NOT NULL LIMIT 1), d.created_by)`,
+  sales_invoice: `COALESCE(d.salesman_id, (SELECT c.salesman_id FROM party c WHERE c.company_id=d.company_id AND c.id=d.customer_id), d.posted_by)` }
+const waitSql = (flow: Flow, id: string) => (flow === 'crm' ? CRM_MOMENTS[id] : undefined) ?? WAITS[flow]?.find(w => w.id === id)?.sql
+/** What a task is counted under: once for a record, or once for each time it happens to it (`again`), told apart by the day it began. */
+const DAY_KEY = /@\d{4}-\d{2}-\d{2}$/
+const actionOf = (key: string) => key.replace(DAY_KEY, '')
 
-interface Doc { id: string; no: string; party: string | null; branch: string }
+interface Doc { id: string; no: string; party: string | null; branch: string; /** the day it began to wait */ day?: string }
 export interface TaskDb { id: string; template_id: string; action_id: string; action: Automation; flow: Flow; trigger_id: string; title: string; doc_kind: Trigger['kind']; doc_id: string; doc_no: string; party_name: string; branch_id: string; user_ids: string[]; role_ids: string[]
   who: string; due_on: string | null; draft_id: string | null; draft_note: string; status: 'open' | 'done' | 'moved' | 'failed' | 'sending' | 'sent'; problem: string; note: string; created_at: Date; closed_at: Date | null; closed_by: string | null }
 const COLS = `id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, user_ids, role_ids, who, to_char(due_on,'YYYY-MM-DD') AS due_on, draft_id, draft_note, status, problem, note, created_at, closed_at, closed_by`
@@ -55,14 +66,16 @@ async function dueDocs(tx: Tx, companyId: string, a: Awaited<ReturnType<typeof l
   const sql = waitSql(a.flow, a.action.on)
   if (!sql || !a.branches.length) return []
   // an outside system is told of every document at once, also of one that has moved on in the same minute
+  // most of what the CRM looks at is a day, not a moment, so there it counts from the day it was published
+  const since = a.flow === 'crm' ? new Date(Date.parse(`${new Date(+new Date(a.since) + 4 * 3600_000).toISOString().slice(0, 10)}T00:00:00+04:00`)) : a.since
   const sends = a.action.act === 'send' && !a.action.days && a.action.on !== 'invoice_first'
-  const col = PARTY[a.trigger.kind], table = TABLE[a.trigger.kind], args: unknown[] = [companyId, a.branches, a.since, a.action.days, a.action.id, most, sends]
+  const col = PARTY[a.trigger.kind], table = TABLE[a.trigger.kind], args: unknown[] = [companyId, a.branches, since, a.action.days, a.action.id, most, sends]
   const more: string[] = []
-  if (a.action.amountFrom !== undefined && a.trigger.amount) { args.push(a.action.amountFrom); more.push(`d.total >= $${args.length}`) }
+  if (a.action.amountFrom !== undefined && a.trigger.amount) { args.push(a.action.amountFrom); more.push(`${TOTAL(a.trigger.kind)} >= $${args.length}`) }
   if (a.action.partyIds?.length && col) { args.push(a.action.partyIds); more.push(`d.${col} = ANY($${args.length})`) }
-  return (await tx.query<Doc>(`SELECT z.id, z.no, z.party, z.branch FROM (${sql}) z ${more.length ? `JOIN ${table} d ON d.company_id=$1 AND d.id=z.id` : ''}
-    WHERE (z.waits OR $7) AND z.branch = ANY($2) AND z.s IS NOT NULL AND z.s + make_interval(days => $4::int) >= $3 AND z.s + make_interval(days => $4::int) <= now() ${more.map(m => `AND ${m}`).join(' ')}
-      AND NOT EXISTS (SELECT 1 FROM workflow_task w WHERE w.company_id=$1 AND w.action_id=$5 AND w.doc_id=z.id) ORDER BY z.s, z.id LIMIT $6`, args)).rows
+  return (await tx.query<Doc>(`SELECT z.id, z.no, z.party, z.branch, to_char(z.s AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD') AS day FROM (${sql}) z ${more.length ? `JOIN ${table} d ON d.company_id=$1 AND d.id=z.id` : ''}
+    WHERE (z.waits OR $7) AND z.branch = ANY($2) AND z.s IS NOT NULL AND ${a.trigger.before ? 'z.s >= $3 AND z.s - make_interval(days => $4::int) <= now()' : 'z.s + make_interval(days => $4::int) >= $3 AND z.s + make_interval(days => $4::int) <= now()'} ${more.map(m => `AND ${m}`).join(' ')}
+      AND NOT EXISTS (SELECT 1 FROM workflow_task w WHERE w.company_id=$1 AND w.action_id=$5${a.trigger.again ? ` || '@' || to_char(z.s AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD')` : ''} AND w.doc_id=z.id) ORDER BY z.s, z.id LIMIT $6`, args)).rows
 }
 
 /** Which of these documents still wait for it. */
@@ -74,14 +87,16 @@ async function stillWaits(tx: Tx, companyId: string, flow: Flow, on: string, ids
 
 interface Who { users: string[]; roles: string[]; label: string; /** everyone who gets it now, those named first */ people: string[] }
 /** Who gets the task: people by name, and roles as roles, so that someone who joins later sees it too. */
-async function whoGets(tx: Tx, companyId: string, a: Automation, kind: Trigger['kind'], doc: Doc, n: proc.Names): Promise<Who> {
+async function whoGets(tx: Tx, companyId: string, a: Automation, trigger: Pick<Trigger, 'kind' | 'flow'>, doc: Doc, n: proc.Names): Promise<Who> {
+  const kind = trigger.kind, sold = trigger.flow === 'crm' ? SALESPERSON[kind] : undefined
   const row = (await tx.query<{ by: string | null; emp?: string | null; dept?: string | null }>(kind === 'leave' || kind === 'expense_claim'
     ? `SELECT d.${MAKER[kind]} AS by, e.user_id AS emp, e.department AS dept FROM ${TABLE[kind]} d JOIN employee e ON e.company_id=d.company_id AND e.id=d.emp_id WHERE d.company_id=$1 AND d.id=$2`
-    : `SELECT d.${MAKER[kind]} AS by FROM ${TABLE[kind]} d WHERE d.company_id=$1 AND d.id=$2`, [companyId, doc.id])).rows[0]
+    : `SELECT ${sold ?? `d.${MAKER[kind]}`} AS by FROM ${TABLE[kind]} d WHERE d.company_id=$1 AND d.id=$2`, [companyId, doc.id])).rows[0]
   const at: proc.At = { branch_id: doc.branch, requested_by: row?.by ?? '', ...(row?.dept !== undefined ? { about: { userId: row.emp ?? null, department: row.dept ?? '' } as proc.At['about'] } : {}) }
+  const managers = a.positions.includes('sales_manager') && row?.by ? (await tx.query<{ id: string }>(`SELECT DISTINCT t.manager_id AS id FROM crm_team t JOIN crm_team_member m ON m.company_id=t.company_id AND m.team_id=t.id WHERE t.company_id=$1 AND t.active AND m.user_id=$2 AND t.manager_id IS NOT NULL`, [companyId, row.by])).rows.map(r => r.id) : []
   // someone who works in another branch only does not get work of this one
   const here = (id: string | null | undefined): id is string => { const u = id ? n.users.get(id) : undefined; return !!u?.active && (u.allBranches || u.branches.includes(doc.branch)) }
-  const users = [...new Set([...(a.maker ? [row?.by] : []), ...a.users, ...a.positions.map(p => proc.inPosition(p, at, n)), ...a.groups.flatMap(g => n.groups.get(g)?.members ?? [])].filter(here))]
+  const users = [...new Set([...(a.maker ? [row?.by] : []), ...a.users, ...a.positions.flatMap(p => p === 'sales_manager' ? managers : [proc.inPosition(p, at, n)]), ...a.groups.flatMap(g => n.groups.get(g)?.members ?? [])].filter(here))]
   const inRole = [...n.users].filter(([id, u]) => a.roles.includes(u.roleId) && here(id)).sort((x, y) => x[1].name.localeCompare(y[1].name)).map(([id]) => id)
   const people = [...new Set([...users, ...inRole])]
   if (!people.length) throw new HttpError(409, `There is nobody to give it to: of those chosen, no active user works in ${n.branches.get(doc.branch) ?? 'this branch'}.`, 'nobody')
@@ -128,18 +143,41 @@ async function prepare(tx: Tx, companyId: string, kind: 'delivery' | 'invoice', 
 }
 
 /** Tell those who get it, in the bell and, where asked, by email. */
-async function tell(tx: Tx, companyId: string, a: Automation, doc: Doc, w: Who, due: string | null, n: proc.Names) {
-  const title = `To do: ${a.title}`.slice(0, 200), body = [doc.no, doc.party ?? '', due ? `by ${due.split('-').reverse().join('/')}` : ''].filter(Boolean).join(' · ')
+async function tell(tx: Tx, companyId: string, a: Automation, doc: Doc, w: Who, due: string | null, n: proc.Names, crm?: { event: string; type: string; id: string }) {
+  const title = `${a.act === 'notify' ? '' : a.act === 'followup' ? `${a.followUp}: ` : 'To do: '}${a.title}`.slice(0, 200), body = [doc.no, doc.party ?? '', due ? `by ${due.split('-').reverse().join('/')}` : ''].filter(Boolean).join(' · ')
   for (const id of w.people) {
-    const row = (await tx.query<{ id: string }>(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, doc_no, title, body) VALUES ($1,$2,'task.made',NULL,NULL,$3,$4,$5) RETURNING id`, [companyId, id, doc.no, title, body])).rows[0]!
+    const row = (await tx.query<{ id: string }>(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, doc_no, title, body) VALUES ($1,$2,$6,$7,$8,$3,$4,$5) RETURNING id`, [companyId, id, doc.no, title, body, crm?.event ?? 'task.made', crm?.type ?? null, crm?.id ?? null])).rows[0]!
     const to = n.users.get(id)!.email
     if (a.email && to) await tx.query(`INSERT INTO notification_outbox (company_id, notification_id, channel, to_address, subject, body) VALUES ($1,$2,'email',$3,$4,$5)`, [companyId, row.id, to, title, body])
   }
 }
 
+/** A follow-up for the salesperson, on the lead, on the quotation's deal, or on the customer. It is an ordinary one: they do it, move it or cancel it. */
+async function planFollowUp(tx: Tx, companyId: string, a: Automation, trigger: Trigger, doc: Doc, owner: string, n: proc.Names) {
+  const table = TABLE[trigger.kind], rel = trigger.kind === 'crm_lead' ? { kind: 'lead', id: doc.id } : trigger.kind === 'deal' ? { kind: 'deal', id: doc.id }
+    : await (async () => {
+      const deal = trigger.kind === 'quotation' ? (await tx.query<{ id: string }>(`SELECT id FROM deal WHERE company_id=$1 AND quote_id=$2 AND stage NOT IN ('Won','Lost') LIMIT 1`, [companyId, doc.id])).rows[0] : undefined
+      return deal ? { kind: 'deal', id: deal.id } : { kind: 'customer', id: (await tx.query<{ c: string }>(`SELECT customer_id AS c FROM ${table} WHERE company_id=$1 AND id=$2`, [companyId, doc.id])).rows[0]!.c }
+    })()
+  const t = today(), due = addDays(t, a.due ?? 0), id = randomUUID(), no = await nextDocNo(tx, companyId, 'ACT', t), subject = (trigger.kind === 'crm_lead' || trigger.kind === 'deal' ? a.title : `${a.title} (${doc.no})`).slice(0, 200)
+  const own = trigger.kind === 'crm_lead' || trigger.kind === 'deal' ? (await tx.query<{ b: string | null }>(`SELECT branch_id AS b FROM ${table} WHERE company_id=$1 AND id=$2`, [companyId, doc.id])).rows[0]!.b : doc.branch
+  await tx.query(`INSERT INTO crm_activity (company_id, id, doc_no, type, subject, due, owner, priority, status, rel_kind, rel_id, direction, notes, created, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,'Normal','Open',$8,$9,$10,$11,$12,$13,$14)`,
+    [companyId, id, no, a.followUp, subject, due, n.users.get(owner)!.name.slice(0, 80), rel.kind, rel.id, a.followUp === 'Call' ? 'Outbound' : null, `Planned by PROfix: ${trigger.label} (${doc.no}).`, t, owner, own])
+  await audit(tx, { companyId, userId: null }, 'schedule', 'activity', id, null, { no, type: a.followUp, subject, by: 'Workflow Studio' })
+  return { id, no, due }
+}
+
 /** Fill a claimed task: who, by when, its draft, and the message. */
 async function make(tx: Tx, companyId: string, taskId: string, a: Automation, trigger: Trigger, doc: Doc) {
-  const n = await proc.names(tx, companyId), w = await whoGets(tx, companyId, a, trigger.kind, doc, n), due = a.due === undefined ? null : addDays(today(), a.due)
+  const n = await proc.names(tx, companyId), w = await whoGets(tx, companyId, a, trigger, doc, n), due = a.due === undefined ? null : addDays(today(), a.due)
+  // nothing to do for anyone: it is told, or planned among the salesperson's follow-ups, and that is all
+  if (a.act === 'notify' || a.act === 'followup') {
+    const plan = a.act === 'followup' ? await planFollowUp(tx, companyId, a, trigger, doc, w.people[0]!, n) : null
+    await tx.query(`UPDATE workflow_task SET status='done', problem='', who=$3, due_on=$4, draft_note=$5, created_at=now(), closed_at=now() WHERE company_id=$1 AND id=$2`, [companyId, taskId, plan ? n.users.get(w.people[0]!)!.name : w.label, plan?.due ?? null, plan ? `${plan.no} · ${a.followUp}` : ''])
+    if (!plan) await tell(tx, companyId, a, doc, w, null, n, { event: 'crm.told', type: trigger.kind, id: doc.id })
+    else await tell(tx, companyId, a, doc, { ...w, people: [w.people[0]!] }, plan.due, n, { event: 'crm.reminder', type: 'crm_activity', id: plan.id })
+    return
+  }
   let d: { id: string } | { why: string } | null = null
   if (a.act === 'draft' && trigger.draft) try { d = await savepoint(tx, () => prepare(tx, companyId, trigger.draft!, trigger.kind, doc, w.people)) } catch (e) {
     // the task is still worth having: it says what the draft was refused for
@@ -154,7 +192,7 @@ async function make(tx: Tx, companyId: string, taskId: string, a: Automation, tr
 /** What an outside system is told: the document and the moment. Names and totals only where the link says so. */
 async function message(tx: Tx, companyId: string, a: Awaited<ReturnType<typeof live>>[number], id: string, doc: Doc) {
   const branch = (await tx.query<{ name: string }>('SELECT name FROM branch WHERE company_id=$1 AND id=$2', [companyId, doc.branch])).rows[0]?.name ?? ''
-  const total = a.link?.details && a.trigger.amount ? (await tx.query<{ t: string }>(`SELECT total::text AS t FROM ${TABLE[a.trigger.kind]} WHERE company_id=$1 AND id=$2`, [companyId, doc.id])).rows[0]?.t : undefined
+  const total = a.link?.details && a.trigger.amount ? (await tx.query<{ t: string }>(`SELECT (${TOTAL(a.trigger.kind)})::text AS t FROM ${TABLE[a.trigger.kind]} d WHERE company_id=$1 AND id=$2`, [companyId, doc.id])).rows[0]?.t : undefined
   return { id, event: a.trigger.event, waitedDays: a.action.days, at: new Date().toISOString(), title: a.action.title,
     document: { type: a.trigger.kind, id: doc.id, number: doc.no, branch, ...(a.link?.details ? { name: doc.party ?? '', ...(total === undefined ? {} : { total: D(total).toFixed(2), currency: 'AED' }) } : {}) } }
 }
@@ -167,9 +205,9 @@ export async function runActions(db: Db, companyId: string, most = 200): Promise
   const due = await withCompany(db, companyId, async tx => { const list: { a: Awaited<ReturnType<typeof live>>[number]; docs: Doc[] }[] = []; for (const a of await live(tx, companyId)) list.push({ a, docs: await dueDocs(tx, companyId, a, most) }); return list })
   if (due.some(x => x.docs.length >= most)) out.more = true
   for (const { a, docs } of due) for (const doc of docs) {
-    const id = randomUUID(), send = a.action.act === 'send', claim = async (tx: Tx, problem = '') => tx.query(`INSERT INTO workflow_task (company_id, id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, status, problem, link_id, who, message, next_try_at)
+    const id = randomUUID(), key = a.trigger.again ? `${a.action.id}@${doc.day}` : a.action.id, send = a.action.act === 'send', claim = async (tx: Tx, problem = '') => tx.query(`INSERT INTO workflow_task (company_id, id, template_id, action_id, action, flow, trigger_id, title, doc_kind, doc_id, doc_no, party_name, branch_id, status, problem, link_id, who, message, next_try_at)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, CASE WHEN $14='sending' THEN now() END) ON CONFLICT (company_id, action_id, doc_id) DO NOTHING`,
-    [companyId, id, a.templateId, a.action.id, JSON.stringify(a.action), a.flow, a.trigger.id, a.action.title, a.trigger.kind, doc.id, doc.no, doc.party ?? '', doc.branch, problem ? 'failed' : send ? 'sending' : 'open', problem.slice(0, 500), a.link?.id ?? null, a.link?.name ?? '', send ? JSON.stringify(await message(tx, companyId, a, id, doc)) : null])
+    [companyId, id, a.templateId, key, JSON.stringify(a.action), a.flow, a.trigger.id, a.action.title, a.trigger.kind, doc.id, doc.no, doc.party ?? '', doc.branch, problem ? 'failed' : send ? 'sending' : 'open', problem.slice(0, 500), a.link?.id ?? null, a.link?.name ?? '', send ? JSON.stringify(await message(tx, companyId, a, id, doc)) : null])
     try {
       out.made += await withCompany(db, companyId, async tx => { if (!(await claim(tx)).rowCount) return 0; if (!send) await make(tx, companyId, id, a.action, a.trigger, doc); return 1 })
     } catch (e) {
@@ -198,7 +236,9 @@ export async function closeMoved(tx: Tx, companyId: string, ids?: string[]): Pro
 const isFor = (p: Principal, t: Pick<TaskDb, 'user_ids' | 'role_ids' | 'branch_id'>) => canBranch(p, t.branch_id) && (t.user_ids.includes(p.userId) || t.role_ids.includes(p.roleId))
 /** The document may be opened: its list is this person's to read, its branch too, and it is not one kept for others. */
 async function opens(tx: Tx, p: Principal, t: Pick<TaskDb, 'doc_kind' | 'doc_id' | 'branch_id'>) {
-  if (!mayRead(p, t.doc_kind) || !canBranch(p, t.branch_id)) return false
+  if (!mayRead(p, t.doc_kind)) return false
+  if (t.doc_kind === 'crm_lead' || t.doc_kind === 'deal' || t.doc_kind === 'crm_ticket') return crmVisible(tx, p, t.doc_kind, t.doc_id)
+  if (!canBranch(p, t.branch_id)) return false
   return t.doc_kind !== 'sales_invoice' && t.doc_kind !== 'purchase_bill' || docVisible(tx, p, t.doc_kind, t.doc_id)
 }
 export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
@@ -261,7 +301,7 @@ export async function retry(tx: Tx, p: Principal, id: string, ip?: string): Prom
   if (t.status !== 'failed') throw conflict('This one is made already.')
   // a message is sent again as it was, to where the setup sends it now
   if (t.action.act === 'send') {
-    const now = (await live(tx, p.companyId)).find(x => x.templateId === t.template_id && x.action.id === t.action_id)?.action ?? t.action, to = (await links(tx, p.companyId)).find(l => l.id === now.link)
+    const now = (await live(tx, p.companyId)).find(x => x.templateId === t.template_id && x.action.id === actionOf(t.action_id))?.action ?? t.action, to = (await links(tx, p.companyId)).find(l => l.id === now.link)
     if (!to) throw conflict('The outside system it was for is no longer there.')
     if (!to.active) throw conflict(`${to.name} is switched off. Switch it on first.`)
     await tx.query(`UPDATE workflow_task SET status='sending', attempts=0, next_try_at=now(), link_id=$3, who=$4 WHERE company_id=$1 AND id=$2`, [p.companyId, id, to.id, to.name])
@@ -273,7 +313,7 @@ export async function retry(tx: Tx, p: Principal, id: string, ip?: string): Prom
     return { status: 'moved' }
   }
   // as the setup says now, when it is still there: whoever was missing may have been put right in it
-  const now = (await live(tx, p.companyId)).find(a => a.templateId === t.template_id && a.action.id === t.action_id)?.action ?? t.action
+  const now = (await live(tx, p.companyId)).find(a => a.templateId === t.template_id && a.action.id === actionOf(t.action_id))?.action ?? t.action
   try {
     await savepoint(tx, async () => { await tx.query('UPDATE workflow_task SET action=$3, title=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, JSON.stringify(now), now.title]); await make(tx, p.companyId, id, now, trigger, { id: t.doc_id, no: t.doc_no, party: t.party_name, branch: t.branch_id }) })
   } catch (e) {

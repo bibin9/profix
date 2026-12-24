@@ -17,6 +17,7 @@ const RIGHTS: Record<Flow, Record<string, Right[]>> = {
   transfer: { transfer: [['inventory', 'create']], dispatch: [['inventory', 'post']], receive: [['inventory', 'post']] },
   books: { journal: [['finance', 'post']], pdc: [['finance', 'post']], stock_entry: [['inventory', 'post']], landed_cost: [['procurement', 'post'], ['procurement', 'create']], stock_count: [['inventory', 'post']], expense_claim: [['hr', 'create']], leave: [['hr', 'create']], payroll: [['hr', 'create']] },
   masters: { customer: [['crm', 'create'], ['sales', 'create']], supplier: [['crm', 'create'], ['procurement', 'create']], item: [['inventory', 'create']] },
+  crm: { lead: [['crm', 'create']], deal: [['crm', 'create']], quote: [['sales', 'create']], care: [['crm', 'create']] },
 }
 /** What a step moves in stock and in the books, in words. */
 const MOVES: Record<Flow, Record<string, string>> = {
@@ -25,10 +26,11 @@ const MOVES: Record<Flow, Record<string, string>> = {
   transfer: { dispatch: 'The goods leave the first store and are in transit.', receive: 'The goods are in the second store.' },
   books: { journal: 'The journal is booked.', pdc: 'The cheque is recorded, and cleared on its date.', stock_entry: 'Stock moves and its cost is booked.', landed_cost: 'The charges are added to the cost of the goods.', stock_count: 'The differences are booked.', expense_claim: 'Finance approves it: the expense is booked and the employee is owed the amount.', leave: 'HR approves it: the days are taken off the balance and payroll counts them.', payroll: 'Finance approves it: the salaries are booked in each branch, then paid.' },
   masters: { customer: 'It can be used on documents, with its limit, terms and prices.', supplier: 'It can be used on documents, with its terms and bank details.', item: 'It can be bought, stocked and sold at its prices.' },
+  crm: {},
 }
 const EVENT: Record<Flow, Record<string, EventId>> = {
   sales: { quotation: 'quotation.accepted', sales_order: 'sales_order.confirmed', delivery_note: 'delivery.posted', invoice: 'invoice.posted' },
-  purchase: { purchase_order: 'purchase_order.confirmed', goods_receipt: 'goods_receipt.posted' }, transfer: { dispatch: 'transfer.dispatched', receive: 'transfer.received' }, books: {}, masters: {},
+  purchase: { purchase_order: 'purchase_order.confirmed', goods_receipt: 'goods_receipt.posted' }, transfer: { dispatch: 'transfer.dispatched', receive: 'transfer.received' }, books: {}, masters: {}, crm: {},
 }
 /** Steps beside the way: only where something comes back. */
 const ASIDE = new Set(['sales_return', 'sales_return_request', 'purchase_return', 'purchase_return_request'])

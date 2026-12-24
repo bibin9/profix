@@ -90,6 +90,8 @@ export interface Party {
   paymentTermsId?: string
   /** VAT treatment: standard 5% in the UAE, zero-rated (export customer) or overseas supplier (reverse charge). */
   vatTreatment?: 'standard' | 'zero' | 'overseas'; country?: string
+  /** Customers (server mode): the customer this one was merged into, and when. Its own documents stay with it. */
+  mergedInto?: string; mergedOn?: string
   /** Switched off (server mode): out of lists and new documents; payments of open balances still go through. */
   inactive?: boolean
   /** New and not approved yet (server mode): it can be chosen, and the document waits for it. */
@@ -269,12 +271,18 @@ export interface Enquiry {
   lines: ({ sku: string; qty: number; price: number } & LineUnit)[]; status: EnquiryStatus; quoteId?: string; lostReason?: string
   /** The marketing campaign that brought it in. */
   campaignId?: string
+  /** Server: the user it belongs to and its branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
 }
-export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired'
+export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired' | 'Revised'
 /** 21 Dec (client): a quoted line the customer declined on accepting, in full or in part. */
 export interface QuoteDecline { lineNo: number; sku: string; qty: number; value: number; reason: string; on?: string }
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
+  /** A quotation that was revised, or is a new version of one: every version, first to last. */
+  versions?: { id: string; no: string; date: string; total: number; status: QuoteStatus }[]
+  /** Who at the customer accepted it and when, if it was noted. */ accepted?: { by?: string; on?: string }
+  /** Server mode: the user who made it (My Work lists a salesperson's own). */ madeBy?: string
   proc?: import('./process').ProcState
   enquiryId?: string; lines: ({ sku: string; qty: number; price: number; lineNo?: number; lineNet?: number; lineVat?: number } & LineUnit & LineTax)[]; status: QuoteStatus; decidedOn?: string; soId?: string; approvalId?: string; createdBy?: string
   /** Server mode (BRD 20 Dec, BR-107): when and how it last went to the customer, and the version to change it against. */
@@ -460,12 +468,13 @@ export interface Data {
   reminders?: import('./reminders').Reminder[]
   units?: import('./units').UnitDef[]; contacts?: import('./crm').Contact[]; campaigns?: import('./crm').Campaign[]
   leads?: import('./crm').Lead[]; activities?: import('./crm').Activity[]
+  /** Server: customers' complaints (CRM stage 3c). */ tickets?: import('./tickets').Ticket[]
   subcontractOrders?: import('./subcontract').SubcontractOrder[]
   pickLists?: import('./picking').PickList[]
   checkins?: import('./checkin').Checkin[]
   musters?: import('./muster').MusterSheet[]; punchDevices?: import('./punch').PunchDevice[]; punchImports?: import('./punch').PunchImport[]
   recurring?: import('./books').RecurringProfile[]; customerAdvances?: import('./books').CustomerAdvance[]; bankRules?: import('./books').BankRule[]
-  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; leadRouting?: import('./crmplus').LeadRouting
+  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; /** Targets by person, team, branch and company (CRM stage 2b). */ salesGoals?: import('./goals').Goal[]; salesGoalTeams?: import('./goals').GoalTeam[]; leadRouting?: import('./crmplus').LeadRouting; crmSetup?: import('./stages').CrmSetup; /** Server: the CRM forecast reads the salesmen's own targets (CRM stage 0). */ targetsBySalesman?: boolean
   supplierAdvances?: import('./terms').SupplierAdvance[]; paymentTerms?: import('./terms').PaymentTerms[]
   jobOpenings?: import('./talent').JobOpening[]; applicants?: import('./talent').Applicant[]
   appraisalCycles?: import('./talent').AppraisalCycle[]; appraisals?: import('./talent').Appraisal[]
@@ -666,6 +675,10 @@ export interface Prefs {
   menu?: 'simple' | 'full'
   /** Screens starred in the Quick Actions panel (keys like tx:quotation, master:items, page:finance:vat). Unset: a starter set. */
   quickFav?: string[]
+  /** The figures this user chose for CRM Home (CRM stage 2d). Unset: the usual ones for their kind of work. */
+  crmKpis?: string[]
+  /** CRM Home shows its other figures, charts and links as well (24 Dec: the page was too crowded). */
+  crmMore?: boolean
 }
 
 export interface Filters {
@@ -675,6 +688,10 @@ export interface Filters {
   brand?: string
   /** Client notes 17 Dec (4.1): the ageing reports' day limits, such as "15,30,45,60,90". Unset: the user's last choice, else 30, 60, 90. */
   ageing?: string
+  /** CRM reports (stage 2c): one salesperson by name; unset means everyone. */
+  person?: string
+  /** CRM reports (stage 2d): one city of the customer or lead; unset means every territory. */
+  city?: string
   segment: { key: string; value: string; label: string } | null
 }
 export interface SavedView {
@@ -683,9 +700,8 @@ export interface SavedView {
   createdAt: string
 }
 
-export const DEAL_STAGES = ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const
-export type DealStage = typeof DEAL_STAGES[number]
-export const STAGE_PROBABILITY: Record<DealStage, number> = { Lead: 0.1, Qualified: 0.25, Proposal: 0.5, Negotiation: 0.75, Won: 1, Lost: 0 }
+/** The key of one of the company's own stages (src/lib/stages.ts), 'Won' or 'Lost'. */
+export type DealStage = string
 export interface Deal {
   id: string; no: string; title: string; customerId: string; owner: string; stage: DealStage
   created: string; expectedClose: string; wh: string
@@ -694,6 +710,13 @@ export interface Deal {
   /** CRM: an estimated amount when no item lines are known yet, where the deal came from, the lead it was converted from,
    *  the main contact, the quotation made from it and why it was lost. */
   amount?: number; source?: string; leadId?: string; contactId?: string; quoteId?: string; lostReason?: string; nextStep?: string
+  /** Server: the user it belongs to (owner is their name) and its branch; no branch is every branch (CRM stage 0). */
+  ownerId?: string; branchId?: string
+  /** CRM stage 1: the currency the customer is quoted in (amounts stay in the company's own) and who else is bidding. Server:
+   *  the users working on it beside the owner, its version, and the last day something happened with it. */
+  fx?: DocFx; competitor?: string; members?: string[]; version?: number; lastTouch?: string
+  /** Server: no store was chosen (wh is then the user's first store, for a document made from the deal). */
+  noStore?: boolean
 }
 
 export interface CompanyProfile {
@@ -753,7 +776,9 @@ export interface Role { id: string; name: string; description: string; locked?: 
   /** Sees only the sales invoices and purchase bills posted by users with this same role (16 Dec). */
   roleDocsOnly?: boolean
   /** May send goods out on a delivery note before the store holds them, where Workflow Studio allows it (client list 23 Dec, DN-04). */
-  deliverNoStock?: boolean }
+  deliverNoStock?: boolean
+  /** The CRM records the role sees: of its branches (unset or all), of the teams the user manages, or their own (CRM stage 0). */
+  crmScope?: 'all' | 'team' | 'own' }
 export interface AppUser { id: string; name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; active: boolean }
 
 /** A folder for saved reports (20 Dec): for everyone, or for the person who made it. */

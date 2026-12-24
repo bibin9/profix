@@ -103,11 +103,18 @@ test('forecast, targets, lead scoring and assignment rules', () => {
   const hot = leads(d).find(l => l.rating === 'Hot')!, cold = leads(d).find(l => l.rating === 'Cold')
   if (cold) assert.ok(leadScore(d, hot).parts.some(p => p.label.startsWith('Rated Hot')))
   saveRouting(d, { mode: 'by-city', owners: ['Aisha', 'Rohan'], cityOwners: { 'Abu Dhabi': 'Fatima' } }, 'u1')
-  assert.equal(assignOwner(d, 'abu dhabi')?.owner, 'Fatima')
-  const a = assignOwner(d, 'Dubai')!.owner, b = assignOwner(d, 'Dubai')!.owner
+  const at = (city: string) => ({ city, source: 'Website', estValue: 1000 })
+  assert.equal(assignOwner(d, at('abu dhabi'))?.owner, 'Fatima')
+  const a = assignOwner(d, at('Dubai'))!.owner, b = assignOwner(d, at('Dubai'))!.owner
   assert.notEqual(a, b, 'round robin moves on')
   const l = saveLead(d, { name: 'Test Person', company: 'Test Co', email: 'tp@example.com', phone: '+971500000001', city: 'Abu Dhabi', source: 'Website', rating: 'Warm', owner: '', estValue: 10000 }, 'u1')
   assert.equal(l.owner, 'Fatima')
   assert.ok(l.assignedBy)
+  // CRM stage 2a: rules come first, from the top, and their people take turns; a save that names none keeps them
+  const rule = (id: string, more: object) => ({ id, name: id, sources: [], industries: [], cities: [], branchIds: [], owners: ['Layla'], ...more })
+  saveRouting(d, { mode: 'by-city', owners: ['Aisha', 'Rohan'], cityOwners: { 'Abu Dhabi': 'Fatima' }, rules: [rule('Big', { minValue: 50000 }), rule('Fair', { sources: ['Exhibition'], cities: ['sharjah'], owners: ['Rohan', 'Aisha'] })] }, 'u1')
+  const fair = { source: 'Exhibition', city: 'Sharjah', estValue: 10 }
+  assert.deepEqual([assignOwner(d, fair)!.owner, assignOwner(d, fair)!.owner, assignOwner(d, fair)!.owner, assignOwner(d, { ...fair, estValue: 50000 })!.owner, assignOwner(d, at('Abu Dhabi'))!.owner], ['Rohan', 'Aisha', 'Rohan', 'Layla', 'Fatima'])
+  saveRouting(d, { mode: 'manual', owners: [], cityOwners: {} }, 'u1'); assert.equal(assignOwner(d, fair)!.owner, 'Aisha'); assert.equal(assignOwner(d, at('Dubai')), null)
   assert.throws(() => saveRouting(d, { mode: 'round-robin', owners: [], cityOwners: {} }, 'u1'), /salesperson/)
 })

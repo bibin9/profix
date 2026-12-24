@@ -41,12 +41,12 @@ test('contacts: the first at a company is its main contact and shows on the comp
   assert.equal((await ok(send(`/api/contacts/${con1}/touch`, { note: 'Asked for LED prices' }, SAL))).lastContact, T)
 })
 
-test('campaigns: an email campaign goes once to opted-in customer contacts while it runs; spend adds up', async () => {
+test('campaigns: an email campaign is not marked as sent without a mail account; only while it runs; spend adds up', async () => {
   const c = await ok(send('/api/campaigns', { name: 'LED retrofit offer', channel: 'Email', start: later(-1), end: later(10), budget: 2500, stages: ['Customer'], cities: ['Dubai'], message: '8% off LED panels.' }, SAL))
   assert.match(c.no, /^CMP-/)
-  const s = await ok(send(`/api/campaigns/${c.id}/send`, {}, SAL))
-  assert.ok(s.reached >= 2); assert.equal(s.sentOn, T)
-  assert.equal((await send(`/api/campaigns/${c.id}/send`, {}, SAL)).statusCode, 409)
+  // it really goes out now, so it waits for the mail account and a subject (crm-messages.test.ts sends it)
+  const no = await send(`/api/campaigns/${c.id}/send`, {}, SAL)
+  assert.equal(no.statusCode, 400); assert.match(no.body, /Email sending is not set up yet/); assert.match(no.body, /subject/)
   const fut = await ok(send('/api/campaigns', { name: 'Later', channel: 'WhatsApp', start: later(5), end: later(10), budget: 0, message: 'x' }, SAL))
   assert.equal((await send(`/api/campaigns/${fut.id}/send`, {}, SAL)).statusCode, 400)
   const expo = await ok(send('/api/campaigns', { name: 'Expo', channel: 'Exhibition', start: later(-3), end: later(-1), budget: 10000 }, SAL))

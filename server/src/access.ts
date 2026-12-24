@@ -27,6 +27,8 @@ export interface Principal {
   roleName?: string
   /** The role sees only the sales invoices and purchase bills posted by users with that same role (16 Dec). */
   roleDocsOnly?: boolean
+  /** The CRM records the role sees (CRM stage 0): of all its branches when left out, of the teams the user manages, or the user's own. */
+  crmScope?: 'team' | 'own'
 }
 
 /** Does a role give rights screen by screen (16 Dec, like WB ERP)? A role with module rights only works as before. */
@@ -142,6 +144,13 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'campaigns': { screen: 'crm:campaigns', block: 'all' },
   'contacts': { screen: 'crm:contacts', block: 'all' },
   'lead-routing': { screen: 'crm:lead-rules', block: 'all' },
+  // CRM stage 0: the pipeline's stages and teams are read by every CRM screen, and changed on CRM Settings
+  'crm-setup': { screen: 'crm:settings', block: 'write' },
+  'sales-goals': { screen: 'crm:forecast', block: 'write' },
+  // CRM stage 3: templates are read by the message form; a lead, deal or customer shows its own messages
+  'crm-templates': { screen: 'crm:settings', block: 'write' },
+  'conversations': { screen: 'crm:conversations', block: 'all' },
+  'tickets': { screen: 'crm:complaints', block: 'all' },
   // Reports: the report screens' own figures (Home reads the books the role already has)
   'reports': { screen: 'reports:report-hub', block: 'all' },
   // 20 Dec: saved Report Builder reports and their folders; reading them is not screen-bound, keeping them needs the builder

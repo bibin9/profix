@@ -7,12 +7,12 @@ import { RecordInfo } from './RecordPreview'
 import { newOptionText } from '../lib/masterSave'
 import type { RecKind } from '../lib/preview/records'
 
-export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman'
+export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman' | 'campaign' | 'contact'
 const NEW = '__new__'
 /** The kinds whose chosen record has a preview card (13 Dec). */
 const PREVIEW: Partial<Record<MasterKind, RecKind>> = { customer: 'customer', supplier: 'supplier', item: 'item', warehouse: 'warehouse' }
 const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; also?: [ModuleId, PermAction]; /** BRD BR-07: picked only, never created from a document, when the company switches "+ New" off for customers and
- *  suppliers (Settings › Customers and suppliers). 20 Dec: "+ New" is offered again unless that switch is off. */ pickOnly?: boolean; make: (pick: string, accountType?: AccountType) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
+ *  suppliers (Settings › Customers and suppliers). 20 Dec: "+ New" is offered again unless that switch is off. */ pickOnly?: boolean; make: (pick: string, accountType?: AccountType, partyId?: string) => DrawerSpec; open?: (id: string) => DrawerSpec }> = {
   customer: { label: 'customer', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'customers', pick }), open: id => ({ kind: 'party', type: 'customers', id }) },
   supplier: { label: 'supplier', perm: ['crm', 'create'], pickOnly: true, make: pick => ({ kind: 'party-new', type: 'suppliers', pick }), open: id => ({ kind: 'party', type: 'suppliers', id }) },
   item: { label: 'item', perm: ['inventory', 'create'], make: pick => ({ kind: 'item-new', pick }), open: sku => ({ kind: 'item', sku }) },
@@ -23,6 +23,8 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; a
   // server only: a bank account with its details makes its own bank ledger account
   bank: { label: 'bank account', perm: ['finance', 'create'], make: pick => ({ kind: 'bank-new', pick }) },
   // a salesman is set up by a sales manager: someone who may both create and post sales (UAT 8 Dec: "add salesman and new salesman")
+  contact: { label: 'contact', perm: ['crm', 'create'], make: (pick, _type, partyId) => ({ kind: 'contact-new', pick, partyId: partyId ?? '' }) },
+  campaign: { label: 'campaign', perm: ['crm', 'create'], make: pick => ({ kind: 'campaign-new', pick }) },
   salesman: { label: 'salesman', perm: ['sales', 'post'], also: ['sales', 'create'], make: pick => ({ kind: 'salesman-new', pick }) },
 }
 
@@ -105,12 +107,14 @@ export function WrapSelect({ children, style, selRef, ...rest }: SelectHTMLAttri
 
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
  *  (it opens on top, and is selected once saved); Open shows the chosen record's full details. */
-export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, allowNew, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, allowNew, partyId, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
   kind: MasterKind; value: string; onChange: (v: string) => void; testid?: string; accountType?: AccountType; noOpen?: boolean
   /** "+ New" and Open only in the server build; the demo keeps the plain list it always had. */
   newOnServer?: boolean
   /** BR-07 limits pick-only to documents: a CRM record (contact, task) keeps "+ New" for customers and suppliers. */
   allowNew?: boolean
+  /** The company a new contact works for. */
+  partyId?: string
 }) {
   const { can: canFn, openDrawer, picked, server, drawers, data } = useApp()
   const plain = (newOnServer || kind === 'bank') && !server
@@ -135,13 +139,13 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
     <span className="ms-pick">
       <span className={long ? 'ms-sel ms-long' : 'ms-sel'}>
       <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? `Alt+C: create a new ${k.label}` : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
-        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType), keep: true }) }
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), keep: true }) }
         rest.onKeyDown?.(e)
       }} onChange={e => {
         if (e.target.value !== NEW) { onChange(e.target.value); return }
         // the dropdown search leaves what was typed on the list (data-typed): the new record starts with it
         const typed = e.target.dataset.typed?.trim()
-        const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType), keep: true, ...(typed ? { typed } : {}) })
+        const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), keep: true, ...(typed ? { typed } : {}) })
       }}>
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>{newOptionText(k.label)}</option> : null)}

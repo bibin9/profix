@@ -131,7 +131,7 @@ export async function publishDue(tx: Tx, companyId: string, now = new Date()) {
     // read again now that the template is locked: another server, or its owner, may have been first
     const draft = (await tx.query<VerRow>(`SELECT * FROM process_version WHERE company_id=$1 AND id=$2 AND status='draft' AND publish_at <= $3`, [companyId, x.id, now])).rows[0]
     if (!draft?.publish_at || !draft.publish_by) continue
-    const at = draft.publish_at, by = draft.publish_by, name = `${{ sales: 'Sales', purchase: 'Purchase', transfer: 'Stock transfer', books: 'Accounts, stock and staff entries', masters: 'Customers, suppliers and items' }[t.flow]} workflow, version ${draft.version_no}`
+    const at = draft.publish_at, by = draft.publish_by, name = `${{ sales: 'Sales', purchase: 'Purchase', transfer: 'Stock transfer', books: 'Accounts, stock and staff entries', masters: 'Customers, suppliers and items', crm: 'CRM' }[t.flow]} workflow, version ${draft.version_no}`
     const tell = (title: string, body: string) => tx.query(`INSERT INTO notification (company_id, user_id, event, title, body) VALUES ($1,$2,'setup.scheduled',$3,$4)`, [companyId, by, title, body])
     await tx.query('SAVEPOINT due')
     try {

@@ -225,3 +225,19 @@ export function lastActivity<T extends { date: string; no: string }>(rows: T[]):
   for (const r of rows) if (!best || r.date > best.date || (r.date === best.date && r.no > best.no)) best = r
   return best
 }
+
+/* ---------- a customer's buying pattern ---------- */
+export interface BuyingHabit { /** the day of the last purchase */ last: string | null; daysSince: number | null; /** the usual number of days between two purchases */ every: number | null; purchases: number; /** not bought for longer than usual */ late: boolean }
+/** Fewer days with a purchase than this and no pattern is claimed. */
+export const MIN_BUYING_DAYS = 3
+/**
+ * How often a customer buys, from the days with an invoice in the last twelve months. Several invoices on one day are one
+ * purchase. The last purchase is the latest one ever. Late: more than half as long again as usual, and at least a week over.
+ */
+export function buyingHabit(dates: string[], asOf: string): BuyingHabit {
+  const days = [...new Set(dates.filter(x => x <= asOf))].sort()
+  const last = days.at(-1) ?? null, from = addDays(asOf, -365), recent = days.filter(x => x > from)
+  const every = recent.length >= MIN_BUYING_DAYS ? Math.max(1, Math.round(daysBetween(recent[0], recent.at(-1)!) / (recent.length - 1))) : null
+  const daysSince = last ? daysBetween(last, asOf) : null
+  return { last, daysSince, every, purchases: recent.length, late: every !== null && daysSince !== null && daysSince > every * 1.5 && daysSince - every >= 7 }
+}

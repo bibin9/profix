@@ -222,6 +222,8 @@ test('bill, then goods receipt: the warehouse waits for the bill, then receives 
 test('a branch of its own: Sharjah invoices first while Dubai works as always', async ({ page }) => {
   await signIn(page, 'layla'); await publish(page, 'sales', {})
   const t = (await get(page, '/process/setup')).templates.find((x: Row) => x.flow === 'sales' && x.branchId === 'BR-SHJ')
+  // the schedule tests leave Sharjah a draft set to publish by itself: that is called off first
+  if (t) await page.request.delete(`/api/process/templates/${t.id}/schedule`)
   BRANCH_TPL = t?.id ?? (await call(page, '/process/templates', { flow: 'sales', scopeKind: 'branch', branchId: 'BR-SHJ' })).id
   await publish(page, 'sales', { rules: { saleOrder: ['invoice_first'] } }, BRANCH_TPL)
   const dept = await call(page, '/process/templates', { flow: 'sales', scopeKind: 'department', department: 'Sales' }); await call(page, `/process/templates/${dept.id}/publish`, { note: 'Same as the company' })

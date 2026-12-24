@@ -1,5 +1,6 @@
 import type { Click } from './workflows'
 import { REPORT_HELP, REPORT_TERMS } from './reports'
+import { CRM_REPORT_HELP } from './crmReports'
 import { GLOSSARY } from './basics'
 import { DEC22_SCREENS, DEC22_TERMS, SERVER_MASTER_HELP } from './dec22'
 
@@ -110,7 +111,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Anything past its expected date shows Late in red at the top of the screen.' },
     ] },
   ], mistakes: ['Packing before the delivery is posted: post the delivery from the sales order first, then it appears in the To pack queue.'], terms: ['Package', 'Shipment', 'Delivery note (DN)'] },
-  'crm:forecast': { purpose: 'A monthly sales target for each salesperson, and how the month is going: what is already won, what is committed (deals in Negotiation that close this month), the best case (every open deal that closes this month) and the weighted pipeline (each deal\'s value times the chance of its stage). Use it in the weekly sales meeting.', steps: [
+  'crm:forecast': { purpose: 'A monthly sales target for each salesperson, and how the month is going: what is already won, what is committed (deals in a stage marked as committed, at first Negotiation, that close this month), the best case (every open deal that closes this month) and the weighted pipeline (each deal\'s value times the chance of its stage). Use it in the weekly sales meeting.', steps: [
     { title: 'Set the targets', clicks: [
       { do: 'Choose the month and click Set targets. Type each salesperson\'s target before VAT and click Save targets.' },
       { do: 'Click Copy to next 3 months to use the same targets ahead. Months that already have a target keep theirs.' },
@@ -118,8 +119,28 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Read the forecast', clicks: [
       { do: 'Each row shows target, won, % of target, committed, best case, weighted and what is still to win.', see: 'The bar is solid for won and light for won plus committed.' },
       { do: 'Click a salesperson to see the deals behind their numbers; click a deal to open it.' },
+      { do: 'Click Team or Branch above the table to see the same month for each sales team or branch.' },
+    ] },
+    { title: 'Set a target for a team, a branch or a longer time', clicks: [
+      { do: 'Click New target. Choose who it is for, what it is measured on (sales, gross profit, money collected, quantity of products or new customers) and the month, quarter or year, then enter the target.' },
+      { do: 'Read what is achieved, and whether it is on track for the days gone by. Click a target to see every invoice or receipt behind the figure.' },
     ] },
   ], terms: ['Sales target', 'Forecast', 'Weighted pipeline'], tips: ['If the gap to target is bigger than the weighted pipeline, the month will likely be missed: add deals or move closing dates forward with the customer.'] },
+  'crm:settings': { purpose: 'How your CRM works: the stages a deal goes through with the chance of winning at each, and the sales teams. A sales manager changes them; everyone else sees the stages.', steps: [
+    { title: 'Set the pipeline stages', clicks: [
+      { do: 'Under Pipeline stages, change a name or a chance of winning, move a stage with the arrows, or click Add a stage.' },
+      { do: 'Tick Committed in the forecast for the stages where the deal is nearly yours.', see: 'Forecast & Targets counts their deals as committed.' },
+      { do: 'Click Save stages.', see: 'The pipeline board shows the new columns at once.' },
+    ] },
+    { title: 'Set what follows a call or a visit', clicks: [
+      { do: 'Under Activity outcomes, name what may come of an activity, such as No answer, and choose the next follow-up, after how many days and its subject. Choose None for an outcome that ends it.' },
+      { do: 'Click Save outcomes.', see: 'Whoever marks an activity done picks one of these, and the follow-up is filled in.' },
+    ] },
+    { title: 'Set up a sales team', clicks: [
+      { do: 'Under Sales teams, click New team. Name it, choose the manager, tick the members and save.' },
+      { do: 'In Users & Roles, set "CRM records this role sees" to "Records of the teams they manage" for the role of your team leaders.' },
+    ] },
+  ], terms: ['Weighted pipeline'], tips: ['A stage with deals in it cannot be switched off. Move its deals first.', 'Renaming a stage keeps its deals and their history.'] },
   'crm:lead-rules': { purpose: 'Two things that keep leads moving. Lead scoring gives every lead a score from 0 to 100 and a grade A to D, from its rating, value, source, how complete it is and how recently you talked, so the team calls the best leads first. Assignment rules give a new lead with no owner to a salesperson: by city, or in turn (round robin), so no lead waits.', steps: [
     { title: 'Choose how leads are assigned', clicks: [
       { do: 'Pick Manual, In turn (round robin) or By city, then in turn.' },
@@ -501,6 +522,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
+    { title: 'Send a new version', clicks: [
+      { do: 'On a sent or expired quotation click Revise, change what is different and click Save.', see: 'The new version has the same number with -R1, -R2 and so on. The one before it is marked Revised: it stays readable but can no longer be accepted.' },
+      { do: 'Open any version from Versions on the quotation.' },
+    ] },
     { title: 'Customer answers', clicks: [{ do: 'Open the quotation and click Make sales order, or Customer declined with a reason. If the customer took only some lines or part of a quantity, type what was declined and why in the popup and click Continue; the order opens with what was accepted. Save it, then Submit.' }] },
   ], mistakes: ['Letting quotations expire unnoticed: check the Expired tab weekly.'], flows: ['quote-to-cash'], terms: ['Quotation (QT)'] },
   'sales:orders': { purpose: 'Customer orders. A submitted order reserves stock; its delivery note takes the stock out, and the tax invoice follows for what was delivered.', steps: [
@@ -546,7 +571,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Change a plan', clicks: [
       { do: 'In Commission plans, click Change next to a salesperson, enter the rate, the monthly target and the rate above target, and click Save plan.' },
+      { do: 'Paid on is what the rate is taken on: money collected, sales invoiced or gross profit. You can add an amount for each new customer.' },
       { do: 'To change who looks after a customer, open the customer in CRM and set Salesperson.' },
+    ] },
+    { title: 'Take commission back on returns', clicks: [
+      { do: 'Finance ticks Commission is taken back when a sale is returned.', see: 'It starts with the first month that is not approved yet.' },
+      { do: 'Click Details on a salesperson to see each credit note or refund that was taken back. What a month did not earn enough for comes off the next one.' },
+    ] },
+    { title: 'Let the sales manager agree first', clicks: [
+      { do: 'Finance ticks The sales manager agrees each month before it is approved.' },
+      { do: 'The sales manager opens the month and clicks Agree.', see: 'Finance now sees Approve. If a figure changes before that, the month has to be agreed again.' },
     ] },
   ], mistakes: ['Approving the current month before it ends: later payments in the month are then left out. Approve last month instead.', 'Expecting commission on unpaid invoices: only money received counts.'],
   flows: ['commissions', 'payroll'], terms: ['Commission', 'Sales target'], tips: ['If the payroll for a month is already approved, its commission is paid with the next month\'s payroll instead.'] },
@@ -769,7 +803,16 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Revalue', clicks: [{ do: 'Click Post revaluation. It reverses itself the next day automatically.' }] },
   ], terms: ['Exchange revaluation'] },
   // ---------- CRM ----------
-  'crm:home': home('customers and suppliers', ['quote-to-cash']),
+  'crm:home': {
+    purpose: 'The starting point of the CRM: your pipeline, sales, target, conversion and follow-ups for the days you choose, compared with the days before.',
+    steps: [{ title: 'Read the dashboard', clicks: [
+      { do: 'Choose the period, salesperson, customer, territory or product in the row above the figures. The branch is the one at the top of the page.', see: 'Every figure and chart on the page follows.' },
+      { do: 'Click a figure to see the records behind it.', see: 'The list, the report or the popup shows the same records the figure counts.' },
+      { do: 'Click Choose figures to pick which ones you see.', see: 'Your choice is kept for you and changes nobody else\'s screen.' },
+      { do: 'Use the shortcuts at the top and the lists at the side to open a screen, make a new record or run a report.' },
+    ] }],
+    tips: ['A salesperson opens on their own figures. Managers and owners open on everyone they may see.', 'The figures are compared with the same days of the month, quarter or year before. The open pipeline and overdue follow-ups are as they stand today, so they have no earlier figure.', 'Targets are set for people, branches and the company, so Target achieved has no figure when a customer, territory or product is chosen.'], flows: ['quote-to-cash'],
+  },
   'crm:pipeline': { purpose: 'Deals (opportunities) by stage, from Lead to Won or Lost, with value, probability and the weighted forecast. Won deals become sales orders.', steps: [
     { title: 'Add a deal', clicks: [
       { do: 'Click New deal. Type a title, choose the customer, owner, stage, expected close date, source and contact.' },
@@ -780,11 +823,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Drag a card to the next stage, or use its arrows.', see: 'Probability and the weighted forecast change with the stage.' },
       { do: 'Open the deal. Under Activities add a Task, Call or Meeting with a date, so the next step is never forgotten.' },
       { do: 'Click Create quotation.', see: 'A draft quotation opens with the deal\'s lines and the deal moves to Proposal.' },
-      { do: 'Click Edit to change the owner, close date, next step or estimated amount.' },
+      { do: 'Click Edit to change its items, amount, currency, competitor, contact, next step, owner or the colleagues working on it.' },
     ] },
     { title: 'Close it', clicks: [
       { do: 'Won: click Mark won and create sales order (or accept the quotation).' },
       { do: 'Lost: click Mark lost and choose why, such as Price too high.', see: 'CRM Reports totals lost deals by reason.' },
+    ] },
+    { title: 'See the deals as a list', clicks: [
+      { do: 'Click List beside the filters. Click a heading to sort. Board brings the columns back.', see: 'The same deals, with the same filters.' },
+      { do: 'In Show, choose the inactive deals, those past their expected close, or yours.' },
     ] },
   ], flows: ['lead-to-order'], terms: ['Pipeline', 'Lead', 'Activity'] },
   'crm:leads': { purpose: 'People who may buy, kept apart from customers until they are qualified. Each lead has a source, rating, owner and estimated value; converting it makes the customer, its contact and a deal in one step.', steps: [
@@ -805,17 +852,34 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick Also create a deal, check the title, amount, stage and close date, and click Convert.', see: 'The customer opens with the person as its contact and the deal in its Deals list. Open follow-ups move to the deal.' },
     ] },
   ], mistakes: ['Adding someone as a customer straight away: keep them as a lead until they are qualified, so the customer list and reports stay clean.', 'Leaving a lead with no next follow-up: the list shows "None booked" in red.'], flows: ['lead-to-order'], terms: ['Lead', 'Lead conversion', 'Activity'] },
-  'crm:activities': { purpose: 'Every task, call and meeting for leads, customers and deals, with a due date and an owner. Overdue follow-ups come first.', steps: [
+  'crm:my-work': { purpose: 'What you have to do next, in one place: overdue and today\'s follow-ups, the week ahead, leads and deals that need a next step, and quotations waiting for the customer.', steps: [
+    { title: 'Work through the day', clicks: [
+      { do: 'Start with Overdue and today. Click Done and pick what came of it: the next step is filled in. Add a note, change the next step or untick it.', see: 'It leaves the list and the next step shows under Next 7 days.' },
+      { do: 'Click the lead, customer or deal under a follow-up to open it without leaving the screen.' },
+    ] },
+    { title: 'Leave nothing without a next step', clicks: [
+      { do: 'In Leads with no follow-up and Deals to chase, click Book a call on the row, or click the row to open it.' },
+      { do: 'Quotations waiting for an answer lists those sent and not yet accepted or declined. Click one to follow it up.' },
+      { do: 'A manager can pick a colleague in Work of to see their list.' },
+    ] },
+  ], mistakes: ['Cancelling a follow-up instead of marking it done: what the customer said is then lost.'], flows: ['lead-to-order'], terms: ['Activity', 'Lead'] },
+  'crm:activities': { purpose: 'Every task, call, meeting, visit and email for leads, customers and deals, with a due date and an owner. Overdue follow-ups come first.', steps: [
     { title: 'Book a follow-up', clicks: [
-      { do: 'Click New task, Log or schedule call, or New meeting.' },
-      { do: 'Choose what it is about (a lead, a customer or a deal) and which one, the subject, the date and time, owner and priority. For a meeting add where.' },
+      { do: 'Click New task, Log or schedule call, New meeting, New visit or New email. On the Calendar view, click the plus on a day.' },
+      { do: 'Choose what it is about (a lead, a customer or a deal) and which one, the subject, the date and time, owner and priority. For a meeting or visit add where. Choose Repeat for something that comes back, and Remind to be told before it.' },
       { do: 'If it has already happened, tick It has happened and type the outcome. Click Schedule (or Log).', see: 'It appears under Today, Upcoming or Done.' },
     ] },
     { title: 'Close it with the outcome', clicks: [
       { do: 'Use the tiles or tabs: Overdue, Today, Upcoming, Done.' },
-      { do: 'Hover a row and click Mark done. Type what came of it.' },
-      { do: 'Tick Schedule the next step to book the follow-up in the same go, then click Mark done.', see: 'The next activity is added with the same owner and subject link.' },
+      { do: 'Hover a row and click Mark done. Pick what came of it and add a note if it helps.' },
+      { do: 'The outcome fills in Schedule the next step. Change it, or tick it yourself for another one, then click Mark done.', see: 'The next activity is added with the same owner and subject link.' },
       { do: 'Click a row to open the lead, customer or deal it is about.' },
+    ] },
+    { title: 'Give them to someone else', clicks: [
+      { do: 'Hover a row and click Hand over, or click Select, tick several and click Hand over. Choose the new owner and say why.', see: 'They move to the new owner\'s My Work. Edit an activity to see in its History who had it before.' },
+    ] },
+    { title: 'See them on a calendar', clicks: [
+      { do: 'Click Calendar, then Month, Week or Day. Drag an open activity to another day to move it.' },
     ] },
   ], mistakes: ['Marking a call done without an outcome: the next person to pick it up won\'t know what was said.'], flows: ['lead-to-order'], terms: ['Activity'] },
   'crm:reports': { purpose: 'How the sales team is doing: leads by source and how many convert, the lead funnel, the pipeline by stage, lost deals by reason, each salesperson\'s pipeline, wins and follow-up discipline, and deals nobody is following up.', steps: [
@@ -839,23 +903,56 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'crm:contacts': { purpose: 'The people you deal with at each customer and supplier. Each company can have several contacts; one is the main contact that documents are addressed to.', steps: [
     { title: 'Add a contact', clicks: [
       { do: 'Click New contact, type the name, choose the company they work for and their job title.' },
-      { do: 'Enter their email and mobile. Tick "Agreed to receive offers" only if they said yes.', see: 'Only contacts who agreed are included in campaigns.' },
+      { do: 'Enter their email and mobile. Tick "Agreed to receive offers" only if they said yes.', see: 'Only contacts who agreed are included in campaigns. PROfix keeps the day they agreed and how you know.' },
       { do: 'Tick "Main contact" if documents should be addressed to them, then click Save contact.' },
     ] },
     { title: 'Keep in touch', clicks: [
       { do: 'Click Log a call after you speak to someone and type what you talked about.', see: 'Last contact shows today\'s date.' },
       { do: 'The tile "Not contacted in 60 days" shows customer contacts nobody has spoken to lately.' },
       { do: 'Untick Marketing if someone asks not to receive offers.' },
+      { do: 'Click Edit to correct a name, an email or a number.' },
     ] },
   ], mistakes: ['Ticking "Agreed to marketing" for someone who never agreed. UAE and GCC data rules expect consent.'], terms: ['Contact', 'Marketing consent'] },
+  'crm:conversations': { purpose: 'The emails and WhatsApp messages with your customers and leads in one place. The ones waiting for an answer come first.', steps: [
+    { title: 'Answer someone', clicks: [
+      { do: 'Click a conversation on the left.', see: 'Everything written both ways opens on the right.' },
+      { do: 'Click Write a message, choose email or WhatsApp, then write it or pick a template, and click Send.', see: 'The message is in the conversation, with whether it was sent, delivered or refused.' },
+      { do: 'If nothing needs to be written, click No answer needed.', see: 'It is no longer waiting.' },
+    ] },
+    { title: 'Keep a message that went outside PROfix', clicks: [
+      { do: 'Click Note one, say who wrote, when and what, and click Save.' },
+    ] },
+    { title: 'Someone writes from a number you do not know', clicks: [
+      { do: 'Open it, click Who is this? and choose the customer or the lead.', see: 'The messages move to its record.' },
+    ] },
+  ], tips: ['Answers on WhatsApp arrive here by themselves once your WhatsApp number is connected in Settings. Answers by email arrive in your own mailbox: write the important ones down with Note one.'], terms: ['Lead', 'Contact'] },
+  'crm:complaints': { purpose: 'What customers complained about, who handles each complaint and by when it has to be resolved. The most pressing come first.', steps: [
+    { title: 'Record a complaint', clicks: [
+      { do: 'Click New complaint, choose the customer, write what it is about and pick a category and a priority.', see: 'The time to resolve for that priority is shown under it.' },
+      { do: 'Choose the invoice or sales order it is about. Type a serial number to check the warranty.', see: 'Whether the unit is still under warranty.' },
+      { do: 'Leave Handled by empty to give it to the team of the category, then click Save complaint.', see: 'The manager of the team is told.' },
+    ] },
+    { title: 'Work on it', clicks: [
+      { do: 'Open it and click Start on it.', see: 'You are the one who handles it, and it says how much time is left.' },
+      { do: 'If you need something from the customer, click Wait for customer.', see: 'The time stands still until you click Continue.' },
+      { do: 'If someone has to go there, click Send a technician.', see: 'A service call is made in Projects, linked to the complaint.' },
+      { do: 'Click Resolve, choose the result and write what was done.' },
+    ] },
+    { title: 'Ask if the customer is happy', clicks: [
+      { do: 'Click Close with feedback, give the stars the customer gave and write what they said.', see: 'The rating counts in the figures at the top and in the report Complaints and Response.' },
+      { do: 'If the trouble is back, click Open again.' },
+    ] },
+  ], tips: ['When a complaint passes its time the manager gets a message. Categories, teams and times are set in CRM Settings › Complaints.'], terms: ['Lead', 'Contact'] },
   'crm:campaigns': { purpose: 'Marketing pushes such as an exhibition stand, an email offer or a WhatsApp broadcast, with what each cost and the enquiries, quotations and orders it brought in.', steps: [
     { title: 'Plan a campaign', clicks: [
       { do: 'Click New campaign. Name it, choose the channel and the dates, and enter the budget.' },
       { do: 'Tick the customer stages and cities to reach.', see: 'Will reach shows how many contacts who agreed to marketing it will go to.' },
-      { do: 'Write the message and click Create campaign.' },
+      { do: 'Click Narrow it down to reach only one customer group, buyers of a product, or customers who have not bought for a while.' },
+      { do: 'Pick a message template or write the message, then click Create campaign.' },
     ] },
     { title: 'Run it', clicks: [
-      { do: 'For an email or WhatsApp campaign, click Send while it is running.', see: 'The number of contacts reached is recorded.' },
+      { do: 'For an email or WhatsApp campaign, click Send while it is running, or Send later to choose a day and time.', see: 'You see how many messages are waiting, sent and failed. For WhatsApp you also see delivered and read.' },
+      { do: 'If some failed, open Who did not get it to see why. Correct the address, then click Try the failed ones again.' },
       { do: 'Record what you spend as the bills come in: type the amount and click Record spend.' },
       { do: 'When someone enquires because of it, choose the campaign under From campaign on the new enquiry.' },
     ] },
@@ -1350,6 +1447,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Watch the usage', clicks: [{ do: 'AI usage this month shows the tokens used against the limit, by user, and the latest questions.' }] },
   ], mistakes: ['Setting the limit too low. A typical question uses a few thousand tokens.'], flows: ['ai-ask'] },
   'settings:whatsapp': { purpose: 'Send invoices, quotations, statements and payment reminders to customers on WhatsApp. Connect by hand (your own WhatsApp opens with the message filled in) or through the Meta WhatsApp Cloud API (sent straight from PROfix with the PDF, with delivered and read ticks). Every message is logged.', steps: [
+    { title: 'Connect your own WhatsApp Business number (online system)', clicks: [
+      { do: 'Copy the phone number ID, the business account ID, a permanent access token and the app secret from your Meta app into the form, tick Send WhatsApp messages from PROfix, and click Save.', see: 'PROfix asks Meta for the number and shows On beside it.' },
+      { do: 'Enter the callback URL and the verify token shown below the form in Meta, so that answers and delivery reports come in.', see: 'Last heard from WhatsApp shows a time after the first message.' },
+      { do: 'Bring your approved templates in from CRM Settings › Message templates.' },
+    ] },
     { title: 'Connect', clicks: [
       { do: 'Open the Connection tab and choose Manual or Meta WhatsApp Cloud API.' },
       { do: 'Manual: enter your business WhatsApp number, choose the WhatsApp app or WhatsApp Web, and click Save and switch on.' },
@@ -1522,7 +1624,7 @@ for (const [k, add] of Object.entries(COMBINE_HELP)) {
 }
 
 // round 12: the eight standard reports get help written for each of them (UAT 15 Dec), and the glossary the words they use
-for (const [k, h] of Object.entries(REPORT_HELP)) SCREEN_HELP[k] = h
+for (const [k, h] of Object.entries({ ...REPORT_HELP, ...CRM_REPORT_HELP })) SCREEN_HELP[k] = h
 for (const g of REPORT_TERMS) if (!GLOSSARY.some(x => x.term === g.term)) GLOSSARY.push(g)
 
 /* 15 Dec: what changed today, added to the help above (nothing in it is replaced).
