@@ -12,14 +12,15 @@ import { badRequest, canBranch, forbidden, notFound, requireBranch, type Princip
  *
  * An activity is also seen by whoever sees the lead or the deal it is about, so its history is complete.
  */
-export type CrmTable = 'crm_lead' | 'deal' | 'crm_activity' | 'enquiry'
+export type CrmTable = 'crm_lead' | 'deal' | 'crm_activity' | 'enquiry' | 'crm_ticket'
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`
 const MY_TEAMS = (p: Principal, c: string) => `SELECT tm.user_id FROM crm_team t JOIN crm_team_member tm ON tm.company_id=t.company_id AND tm.team_id=t.id WHERE t.company_id=${c} AND t.active AND t.manager_id=${lit(p.userId)}`
 
 /** The rule for one alias (a table with company_id, branch_id, owner_id and created_by), or '' when this person sees every record.
- *  A deal also belongs to the people working on it beside its owner. */
+ *  A deal also belongs to the people working on it beside its owner, and a complaint to the team that looks after it. */
 function rule(p: Principal, a: string, table: CrmTable): string {
-  const helps = table === 'deal' ? ` OR EXISTS (SELECT 1 FROM deal_member dm WHERE dm.company_id=${a}.company_id AND dm.deal_id=${a}.id AND dm.user_id=${lit(p.userId)})` : ''
+  const helps = table === 'deal' ? ` OR EXISTS (SELECT 1 FROM deal_member dm WHERE dm.company_id=${a}.company_id AND dm.deal_id=${a}.id AND dm.user_id=${lit(p.userId)})`
+    : table === 'crm_ticket' ? ` OR EXISTS (SELECT 1 FROM crm_team t LEFT JOIN crm_team_member tm ON tm.company_id=t.company_id AND tm.team_id=t.id WHERE t.company_id=${a}.company_id AND t.id=${a}.team_id AND t.active AND (t.manager_id=${lit(p.userId)} OR tm.user_id=${lit(p.userId)}))` : ''
   const mine = `${a}.owner_id=${lit(p.userId)}${helps}`
   const parts: string[] = []
   if (p.branches !== 'all') parts.push(`(${a}.branch_id IS NULL${p.branches.length ? ` OR ${a}.branch_id IN (${p.branches.map(lit).join(',')})` : ''} OR ${mine})`)

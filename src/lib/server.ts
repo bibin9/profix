@@ -25,6 +25,7 @@ import { PARTY_PROFILE_KEYS } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
 import type { Contact, Campaign, Lead, Activity } from './crm'
+import type { Ticket } from './tickets'
 import type { LeadItem } from './crm'
 import type { Alike, LeadRow } from './leadTools'
 import type { BulkOutcome } from './selection'
@@ -158,7 +159,7 @@ export async function detectServer(): Promise<boolean> {
 
 export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; crmScope?: 'all' | 'team' | 'own'; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
-export type HistoryKind = 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
+export type HistoryKind = 'ticket' | 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
   | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt' | 'posting_draft' | 'lead' | 'activity'
 export interface SHistory { at: string; action: string; entity: string; userName: string | null; roleName: string | null; before: unknown; after: unknown; fromDoc?: { kind: HistoryKind; id: string; docNo: string }; stamp?: true; dateOnly?: true }
 export const historyOnServer = (kind: HistoryKind, id: string) => api<SHistory[]>('GET', `/history/${kind}/${encodeURIComponent(id)}`)
@@ -536,6 +537,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     estimates: only(may('projects'), () => api<SEstimate[]>('GET', '/estimates'), null),
     crmContacts: only(crm, () => api<Contact[]>('GET', '/contacts'), null), crmCampaigns: only(crm, () => api<SCampaign[]>('GET', '/campaigns'), null),
     crmLeads: only(crm, () => keptRows<SLead>('/leads', changes, l => l.created), null), leadRouting: only(crm, () => api<LeadRoutingS>('GET', '/lead-routing'), null), budgets: only(fin, () => api<{ rows: { year: string; account: string; cc: string; amount: string }[] }>('GET', '/budgets'), null), crmActs: only(crm, () => keptRows<SActivity>('/activities', changes, a => a.due), null),
+    crmTickets: only(crm, () => keptRows<Ticket>('/tickets', changes, x => x.opened), null),
     bankRules: only(fin, () => api<BankRule[]>('GET', '/bank-rules'), null), bankFeed: only(fin, () => api<SFeedLine[]>('GET', '/bank-feed'), null),
     recruit: only(hrv, () => api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: only(fin || proc, () => api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: only(fin, () => api<SAdvance[]>('GET', '/customer-advances'), []),
@@ -777,6 +779,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   { const bs = await early.budgets; if (bs) d.budgets = bs.rows.map(b => ({ id: `${b.year}:${b.account}:${b.cc}`, year: b.year, account: b.account, cc: b.cc, amount: Number(b.amount) })) }
   { const lr = await early.leadRouting; if (lr) d.leadRouting = { mode: lr.mode, owners: lr.owners, cityOwners: lr.cityOwners, next: lr.next, rules: lr.rules, ruleNext: lr.ruleNext } }
   if (acts) d.activities = made([acts], () => acts.map(mapActivity))
+  { const tks = await early.crmTickets; if (tks) d.tickets = tks }
   // bank rules and the bank statement lines read on Bank & Cash (finance)
   const [brs, feed] = await Promise.all([early.bankRules, early.bankFeed])
   if (brs) d.bankRules = brs

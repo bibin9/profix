@@ -30,6 +30,7 @@ export function opensWaiting(d: Data, x: { type: string; id: string }): DrawerSp
     case 'rfq': return has(d.rfqs) ? { kind: 'rfq', id: x.id } : null
     case 'expense_claim': return has(d.claims) ? { kind: 'claim', id: x.id } : null
     case 'crm_lead': return has(d.leads) ? { kind: 'lead', id: x.id } : null
+    case 'crm_ticket': return has(d.tickets) ? { kind: 'ticket', id: x.id } : null
     case 'deal': return has(d.deals) ? { kind: 'deal', id: x.id } : null
     case 'transfer': return has(d.transfers) ? { kind: 'transfer', id: x.id } : null
     default: return opens(d, x)

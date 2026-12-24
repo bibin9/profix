@@ -468,6 +468,7 @@ export interface Data {
   reminders?: import('./reminders').Reminder[]
   units?: import('./units').UnitDef[]; contacts?: import('./crm').Contact[]; campaigns?: import('./crm').Campaign[]
   leads?: import('./crm').Lead[]; activities?: import('./crm').Activity[]
+  /** Server: customers' complaints (CRM stage 3c). */ tickets?: import('./tickets').Ticket[]
   subcontractOrders?: import('./subcontract').SubcontractOrder[]
   pickLists?: import('./picking').PickList[]
   checkins?: import('./checkin').Checkin[]

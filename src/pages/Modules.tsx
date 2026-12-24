@@ -96,6 +96,7 @@ import type { Item, ModuleId } from '../lib/types'
 import { findItem } from '../drawers/common'
 import { MyWorkPage } from './MyWork'
 import { ConversationsPage } from './crm/Conversations'
+import { ComplaintsPage } from './crm/Complaints'
 import { Pipeline } from './Pipeline'
 import { PriceLists, SalesReturns } from './Selling'
 import { SalesmenPage, SalesmanReportsPage, LastRatesPage, OpeningStockPage, DamagePage, MonthlyAgeingPage, AmortizationPage, ChequePrintingPage } from './Trade'
@@ -789,6 +790,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'crm/contacts': return <ContactsPage />
     case 'crm/leads': return <LeadsPage />
     case 'crm/conversations': return <ConversationsPage />
+    case 'crm/complaints': return <ComplaintsPage />
     case 'crm/my-work': return <MyWorkPage />
     case 'crm/activities': return <ActivitiesPage />
     case 'crm/forecast': return <ForecastPage />

@@ -139,9 +139,9 @@ const ActIn = z.object({
   ...DoneIn,
 })
 /** Answered instead of the rows written since when the list has to be read whole: no list has -1 rows. */
-const READ_ALL = { rows: [], total: -1, parts: -1 }
+export const READ_ALL = { rows: [], total: -1, parts: -1 }
 /** A team leader sees the records of the team: who is in it changed, so other records are seen though none was written. */
-const teamsMoved = async (tx: Tx, p: Principal, at: string) => p.crmScope === 'team'
+export const teamsMoved = async (tx: Tx, p: Principal, at: string, always = false) => (p.crmScope === 'team' || always)
   && !!(await tx.query(`SELECT 1 FROM crm_team t WHERE t.company_id=$1 AND ${newer('t', '$2')} UNION ALL SELECT 1 FROM crm_team_member m WHERE m.company_id=$1 AND ${newer('m', '$2')} LIMIT 1`, [p.companyId, at])).rowCount
 
 /** The date of a repeating activity after `last`: counted from its first date, and never in the past (days missed are not caught up). */

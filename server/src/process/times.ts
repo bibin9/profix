@@ -16,7 +16,7 @@ import { mayOpen } from './progress.js'
 
 /** Whose time it is: the company's own people, the customer, the supplier, or the days a supplier allows for payment. */
 export type Whose = 'team' | 'customer' | 'supplier' | 'terms'
-export type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave' | 'crm_lead' | 'deal'
+export type DocKind = 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer' | 'expense_claim' | 'leave' | 'crm_lead' | 'deal' | 'crm_ticket'
 interface Wait { id: string; what: string; whose: Whose; kind: DocKind; sql: string }
 
 const AUDIT = (entity: string, actions: string, fn: 'min' | 'max' = 'min') => `(SELECT ${fn}(a.at) FROM audit_log a WHERE a.company_id=x.company_id AND a.entity='${entity}' AND a.entity_id=x.id AND a.action IN (${actions}))`
@@ -168,6 +168,9 @@ export const CRM_MOMENTS: Record<string, string> = {
     FROM quotation x WHERE x.company_id=$1 AND x.status IN ('ready','sent')`,
   invoice_overdue: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, x.branch_id AS branch, ${DAY_OF('x.due_date + 1')} AS s, NULL::timestamptz AS e, x.paid + x.credited < x.total AND ${DAY_OF('x.due_date + 1')} <= now() AS waits
     FROM sales_invoice x WHERE x.company_id=$1 AND x.total > 0 AND x.paid + x.credited < x.total`,
+  // CRM stage 3c: complaints. The time of one that waits for the customer does not run.
+  ticket_new: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, x.opened_at AS s, NULL::timestamptz AS e, x.status='New' AS waits FROM crm_ticket x WHERE x.company_id=$1 AND x.status <> 'Cancelled'`,
+  ticket_late: `SELECT x.id, x.doc_no AS no, ${PARTY('customer_id')} AS party, ${CRM_BRANCH} AS branch, x.due_at AS s, NULL::timestamptz AS e, x.status IN ('New','In progress') AND x.due_at <= now() AS waits FROM crm_ticket x WHERE x.company_id=$1 AND x.status IN ('New','In progress')`,
   // the last invoice of each customer: a new one starts the count again
   customer_quiet: `SELECT x.id, x.no, x.party, x.branch, x.s, NULL::timestamptz AS e, true AS waits FROM (
       SELECT DISTINCT ON (v.customer_id) v.id, v.doc_no AS no, c.name AS party, v.branch_id AS branch, ${DAY_OF('v.doc_date')} AS s FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
@@ -176,6 +179,7 @@ export const CRM_MOMENTS: Record<string, string> = {
 
 /** Claims and leave are no part of a chain of documents: their own lists say who may read them. */
 export const mayRead = (p: Principal, kind: DocKind) => {
+  if (kind === 'crm_ticket') return isScreenBased(p.perms) ? screenCan(p.perms, SCREEN_PATHS['tickets']!.screen!, 'view') : can(p, 'crm', 'view')
   if (kind === 'crm_lead') return isScreenBased(p.perms) ? screenCan(p.perms, SCREEN_PATHS['leads']!.screen!, 'view') : can(p, 'crm', 'view')
   if (kind !== 'expense_claim' && kind !== 'leave') return mayOpen(p, kind)
   const screen = SCREEN_PATHS[kind === 'leave' ? 'leaves' : 'expense-claims']?.screen
@@ -239,7 +243,7 @@ export async function times(tx: Tx, p: Principal, q: { flow: Flow; branchId?: st
       for (const x of sorted) {
         if (docs.length >= most) break
         if ((w.kind === 'sales_invoice' || w.kind === 'purchase_bill') && !await docVisible(tx, p, w.kind, x.doc.id)) { hidden++; continue }
-        if ((w.kind === 'crm_lead' || w.kind === 'deal') && !await crmVisible(tx, p, w.kind, x.doc.id)) { hidden++; continue }
+        if ((w.kind === 'crm_lead' || w.kind === 'deal' || w.kind === 'crm_ticket') && !await crmVisible(tx, p, w.kind, x.doc.id)) { hidden++; continue }
         docs.push({ type: w.kind, id: x.doc.id, no: x.doc.no, party: x.doc.party ?? '', hours: Math.round(x.h * 100) / 100 })
       }
       return { docs, hidden }

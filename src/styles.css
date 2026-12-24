@@ -4425,3 +4425,12 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .cmp-sent > div { padding-block: 6px; }
 .toolbar input[data-testid="conv-search"] { flex: 1; min-width: 200px; max-width: 420px; }
 .conv-row .badge { margin-inline-end: 6px; }
+/* CRM stage 3c: complaints */
+.pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.stars { display: inline-flex; gap: 2px; vertical-align: middle; }
+.stars .star { color: var(--line-strong, #9aa5b1); background: none; border: 0; padding: 4px; cursor: pointer; }
+.stars .star.on, .stars .star.on svg { color: #b45309; fill: currentColor; }
+.small-stars .star { padding: 0; cursor: default; }
+.note-add { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
+.note-add textarea { width: 100%; }
+.note-list li + li { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }

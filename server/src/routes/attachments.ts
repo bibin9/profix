@@ -43,6 +43,8 @@ const TYPES = {
   return_request: ['return_request', 'finance', ['finance', 'procurement'], true],
   // BR-104 stage 3 (22 Dec): files attached to a posting draft; on Submit they move to the posted document
   posting_draft: ['posting_draft', 'sales', ['sales', 'finance', 'procurement', 'inventory'], true],
+  // CRM stage 3c: photos and papers of a customer's complaint
+  ticket: ['crm_ticket', 'crm', ['crm'], false],
 } as const satisfies Record<string, readonly [string, ModuleId, readonly ModuleId[], boolean | 'wh']>
 type DocType = keyof typeof TYPES
 const DocTypeZ = z.enum(Object.keys(TYPES) as [DocType, ...DocType[]])
@@ -84,6 +86,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
     if (!r) throw notFound('Document')
     // an enquiry follows the CRM's rule: branch, team and owner (CRM stage 0)
     if (t === 'enquiry') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'enquiry', id, 'Document'))
+    if (t === 'ticket') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'crm_ticket', id, 'Document'))
     if (r.b && !canBranch(p, r.b)) throw forbidden('That document is in a branch you do not have access to.')
   }
 

@@ -42,7 +42,7 @@ after(async () => teardown?.())
 test('the CRM is its own flow with nothing switched on; what does not fit is refused; only an administrator changes it', async () => {
   const s = await ok(req('GET', '/process/setup', 'layla'))
   const f = s.catalog.flows.find((x: R) => x.id === 'crm'); assert.deepEqual(f.steps.map((x: R) => x.id), ['lead', 'deal', 'quote', 'care']); assert.ok(f.steps.every((x: R) => x.gate === null))
-  assert.equal(s.catalog.triggers.filter((t: R) => t.flow === 'crm').length, 8); assert.equal(s.catalog.crmPositions[0].id, 'sales_manager'); assert.ok(!s.catalog.positions.some((p: R) => p.id === 'sales_manager'), 'it approves nothing')
+  assert.equal(s.catalog.triggers.filter((t: R) => t.flow === 'crm').length, 10); assert.equal(s.catalog.crmPositions[0].id, 'sales_manager'); assert.ok(!s.catalog.positions.some((p: R) => p.id === 'sales_manager'), 'it approves nothing')
   await lead(); await deal(); assert.deepEqual(await run(), { made: 0, failed: 0, moved: 0 })
   const me = { maker: true }
   await refused(save([auto('a', 'lead', { ...me, act: 'followup' })]), /kind of follow-up/)
@@ -155,4 +155,15 @@ test('assignment rules: the first that fits, in turn; people who left are passed
   await owner.query('UPDATE app_user SET active=false WHERE id=$1', [U.yousuf]); assert.equal((await lead({ ...free, source: 'Exhibition', city: 'Sharjah' })).ownerId, U.aisha); await owner.query('UPDATE app_user SET active=true WHERE id=$1', [U.yousuf])
   // an older screen that knows no rules leaves them, and the usual way serves the rest
   const r = await ok(put(undefined, { mode: 'round-robin', owners: ['Aisha Karim'] })); assert.equal(r.rules.length, 3); assert.equal((await lead(free)).ownerId, U.aisha)
+})
+
+test('a complaint: a new one nobody starts on is told to the sales manager, and one past its time gets a follow-up for its owner', async () => {
+  await publish([auto('fresh', 'ticket_new', { positions: ['sales_manager'], days: 1, act: 'notify', title: 'A complaint waits' }), auto('late', 'ticket_late', { maker: true, act: 'followup', followUp: 'Call', title: 'Call the customer' })])
+  const make = () => ok(req('POST', '/tickets', 'layla', { customerId: cust, subject: 'Broken lamp', category: 'faulty', priority: 'High', ownerId: U.aisha, branchId: 'BR-DXB' }))
+  const a = await make(), started = await make(), waits = await make()
+  await ok(req('POST', `/tickets/${started.id}/start`, 'aisha', {})); await ok(req('POST', `/tickets/${waits.id}/wait`, 'aisha', { note: 'Photos' }))
+  await owner.query(`UPDATE crm_ticket SET opened_at=opened_at - interval '2 days', due_at=due_at - interval '2 days' WHERE id = ANY($1)`, [[a.id, started.id, waits.id]]); await run(); await run()
+  assert.deepEqual((await made(a.id)).map(t => t.trigger_id).sort(), ['ticket_late', 'ticket_new']); assert.deepEqual((await made(started.id)).map(t => t.trigger_id), ['ticket_late']); assert.equal((await made(waits.id)).length, 0, 'it waits for the customer')
+  assert.equal((await told('arjun')).filter(m => m.doc_id === a.id && m.event === 'crm.told').length, 1)
+  const c = (await acts('customer', cust)).filter(x => x.subject.startsWith('Call the customer')); assert.equal(c.length, 2); assert.ok(c.every(x => x.type === 'Call' && x.ownerId === U.aisha))
 })

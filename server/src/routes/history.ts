@@ -38,6 +38,8 @@ export const DOCS = {
   // CRM stage 2e: who a lead or an activity belonged to, and who gave it to whom
   lead: { table: 'crm_lead', entities: ['lead'], view: ['crm'], branches: 'ARRAY[]::text[]', stamps: [['created_by', null, 'create']] },
   activity: { table: 'crm_activity', entities: ['activity'], view: ['crm'], branches: 'ARRAY[]::text[]', stamps: [['created_by', null, 'create']] },
+  // CRM stage 3c: a customer's complaint
+  ticket: { table: 'crm_ticket', entities: ['ticket'], view: ['crm'], branches: 'ARRAY[]::text[]', stamps: [['created_by', 'created_at', 'create']] },
   purchase_order: { table: 'purchase_order', entities: ['purchase_order'], view: ['procurement'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
   purchase_bill: { table: 'purchase_bill', entities: ['purchase_bill'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
   supplier_payment: { table: 'supplier_payment', entities: ['supplier_payment'], view: ['finance'], branches: B, stamps: [['posted_by', 'posted_at', 'post']] },
@@ -67,7 +69,7 @@ const BY_ENTITY = new Map<string, HistoryKind>(Object.entries(DOCS).flatMap(([k,
 
 const mayView = (p: Principal, d: DocDef) => d.view.some(m => can(p, m, 'view')) && (!d.wholeCompany || p.branches === 'all')
 /** A CRM record follows the CRM's rule: branch, team and owner (CRM stage 0). */
-const CRM_TABLE: Partial<Record<HistoryKind, CrmTable>> = { enquiry: 'enquiry', deal: 'deal', lead: 'crm_lead', activity: 'crm_activity' }
+const CRM_TABLE: Partial<Record<HistoryKind, CrmTable>> = { enquiry: 'enquiry', deal: 'deal', lead: 'crm_lead', activity: 'crm_activity', ticket: 'crm_ticket' }
 const crmOk = async (tx: Tx, p: Principal, k: HistoryKind, id: string) => { const table = CRM_TABLE[k]; return !table || crmVisible(tx, p, table, id) }
 const branchOk = (p: Principal, bs: (string | null)[]) => {
   const named = bs.filter((b): b is string => !!b)
@@ -87,7 +89,7 @@ export interface HistoryRow {
 
 async function readDoc(tx: Tx, companyId: string, d: DocDef, id: string) {
   const sel = d.stamps.map(([u, t], i) => `t.${u} AS u${i}, ${t ? `t.${t}` : `NULL::timestamptz`} AS t${i}`).join(', ')
-  const dateCol = d.table === 'payroll_run' ? `NULL::date` : d.table === 'journal' ? 't.journal_date' : ['deal', 'crm_lead', 'crm_activity'].includes(d.table) ? 't.created' : d.table === 'pdc' ? 't.received_on' : 't.doc_date'
+  const dateCol = d.table === 'payroll_run' ? `NULL::date` : d.table === 'journal' ? 't.journal_date' : ['deal', 'crm_lead', 'crm_activity'].includes(d.table) ? 't.created' : d.table === 'crm_ticket' ? 't.opened_at::date' : d.table === 'pdc' ? 't.received_on' : 't.doc_date'
   return (await tx.query<Record<string, unknown>>(
     // a manual journal is known on the screens, and in the trail, by its source id (the journal row has its own)
     `SELECT ${d.table === 'posting_draft' ? 't.draft_no' : 't.doc_no'} AS "docNo", ${d.branches} AS branches, ${dateCol} AS "docDate", ${d.table === 'journal' ? `ARRAY[t.id, t.source_id]` : `ARRAY[t.id]`} AS keys${sel ? `, ${sel}` : ''}

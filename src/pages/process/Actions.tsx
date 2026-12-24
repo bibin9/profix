@@ -16,6 +16,7 @@ import { newId, type Names } from './Rules'
 /** What is usually asked at each step, and of whom: the form opens with it, and all of it can be changed. */
 const USUAL: Record<string, { title: string; roles?: string[]; maker?: true; days?: number; act?: 'followup' | 'notify'; positions?: Automation['positions'] }> = {
   // CRM stage 2a: these are the salesperson's own follow-ups, so they are planned in the CRM; the sales manager is only told
+  'crm:ticket_new': { title: 'A new complaint waits', positions: ['sales_manager'], days: 1, act: 'notify' }, 'crm:ticket_late': { title: 'A complaint is past its time', maker: true, act: 'followup' },
   'crm:lead': { title: 'A new lead has not been contacted yet', positions: ['sales_manager'], days: 1, act: 'notify' }, 'crm:lead_open': { title: 'Follow up the lead', maker: true, days: 7, act: 'followup' },
   'crm:deal_quiet': { title: 'Follow up the deal', maker: true, days: 7, act: 'followup' }, 'crm:deal_late': { title: 'Ask the customer when they decide', maker: true, act: 'followup' },
   'crm:deal_lost': { title: 'Ask the customer why we lost', maker: true, days: 1, act: 'followup' }, 'crm:quote_expiring': { title: 'Follow up the quotation before it expires', maker: true, days: 3, act: 'followup' },

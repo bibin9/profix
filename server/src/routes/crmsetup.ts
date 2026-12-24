@@ -6,6 +6,7 @@ import { audit } from '../audit.js'
 import { badRequest, can, canBranch, conflict, forbidden, notFound, permsCan, type Perms, type Principal } from '../access.js'
 import { crmLimits, outcomesOf, ownersAllowed, stagesOf, type Outcome, type CrmTable, type Stage } from '../crmAccess.js'
 import { me } from '../app.js'
+import { PRIORITIES, ticketSetup } from '../tickets.js'
 
 /* CRM Settings (CRM BRD, stage 0): the company's own deal stages, its sales teams, and matching the owner names typed
    before owners were users. Every CRM screen reads GET /crm-setup; changing it needs CRM post and export (a sales manager). */
@@ -44,7 +45,8 @@ export async function crmSetupRoutes(app: FastifyInstance) {
         .map(u => ({ id: u.id, name: u.name }))
       // who may work on a deal beside its owner: anyone who works in the CRM or in sales, also in another team or branch
       const colleagues = users.filter(u => u.agent || permsCan(u.perms, 'crm', 'view') || permsCan(u.perms, 'sales', 'view')).map(u => ({ id: u.id, name: u.name }))
-      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), outcomes: await outcomesOf(tx, p.companyId), scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
+      return { stages, teams: mayEdit(p) ? await teamsOf(tx, p.companyId) : [], people, colleagues, ...await crmLimits(tx, p.companyId), outcomes: await outcomesOf(tx, p.companyId), tickets: await ticketSetup(tx, p.companyId),
+        ticketTeams: (await tx.query('SELECT id, name FROM crm_team WHERE company_id=$1 AND active ORDER BY lower(name)', [p.companyId])).rows, scope: p.crmScope ?? 'all', canEdit: mayEdit(p) }
     })
   })
 
@@ -112,6 +114,30 @@ export async function crmSetupRoutes(app: FastifyInstance) {
       await tx.query('INSERT INTO crm_setting (company_id, outcomes) VALUES ($1,$2) ON CONFLICT (company_id) DO UPDATE SET outcomes=$2', [p.companyId, JSON.stringify(next)])
       await audit(tx, p, 'update', 'crm_outcomes', p.companyId, { outcomes: before }, { outcomes: next }, req.ip)
       return { outcomes: await outcomesOf(tx, p.companyId) }
+    })
+  })
+
+  /** CRM stage 3c: the categories of complaints with the team each goes to, the hours to resolve by priority, and when the manager is told. */
+  app.put('/crm-setup/tickets', async req => {
+    const p = me(req); manage(p)
+    const Hours = z.number().int('Enter whole hours.').min(1, 'Enter 1 to 2,000 hours.').max(2000, 'Enter 1 to 2,000 hours.')
+    const b = z.object({ categories: z.array(z.object({ id: z.string().trim().max(60).default(''), label: z.string().trim().min(1, 'Name every category.').max(60, 'A category can be up to 60 letters.'), teamId: z.string().nullable().default(null), active: z.boolean().default(true) })).min(1).max(40, 'Keep up to 40 categories.'),
+      hours: z.object({ Urgent: Hours, High: Hours, Medium: Hours, Low: Hours }), escalateHours: z.number().int('Enter whole hours.').min(0, 'Enter 0 to 720 hours.').max(720, 'Enter 0 to 720 hours.').nullable() }).parse(req.body)
+    const labels = b.categories.map(c => c.label.toLowerCase()), twice = b.categories.find((c, i) => labels.indexOf(c.label.toLowerCase()) !== i)
+    if (twice) throw badRequest(`There are two categories called ${twice.label}. Give each its own name.`)
+    if (!b.categories.some(c => c.active)) throw badRequest('Keep at least one category in use.')
+    if (PRIORITIES.some((x, i) => i && b.hours[x] < b.hours[PRIORITIES[i - 1]!])) throw badRequest('A more urgent complaint cannot have more time than a less urgent one.')
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`crm_tickets:${p.companyId}`])
+      const teams = new Set((await teamsOf(tx, p.companyId)).filter(t => t.active).map(t => t.id)), before = await ticketSetup(tx, p.companyId), known = new Map(before.categories.map(c => [c.id, c])), ids = new Set<string>()
+      if (b.categories.some(c => c.teamId && !teams.has(c.teamId) && known.get(c.id)?.teamId !== c.teamId)) throw badRequest('Choose one of the sales teams in use.')
+      const categories = b.categories.map(c => { const id = c.id && !ids.has(c.id) ? c.id : randomUUID(); ids.add(id); return { ...c, id } })
+      const left = before.categories.find(c => !ids.has(c.id))
+      if (left && (await tx.query('SELECT 1 FROM crm_ticket WHERE company_id=$1 AND category=$2 LIMIT 1', [p.companyId, left.id])).rowCount) throw conflict(`${left.label} has complaints. Switch it off instead of removing it.`)
+      await tx.query('INSERT INTO crm_setting (company_id, ticket_categories, ticket_hours, ticket_escalate_hours) VALUES ($1,$2,$3,$4) ON CONFLICT (company_id) DO UPDATE SET ticket_categories=$2, ticket_hours=$3, ticket_escalate_hours=$4', [p.companyId, JSON.stringify(categories), JSON.stringify(b.hours), b.escalateHours])
+      const next = await ticketSetup(tx, p.companyId)
+      await audit(tx, p, 'update', 'crm_tickets', p.companyId, before, next, req.ip)
+      return next
     })
   })
 

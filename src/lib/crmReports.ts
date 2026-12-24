@@ -7,6 +7,7 @@ import { dealValue, quoteExpired, type Index } from './engine'
 import { activities, campaigns, campaignStatus, dealTouched, leads, partyOf, relatedLabel, contacts, type Activity, type Campaign, type Lead } from './crm'
 import { wonOn } from './crmplus'
 import { stageLabel, stageProb } from './stages'
+import { categoryName, hoursTaken, inTime, isLate, statusWord, tickets } from './tickets'
 import { salesmanName, salesmenOf } from './trade'
 import { profitLines, type ProfitLine } from '../reports/mis/profit'
 import { addDays, daysBetween, round2, today } from './util'
@@ -22,7 +23,7 @@ export const scopePeople = (d: Data): Set<string> | null => (d.crmSetup && d.crm
 const seesPerson = (d: Data) => { const s = scopePeople(d); return (name: string) => !s || s.has(name) }
 /** Everyone who can stand on a CRM report, for its Salesperson filter. */
 export function crmPeople(d: Data): string[] {
-  const all = [...leads(d).map(x => x.owner), ...d.deals.map(x => x.owner), ...activities(d).map(x => x.owner), ...salesmenOf(d).filter(s => s.active).map(s => s.name), ...(d.crmSetup?.people ?? []).map(p => p.name)]
+  const all = [...leads(d).map(x => x.owner), ...d.deals.map(x => x.owner), ...activities(d).map(x => x.owner), ...tickets(d).map(x => x.owner ?? ''), ...salesmenOf(d).filter(s => s.active).map(s => s.name), ...(d.crmSetup?.people ?? []).map(p => p.name)]
   const sees = seesPerson(d)
   return [...new Set(all)].filter(n => n && n !== 'Unassigned' && sees(n)).sort((a, b) => a.localeCompare(b))
 }
@@ -264,6 +265,17 @@ export function campaignRows(idx: Index, f: CrmFilter, on = today()): CampaignRo
     const r = campaignTrace(d, c), responses = r.leads + r.enquiries
     return { id: c.id, no: c.no, name: c.name, channel: c.channel, start: c.start, end: c.end, status: campaignStatus(c, on), budget: c.budget, spent: c.spent, ...r, responses, costEach: responses ? round2(c.spent / responses) : null, back: c.spent ? round2(r.won / c.spent) : null, roi: c.spent ? (r.won - c.spent) / c.spent : null }
   }).sort((a, b) => b.start.localeCompare(a.start))
+}
+
+/* ---------------- complaints (stage 3c) ---------------- */
+export interface ComplaintRow { id: string; no: string; opened: string; month: string; customer: string; subject: string; category: string; priority: string; owner: string; team: string; item: string; status: string; branch: string; resolved: string | null; hours: number | null
+  done: 0 | 1; onTime: 0 | 1; late: 0 | 1; escalated: 0 | 1; reopened: number; result: string; rating: number | null; warranty: 0 | 1 }
+/** Complaints by the day they were recorded, with what became of each until now. */
+export function complaintRows(idx: Index, f: CrmFilter, now = Date.now()): ComplaintRow[] {
+  const d = idx.data, bit = (x: unknown) => (x ? 1 : 0) as 0 | 1
+  return tickets(d).filter(x => x.status !== 'Cancelled' && x.opened >= f.from && x.opened <= f.to && inBranch(f, x.branchId ?? undefined) && isCust(f, x.customerId) && inCity(f, custCity(idx, x.customerId)) && byPerson(f, person(x.owner ?? undefined)) && (isAll(f.sku) || x.sku === f.sku)).map(x => ({
+    id: x.id, no: x.no, opened: x.opened, month: monthOf(x.opened), customer: x.customerName, subject: x.subject, category: categoryName(d, x.category), priority: x.priority, owner: person(x.owner ?? undefined), team: x.team ?? 'No team', item: x.sku ? `${x.sku} · ${idx.items.get(x.sku)?.name ?? ''}` : '', status: statusWord(x.status), branch: branchName(idx, x.branchId ?? undefined),
+    resolved: x.resolvedOn, hours: hoursTaken(x), done: bit(x.resolvedAt), onTime: bit(inTime(x)), late: bit(isLate(x, now)), escalated: bit(x.escalatedAt), reopened: x.reopened, result: x.result ?? '', rating: x.rating, warranty: bit(x.warranty) })).sort((a, b) => b.opened.localeCompare(a.opened) || b.no.localeCompare(a.no))
 }
 
 /* ---------------- salespeople ---------------- */

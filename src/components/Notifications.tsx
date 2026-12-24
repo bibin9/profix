@@ -70,6 +70,8 @@ export function Notifications() {
       if (s.event === 'crm.reminder') { navigate({ module: 'crm', page: 'my-work' } as Route); return }
       // an automatic message of the CRM: the lead, deal, quotation or invoice it is about
       if (s.event === 'crm.told') { const to = s.docType && s.docId ? opensWaiting(idx.data, { type: s.docType, id: s.docId }) : null; if (to) openDrawer(to); else navigate({ module: 'crm', page: 'my-work' } as Route); return }
+      // a complaint given to someone, or past its time
+      if (s.docType === 'crm_ticket' && s.docId && s.event !== 'task.made') { openDrawer({ kind: 'ticket', id: s.docId }); return }
       if (s.event === 'crm.overdue') { navigate({ module: 'crm', page: 'activities' } as Route); return }
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })

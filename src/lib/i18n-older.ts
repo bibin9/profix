@@ -70,4 +70,8 @@ export const OLDER_COUNT_AR: Record<string, { one: string; two: string; few: str
   request: { one: 'طلب واحد', two: 'طلبان', few: '{n} طلبات', many: '{n} طلباً' },
   receipt: { one: 'سند قبض واحد', two: 'سندا قبض', few: '{n} سندات قبض', many: '{n} سند قبض' },
   payment: { one: 'دفعة واحدة', two: 'دفعتان', few: '{n} دفعات', many: '{n} دفعة' },
+  complaint: { one: 'شكوى واحدة', two: 'شكويان', few: '{n} شكاوى', many: '{n} شكوى' },
+  'time opened again': { one: 'أُعيد فتحها مرة واحدة', two: 'أُعيد فتحها مرتين', few: 'أُعيد فتحها {n} مرات', many: 'أُعيد فتحها {n} مرة' },
+  hour: { one: 'ساعة واحدة', two: 'ساعتان', few: '{n} ساعات', many: '{n} ساعة' },
+  minute: { one: 'دقيقة واحدة', two: 'دقيقتان', few: '{n} دقائق', many: '{n} دقيقة' },
 }

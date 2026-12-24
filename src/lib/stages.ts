@@ -11,7 +11,8 @@ export interface CrmSetup { stages: DealStageDef[]; teams: CrmTeam[]; people: { 
   /** Server: everyone who may work on a deal beside its owner. */ colleagues?: { id: string; name: string }[]
   /** An open deal with nothing happening for this many days is inactive (14 unless set). */ inactiveDays?: number
   /** Server: days after its date an open activity is reported to the team's manager; 0 never (2 unless set). */ escalateDays?: number
-  /** What may come of an activity, and the follow-up each books (lib/outcomes; the usual list unless set). */ outcomes?: import('./outcomes').Outcome[] }
+  /** What may come of an activity, and the follow-up each books (lib/outcomes; the usual list unless set). */ outcomes?: import('./outcomes').Outcome[]
+  /** Server: the categories of complaints, the hours to resolve and when the manager is told; and the teams one can go to. */ tickets?: import('./tickets').TicketSetup; ticketTeams?: { id: string; name: string }[] }
 export const DEFAULT_STAGES: DealStageDef[] = [
   { key: 'Lead', label: 'Lead', probability: 10, committed: false, active: true }, { key: 'Qualified', label: 'Qualified', probability: 25, committed: false, active: true },
   { key: 'Proposal', label: 'Proposal', probability: 50, committed: false, active: true }, { key: 'Negotiation', label: 'Negotiation', probability: 75, committed: true, active: true },

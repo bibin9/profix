@@ -76,7 +76,7 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   estimate: { label: 'Estimate' }, recurring_profile: { label: 'Recurring document' }, fixed_asset: { label: 'Fixed asset' }, expense_claim: { label: 'Expense claim' },
   expense_claim_line: { label: 'Expense claim', parent: { table: 'expense_claim', fk: 'claim_id' } }, budget: { label: 'Budget' }, interco_charge: { label: 'Inter-company charge' },
   bank_rule: { label: 'Bank rule' }, bank_rec: { label: 'Bank reconciliation' }, bank_rec_cleared: { label: 'Bank reconciliation' }, bank_feed_line: { label: 'Bank statement line' },
-  amortization: { label: 'Prepaid / amortisation schedule' }, crm_lead: { label: 'Lead' }, crm_activity: { label: 'CRM activity' }, crm_team: { label: 'CRM team' }, payment_reminder: { label: 'Payment reminder' }, portal_access: { label: 'Customer portal access' },
+  amortization: { label: 'Prepaid / amortisation schedule' }, crm_lead: { label: 'Lead' }, crm_activity: { label: 'CRM activity' }, crm_ticket: { label: 'Complaint' }, crm_team: { label: 'CRM team' }, payment_reminder: { label: 'Payment reminder' }, portal_access: { label: 'Customer portal access' },
   party_advance: { label: 'Advance' }, advance_application: { label: 'Advance applied' }, staff_advance: { label: 'Staff advance' }, final_settlement: { label: 'Final settlement' },
   opening_batch: { label: 'Opening balances' }, salesman_profile: { label: 'Salesman' }, employee: { label: 'Employee' },
 }

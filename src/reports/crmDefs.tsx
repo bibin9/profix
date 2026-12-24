@@ -7,7 +7,7 @@ import { t, tf } from '../lib/i18n'
 import type { Filters } from '../lib/types'
 import type { Col, Row } from '../components/DataTable'
 import { fmtAED, fmtQty } from '../lib/util'
-import { campaignRows, customerValueRows, dealAgeRows, followRows, funnelRows, funnelSteps, leadRows, lostRows, personRows, quietRows, quoteRows, retentionRows, type CrmFilter } from '../lib/crmReports'
+import { campaignRows, complaintRows, customerValueRows, dealAgeRows, followRows, funnelRows, funnelSteps, leadRows, lostRows, personRows, quietRows, quoteRows, retentionRows, type CrmFilter } from '../lib/crmReports'
 import type { BuildCtx, ReportDef } from './defs'
 import { chartFrom, rw } from './reportBits'
 
@@ -251,4 +251,22 @@ const customerValue: ReportDef = {
   rowOpen: r => ({ kind: 'party', type: 'customers', id: r.id }),
 }
 
-export const CRM_REPORT_DEFS: ReportDef[] = [leadConversion, sources, funnel, dealAge, lost, quotes, person, followUps, campaignReturn, inactive, retention, customerValue]
+const complaints: ReportDef = {
+  id: 'crm-complaints', title: 'Complaints and Response', short: 'Complaints', defaultDays: 90, defaultGroupBy: 'category', noWarehouse: true,
+  description: 'Complaints that came in during the period, how long they took, whether they were resolved in time and what the customers thought.',
+  method: 'Complaints are counted by the day they were recorded; cancelled ones are left out. The time to resolve is counted in hours, without the time spent waiting for the customer. In time means resolved within the time set for its priority. One opened again counts from its last solution.',
+  filters: ['range', 'branch', 'customer', 'sku', 'person', 'city'],
+  build: ({ idx, f }) => {
+    const rows = id(complaintRows(idx, crm(f)))
+    return { rows, groupable: ['category', 'owner', 'team', 'customer', 'priority', 'status', 'result', 'item', 'month', 'branch'],
+      facts: rs => [{ id: 'intime', label: 'Resolved in time', value: percent(share('onTime', 'done')(rs)), note: t('of those resolved') }, { id: 'late', label: 'Past their time', value: fmtQty(total(rs, 'late')), note: t('still open') }, { id: 'hours', label: 'Average hours to resolve', value: number(average('hours')(rs)) }, { id: 'rating', label: 'Customer rating', value: number(average('rating')(rs)), note: t('out of 5') }],
+      chart: drawn({ title: 'Complaints by category', kind: 'bar', segmentKey: 'category', valueType: 'count', ...count(rows, 'category') }),
+      cols: [{ key: 'no', label: 'Complaint', locked: true }, { key: 'opened', label: 'Opened', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Subject' }, words('category', 'Category'), words('priority', 'Priority'), words('owner', 'Handled by'), words('team', 'Team', { defaultHidden: true }), { key: 'item', label: 'Item', defaultHidden: true }, words('status', 'Status'),
+        { key: 'resolved', label: 'Resolved on', type: 'date' }, { key: 'hours', label: 'Hours to resolve', type: 'num', total: true, totalFn: average('hours') }, tick('done', 'Resolved', { defaultHidden: true }), tick('onTime', 'In time', { render: r => (r.done ? t(r.onTime ? 'Yes' : 'No') : <span className="muted">—</span>) }), rate('In time %', 'onTime', 'done', 'Resolved in time divided by those resolved'), tick('late', 'Past its time'), tick('escalated', 'Manager told', { defaultHidden: true }), { key: 'reopened', label: 'Opened again', type: 'num', total: true, defaultHidden: true },
+        words('result', 'Result'), { key: 'rating', label: 'Rating', type: 'num', total: true, totalFn: average('rating') }, tick('warranty', 'Under warranty', { defaultHidden: true }), { key: 'month', label: 'Month', defaultHidden: true }, words('branch', 'Branch', { defaultHidden: true })],
+      empty: 'No complaints in this period for the selected filters.' }
+  },
+  rowOpen: r => ({ kind: 'ticket', id: r.id }),
+}
+
+export const CRM_REPORT_DEFS: ReportDef[] = [leadConversion, sources, funnel, dealAge, lost, quotes, person, followUps, campaignReturn, inactive, retention, customerValue, complaints]

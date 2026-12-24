@@ -7,6 +7,7 @@ import { sweep } from './process/engine.js'
 import { tick } from './process/actions.js'
 import { sendAllMessages } from './messages.js'
 import { crmSweep } from './crmReminders.js'
+import { ticketSweep } from './tickets.js'
 import { sendAllDue } from './process/outbox.js'
 import { sendAllLinks } from './process/links.js'
 import { publishDue } from './process/versions.js'
@@ -100,6 +101,9 @@ setInterval(async () => {
   try {
     const ids = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT crm_companies_due() AS id')).rows.map(r => r.id))
     for (const id of ids) await withCompany(db, id, tx => crmSweep(tx, id)).catch(e => console.error(`CRM reminders failed for ${id}:`, (e as Error).message))
+    // CRM stage 3c: customer complaints past their time
+    const late = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT crm_tickets_due() AS id')).rows.map(r => r.id))
+    for (const id of late) await withCompany(db, id, tx => ticketSweep(tx, id)).catch(e => console.error(`Complaint times failed for ${id}:`, (e as Error).message))
   } catch (e) { console.error('CRM reminders failed:', (e as Error).message) } finally { reminding = false }
 }, 60_000).unref()
 

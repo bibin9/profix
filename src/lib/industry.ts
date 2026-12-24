@@ -69,7 +69,7 @@ export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
  *  amortization, expense claims, recruitment, estimates, and CRM leads, tasks and activities, campaigns and contacts. */
 export const NOT_ON_SERVER: string[] = ['settings:workflows']
 /** Screens that only exist with the server (they have nothing to save to in the offline demo): left out of the demo's menus. */
-export const ONLY_ON_SERVER: string[] = ['settings:process', 'crm:conversations']
+export const ONLY_ON_SERVER: string[] = ['settings:process', 'crm:conversations', 'crm:complaints', 'reports:crm-complaints']
 export const serverLacksPage = (m: ModuleId, p: string) => (ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))) || (!ON_SERVER && ONLY_ON_SERVER.includes(pageKey(m, p)))
 export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p)) || serverLacksPage(m, p)
 /** Screens and modules to switch off for a set of industries. */

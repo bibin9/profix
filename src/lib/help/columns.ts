@@ -5,6 +5,7 @@ import { helpKey } from './fields'
 
 export const COLUMN_HELP: Record<string, string> = {
   // the CRM reports (CRM stage 2c)
+  'handled-by': 'Who looks after this complaint. Left empty, the team picks it up: whoever clicks Start on it takes it.',
   'lead-number': 'The number of the lead. Click the row to open it.',
   'conversion-pct': 'The part of all the records in the group that ended well, until today. Shown on totals only.',
   'days-to-first-contact': 'Days from adding the lead to the first activity marked done for it. The total is the average.',

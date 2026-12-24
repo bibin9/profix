@@ -58,11 +58,11 @@ const ACTION: Record<string, string> = {
   submit: 'Submitted', sent: 'Sent to customer',
   discard: 'Discarded', decide: 'Decided', return: 'Returned', hold: 'Put on hold', release: 'Released',
   'draft.save': 'Saved as draft', 'draft.edit': 'Draft changed', 'draft.delete': 'Draft deleted', 'draft.submit': 'Submitted', 'draft.submit_refused': 'Submit refused, kept as draft', amend: 'Amended',
-  hand_over: 'Given to someone else', schedule: 'Scheduled', log: 'Logged', complete: 'Marked done', status: 'Status changed', merge: 'Merged',
+  start: 'Started', wait: 'Waiting for customer', resume: 'Continued', resolve: 'Resolved', visit: 'Service call made', hand_over: 'Given to someone else', schedule: 'Scheduled', log: 'Logged', complete: 'Marked done', status: 'Status changed', merge: 'Merged',
   approval_request: 'Sent for approval', send_back: 'Sent back for revision', approval_cancel: 'Approval request cancelled', publish: 'Published', retire: 'Retired',
 }
 const DOC_LABEL: Record<HistoryKind, string> = {
-  sales_invoice: 'invoice', sales_order: 'sales order', quotation: 'quotation', credit_note: 'credit note', customer_receipt: 'receipt', enquiry: 'enquiry', deal: 'deal', lead: 'lead', activity: 'activity',
+  sales_invoice: 'invoice', sales_order: 'sales order', quotation: 'quotation', credit_note: 'credit note', customer_receipt: 'receipt', enquiry: 'enquiry', deal: 'deal', lead: 'lead', activity: 'activity', ticket: 'complaint',
   purchase_order: 'purchase order', purchase_bill: 'bill', supplier_payment: 'payment', purchase_return: 'purchase return', transfer: 'transfer', adjustment: 'stock entry',
   journal: 'journal', contra: 'set-off', pdc: 'cheque', material_request: 'material request', rfq: 'request for quotation', letter_of_credit: 'letter of credit', payroll_run: 'payroll', return_request: 'return request', goods_receipt: 'goods receipt', posting_draft: 'draft',
 }

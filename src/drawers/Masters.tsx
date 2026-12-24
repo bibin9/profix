@@ -1,5 +1,6 @@
 import { ContactEdit } from '../components/ContactFields'
 import { ConversationPanel } from '../components/Conversation'
+import { CustomerTickets } from './Tickets'
 import { stageLabel } from '../lib/stages'
 import { tStatus, t as tx, tf } from '../lib/i18n'
 import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
@@ -949,6 +950,7 @@ function CustomerCrm({ id }: { id: string }) {
       {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="link small" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">No contacts yet. Add them under Masters › Contacts.</p>}
     </Section>
     <ActivityPanel kind="customer" id={id} />
+    <CustomerTickets id={id} />
     <ConversationPanel about={{ kind: 'customer', id }} />
     {fix && <ContactEdit c={fix} onClose={() => setFix(null)} />}
   </>

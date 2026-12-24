@@ -533,6 +533,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Inactive Customers', what: 'Customers with no invoice for more than 30 days, and those who never bought.', target: { page: ['reports', 'crm-inactive'] } },
     { name: 'Customer Retention', what: 'Month by month: customers kept from the month before, new, back again, and not kept.', target: { page: ['reports', 'crm-retention'] } },
     { name: 'Customer Lifetime Value', what: 'What each customer has been worth since their first invoice, and their yearly pace.', target: { page: ['reports', 'crm-customer-value'] } },
+    { name: 'Complaints and Response', what: 'Complaints of the period, how long they took, whether they were in time, and the customers\' ratings.', target: { page: ['reports', 'crm-complaints'] } },
   ] },
   { area: 'Buying', module: 'procurement', reports: [
     // 20 Dec, BR-111: every purchase document type on one page; the bill register (BR-45) and goods receipt register (BR-46) are its tabs

@@ -109,7 +109,7 @@ test('salesperson performance adds up from the other reports, and a limited role
 test('every CRM report is a screen, is listed once under All CRM reports, and hides cost it must not show', () => {
   const pages = new Set(MODULES.find(m => m.id === 'reports')!.pages.map(p => p.id)), listed = reportsInGroup('crm').flatMap(e => 'page' in e.target ? [e.target.page.join('/')] : [])
   const idx = buildIndex(seedData())
-  assert.equal(CRM_REPORT_DEFS.length, 12)
+  assert.equal(CRM_REPORT_DEFS.length, 13)
   for (const r of CRM_REPORT_DEFS) {
     assert.ok(pages.has(r.id), r.id); assert.ok(REPORTS.includes(r)); assert.equal(listed.filter(k => k === `reports/${r.id}`).length, 1, r.id)
     const o = r.build({ idx, f: { ...all, warehouse: 'all', category: 'all', group: 'all', segment: null }, open: () => {} })

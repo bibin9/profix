@@ -20,13 +20,13 @@ import { CRM_MOMENTS, mayRead, WAITS } from './times.js'
    its own, after the document was saved, so that nothing here can stop or slow a document. Each action runs once for a document
    (a unique key), and only for what happens after it was published. One that cannot be made is kept with the reason, to try again. */
 
-const PARTY: Partial<Record<Trigger['kind'], string>> = { deal: 'customer_id', quotation: 'customer_id', sales_order: 'customer_id', delivery_note: 'customer_id', sales_invoice: 'customer_id', purchase_order: 'supplier_id', goods_receipt: 'supplier_id', purchase_bill: 'supplier_id' }
-const TABLE: Record<Trigger['kind'], string> = { crm_lead: 'crm_lead', deal: 'deal', quotation: 'quotation', sales_order: 'sales_order', delivery_note: 'delivery_note', sales_invoice: 'sales_invoice', material_request: 'material_request', rfq: 'rfq', purchase_order: 'purchase_order', goods_receipt: 'goods_receipt', purchase_bill: 'purchase_bill', transfer: 'transfer', expense_claim: 'expense_claim', leave: 'leave_request' }
-const MAKER: Record<Trigger['kind'], string> = { crm_lead: 'owner_id', deal: 'owner_id', quotation: 'created_by', sales_order: 'created_by', delivery_note: 'posted_by', sales_invoice: 'posted_by', material_request: 'requested_by', rfq: 'created_by', purchase_order: 'created_by', goods_receipt: 'posted_by', purchase_bill: 'posted_by', transfer: 'created_by', expense_claim: 'created_by', leave: 'requested_by' }
+const PARTY: Partial<Record<Trigger['kind'], string>> = { crm_ticket: 'customer_id', deal: 'customer_id', quotation: 'customer_id', sales_order: 'customer_id', delivery_note: 'customer_id', sales_invoice: 'customer_id', purchase_order: 'supplier_id', goods_receipt: 'supplier_id', purchase_bill: 'supplier_id' }
+const TABLE: Record<Trigger['kind'], string> = { crm_ticket: 'crm_ticket', crm_lead: 'crm_lead', deal: 'deal', quotation: 'quotation', sales_order: 'sales_order', delivery_note: 'delivery_note', sales_invoice: 'sales_invoice', material_request: 'material_request', rfq: 'rfq', purchase_order: 'purchase_order', goods_receipt: 'goods_receipt', purchase_bill: 'purchase_bill', transfer: 'transfer', expense_claim: 'expense_claim', leave: 'leave_request' }
+const MAKER: Record<Trigger['kind'], string> = { crm_ticket: 'owner_id', crm_lead: 'owner_id', deal: 'owner_id', quotation: 'created_by', sales_order: 'created_by', delivery_note: 'posted_by', sales_invoice: 'posted_by', material_request: 'requested_by', rfq: 'created_by', purchase_order: 'created_by', goods_receipt: 'posted_by', purchase_bill: 'posted_by', transfer: 'created_by', expense_claim: 'created_by', leave: 'requested_by' }
 /** The total of a document, as "only from a total of" reads it: a lead's estimated value, a deal's amount or the sum of its lines. */
 const TOTAL = (kind: Trigger['kind']) => kind === 'crm_lead' ? 'd.est_value' : kind === 'deal' ? 'COALESCE(d.amount, (SELECT sum(l.qty * l.unit_price) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), 0) * COALESCE(d.fx_rate, 1)' : 'd.total'
 /** In the CRM the record belongs to its salesperson: the owner of the lead or deal, the deal's owner for its quotation, the salesman of an invoice or of its customer. */
-const SALESPERSON: Partial<Record<Trigger['kind'], string>> = { crm_lead: 'd.owner_id', deal: 'd.owner_id',
+const SALESPERSON: Partial<Record<Trigger['kind'], string>> = { crm_ticket: 'COALESCE(d.owner_id, d.created_by)', crm_lead: 'd.owner_id', deal: 'd.owner_id',
   quotation: `COALESCE((SELECT x.owner_id FROM deal x WHERE x.company_id=d.company_id AND x.quote_id=d.id AND x.owner_id IS NOT NULL LIMIT 1), d.created_by)`,
   sales_invoice: `COALESCE(d.salesman_id, (SELECT c.salesman_id FROM party c WHERE c.company_id=d.company_id AND c.id=d.customer_id), d.posted_by)` }
 const waitSql = (flow: Flow, id: string) => (flow === 'crm' ? CRM_MOMENTS[id] : undefined) ?? WAITS[flow]?.find(w => w.id === id)?.sql
@@ -237,7 +237,7 @@ const isFor = (p: Principal, t: Pick<TaskDb, 'user_ids' | 'role_ids' | 'branch_i
 /** The document may be opened: its list is this person's to read, its branch too, and it is not one kept for others. */
 async function opens(tx: Tx, p: Principal, t: Pick<TaskDb, 'doc_kind' | 'doc_id' | 'branch_id'>) {
   if (!mayRead(p, t.doc_kind)) return false
-  if (t.doc_kind === 'crm_lead' || t.doc_kind === 'deal') return crmVisible(tx, p, t.doc_kind, t.doc_id)
+  if (t.doc_kind === 'crm_lead' || t.doc_kind === 'deal' || t.doc_kind === 'crm_ticket') return crmVisible(tx, p, t.doc_kind, t.doc_id)
   if (!canBranch(p, t.branch_id)) return false
   return t.doc_kind !== 'sales_invoice' && t.doc_kind !== 'purchase_bill' || docVisible(tx, p, t.doc_kind, t.doc_id)
 }

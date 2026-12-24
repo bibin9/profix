@@ -922,6 +922,23 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open it, click Who is this? and choose the customer or the lead.', see: 'The messages move to its record.' },
     ] },
   ], tips: ['Answers on WhatsApp arrive here by themselves once your WhatsApp number is connected in Settings. Answers by email arrive in your own mailbox: write the important ones down with Note one.'], terms: ['Lead', 'Contact'] },
+  'crm:complaints': { purpose: 'What customers complained about, who handles each complaint and by when it has to be resolved. The most pressing come first.', steps: [
+    { title: 'Record a complaint', clicks: [
+      { do: 'Click New complaint, choose the customer, write what it is about and pick a category and a priority.', see: 'The time to resolve for that priority is shown under it.' },
+      { do: 'Choose the invoice or sales order it is about. Type a serial number to check the warranty.', see: 'Whether the unit is still under warranty.' },
+      { do: 'Leave Handled by empty to give it to the team of the category, then click Save complaint.', see: 'The manager of the team is told.' },
+    ] },
+    { title: 'Work on it', clicks: [
+      { do: 'Open it and click Start on it.', see: 'You are the one who handles it, and it says how much time is left.' },
+      { do: 'If you need something from the customer, click Wait for customer.', see: 'The time stands still until you click Continue.' },
+      { do: 'If someone has to go there, click Send a technician.', see: 'A service call is made in Projects, linked to the complaint.' },
+      { do: 'Click Resolve, choose the result and write what was done.' },
+    ] },
+    { title: 'Ask if the customer is happy', clicks: [
+      { do: 'Click Close with feedback, give the stars the customer gave and write what they said.', see: 'The rating counts in the figures at the top and in the report Complaints and Response.' },
+      { do: 'If the trouble is back, click Open again.' },
+    ] },
+  ], tips: ['When a complaint passes its time the manager gets a message. Categories, teams and times are set in CRM Settings › Complaints.'], terms: ['Lead', 'Contact'] },
   'crm:campaigns': { purpose: 'Marketing pushes such as an exhibition stand, an email offer or a WhatsApp broadcast, with what each cost and the enquiries, quotations and orders it brought in.', steps: [
     { title: 'Plan a campaign', clicks: [
       { do: 'Click New campaign. Name it, choose the channel and the dates, and enter the budget.' },
