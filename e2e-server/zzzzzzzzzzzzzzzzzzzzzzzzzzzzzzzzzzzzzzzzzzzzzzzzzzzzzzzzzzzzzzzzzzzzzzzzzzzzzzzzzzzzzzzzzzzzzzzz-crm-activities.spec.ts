@@ -92,6 +92,7 @@ test('owner: sees a colleague\'s work, and sets when an overdue one is reported'
 })
 
 test('sales: the reminder comes in the bell and opens My Work', async ({ page }) => {
+  test.setTimeout(150_000) // waits up to 80 seconds for the server's own look
   // due now: the server looks every minute
   const now = new Date(Date.now() + 4 * 3600e3 - 60e3).toISOString().slice(11, 16)
   await api.post('/api/activities', { data: { type: 'Call', subject: `Ring the hotel ${T}`, due: day(0), time: now, ownerId: aisha, owner: 'Aisha Karim', priority: 'Normal', related: { kind: 'customer', id: 'c5' }, remindMin: 0 } })
