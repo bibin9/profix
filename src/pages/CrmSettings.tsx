@@ -1,8 +1,10 @@
 /* CRM › CRM Settings (CRM stage 0): the pipeline stages, the sales teams, and, on the server, giving records whose owner
    was typed as a name to the right user. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Pencil, Plus, Save } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Plus, Save, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
+import type { Route } from '../lib/store'
+import { showFlow } from '../lib/process'
 import { t as tr, tf } from '../lib/i18n'
 import { crmLimitsOnServer, crmMatchOwnerOnServer, crmStagesOnServer, crmTeamOnServer, crmUnmatchedOnServer, type SUnmatched } from '../lib/server'
 import { saveInactiveDays, saveStages, saveTeam, stageDefs, stagesProblem, type CrmTeam, type DealStageDef } from '../lib/stages'
@@ -11,7 +13,7 @@ import { Badge, Btn, EmptyState, Field, Modal, PageHeader, Section } from '../co
 
 type Tab = 'stages' | 'teams' | 'owners'
 export function CrmSettingsPage() {
-  const { idx, server, can, branchesAllowed } = useApp()
+  const { idx, server, can, branchesAllowed, navigate } = useApp()
   const setup = idx.data.crmSetup
   const canEdit = server ? !!setup?.canEdit : can('crm', 'post') && can('crm', 'export')
   const mayMatch = server && canEdit && branchesAllowed === 'all' && setup?.scope === 'all'
@@ -23,7 +25,8 @@ export function CrmSettingsPage() {
         {([['stages', 'Pipeline stages'], ['teams', 'Sales teams'], ...(mayMatch ? [['owners', 'Match owners']] : [])] as [Tab, string][]).map(([k, label]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`crm-tab-${k}`}>{tr(label)}</button>)}
       </div>}
-      {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} /></> : tab === 'teams' ? <Teams /> : <Owners />}
+      {tab === 'stages' ? <><Stages canEdit={canEdit} /><Limits canEdit={canEdit} />{server && can('settings', 'create') && <Section title="Automatic actions" actions={<Btn size="sm" icon={<Workflow size={14} />} onClick={() => { showFlow('crm'); navigate({ module: 'settings', page: 'process' } as Route) }} data-testid="crm-auto-open">Open Workflow Studio</Btn>}>
+        <p className="small muted">{tr('What PROfix does by itself for leads, deals and customers, such as a follow-up before a quotation expires or a message when a new lead waits too long, is set in Workflow Studio, under CRM.')}</p></Section>}</> : tab === 'teams' ? <Teams /> : <Owners />}
     </div>
   )
 }

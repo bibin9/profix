@@ -221,7 +221,7 @@ export function saveLead(d: Data, p: LeadInput, by: string): Lead {
     audit(d, by, l.id, l.no, 'Lead updated')
     return l
   }
-  const routed = !clean.owner?.trim() || clean.owner === 'Unassigned' ? assignOwner(d, clean.city) : null
+  const routed = !clean.owner?.trim() || clean.owner === 'Unassigned' ? assignOwner(d, clean) : null
   const l: Lead = { ...clean, ...(routed ? { owner: routed.owner, assignedBy: routed.why } : { owner: clean.owner?.trim() || 'Unassigned' }), id: uid('lead'), no: nextNo(d, 'LD'), status: p.status ?? 'New', created: p.created ?? today() }
   ;(d.leads ??= []).push(l)
   audit(d, by, l.id, l.no, 'Lead created', `${l.name}${l.company ? `, ${l.company}` : ''} · ${l.source}${routed ? ` · assigned to ${l.owner}: ${routed.why}` : ''}`)

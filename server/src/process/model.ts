@@ -4,7 +4,7 @@ import * as core from '../workflow-core/index.js'
 /* Process Setup: the shape of a process definition, the shipped default (the flows exactly as they worked before
    Process Setup), and the catalogue the setup screen is drawn from. Nothing here reads the database. */
 
-export const FLOWS = ['sales', 'purchase', 'transfer', 'books', 'masters'] as const
+export const FLOWS = ['sales', 'purchase', 'transfer', 'books', 'masters', 'crm'] as const
 export type Flow = typeof FLOWS[number]
 export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** Workflow Studio 1B: documents that post to stock or the books. Each waits as its posting draft (posting_draft.doc_type). */
@@ -147,6 +147,9 @@ export const POSITIONS = [
   { id: 'department_head', label: 'Department head', help: 'of the sender’s department' },
 ] as const
 export type Position = typeof POSITIONS[number]['id']
+/** CRM stage 2a: who can also be asked by an automatic action of the CRM. It is no approver. */
+export const CRM_POSITIONS = [{ id: 'sales_manager', label: 'Sales manager', help: 'the manager of the salesperson’s team' }] as const
+export type AutoPosition = Position | typeof CRM_POSITIONS[number]['id']
 
 export const LevelZ = z.object({
   name: z.string().trim().max(60).default(''),
@@ -236,8 +239,17 @@ export const TRIGGERS = [
   { flow: 'books', id: 'expense_claim', step: 'expense_claim', label: 'Expense claim sent, not decided yet', event: 'expense_claim.sent', said: 'Expense claim sent', kind: 'expense_claim', amount: true, party: false },
   { flow: 'books', id: 'expense_paid', step: 'expense_claim', label: 'Expense claim approved, not paid yet', event: 'expense_claim.approved', said: 'Expense claim approved', kind: 'expense_claim', amount: true, party: false },
   { flow: 'books', id: 'leave', step: 'leave', label: 'Leave request sent, not decided yet', event: 'leave.sent', said: 'Leave request sent', kind: 'leave', amount: false, party: false },
-] as const satisfies readonly { flow: Flow; id: string; step: string; label: string; event: string; said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }[]
-export type Trigger = { flow: Flow; id: string; step: string; label: string; /** its name in a message to an outside system: never changed, others build on it */ event: string; /** the moment itself, for a message sent at once */ said: string; kind: typeof TRIGGERS[number]['kind']; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice' }
+  // CRM stage 2a. `before`: the days count down to its date. `again`: it may happen to the same record more than once
+  { flow: 'crm', id: 'lead', step: 'lead', label: 'New lead, not contacted yet', event: 'lead.created', said: 'New lead', kind: 'crm_lead', amount: true, party: false },
+  { flow: 'crm', id: 'lead_open', step: 'lead', label: 'Lead contacted, not converted or closed yet', event: 'lead.contacted', said: 'Lead contacted', kind: 'crm_lead', amount: true, party: false },
+  { flow: 'crm', id: 'deal_quiet', step: 'deal', label: 'Open deal with no follow-up planned', event: 'deal.quiet', said: 'Deal left without a follow-up', kind: 'deal', amount: true, party: true, again: true },
+  { flow: 'crm', id: 'deal_late', step: 'deal', label: 'Open deal past its expected close date', event: 'deal.late', said: 'Deal past its expected close date', kind: 'deal', amount: true, party: true, again: true },
+  { flow: 'crm', id: 'deal_lost', step: 'deal', label: 'Deal lost, customer not asked why yet', event: 'deal.lost', said: 'Deal lost', kind: 'deal', amount: true, party: true, again: true },
+  { flow: 'crm', id: 'quote_expiring', step: 'quote', label: 'Quotation about to expire, not ordered yet', event: 'quotation.expiring', said: 'Quotation about to expire', kind: 'quotation', amount: true, party: true, before: true },
+  { flow: 'crm', id: 'invoice_overdue', step: 'care', label: 'Sales invoice past its due date, not paid yet', event: 'invoice.overdue', said: 'Sales invoice past its due date', kind: 'sales_invoice', amount: true, party: true },
+  { flow: 'crm', id: 'customer_quiet', step: 'care', label: 'Customer has not bought again since the last invoice', event: 'customer.quiet', said: 'Last invoice of a customer', kind: 'sales_invoice', amount: false, party: true },
+] as const satisfies readonly { flow: Flow; id: string; step: string; label: string; event: string; said: string; kind: string; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice'; before?: true; again?: true }[]
+export type Trigger = { flow: Flow; id: string; step: string; label: string; /** its name in a message to an outside system: never changed, others build on it */ event: string; /** the moment itself, for a message sent at once */ said: string; kind: typeof TRIGGERS[number]['kind']; amount: boolean; party: boolean; draft?: 'delivery' | 'invoice'; /** the days count down to its date */ before?: true; /** may happen to the same record more than once */ again?: true }
 export const triggerOf = (flow: Flow, id: string): Trigger | undefined => TRIGGERS.find(t => t.flow === flow && t.id === id)
 export const AutomationZ = z.object({
   id: z.string().min(1).max(60),
@@ -246,7 +258,9 @@ export const AutomationZ = z.object({
   on: z.string(),
   /** 0: as soon as it happens; else once the document has waited this many days */
   days: z.number().int().min(0).max(365).default(0),
-  act: z.enum(['task', 'draft', 'send']).default('task'),
+  act: z.enum(['task', 'draft', 'send', 'followup', 'notify']).default('task'),
+  /** followup (CRM): what is planned for the salesperson; notify (CRM): a message only, nothing to do */
+  followUp: z.enum(['Call', 'Visit', 'Meeting', 'Email', 'Task']).optional(),
   /** send: the outside system that is told */
   link: z.string().min(1).max(80).optional(),
   title: z.string().trim().min(3, 'Say what is to be done (at least 3 characters).').max(120),
@@ -254,7 +268,7 @@ export const AutomationZ = z.object({
   maker: z.boolean().default(false),
   roles: z.array(z.string().min(1)).max(20).default([]),
   users: z.array(z.string().min(1)).max(50).default([]),
-  positions: z.array(z.enum(['reporting_manager', 'branch_manager', 'department_head'])).max(3).default([]),
+  positions: z.array(z.enum(['reporting_manager', 'branch_manager', 'department_head', 'sales_manager'])).max(4).default([]),
   groups: z.array(z.string().min(1)).max(20).default([]),
   /** to be done within this many days; left out: no date */
   due: z.number().int().min(0).max(365).optional(),
@@ -265,7 +279,7 @@ export const AutomationZ = z.object({
   amountFrom: z.number().min(0).max(1e12).optional(),
   branchIds: z.array(z.string().min(1)).max(100).optional(),
   partyIds: z.array(z.string().min(1)).max(100).optional(),
-}).strict().refine(a => a.act === 'send' ? !!a.link : !a.link, 'Choose the outside system.').refine(a => a.act === 'send' || a.maker || a.roles.length + a.users.length + a.positions.length + a.groups.length > 0, 'Choose who gets the task.')
+}).strict().refine(a => a.act === 'send' ? !!a.link : !a.link, 'Choose the outside system.').refine(a => (a.act === 'followup') === !!a.followUp, 'Choose the kind of follow-up.').refine(a => a.act === 'send' || a.maker || a.roles.length + a.users.length + a.positions.length + a.groups.length > 0, 'Choose who gets the task.')
 export type Automation = z.infer<typeof AutomationZ>
 
 export const NotifyZ = z.object({
@@ -407,6 +421,17 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'item', label: 'Item', modes: ['mandatory'], gate: 'item', locked: 'Built in: saved from the item form, or while making a document. A rule can ask for approval first.', help: {} },
     ],
   },
+  // CRM stage 2a: no approvals of its own (a quotation is approved in the sales flow); here is only what PROfix does by itself
+  crm: {
+    label: 'CRM',
+    rules: [],
+    steps: [
+      { id: 'lead', label: 'Lead', modes: ['mandatory'], locked: 'Built in: a new lead is given to a salesperson (CRM Settings, lead assignment), contacted, and converted to a customer or closed.', help: {} },
+      { id: 'deal', label: 'Deal', modes: ['mandatory'], locked: 'Built in: a deal moves through the stages of your pipeline until it is won or lost.', help: {} },
+      { id: 'quote', label: 'Quotation', modes: ['mandatory'], locked: 'Built in: the quotation is made and approved in the Sales flow. Here PROfix can remind before it expires.', help: {} },
+      { id: 'care', label: 'Customer after the sale', modes: ['mandatory'], locked: 'Built in: overdue invoices, and customers who have stopped buying.', help: {} },
+    ],
+  },
 }
 
 const APPROVAL_NOTIFY: Notify[] = [
@@ -533,6 +558,8 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     const t = triggerOf(flow, a.on) ?? bad(`“${a.title}”: choose when it happens.`)
     if (autos.has(a.id)) bad(`“${a.title}”: two of them have the same id.`)
     autos.add(a.id)
+    if ((a.act === 'followup' || a.act === 'notify' || a.positions.includes('sales_manager')) && flow !== 'crm') bad(`“${a.title}”: follow-ups, messages and the sales manager are only for the CRM.`)
+    if (t.before && !a.days) bad(`“${a.title}”: enter how many days before.`)
     if (a.act === 'draft' && !t.draft) bad(`“${a.title}”: PROfix cannot prepare a document at this step. Make a task instead.`)
     if (a.amountFrom !== undefined && !t.amount) bad(`“${a.title}”: these documents have no total to look at.`)
     if (a.partyIds?.length && !t.party) bad(`“${a.title}”: these documents have no customer or supplier.`)

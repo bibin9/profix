@@ -84,18 +84,31 @@ export function leadScore(d: Data, l: Lead, on = today()): { score: number; grad
 
 /* ================= lead assignment rules ================= */
 export type RoutingMode = 'round-robin' | 'by-city' | 'manual'
-export interface LeadRouting { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string>; next: number }
+/** CRM stage 2a: a rule tried before the usual way, from the top. Every condition that is set must fit the lead; its people take turns. */
+export interface LeadRule { id: string; name: string; sources: string[]; industries: string[]; cities: string[]; branchIds: string[]; minValue?: number | null; owners: string[] }
+export interface LeadRouting { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string>; next: number; rules?: LeadRule[]; ruleNext?: Record<string, number> }
+const sameText = (a: string, b?: string) => a.trim().toLowerCase() === (b ?? '').trim().toLowerCase()
+export const ruleFits = (r: LeadRule, l: RoutedLead) => (!r.sources.length || r.sources.some(x => sameText(x, l.source))) && (!r.industries.length || r.industries.some(x => sameText(x, l.industry)))
+  && (!r.cities.length || r.cities.some(x => sameText(x, l.city))) && (!r.branchIds.length || (!!l.branchId && r.branchIds.includes(l.branchId))) && (r.minValue == null || l.estValue >= r.minValue)
+export interface RoutedLead { source: string; industry?: string; city: string; branchId?: string | null; estValue: number }
 export const routing = (d: Data): LeadRouting => d.leadRouting ?? { mode: 'manual', owners: [], cityOwners: {}, next: 0 }
-export function saveRouting(d: Data, p: { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string> }, by: string) {
+export function saveRouting(d: Data, p: { mode: RoutingMode; owners: string[]; cityOwners: Record<string, string>; rules?: LeadRule[] }, by: string) {
   const owners = [...new Set(p.owners.map(o => o.trim()).filter(Boolean))]
   if (p.mode !== 'manual' && !owners.length) fail('Pick at least one salesperson to receive new leads.')
   const cityOwners = Object.fromEntries(Object.entries(p.cityOwners).filter(([c, o]) => c.trim() && o.trim()).map(([c, o]) => [c.trim(), o.trim()]))
-  d.leadRouting = { mode: p.mode, owners, cityOwners, next: Math.min(routing(d).next, Math.max(0, owners.length - 1)) }
+  for (const r of p.rules ?? []) if (!r.name.trim()) fail('Give each rule a name.'); else if (!r.owners.length) fail('Choose who gets the leads of each rule.')
+  d.leadRouting = { mode: p.mode, owners, cityOwners, next: Math.min(routing(d).next, Math.max(0, owners.length - 1)), rules: p.rules ?? routing(d).rules ?? [], ruleNext: routing(d).ruleNext ?? {} }
   audit(d, by, 'lead-routing', 'Lead assignment', 'Lead assignment rules saved', p.mode === 'manual' ? 'Manual' : `${p.mode}: ${owners.join(', ')}`)
 }
 /** Who a new lead with no owner goes to, and why. Moves the round-robin pointer on. */
-export function assignOwner(d: Data, city: string): { owner: string; why: string } | null {
-  const r = routing(d)
+export function assignOwner(d: Data, lead: RoutedLead): { owner: string; why: string } | null {
+  const r = routing(d), { city } = lead
+  const rule = r.rules?.find(x => ruleFits(x, lead))
+  if (rule) {
+    const at = (r.ruleNext?.[rule.id] ?? 0) % rule.owners.length
+    d.leadRouting = { ...r, ruleNext: { ...r.ruleNext, [rule.id]: (at + 1) % rule.owners.length } }
+    return { owner: rule.owners[at], why: `rule “${rule.name}”` }
+  }
   if (r.mode === 'manual' || !r.owners.length) return null
   if (r.mode === 'by-city') {
     const hit = Object.entries(r.cityOwners).find(([c]) => c.toLowerCase() === city.trim().toLowerCase())

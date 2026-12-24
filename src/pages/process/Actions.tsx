@@ -14,7 +14,12 @@ import { newId, type Names } from './Rules'
    for someone, the next document prepared as a draft, or a message to an outside system. Part of the setup, so it is a draft until published. */
 
 /** What is usually asked at each step, and of whom: the form opens with it, and all of it can be changed. */
-const USUAL: Record<string, { title: string; roles?: string[]; maker?: true; days?: number }> = {
+const USUAL: Record<string, { title: string; roles?: string[]; maker?: true; days?: number; act?: 'followup' | 'notify'; positions?: Automation['positions'] }> = {
+  // CRM stage 2a: these are the salesperson's own follow-ups, so they are planned in the CRM; the sales manager is only told
+  'crm:lead': { title: 'A new lead has not been contacted yet', positions: ['sales_manager'], days: 1, act: 'notify' }, 'crm:lead_open': { title: 'Follow up the lead', maker: true, days: 7, act: 'followup' },
+  'crm:deal_quiet': { title: 'Follow up the deal', maker: true, days: 7, act: 'followup' }, 'crm:deal_late': { title: 'Ask the customer when they decide', maker: true, act: 'followup' },
+  'crm:deal_lost': { title: 'Ask the customer why we lost', maker: true, days: 1, act: 'followup' }, 'crm:quote_expiring': { title: 'Follow up the quotation before it expires', maker: true, days: 3, act: 'followup' },
+  'crm:invoice_overdue': { title: 'Ask the customer for the overdue payment', roles: ['finance'] }, 'crm:customer_quiet': { title: 'Win the customer back', maker: true, days: 90, act: 'followup' },
   'sales:quotation': { title: 'Follow up the quotation with the customer', maker: true, days: 3 }, 'sales:sales_order': { title: 'Confirm the order, or cancel it', maker: true, days: 2 },
   'sales:delivery_note': { title: 'Pack and deliver the goods', roles: ['warehouse'] }, 'sales:invoice': { title: 'Invoice what was delivered', roles: ['finance'] }, 'sales:invoice_first': { title: 'Invoice the order', roles: ['finance'] },
   'sales:payment': { title: 'Ask the customer for the payment', roles: ['finance'], days: 30 },
@@ -23,13 +28,15 @@ const USUAL: Record<string, { title: string; roles?: string[]; maker?: true; day
   'transfer:dispatch': { title: 'Send the goods', roles: ['warehouse'] }, 'transfer:receive': { title: 'Count and receive the goods', roles: ['warehouse'], days: 1 },
   'books:expense_claim': { title: 'Decide the expense claim', roles: ['finance'], days: 1 }, 'books:expense_paid': { title: 'Pay the expense claim', roles: ['finance'], days: 2 }, 'books:leave': { title: 'Decide the leave request', roles: ['hr'], days: 1 },
 }
-const usual = (t: ActionTrigger, setup: Setup): Pick<Automation, 'title' | 'roles' | 'maker' | 'days'> => { const u = USUAL[`${t.flow}:${t.id}`]; return { title: tx(u?.title ?? ''), roles: (u?.roles ?? []).filter(r => setup.roles.some(x => x.id === r)), maker: !!u?.maker, days: u?.days ?? 0 } }
-const people = (a: Automation, n: Names) => [a.maker ? tx('the person who made it') : '', ...a.positions.map(x => tx(n.position(x))), ...a.roles.map(n.role), ...a.groups.map(n.group), ...a.users.map(n.user)].filter(Boolean).join(', ')
+/** 'Call' alone is a service call elsewhere, and reads so in Arabic. */
+const kindName = (k: string) => tx(k === 'Call' ? 'Phone call' : k)
+const usual = (t: ActionTrigger, setup: Setup): Pick<Automation, 'title' | 'roles' | 'maker' | 'days' | 'act' | 'followUp' | 'positions'> => { const u = USUAL[`${t.flow}:${t.id}`]; return { title: tx(u?.title ?? ''), roles: (u?.roles ?? []).filter(r => setup.roles.some(x => x.id === r)), maker: !!u?.maker, days: u?.days ?? 0, positions: u?.positions ?? [], act: u?.act ?? 'task', followUp: u?.act === 'followup' ? 'Call' : undefined } }
+const people = (a: Automation, n: Names, flow: Flow) => [a.maker ? tx(flow === 'crm' ? 'the salesperson' : 'the person who made it') : '', ...a.positions.map(x => tx(n.position(x))), ...a.roles.map(n.role), ...a.groups.map(n.group), ...a.users.map(n.user)].filter(Boolean).join(', ')
 /** One of them in words, as the list, the summary of a version and a comparison say it. */
 export function actionWords(a: Automation, triggers: ActionTrigger[], flow: Flow, n: Names, party: (id: string) => string): string {
   const t = triggers.find(t => t.flow === flow && t.id === a.on), when = tx((a.act === 'send' && !a.days ? t?.said : t?.label) ?? a.on)
-  return [`${when}, ${a.days ? a.days === 1 ? tx('after 1 day') : tf('after {n} days', { n: a.days }) : tx('at once')}`,
-    a.act === 'send' ? tf('tell {name}', { name: n.link(a.link ?? '') }) : a.act === 'draft' ? tf('prepare the draft and ask {who}', { who: people(a, n) }) : tf('a task for {who}', { who: people(a, n) }),
+  return [`${when}, ${t?.before ? a.days === 1 ? tx('1 day before') : tf('{n} days before', { n: a.days }) : a.days ? a.days === 1 ? tx('after 1 day') : tf('after {n} days', { n: a.days }) : tx('at once')}`,
+    a.act === 'send' ? tf('tell {name}', { name: n.link(a.link ?? '') }) : a.act === 'draft' ? tf('prepare the draft and ask {who}', { who: people(a, n, flow) }) : a.act === 'followup' ? tf('plan a follow-up ({kind}) for {who}', { kind: kindName(a.followUp ?? 'Call'), who: people(a, n, flow) }) : a.act === 'notify' ? tf('tell {name}', { name: people(a, n, flow) }) : tf('a task for {who}', { who: people(a, n, flow) }),
     a.due === undefined ? '' : a.due === 0 ? tx('due the same day') : a.due === 1 ? tx('due in 1 day') : tf('due in {n} days', { n: a.due }), a.amountFrom === undefined ? '' : tf('only from a total of AED {n}', { n: a.amountFrom.toLocaleString('en-US') }), a.branchIds?.length ? tf('only in {names}', { names: a.branchIds.map(n.branch).join(', ') }) : '',
     a.partyIds?.length ? tf('only for {names}', { names: a.partyIds.map(party).join(', ') }) : '', a.email ? tx('also by email') : '', a.stays ? tx('stays until it is marked done') : '', a.active ? '' : tx('switched off')].filter(Boolean).join(' · ')
 }
@@ -41,10 +48,10 @@ export function ActionsSection({ list, own, isCompany, ro, setup, flow, names, r
   const triggers = setup.catalog.triggers.filter(t => t.flow === flow)
   if (!triggers.length) return null
   const party = (id: string) => [...idx.data.customers, ...idx.data.suppliers, ...setup.parties].find(p => p.id === id)?.name ?? tx('a former customer or supplier')
-  const start = () => { const t = triggers.find(x => !list.some(a => a.on === x.id)) ?? triggers[0]!; setEdit({ index: -1, a: { id: newId(), active: true, on: t.id, act: 'task', users: [], positions: [], groups: [], ...usual(t, setup) } }) }
+  const start = () => { const t = triggers.find(x => !list.some(a => a.on === x.id)) ?? triggers[0]!; setEdit({ index: -1, a: { id: newId(), active: true, on: t.id, users: [], groups: [], ...usual(t, setup) } }) }
   return (
-    <Section title={<><ListTodo size={15} aria-hidden /> {tx('Automatic tasks')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={start} data-testid="ps-auto-new">Add</Btn>}>
-      <p className="small muted">{tx('PROfix asks someone to act when a document waits, prepares the next document as a draft, or tells an outside system. It never posts, approves or pays.')}</p>
+    <Section title={<><ListTodo size={15} aria-hidden /> {tx(flow === 'crm' ? 'Automatic actions' : 'Automatic tasks')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={start} data-testid="ps-auto-new">Add</Btn>}>
+      <p className="small muted">{tx(flow === 'crm' ? 'PROfix plans a follow-up for the salesperson, asks someone to act, or tells them, when a lead, deal or customer is left waiting. It counts from the day you publish. It never sends anything to a customer.' : 'PROfix asks someone to act when a document waits, prepares the next document as a draft, or tells an outside system. It never posts, approves or pays.')}</p>
       {!isCompany && <p className="small muted" data-testid="ps-auto-from">{own ? <>{tx('This branch has its own automatic tasks.')} <button className="link small" disabled={ro} onClick={() => onChange(null)} data-testid="ps-auto-company">{tx('Use the company’s instead')}</button></> : tx('These come from the company setup.')}</p>}
       {!list.length ? <p className="small muted" data-testid="ps-auto-empty">{tx('None yet. Everyone finds their own next step, as today.')}</p>
         : <ul className="ps-list" data-testid="ps-auto-list">{list.map((a, i) => <li key={a.id} className={a.active ? undefined : 'off'} data-testid={`ps-auto-${a.title}`}>
@@ -66,56 +73,60 @@ const whole = (v: string) => { const n = Math.floor(Number(v)); return v.trim() 
 /** One automatic task: when, what, for whom. What is seldom needed is under More choices. */
 function ActionPop({ first, isNew, triggers, setup, flow, names, party, isCompany, reload, onClose, onSave }: { first: Automation; isNew: boolean; triggers: ActionTrigger[]; setup: Setup; flow: Flow; names: Names; party: (id: string) => string; isCompany: boolean; reload: () => Promise<unknown>; onClose: () => void; onSave: (a: Automation) => void }) {
   const [a, setA] = useState<Automation>(first)
-  const [late, setLate] = useState(first.days > 0)
+  const [lateSet, setLate] = useState(first.days > 0)
   const [group, setGroup] = useState(false), [link, setLink] = useState<'new' | 'edit' | null>(null)
-  const send = a.act === 'send', to = setup.links.find(l => l.id === a.link)
+  const crm = flow === 'crm', plan = a.act === 'followup', told = a.act === 'notify', send = a.act === 'send', to = setup.links.find(l => l.id === a.link)
   // someone's own words, or people they chose, stay when another step is picked
-  const [touched, setTouched] = useState({ title: !isNew, who: !isNew, days: !isNew })
+  const [touched, setTouched] = useState({ title: !isNew, who: !isNew, days: !isNew, act: !isNew })
   const set = (patch: Partial<Automation>) => setA(x => ({ ...x, ...patch }))
-  const t = triggers.find(x => x.id === a.on)!
+  const t = triggers.find(x => x.id === a.on)!, late = lateSet || !!t.before
   const nobody = !a.maker && !a.roles.length && !a.users.length && !a.positions.length && !a.groups.length
   const who = (patch: Partial<Automation>) => { setTouched(x => ({ ...x, who: true })); set(patch) }
   const pick = (id: string) => {
     const n = triggers.find(x => x.id === id)!, u = usual(n, setup)
-    set({ on: id, ...(touched.title ? {} : { title: u.title }), ...(touched.who ? {} : { roles: u.roles, maker: u.maker }), ...(touched.days ? {} : { days: u.days }), ...(n.draft || a.act === 'send' ? {} : { act: 'task' as const }), ...(n.amount ? {} : { amountFrom: undefined }), ...(n.party ? {} : { partyIds: undefined }) })
+    set({ on: id, ...(touched.title ? {} : { title: u.title }), ...(touched.who ? {} : { roles: u.roles, maker: u.maker, positions: u.positions }), ...(crm && !touched.act && a.act !== 'send' ? { act: u.act, followUp: u.followUp } : {}), ...(touched.days ? {} : { days: u.days }), ...(n.draft || a.act === 'send' || crm ? {} : { act: 'task' as const }), ...(n.amount ? {} : { amountFrom: undefined }), ...(n.party ? {} : { partyIds: undefined }) })
     if (!touched.days) setLate(u.days > 0)
   }
-  const save = () => { const { due, amountFrom, branchIds, partyIds, email, stays, link: _l, ...rest } = a
+  const act = (x: Partial<Automation>) => { setTouched(v => ({ ...v, act: true })); set({ followUp: undefined, ...x }) }
+  const save = () => { const { followUp, due, amountFrom, branchIds, partyIds, email, stays, link: _l, ...rest } = a
     // a message has a name of its own and nobody to do it
     if (send) return onSave({ ...rest, link: to!.id, title: tf('Tell {name}: {what}', { name: to!.name, what: tx(late ? t.label : t.said) }).slice(0, 120), days: late ? a.days : 0, maker: false, roles: [], users: [], positions: [], groups: [], ...(amountFrom === undefined ? {} : { amountFrom }), ...(branchIds?.length ? { branchIds } : {}), ...(partyIds?.length ? { partyIds } : {}) })
-    onSave({ ...rest, title: a.title.trim(), days: late ? a.days : 0, ...(due === undefined ? {} : { due }), ...(amountFrom === undefined ? {} : { amountFrom }), ...(branchIds?.length ? { branchIds } : {}), ...(partyIds?.length ? { partyIds } : {}), ...(email ? { email } : {}), ...(stays ? { stays } : {}) }) }
-  const problem = send ? !to ? tx('Choose the outside system.') : late && !a.days ? tx('Enter after how many days.') : '' : a.title.trim().length < 3 ? tx('Say what is to be done.') : nobody ? tx('Choose who gets it.') : late && !a.days ? tx('Enter after how many days.') : ''
+    onSave({ ...rest, title: a.title.trim(), days: late ? a.days : 0, ...(plan ? { followUp: followUp ?? 'Call' } : {}), ...(due === undefined || told ? {} : { due }), ...(amountFrom === undefined ? {} : { amountFrom }), ...(branchIds?.length ? { branchIds } : {}), ...(partyIds?.length ? { partyIds } : {}), ...(email ? { email } : {}), ...(stays && !told && !plan ? { stays } : {}) }) }
+  const problem = send ? !to ? tx('Choose the outside system.') : late && !a.days ? tx('Enter after how many days.') : '' : a.title.trim().length < 3 ? tx('Say what is to be done.') : nobody ? tx('Choose who gets it.') : late && !a.days ? tx(t.before ? 'Enter how many days before.' : 'Enter after how many days.') : ''
   const [more] = useState(() => { const a = first; return !!(a.amountFrom !== undefined || a.branchIds?.length || a.partyIds?.length || a.email || a.stays || a.groups.length || a.users.length) })
   const check = (on: boolean, label: React.ReactNode, act: () => void, testid: string, key?: string) => <label key={key ?? testid} className="ps-check"><input type="checkbox" checked={on} onChange={act} data-testid={testid} /> {label}</label>
   return (
-    <Modal title={tx(isNew ? 'New automatic task' : 'Automatic task')} onClose={onClose} actions={<><Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={save} data-testid="ps-auto-save">Save</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
+    <Modal title={tx(crm ? isNew ? 'New automatic action' : 'Automatic action' : isNew ? 'New automatic task' : 'Automatic task')} onClose={onClose} actions={<><Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={save} data-testid="ps-auto-save">Save</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
       <div className="ps-pop ps-auto-pop" data-testid="ps-auto-pop">
         <Field label="When" required wide><select value={a.on} onChange={e => pick(e.target.value)} data-testid="ps-auto-on">{triggers.map(x => <option key={x.id} value={x.id}>{tx(send && !late ? x.said : x.label)}</option>)}</select></Field>
-        <Field label="How soon" wide><div className="ps-auto-soon">
+        {t.before ? <Field label="Days before" required hint={tx('How many days before the date PROfix acts.')}><input type="number" min={1} max={365} value={a.days || ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} data-testid="ps-auto-days" /></Field> : <Field label="How soon" wide><div className="ps-auto-soon">
           <label className="ps-check"><input type="radio" name="soon" checked={!late} onChange={() => { setTouched(x => ({ ...x, days: true })); setLate(false) }} data-testid="ps-auto-now" /> {tx('As soon as it happens')}</label>
           <label className="ps-check"><input type="radio" name="soon" checked={late} onChange={() => { setTouched(x => ({ ...x, days: true })); setLate(true); if (!a.days) set({ days: 1 }) }} data-testid="ps-auto-later" /> {tx('Only if it still waits after')}</label>
-          <span className="ps-auto-days"><input type="number" min={1} max={365} disabled={!late} value={late ? a.days || '' : ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} aria-label={tx('Days')} data-testid="ps-auto-days" /> {tx('days')}</span></div></Field>
+          <span className="ps-auto-days"><input type="number" min={1} max={365} disabled={!late} value={late ? a.days || '' : ''} onChange={e => { setTouched(x => ({ ...x, days: true })); set({ days: whole(e.target.value) ?? 0 }) }} aria-label={tx('Days')} data-testid="ps-auto-days" /> {tx('days')}</span></div></Field>}
         <Field label="What PROfix does" wide><div className="ps-checks">
-          <label className="ps-check"><input type="radio" name="act" checked={a.act === 'task'} onChange={() => set({ act: 'task' })} data-testid="ps-auto-act-task" /> {tx('Ask someone to do it')}</label>
+          {crm && <label className="ps-check"><input type="radio" name="act" checked={plan} onChange={() => act({ act: 'followup', followUp: 'Call' })} data-testid="ps-auto-act-followup" /> {tx('Plan a follow-up for the salesperson, in the CRM')}</label>}
+          <label className="ps-check"><input type="radio" name="act" checked={a.act === 'task'} onChange={() => act({ act: 'task' })} data-testid="ps-auto-act-task" /> {tx(crm ? 'Ask someone to do it, in My Tasks' : 'Ask someone to do it')}</label>
+          {crm && <label className="ps-check"><input type="radio" name="act" checked={told} onChange={() => act({ act: 'notify' })} data-testid="ps-auto-act-notify" /> {tx('Only tell someone, in the bell')}</label>}
           {t.draft && <label className="ps-check"><input type="radio" name="act" checked={a.act === 'draft'} onChange={() => set({ act: 'draft' })} data-testid="ps-auto-act-draft" /> {tx(t.draft === 'delivery' ? 'Prepare the delivery note as a draft, and ask someone to check and submit it' : 'Prepare the invoice as a draft, and ask someone to check and submit it')}</label>}
-          <label className="ps-check"><input type="radio" name="act" checked={send} onChange={() => { set({ act: 'send', link: a.link ?? (setup.links.length === 1 ? setup.links[0]!.id : undefined) }); if (!touched.days) setLate(false) }} data-testid="ps-auto-act-send" /> {tx('Tell an outside system, such as a delivery company or your website')}</label></div></Field>
+          <label className="ps-check"><input type="radio" name="act" checked={send} onChange={() => { act({ act: 'send', link: a.link ?? (setup.links.length === 1 ? setup.links[0]!.id : undefined) }); if (!touched.days) setLate(false) }} data-testid="ps-auto-act-send" /> {tx('Tell an outside system, such as a delivery company or your website')}</label></div></Field>
         {send && <Field label="Outside system" required wide hint={to && !to.active ? tx('It is switched off, so nothing is sent.') : undefined}><div className="ps-link-pick"><select value={a.link ?? ''} onChange={e => e.target.value === '+' ? setLink('new') : set({ link: e.target.value || undefined })} data-testid="ps-auto-link"><option value="">{tx('Choose')}</option>{setup.links.map(l => <option key={l.id} value={l.id}>{l.name}{l.active ? '' : ` (${tx('off')})`}</option>)}<option value="+">+ {tx('New outside system')}</option></select>
           {to && <Btn size="sm" onClick={() => setLink('edit')} data-testid="ps-auto-link-edit">{tx('Open')}</Btn>}</div></Field>}
-        {!send && <><Field label="What is to be done" required wide><input value={a.title} maxLength={120} onChange={e => { setTouched(x => ({ ...x, title: true })); set({ title: e.target.value }) }} data-testid="ps-auto-title" /></Field>
-        <Field label="Who gets it" required wide hint={tx('Any one of them can do it. Only people who work in the document’s branch are asked.')}><div className="ps-checks">
-          {check(a.maker, tx('The person who made the document'), () => who({ maker: !a.maker }), 'ps-auto-maker')}
+        {plan && <Field label="Kind of follow-up"><select value={a.followUp} onChange={e => set({ followUp: e.target.value as Automation['followUp'] })} data-testid="ps-auto-kind">{(['Call', 'Visit', 'Meeting', 'Email', 'Task'] as const).map(k => <option key={k} value={k}>{kindName(k)}</option>)}</select></Field>}
+        {!send && <><Field label={told ? 'What they are told' : 'What is to be done'} required wide><input value={a.title} maxLength={120} onChange={e => { setTouched(x => ({ ...x, title: true })); set({ title: e.target.value }) }} data-testid="ps-auto-title" /></Field>
+        <Field label="Who gets it" required wide hint={tx(plan ? 'It goes to the salesperson. Anyone else chosen gets it only when there is no salesperson, or they do not work in that branch.' : told ? 'All of them are told. Only people who work in its branch.' : 'Any one of them can do it. Only people who work in the document’s branch are asked.')}><div className="ps-checks">
+          {check(a.maker, tx(crm ? 'The salesperson' : 'The person who made the document'), () => who({ maker: !a.maker }), 'ps-auto-maker')}
           {setup.roles.map(r => check(a.roles.includes(r.id), r.name, () => who({ roles: tog(a.roles, r.id) }), `ps-auto-role-${r.id}`))}
-          {setup.catalog.positions.map(x => check(a.positions.includes(x.id), <>{tx(x.label)} <span className="muted small">({tx(x.help)})</span></>, () => who({ positions: tog(a.positions, x.id) }), `ps-auto-pos-${x.id}`))}</div></Field>
-        <Field label="Finish within (days)" hint={tx('Leave empty for no date. It then shows as overdue once the date has passed.')}><input type="number" min={0} max={365} value={a.due ?? ''} onChange={e => set({ due: whole(e.target.value) })} data-testid="ps-auto-due" /></Field></>}
+          {[...(crm ? setup.catalog.crmPositions ?? [] : []), ...setup.catalog.positions].map(x => check(a.positions.includes(x.id), <>{tx(x.label)} <span className="muted small">({tx(x.help)})</span></>, () => who({ positions: tog(a.positions, x.id) }), `ps-auto-pos-${x.id}`))}</div></Field>
+        {!told && <Field label="Finish within (days)" hint={tx(plan ? 'Leave empty: due the same day.' : 'Leave empty for no date. It then shows as overdue once the date has passed.')}><input type="number" min={0} max={365} value={a.due ?? ''} onChange={e => set({ due: whole(e.target.value) })} data-testid="ps-auto-due" /></Field>}</>}
         <details open={more || undefined} data-testid="ps-auto-more"><summary>{tx('More choices')}</summary>
           {!send && <><Field label="Or by group" wide><div className="ps-checks">{setup.groups.filter(g => g.active || a.groups.includes(g.id)).map(g => check(a.groups.includes(g.id), <>{g.name} <span className="muted small">({g.members.length})</span></>, () => who({ groups: tog(a.groups, g.id) }), `ps-auto-group-${g.name}`, g.id))}
             <button type="button" className="link small" onClick={e => { e.preventDefault(); setGroup(true) }} data-testid="ps-auto-group-new">+ New group</button></div></Field>
           <Field label="Or by named user" wide><div className="ps-checks">{setup.users.map(u => check(a.users.includes(u.id), <>{u.name} <span className="muted small">({setup.roles.find(q => q.id === u.roleId)?.name})</span></>, () => who({ users: tog(a.users, u.id) }), `ps-auto-user-${u.name}`, u.id))}</div></Field></>}
-          {t.amount && <Field label="Only from a total of (AED)" hint={tx('Leave empty for every document')}><input inputMode="decimal" value={a.amountFrom ?? ''} onChange={e => { const n = Number(e.target.value); set({ amountFrom: e.target.value.trim() === '' || !Number.isFinite(n) || n < 0 ? undefined : n }) }} data-testid="ps-auto-amount" /></Field>}
+          {t.amount && <Field label="Only from a total of (AED)" hint={tx(t.kind === 'crm_lead' ? 'The estimated value. Leave empty for every lead' : 'Leave empty for every document')}><input inputMode="decimal" value={a.amountFrom ?? ''} onChange={e => { const n = Number(e.target.value); set({ amountFrom: e.target.value.trim() === '' || !Number.isFinite(n) || n < 0 ? undefined : n }) }} data-testid="ps-auto-amount" /></Field>}
           {isCompany && setup.branches.length > 1 && <Field label="Only in these branches" wide hint={tx('None chosen: every branch')}><div className="ps-checks">{setup.branches.map(b => check(!!a.branchIds?.includes(b.id), b.name, () => set({ branchIds: tog(a.branchIds ?? [], b.id) }), `ps-auto-branch-${b.id}`))}</div></Field>}
           {t.party && <Field label={flow === 'purchase' ? 'Only for these suppliers' : 'Only for these customers'} wide hint={tx('None chosen: all of them')}><PartyPick vals={a.partyIds ?? []} onPick={v => set({ partyIds: tog(a.partyIds ?? [], v) })} docType={flow === 'purchase' ? 'purchase_order' : 'sales_order'} setup={setup} id="auto" /></Field>}
           <div className="ps-checks">{!send && check(!!a.email, <>{tx('Also tell them by email')}{setup.mailReady ? '' : ` (${tx('waits until email sending is on in Settings')})`}</>, () => set({ email: a.email ? undefined : true }), 'ps-auto-email')}
-            {!send && check(!!a.stays, tx('Keep it open until someone marks it done, even when the document has moved on'), () => set({ stays: a.stays ? undefined : true }), 'ps-auto-stays')}
+            {!send && !plan && !told && check(!!a.stays, tx('Keep it open until someone marks it done, even when the document has moved on'), () => set({ stays: a.stays ? undefined : true }), 'ps-auto-stays')}
             {check(!a.active, tx('Switched off for now'), () => set({ active: !a.active }), 'ps-auto-off')}</div>
         </details>
         <p className="ps-auto-says" data-testid="ps-auto-says">{problem ? <span className="ps-problems">{problem}</span> : actionWords({ ...a, days: late ? a.days : 0 }, triggers, flow, names, party)}</p>

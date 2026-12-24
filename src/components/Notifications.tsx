@@ -1,3 +1,4 @@
+import { opensWaiting } from '../lib/openDoc'
 import { ls } from '../lib/tenants'
 import { Art } from './Art'
 import { t, tf } from '../lib/i18n'
@@ -64,6 +65,8 @@ export function Notifications() {
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
       // an activity to do, or a colleague's overdue ones: My Work shows them
       if (s.event === 'crm.reminder') { navigate({ module: 'crm', page: 'my-work' } as Route); return }
+      // an automatic message of the CRM: the lead, deal, quotation or invoice it is about
+      if (s.event === 'crm.told') { const to = s.docType && s.docId ? opensWaiting(idx.data, { type: s.docType, id: s.docId }) : null; if (to) openDrawer(to); else navigate({ module: 'crm', page: 'my-work' } as Route); return }
       if (s.event === 'crm.overdue') { navigate({ module: 'crm', page: 'activities' } as Route); return }
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })

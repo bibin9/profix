@@ -39,6 +39,7 @@ import { DEC23_AR } from './i18n-dec23'
 import { HOMETABS_AR, HOMETABS_COUNT_AR } from './i18n-hometabs'
 import { DRAFTS_AR } from './i18n-drafts'
 import { STUDIO_AR } from './i18n-studio'
+import { CRM_AR } from './i18n-crm'
 import { READ_BILL_AR } from './i18n-readbill'
 import { CLASSIC_AR } from './i18n-classic'
 export type Lang = 'en' | 'ar'
@@ -231,6 +232,7 @@ for (const [k, v] of Object.entries(HOMETABS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(DRAFTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(STUDIO_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(CRM_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

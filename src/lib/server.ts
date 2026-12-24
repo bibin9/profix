@@ -760,7 +760,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   if (cmps) d.campaigns = cmps.map(mapCampaign)
   if (lds) d.leads = lds.map(mapLead)
   { const bs = await early.budgets; if (bs) d.budgets = bs.rows.map(b => ({ id: `${b.year}:${b.account}:${b.cc}`, year: b.year, account: b.account, cc: b.cc, amount: Number(b.amount) })) }
-  { const lr = await early.leadRouting; if (lr) d.leadRouting = { mode: lr.mode, owners: lr.owners, cityOwners: lr.cityOwners, next: lr.next } }
+  { const lr = await early.leadRouting; if (lr) d.leadRouting = { mode: lr.mode, owners: lr.owners, cityOwners: lr.cityOwners, next: lr.next, rules: lr.rules, ruleNext: lr.ruleNext } }
   if (acts) d.activities = acts.map(mapActivity)
   // bank rules and the bank statement lines read on Bank & Cash (finance)
   const [brs, feed] = await Promise.all([early.bankRules, early.bankFeed])
@@ -2080,8 +2080,8 @@ export const departmentsOnServer = () => api<{ departments: SDeptRow[]; titles: 
 export const renameDeptOnServer = (kind: 'department' | 'designation', from: string, to: string) => api<{ moved: number }>('POST', '/departments/rename', { kind, from, to })
 
 /* ---------------- lead assignment rules (full test 9 Dec) ---------------- */
-export interface LeadRoutingS { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number; canEdit: boolean }
-export const leadRoutingOnServer = (b: { mode: LeadRoutingS['mode']; owners: string[]; cityOwners: Record<string, string> }) => api<LeadRoutingS>('PUT', '/lead-routing', b)
+export interface LeadRoutingS { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number; rules: import('./crmplus').LeadRule[]; ruleNext: Record<string, number>; canEdit: boolean }
+export const leadRoutingOnServer = (b: { mode: LeadRoutingS['mode']; owners: string[]; cityOwners: Record<string, string>; rules: LeadRoutingS['rules'] }) => api<LeadRoutingS>('PUT', '/lead-routing', b)
 
 /* ---------------- budgets (full test 9 Dec) ---------------- */
 export const budgetsOnServer = (year: string, cc: string, lines: { account: string; amount: string }[]) => api<{ rows: unknown[] }>('PUT', '/budgets', { year, cc, lines })

@@ -5,6 +5,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'order-of-sales-documents': 'Which comes first when you sell: the delivery note, the invoice or the payment. The first choice is what the screens lead with; tick others to allow them too.',
   'still-to-invoice': 'What can go on this invoice now. Where the invoice comes first, this includes goods still in the store.',
   'use-a-saved-document': 'The number of a document already saved. The test then uses its own amount, lines, branch and sender. The document itself is not changed.',
+  'what-they-are-told': 'The message shown in the bell. The lead, deal or invoice it is about is added by itself.',
   'why-is-it-moved': 'The reason the approval goes to someone else, such as leave. It is kept in the audit log.',
   'when-is-it-asked': 'After the approval before it, or at the same time. Those asked at the same time are told together, and the document goes on when all of them have approved.',
   'which-approval-is-moved': 'The document waits for more than one approval now. Only the one you choose goes to the other person.',

@@ -75,14 +75,29 @@ async function touch(tx: Tx, companyId: string, kind: Act['relKind'], id: string
 
 
 /* Lead assignment rules (full test 9 Dec): who a new lead with no owner goes to, and why. Moves the turn on. */
-interface Routing { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number }
+/** CRM stage 2a: rules tried first, from the top. Every condition that is set must fit the lead; its people take turns. */
+const RuleZ = z.object({ id: z.string().trim().min(1).max(60), name: z.string().trim().min(1, 'Give each rule a name.').max(80), sources: z.array(z.string().max(60)).max(50).default([]), industries: z.array(z.string().max(60)).max(50).default([]),
+  cities: z.array(z.string().trim().min(1).max(60)).max(100).default([]), branchIds: z.array(z.string().max(80)).max(100).default([]), minValue: z.number().min(0).max(1e12).nullish(), owners: z.array(z.string().trim().min(1).max(80)).min(1, 'Choose who gets the leads of each rule.').max(50) }).strict()
+type LeadRule = z.infer<typeof RuleZ>
+interface Routing { mode: 'manual' | 'round-robin' | 'by-city'; owners: string[]; cityOwners: Record<string, string>; next: number; rules: LeadRule[]; ruleNext: Record<string, number> }
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const ruleFits = (r: LeadRule, l: { source: string; industry: string; city: string; branchId?: string | null; estValue: number }) => (!r.sources.length || r.sources.some(x => sameText(x, l.source))) && (!r.industries.length || r.industries.some(x => sameText(x, l.industry)))
+  && (!r.cities.length || r.cities.some(x => sameText(x, l.city))) && (!r.branchIds.length || !!l.branchId && r.branchIds.includes(l.branchId)) && (r.minValue == null || l.estValue >= r.minValue)
 async function routingOf(tx: Tx, companyId: string): Promise<Routing> {
-  const r = (await tx.query<{ mode: Routing['mode']; owners: string[]; city_owners: Record<string, string>; next: number }>('SELECT mode, owners, city_owners, next FROM lead_routing WHERE company_id=$1', [companyId])).rows[0]
-  return r ? { mode: r.mode, owners: r.owners, cityOwners: r.city_owners, next: r.next } : { mode: 'manual', owners: [], cityOwners: {}, next: 0 }
+  const r = (await tx.query<{ mode: Routing['mode']; owners: string[]; city_owners: Record<string, string>; next: number; rules: LeadRule[]; rule_next: Record<string, number> }>('SELECT mode, owners, city_owners, next, rules, rule_next FROM lead_routing WHERE company_id=$1', [companyId])).rows[0]
+  return r ? { mode: r.mode, owners: r.owners, cityOwners: r.city_owners, next: r.next, rules: r.rules, ruleNext: r.rule_next } : { mode: 'manual', owners: [], cityOwners: {}, next: 0, rules: [], ruleNext: {} }
 }
-async function assignOwner(tx: Tx, companyId: string, city: string): Promise<{ owner: string; why: string } | null> {
+async function assignOwner(tx: Tx, companyId: string, lead: Pick<LeadBody, 'source' | 'industry' | 'city' | 'branchId' | 'estValue'>): Promise<{ owner: string; why: string } | null> {
   await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`lead_routing:${companyId}`])
-  const r = await routingOf(tx, companyId)
+  const r = await routingOf(tx, companyId), { city } = lead
+  for (const rule of r.rules) if (ruleFits(rule, lead)) {
+    // someone who has left is passed over; a rule with nobody left is as if it were not there
+    const here = (await tx.query<{ name: string }>('SELECT name FROM app_user WHERE company_id=$1 AND active AND name = ANY($2)', [companyId, rule.owners])).rows.map(u => u.name), owners = rule.owners.filter(o => here.includes(o))
+    if (!owners.length) continue
+    const at = (r.ruleNext[rule.id] ?? 0) % owners.length
+    await tx.query('UPDATE lead_routing SET rule_next = rule_next || $2::jsonb WHERE company_id=$1', [companyId, JSON.stringify({ [rule.id]: (at + 1) % owners.length })])
+    return { owner: owners[at]!, why: `rule “${rule.name}”`.slice(0, 200) }
+  }
   if (r.mode === 'manual' || !r.owners.length) return null
   if (r.mode === 'by-city') {
     const hit = Object.entries(r.cityOwners).find(([c]) => c.toLowerCase() === city.trim().toLowerCase())
@@ -198,7 +213,7 @@ export async function addLead(tx: Tx, p: Principal, b: LeadBody, ip: string, how
   // (a role that keeps its own records only is always the owner of what it adds)
   let owner: Owner | null = null
   if (!b.ownerId && (!b.owner || b.owner === 'Unassigned') && p.crmScope !== 'own') {
-    const a = await assignOwner(tx, p.companyId, b.city)
+    const a = await assignOwner(tx, p.companyId, b)
     if (a) { const u = await userByName(tx, p.companyId, a.owner); owner = { id: u?.id ?? null, name: u?.name.slice(0, 80) ?? a.owner }; b.assignedBy = a.why }
   }
   owner ??= await ownerFor(tx, p, b)
@@ -342,19 +357,25 @@ export async function crmPlusRoutes(app: FastifyInstance) {
   app.put('/lead-routing', async req => {
     const p = me(req)
     requirePerm(p, 'crm', 'post')
-    const b = z.object({ mode: z.enum(['manual', 'round-robin', 'by-city']), owners: z.array(z.string().trim().max(80)).max(50), cityOwners: z.record(z.string().max(60), z.string().max(80)).default({}) }).parse(req.body)
+    const b = z.object({ mode: z.enum(['manual', 'round-robin', 'by-city']), owners: z.array(z.string().trim().max(80)).max(50), cityOwners: z.record(z.string().max(60), z.string().max(80)).default({}), /** left out: kept as they are */ rules: z.array(RuleZ).max(50).optional() }).parse(req.body)
+    if (b.rules && new Set(b.rules.map(r => r.id)).size !== b.rules.length) throw badRequest('Two rules have the same id.')
     const owners = [...new Set(b.owners.filter(Boolean))]
     if (b.mode !== 'manual' && !owners.length) throw badRequest('Pick at least one salesperson to receive new leads.')
     const cityOwners = Object.fromEntries(Object.entries(b.cityOwners).filter(([c, o]) => c.trim() && o.trim()).map(([c, o]) => [c.trim(), o.trim()]))
     return withCompany(db, p.companyId, async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`lead_routing:${p.companyId}`])
-      const before = await routingOf(tx, p.companyId)
+      const before = await routingOf(tx, p.companyId), rules = b.rules ?? before.rules
+      if (b.rules) for (const r of b.rules) {
+        const off = (await tx.query<{ n: string }>('SELECT o AS n FROM unnest($2::text[]) o WHERE NOT EXISTS (SELECT 1 FROM app_user u WHERE u.company_id=$1 AND u.active AND u.name=o)', [p.companyId, r.owners])).rows[0]
+        if (off) throw badRequest(`${r.name}: ${off.n} is not an active user. Choose someone else.`)
+        if (r.branchIds.length && (await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id = ANY($2)', [p.companyId, r.branchIds])).rowCount !== new Set(r.branchIds).size) throw badRequest(`${r.name}: one of the branches does not exist.`)
+      }
       const next = Math.min(before.next, Math.max(0, owners.length - 1))
-      await tx.query(`INSERT INTO lead_routing (company_id, mode, owners, city_owners, next, updated_by) VALUES ($1,$2,$3,$4,$5,$6)
-                      ON CONFLICT (company_id) DO UPDATE SET mode=$2, owners=$3, city_owners=$4, next=$5, updated_by=$6, updated_at=now()`,
-        [p.companyId, b.mode, JSON.stringify(owners), JSON.stringify(cityOwners), next, p.userId])
-      await audit(tx, p, 'update', 'lead_routing', p.companyId, before, { mode: b.mode, owners, cityOwners }, req.ip)
-      return { mode: b.mode, owners, cityOwners, next, canEdit: true }
+      await tx.query(`INSERT INTO lead_routing (company_id, mode, owners, city_owners, next, updated_by, rules) VALUES ($1,$2,$3,$4,$5,$6,$7)
+                      ON CONFLICT (company_id) DO UPDATE SET mode=$2, owners=$3, city_owners=$4, next=$5, updated_by=$6, rules=$7, updated_at=now()`,
+        [p.companyId, b.mode, JSON.stringify(owners), JSON.stringify(cityOwners), next, p.userId, JSON.stringify(rules)])
+      await audit(tx, p, 'update', 'lead_routing', p.companyId, before, { mode: b.mode, owners, cityOwners, rules }, req.ip)
+      return { mode: b.mode, owners, cityOwners, next, rules, ruleNext: before.ruleNext, canEdit: true }
     })
   })
 

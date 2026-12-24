@@ -113,7 +113,7 @@ export function LeadForm({ id }: { id?: string }) {
   const d = idx.data
   const existing = id ? leads(d).find(x => x.id === id) : undefined
   const me = useMeAsOwner()
-  const auto = routing(d).mode !== 'manual'
+  const auto = routing(d).mode !== 'manual' || !!routing(d).rules?.length
   const [f, setF] = useState<Omit<Lead, 'id' | 'no' | 'status' | 'created' | 'branchId'> & { status?: LeadStatus; branchId?: BranchPick; followUp?: string }>(existing ? { ...existing, ...(server ? { branchId: existing.branchId ?? null } : {}) } : { ...blankLead(''), ...(auto && d.crmSetup?.scope !== 'own' ? { owner: '' } : me) })
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(x => ({ ...x, [k]: v }))
   const save = () => {

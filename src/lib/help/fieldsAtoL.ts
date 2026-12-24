@@ -1,5 +1,9 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'cities': 'The cities or emirates this rule is for, with a comma between them. Capital letters do not matter. Empty: any city.',
+  'days-before': 'How many days before the date PROfix acts, such as 3 days before a quotation expires.',
+  'estimated-value-from': 'Only leads worth at least this much. Empty: any value.',
+  'kind-of-follow-up': 'What is planned for the salesperson: a call, a visit, a meeting, an email or another task. They can change it.',
   'compare': 'The version to start from. The list below says what changed from this one to the other.',
   'how-many-people': 'How many different people of those named must approve before this step is passed.',
   'group-is': 'Off keeps the group for old approvals but no rule can choose it any more.',
