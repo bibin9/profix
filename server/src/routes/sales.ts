@@ -192,14 +192,21 @@ async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: strin
    delivery notes; what they invoiced is not sent again from the order. */
 /** A delivery line (or what it billed) belongs to an order line: its own order (D14, several orders on one delivery note),
  *  else its delivery note's order, as before. Written so the order indexes still serve it. */
-const LINE_ORDER = (x: string, l: string) => `(${x}.so_id=${l}.doc_id OR (${x}.so_id IS NULL AND d.so_id=${l}.doc_id))`
-const DN_QTY = (l: string) => `(SELECT COALESCE(sum(dl.qty),0) FROM delivery_note_line dl JOIN delivery_note d ON d.company_id=dl.company_id AND d.id=dl.delivery_id
-   WHERE dl.company_id=${l}.company_id AND ${LINE_ORDER('dl', l)} AND d.invoice_id IS NULL AND dl.so_line_no=${l}.line_no)`
-const DN_INVOICED = (l: string) => `(SELECT COALESCE(sum(di.qty),0) FROM delivery_invoice di JOIN delivery_note d ON d.company_id=di.company_id AND d.id=di.delivery_id
-   WHERE di.company_id=${l}.company_id AND ${LINE_ORDER('di', l)} AND di.so_line_no=${l}.line_no)`
+const ofLine = (from: string, x: string, l: string, more: string) => {
+  const sum = (order: string) => `(SELECT COALESCE(sum(${x}.qty),0) FROM ${from} ${x} JOIN delivery_note d ON d.company_id=${x}.company_id AND d.id=${x}.delivery_id
+   WHERE ${x}.company_id=${l}.company_id AND ${order} AND ${x}.so_line_no=${l}.line_no${more})`
+  // two sums, not one with OR: each then finds its lines by an index instead of reading every delivery line of the company
+  // for every order line (performance report 24 Dec: the order list took 11 s and more)
+  return `(${sum(`${x}.so_id=${l}.doc_id`)} + ${sum(`${x}.so_id IS NULL AND d.so_id=${l}.doc_id`)})`
+}
+const DN_QTY = (l: string) => ofLine('delivery_note_line', 'dl', l, ' AND d.invoice_id IS NULL')
+const DN_INVOICED = (l: string) => ofLine('delivery_invoice', 'di', l, '')
 /** The invoice a delivery note belongs to: its own, or (sent from the order) the first invoice that billed it; null while not yet invoiced. */
 const DN_INVOICE_ID = `COALESCE(d.invoice_id, (SELECT di.invoice_id FROM delivery_invoice di JOIN sales_invoice x ON x.company_id=di.company_id AND x.id=di.invoice_id
    WHERE di.company_id=d.company_id AND di.delivery_id=d.id ORDER BY x.doc_no LIMIT 1))`
+/** The delivery notes that may hold goods of these orders, found by index: by line, by note, or by the invoice they were sent from. */
+const DN_OF_ORDERS = (which: string) => `SELECT delivery_id FROM delivery_note_line WHERE company_id=$1 AND so_id ${which} UNION SELECT id FROM delivery_note WHERE company_id=$1 AND so_id ${which}
+   UNION SELECT n.id FROM sales_invoice x JOIN delivery_note n ON n.company_id=x.company_id AND n.invoice_id=x.id WHERE x.company_id=$1 AND x.so_id ${which}`
 /** What is still to go out on an order line (a stock line): ordered, less sent from the order, less invoiced the old way (its goods go out from that invoice). */
 export const SO_LINE_LEFT = (l: string) => `(${l}.qty - ${DN_QTY(l)} - (${l}.invoiced_qty - ${DN_INVOICED(l)}))`
 
@@ -310,7 +317,7 @@ export async function readSO(tx: Tx, companyId: string, id: string): Promise<SOD
     `SELECT d.id, d.doc_no AS "docNo", d.doc_date AS date, ${DN_INVOICE_ID} AS "invoiceId", l.sku, l.qty
        FROM delivery_note d LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
        JOIN delivery_note_line l ON l.company_id=d.company_id AND l.delivery_id=d.id
-      WHERE d.company_id=$1 AND COALESCE(l.so_id, d.so_id, v.so_id)=$2 ORDER BY d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, id])
+      WHERE d.company_id=$1 AND d.id IN (${DN_OF_ORDERS('= $2')}) AND COALESCE(l.so_id, d.so_id, v.so_id)=$2 ORDER BY d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, id])
   const deliveries: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] = []
   for (const x of dn.rows) {
     let d = deliveries.find(y => y.id === x.id)
@@ -336,7 +343,7 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
     `SELECT COALESCE(l.so_id, d.so_id, v.so_id) AS "soId", d.id, d.doc_no AS "docNo", d.doc_date AS date, ${DN_INVOICE_ID} AS "invoiceId", l.sku, l.qty
        FROM delivery_note d LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
        JOIN delivery_note_line l ON l.company_id=d.company_id AND l.delivery_id=d.id
-      WHERE d.company_id=$1 AND COALESCE(l.so_id, d.so_id, v.so_id) = ANY($2) ORDER BY COALESCE(l.so_id, d.so_id, v.so_id), d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, ids])
+      WHERE d.company_id=$1 AND d.id IN (${DN_OF_ORDERS('= ANY($2)')}) AND COALESCE(l.so_id, d.so_id, v.so_id) = ANY($2) ORDER BY COALESCE(l.so_id, d.so_id, v.so_id), d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, ids])
   const lines = await readLinesMany(tx, companyId, 'so', ids)
   const dels = new Map<string, NonNullable<SODoc['deliveries']>>()
   for (const { soId, ...x } of dn.rows) {

@@ -1093,7 +1093,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     ['vat_payment', 'vat_return', 'doc_no'],
   ]
   // every source document's number in one list, joined to the journals once (was one lookup per journal: 3 s for a year's ledger)
-  const SOURCE_NOS = SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1`).join(' UNION ALL ')
+  const sourceNos = (only = '') => SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1${only.replace('?', t)}`).join(' UNION ALL ')
+  // for the few journals posted since the last read, only their own documents are looked up (performance test, 24 Dec: 3 s for one new journal)
+  const SOURCE_NOS = sourceNos(), SOURCE_NOS_NEW = sourceNos(` AND x.id = ANY(ARRAY(SELECT f.source_id FROM fresh f WHERE f.source_type='?'))`)
   app.get('/gl', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
@@ -1101,20 +1103,22 @@ export async function inventoryRoutes(app: FastifyInstance) {
     // all of them, so a screen refreshing after a save takes what is new instead of the whole ledger again. Journals never
     // change once posted (append-only in the database), so what the screen holds stays right.
     const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), postedSince: z.string().datetime({ offset: true }).optional() }).parse(req.query)
-    const sql =
-      `WITH src AS (${SOURCE_NOS}),
+    const args = [p.companyId, q.from ?? null, q.to ?? null, q.postedSince ?? null]
+    const sqlFor = (news: boolean) =>
+      `WITH ${news ? 'fresh AS MATERIALIZED (SELECT j.id, j.source_type, j.source_id FROM journal j WHERE j.company_id=$1 AND j.posted_at >= $4), ' : ''}src AS (${news ? SOURCE_NOS_NEW : SOURCE_NOS}),
             ln AS (SELECT l.journal_id, json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id, 'narration', NULLIF(l.narration,'')) ORDER BY l.id) AS lines
-                     FROM journal_line l WHERE l.company_id=$1 AND ($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4)) GROUP BY l.journal_id)
+                     FROM journal_line l WHERE l.company_id=$1 AND ${news ? 'l.journal_id = ANY(ARRAY(SELECT f.id FROM fresh f))' : '($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4))'} GROUP BY l.journal_id)
        SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
               s.no AS "sourceNo", ln.lines
          FROM journal j JOIN ln ON ln.journal_id=j.id LEFT JOIN src s ON s.source_type=j.source_type AND s.id=j.source_id
         WHERE j.company_id=$1 AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)
           AND ($4::timestamptz IS NULL OR j.posted_at >= $4)
         ORDER BY j.journal_date DESC, j.doc_no DESC`
-    const args = [p.companyId, q.from ?? null, q.to ?? null, q.postedSince ?? null]
-    if (!q.postedSince) return (await cq(db, p.companyId, sql, args)).rows
+    if (!q.postedSince) return (await cq(db, p.companyId, sqlFor(false), args)).rows
     return withCompany(db, p.companyId, async tx => {
-      const rows = (await tx.query(sql, args)).rows
+      // a first read asks from the beginning of time, and an import may post thousands: those are read as the whole ledger is
+      const few = (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM (SELECT 1 FROM journal WHERE company_id=$1 AND posted_at >= $2 LIMIT 1001) x', [p.companyId, q.postedSince])).rows[0]!.n <= 1000
+      const rows = (await tx.query(sqlFor(few), args)).rows
       const c = await tx.query<{ total: number; asOf: string }>(
         `SELECT count(*)::int AS total, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "asOf" FROM journal j
           WHERE j.company_id=$1 AND EXISTS (SELECT 1 FROM journal_line l WHERE l.company_id=j.company_id AND l.journal_id=j.id)`, [p.companyId])

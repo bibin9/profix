@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Tx } from '../db.js'
+import { reading } from '../changes.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, HttpError, badRequest, conflict, forbidden, notFound, type Principal, type Perms } from '../access.js'
 import { nextDocNo } from '../numbering.js'
@@ -30,6 +31,9 @@ export function forget(tx: Tx, companyId: string) { cache.delete(key(tx, company
 
 export async function loadCtx(tx: Tx, companyId: string): Promise<Ctx> {
   const k = key(tx, companyId)
+  // answered from memory: the list still depends on the setup (changes.ts)
+  const list = reading.getStore()
+  if (list) for (const t of ['process_template', 'process_version', 'process_snapshot']) list.tables.add(t)
   const hit = cache.get(k)
   if (hit && Date.now() - hit.at < TTL_MS) return hit
   const r = await tx.query<{ flow: Flow; scope_kind: Tpl['scope']; branch_id: string | null; department: string | null; id: string; version_no: number; definition: Override; snaps: boolean }>(
