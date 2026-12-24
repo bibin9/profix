@@ -20,7 +20,7 @@ import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, today, fmtRang
 import { UNTAGGED, salesmenOf } from '../lib/trade'
 import { SERVER, salesTargetOnServer } from '../lib/server'
 import { targetOf } from '../lib/salesperf'
-import { builderLink } from './builder'
+import { builderLink } from './reportBuilder'
 import type { BuilderSpec } from '../lib/types'
 import {
   CUSTOMER_DIMS, addMonths, baseSummary, byArea, bySegment, copyTargets, customerBase, leaderboard, monthLabel, monthTargets, segmentMatrix, setSalesmanTarget, stars, targetHistory,

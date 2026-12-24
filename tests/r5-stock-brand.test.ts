@@ -8,7 +8,7 @@ import { seedData } from '../src/lib/seed'
 import { buildIndex } from '../src/lib/engine'
 import { defaultFilters } from '../src/lib/store'
 import { REPORTS, reportById, brandOf, NO_BRAND } from '../src/reports/defs'
-import { sourceById } from '../src/reports/builder'
+import { sourceById } from '../src/reports/reportBuilder'
 import type { Filters } from '../src/lib/types'
 import * as React from 'react'
 

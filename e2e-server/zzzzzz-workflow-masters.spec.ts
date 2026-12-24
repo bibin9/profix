@@ -10,7 +10,7 @@ const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(450); await page.screenshot({ path: `${SHOTS}/${name}.png` }) } }
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const api = async (page: Page, method: 'get' | 'post' | 'put', path: string, data?: object) => { const r = await page.request[method]('/api' + path, data ? { data } : undefined); expect(r.ok(), `${path}: ${await r.text()}`).toBe(true); return await r.json() as Row }
-const MADE = ['omar', 'zayd']
+const MADE = ['omar', 'zkhan']
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
   expect((await page.request.post('/api/auth/login', { data: { email: `${who}@marwacoast.example`, password: MADE.includes(who) ? NEW_PW : PW } })).status()).toBe(200)
@@ -36,7 +36,7 @@ test.beforeEach(() => forgetBranches())
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage(); await signIn(page, 'layla'); await api(page, 'get', '/process/setup')
   const users = await api(page, 'get', '/users') as unknown as Row[]
-  for (const [u, name, roleId, branches] of [['omar', 'Omar Farouk', 'branch_manager', ['BR-DXB']], ['zayd', 'Zayd Khan', 'sales', 'all']] as const) {
+  for (const [u, name, roleId, branches] of [['omar', 'Omar Farouk', 'branch_manager', ['BR-DXB']], ['zkhan', 'Zayd Khan', 'sales', 'all']] as const) {
     if (users.some(x => String(x.email).startsWith(`${u}@`))) continue
     await api(page, 'post', '/users', { email: `${u}@marwacoast.example`, name, roleId, branches, password: 'Profix-start-2026' })
     await page.context().clearCookies(); const c = page.context().request
@@ -78,7 +78,7 @@ test('Sales: a new customer from the order, chosen at once; the draft says what 
 
 test('other roles: no button and nothing in My Tasks', async ({ page }) => {
   await signIn(page, 'aisha'); const no = await code(page, 'customers', cust)
-  for (const who of ['zayd', 'omar', 'yousuf', 'mariam']) { await signIn(page, who); await inbox(page); await none(page, `pa-row-${no}`); if (who === 'zayd' || who === 'omar') { await openRecord(page, 'crm/customers', CUST); await expect(page.getByTestId('master-approval')).toBeVisible(); await none(page, 'ma-approve', 'ma-reject', 'ma-back', 'ma-withdraw'); if (who === 'zayd') await shot(page, '09-another-salesperson') } }
+  for (const who of ['zkhan', 'omar', 'yousuf', 'mariam']) { await signIn(page, who); await inbox(page); await none(page, `pa-row-${no}`); if (who === 'zkhan' || who === 'omar') { await openRecord(page, 'crm/customers', CUST); await expect(page.getByTestId('master-approval')).toBeVisible(); await none(page, 'ma-approve', 'ma-reject', 'ma-back', 'ma-withdraw'); if (who === 'zkhan') await shot(page, '09-another-salesperson') } }
 })
 
 test('Finance sends it back; Sales corrects and saves, which sends it again; approved: the order goes on', async ({ page }) => {

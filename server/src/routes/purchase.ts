@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { DocIds } from '../docIds.js'
 import { randomUUID } from 'node:crypto'
 import { gatePosting } from '../process/posting.js'
 import { orHold } from './postingDrafts.js'
@@ -734,21 +735,21 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.get('/purchase-orders', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
-    const q = z.object({ status: z.string().optional(), supplierId: z.string().optional(), full: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), supplierId: z.string().optional(), full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, s.name AS "supplierName", o.supplier_id AS "supplierId", w.name AS "whName", o.status, o.total,
               (SELECT sum(qty - received_qty) FROM purchase_order_line l WHERE l.company_id=o.company_id AND l.po_id=o.id) AS "qtyToReceive"
          FROM purchase_order o JOIN party s ON s.company_id=o.company_id AND s.id=o.supplier_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
-        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.supplier_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
-        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.supplierId ?? null, branches])).rows
+        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.supplier_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4)) AND ($5::text[] IS NULL OR o.id = ANY($5))
+        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.supplierId ?? null, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readPOMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
+      const docs = await readPOMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: poActions(p, o) }) }
       const returnsOff = new Map<string, boolean>()
       const dec = await proc.decorate(tx, p, 'purchase_order', out as (PODoc & { actions: string[] })[])
       for (const d of dec) {
@@ -756,7 +757,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         if (!returnsOff.has(d.branchId)) returnsOff.set(d.branchId, (await proc.currentDef(tx, p, 'purchase', d.branchId))?.steps.purchase_return === 'disabled')
         if (returnsOff.get(d.branchId)) d.actions = d.actions.filter(a => a !== 'return')
       }
-      return [...dec, ...rows.slice(300)]
+      return dec
     })
   })
 
@@ -1172,12 +1173,12 @@ export async function purchaseRoutes(app: FastifyInstance) {
   app.get('/goods-receipts', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
-    const q = z.object({ standalone: z.string().optional() }).parse(req.query)
+    const q = z.object({ standalone: z.string().optional(), ids: DocIds }).parse(req.query)
     return withCompany(db, p.companyId, async tx => {
       const ids = (await tx.query<{ id: string }>(
         `SELECT g.id FROM goods_receipt g JOIN warehouse w ON w.company_id=g.company_id AND w.id=g.wh
-          WHERE g.company_id=$1 AND ($2::boolean IS FALSE OR g.po_id IS NULL) AND ($3::text[] IS NULL OR COALESCE(g.branch_id, w.branch_id) = ANY($3))
-          ORDER BY g.doc_date DESC, g.doc_no DESC LIMIT 500`, [p.companyId, q.standalone === '1', p.branches === 'all' ? null : p.branches])).rows.map(r => r.id)
+          WHERE g.company_id=$1 AND ($2::boolean IS FALSE OR g.po_id IS NULL) AND ($3::text[] IS NULL OR COALESCE(g.branch_id, w.branch_id) = ANY($3)) AND ($4::text[] IS NULL OR g.id = ANY($4))
+          ORDER BY g.doc_date DESC, g.doc_no DESC LIMIT 500`, [p.companyId, q.standalone === '1', p.branches === 'all' ? null : p.branches, q.ids ?? null])).rows.map(r => r.id)
       return readGRNs(tx, p.companyId, ids)
     })
   })

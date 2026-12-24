@@ -1,3 +1,4 @@
+import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, Printer, Send, Unlock, Users, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -30,6 +31,7 @@ const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
 
 /* ---------------- statements of account ---------------- */
 export function ServerStatementsPage() {
+  const accounts = useSlide('profix.soa.list')
   const { idx, can } = useApp()
   const t = today()
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
@@ -72,18 +74,18 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
         actions={st ? <><Btn icon={<Printer size={16} />} onClick={view === 'currency' ? printCur : print} data-testid="soa-print">Print statement</Btn>
           {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}</> : undefined} />
       {err && <p className="banner warn small">{err}</p>}
-      <div className="toolbar slim">
+      <SlideBar testid="soa-filters"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
         {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
-      </div>
-      <div className="soa-layout">
-        <Section title={`Open balances (${list.length})`} className="soa-list">
+      </div></SlideBar>
+      <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
+        <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${list.length})`} className="soa-list">
           {list.map(x => <button key={x.partyId} className={cx('soa-pick', x.partyId === cur && 'on')} onClick={() => setPid(x.partyId)} data-testid={`soa-pick-${x.partyId}`}><span>{x.name}</span><b>{fmtAED(n(x.open))}</b>{n(x.overdue) > 0 && <small className="bad-text">{fmtAED(n(x.overdue))} overdue</small>}</button>)}
-        </Section>
+        </Section></SlideSide>
         {st ? <div>
           <div className="soa-head card">
             <div><small>Opening {fmtDate(from)}</small><b>{fmtAED(n(st.opening))}</b></div>
@@ -111,7 +113,7 @@ export function ServerMonthlyAgeingPage() {
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
   const [asOf, setAsOf] = useState(today())
   const [months, setMonths] = useState(6)
-  const [r, setR] = useState<SMonthlyAgeing | null>(null)
+  const [r, setR] = useState<SMonthlyAgeing | null | undefined>(undefined)
   useEffect(() => { monthlyAgeingOnServer(kind, asOf, months).then(setR, () => setR(null)) }, [kind, asOf, months, idx.data])
   const label = (ym: string) => new Date(ym + '-01T00:00:00Z').toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
   const cols = r?.cols ?? []
@@ -132,7 +134,7 @@ export function ServerMonthlyAgeingPage() {
         <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
         <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
       </div>
-      <div className="card table-card" data-testid="ma-table"><DataTable tools searchScope caption="Monthly Ageing" rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
+      <div className="card table-card" data-testid="ma-table"><DataTable tools searchScope caption="Monthly Ageing" rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={r === undefined ? 'Loading…' : <EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
         cols={[{ key: 'name', label: kind === 'customer' ? 'Customer' : 'Supplier', sticky: true }, { key: 'terms', label: 'Terms' }, ...cols.map(c => ({ key: c, label: label(c), type: 'aed' as const, total: true })), { key: 'older', label: 'Older', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'overdue', label: 'Of which overdue', type: 'aed', total: true }, { key: 'docs', label: 'Documents', type: 'num' }]} /></div>
     </div>
   )
@@ -201,14 +203,14 @@ export function ServerRemindersPage() {
             {x?.actions.includes('send') ? <button className="link small" onClick={() => { setPick(x.customerId); setStop(false) }} data-testid={`rem-open-${r._id}`}>Prepare</button> : null}
             {x?.actions.includes('lift') ? <button className="link small" disabled={busy} onClick={() => lift(x.customerId)} data-testid={`rem-lift-${r._id}`}>Lift stop</button> : null}
             <button className="link small" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: String(r._id) })}>Customer</button></span> } },
-        ]} rows={rows.map(r => ({ _id: r.customerId, name: r.name + (r.onStop ? ' · on stop' : ''), stopped: r.onStop, amount: n(r.amount), n: r.invoices.length, oldest: r.oldest, lastLevel: r.last?.level, lastDate: r.last?.date, next: r.next, nextName: r.next ? levelName(r.next) : '', due: r.due, from: r.from }))} empty="Nothing is overdue. Every customer is paid up." /></div>
+        ]} rows={rows.map(r => ({ _id: r.customerId, name: r.name + (r.onStop ? ' · on stop' : ''), stopped: r.onStop, amount: n(r.amount), n: r.invoices.length, oldest: r.oldest, lastLevel: r.last?.level, lastDate: r.last?.date, next: r.next, nextName: r.next ? levelName(r.next) : '', due: r.due, from: r.from }))} empty={data ? 'Nothing is overdue. Every customer is paid up.' : 'Loading…'} /></div>
       </Section>
       <Section title="Reminders sent">
         <div data-testid="rem-history"><DataTable compact cols={[
           { key: 'no', label: 'Reminder' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' },
           { key: 'level', label: 'Step', render: r => <Badge tone={tone(Number(r.lvl))}>{String(r.level)}</Badge> },
           { key: 'channel', label: 'Sent by' }, { key: 'amount', label: 'Overdue then', type: 'aed' }, { key: 'stop', label: 'Account on stop' }, { key: 'by', label: 'By' },
-        ]} rows={history.map(r => ({ _id: r.id, no: r.docNo, date: r.date, cust: r.name, lvl: r.level, level: levelName(r.level as ReminderLevel), channel: r.channel, amount: n(r.amount), stop: r.stop ? 'Yes' : '', by: r.by ?? '' }))} empty="No reminders sent yet." /></div>
+        ]} rows={history.map(r => ({ _id: r.id, no: r.docNo, date: r.date, cust: r.name, lvl: r.level, level: levelName(r.level as ReminderLevel), channel: r.channel, amount: n(r.amount), stop: r.stop ? 'Yes' : '', by: r.by ?? '' }))} empty={data ? 'No reminders sent yet.' : 'Loading…'} /></div>
       </Section>
     </div>
   )

@@ -2,25 +2,27 @@ import { isRtl, t as tAria, tf } from '../lib/i18n'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
-import { reducedMotion } from '../lib/motion'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Grid3x3, Minus, Download, Search, Mail, Plus, Printer, Save, X, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Agg, ModuleId, ReportFolder } from '../lib/types'
 import { addReportFolderOnServer, saveCustomReportOnServer } from '../lib/server'
-import { foldersFor, seen } from './savedReports'
+import { foldersFor, seen } from './savedReportList'
 import { SavedReports } from './SavedReports'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
-import { BUILDER_KEY as KEY, LIBRARY, MATRIX_MAX_COLS, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './builder'
+import { aboutField, BUILDER_KEY as KEY, builderStart, groupableOf, LIBRARY, withKind, MATRIX_MAX_COLS, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './reportBuilder'
 import { outTable, tableXlsx } from './outTable'
 import { downloadBytes } from '../lib/xlsx'
 import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
+import { SlideSide, SlideTab, useSlide } from '../components/Slide'
+import { FullViewButton } from '../components/FullView'
+import { BuilderStart } from './BuilderStart'
 import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
 
 const PIE = ['#0f766e', '#2a9d8f', '#5eb8ad', '#1e3a5f', '#8aa1bd', '#e9a23b', '#c2410c', '#7c3aed', '#64748b', '#99e0d6']
@@ -50,13 +52,18 @@ export function ReportBuilder() {
   // 20 Dec (the ServiceDesk Custom Report page): the builder opens as five folding steps; the drag-and-drop layout
   // is one click away and unchanged. The choice is kept on this device.
   const [view, setViewRaw] = useState<'steps' | 'design'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'design' ? 'design' : 'steps' } catch { return 'steps' } })
-  const setView = (v: 'steps' | 'design') => { setViewRaw(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* ignore */ } }
+  const setView = (v: 'steps' | 'design') => { setViewRaw(v); side.put(v === 'steps'); try { localStorage.setItem(VIEW_KEY, v) } catch { /* ignore */ } }
   const [openSteps, setOpenSteps] = useState<number[]>([1])
   const [availSel, setAvailSel] = useState<string[]>([])
   const [dispSel, setDispSel] = useState<string[]>([])
-  // the arrow on the settings panel slides it away for a wider design area, and its tab slides it back
-  const [sideOff, setSideOff] = useState(false)
-  useEffect(() => { const h = () => setSpecRaw(initial()); window.addEventListener('qanat-builder', h); return () => window.removeEventListener('qanat-builder', h) }, [])
+  // the arrow on the settings panel slides it away for a wider design area, and its tab slides it back. The steps have
+  // their own lists of columns, so they start on the whole width with the panel away
+  const side = useSlide(undefined, view === 'steps')
+  // 24 Dec: a first page (name, kind, what it is about), then the steps, then the finished report on the whole page
+  const begun = () => !!ss.get(KEY)
+  const [stage, setStage] = useState<'start' | 'steps' | 'result'>(() => (begun() ? 'steps' : 'start'))
+  const [fresh, setFresh] = useState(() => !begun())
+  useEffect(() => { const h = () => { setSpecRaw(initial()); setFresh(!begun()); setStage(begun() ? 'steps' : 'start'); setOpenSteps([1]) }; window.addEventListener('qanat-builder', h); return () => window.removeEventListener('qanat-builder', h) }, [])
   const src = sourceById(spec.source)
   const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src])
   const onBar = useOnReportBar()
@@ -83,7 +90,7 @@ export function ReportBuilder() {
   const [sort, setSort] = [spec.sort as Sort, (s: Sort) => setSpec(x => ({ ...x, sort: s }))]
   const numeric = (k: string) => { const t = fmap.get(k)?.type; return isNumeric(t) && t !== 'pct' && !fmap.get(k)?.noSum }
   const numCols = src.fields.filter(f => numeric(f.key))
-  const groupable = src.fields.filter(f => !isNumeric(f.type) || f.type === 'num')
+  const groupable = groupableOf(src)
   const years = [...new Set(out.rows.map(r => Number(String(r[src.dateField ?? ''] ?? '').slice(0, 4))).filter(Boolean))].sort()
   const levels = [spec.groupBy, ...(spec.thenBy ?? [])].filter(Boolean)
   const values = numCols.filter(f => spec.columns.includes(f.key) && (!spec.sumCols?.length || spec.sumCols.includes(f.key))).map(f => f.key)
@@ -135,7 +142,7 @@ export function ReportBuilder() {
   const setMatrix = (patch: Partial<NonNullable<BuilderSpec['matrix']>> | null) => setSpec(s => {
     if (patch === null) return { ...s, matrix: null }
     // the first rows offered: who or what the records are about (customer, supplier, item…), not each record's own number
-    const rows = patch.rows ?? s.matrix?.rows ?? (groupable.find(f => /^(customer|supplier|party|item|employee|branch)$/i.test(f.key)) ?? groupable.find(f => /customer|supplier|party|item|employee|branch/i.test(f.key)) ?? groupable[0])?.key ?? ''
+    const rows = patch.rows ?? s.matrix?.rows ?? aboutField(src)?.key ?? ''
     const across = groupable.filter(f => f.key !== rows)
     const want = patch.cols ?? s.matrix?.cols
     const cols = want && want !== rows ? want : (across.find(f => f.key === 'month') ?? across[0])?.key ?? ''
@@ -187,7 +194,7 @@ export function ReportBuilder() {
   const shownNums = numCols.filter(f => spec.columns.includes(f.key))
   const stepSummary: Record<number, string> = {
     1: tf('{n} columns', { n: spec.columns.length }),
-    2: spec.conds.length ? tf('{n} filters', { n: spec.conds.length }) : tAria('Every record'),
+    2: [spec.from || spec.to ? `${spec.from ?? '…'} – ${spec.to ?? '…'}` : '', spec.conds.length ? tf('{n} filters', { n: spec.conds.length }) : ''].filter(Boolean).join(' · ') || tAria('Every record'),
     3: levels.length ? levels.map(k => fmap.get(k)?.label ?? k).join(' › ') : tAria('No grouping'),
     4: shape === 'matrix' ? tAria('Matrix') : shape === 'month' ? tAria('Month wise') : shownNums.length ? shownNums.map(f => `${tAria(AGGS.find(a => a.a === (spec.aggs?.[f.key] ?? 'sum'))?.label ?? 'Sum')} ${f.label}`).slice(0, 3).join(', ') : tAria('Count of records'),
     5: levels.length && spec.chart !== 'none' ? tAria(spec.chart === 'line' ? 'Line chart' : spec.chart === 'pie' ? 'Pie chart' : 'Bar chart') : tAria('No chart'),
@@ -197,12 +204,21 @@ export function ReportBuilder() {
       <b>{tf('Step {n}', { n })}: {tAria(title)}</b>{!openSteps.includes(n) && <span className="small muted rb-step-sum">{stepSummary[n]}</span>}
       <span className="rb-step-pm" aria-hidden>{openSteps.includes(n) ? <Minus size={14} /> : <Plus size={14} />}</span>
     </button>)
-  const run = () => {
-    setOpenSteps([])
-    requestAnimationFrame(() => document.getElementById('rb-result')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }))
+  const starting = view === 'steps' && stage === 'start', result = view === 'steps' && stage === 'result'
+  const top = () => requestAnimationFrame(() => document.querySelector('.report.builder')?.scrollIntoView({ block: 'start' }))
+  /** Run report: the steps slide away and the report takes the whole page. */
+  const run = () => { setOpenSteps([]); setStage('result'); top() }
+  /** The tab beside the finished report: back to the steps, as they were left. */
+  const backToSteps = () => { setStage('steps'); top() }
+  const begin = (p: { name: string; kind: Parameters<typeof withKind>[1]; source: string }) => {
+    // the same list keeps its columns and filters; another list, or a new report, starts from that list's own columns
+    setSpec(s2 => withKind({ ...(fresh || s2.source !== p.source ? { ...blank(p.source), ...(fresh ? {} : { id: s2.id, version: s2.version, createdBy: s2.createdBy, createdAt: s2.createdAt, visibility: s2.visibility, folderId: s2.folderId, from: s2.from, to: s2.to }) } : s2), name: p.name }, p.kind))
+    setFresh(false); setOpenSteps([1]); setStage('steps'); top()
   }
   const stepsCard = (
-    <div className="card rb-steps" data-testid="rb-steps">
+    <div className="card rb-steps slide-in" data-testid="rb-steps">
+      <div className="rb-on"><span>{tAria('Report on')}: <b data-testid="rb-on">{tAria(src.label)}</b></span>
+        <Btn size="sm" onClick={() => { setFresh(false); setStage('start'); top() }} data-testid="rb-change">{tAria('Change')}</Btn></div>
       <section className={cx('rb-step', openSteps.includes(1) && 'open')} data-testid="rb-step-1">
         {stepHead(1, 'Select columns to display')}
         {openSteps.includes(1) && <div id="rb-step-1" className="rb-step-body">
@@ -228,6 +244,9 @@ export function ReportBuilder() {
       <section className={cx('rb-step', openSteps.includes(2) && 'open')} data-testid="rb-step-2">
         {stepHead(2, 'Filter options')}
         {openSteps.includes(2) && <div id="rb-step-2" className="rb-step-body">
+          {src.dateField && <div className="rb-s-dates">
+            <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => setSpec(s2 => ({ ...s2, from: e.target.value || undefined }))} data-testid="rb-s-from" /></label>
+            <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => setSpec(s2 => ({ ...s2, to: e.target.value || undefined }))} data-testid="rb-s-to" /></label></div>}
           {!spec.conds.length && <p className="rb-hint">{tAria('Every record is included now. Add a filter to keep only the records that match.')}</p>}
           {spec.conds.map((c, i) => (
             <div key={i} className="rb-cond">
@@ -237,7 +256,6 @@ export function ReportBuilder() {
               <button className="icon-btn" aria-label={tAria('Remove filter')} onClick={() => setSpec(s2 => ({ ...s2, conds: s2.conds.filter((_, k) => k !== i) }))} data-testid={`rb-s-cond-remove-${i}`}><X size={14} /></button>
             </div>))}
           <Btn size="sm" icon={<Plus size={14} />} onClick={() => setSpec(s2 => ({ ...s2, conds: [...s2.conds, { field: src.fields[0]!.key, op: '=', value: '' }] }))} data-testid="rb-s-add-filter">Add filter</Btn>
-          {src.dateField && <p className="small muted">{tAria('The date range is in the panel on the left.')}</p>}
         </div>}
       </section>
       <section className={cx('rb-step', openSteps.includes(3) && 'open')} data-testid="rb-step-3">
@@ -298,15 +316,16 @@ export function ReportBuilder() {
 
   return (
     <div className="report builder">
-      <PageHeader title={title}
+      <PageHeader title={starting ? tAria(fresh ? 'New report' : 'Change the report') : title}
         crumbs={<><button className="link" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>Report library</button> <span aria-hidden>›</span> Report builder</>}
-        subtitle={<span className="muted">Drag fields from the left into Columns, Rows (group by), Values (sum, average, count), Filters or Sort. Or use the + lists. Save it for yourself or for everyone.</span>}
-        actions={<>
-          <Btn icon={<Plus size={16} />} onClick={() => setSpec(() => blank(spec.source))} data-testid="rb-new">New</Btn>
+        subtitle={starting ? <span className="muted">{tAria('Name the report, choose its kind and what it is about.')}</span> : result ? <span className="muted">{subtitle}</span> : view === 'steps' ? <span className="muted">{tAria('Open a step to set it, then run the report.')}</span> : <span className="muted">Drag fields from the left into Columns, Rows (group by), Values (sum, average, count), Filters or Sort. Or use the + lists. Save it for yourself or for everyone.</span>}
+        actions={starting ? undefined : <>
+          <Btn icon={<Plus size={16} />} onClick={() => { if (view === 'steps') { setFresh(true); setStage('start'); top() } else setSpec(() => blank(spec.source)) }} data-testid="rb-new">New</Btn>
           <Btn icon={<Save size={16} />} variant="primary" onClick={() => setSaving(true)} data-testid="rb-save">Save</Btn>
           <PageExport own={files} allow={can('reports', 'export')} onBar={onBar} testid="rb-export" />
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>
+          <FullViewButton testid="rb-full-view" />
         </>} />
       <div className="print-header">
         <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
@@ -315,11 +334,10 @@ export function ReportBuilder() {
         <div>Printed {new Date().toLocaleString('en-GB')} · {tableRows.length} rows · Values in AED</div>
       </div>
 
-      <div className={cx('rb', sideOff && 'rb-side-off')}>
-        {sideOff && <button type="button" className="rb-side-tab" aria-expanded={false} aria-label={tAria('Slide the settings panel back')} title={tAria('Slide the settings panel back')} onClick={() => setSideOff(false)} data-testid="rb-side-open">
-          <ChevronRight size={15} aria-hidden className="rb-mirror" /><span>{tAria('Fields')}</span></button>}
-        {!sideOff && <aside className="rb-side card" aria-label={tAria('Report settings')}>
-          <button type="button" className="rb-side-slide" aria-expanded aria-label={tAria('Slide the settings panel away')} title={tAria('Slide the settings panel away')} onClick={() => setSideOff(true)} data-testid="rb-side-slide"><ChevronLeft size={15} aria-hidden className="rb-mirror" /></button>
+      {starting ? <BuilderStart key={String(fresh)} spec={spec} fresh={fresh} sources={sources} onGo={begin} onCancel={() => { if (begun()) { setFresh(false); setStage('steps'); top() } else navigate({ module: 'reports', page: 'report-hub' }) }} />
+      : <div className={cx('rb', (result || side.off) && 'rb-side-off')}>
+        {result ? <SlideTab stack={1000} label="Steps" back="Slide the steps back" testid="rb-steps-open" onOpen={backToSteps} />
+        : <SlideSide s={side} stack={1000} label="Fields" away="Slide the settings panel away" back="Slide the settings panel back" testid="rb-side"><aside className="rb-side card" aria-label={tAria('Report settings')}>
           <label className="field"><FieldLabel text="Report on" />
             <select value={spec.source} onChange={e => setSource(e.target.value)} data-testid="rb-source">
               {sources.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
@@ -343,14 +361,14 @@ export function ReportBuilder() {
                 </li>))}
             </ul>
           </div>
-        </aside>}
+        </aside></SlideSide>}
 
-        <section className="rb-main">
-          <div className="rb-viewbar" role="group" aria-label={tAria('Builder layout')}>
+        <section className={cx('rb-main', result && 'slide-in')}>
+          {!result && <div className="rb-viewbar" role="group" aria-label={tAria('Builder layout')}>
             <button type="button" className={cx('rb-viewbtn', view === 'steps' && 'on')} aria-pressed={view === 'steps'} onClick={() => setView('steps')} data-testid="rb-view-steps">{tAria('Step by step')}</button>
             <button type="button" className={cx('rb-viewbtn', view === 'design' && 'on')} aria-pressed={view === 'design'} onClick={() => setView('design')} data-testid="rb-view-design">{tAria('Drag and drop')}</button>
-          </div>
-          {view === 'steps' && stepsCard}
+          </div>}
+          {view === 'steps' && !result && stepsCard}
           {view === 'design' && <div className="card rb-design" data-testid="rb-design">
             <div className={cx('rb-zone', over === 'columns' && 'over')} {...zoneProps('columns')} data-testid="rb-zone-columns">
               <div className="rb-zone-head"><Columns3 size={14} aria-hidden /><b>Columns</b><span className="small muted">in this order</span></div>
@@ -474,7 +492,7 @@ export function ReportBuilder() {
           </div>
           {table.kind === 'groups' && <p className="small muted">Click a group to see its records.</p>}
         </section>
-      </div>
+      </div>}
       {saving && <SaveModal initial={spec.name} existing={!!spec.id} visibility={spec.visibility ?? (canShare ? 'global' : 'private')} canShare={canShare} folders={seen(idx.data.reportFolders, user.id)} folderId={spec.folderId} onClose={() => setSaving(false)} onSave={(n, a, v, f) => void save(n, a, v, f)} />}
     </div>
   )
@@ -547,7 +565,7 @@ export function ReportLibrary() {
     <div className="report library">
       <PageHeader title="All reports" subtitle={<span className="muted" data-testid="lib-count">{ready} of {total} {q ? 'matching ' : ''}standard reports ready{total > ready ? `, ${total - ready} off` : ''}, by area. Anything not here can be built in the report builder.</span>}
         actions={<><input className="lib-search" placeholder="Find a report…" value={q} onChange={e => setQ(e.target.value)} aria-label={tAria('Find a report')} data-testid="lib-search" />
-          <Btn variant="primary" icon={<Wand2 size={16} />} onClick={() => builderLink({ source: 'sales-invoices', columns: sourceById('sales-invoices')!.defaults, conds: [], groupBy: '', chart: 'none' })} data-testid="lib-builder">Report builder</Btn></>} />
+          <Btn variant="primary" icon={<Wand2 size={16} />} onClick={builderStart} data-testid="lib-builder">Report builder</Btn></>} />
       <SavedReports q={q} ok={ok} />
       <div className="lib-grid">
         {areas.map(a => {
