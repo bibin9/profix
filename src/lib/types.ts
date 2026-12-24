@@ -654,7 +654,7 @@ export interface Prefs {
   branch: string; warehouse: string; demoGuide: boolean; navLayout: 'sidebar' | 'top'; currentUser: string; v?: number; dark?: boolean
   /** The user's own look (redesign 9 Dec): a full-look theme over the company's theme; unset keeps the company's. */
   /** The look this user picked; none picked means Daylight (the user's 10 Dec ask). 'company' is the company's own theme. */
-  look?: 'daylight' | 'midnight' | 'company'
+  look?: 'daylight' | 'midnight' | 'classic' | 'company'
   lang?: 'en' | 'ar'; density?: 'comfortable' | 'compact'; tourDone?: boolean
   /** The user's text size (20 Dec): normal unless chosen; larger sizes scale the body text and tables. */
   textSize?: 'smaller' | 'small' | 'normal' | 'large' | 'larger'
