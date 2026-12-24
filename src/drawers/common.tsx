@@ -4,9 +4,10 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExt
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
 import { ADD_MANY_EVENT, CATEGORY_EVENT } from '../components/SelectSearch'
-import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart } from 'lucide-react'
+import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart, AlertTriangle } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
+import { namedLikeDiscount } from '../lib/itemChecks'
 import { getLang, t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { journalFor, postingsOf } from '../lib/accounting'
@@ -290,7 +291,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
             return (
               <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span><ItemFacts sku={l.sku} />{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}</td>
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span><ItemFacts sku={l.sku} />{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
+                  {side === 'sell' && (withDisc || priceOf) && l.qty * (l.amount ?? 0) > 0 && namedLikeDiscount(it) && <div className="small warn-text line-disc-note" role="note" data-testid={`line-adds-${l.sku}`}><AlertTriangle size={11} aria-hidden /> {tfsel('This line adds {amount} to the total. It does not take it off.', { amount: money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) })} {tr(withDisc ? 'To give a discount, remove this line and use Disc %, or the discount on the whole document.' : 'To give a discount, remove this line and set the discount on the quotation, order or invoice.')}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}

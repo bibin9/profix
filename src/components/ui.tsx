@@ -61,6 +61,11 @@ export function StatusBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{icon}{shown === status ? statusCase(status) : shown}</Badge>
 }
 
+/** What stands in a chart's place while its code or figures load. It says so in words: a plain grey block read as an empty,
+ *  broken panel (UAT 24 Dec, Bank & Cash). */
+export function ChartLoading({ className }: { className?: string }) {
+  return <div className={cx('chart-loading', className)} role="status" aria-busy="true"><span className="chart-loading-text">{t('Loading…')}</span></div>
+}
 export function EmptyState({ title, children, action, art = 'empty' }: { title: string; children?: ReactNode; action?: ReactNode; art?: ArtName }) {
   return (
     <div className="empty">
