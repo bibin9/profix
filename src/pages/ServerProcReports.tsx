@@ -1,6 +1,7 @@
 // BRD v1.2 stream B: payables ageing (BR-43), due and overdue payables printout (BR-44), purchase register (BR-45) and
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
+import { SlideBar } from '../components/Slide'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -211,7 +212,7 @@ export function ServerPurchaseRegisterPage() {
         <Kpi label="Discounts received" value={fmtAEDShort(n(r.totals.lineDiscount) + n(r.totals.docDiscount))} sub="Line and bill discounts" tone="green" icon={<Wallet size={18} />} />
         <Kpi label="Still to pay" value={fmtAEDShort(n(r.totals.outstanding))} sub="On these bills" tone={n(r.totals.outstanding) ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>}
-      <div className="toolbar slim">
+      <SlideBar testid="preg-bar"><div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="preg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
@@ -220,7 +221,7 @@ export function ServerPurchaseRegisterPage() {
         <label className="tf"><span>Returns</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">Include</option><option value="exclude">Leave out</option><option value="only">Only returns</option></select></label>
         <label className="tf"><span>Invoice no.</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder="Any part of it" data-testid="preg-invoice" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
-      </div>
+      </div></SlideBar>
       {err && <p className="field-error" data-testid="preg-error">{err}</p>}
       {!detail ? <div className="card table-card" data-testid="preg-table"><DataTable rows={rows} onRowClick={open} empty={<EmptyState title="No purchases">No supplier bill or return in this period for this choice.</EmptyState>}
         cols={[{ key: 'no', label: 'Document', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'ref', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'trn', label: 'Supplier TRN', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true },
@@ -267,7 +268,7 @@ export function ServerGrnRegisterPage() {
         <Kpi label="Received, not billed" value={fmtAEDShort(n(r.totals.unbilledValue))} sub="Goods received not invoiced" tone={n(r.totals.unbilledValue) ? 'amber' : 'green'} icon={<Receipt size={18} />} />
         <Kpi label="Against the stock ledger" value={n(r.control.difference) === 0 ? 'Agrees' : `${r.control.difference} off`} sub={`${n(r.control.registerQty)} units in, ${n(r.control.stockLedgerQty)} in the stock ledger`} tone={n(r.control.difference) === 0 ? 'green' : 'red'} icon={<Scale size={18} />} />
       </div>}
-      <div className="toolbar slim">
+      <SlideBar testid="greg-bar"><div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="greg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="greg-to" /></label>
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={v => { setBranch(v); setWh('') }} />
@@ -277,7 +278,7 @@ export function ServerGrnRegisterPage() {
         <label className="tf"><span>GRN no.</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder="Any part of it" data-testid="greg-grn" /></label>
         <label className="tf"><span>Batch</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder="Any part of it" data-testid="greg-batch" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
-      </div>
+      </div></SlideBar>
       {err && <p className="field-error" data-testid="greg-error">{err}</p>}
       {!detail ? <div className="card table-card" data-testid="greg-table"><DataTable rows={rows} onRowClick={open} empty={<EmptyState title="No receipts">No goods receipt in this period for this choice.</EmptyState>}
         cols={[{ key: 'no', label: 'GRN', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'dn', label: 'Delivery note' }, { key: 'orders', label: 'Purchase orders' }, { key: 'wh', label: 'Warehouse' }, { key: 'branch', label: 'Branch', defaultHidden: true },

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
+import { DocIds } from '../docIds.js'
 import { randomUUID } from 'node:crypto'
 import { gatePosting, neverWaits } from '../process/posting.js'
 import { orHold } from './postingDrafts.js'
@@ -107,12 +108,15 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
   if (fxRate) return priceLinesInCurrency(tx, p, cust, lines, fxRate, docDiscount, dp)
   const seen = new Set<string>()
   const pre = []
+  // the items of all lines at once, and each VAT code once (performance test, 24 Dec: three questions to the database for every line)
+  const items = new Map((await tx.query<{ sku: string; name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string; has_variants: boolean }>(
+    `SELECT i.sku, i.name, i.kind, i.active, i.has_variants, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku = ANY($2)`,
+    [p.companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, i]))
+  const taxes = new Map<string, Awaited<ReturnType<typeof taxCode>>>()
   for (const l of lines) {
     if (seen.has(l.sku)) throw badRequest(`${l.sku} is listed twice. Put the total on one line.`)
     seen.add(l.sku)
-    const it = (await tx.query<{ name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string; has_variants: boolean }>(
-      `SELECT i.name, i.kind, i.active, i.has_variants, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku=$2`,
-      [p.companyId, l.sku])).rows[0]
+    const it = items.get(l.sku)
     if (!it) throw notFound(`Item ${l.sku}`)
     if (it.has_variants) throw badRequest(`${l.sku} is a variant template. Choose one of its variants, such as ${l.sku}-…`)
     if (!it.active) throw badRequest(`${l.sku} is inactive.`)
@@ -126,7 +130,9 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     if (net.isNeg()) throw badRequest(`${l.sku}: the discount is more than the line amount.`)
     let code = l.taxCode ?? it.tax_code
     if (cust.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
-    pre.push({ unit: await saleUnitOf(tx, p.companyId, l.sku, l), sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax: await taxCode(tx, p.companyId, code) })
+    const unit = await saleUnitOf(tx, p.companyId, l.sku, l), tax = taxes.get(code) ?? await taxCode(tx, p.companyId, code)
+    taxes.set(code, tax)
+    pre.push({ unit, sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax })
   }
   let calc
   try { calc = calcDocument(pre.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount ?? 0, dp) }
@@ -150,9 +156,10 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
 async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], rate: Decimal, docDiscount?: Decimal, dp = 2) {
   // the item's own price (base currency) when a line gives none, in the document's currency
   const fxLines: LineInT[] = []
+  const own = new Map((await tx.query<{ sku: string; sale_price: string; min_price: string }>('SELECT sku, sale_price, min_price FROM item WHERE company_id=$1 AND sku = ANY($2)', [p.companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, i]))
   for (const l of lines) {
     if (l.unitPrice) { fxLines.push(l); continue }
-    const sp = (await tx.query<{ sale_price: string }>('SELECT sale_price FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku])).rows[0]
+    const sp = own.get(l.sku)
     fxLines.push({ ...l, unitPrice: sp ? r4(D(sp.sale_price).div(rate)) : undefined } as LineInT)
   }
   // checked and calculated in the document's currency, with no minimum price there (it is checked in base below)
@@ -160,7 +167,7 @@ async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment:
   const out = []
   for (const l of fx.lines) {
     const unitPrice = r4(l.unitPrice.mul(rate)), net = r2(l.net.mul(rate)), vat = r2(l.vat.mul(rate))
-    const min = (await tx.query<{ min_price: string }>('SELECT min_price FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, l.sku])).rows[0]?.min_price
+    const min = own.get(l.sku)?.min_price
     if (min && D(min).gt(0) && net.div(l.qty).lt(min)) throw conflict(`${l.sku} cannot be sold below ${D(min).toFixed(2)} a unit in the base currency after discount.`)
     const gross = r2(l.qty.mul(unitPrice))
     const discount = gross.gt(net) ? gross.minus(net) : D(0)
@@ -178,11 +185,14 @@ async function saleFacts(tx: Tx, companyId: string, priced: Awaited<ReturnType<t
 }
 
 async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string, priced: Awaited<ReturnType<typeof priceLines>>) {
-  let n = 0
-  for (const l of priced.lines)
-    await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-      [companyId, kind, id, ++n, l.sku, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.tax.code, l.tax.rate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+  // all lines in one statement, numbered in the order given
+  const col = (f: (l: Priced) => unknown) => priced.lines.map(f)
+  await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix)
+                  SELECT $1, $2, $3, x.n, x.sku, x.description, x.qty, x.unit_price, x.discount, x.tax_code, x.vat_rate, x.net, x.vat, x.uom, x.uom_factor, x.uom_mix
+                    FROM unnest($4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::numeric[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[], $13::text[], $14::numeric[], $15::boolean[])
+                         WITH ORDINALITY AS x(sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix, n) ORDER BY x.n`,
+    [companyId, kind, id, col(l => l.sku), col(l => l.description), col(l => l.qty.toFixed(4)), col(l => l.unitPrice.toFixed(4)), col(l => l.discount.toFixed(2)), col(l => l.tax.code), col(l => l.tax.rate.toFixed(5)),
+      col(l => l.net.toFixed(2)), col(l => l.vat.toFixed(2)), col(l => l.unit.uom), col(l => l.unit.factor.toFixed(6)), col(l => l.unit.mix)])
   await tx.query(`UPDATE ${kind === 'q' ? 'quotation' : 'sales_order'} SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2`,
     [companyId, id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), priced.total.toFixed(2)])
 }
@@ -192,14 +202,21 @@ async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: strin
    delivery notes; what they invoiced is not sent again from the order. */
 /** A delivery line (or what it billed) belongs to an order line: its own order (D14, several orders on one delivery note),
  *  else its delivery note's order, as before. Written so the order indexes still serve it. */
-const LINE_ORDER = (x: string, l: string) => `(${x}.so_id=${l}.doc_id OR (${x}.so_id IS NULL AND d.so_id=${l}.doc_id))`
-const DN_QTY = (l: string) => `(SELECT COALESCE(sum(dl.qty),0) FROM delivery_note_line dl JOIN delivery_note d ON d.company_id=dl.company_id AND d.id=dl.delivery_id
-   WHERE dl.company_id=${l}.company_id AND ${LINE_ORDER('dl', l)} AND d.invoice_id IS NULL AND dl.so_line_no=${l}.line_no)`
-const DN_INVOICED = (l: string) => `(SELECT COALESCE(sum(di.qty),0) FROM delivery_invoice di JOIN delivery_note d ON d.company_id=di.company_id AND d.id=di.delivery_id
-   WHERE di.company_id=${l}.company_id AND ${LINE_ORDER('di', l)} AND di.so_line_no=${l}.line_no)`
+const ofLine = (from: string, x: string, l: string, more: string) => {
+  const sum = (order: string) => `(SELECT COALESCE(sum(${x}.qty),0) FROM ${from} ${x} JOIN delivery_note d ON d.company_id=${x}.company_id AND d.id=${x}.delivery_id
+   WHERE ${x}.company_id=${l}.company_id AND ${order} AND ${x}.so_line_no=${l}.line_no${more})`
+  // two sums, not one with OR: each then finds its lines by an index instead of reading every delivery line of the company
+  // for every order line (performance report 24 Dec: the order list took 11 s and more)
+  return `(${sum(`${x}.so_id=${l}.doc_id`)} + ${sum(`${x}.so_id IS NULL AND d.so_id=${l}.doc_id`)})`
+}
+const DN_QTY = (l: string) => ofLine('delivery_note_line', 'dl', l, ' AND d.invoice_id IS NULL')
+const DN_INVOICED = (l: string) => ofLine('delivery_invoice', 'di', l, '')
 /** The invoice a delivery note belongs to: its own, or (sent from the order) the first invoice that billed it; null while not yet invoiced. */
 const DN_INVOICE_ID = `COALESCE(d.invoice_id, (SELECT di.invoice_id FROM delivery_invoice di JOIN sales_invoice x ON x.company_id=di.company_id AND x.id=di.invoice_id
    WHERE di.company_id=d.company_id AND di.delivery_id=d.id ORDER BY x.doc_no LIMIT 1))`
+/** The delivery notes that may hold goods of these orders, found by index: by line, by note, or by the invoice they were sent from. */
+const DN_OF_ORDERS = (which: string) => `SELECT delivery_id FROM delivery_note_line WHERE company_id=$1 AND so_id ${which} UNION SELECT id FROM delivery_note WHERE company_id=$1 AND so_id ${which}
+   UNION SELECT n.id FROM sales_invoice x JOIN delivery_note n ON n.company_id=x.company_id AND n.invoice_id=x.id WHERE x.company_id=$1 AND x.so_id ${which}`
 /** What is still to go out on an order line (a stock line): ordered, less sent from the order, less invoiced the old way (its goods go out from that invoice). */
 export const SO_LINE_LEFT = (l: string) => `(${l}.qty - ${DN_QTY(l)} - (${l}.invoiced_qty - ${DN_INVOICED(l)}))`
 
@@ -310,7 +327,7 @@ export async function readSO(tx: Tx, companyId: string, id: string): Promise<SOD
     `SELECT d.id, d.doc_no AS "docNo", d.doc_date AS date, ${DN_INVOICE_ID} AS "invoiceId", l.sku, l.qty
        FROM delivery_note d LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
        JOIN delivery_note_line l ON l.company_id=d.company_id AND l.delivery_id=d.id
-      WHERE d.company_id=$1 AND COALESCE(l.so_id, d.so_id, v.so_id)=$2 ORDER BY d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, id])
+      WHERE d.company_id=$1 AND d.id IN (${DN_OF_ORDERS('= $2')}) AND COALESCE(l.so_id, d.so_id, v.so_id)=$2 ORDER BY d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, id])
   const deliveries: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] = []
   for (const x of dn.rows) {
     let d = deliveries.find(y => y.id === x.id)
@@ -336,7 +353,7 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
     `SELECT COALESCE(l.so_id, d.so_id, v.so_id) AS "soId", d.id, d.doc_no AS "docNo", d.doc_date AS date, ${DN_INVOICE_ID} AS "invoiceId", l.sku, l.qty
        FROM delivery_note d LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id
        JOIN delivery_note_line l ON l.company_id=d.company_id AND l.delivery_id=d.id
-      WHERE d.company_id=$1 AND COALESCE(l.so_id, d.so_id, v.so_id) = ANY($2) ORDER BY COALESCE(l.so_id, d.so_id, v.so_id), d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, ids])
+      WHERE d.company_id=$1 AND d.id IN (${DN_OF_ORDERS('= ANY($2)')}) AND COALESCE(l.so_id, d.so_id, v.so_id) = ANY($2) ORDER BY COALESCE(l.so_id, d.so_id, v.so_id), d.doc_date, d.doc_no, COALESCE(l.invoice_line_no, l.so_line_no)`, [companyId, ids])
   const lines = await readLinesMany(tx, companyId, 'so', ids)
   const dels = new Map<string, NonNullable<SODoc['deliveries']>>()
   for (const { soId, ...x } of dn.rows) {
@@ -1130,20 +1147,20 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/quotations', async req => {
     const p = me(req)
     requireSalesView(p)
-    const q = z.object({ full: z.string().optional() }).parse(req.query)
+    const q = z.object({ full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", c.name AS "customerName", q.status, q.total
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id
-        WHERE q.company_id=$1 AND ($2::text[] IS NULL OR q.branch_id = ANY($2)) ORDER BY q.doc_date DESC, q.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+        WHERE q.company_id=$1 AND ($2::text[] IS NULL OR q.branch_id = ANY($2)) AND ($3::text[] IS NULL OR q.id = ANY($3)) ORDER BY q.doc_date DESC, q.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readQuoteMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id) as Awaited<ReturnType<typeof readQuote>>; if (o) out.push({ ...r, ...o, actions: quoteActions(p, o) }) }
-      return [...await proc.decorate(tx, p, 'quotation', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
+      const docs = await readQuoteMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id) as Awaited<ReturnType<typeof readQuote>>; if (o) out.push({ ...r, ...o, actions: quoteActions(p, o) }) }
+      return [...await proc.decorate(tx, p, 'quotation', out as { id: string; actions: string[] }[])]
     })
   })
   app.get('/quotations/:id', async req => {
@@ -1416,21 +1433,21 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/sales-orders', async req => {
     const p = me(req)
     requireSalesView(p)
-    const q = z.object({ status: z.string().optional(), customerId: z.string().optional(), full: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), customerId: z.string().optional(), full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, c.name AS "customerName", o.customer_id AS "customerId", w.name AS "whName", o.status, o.credit_held AS "creditHeld", o.total
          FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
-        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.customer_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
-        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.customerId ?? null, branches])).rows
+        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.customer_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4)) AND ($5::text[] IS NULL OR o.id = ANY($5))
+        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.customerId ?? null, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readSOMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: soActions(p, o) }) }
-      return [...await proc.decorate(tx, p, 'sales_order', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
+      const docs = await readSOMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: soActions(p, o) }) }
+      return [...await proc.decorate(tx, p, 'sales_order', out as { id: string; actions: string[] }[])]
     })
   })
   app.get('/sales-orders/:id', async req => {
@@ -1521,16 +1538,24 @@ export async function salesRoutes(app: FastifyInstance) {
       else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
       const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, ip)
       const short: string[] = []
-      for (const l of [...o.lines].sort(bySku)) {
-        if (l.kind !== 'stock') continue
-        await tx.query('INSERT INTO stock_balance (company_id, sku, wh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [p.companyId, l.sku, o.wh])
-        const bal = (await tx.query<{ on_hand: string; reserved: string }>('SELECT on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku=$2 AND wh=$3 FOR UPDATE', [p.companyId, l.sku, o.wh])).rows[0]!
-        const take = Decimal.min(D(l.qty), Decimal.max(D(bal.on_hand).minus(bal.reserved), 0))
-        if (take.lt(l.qty)) short.push(`${l.sku} (${D(l.qty).minus(take).toFixed()} short)`)
-        if (take.gt(0)) await tx.query('UPDATE stock_balance SET reserved = reserved + $4 WHERE company_id=$1 AND sku=$2 AND wh=$3', [p.companyId, l.sku, o.wh, take.toFixed(4)])
-        // what is free is held for the order; the rest of the line is back-ordered until stock comes in
-        await tx.query(`UPDATE sales_line SET reserved_qty=$4, back_ordered_qty=$5 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`,
-          [p.companyId, id, l.lineNo, take.toFixed(4), D(l.qty).minus(take).toFixed(4)])
+      // the stock of all lines is held in one go: locked in the order of the item codes, as every other posting does, so two never wait for each other
+      const stock = o.lines.filter(l => l.kind === 'stock').sort(bySku), skus = [...new Set(stock.map(l => l.sku))]
+      if (stock.length) {
+        await tx.query('INSERT INTO stock_balance (company_id, sku, wh) SELECT $1, x.sku, $3 FROM unnest($2::text[]) WITH ORDINALITY AS x(sku, n) ORDER BY x.n ON CONFLICT DO NOTHING', [p.companyId, skus, o.wh])
+        const free = new Map((await tx.query<{ sku: string; on_hand: string; reserved: string }>('SELECT sku, on_hand, reserved FROM stock_balance WHERE company_id=$1 AND sku = ANY($2) AND wh=$3 ORDER BY sku COLLATE "C" FOR UPDATE', [p.companyId, skus, o.wh])).rows
+          .map(b => [b.sku, Decimal.max(D(b.on_hand).minus(b.reserved), 0)]))
+        const held = new Map<string, Decimal>(), lines: { no: number; take: Decimal; back: Decimal }[] = []
+        for (const l of stock) {
+          const left = free.get(l.sku)!, take = Decimal.min(D(l.qty), left)
+          if (take.lt(l.qty)) short.push(`${l.sku} (${D(l.qty).minus(take).toFixed()} short)`)
+          free.set(l.sku, left.minus(take)); held.set(l.sku, (held.get(l.sku) ?? D(0)).plus(take))
+          // what is free is held for the order; the rest of the line is back-ordered until stock comes in
+          lines.push({ no: l.lineNo, take, back: D(l.qty).minus(take) })
+        }
+        const taken = [...held].filter(([, q]) => q.gt(0))
+        if (taken.length) await tx.query('UPDATE stock_balance b SET reserved = b.reserved + x.qty FROM unnest($2::text[], $4::numeric[]) AS x(sku, qty) WHERE b.company_id=$1 AND b.sku=x.sku AND b.wh=$3', [p.companyId, taken.map(([k]) => k), o.wh, taken.map(([, q]) => q.toFixed(4))])
+        await tx.query(`UPDATE sales_line l SET reserved_qty=x.take, back_ordered_qty=x.back FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS x(no, take, back) WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id=$2 AND l.line_no=x.no`,
+          [p.companyId, id, lines.map(l => l.no), lines.map(l => l.take.toFixed(4)), lines.map(l => l.back.toFixed(4))])
       }
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, ip)
       await proc.event(tx, p, 'sales', 'sales_order.confirmed', { docType: 'sales_order', docId: id, docNo: o.docNo, branchId: o.branchId, title: `Sales order ${o.docNo} confirmed`, body: `${p.name} confirmed ${o.docNo} for ${o.customerName}: AED ${D(o.total).toFixed(2)}.` })
@@ -1942,12 +1967,13 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/credit-notes', async req => {
     const p = me(req)
     requireSalesView(p)
+    const q = z.object({ ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(`SELECT n.id, n.doc_no AS "docNo", n.doc_date AS date, n.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", n.customer_id AS "customerId",
               n.reason, n.return_wh AS "returnWh", COALESCE(v.wh, n.return_wh) AS wh, COALESCE(v.branch_id, n.branch_id) AS "branchId", n.subtotal, n.vat, n.total, n.applied, n.posted_by AS "postedBy", n.return_group AS "returnGroup"
           FROM credit_note n LEFT JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
-         WHERE n.company_id=$1 AND ($2::text[] IS NULL OR COALESCE(v.branch_id, n.branch_id) = ANY($2)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+         WHERE n.company_id=$1 AND ($2::text[] IS NULL OR COALESCE(v.branch_id, n.branch_id) = ANY($2)) AND ($3::text[] IS NULL OR n.id = ANY($3)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT credit_id AS "creditId", invoice_line_no AS "lineNo", line_no AS "ownLineNo", sku, qty, returned_qty AS "returnedQty", net, vat, unit_price AS "unitPrice", tax_code AS "taxCode" FROM credit_note_line
           WHERE company_id=$1 AND credit_id = ANY($2) ORDER BY invoice_line_no, line_no`, [p.companyId, ids])).rows : []

@@ -24,7 +24,7 @@ import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { applyFont } from './fonts'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
-import { SERVER, ApiError, booksOf, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
+import { SERVER, ApiError, booksChanged, booksOf, forgetBooks, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -507,6 +507,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const readSeq = useRef(0), readShown = useRef(0)
   const reload = useCallback(async (fresh = false) => {
     const seq = ++readSeq.current
+    // asked for beside the session: what changed since the last read, so only the lists that changed are read again
+    const changed = booksChanged()
     const me = await serverMe()
     // a session whose starting password is not changed yet opens nothing: back to sign-in, which asks for the new one
     if (me.mustChangePassword) throw new Error('Change your starting password first.')
@@ -514,7 +516,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // this person's own settings (20 Dec) load beside the books; a refresh of the same person keeps what is on screen
     const prevUser = userNow.current
     const newPerson = fresh || prevUser !== me.user.id
-    const [d, mine] = await Promise.all([loadServerData(me), newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)])
+    const [d, mine] = await Promise.all([changed.then(c => loadServerData(me, c)), newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)])
     // for tracing a slow sign-in: the slowest lists, in the browser console and in window.__profixLoad
     try {
       const slow = [...loadStats.timings].sort((a, b) => b.ms - a.ms).slice(0, 8)

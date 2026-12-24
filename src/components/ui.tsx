@@ -1,3 +1,4 @@
+import { SlideSide, useSlide } from './Slide'
 import { RefreshRound } from './ListTools'
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { ChainDelete } from './ChainDelete'
@@ -17,7 +18,7 @@ import { statusCase } from '../lib/itemChecks'
 import { discardNote, holdUnsaved, LEAVE_STOPPED } from '../lib/unsavedDrafts'
 import { Art, type ArtName } from './Art'
 import type { ModuleId, PermAction } from '../lib/types'
-import { LIST_SOURCE, openListAsReport } from '../reports/builder'
+import { LIST_SOURCE, openListAsReport } from '../reports/reportBuilder'
 import { useFinancialStatements } from './statementTabs'
 import { busyLabel, clearPressed, isPressed, markPressed } from '../lib/busy'
 import { FootSaving } from './footSaving'
@@ -270,6 +271,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   // round 6: on a full-screen form, messages sit just above its footer, so a long "Basic · 4 missing" never covers Save or Cancel
   useFootHeight(footRef, !!top && (!!full || !!txn) && !quick && hasFoot)
   const more = (footOver || footOpen) && <button type="button" className="btn drawer-foot-more" aria-expanded={footOpen} onClick={() => setFootOpen(o => !o)} data-testid="drawer-foot-more">{t(footOpen ? 'Fewer' : 'More')}</button>
+  // the cards beside a document slide away for a wider document; the choice is remembered on this device
+  const sideCards = useSlide('profix.doc.side')
   const footCls = cx('drawer-foot', footOpen && 'foot-open', footOver && !footOpen && 'foot-fold')
   // the field last in use here: when a "+ New …" popup on top closes, the cursor goes back to it, not to the top (8 Dec)
   const lastField = useRef<HTMLElement | null>(null)
@@ -310,7 +313,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {nextTop && <div className={cx(footCls, 'drawer-next')} ref={footRef as React.RefObject<HTMLDivElement>} data-testid="drawer-next">{footer}{more}</div>}
-        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide')}><div className="doc-main">{children}</div><div className="doc-aside">{aside}</div></div> : <div className="drawer-body">{children}</div>}
+        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main">{children}</div>
+          <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">

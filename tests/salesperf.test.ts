@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
 import { buildIndex } from '../src/lib/engine'
 import { addDays, round2, today } from '../src/lib/util'
-import { runSpec, sourceById } from '../src/reports/builder'
-import { SALES_REPORTS, salesSpec } from '../src/reports/salesReports'
+import { runSpec, sourceById } from '../src/reports/reportBuilder'
+import { SALES_REPORTS, salesSpec } from '../src/reports/salesReportRows'
 import { outTable } from '../src/reports/outTable'
 import {
   addMonths, byArea, bySegment, baseSummary, copyTargets, customerBase, daysInMonth, leaderboard, monthTargets, regionOf, salesFacts, segmentMatrix, setSalesmanTarget, stars, targetForPeriod, targetOf,

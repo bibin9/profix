@@ -1,3 +1,4 @@
+import { SlideTab, useSlide } from '../components/Slide'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { CashVatPage } from '../components/CashVat'
 import { ReturnRequestList } from '../drawers/ReturnRequest'
@@ -15,7 +16,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useJustCreated } from '../components/justCreated'
 // four charts (12 Dec): stock by branch loads with the chart library only when Items opens
 import { itemChecks, displayCase, isStockItem } from '../lib/itemChecks'
-import { Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search, Send } from 'lucide-react'
+import { ChevronLeft, Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHorizontal, ListChecks, Truck, FileText, Search, Send } from 'lucide-react'
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
@@ -85,6 +86,7 @@ import { FullViewButton } from '../components/FullView'
 import { ListBulkActions, SelectBar, useSelection } from '../components/Selection'
 import { ProfileLink } from '../components/ProfileLink'
 import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
+import { NewestNote } from '../components/NewestNote'
 import type { ArtName } from '../components/Art'
 import { grnBilling } from '../lib/grnBilling'
 import { daysBetween, fmtAED, fmtQty, today, cx, round2, lastMonths } from '../lib/util'
@@ -158,6 +160,9 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
   const phone = useMedia('(max-width: 760px)')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const foldable = phone && !!(tabs || g.dateBox)
+  // 24 Dec: a slide arrow puts the search, tabs and dates away for a longer list; the tab left behind says how many still narrow it
+  const bar = useSlide(), barAway = bar.off && !phone
+  const narrowed = (g.q.trim() ? 1 : 0) + (g.preset !== 'All dates' ? 1 : 0) + g.colFilters.count + (mineOn ? 1 : 0) + (tabs && tabs.value !== tabs.options[0] ? 1 : 0)
   const applied = tabs && tabs.value !== tabs.options[0] ? 1 : 0
   // a tab with nothing in it while the list has records elsewhere: say so, with one button back to every record (retest review 11 Dec)
   const tabEmpty = !!tabs && offerShowAll(tabs.value, tabs.options, rows.length)
@@ -166,7 +171,8 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
       {/* nothing at all yet: the empty state's button is the one primary action, so the header's New steps back (retest review 11 Dec) */}
       <PageHeader title={title} subtitle={<>{scope && <ScopeBadge />} {sub && <span className="muted">{t(sub)}</span>}</>} actions={firstUse?.none && firstUse.action && actions ? <span className="pg-actions-quiet" data-testid="list-actions-quiet">{actions}</span> : actions} info={info} />
       {summary}
-      <div className={cx('toolbar slim', foldable && !filtersOpen && 'lt-folded')}>
+      <div className={cx('toolbar slim lt-bar', foldable && !filtersOpen && 'lt-folded', barAway && 'lt-away')}>
+        {barAway && <SlideTab s={bar} label={narrowed ? tf('Filters ({n})', { n: narrowed }) : 'Filters'} back="Slide the filters back" testid="list-filters-open" flat />}
         {g.searchBox}
         {foldable && <button type="button" className="btn btn-default lt-filters" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="list-filters-toggle"><SlidersHorizontal size={16} aria-hidden /> {t(filtersOpen ? 'Hide filters' : 'Filters')}{applied ? ` (${applied})` : ''}</button>}
         {tabs && <div className="seg" role="tablist">{tabs.options.map(o => { const n = tabs.count?.(o)
@@ -188,6 +194,7 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
         <RefreshButton />
         <FullViewButton />
         </span>
+        {!phone && !bar.off && <button type="button" className="slide-arrow" aria-expanded aria-label={t('Slide the filters away')} title={t('Slide the filters away')} onClick={() => bar.slide(true)} data-testid="list-filters-slide"><ChevronLeft size={16} aria-hidden className="slide-ic" /></button>}
       </div>
       {phone && g.colFilters.on && <div className="colf-panel" data-testid="colf-panel">{lc.visibleCols.map(c => g.colFilters.cell(c, true))}{g.colFilters.clearButton}</div>}
       {notice}
@@ -315,7 +322,7 @@ function Transfers() {
     transitUnits: t.dispatch ? byUnit(idx, t.lines.map(l => ({ sku: l.sku, qty: transferLeft(l) }))) : [],
     transitValue: transitLeft(t, idx.data.movements, () => round2(t.lines.reduce((s, l) => s + round2(transferLeft(l) * avgCostAsOf(idx, l.sku, today())), 0))),
   }))
-  return <ListPage title="Transfers" sub="Request, approve, dispatch and receive stock between warehouses and branches." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
+  return <ListPage notice={<NewestNote list="transfers" held={idx.data.transfers.length} />} title="Transfers" sub="Request, approve, dispatch and receive stock between warehouses and branches." rows={rows} onRow={r => openDrawer({ kind: 'transfer', id: r._id })}
     bulk={{ noun: ['transfer', 'transfers'], all: new Set(idx.data.transfers.map(x => x.id)), del: 'transfer', delModule: 'inventory' }}
     tabs={{ value: tab, set: setTab, options: server ? ['All', 'Draft', 'Requested', 'Awaiting my approval', 'Approved', 'In Transit', 'Partially Received', 'Received', 'Rejected'] : ['All', 'Draft', 'In Transit', 'Partially Received', 'Received'], count: tb => idx.data.transfers.filter(t => (scope.has(t.fromWh) || scope.has(t.toWh) || !!t.actions?.includes('approve')) && inTab(t, tb)).length }}
     actions={<>{server && <Btn perm={['inventory', 'create']} icon={<Send size={16} />} onClick={() => openDrawer({ kind: 'transfer-request-new' })} data-testid="request-transfer">Request stock</Btn>}<Btn perm={['inventory', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'transfer-new' })} data-testid="new-transfer">New transfer</Btn></>}
@@ -349,7 +356,7 @@ function PurchaseOrders() {
     <div className={late ? 'tone-red' : 'tone-zero'}><span>{t('Late deliveries')}</span><b data-testid="po-sum-late">{late}</b><small>{t('past the expected date')}</small></div>
     <div className={spend ? '' : 'tone-zero'}><span>{t('Ordered this month')}</span><b data-testid="po-sum-month">{fmtAED(spend)}</b><small>{t('net value')}</small>{trend.some(v => v > 0) && <span className="sum-spark" title={t('Ordered, last 6 months')} data-testid="po-sum-spark"><Spark values={trend} /></span>}</div>
   </div>
-  return <ListPage title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
+  return <ListPage notice={<NewestNote list="purchaseOrders" held={idx.data.pos.length} />} title="Purchase Orders" info={productWording("Issue orders, receive goods fully or partially, and see the illustrative finance posting.")} summary={rows.length || live.length ? summary : undefined} rows={rows} onRow={r => openDrawer({ kind: 'po', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.pos.map(x => x.id)), del: 'purchase_order', delModule: 'procurement' }}
     mine={r => !!r._by && sameUser(String(r._by), user)}
     tabs={{ value: tab, set: setTab, options: ['All', ...(server ? ['Draft'] : []), ...(idx.data.pos.some(p => !p.cancelled && !p.draft && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
@@ -384,7 +391,7 @@ function GoodsReceipts() {
     // an older receipt of several orders, shown from its orders: once
     .filter(r => !seen.has(r._id) && !!seen.add(r._id))
     .sort((a, b) => b.date.localeCompare(a.date))
-  return <ListPage drafts={['grn']} title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
+  return <ListPage notice={<NewestNote list="goodsReceipts" held={(idx.data.grns ?? []).length} />} drafts={['grn']} title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
     bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
@@ -499,7 +506,7 @@ function Quotations() {
   const rows = allRows.filter(r => tab === 'All' || r.status === tab)
   // 22 Dec: accepted ÷ (accepted + declined); a draft was counted as decided, so 12 of 15 showed as 75% (see lib/winRate)
   const win = quoteWinRate(all)
-  return <ListPage title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${win.decided ? tf('Win rate {pct}%: {won} accepted of {n} decided (accepted or declined). Open and expired quotes are not counted.', { pct: win.pct, won: win.accepted, n: win.decided }) : t('Win rate shows once a quote is accepted or declined.')}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
+  return <ListPage notice={<NewestNote list="quotations" held={idx.data.quotations.length} />} title="Quotations" sub={`${t('Quotes sent to customers. Accepting one creates the sales order with the same lines.')} ${win.decided ? tf('Win rate {pct}%: {won} accepted of {n} decided (accepted or declined). Open and expired quotes are not counted.', { pct: win.pct, won: win.accepted, n: win.decided }) : t('Win rate shows once a quote is accepted or declined.')}`} rows={rows} colRows={allRows} onRow={r => openDrawer({ kind: 'quote', id: r._id })}
     bulk={{ noun: ['quotation', 'quotations'], all: new Set(idx.data.quotations.map(x => x.id)), del: 'quotation', delModule: 'sales' }}
     mine={r => !!r.owner && sameUser(r.owner, user)}
     tabs={{ value: tab, set: setTab, options: [...QT_TABS], count: qCount }}
@@ -536,7 +543,7 @@ function SalesOrders() {
     _id: s.id, no: s.no, date: s.date, customer: idx.customers.get(s.customerId)?.name, wh: idx.whs.get(s.wh)?.name, status: shownStatus(s), delivered: lastDeliveryDate(s), value: s.lines.reduce((a, l) => a + l.qty * l.price, 0),
     shipped: soShippedShare(s), billed: progressOf(s)?.billedShare ?? null, saleStatus: progressOf(s)?.status ?? shownStatus(s),
   }))
-  return <ListPage title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
+  return <ListPage notice={<NewestNote list="salesOrders" held={idx.data.salesOrders.length} />} title="Sales Orders" sub="Confirm orders and deliveries. Deliveries issue stock and raise an invoice." rows={rows} onRow={r => openDrawer({ kind: 'so', id: r._id })}
     bulk={{ noun: ['order', 'orders'], all: new Set(idx.data.salesOrders.map(x => x.id)), del: 'sales_order', delModule: 'sales' }}
     tabs={{ value: tab, set: setTab, options: ['All', 'Draft', 'Confirmed', 'Partly delivered', 'On credit hold', 'Delivered'], count: tb => idx.data.salesOrders.filter(s => scope.has(s.wh) && (tb === 'All' || shownStatus(s) === tb)).length }}
     actions={<>{server && anyBranch(idx.data, branchesAllowed, deliversAlone) && <Btn perm={['sales', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'dn-new' })} data-testid="dn-new">Deliver without an order</Btn>}

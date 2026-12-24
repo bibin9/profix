@@ -1,3 +1,4 @@
+import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, Printer, Send, Unlock, Users, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -30,6 +31,7 @@ const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
 
 /* ---------------- statements of account ---------------- */
 export function ServerStatementsPage() {
+  const accounts = useSlide('profix.soa.list')
   const { idx, can } = useApp()
   const t = today()
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
@@ -72,18 +74,18 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
         actions={st ? <><Btn icon={<Printer size={16} />} onClick={view === 'currency' ? printCur : print} data-testid="soa-print">Print statement</Btn>
           {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}</> : undefined} />
       {err && <p className="banner warn small">{err}</p>}
-      <div className="toolbar slim">
+      <SlideBar testid="soa-filters"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
         {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
-      </div>
-      <div className="soa-layout">
-        <Section title={`Open balances (${list.length})`} className="soa-list">
+      </div></SlideBar>
+      <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
+        <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${list.length})`} className="soa-list">
           {list.map(x => <button key={x.partyId} className={cx('soa-pick', x.partyId === cur && 'on')} onClick={() => setPid(x.partyId)} data-testid={`soa-pick-${x.partyId}`}><span>{x.name}</span><b>{fmtAED(n(x.open))}</b>{n(x.overdue) > 0 && <small className="bad-text">{fmtAED(n(x.overdue))} overdue</small>}</button>)}
-        </Section>
+        </Section></SlideSide>
         {st ? <div>
           <div className="soa-head card">
             <div><small>Opening {fmtDate(from)}</small><b>{fmtAED(n(st.opening))}</b></div>

@@ -5,6 +5,7 @@
    in server mode (see store.act), so nothing is ever kept only in one browser. */
 import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
 import { tellOtherTabs } from './dataRefresh'
+import { KeptBooks, mergeNews, type BookChanges } from './keptBooks'
 import { seesStockCostPerms, serverWithheldCost } from './costAccess'
 import { pathRefused, permsCan } from './screens'
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost, CustomerPrice } from './types'
@@ -78,13 +79,14 @@ export function api<T = unknown>(method: string, path: string, body?: unknown): 
   inFlight.set(sig, p)
   return p
 }
-async function send<T>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown, key?: string, keep?: (tables: string[] | null) => void): Promise<T> {
   const t0 = performance.now(); loadStats.asked++
   let text = ''
   let r: Response
   try {
     const headers: Record<string, string> = body === undefined ? {} : { 'content-type': 'application/json' }
     if (key) headers['idempotency-key'] = key
+    if (keep) headers['x-books-keep'] = '1'
     const init: RequestInit = { method, credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) }
     try {
       r = await fetch('/api' + path, init)
@@ -114,6 +116,7 @@ async function send<T>(method: string, path: string, body?: unknown, key?: strin
     // the server names the error in `error` (such as credit_limit); `code` is kept for older answers
     throw new ApiError(r.status, (e?.issues?.[0] ? friendlyIssue(e.issues[0] as ZIssue) : undefined) ?? e?.message ?? `The server answered ${r.status}.`, e?.code ?? e?.error)
   }
+  keep?.(r.headers.get('x-books-tables')?.split(',') ?? null)
   tellOtherTabs(method, path, books.key)
   return j as T
 }
@@ -164,11 +167,11 @@ export const serverSaveBranch = (branch: string) => api<{ ok: true }>('PUT', '/a
 
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? 0 : Number(v))
 type Rows<T> = { total: number; rows: T[] }
-async function all<T>(path: string): Promise<T[]> {
+async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Promise<R> = api): Promise<T[]> {
   const out: T[] = []
   for (let off = 0; off < 20000; off += 500) {
     const sep = path.includes('?') ? '&' : '?'
-    const r = await api<Rows<T> | T[]>('GET', `${path}${sep}limit=500&offset=${off}`)
+    const r = await read<Rows<T> | T[]>('GET', `${path}${sep}limit=500&offset=${off}`)
     const rows = Array.isArray(r) ? r : r.rows
     out.push(...rows)
     if (Array.isArray(r) || rows.length < 500) break
@@ -315,14 +318,77 @@ const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[];
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
 /** The company and person the books on screen belong to (dataRefresh: a tab takes news only of the same books). */
 export const booksOf = () => books.key
-export function forgetBooks() { books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined }
+export function forgetBooks() { olderIds.clear(); books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
+
+/* The lists kept between reads (keptBooks.ts): each is read again only when a table it was made from changed. */
+const kept = new KeptBooks()
+/** Ask what changed since the lists kept were read. An older server, or no answer: nothing is kept and all is read, as before. */
+export const booksChanged = (): Promise<BookChanges | null> => {
+  const since = kept.since()
+  return send<BookChanges>('GET', `/books/changes${since ? `?since=${since}` : ''}`).catch(() => null)
+}
+type Read = <T>(method: 'GET', path: string) => Promise<T>
+/** Reads a list, or gives the one kept when nothing it was made from changed. */
+const keptRead = (c: BookChanges | null): Read => async <T,>(method: 'GET', path: string) => {
+  if (pathRefused(limitPerms, method, path)) throw new ApiError(403, 'Your role cannot open this screen.', 'forbidden')
+  const had = kept.look<T>(path, c)
+  if (had?.stands) return had.kept.value
+  let tables: string[] | null = null
+  const v = await send<T>(method, path, undefined, undefined, t => { tables = t })
+  kept.keep(path, v, tables, c)
+  return v
+}
+/** A list with its own way of reading only what is new (the ledger, stock moves, items): asked only when something it is made from changed. */
+async function keptAs<T>(name: string, c: BookChanges | null, read: (get: Read) => Promise<T>): Promise<T> {
+  const had = kept.look<T>(name, c)
+  if (had?.stands) return had.kept.value
+  const tables = new Set<string>()
+  let known = true
+  const v = await read((method, path) => send(method, path, undefined, undefined, t => { if (t) for (const x of t) tables.add(x); else known = false }))
+  kept.keep(name, v, known ? [...tables] : null, c)
+  return v
+}
+/** What the screens use, made from a list as read: made again only when that list was read again, as the items are. */
+const madeOf = new WeakMap<object, { from: unknown[]; out: unknown }>()
+function made<T>(from: [object, ...unknown[]], make: () => T): T {
+  const was = madeOf.get(from[0])
+  if (was && was.from.length === from.length && was.from.every((x, i) => x === from[i])) return was.out as T
+  const out = make()
+  madeOf.set(from[0], { from, out })
+  return out
+}
+/** Documents older than the newest 500 of their list, asked for by opening them (from a search, a report or a link). They stay with
+ *  the books until the person signs out or changes company; the latest 50 of each list. */
+export type OlderKind = 'so' | 'po' | 'quote' | 'transfer' | 'grn' | 'ste' | 'srn'
+const olderIds = new Map<OlderKind, string[]>()
+export function askOlder(kind: OlderKind, id: string) { olderIds.set(kind, [...(olderIds.get(kind) ?? []).filter(x => x !== id), id].slice(-50)) }
+/** The newest documents of a list, and the older ones that were opened. */
+async function withOlder<T extends { id: string }>(kind: OlderKind, path: string, get: Read): Promise<T[]> {
+  const ids = olderIds.get(kind)
+  if (!ids?.length) return get<T[]>('GET', path)
+  const [newest, older] = await Promise.all([get<T[]>('GET', path), get<T[]>('GET', `${path}${path.includes('?') ? '&' : '?'}ids=${ids.map(encodeURIComponent).join(',')}`)])
+  const held = new Set(newest.map(x => x.id))
+  return [...newest, ...older.filter(x => !held.has(x.id))]
+}
+/** Documents read whole once, then only those written since, checked against the server's counts of all of them. */
+const keptDocs = <T extends { id: string; date: string; docNo: string }>(path: string, c: BookChanges | null, partsOf: (x: T) => number): Promise<T[]> => {
+  if (pathRefused(limitPerms, 'GET', path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
+  const had = kept.look<T[]>(path, c)
+  return keptAs(path, c, async get => {
+    if (had && !c?.all) {
+      const rows = mergeNews(had.kept.value, await get<{ rows: T[]; total: number; parts: number }>('GET', `${path}?changedSince=${had.kept.at}`), partsOf)
+      if (rows) return rows
+    }
+    return get<T[]>('GET', path)
+  })
+}
 /** The item list as read (stream J, BR-35 and BR-69), in the server's order, with the screens' items made from it; those
  *  are kept as they are while no item changed, so a save does not rebuild 50,000 items. */
 interface HeldItems { bySku: Map<string, SItem>; asOf: string; mapped?: { items: Item[]; inactive: Item[] } }
 type ItemsPage = { total: number; asOf: string; rows: SItem[]; next: string | null; bounds?: string[] }
 const itemsUrl = (after: string, changedSince?: string, bounds?: boolean) =>
   `/items/bulk?limit=5000&after=${encodeURIComponent(after)}${changedSince ? `&changedSince=${encodeURIComponent(changedSince)}` : ''}${bounds ? '&bounds=1' : ''}`
-async function itemPages(changedSince?: string): Promise<{ total: number; asOf: string; rows: SItem[] }> {
+async function itemPages(api: Read, changedSince?: string): Promise<{ total: number; asOf: string; rows: SItem[] }> {
   // the first page says where every other page starts, and those are asked for all at once
   const first = await api<ItemsPage>('GET', itemsUrl('', changedSince, !changedSince))
   const rows: SItem[] = [...first.rows]
@@ -345,11 +411,11 @@ async function itemPages(changedSince?: string): Promise<{ total: number; asOf: 
 /** Every item, active or not. After the first read only the items changed since (ten minutes back, for a save still being
  *  written when the last read ran) are read again. A new item, or a count that does not add up, reads the whole list
  *  again, so the list keeps the server's order. A server without the bulk read gives the list the old way. */
-async function readItems(): Promise<HeldItems> {
+async function readItems(api: Read): Promise<HeldItems> {
   const held = books.items
   if (held) {
     const since = new Date(Date.parse(held.asOf) - 10 * 60_000).toISOString()
-    const r = await itemPages(since)
+    const r = await itemPages(api, since)
     if (r.rows.every(x => held.bySku.has(x.sku)) && held.bySku.size === r.total) {
       const changed = r.rows.filter(x => JSON.stringify(held.bySku.get(x.sku)) !== JSON.stringify(x))
       const bySku = changed.length ? new Map(held.bySku) : held.bySku
@@ -359,7 +425,7 @@ async function readItems(): Promise<HeldItems> {
     }
   }
   try {
-    const r = await itemPages()
+    const r = await itemPages(api)
     books.items = { bySku: new Map(r.rows.map(x => [x.sku, x])), asOf: r.asOf }
     return books.items
   } catch (e) {
@@ -372,7 +438,7 @@ async function readItems(): Promise<HeldItems> {
 const glOrder = (a: SGl, b: SGl) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.docNo < b.docNo ? 1 : a.docNo > b.docNo ? -1 : 0)
 const moveOrder = (a: SMove, b: SMove) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(a.id) - Number(b.id))
 type GlRead = { rows: SGl[]; total: number; asOf: string }
-async function readGl(): Promise<SGl[]> {
+async function readGl(api: Read): Promise<SGl[]> {
   const held = books.gl
   if (held) {
     // ten minutes back, so a save still being written when the last read ran is picked up too
@@ -390,7 +456,7 @@ async function readGl(): Promise<SGl[]> {
   books.gl = { rows: r.rows, asOf: r.asOf }
   return r.rows
 }
-async function readMoves(): Promise<SMove[]> {
+async function readMoves(api: Read): Promise<SMove[]> {
   const held = books.moves
   if (held?.length) {
     // the last thousand again as well, for a save that was still being written when the last read ran
@@ -410,11 +476,14 @@ async function readMoves(): Promise<SMove[]> {
 }
 
 /** The company's books from the server, in the shape the screens use. */
-export async function loadServerData(me: Me): Promise<Data> {
+export async function loadServerData(me: Me, changes: BookChanges | null = null): Promise<Data> {
   const d = emptyData()
   limitPerms = me.perms as Perms
   const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms])
   if (books.key !== key) { forgetBooks(); books.key = key }
+  // every list below is read through these: one kept from the last read is used again while nothing it is made from changed
+  kept.start(changes)
+  const api = keptRead(changes)
   // round 14 (15 Dec role review): a list the role may not open is not asked for at all. The server would only refuse it
   // (403), which put about 28 refused calls and console errors on every page for Sales, HR and Warehouse and slowed phones.
   // The checks are the same ones the server makes for each list; the screens get the same empty list as before.
@@ -427,11 +496,11 @@ export async function loadServerData(me: Me): Promise<Data> {
   const early = {
     catalogue: only(inv || sal || proc, () => api<NonNullable<Data['catalogue']>>('GET', '/item-categories'), null),
     lists: safe(api<ListDef[]>('GET', '/lists'), []), listValues: safe(api<ListValue[]>('GET', '/list-values'), []), banks: only(fin, () => api<BankAccountRec[]>('GET', '/bank-accounts'), []),
-    gl: only(fin, readGl, null),
+    gl: only(fin, () => keptAs('gl', changes, readGl), null),
     groups: only(fin, () => api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), compounds: safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), []),
     batches: safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null),
     pos: only(sal || fin, () => api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null),
-    rdata: only(sal || fin, () => api<SReportInv[]>('GET', '/report-data/sales'), null), rcpts: only(fin || sal, () => api<SReceipt[]>('GET', '/customer-receipts'), []), spays: only(fin, () => api<SSupPay[]>('GET', '/supplier-payments'), []),
+    rdata: only(sal || fin, () => keptDocs<SReportInv>('/report-data/sales', changes, i => i.lines.length + (i.deliveries?.length ?? 0)), null), rcpts: only(fin || sal, () => keptDocs<SReceipt>('/customer-receipts', changes, r => r.allocations.length + (r.reversed ? 1 : 0)), []), spays: only(fin, () => keptDocs<SSupPay>('/supplier-payments', changes, r => r.allocations.length + (r.reversed ? 1 : 0)), []),
     customReports: only(may('reports'), () => api<SCustomReports>('GET', '/custom-reports'), null),
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
@@ -452,27 +521,28 @@ export async function loadServerData(me: Me): Promise<Data> {
     recruit: only(hrv, () => api<{ openings: SJob[]; applicants: SApplicant[] }>('GET', '/recruitment'), null),
     sadvs: only(fin || proc, () => api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: only(fin, () => api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: only(proc, () => api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: only(proc, () => api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
-    grns: only(proc, () => api<SGrn[]>('GET', '/goods-receipts'), []),
+    totals: only(sal || fin || proc || inv, () => api<NonNullable<Data['listTotals']>>('GET', '/books/totals'), {}),
+    grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
-    only(inv, readItems, null),
-    only(crm || sal, () => all<SParty>('/customers?active=all'), []),
-    only(crm || proc, () => all<SParty>('/suppliers?active=all'), []),
+    only(inv, () => keptAs('items', changes, readItems), null),
+    only(crm || sal, () => all<SParty>('/customers?active=all', api), []),
+    only(crm || proc, () => all<SParty>('/suppliers?active=all', api), []),
     only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
-    only(inv, readMoves, []),
+    only(inv, () => keptAs('moves', changes, readMoves), []),
     only(sal || fin, () => api<SInvList[]>('GET', '/sales-invoices'), []),
-    only(sal || fin, () => api<SSO[]>('GET', '/sales-orders?full=1'), []),
-    only(proc, () => api<SPO[]>('GET', '/purchase-orders?full=1'), []),
+    only(sal || fin, () => withOlder<SSO>('so', '/sales-orders?full=1', api), []),
+    only(proc, () => withOlder<SPO>('po', '/purchase-orders?full=1', api), []),
     only(fin, () => api<SBill[]>('GET', '/purchase-bills'), []),
     safe(api<SCompany | null>('GET', '/company'), null),
-    only(inv, () => api<STransfer[]>('GET', '/transfers?full=1'), []),
-    only(inv, () => api<SAdj[]>('GET', '/adjustments'), []),
-    only(sal || fin, () => api<SQuote[]>('GET', '/quotations?full=1'), []),
-    only(sal || fin, () => api<SCredit[]>('GET', '/credit-notes'), []),
+    only(inv, () => withOlder<STransfer>('transfer', '/transfers?full=1', api), []),
+    only(inv, () => withOlder<SAdj>('ste', '/adjustments', api), []),
+    only(sal || fin, () => withOlder<SQuote>('quote', '/quotations?full=1', api), []),
+    only(sal || fin, () => withOlder<SCredit>('srn', '/credit-notes', api), []),
     only(fin, () => api<SContra[]>('GET', '/contras'), []),
     safe(api<{ code: string; name: string; decimals: number; uqc?: string; active: boolean }[]>('GET', '/uoms'), []),
     only(fin, () => api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),
@@ -508,7 +578,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   d.users = us
   // the role's rule, and the server's own signal (a cost it sent as null): either way no figure is worked out from cost
   d.costRestricted = !seesStockCostPerms(me.perms) || serverWithheldCost(items ? [...items.bySku.values()] : [], moves)
-  d.movements = moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), src: m.docType, ...(m.batchNo ? { batch: m.batchNo } : {}) }))
+  d.movements = made([moves], () => moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), src: m.docType, ...(m.batchNo ? { batch: m.batchNo } : {}) })))
   // stock value changed without goods moving (bill price differences, landed charges): the screens' average cost and
   // stock value then match the ledger (retest 11 Dec: Items 3,000 against Inventory 3,024)
   d.costAdjustments = (await early.costAdj).map(a => ({ date: a.date, sku: a.sku, amount: n(a.amount), afterMoveId: Number(a.afterMoveId), source: a.sourceType, docNo: a.docNo }))
@@ -525,7 +595,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   // Never worked out again in the browser on the server: without the server's ledger (no finance access) the books are
   // empty rather than a partial copy that leaves out invoices and deliveries (UAT review F02).
   const gl = await early.gl
-  d.serverJournal = gl ? gl.map(mapGl) : []
+  d.serverJournal = gl ? made([gl], () => gl.map(mapGl)) : []
   // account groups and compound units kept on the server
   const [grps, cus] = await Promise.all([early.groups, early.compounds])
   d.accountGroups = grps.map(g => ({ id: g.id, name: g.name, type: g.type, parentId: g.parentId }))
@@ -544,10 +614,10 @@ export async function loadServerData(me: Me): Promise<Data> {
   const [rdata, rcpts, spays] = await Promise.all([early.rdata, early.rcpts, early.spays])
   // purchase returns with their debit notes
   d.purchaseReturns = (await early.preturns).map(mapPReturn)
-  d.payments = [
+  d.payments = made([rcpts, spays], () => [
     ...rcpts.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'receipt', partyId: r.customerId, bankAccount: r.bankAccount, amount: n(r.amount), ...(r.advance != null ? { advance: n(r.advance) } : {}), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.invoiceId, amount: n(a.amount) })), ...(r.branchId ? { branchId: r.branchId } : {}), ...(r.reversed ? { reversed: true as const } : {}), ...payFx(r) })),
     ...spays.map((r): Payment => ({ id: r.id, no: r.docNo, date: r.date, kind: 'supplier', partyId: r.supplierId, bankAccount: r.bankAccount, amount: n(r.amount), ref: r.reference, allocations: r.allocations.map(a => ({ docId: a.billId, amount: n(a.amount) })), ...(r.reversed ? { reversed: true as const } : {}), ...payFx(r) })),
-  ]
+  ])
   // invoices whose goods have not gone out yet (raised with goods to follow): the delivery note is their next step
   const toFollow = new Set(invs.filter(i => i.delivered === false && !i.opening).map(i => i.id))
   // Workflow Studio 2A: those of them whose goods go out only once they are paid
@@ -564,9 +634,9 @@ export async function loadServerData(me: Me): Promise<Data> {
     d.reportCanShare = crs.canShare
   }
   if (rdata) {
-    d.invoices = rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
+    d.invoices = made([rdata, invs], () => rdata.map((i): Invoice => ({ ...later(i.id), id: i.id, no: i.docNo, date: i.date, dueDate: i.dueDate, customerId: i.customerId, branchId: i.branchId, net: n(i.subtotal), vat: n(i.vat), total: n(i.total), paid: n(i.paid),
       ...(n(i.credited) ? { credits: n(i.credited) } : {}), ...(i.opening ? { opening: true } : {}), ...(i.soId ? { soId: i.soId } : {}), ...(i.salesmanId ? { salesmanId: i.salesmanId } : {}), saleType: i.saleType, ...fxOf(i), ...(i.termsId ? { termsId: i.termsId } : {}), ...issued(i.deliveries),
-      ...soIdsOf(i.soId, i.lines), lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...lineTotals(l), ...(l.soId ? { soId: l.soId } : {}), ...unitIn(l) })) }))
+      ...soIdsOf(i.soId, i.lines), lines: i.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine(l), ...lineTotals(l), ...(l.soId ? { soId: l.soId } : {}), ...unitIn(l) })) })))
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
@@ -692,6 +762,7 @@ export async function loadServerData(me: Me): Promise<Data> {
   if (ests) d.estimates = ests.map(mapEstimate)
   const recruit = await early.recruit
   if (recruit) { d.jobOpenings = recruit.openings.map(mapJob); d.applicants = recruit.applicants.map(mapApplicant) }
+  d.listTotals = await early.totals
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)

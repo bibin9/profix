@@ -10,7 +10,7 @@ import type { DrawerSpec } from '../lib/store'
 import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, stockAsOf, type Index } from '../lib/engine'
 import { billBalance, billPoIds, journalFor } from '../lib/accounting'
 import { daysBetween, round2, today } from '../lib/util'
-import { SALES_REPORTS } from './salesReports'
+import { SALES_REPORTS } from './salesReportRows'
 import { addMonths, areaOf, daysInMonth, regionOf, salesFacts, targetOf } from '../lib/salesperf'
 import { salesmenOf } from '../lib/trade'
 import { poStatusOf } from '../lib/docFacts'
@@ -638,6 +638,37 @@ export function builderLink(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: stri
   try { ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
   location.hash = '#/reports/builder'
   window.dispatchEvent(new Event('qanat-builder'))
+}
+/** Open the builder on its first page, for a new report. */
+export function builderStart() {
+  ss.remove(BUILDER_KEY)
+  location.hash = '#/reports/builder'
+  window.dispatchEvent(new Event('qanat-builder'))
+}
+
+/* ---- the kinds of report on the builder's first page (24 Dec) ---- */
+export type ReportKind = 'list' | 'summary' | 'matrix' | 'month'
+export const groupableOf = (src: Source) => src.fields.filter(f => !isNumeric(f.type) || f.type === 'num')
+export const summable = (f: Field) => isNumeric(f.type) && f.type !== 'pct' && !f.noSum
+/** Who or what the records are about (customer, supplier, item…), not each record's own number. */
+export const aboutField = (src: Source) => { const g = groupableOf(src); return g.find(f => /^(customer|supplier|party|item|employee|branch)$/i.test(f.key)) ?? g.find(f => /customer|supplier|party|item|employee|branch/i.test(f.key)) ?? g[0] }
+export const kindOf = (s: BuilderSpec): ReportKind => (s.matrix ? 'matrix' : s.pivot ? 'month' : s.groupBy ? 'summary' : 'list')
+/** The kinds a source can be shown as: months need a date and an amount, a matrix needs two fields to cross. */
+export function kindsFor(src?: Source): ReportKind[] {
+  if (!src) return ['list']
+  const g = groupableOf(src)
+  return ['list', ...(g.length ? ['summary' as const] : []), ...(g.length > 1 ? ['matrix' as const] : []), ...(src.dateField && src.fields.some(summable) ? ['month' as const] : [])]
+}
+/** The report as another kind; the same kind is left exactly as it was set up. */
+export function withKind(s: BuilderSpec, kind: ReportKind): BuilderSpec {
+  const src = sourceById(s.source)
+  if (!src || kind === kindOf(s) || !kindsFor(src).includes(kind)) return s
+  const about = aboutField(src)?.key ?? ''
+  const plain: BuilderSpec = { ...s, matrix: null, pivot: null, groupBy: '', thenBy: [], detail: false, chart: 'none' }
+  if (kind === 'summary') return { ...plain, groupBy: about, chart: 'bar' }
+  if (kind === 'month') return { ...plain, pivot: { by: about, measure: (src.fields.find(f => summable(f) && s.columns.includes(f.key)) ?? src.fields.find(summable))!.key } }
+  if (kind === 'matrix') { const across = groupableOf(src).filter(f => f.key !== about); return { ...plain, matrix: { rows: about, cols: (across.find(f => f.key === 'month') ?? across[0])!.key, measure: 'count' } } }
+  return plain
 }
 /** List screens that can open as a report in the builder: `module:page` → source. */
 export const LIST_SOURCE: Record<string, string> = {
