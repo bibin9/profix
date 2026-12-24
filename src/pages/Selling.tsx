@@ -1,3 +1,4 @@
+import { NewestNote } from '../components/NewestNote'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { FieldLabel } from '../components/FieldHelp'
 import { useState } from 'react'
@@ -32,6 +33,7 @@ export function SalesReturns() {
         <Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'srn' })} data-testid="srn-new">New sales return</Btn></>} />
       {server && <ReturnRequestList kind="sales" />}
       {drafts.bar}
+      <NewestNote list="salesReturns" held={(idx.data.salesReturns ?? []).length} />
       {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'srn', id: r._id })} empty="No returns yet. Open an invoice and choose Return goods."
         cols={[{ key: 'no', label: 'Credit note' }, { key: 'srn', label: 'Return' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'invoice', label: 'Invoice' }, { key: 'wh', label: 'Back into' }, { key: 'reason', label: 'Reason' }, { key: 'total', label: 'Credit (incl. VAT)', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
           ...(einv ? [{ key: 'einv', label: 'E-invoice', render: (r: Row) => <span data-testid={`einv-list-${String(r.no)}`}><Badge tone={einvTone(String(r.einvStatus))}>{t(String(r.einv))}</Badge></span> }] : [])]} /></div>}

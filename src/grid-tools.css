@@ -181,17 +181,4 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
   .rb-step-actions .btn { flex: 1; justify-content: center; }
 }
 
-/* the arrow that slides the builder's settings panel away, and the tab that brings it back */
-.rb-side-slide { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; width: 26px; height: 24px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--muted); cursor: pointer; z-index: 1; }
-.rb-side-slide:hover, .rb-side-tab:hover { color: var(--text); border-color: var(--teal); }
-.rb-side-slide:focus-visible, .rb-side-tab:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
-.rb.rb-side-off { grid-template-columns: 34px minmax(0, 1fr); }
-.rb-side-tab { position: sticky; top: 12px; display: grid; justify-items: center; gap: 8px; padding: 10px 0; width: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; }
-.rb-side-tab span { writing-mode: vertical-rl; }
-@media (max-width: 1000px) {
-  .rb-side-slide { display: none; }
-  .rb.rb-side-off { grid-template-columns: 1fr; }
-  .rb-side-tab { position: static; width: auto; display: flex; padding: 8px 12px; }
-  .rb-side-tab span { writing-mode: horizontal-tb; }
-}
-@media print { .rb-viewbar, .rb-steps, .rb-side-tab { display: none; } }
+@media print { .rb-viewbar, .rb-steps { display: none; } }

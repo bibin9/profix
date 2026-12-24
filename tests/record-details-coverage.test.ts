@@ -6,7 +6,8 @@ import { readFileSync, readdirSync } from 'node:fs'
    on the ones checked by hand. The invoice and the landed cost were missing their ledger entries and the goods receipt its
    system information, because the check went through a sample. This reads the app's own list of document panels
    (drawers/Drawers.tsx), so a document added later without the section fails here. */
-const drawers = readFileSync('src/drawers/Drawers.tsx', 'utf8')
+// OlderDoc only reads an older document first; the panel is the one inside it
+const drawers = readFileSync('src/drawers/Drawers.tsx', 'utf8').replace(/<OlderDoc [^>]*>(<\w+ [^>]*>)<\/OlderDoc>/g, '$1')
 const sources = ['src/drawers', 'src/pages'].flatMap(d => readdirSync(d).filter(f => f.endsWith('.tsx')).map(f => readFileSync(`${d}/${f}`, 'utf8')))
 function body(component: string) {
   for (const s of sources) {
