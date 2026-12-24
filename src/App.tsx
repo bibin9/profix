@@ -9,7 +9,7 @@ import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
-import { Toasts, EmptyState } from './components/ui'
+import { Toasts, EmptyState, FocusBox } from './components/ui'
 import { FullViewExit } from './components/FullView'
 import { t, tf } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
@@ -93,7 +93,7 @@ function ServerWait() {
 function Gate() {
   const { signedIn, server, serverReady, sessionHeld } = useApp()
   // the session ended with work open: the screen stays mounted (and inert) behind the sign-in, so nothing typed is lost (UX-022)
-  if (server && serverReady && (signedIn || sessionHeld)) return <><Main held={sessionHeld} />{sessionHeld && <div className="session-held" data-testid="session-held" role="dialog" aria-modal="true" aria-label={t('Sign in again')} onKeyDown={e => e.stopPropagation()}><ServerLogin /></div>}</>
+  if (server && serverReady && (signedIn || sessionHeld)) return <><Main held={sessionHeld} />{sessionHeld && <FocusBox className="session-held" testid="session-held" label={t('Sign in again')} onKeyDown={e => e.stopPropagation()}><ServerLogin /></FocusBox>}</>
   if (server) return !serverReady ? <ServerWait /> : <><ServerLogin /><Toasts /></>
   return <DemoGate signedIn={signedIn} />
 }

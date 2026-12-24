@@ -2155,7 +2155,7 @@ export const syncAttendanceOnServer = (month: string) => api<{ people: number }>
 
 export interface SMusterLine { empId: string; name: string; trade: string; mark: 'P' | 'H' | 'A'; ot: number; note: string; fromDevice: boolean; hours: number; cost: number | null; punch: string; other: string | null }
 export interface SMusterSheet { id: string; no: string; projectId: string; projectNo: string; projectName: string; date: string; status: 'Draft' | 'Submitted' | 'Approved'; submittedBy: string | null; approvedBy: string | null; approvedOn: string | null
-  totals: { crew: number; present: number; half: number; absent: number; manDays: number; ot: number; hours: number; cost: number | null }; device: string | null; punches: number; actions: string[]; lines: SMusterLine[]; addable: { id: string; name: string; designation: string }[] }
+  totals: { crew: number; present: number; half: number; absent: number; manDays: number; ot: number; hours: number; cost: number | null }; device: string | null; punches: number; /** of those, checked in by phone or by hand */ otherCheckins: number; actions: string[]; lines: SMusterLine[]; addable: { id: string; name: string; designation: string }[] }
 export interface SMusters { today: string; date: string; month: string; locked: string | null; canEdit: boolean; canApprove: boolean; canSync: boolean; seesCost: boolean; maxOt: number
   free: { id: string; no: string; name: string }[]; waiting: string[]; sheets: SMusterSheet[]
   sites: { projectId: string; project: string; sheets: number; manDays: number; ot: number; cost: number | null; pending: number; last: string }[]
@@ -2165,7 +2165,7 @@ export const startMusterOnServer = (projectId: string, date: string) => api<{ id
 export const musterAddOnServer = (id: string, empId: string) => api<{ mark: string }>('POST', `/musters/${id}/workers`, { empId })
 export const musterRemoveOnServer = (id: string, empId: string) => api<{ ok: true }>('POST', `/musters/${id}/workers/${empId}/remove`, {})
 export const musterMarkOnServer = (id: string, b: { empId: string; mark?: 'P' | 'H' | 'A'; ot?: number }) => api<{ mark: string; ot: number }>('POST', `/musters/${id}/mark`, b)
-export const musterStepOnServer = (id: string, step: 'fill' | 'submit' | 'approve' | 'reopen') => api<{ status?: string; logged?: number; removed?: number; workers?: number }>('POST', `/musters/${id}/${step}`, {})
+export const musterStepOnServer = (id: string, step: 'fill' | 'submit' | 'approve' | 'reopen') => api<{ status?: string; logged?: number; removed?: number; workers?: number; other?: number }>('POST', `/musters/${id}/${step}`, {})
 
 export interface SPunchRow { key: string; userId: string; empId?: string; name: string; date: string; in: string; out?: string; punches: number; action: 'New' | 'Out time added' | 'Already imported' | 'Skipped' | 'Unknown ID'; reason?: string }
 export interface SPunchDevices { canEdit: boolean; models: string[]; fromDevice: number; where: { v: string; l: string }[]

@@ -1,7 +1,7 @@
 import { cx } from '../lib/util'
 import { SlideSide, useSlide } from '../components/Slide'
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { companyWhen } from '../lib/when'
 import { AlertTriangle, ArrowDown, Bell, CalendarClock, FlaskConical, History, Hourglass, Lock, Pencil, Plus, ShieldCheck, SkipForward, Sparkles, Trash2, Users, ListChecks, Scale, X, FilePen, FileUp, LayoutTemplate, List, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -359,10 +359,15 @@ const orderWords = (list: readonly string[], choices: readonly OrderChoice[]) =>
 
 /* ---------------- the side panel of one step: approval rules, allowed skips, mandatory fields ---------------- */
 export function SidePanel({ title, onClose, children, testid }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; testid: string }) {
+  // the panel takes the keyboard as it opens (PFQA-003): before, it stayed on the page behind, which is inert, so Esc did
+  // nothing. The panel itself and not its first field, so its name is read out and nothing in it changes by accident.
+  // lib/dialogLayer keeps Tab inside and puts the cursor back on the button that opened it.
+  const box = useRef<HTMLElement>(null), id = useId()
+  useEffect(() => { const el = box.current; if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true }) }, [])
   return <div className="ps-panel-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
     <div className="drawer-backdrop" onClick={onClose} />
-    <aside className="ps-panel" role="dialog" aria-modal="true" data-testid={testid}>
-      <header><h2>{title}</h2><button className="btn btn-ghost" onClick={onClose} aria-label="Close" data-testid="ps-panel-close"><X size={18} /></button></header>
+    <aside className="ps-panel" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={box} data-testid={testid}>
+      <header><h2 id={id}>{title}</h2><button className="btn btn-ghost" onClick={onClose} aria-label="Close" data-testid="ps-panel-close"><X size={18} /></button></header>
       <div className="ps-panel-body">{children}</div>
     </aside>
   </div>
