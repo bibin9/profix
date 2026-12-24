@@ -118,6 +118,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Read the forecast', clicks: [
       { do: 'Each row shows target, won, % of target, committed, best case, weighted and what is still to win.', see: 'The bar is solid for won and light for won plus committed.' },
       { do: 'Click a salesperson to see the deals behind their numbers; click a deal to open it.' },
+      { do: 'Click Team or Branch above the table to see the same month for each sales team or branch.' },
+    ] },
+    { title: 'Set a target for a team, a branch or a longer time', clicks: [
+      { do: 'Click New target. Choose who it is for, what it is measured on (sales, gross profit, money collected, quantity of products or new customers) and the month, quarter or year, then enter the target.' },
+      { do: 'Read what is achieved, and whether it is on track for the days gone by. Click a target to see every invoice or receipt behind the figure.' },
     ] },
   ], terms: ['Sales target', 'Forecast', 'Weighted pipeline'], tips: ['If the gap to target is bigger than the weighted pipeline, the month will likely be missed: add deals or move closing dates forward with the customer.'] },
   'crm:settings': { purpose: 'How your CRM works: the stages a deal goes through with the chance of winning at each, and the sales teams. A sales manager changes them; everyone else sees the stages.', steps: [
@@ -561,7 +566,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Change a plan', clicks: [
       { do: 'In Commission plans, click Change next to a salesperson, enter the rate, the monthly target and the rate above target, and click Save plan.' },
+      { do: 'Paid on is what the rate is taken on: money collected, sales invoiced or gross profit. You can add an amount for each new customer.' },
       { do: 'To change who looks after a customer, open the customer in CRM and set Salesperson.' },
+    ] },
+    { title: 'Let the sales manager agree first', clicks: [
+      { do: 'Finance ticks The sales manager agrees each month before it is approved.' },
+      { do: 'The sales manager opens the month and clicks Agree.', see: 'Finance now sees Approve. If a figure changes before that, the month has to be agreed again.' },
     ] },
   ], mistakes: ['Approving the current month before it ends: later payments in the month are then left out. Approve last month instead.', 'Expecting commission on unpaid invoices: only money received counts.'],
   flows: ['commissions', 'payroll'], terms: ['Commission', 'Sales target'], tips: ['If the payroll for a month is already approved, its commission is paid with the next month\'s payroll instead.'] },

@@ -146,6 +146,7 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'lead-routing': { screen: 'crm:lead-rules', block: 'all' },
   // CRM stage 0: the pipeline's stages and teams are read by every CRM screen, and changed on CRM Settings
   'crm-setup': { screen: 'crm:settings', block: 'write' },
+  'sales-goals': { screen: 'crm:forecast', block: 'write' },
   // Reports: the report screens' own figures (Home reads the books the role already has)
   'reports': { screen: 'reports:report-hub', block: 'all' },
   // 20 Dec: saved Report Builder reports and their folders; reading them is not screen-bound, keeping them needs the builder

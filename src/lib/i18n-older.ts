@@ -58,6 +58,7 @@ export const OLDER_AR: Record<string, string> = {
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */
 export const OLDER_COUNT_AR: Record<string, { one: string; two: string; few: string; many: string }> = {
+  'new customer': { one: 'عميل جديد واحد', two: 'عميلان جديدان', few: '{n} عملاء جدد', many: '{n} عميلاً جديداً' },
   screen: { one: 'شاشة واحدة', two: 'شاشتان', few: '{n} شاشات', many: '{n} شاشة' },
   rate: { one: 'سعر واحد', two: 'سعران', few: '{n} أسعار', many: '{n} سعراً' },
   entry: { one: 'إدخال واحد', two: 'إدخالان', few: '{n} إدخالات', many: '{n} إدخالاً' },

@@ -449,4 +449,12 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'manager': 'The person who leads the team. A role that sees its teams shows this person the records of every member.',
   'team': 'A group of salespeople with one manager.',
   'team-name': 'What the team is called, for example Dubai Projects. Each team needs its own name.',
+  // CRM stage 2b: targets
+  'target-for': 'Who has to reach the target: one salesperson, a sales team, a branch or the whole company.',
+  'measured-on': 'What counts towards the target. Sales, gross profit and money collected are before VAT; a new customer counts when their first invoice is made.',
+  'which-products': 'Every product, one item, or all the items of one category.',
+  'runs-for': 'A month, a quarter or a year.',
+  'period': 'Which month, quarter or year the target is for.',
+  'target': 'What has to be reached by the end of the period.',
+  'sales-team': 'The team the target is for. Everything its members sell counts. Teams are set up in CRM Settings.',
 }

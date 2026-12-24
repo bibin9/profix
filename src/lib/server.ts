@@ -509,6 +509,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
     crmSetup: only(crm || sal, () => api<CrmSetup>('GET', '/crm-setup'), null),
+    salesGoals: only(crm || sal, () => api<{ goals: SGoal[]; teams: import('./goals').GoalTeam[] }>('GET', '/sales-goals'), null),
     preturns: only(proc, () => api<SPReturn[]>('GET', '/purchase-returns'), []),
     customerPrices: only(sal || fin, () => api<SCustomerPrice[]>('GET', '/customer-prices?status=current'), []),
     customerGroups: only(sal || fin, () => api<SCustomerGroup[]>('GET', '/customer-groups'), []),
@@ -687,6 +688,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}) }))
   for (const e of d.enquiries) if (e.quoteId) { const q = d.quotations.find(x => x.id === e.quoteId); if (q) q.enquiryId = e.id }
   { const cs = await early.crmSetup; if (cs) d.crmSetup = cs }
+  { const g = await early.salesGoals; if (g) { d.salesGoals = g.goals.map(x => ({ ...x, amount: n(x.amount), members: x.members ?? undefined })); d.salesGoalTeams = g.teams } }
   d.targetsBySalesman = true
   d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, ...crmOwn(x), stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: x.wh ?? wh0,
     lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
@@ -1297,6 +1299,9 @@ export const salesmanNewOnServer = (p: { name: string; code?: string; area: stri
 export const salesmanOnServer = (userId: string, p: { code?: string; area: string; branchId?: string; phone: string; target: number; active: boolean }) =>
   api('PUT', `/salesmen/${encodeURIComponent(userId)}`, { code: p.code ?? '', area: p.area, branchId: p.branchId ?? null, phone: p.phone, target: dec(p.target, 2), active: p.active })
 /** One salesman's target for one month. */
+type SGoal = Omit<import('./goals').Goal, 'amount' | 'members'> & { amount: string; members: string[] | null }
+export const saveGoalOnServer = (g: import('./goals').GoalIn, id?: string) => api<SGoal>(id ? 'PUT' : 'POST', `/sales-goals${id ? `/${id}` : ''}`, { ...g, amount: dec(g.amount, 2) })
+export const removeGoalOnServer = (id: string) => api<{ ok: true }>('DELETE', `/sales-goals/${id}`)
 export const salesTargetOnServer = (salesmanId: string, month: string, amount: number) => api('PUT', '/salesman-targets', { salesmanId, month, amount: dec(amount, 2) })
 
 type SaleLine = { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string }
@@ -1902,11 +1907,15 @@ export interface FamilyIn { sku: string; name: string; brand: string; catId: str
 export const createFamilyOnServer = (b: FamilyIn) => api<STemplate & { made: string[] }>('POST', '/item-templates', b)
 export const repriceTemplateOnServer = (sku: string, price: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/reprice`, { price })
 
-export interface SCommissionPlan { userId: string; name: string; rate: string; target: string; bonusRate: string }
-export interface SCommissionLine { userId: string; name: string; collected: string; commission: string; invoices: { receiptNo: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[] }
-export interface SCommissions { month: string; run: { id: string; docNo: string; date: string; total: string; by: string | null } | null; lines: SCommissionLine[]; plans: SCommissionPlan[]; users: { id: string; name: string }[]; total: string; actions: string[] }
+export type CommissionBasis = 'collections' | 'revenue' | 'profit'
+export interface SCommissionPlan { userId: string; name: string; rate: string; target: string; bonusRate: string; basis: CommissionBasis; newCustomer: string }
+export interface SCommissionLine { userId: string; name: string; collected: string; commission: string; basis: CommissionBasis; newCustomers: number; incentive: string; invoices: { receiptNo: string; date: string; invoiceId: string; invoiceNo: string; customer: string; net: string }[] }
+export interface SCommissions { month: string; run: { id: string; docNo: string; date: string; total: string; by: string | null } | null; lines: SCommissionLine[]; plans: SCommissionPlan[]; users: { id: string; name: string }[]; total: string; actions: string[]
+  /** CRM stage 2b: the sales manager agrees the month first, and what was agreed (it stands while the figures stay the same). */ agreeFirst: boolean; agreed: { by: string; at: string; note: string; stands: boolean } | null }
+export const agreeCommissionsOnServer = (month: string, total: string, note: string) => api<{ month: string; total: string }>('POST', '/commissions/agree', { month, total, note })
+export const commissionAgreeFirstOnServer = (agreeFirst: boolean) => api<{ ok: true }>('PUT', '/commission-plans', { agreeFirst })
 export const commissionsOnServer = (month: string) => api<SCommissions>('GET', `/commissions?month=${month}`)
-export const setCommissionPlanOnServer = (userId: string, b: { rate: string; target: string; bonusRate: string }) => api<{ ok: true }>('PUT', `/commission-plans/${encodeURIComponent(userId)}`, b)
+export const setCommissionPlanOnServer = (userId: string, b: { rate: string; target: string; bonusRate: string; basis?: CommissionBasis; newCustomer?: string }) => api<{ ok: true }>('PUT', `/commission-plans/${encodeURIComponent(userId)}`, b)
 export const approveCommissionsOnServer = (month: string) => api<{ id: string; docNo: string; month: string; total: string; journal: string | null }>('POST', '/commissions/approve', { month })
 
 export interface SPackage {

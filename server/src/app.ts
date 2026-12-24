@@ -52,6 +52,7 @@ import { pictureRoutes } from './routes/pictures.js'
 import { reportDataRoutes } from './routes/reportData.js'
 import { searchRoutes } from './routes/search.js'
 import { salesmenRoutes } from './routes/salesmen.js'
+import { salesGoalRoutes } from './routes/salesgoals.js'
 import { fxRoutes } from './routes/fx.js'
 import { mcRoutes } from './routes/mc.js'
 import { crmRoutes } from './routes/crm.js'
@@ -321,6 +322,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(searchRoutes, { prefix: '/api' })
   await app.register(salesmenRoutes, { prefix: '/api' })
+  await app.register(salesGoalRoutes, { prefix: '/api' })
   await app.register(crmRoutes, { prefix: '/api' })
   await app.register(fxRoutes, { prefix: '/api' })
   await app.register(mcRoutes, { prefix: '/api' })

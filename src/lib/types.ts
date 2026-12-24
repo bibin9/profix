@@ -473,7 +473,7 @@ export interface Data {
   checkins?: import('./checkin').Checkin[]
   musters?: import('./muster').MusterSheet[]; punchDevices?: import('./punch').PunchDevice[]; punchImports?: import('./punch').PunchImport[]
   recurring?: import('./books').RecurringProfile[]; customerAdvances?: import('./books').CustomerAdvance[]; bankRules?: import('./books').BankRule[]
-  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; leadRouting?: import('./crmplus').LeadRouting; crmSetup?: import('./stages').CrmSetup; /** Server: the CRM forecast reads the salesmen's own targets (CRM stage 0). */ targetsBySalesman?: boolean
+  packages?: import('./shipping').Package[]; salesTargets?: import('./crmplus').SalesTarget[]; /** Targets by person, team, branch and company (CRM stage 2b). */ salesGoals?: import('./goals').Goal[]; salesGoalTeams?: import('./goals').GoalTeam[]; leadRouting?: import('./crmplus').LeadRouting; crmSetup?: import('./stages').CrmSetup; /** Server: the CRM forecast reads the salesmen's own targets (CRM stage 0). */ targetsBySalesman?: boolean
   supplierAdvances?: import('./terms').SupplierAdvance[]; paymentTerms?: import('./terms').PaymentTerms[]
   jobOpenings?: import('./talent').JobOpening[]; applicants?: import('./talent').Applicant[]
   appraisalCycles?: import('./talent').AppraisalCycle[]; appraisals?: import('./talent').Appraisal[]

@@ -8,6 +8,8 @@ import { leadRoutingOnServer, salesTargetOnServer } from '../lib/server'
 import { CRM_OWNERS, LEAD_INDUSTRIES, LEAD_SOURCES, leads } from '../lib/crm'
 import { copyTargets, forecast, leadScore, loadByOwner, monthsFrom, routing, saveRouting, setTarget, targetFor, type LeadRule, type RoutingMode } from '../lib/crmplus'
 import { gradeTone } from '../drawers/Crm'
+import { NO_BRANCH, NO_TEAM, rollUp, type RollBy } from '../lib/goals'
+import { GoalsSection } from './crm/Goals'
 import { DataTable } from '../components/DataTable'
 import { Btn, Modal, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -26,12 +28,13 @@ export function ForecastPage() {
   const prevM = (() => { const [y, mm] = m0.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 2, 1)); return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}` })()
   const [month, setMonth] = useState(m0)
   const [edit, setEdit] = useState<Record<string, string> | null>(null)
-  const rows = forecast(d, month)
-  const tot = rows.reduce((s, r) => ({ target: s.target + r.target, won: s.won + r.won, commit: s.commit + r.commit, best: s.best + r.best, weighted: s.weighted + r.weighted }), { target: 0, won: 0, commit: 0, best: 0, weighted: 0 })
+  const teams = d.salesGoalTeams ?? [], [by, setBy] = useState<RollBy>('owner')
+  const people = forecast(d, month), rows = by === 'owner' ? people : rollUp(d, month, by, teams)
+  const tot = people.reduce((s, r) => ({ target: s.target + r.target, won: s.won + r.won, commit: s.commit + r.commit, best: s.best + r.best, weighted: s.weighted + r.weighted }), { target: 0, won: 0, commit: 0, best: 0, weighted: 0 })
   // one set of targets (CRM stage 0): on the server they are the salesmen's own, the same as in Sales Performance, set with the same right
   const sellers = (d.salesmen ?? []).filter(s => s.active !== false)
   const canEdit = server ? can('sales', 'create') && can('sales', 'post') : can('crm', 'post')
-  const owners = server ? sellers.map(s => s.name) : [...new Set([...CRM_OWNERS(d), ...rows.map(r => r.owner)])].sort()
+  const owners = server ? sellers.map(s => s.name) : [...new Set([...CRM_OWNERS(d), ...people.map(r => r.owner)])].sort()
   const startEdit = () => setEdit(Object.fromEntries(owners.map(o => [o, String(targetFor(d, o, month) || '')])))
   const sellerId = (name: string) => sellers.find(s => s.name === name)!.id
   const saveOnServer = async () => {
@@ -69,9 +72,10 @@ export function ForecastPage() {
         <div className="form-grid" data-testid="fc-target-form">{owners.map(o => <Field key={o} label={o} helpId="sales-target-person" help={`What ${o} should win this month, before VAT. The forecast compares their won deals with it. Leave empty for no target.`}><input inputMode="decimal" value={edit[o] ?? ''} onChange={e => setEdit({ ...edit, [o]: e.target.value })} data-testid={`fc-target-${o}`} /></Field>)}</div>
       </Section>}
 
-      <Section title={`${monthLabel(month)} by salesperson`}>
+      <Section title={by === 'team' ? tf('{month} by team', { month: monthLabel(month) }) : by === 'branch' ? tf('{month} by branch', { month: monthLabel(month) }) : `${monthLabel(month)} by salesperson`}
+        actions={(teams.length > 0 || d.branches.length > 1) && <div className="seg" role="tablist" aria-label={tr('Show by')}>{([['owner', 'Salesperson'], ...(teams.length ? [['team', 'Team']] : []), ...(d.branches.length > 1 ? [['branch', 'Branch']] : [])] as [RollBy, string][]).map(([k, l]) => <button key={k} role="tab" aria-selected={by === k} className={`seg-btn${by === k ? ' on' : ''}`} onClick={() => { setBy(k); setSel(null) }} data-testid={`fc-by-${k}`}>{tr(l)}</button>)}</div>}>
         <div data-testid="fc-table"><DataTable tools cols={[
-          { key: 'owner', label: 'Salesperson' }, { key: 'target', label: 'Target', type: 'aed', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true },
+          { key: 'owner', label: by === 'team' ? 'Team' : by === 'branch' ? 'Branch' : 'Salesperson', render: r => by !== 'owner' && (r.owner === NO_TEAM || r.owner === NO_BRANCH) ? tr(String(r.owner)) : String(r.owner) }, { key: 'target', label: 'Target', type: 'aed', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true },
           { key: 'bar', label: 'Progress', render: r => <div className={`fc-bar${Number(r.won) >= Number(r.target) && Number(r.target) > 0 ? ' done' : ''}`} title={`won ${pctText(r.pct as number | null)}; with committed deals ${Number(r.target) ? Math.round((Number(r.won) + Number(r.commit)) / Number(r.target) * 100) : 0}%`}>
             <i className="w" style={{ width: `${Math.min(100, Number(r.target) ? (Number(r.won) + Number(r.commit)) / Number(r.target) * 100 : 0)}%` }} /><i style={{ width: `${Math.min(100, Number(r.target) ? Number(r.won) / Number(r.target) * 100 : 0)}%` }} /></div> },
           { key: 'pctT', label: '% of target', render: r => <Badge tone={r.pct === null ? 'neutral' : Number(r.pct) >= 1 ? 'green' : Number(r.pct) >= 0.6 ? 'teal' : 'amber'}>{pctText(r.pct as number | null)}</Badge> },
@@ -80,12 +84,15 @@ export function ForecastPage() {
         ]} rows={rows.map(r => ({ _id: r.owner, ...r, deals: r.deals.length }))} onRowClick={r => setSel(String(r._id))} rowName={r => String(r.owner)}
           empty="No deals or targets for this month. Set targets, or pick another month." /></div>
         <p className="small muted">The light part of each bar is won plus committed; the solid part is won. Click a row to see the deals behind it.</p>
+        {by !== 'owner' && <p className="small muted" data-testid="fc-by-note">{tr(by === 'team' ? 'Someone in two teams counts in both, so the teams can add up to more than the company.' : 'A deal counts in its own branch, a salesperson\'s target in the branch they are set up in.')}</p>}
       </Section>
 
       {selRow && <Section title={`${selRow.owner}: deals in ${monthLabel(month)}`} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
         <div data-testid="fc-deals"><DataTable compact cols={[{ key: 'no', label: 'Deal' }, { key: 'title', label: 'Title' }, { key: 'stage', label: 'Stage', render: r => <Badge tone={r.stage === 'Won' ? 'green' : isCommitted(d, String(r.key)) ? 'teal' : 'blue'}>{String(r.stage)}</Badge> }, { key: 'close', label: 'Expected close', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
           rows={selRow.deals.map(x => ({ _id: x.id, no: x.no, title: x.title, key: x.stage, stage: stageLabel(d, x.stage), close: x.expectedClose, amount: x.lines.reduce((s, l) => s + l.qty * l.price, 0) }))} onRowClick={r => openDrawer({ kind: 'deal', id: String(r._id) })} /></div>
       </Section>}
+
+      <GoalsSection />
     </div>
   )
 }
