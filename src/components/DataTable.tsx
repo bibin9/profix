@@ -1,4 +1,4 @@
-import { t, tCount, tTotalRows, isoLtr } from '../lib/i18n'
+import { t, tCount, tf, tTotalRows, isoLtr } from '../lib/i18n'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
@@ -196,6 +196,11 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     for (const r of sorted) { const k = String((gc ? cellValue(gc, r) : r[groupBy]) ?? '—'); const a = map.get(k) ?? []; a.push(r); map.set(k, a) }
     return [...map].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
   }, [sorted, groupBy, cols])
+  // a grouped table is not paged; with more than 1,000 rows each group opens with its first 50 and adds more on request, so
+  // a report over 50,000 leads opens at once. Group totals always count every row, and printing shows them all.
+  const [groupShown, setGroupShown] = useState<Record<string, number>>({})
+  useEffect(() => { setGroupShown({}) }, [groupBy, rows.length, q, preset])
+  const cutGroups = !printing && sorted.length > 1000
   const hasTotals = cols.some(c => c.total)
   const clickSort = (c: Col) => {
     if (c.noSort) return
@@ -272,7 +277,9 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
                 {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{i === 0 ? <><b>{g}</b> <span className="muted">({rs.length})</span></> : c.total ? <b>{totalOf(c, rs)}</b> : null}</td>)}
                 {rowActions && <td className="acts-cell" />}
               </tr>
-              {rs.map(renderRow)}
+              {(cutGroups ? rs.slice(0, groupShown[g] ?? 50) : rs).map(renderRow)}
+              {cutGroups && rs.length > (groupShown[g] ?? 50) && <tr className="group-more"><td colSpan={cols.length + (rowActions ? 1 : 0) + (rowCards ? 1 : 0) + (select ? 1 : 0)}>
+                <button type="button" className="link small" onClick={() => setGroupShown(s => ({ ...s, [g]: (s[g] ?? 50) + 200 }))} data-testid="group-more">{tf('Show more of {group}: {shown} of {n} shown', { group: g, shown: groupShown[g] ?? 50, n: rs.length })}</button></td></tr>}
             </Fragment>
           )) : shownRows.map(renderRow)}
         </tbody>

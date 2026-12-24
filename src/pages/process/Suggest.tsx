@@ -18,6 +18,7 @@ const EXAMPLES: Record<Flow, string[]> = {
   purchase: ['Purchase orders above AED 10,000 need the Owner', 'Supplier bills with a price above the purchase order need Finance', 'When goods are not received after 7 days, ask the person who made the order to follow up'],
   transfer: ['Every stock transfer needs the Branch manager', 'When a transfer is sent, ask the Warehouse to count and receive it'],
   books: ['Expense claims above AED 500 need the Reporting manager first', 'Leave of more than 5 days needs the Department head'],
+  crm: ['When a new lead is not contacted after 1 day, ask the sales manager to look at it', 'When an invoice is overdue by 5 days, ask Finance to call the customer'],
   masters: ['A new supplier needs Finance before it can be used', 'A change of bank details needs the Owner'],
 }
 const MODE: Record<StepMode, string> = { mandatory: 'Mandatory', optional: 'Optional', disabled: 'Switched off' }

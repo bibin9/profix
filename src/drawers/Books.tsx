@@ -368,7 +368,8 @@ export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string
   const df = (draft?.form ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean }>
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
-  const withOpen = idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0))
+  // one switched off is still paid what is owed
+  const withOpen = [...idx.data.suppliers, ...(idx.data.inactiveSuppliers ?? [])].filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0))
   // start at any stage (10 Dec, server): a supplier with no open bill can be paid in advance; it is set off against their next bill
   const noBills = server ? idx.data.suppliers.filter(s => !s.inactive && !withOpen.includes(s)) : []
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
@@ -409,7 +410,7 @@ export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string
   const saveOnServer = () => {
     // the ticked bills (or all open ones) due first as far as the amount goes, or the amounts typed per bill
     const allocations = plan.rows.map(r => ({ billId: r.id, amount: r.amount }))
-    const supName = idx.data.suppliers.find(x => x.id === sup)?.name ?? ''
+    const supName = idx.suppliers.get(sup)?.name ?? ''
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the payment
     void serverAct(() => asDraft({ docType: 'supplier_payment', form: { branchId, sup, ticked, typed, amt: shown, bank, date, ref, asAdvance }, summary: { party: supName, amount: Number(shown || due), date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
       () => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) })), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })

@@ -30,7 +30,7 @@ export interface HubEntry {
   also?: string[]
 }
 
-const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'hr', Projects: 'hr' }
+const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', CRM: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'hr', Projects: 'hr' }
 /** Reports that belong to another area than their library area: landed cost is a purchasing question. */
 const CAT_OF_NAME: Record<string, CatId> = { 'Landed Cost Report': 'purchasing' }
 /** Views of Profitability & Margins that answer a purchasing question sit under Purchasing. */

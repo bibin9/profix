@@ -52,7 +52,8 @@ export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: str
   const typeRow = (id: string, v: string) => { setTyped(t => ({ ...t, [id]: v })); if (Number(v) > 0) setTicked(t => t.includes(id) ? t : [...t, id]); setAmt(null); setAsAdvance(false) }
   // more than is due on the server is kept as the customer's advance: say so and ask first (only when something is due)
   const excess = server && open.length ? overpaid(amount, auto) : 0
-  const withDue = d.customers.filter(c => d.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0.005))
+  // one switched off, or merged into another, still pays what it owes
+  const withDue = [...d.customers, ...(d.inactiveCustomers ?? [])].filter(c => d.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0.005))
   // start at any stage (10 Dec, server): money from a customer with nothing due is kept as their advance, applied to their next invoice
   const noDue = server ? d.customers.filter(c => !c.inactive && !withDue.includes(c)) : []
   const foreign = d.invoices.filter(i => i.customerId === cust && i.fx && invoiceBalance(i) > 0.005).sort((a, b) => a.date.localeCompare(b.date))
@@ -61,7 +62,7 @@ export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: str
     // the ticked invoices (or all open ones) oldest first as far as the amount goes, or the amounts typed per invoice
     const allocations = plan.rows.map(r => ({ invoiceId: r.id, amount: r.amount }))
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the receipt
-    void serverAct(() => asDraft({ docType: 'receipt', form: { cust, branchId, bank, date, ref, ticked, amt: shown, asAdvance, typed }, summary: { party: d.customers.find(c => c.id === cust)?.name ?? '', amount, date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    void serverAct(() => asDraft({ docType: 'receipt', form: { cust, branchId, bank, date, ref, ticked, amt: shown, asAdvance, typed }, summary: { party: idx.customers.get(cust)?.name ?? '', amount, date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
       () => receiptOnServer({ customerId: cust, date, bankAccount: bank, amount, reference: ref, allocations, ...(allocations.length ? {} : { branchId }) })), r => `Receipt ${r.docNo} recorded against the customer's invoices.`).then(async r => { if (r) { await att.uploadTo('customer_receipt', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(x => { id = receiveFromCustomer(x, { customerId: cust, amount, bankAccount: bank, date, ref, invoiceIds: ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Receipt recorded against the customer\'s invoices.')) openDrawer({ kind: 'payment', id }, true) }

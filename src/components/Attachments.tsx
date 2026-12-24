@@ -15,6 +15,7 @@ export type AttachDocType = 'quotation' | 'sales_order' | 'sales_invoice' | 'cre
   | 'enquiry' | 'delivery_note' | 'purchase_return' | 'return_request'
   // BR-104 stage 3: files on a posting draft, moved to the posted document on Submit
   | 'posting_draft'
+  | 'ticket'
 interface Att { id: string; fileName: string; mime: string; size: number; note: string; kind?: AttachKind | null; uploadedAt: string; uploadedBy: string | null; canRemove: boolean }
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.gif,.webp,.xlsx,.xls,.docx,.doc,.csv,.txt'

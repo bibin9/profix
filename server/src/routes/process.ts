@@ -5,7 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
-import { SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, TRIGGERS, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
+import { CRM_POSITIONS, SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, TRIGGERS, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
 import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireNoDeptActions, requireSame, startActions, type TplRow, type VerRow } from '../process/versions.js'
 import { changeAct, changeOn } from '../process/masters.js'
@@ -34,7 +34,7 @@ const RevZ = z.string().max(64).optional()
 
 /** A saved document to test with, by its number, and what the rules would look at on it. Only one this person may open. */
 async function savedDoc(tx: Tx, p: Principal, flow: Flow, docNo: string) {
-  const module = ({ sales: 'sales', purchase: 'procurement', transfer: 'inventory', books: 'finance', masters: 'finance' } as const)[flow]
+  const module = ({ sales: 'sales', purchase: 'procurement', transfer: 'inventory', books: 'finance', masters: 'finance', crm: 'crm' } as const)[flow]
   if (can(p, module, 'view') || can(p, 'finance', 'view')) for (const type of SAVED_DOCS[flow] ?? []) {
     const kind = type === 'sales_return' ? ` AND kind='sales'` : type === 'purchase_return' ? ` AND kind='purchase'` : ''
     const id = (await tx.query<{ id: string }>(`SELECT id FROM ${GATES[type].table} WHERE company_id=$1 AND lower(doc_no)=lower($2)${kind} LIMIT 1`, [p.companyId, docNo])).rows[0]?.id
@@ -101,7 +101,7 @@ export async function processRoutes(app: FastifyInstance) {
       const ver = (v: VerRow | undefined) => v ? { id: v.id, versionNo: v.version_no, status: v.status, definition: v.definition, note: v.note, createdBy: uname(v.created_by), createdAt: v.created_at.toISOString(), publishedBy: uname(v.published_by), publishedAt: v.published_at?.toISOString() ?? null, publishAt: v.publish_at?.toISOString() ?? null, publishFor: uname(v.publish_by), problem: v.publish_problem } : null
       return {
         canEdit: canEdit(p),
-        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT, triggers: TRIGGERS },
+        catalog: { flows: FLOWS.map(f => ({ id: f, label: CATALOG[f].label, steps: CATALOG[f].steps.map(s => ({ ...s, gate: s.gate ? { docType: s.gate, ...GATES[s.gate] } : null })), rules: CATALOG[f].rules, defaults: defaultDef(f) })), events: EVENTS, fields: FIELDS, positions: POSITIONS, crmPositions: CRM_POSITIONS, saleOrders: SALE_ORDERS, buyOrders: BUY_ORDERS, masterWhat: MASTER_WHAT, triggers: TRIGGERS },
         links: await links(tx, p.companyId),
         roles, branches, heads, groups, calendar, warehouses, partyGroups, currencies, parties, mailReady: mailReady(await mailSettings(tx, p.companyId)), departments, categories,
         users: users.filter(u => u.active).map(u => ({ id: u.id, name: u.name, roleId: u.role_id, department: u.department, managerId: u.manager_user_id })),

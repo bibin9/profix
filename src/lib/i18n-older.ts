@@ -58,6 +58,7 @@ export const OLDER_AR: Record<string, string> = {
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */
 export const OLDER_COUNT_AR: Record<string, { one: string; two: string; few: string; many: string }> = {
+  'new customer': { one: 'عميل جديد واحد', two: 'عميلان جديدان', few: '{n} عملاء جدد', many: '{n} عميلاً جديداً' },
   screen: { one: 'شاشة واحدة', two: 'شاشتان', few: '{n} شاشات', many: '{n} شاشة' },
   rate: { one: 'سعر واحد', two: 'سعران', few: '{n} أسعار', many: '{n} سعراً' },
   entry: { one: 'إدخال واحد', two: 'إدخالان', few: '{n} إدخالات', many: '{n} إدخالاً' },
@@ -69,4 +70,15 @@ export const OLDER_COUNT_AR: Record<string, { one: string; two: string; few: str
   request: { one: 'طلب واحد', two: 'طلبان', few: '{n} طلبات', many: '{n} طلباً' },
   receipt: { one: 'سند قبض واحد', two: 'سندا قبض', few: '{n} سندات قبض', many: '{n} سند قبض' },
   payment: { one: 'دفعة واحدة', two: 'دفعتان', few: '{n} دفعات', many: '{n} دفعة' },
+  complaint: { one: 'شكوى واحدة', two: 'شكويان', few: '{n} شكاوى', many: '{n} شكوى' },
+  'time opened again': { one: 'أُعيد فتحها مرة واحدة', two: 'أُعيد فتحها مرتين', few: 'أُعيد فتحها {n} مرات', many: 'أُعيد فتحها {n} مرة' },
+  hour: { one: 'ساعة واحدة', two: 'ساعتان', few: '{n} ساعات', many: '{n} ساعة' },
+  minute: { one: 'دقيقة واحدة', two: 'دقيقتان', few: '{n} دقائق', many: '{n} دقيقة' },
+  'summary or draft written.': { one: 'كُتب ملخص أو مسودة واحدة.', two: 'كُتب ملخصان أو مسودتان.', few: 'كُتبت {n} ملخصات ومسودات.', many: 'كُتب {n} ملخصاً ومسودة.' },
+  'point was left out: its figures are not in the records.': { one: 'استُبعدت نقطة واحدة: أرقامها غير موجودة في السجلات.', two: 'استُبعدت نقطتان: أرقامهما غير موجودة في السجلات.', few: 'استُبعدت {n} نقاط: أرقامها غير موجودة في السجلات.', many: 'استُبعدت {n} نقطة: أرقامها غير موجودة في السجلات.' },
+  message: { one: 'رسالة واحدة', two: 'رسالتان', few: '{n} رسائل', many: '{n} رسالة' },
+  customer: { one: 'عميل واحد', two: 'عميلان', few: '{n} عملاء', many: '{n} عميلاً' },
+  deal: { one: 'صفقة واحدة', two: 'صفقتان', few: '{n} صفقات', many: '{n} صفقة' },
+  'open quotation': { one: 'عرض سعر مفتوح واحد', two: 'عرضا سعر مفتوحان', few: '{n} عروض أسعار مفتوحة', many: '{n} عرض سعر مفتوحاً' },
+  'open order': { one: 'أمر مفتوح واحد', two: 'أمران مفتوحان', few: '{n} أوامر مفتوحة', many: '{n} أمراً مفتوحاً' },
 }

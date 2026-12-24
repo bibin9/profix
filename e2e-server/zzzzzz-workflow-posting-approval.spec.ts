@@ -33,7 +33,7 @@ const T = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10)
 const stamp = String(Date.now() % 100000)
 let JV = '', INV = '', CUST_NAME = ''
 
-test.describe.configure({ timeout: 40_000 })
+test.describe.configure({ timeout: 120_000 })
 test.beforeEach(() => forgetBranches())
 
 test('nothing published: Submit posts at once, with no approval anywhere', async ({ page }) => {

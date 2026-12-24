@@ -250,7 +250,7 @@ export async function projectRoutes(app: FastifyInstance) {
       const pr = await lockProject(tx, p, id)
       requireBranch(p, pr.branchId)
       if (pr.status !== 'Open') throw conflict(`${pr.no} is ${pr.status.toLowerCase()}.`)
-      const cust = await customer(tx, p.companyId, pr.customerId)
+      const cust = await customer(tx, p.companyId, pr.customerId, 'finish')
       const wh = (await tx.query<{ id: string }>('SELECT id FROM warehouse WHERE company_id=$1 AND branch_id=$2 AND active ORDER BY code LIMIT 1', [p.companyId, pr.branchId])).rows[0]
       if (!wh) throw badRequest(`The branch ${pr.branchName} has no active warehouse to invoice from.`)
       // the project's service item, made once per company: not stocked, standard rated

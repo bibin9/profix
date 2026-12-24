@@ -46,7 +46,7 @@ export function WaitTimes({ setup, first, locked, onSetting, onPrepare }: { setu
 
   return <div className="wt" data-testid="wt" aria-busy={reading}>
     <div className="wt-bar">
-      <div className="seg" role="group" aria-label={tx('Flow')}>{setup.catalog.flows.map(f => <button key={f.id} className={flow === f.id ? 'on' : ''} aria-pressed={flow === f.id} onClick={() => pick(f.id)} data-testid={`wt-flow-${f.id}`}>{tx(f.id === 'books' ? 'Accounts' : f.id === 'sales' ? 'Sales' : f.id === 'purchase' ? 'Purchase' : f.id === 'masters' ? 'Masters' : 'Transfers')}</button>)}</div>
+      <div className="seg" role="group" aria-label={tx('Flow')}>{setup.catalog.flows.map(f => <button key={f.id} className={flow === f.id ? 'on' : ''} aria-pressed={flow === f.id} onClick={() => pick(f.id)} data-testid={`wt-flow-${f.id}`}>{tx(f.id === 'books' ? 'Accounts' : f.id === 'sales' ? 'Sales' : f.id === 'purchase' ? 'Purchase' : f.id === 'masters' ? 'Masters' : f.id === 'crm' ? 'CRM' : 'Transfers')}</button>)}</div>
       <select value={branchId} onChange={e => setBranch(e.target.value)} aria-label={tx('Branch')} data-testid="wt-branch"><option value="">{tx('All branches')}</option>{setup.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
       <select value={period} onChange={e => setPeriod(e.target.value)} aria-label={tx('Period')} data-testid="wt-period">
         {PERIODS.map(p => <option key={p.days} value={p.days}>{tx(p.label)}</option>)}

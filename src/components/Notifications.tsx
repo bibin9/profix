@@ -1,4 +1,6 @@
+import { opensWaiting } from '../lib/openDoc'
 import { ls } from '../lib/tenants'
+import { showConversation } from '../lib/crmMessages'
 import { Art } from './Art'
 import { t, tf } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -58,10 +60,19 @@ export function Notifications() {
     const t = today(), out: Note[] = []
     for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
+      // a customer or a lead wrote: the conversation with them
+      if (s.event === 'crm.message') { navigate({ module: 'crm', page: 'conversations' } as Route); showConversation(s.docType && s.docId ? `${s.docType}:${s.docId}` : null); return }
       // payroll has no panel of its own: who decides goes to My Tasks, who prepared it to the Payroll screen
       // a customer, supplier or item: My Tasks shows what is new or changed, and opens the record from there
       if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
+      // an activity to do, or a colleague's overdue ones: My Work shows them
+      if (s.event === 'crm.reminder') { navigate({ module: 'crm', page: 'my-work' } as Route); return }
+      // an automatic message of the CRM: the lead, deal, quotation or invoice it is about
+      if (s.event === 'crm.told') { const to = s.docType && s.docId ? opensWaiting(idx.data, { type: s.docType, id: s.docId }) : null; if (to) openDrawer(to); else navigate({ module: 'crm', page: 'my-work' } as Route); return }
+      // a complaint given to someone, or past its time
+      if (s.docType === 'crm_ticket' && s.docId && s.event !== 'task.made') { openDrawer({ kind: 'ticket', id: s.docId }); return }
+      if (s.event === 'crm.overdue') { navigate({ module: 'crm', page: 'activities' } as Route); return }
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',

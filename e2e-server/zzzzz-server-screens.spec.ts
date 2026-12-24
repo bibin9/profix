@@ -662,8 +662,8 @@ test.describe('CRM on the server', () => {
     await page.getByRole('row', { name: new RegExp(lead.no) }).click()
     await page.getByTestId(`ap-done-${call.no}`).click()
     await page.getByTestId('act-done-outcome').fill('Wants a revised price for 3 panels')
-    await page.getByTestId('act-next').check()
-    await page.getByTestId('act-next-subject').fill('Send revised price')
+    await page.getByTestId('act-done-next').check()
+    await page.getByTestId('act-done-next-subject').fill('Send revised price')
     await shot(page, 'srv-crm-02-call-done-follow-up')
     await page.getByTestId('act-done-save').click()
     await okToast(page, 'Next follow-up scheduled')
@@ -751,7 +751,7 @@ test.describe('CRM on the server', () => {
       await okToast(page, 'Main contact changed')
     }
     await expect(page.getByTestId(`con-main-${c.id}`)).toHaveCount(0)
-    await page.getByTestId(`con-opt-${c.id}`).check()
+    await page.getByTestId(`con-opt-${c.id}`).click()
     await expect(page.getByTestId(`con-opt-${c.id}`)).toBeChecked()
     await page.getByTestId(`con-log-${c.id}`).click()
     await page.getByTestId('con-touch-note').fill('Asked for the new catalogue')
@@ -762,7 +762,7 @@ test.describe('CRM on the server', () => {
     await shot(page, 'srv-crm-07-contact-main-opted-in')
   })
 
-  test('owner: creates an email campaign, sends it once (the Send button then goes), records spend', async ({ page }) => {
+  test('owner: creates an email campaign, which says what it needs before it can be sent, and records spend', async ({ page }) => {
     await signIn(page, 'layla')
     await page.goto('/#/crm/campaigns')
     await page.getByTestId('cmp-new').click()
@@ -776,16 +776,17 @@ test.describe('CRM on the server', () => {
     await okToast(page, 'Campaign created')
     await noServerRefusal(page)
     await expect(page.locator('main')).toContainText(name)
-    await page.getByTestId('cmp-send').click()
-    await okToast(page, /Sent to \d+ contacts/)
+    // campaigns really go out since 24 Dec (the CRM messages spec): without a mail account and a subject there is nothing to send yet
+    await expect(page.getByTestId('cmp-why')).toContainText('Email sending is not set up')
+    await expect(page.getByTestId('cmp-why')).toContainText('Write the subject')
     await expect(page.getByTestId('cmp-send')).toHaveCount(0)
     await page.getByTestId('cmp-spend').fill('1200')
     await page.getByTestId('cmp-spend-save').click()
     await okToast(page, 'Spend recorded')
     const cmp = (await apiGet<{ name: string; spent: string | number; sentOn: string | null }[]>(page, '/campaigns')).find(x => x.name === name)!
     expect(Number(cmp.spent)).toBe(1200)
-    expect(cmp.sentOn).toBeTruthy()
-    await shot(page, 'srv-crm-09-campaign-sent-spend')
+    expect(cmp.sentOn).toBeNull()
+    await shot(page, 'srv-crm-09-campaign-spend')
   })
 
   test('finance sees CRM but cannot add; HR and warehouse have no CRM', async ({ page }) => {

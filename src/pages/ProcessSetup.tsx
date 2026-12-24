@@ -10,7 +10,7 @@ import { Btn, PageHeader, Section, Badge, Field, Modal, EmptyState } from '../co
 import { MasterSelect } from '../components/MasterSelect'
 import {
   applyOverride, processSetupOnServer, newTemplateOnServer, saveDraftOnServer, discardDraftOnServer, publishOnServer, scheduleOnServer, unscheduleOnServer, versionFileOnServer, restoreVersionOnServer, versionOnServer, retireTemplateOnServer, simulateOnServer, outboxOnServer, retryEmailOnServer,
-  type OrderChoice, type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Skip, type Notify, type Rules, type SimResult, type Suggestion, type WaitTip,
+  type OrderChoice, type Setup, type Template, type Flow, type Override, type Def, type StepInfo, type StepMode, type ApprovalRule, type Skip, type Notify, type Rules, type SimResult, type Suggestion, type WaitTip, takeFlowNext,
 } from '../lib/process'
 import { whenWords } from './process/Conditions'
 import { ApproversBody } from './process/Approvers'
@@ -48,7 +48,7 @@ export function ProcessSetupPage() {
   void branchesAllowed
   const [setup, setSetup] = useState<Setup | null>(null)
   const [err, setErr] = useState('')
-  const [flow, setFlow] = useState<Flow>('sales')
+  const [flow, setFlow] = useState<Flow>(() => takeFlowNext() ?? 'sales')
   const [tplId, setTplId] = useState('')
   // every change can be undone until the setup is read again with something else in it
   const [past, setPast] = useState<Past<Override>>(() => startPast<Override>({}))
@@ -109,7 +109,7 @@ export function ProcessSetupPage() {
 
   const cat = setup.catalog.flows.find(f => f.id === flow)!
   const names: Names = { role: id => setup.roles.find(r => r.id === id)?.name ?? id, user: id => setup.users.find(u => u.id === id)?.name ?? 'a former user', branch: id => setup.branches.find(b => b.id === id)?.name ?? id,
-    group: id => setup.groups.find(g => g.id === id)?.name ?? 'a former group', link: id => setup.links.find(l => l.id === id)?.name ?? tx('a former outside system'), position: id => setup.catalog.positions.find(p => p.id === id)?.label ?? id,
+    group: id => setup.groups.find(g => g.id === id)?.name ?? 'a former group', link: id => setup.links.find(l => l.id === id)?.name ?? tx('a former outside system'), position: id => [...setup.catalog.positions, ...(setup.catalog.crmPositions ?? [])].find(p => p.id === id)?.label ?? id,
     when: r => r.when ? whenWords(r.when, setup, id => setup.parties.find(p => p.id === id)?.name ?? [...idx.data.customers, ...idx.data.suppliers].find(p => p.id === id)?.name ?? id) : '' }
   const company = tpls.find(t => t.scopeKind === 'company')
   const isCompany = tpl.scopeKind === 'company'
@@ -186,7 +186,7 @@ export function ProcessSetupPage() {
       <PageHeader title="Workflow Studio" subtitle={<span className="muted">How sales, purchase and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. Set it once for the company; a branch or department can have its own. Nothing changes for users until you publish, and documents already in progress keep the setup they started with.</span>}
         actions={<>
           {!ro && <Btn icon={<Sparkles size={15} />} disabled={unfinished.length > 0} title={unfinished.join('\n') || undefined} onClick={() => setPop('suggest')} data-testid="ps-suggest">{tx('Describe it')}</Btn>}
-          <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>
+          {gated.length > 0 && <Btn icon={<FlaskConical size={15} />} onClick={() => setPanel({ kind: 'test' })} data-testid="ps-test">Test a document</Btn>}
           <Btn icon={<Hourglass size={15} />} onClick={() => setPanel({ kind: 'waits' })} data-testid="ps-waits">{tx('Where work waits')}</Btn>
           <Btn icon={<Users size={15} />} onClick={() => setPanel({ kind: 'approvers' })} data-testid="ps-approvers">Approvers</Btn>
           <Btn icon={<CalendarClock size={15} />} onClick={() => setPanel({ kind: 'calendar' })} data-testid="ps-calendar">{tx('Working hours')}</Btn>
@@ -239,7 +239,7 @@ export function ProcessSetupPage() {
             const canOpen = !!(s.gate || s.skippable || s.fields?.length)
             return <div key={s.id} className="ps-step-wrap">
               {/* customers, suppliers and items do not follow one another */}
-              {i > 0 && <div className="ps-arrow" aria-hidden>{flow === 'masters' ? <span style={{ height: 10 }} /> : <ArrowDown size={16} />}</div>}
+              {i > 0 && <div className="ps-arrow" aria-hidden>{flow === 'masters' || flow === 'crm' ? <span style={{ height: 10 }} /> : <ArrowDown size={16} />}</div>}
               <div className={`ps-step ps-${mode}${panel?.kind === 'step' && panel.step === s.id ? ' on' : ''}`} data-testid={`ps-step-${s.id}`} data-mode={mode}>
                 <div className="ps-step-head">
                   <span className="ps-no">{i + 1}</span>
@@ -270,7 +270,7 @@ export function ProcessSetupPage() {
         </div>
 
         <div className="ps-side">
-          <Section title={<><Scale size={15} aria-hidden /> Business rules</>}>
+          {flow !== 'crm' && <Section title={<><Scale size={15} aria-hidden /> Business rules</>}>
             <div className="ps-rules" data-testid="ps-rules">
               {cat.rules.includes('creditLimit') && <Field label="Customer over credit limit" hint={{ block: 'The order stops on credit hold until Finance releases it (as today).', approval: 'The order is sent for approval instead of the hold.', off: 'No credit limit check on orders.' }[shown.rules.creditLimit]}>
                 <select value={shown.rules.creditLimit} disabled={ro} onChange={e => setRule('creditLimit', e.target.value as Rules['creditLimit'])} data-testid="ps-rule-creditLimit"><option value="block">Stop the order (credit hold)</option><option value="approval">Send for approval</option><option value="off">Do not check</option></select></Field>}
@@ -287,8 +287,8 @@ export function ProcessSetupPage() {
               {cat.rules.includes('buyOrder') && tpl.scopeKind !== 'department' && <OrderOfDocs sale={false} choices={setup.catalog.buyOrders} value={shown.rules.buyOrder ?? BUY_USUAL} ro={ro} testid="ps-order-buy" onChange={v => setRule('buyOrder', v)} />}
             </div>
             {!cat.rules.includes('deliverNoStock') && <p className="small muted">Selling below zero stock is always refused; it is not a setting.</p>}
-          </Section>
-          <NotifySection shown={shown} parent={parent} own={work.notifications !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} onChange={list => list === null ? unset('notifications') : set({ notifications: list })} />
+          </Section>}
+          {gated.length > 0 && <NotifySection shown={shown} parent={parent} own={work.notifications !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} onChange={list => list === null ? unset('notifications') : set({ notifications: list })} />}
           {tpl.scopeKind !== 'department' && <ActionsSection list={shown.automations ?? []} own={work.automations !== undefined} isCompany={isCompany} ro={ro} setup={setup} flow={flow} names={names} reload={() => load()} onChange={list => list === null || (isCompany && !list.length) ? unset('automations') : set({ automations: list })} />}
         </div>
       </div>}

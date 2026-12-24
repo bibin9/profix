@@ -112,7 +112,11 @@ test('Finance: the invoice of the delivery is prepared, and the services order a
 test('Owner: what PROfix did, a branch with its own list, and no such section for a department or for customers and items', async ({ page }) => {
   await signIn(page, 'layla'); await setup(page); await page.getByTestId('ps-auto-log').click(); await expect(page.getByTestId(`ps-auto-run-${so.docNo}`)).toContainText('Closed by itself'); await expect(page.getByTestId(`ps-auto-run-${small.docNo}`)).toContainText('Done'); await shot(page, '17-what-profix-did')
   await page.keyboard.press('Escape'); await page.getByTestId('ps-flow-masters').click(); await none(page, 'ps-auto-new'); await page.getByTestId('ps-flow-sales').click()
-  await page.getByTestId('ps-scope').selectOption('+'); await page.getByTestId('ps-scope-branch').selectOption({ label: 'Abu Dhabi' }); await page.getByTestId('ps-scope-save').click(); await expect(page.getByTestId('ps-scope')).toContainText('Branch: Abu Dhabi')
+  // an earlier file may have given Abu Dhabi its own setup already: open that one, otherwise make it
+  const had = (await page.getByTestId('ps-scope').locator('option').allInnerTexts()).find(x => x.includes('Branch: Abu Dhabi'))
+  if (had) await page.getByTestId('ps-scope').selectOption({ label: had })
+  else { await page.getByTestId('ps-scope').selectOption('+'); await page.getByTestId('ps-scope-branch').selectOption({ label: 'Abu Dhabi' }); await page.getByTestId('ps-scope-save').click() }
+  await expect(page.getByTestId('ps-scope')).toContainText('Branch: Abu Dhabi')
   await expect(page.getByTestId('ps-auto-from')).toContainText('These come from the company setup.'); await page.getByTestId(`ps-auto-del-${BILL}`).click(); await expect(page.getByTestId('ps-auto-from')).toContainText('its own automatic tasks'); await page.getByTestId('ps-auto-from').scrollIntoViewIfNeeded(); await shot(page, '18-branch-own-list')
   await page.getByTestId('ps-auto-company').click(); await expect(page.getByTestId(`ps-auto-${BILL}`)).toBeVisible(); await expect(page.getByTestId('ps-auto-from')).toContainText('These come from the company setup.')
 })

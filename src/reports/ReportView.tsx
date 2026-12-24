@@ -3,6 +3,10 @@ import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { STD_BOUNDS, boundsKey, isStd, keepBounds, lastBounds, presetLabel } from '../lib/ageBuckets'
 import { DensityToggle } from '../components/TableBits'
 import { FieldLabel } from '../components/FieldHelp'
+import { useGoReport } from './dashBits'
+import { ss } from '../lib/tenants'
+import { CAMPAIGN_KEY } from '../lib/crm'
+import { crmCities, crmPeople, NOBODY } from '../lib/crmReports'
 import { ItemOptions } from '../components/LazyOptions'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -22,7 +26,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
 import { FullViewButton } from '../components/FullView'
-import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx } from '../lib/util'
+import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx, addDays } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
 import { useStockStatusData } from '../components/StockStatusData'
@@ -42,10 +46,13 @@ import { WrapSelect } from '../components/MasterSelect'
 
 const NO_BARS: { name: string; value: number }[] = []
 
+/** The filters a report opens with: the last 30 days, or the longer time it asks for. */
+const startOf = (id: string) => { const d = defaultFilters(), n = reportById(id)?.defaultDays; return n ? { ...d, from: addDays(d.to, 1 - n) } : d }
+
 export function useReportFilters(id: string): [Filters, ReportState] {
   const { reportState, prefs } = useApp()
   const saved = reportState[id]
-  const rs = useMemo<ReportState>(() => saved ?? { filters: defaultFilters(), columns: null, sort: null, groupBy: reportById(id)?.defaultGroupBy ?? '', viewId: null }, [saved, id])
+  const rs = useMemo<ReportState>(() => saved ?? { filters: startOf(id), columns: null, sort: null, groupBy: reportById(id)?.defaultGroupBy ?? '', viewId: null }, [saved, id])
   // round 6: the same filters stay the same object between renders, so the report (and its chart) is built again only when
   // a filter changes; a new object on every render rebuilt the chart data each time and started its bars over (UAT 14 Dec)
   const f = useMemo(() => ({ ...rs.filters, branch: prefs.branch, warehouse: prefs.warehouse }), [rs.filters, prefs.branch, prefs.warehouse])
@@ -54,16 +61,18 @@ export function useReportFilters(id: string): [Filters, ReportState] {
 
 export function filterChips(def: ReportDef, f: Filters, names: { branch: string; warehouse: string; sku: string; customer: string }) {
   const chips: { k: string; label: string }[] = []
-  const d = defaultFilters()
+  const d = startOf(def.id)
   if (def.filters.includes('asOf')) chips.push({ k: 'asOf', label: `${tr('As of')} ${fmtDate(f.asOf)}` })
   if (def.filters.includes('range')) chips.push({ k: 'range', label: `${fmtRange(f.from, f.to)}` })
   if (f.branch !== 'all') chips.push({ k: 'branch', label: `${tr('Branch')}: ${names.branch}` })
-  if (f.warehouse !== 'all') chips.push({ k: 'warehouse', label: `${tr('Warehouse')}: ${names.warehouse}` })
+  if (f.warehouse !== 'all' && !def.noWarehouse) chips.push({ k: 'warehouse', label: `${tr('Warehouse')}: ${names.warehouse}` })
   if (f.category !== 'all' && def.filters.includes('category')) chips.push({ k: 'category', label: `${tr('Category')}: ${f.category}` })
   if (f.brand && f.brand !== 'all' && def.filters.includes('brand')) chips.push({ k: 'brand', label: `${tr('Brand')}: ${f.brand}` })
   if (f.group !== 'all' && def.filters.includes('group')) chips.push({ k: 'group', label: `${tr('Stock group')}: ${f.group}` })
   if (f.sku !== 'all' && def.filters.includes('sku')) chips.push({ k: 'sku', label: `${tr('SKU')}: ${names.sku}` })
   if (f.customer !== 'all' && def.filters.includes('customer')) chips.push({ k: 'customer', label: `${tr('Customer')}: ${names.customer}` })
+  if (f.person && f.person !== 'all' && def.filters.includes('person')) chips.push({ k: 'person', label: `${tr('Salesperson')}: ${tr(f.person)}` })
+  if (f.city && f.city !== 'all' && def.filters.includes('city')) chips.push({ k: 'city', label: `${tr('Territory')}: ${tr(f.city)}` })
   if (def.filters.includes('buckets') && !isStd(f.ageing ?? lastBounds('ar'))) chips.push({ k: 'ageing', label: `${tr('Age buckets')}: ${presetLabel(f.ageing ?? lastBounds('ar'))}` })
   if (f.segment) chips.push({ k: 'segment', label: f.segment.label })
   return chips.map(c => ({ ...c, removable: !((c.k === 'asOf' && f.asOf === d.asOf) || (c.k === 'range' && f.from === d.from && f.to === d.to)) }))
@@ -79,9 +88,13 @@ export function ReportView({ id }: { id: string }) {
   const rfqOk = useRfqOk()
   const rfqs = useLinkedRfqs(undefined, id === 'low-stock' && rfqOk)
   // BR-89: Item Stock Status reads the server's figures (the demo works them out in the browser)
+  const goReport = useGoReport()
+  // kept in a ref so the report is not built again on every render only because these are new functions
+  const links = useRef({ go: goReport, openCampaign: (_: string) => {} })
+  links.current = { go: (page, patch) => { setReportState(page, s => ({ ...s, groupBy: '' })); goReport(page, patch) }, openCampaign: cid => { ss.set(CAMPAIGN_KEY, cid); app.navigate({ module: 'crm', page: 'campaigns' }) } }
   const stockData = useStockStatusData(id === 'stock-status')
   const stock = id === 'stock-status' && app.server ? stockData ?? null : undefined
-  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open' || r.status === 'Draft') } : undefined, stock }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs, stock])
+  const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open' || r.status === 'Draft') } : undefined, stock, go: (page, patch) => links.current.go(page, patch), openCampaign: cid => links.current.openCampaign(cid) }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs, stock])
   // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
   // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.
   const picsShown = usePicturesShown()
@@ -115,7 +128,8 @@ export function ReportView({ id }: { id: string }) {
   // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
   const [match, setMatch] = useState<{ rows: Row[]; q: string } | null>(null)
   const onMatch = useCallback((m: { rows: Row[]; q: string } | null) => setMatch(m), [])
-  const set = (fn: (s: ReportState) => ReportState) => setReportState(id, fn)
+  // the first change starts from what the report opened with (its own dates and grouping), not from the general defaults
+  const set = (fn: (s: ReportState) => ReportState) => setReportState(id, s => fn(app.reportState[id] ? s : rs))
   const setF = (patch: Partial<Filters>) => set(s => ({ ...s, filters: { ...s.filters, ...patch }, viewId: s.viewId }))
   const view = views.find(v => v.id === rs.viewId)
 
@@ -127,7 +141,7 @@ export function ReportView({ id }: { id: string }) {
   }
   const chips = filterChips(def, f, names)
   const removeChip = (k: string) => {
-    const d = defaultFilters()
+    const d = startOf(id)
     if (k === 'branch') setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' }))
     else if (k === 'warehouse') setPrefs(p => ({ ...p, warehouse: 'all' }))
     else if (k === 'asOf') setF({ asOf: d.asOf })
@@ -144,7 +158,7 @@ export function ReportView({ id }: { id: string }) {
     <p className="muted small">{tr(canClear && widen ? 'Try a wider date range, or clear the filters.' : canClear ? 'Try clearing the filters.' : 'Try a wider date range.')}</p>
     <div className="rv-empty-acts">
       {widen && <button type="button" className="btn btn-sm" onClick={() => setF({ from: widen.from, to: widen.to })} data-testid="rv-empty-widen">{tr('Show the last 90 days')}</button>}
-      {canClear && <button type="button" className="btn btn-sm" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : defaultFilters() })) }} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
+      {canClear && <button type="button" className="btn btn-sm" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : startOf(id) })) }} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
     </div></div> : out.empty
   const fileName = (ext: string) => `${fileStem(view?.name ?? def.title, today())}${match ? '-search' : ''}.${ext}`
   const exportCsv = () => {
@@ -203,7 +217,8 @@ export function ReportView({ id }: { id: string }) {
     const q = out.cols.find(c => c.type === 'qty' && c.total)
     list.push({ id: 'count', label: 'Rows', value: rows.length.toLocaleString('en-GB'), tone: 'navy', rich: false, note: q ? `${fmtQty(q.totalFn ? q.totalFn(rows) : rows.reduce((a, r) => a + (Number(cellValue(q, r)) || 0), 0))} ${tr(q.label).toLowerCase()}` : undefined })
     // round 8: one filled headline tile, the report's main figure (its first money total, e.g. revenue); the rest are quiet
-    return oneHeadline(list)
+    const facts = (out.facts?.(rows) ?? []).map(x => ({ ...x, tone: 'navy' as const, rich: false }))
+    return oneHeadline([...facts, ...list])
   })()
 
   // SME review P2: on a phone the figure people check first leads, exact to the fils: the balance where the report has one,
@@ -233,7 +248,7 @@ export function ReportView({ id }: { id: string }) {
     <div className="report">
       <PageHeader title={view ? view.name : def.title}
         crumbs={<><button className="link" onClick={() => app.navigate({ module: 'reports', page: 'overview' })}>Reports</button> <span aria-hidden>›</span> {view ? <>{def.title} <span aria-hidden>›</span> saved view</> : def.title}</>}
-        subtitle={<>{view && <span className="muted" data-testid="saved-view-of">Saved view of {def.title} · </span>}<ScopeBadge pick={!def.filters.includes('warehouse')} branch={false} /> <span className="muted">{tr(def.description)}</span></>}
+        subtitle={<>{view && <span className="muted" data-testid="saved-view-of">Saved view of {def.title} · </span>}{!def.noWarehouse && <ScopeBadge pick={!def.filters.includes('warehouse')} branch={false} />} <span className="muted">{tr(def.description)}</span></>}
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}
@@ -276,6 +291,10 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">{tr('All SKUs')}</option><ItemOptions items={idx.data.items} value={f.sku} /></select></label>}
         {def.filters.includes('customer') && <label className="tf"><span>{tr('Customer')}</span><WrapSelect value={f.customer} onChange={e => setF({ customer: e.target.value })}>
           <option value="all">{tr('All customers')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</WrapSelect></label>}
+        {def.filters.includes('person') && <label className="tf"><span>{tr('Salesperson')}</span><select value={f.person ?? 'all'} onChange={e => setF({ person: e.target.value })} data-testid="rf-person">
+          <option value="all">{tr('All salespeople')}</option>{crmPeople(idx.data).map(n => <option key={n} value={n}>{n}</option>)}<option value={NOBODY}>{tr(NOBODY)}</option></select></label>}
+        {def.filters.includes('city') && <label className="tf"><span>{tr('Territory')}</span><select value={f.city ?? 'all'} onChange={e => setF({ city: e.target.value })} data-testid="rf-city">
+          <option value="all">{tr('All territories')}</option>{crmCities(idx.data).map(c => <option key={c} value={c}>{tr(c)}</option>)}</select></label>}
         {def.filters.includes('buckets') && <AgeBucketPicker key={f.ageing ?? lastBounds('ar') ?? ''} value={f.ageing ?? lastBounds('ar')} onChange={k => { keepBounds('ar', k); setF({ ageing: k }) }} />}
         <div className="toolbar-spacer" />
         <label className="tf"><span><Layers size={12} /> {tr('Group by')}</span><select value={rs.groupBy} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>
@@ -294,7 +313,7 @@ export function ReportView({ id }: { id: string }) {
             {c.label}{c.removable && <button aria-label={`${tAria('Remove filter')} ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
           </span>
         ))}
-        {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : defaultFilters() })) }}>{tr('Clear all')}</button>}
+        {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : startOf(id) })) }}>{tr('Clear all')}</button>}
         <span className="chips-count">{tCount(rows.length, 'row', 'rows')}</span>
       </div>
 
@@ -313,7 +332,7 @@ export function ReportView({ id }: { id: string }) {
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
                   <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#4a5568" format={rw} />} interval={0} height={8 + LINE_H * mostLines(plot.map(x => rw(String(x.name))), Math.max(56, 760 / Math.max(1, plot.length)))} />
-                  <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} width={86} />
+                  <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} allowDecimals={chart.valueType !== 'count'} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), tr(chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity')]} cursor={{ fill: '#f0f4f8' }} />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim} {...(ageing ? AGE_BAR : {})}
                     onClick={(d: { name?: string }) => { const name = String(d.name); setF({ segment: f.segment?.value === name ? null : { key: chart.segmentKey, value: name, label: `${tr(out.cols.find(c => c.key === chart.segmentKey)?.label ?? chart.segmentKey)}: ${rw(name)}` } }) }}>

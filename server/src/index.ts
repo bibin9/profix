@@ -5,6 +5,9 @@ import { syncAdmin } from './admin-sync.js'
 import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
 import { tick } from './process/actions.js'
+import { sendAllMessages } from './messages.js'
+import { crmSweep } from './crmReminders.js'
+import { ticketSweep } from './tickets.js'
 import { sendAllDue } from './process/outbox.js'
 import { sendAllLinks } from './process/links.js'
 import { publishDue } from './process/versions.js'
@@ -88,6 +91,29 @@ setInterval(async () => {
   sending = true
   try { await sendAllDue(db) } catch (e) { console.error('approval emails failed:', (e as Error).message) } finally { sending = false }
 }, 30_000).unref()
+
+// CRM (24 Dec): reminders of activities, and overdue ones reported to the team's manager. Looked at every minute; what was
+// told is marked in the database, so a restart repeats nothing.
+let reminding = false
+setInterval(async () => {
+  if (reminding) return
+  reminding = true
+  try {
+    const ids = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT crm_companies_due() AS id')).rows.map(r => r.id))
+    for (const id of ids) await withCompany(db, id, tx => crmSweep(tx, id)).catch(e => console.error(`CRM reminders failed for ${id}:`, (e as Error).message))
+    // CRM stage 3c: customer complaints past their time
+    const late = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT crm_tickets_due() AS id')).rows.map(r => r.id))
+    for (const id of late) await withCompany(db, id, tx => ticketSweep(tx, id)).catch(e => console.error(`Complaint times failed for ${id}:`, (e as Error).message))
+  } catch (e) { console.error('CRM reminders failed:', (e as Error).message) } finally { reminding = false }
+}, 60_000).unref()
+
+// CRM stage 3: campaign emails and WhatsApp messages leave from the queue in the database, a few a minute, one run at a time.
+let writing = false
+setInterval(async () => {
+  if (writing) return
+  writing = true
+  try { await sendAllMessages(db) } catch (e) { console.error('CRM messages failed:', (e as Error).message) } finally { writing = false }
+}, 10_000).unref()
 
 // The notes of which tables changed (changes.ts) are needed for a day at most: older ones are dropped every hour.
 setInterval(() => { withTx(db, tx => tx.query('SELECT change_log_trim()')).catch(e => console.error('trimming the change notes failed:', (e as Error).message)) }, 60 * 60_000).unref()
