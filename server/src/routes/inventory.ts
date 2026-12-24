@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
+import { DocIds } from '../docIds.js'
 import { randomUUID } from 'node:crypto'
 import { gatePosting } from '../process/posting.js'
 import { withCompany, cq, type Tx } from '../db.js'
@@ -463,11 +464,12 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/adjustments', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
+    const q = z.object({ ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(`SELECT a.id, a.doc_no AS "docNo", a.doc_date AS date, a.wh, a.reason, a.notes, a.account, a.purpose, a.damage_type AS "damageType", a.posted_by AS "postedBy"
           FROM stock_adjustment a JOIN warehouse w ON w.company_id=a.company_id AND w.id=a.wh
-         WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+         WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) AND ($3::text[] IS NULL OR a.id = ANY($3)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
       // a stock count's own figures: counted is the balance its posting left, and the system quantity is that less the difference
@@ -487,23 +489,23 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/transfers', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
-    const q = z.object({ status: z.string().optional(), branch: z.string().optional(), full: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), branch: z.string().optional(), full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", t.to_wh AS "toWh", w.name AS "toName", t.status,
               (SELECT sum(qty) FROM transfer_line l WHERE l.company_id=t.company_id AND l.transfer_id=t.id) AS qty
          FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
         WHERE t.company_id=$1 AND ($2::text IS NULL OR t.status=$2) AND ($3::text IS NULL OR f.branch_id=$3 OR w.branch_id=$3)
-          AND ($4::text[] IS NULL OR f.branch_id = ANY($4) OR w.branch_id = ANY($4))
-        ORDER BY t.doc_date DESC, t.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.branch ?? null, branches])).rows
+          AND ($4::text[] IS NULL OR f.branch_id = ANY($4) OR w.branch_id = ANY($4)) AND ($5::text[] IS NULL OR t.id = ANY($5))
+        ORDER BY t.doc_date DESC, t.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.branch ?? null, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readTransferMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
-      return [...await proc.decorate(tx, p, 'transfer', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
+      const docs = await readTransferMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: transferActions(p, o) }) }
+      return [...await proc.decorate(tx, p, 'transfer', out as { id: string; actions: string[] }[])]
     })
   })
 

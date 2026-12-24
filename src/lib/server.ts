@@ -318,7 +318,7 @@ const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[];
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
 /** The company and person the books on screen belong to (dataRefresh: a tab takes news only of the same books). */
 export const booksOf = () => books.key
-export function forgetBooks() { books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
+export function forgetBooks() { olderIds.clear(); books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
 
 /* The lists kept between reads (keptBooks.ts): each is read again only when a table it was made from changed. */
 const kept = new KeptBooks()
@@ -356,6 +356,19 @@ function made<T>(from: [object, ...unknown[]], make: () => T): T {
   const out = make()
   madeOf.set(from[0], { from, out })
   return out
+}
+/** Documents older than the newest 500 of their list, asked for by opening them (from a search, a report or a link). They stay with
+ *  the books until the person signs out or changes company; the latest 50 of each list. */
+export type OlderKind = 'so' | 'po' | 'quote' | 'transfer' | 'grn' | 'ste' | 'srn'
+const olderIds = new Map<OlderKind, string[]>()
+export function askOlder(kind: OlderKind, id: string) { olderIds.set(kind, [...(olderIds.get(kind) ?? []).filter(x => x !== id), id].slice(-50)) }
+/** The newest documents of a list, and the older ones that were opened. */
+async function withOlder<T extends { id: string }>(kind: OlderKind, path: string, get: Read): Promise<T[]> {
+  const ids = olderIds.get(kind)
+  if (!ids?.length) return get<T[]>('GET', path)
+  const [newest, older] = await Promise.all([get<T[]>('GET', path), get<T[]>('GET', `${path}${path.includes('?') ? '&' : '?'}ids=${ids.map(encodeURIComponent).join(',')}`)])
+  const held = new Set(newest.map(x => x.id))
+  return [...newest, ...older.filter(x => !held.has(x.id))]
 }
 /** Documents read whole once, then only those written since, checked against the server's counts of all of them. */
 const keptDocs = <T extends { id: string; date: string; docNo: string }>(path: string, c: BookChanges | null, partsOf: (x: T) => number): Promise<T[]> => {
@@ -509,7 +522,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     sadvs: only(fin || proc, () => api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: only(fin, () => api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: only(proc, () => api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: only(proc, () => api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
     totals: only(sal || fin || proc || inv, () => api<NonNullable<Data['listTotals']>>('GET', '/books/totals'), {}),
-    grns: only(proc, () => api<SGrn[]>('GET', '/goods-receipts'), []),
+    grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
@@ -522,14 +535,14 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
     only(sets, () => api<Role[]>('GET', '/roles'), []),
     only(inv, () => keptAs('moves', changes, readMoves), []),
     only(sal || fin, () => api<SInvList[]>('GET', '/sales-invoices'), []),
-    only(sal || fin, () => api<SSO[]>('GET', '/sales-orders?full=1'), []),
-    only(proc, () => api<SPO[]>('GET', '/purchase-orders?full=1'), []),
+    only(sal || fin, () => withOlder<SSO>('so', '/sales-orders?full=1', api), []),
+    only(proc, () => withOlder<SPO>('po', '/purchase-orders?full=1', api), []),
     only(fin, () => api<SBill[]>('GET', '/purchase-bills'), []),
     safe(api<SCompany | null>('GET', '/company'), null),
-    only(inv, () => api<STransfer[]>('GET', '/transfers?full=1'), []),
-    only(inv, () => api<SAdj[]>('GET', '/adjustments'), []),
-    only(sal || fin, () => api<SQuote[]>('GET', '/quotations?full=1'), []),
-    only(sal || fin, () => api<SCredit[]>('GET', '/credit-notes'), []),
+    only(inv, () => withOlder<STransfer>('transfer', '/transfers?full=1', api), []),
+    only(inv, () => withOlder<SAdj>('ste', '/adjustments', api), []),
+    only(sal || fin, () => withOlder<SQuote>('quote', '/quotations?full=1', api), []),
+    only(sal || fin, () => withOlder<SCredit>('srn', '/credit-notes', api), []),
     only(fin, () => api<SContra[]>('GET', '/contras'), []),
     safe(api<{ code: string; name: string; decimals: number; uqc?: string; active: boolean }[]>('GET', '/uoms'), []),
     only(fin, () => api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),

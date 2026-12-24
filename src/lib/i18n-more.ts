@@ -3068,4 +3068,6 @@ export const MORE_AR: Record<string, string> = {
   'The charges are bill {no}: {total} incl. VAT, owed to {supplier} and due {due}. The goods are billed separately by {goods}.': 'التكاليف هي الفاتورة {no}: {total} شاملة الضريبة، مستحقة لـ {supplier} بتاريخ {due}. تُفوتر البضاعة على حدة من {goods}.',
   'Outstanding = dispatched − received as of the selected date. Value at the cost the goods left the sender with, as on the Transfers list and in the ledger. A branch filter matches the origin or destination.': 'المعلق = المُرسل − المُستلم حتى التاريخ المحدد. القيمة بالتكلفة التي غادرت بها البضاعة المُرسِل، كما في قائمة التحويلات ودفتر الأستاذ. يطابق عامل تصفية الفرع المصدر أو الوجهة.',
   'This list shows the newest {n} of {all}. Use the search at the top of the page to find older ones.': 'تعرض هذه القائمة أحدث {n} من أصل {all}. استخدم البحث أعلى الصفحة للعثور على الأقدم.',
+  'Opening the document': 'جارٍ فتح المستند',
+  'Reading it from the server…': 'جارٍ قراءته من الخادم…',
 }

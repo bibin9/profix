@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
+import { DocIds } from '../docIds.js'
 import { randomUUID } from 'node:crypto'
 import { gatePosting, neverWaits } from '../process/posting.js'
 import { orHold } from './postingDrafts.js'
@@ -1146,20 +1147,20 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/quotations', async req => {
     const p = me(req)
     requireSalesView(p)
-    const q = z.object({ full: z.string().optional() }).parse(req.query)
+    const q = z.object({ full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", c.name AS "customerName", q.status, q.total
          FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id
-        WHERE q.company_id=$1 AND ($2::text[] IS NULL OR q.branch_id = ANY($2)) ORDER BY q.doc_date DESC, q.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+        WHERE q.company_id=$1 AND ($2::text[] IS NULL OR q.branch_id = ANY($2)) AND ($3::text[] IS NULL OR q.id = ANY($3)) ORDER BY q.doc_date DESC, q.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readQuoteMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id) as Awaited<ReturnType<typeof readQuote>>; if (o) out.push({ ...r, ...o, actions: quoteActions(p, o) }) }
-      return [...await proc.decorate(tx, p, 'quotation', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
+      const docs = await readQuoteMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id) as Awaited<ReturnType<typeof readQuote>>; if (o) out.push({ ...r, ...o, actions: quoteActions(p, o) }) }
+      return [...await proc.decorate(tx, p, 'quotation', out as { id: string; actions: string[] }[])]
     })
   })
   app.get('/quotations/:id', async req => {
@@ -1432,21 +1433,21 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/sales-orders', async req => {
     const p = me(req)
     requireSalesView(p)
-    const q = z.object({ status: z.string().optional(), customerId: z.string().optional(), full: z.string().optional() }).parse(req.query)
+    const q = z.object({ status: z.string().optional(), customerId: z.string().optional(), full: z.string().optional(), ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     const rows = (await cq(db, p.companyId,
       `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, c.name AS "customerName", o.customer_id AS "customerId", w.name AS "whName", o.status, o.credit_held AS "creditHeld", o.total
          FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
-        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.customer_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4))
-        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.customerId ?? null, branches])).rows
+        WHERE o.company_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::text IS NULL OR o.customer_id=$3) AND ($4::text[] IS NULL OR o.branch_id = ANY($4)) AND ($5::text[] IS NULL OR o.id = ANY($5))
+        ORDER BY o.doc_date DESC, o.doc_no DESC LIMIT 500`, [p.companyId, q.status ?? null, q.customerId ?? null, branches, q.ids ?? null])).rows
     // ?full=1: every listed document with its lines and next steps in one answer, read in one transaction, so sign-in
     // makes one request instead of one per document (UAT 8 Dec: hundreds of calls at ~2 s each kept "Loading your books")
     if (q.full !== '1') return rows
     return withCompany(db, p.companyId, async tx => {
       const out: object[] = []
-      const docs = await readSOMany(tx, p.companyId, rows.slice(0, 300).map(r => r.id))
-      for (const r of rows.slice(0, 300)) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: soActions(p, o) }) }
-      return [...await proc.decorate(tx, p, 'sales_order', out as { id: string; actions: string[] }[]), ...rows.slice(300)]
+      const docs = await readSOMany(tx, p.companyId, rows.map(r => r.id))
+      for (const r of rows) { const o = docs.get(r.id); if (o) out.push({ ...r, ...o, actions: soActions(p, o) }) }
+      return [...await proc.decorate(tx, p, 'sales_order', out as { id: string; actions: string[] }[])]
     })
   })
   app.get('/sales-orders/:id', async req => {
@@ -1966,12 +1967,13 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get('/credit-notes', async req => {
     const p = me(req)
     requireSalesView(p)
+    const q = z.object({ ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(`SELECT n.id, n.doc_no AS "docNo", n.doc_date AS date, n.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", n.customer_id AS "customerId",
               n.reason, n.return_wh AS "returnWh", COALESCE(v.wh, n.return_wh) AS wh, COALESCE(v.branch_id, n.branch_id) AS "branchId", n.subtotal, n.vat, n.total, n.applied, n.posted_by AS "postedBy", n.return_group AS "returnGroup"
           FROM credit_note n LEFT JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
-         WHERE n.company_id=$1 AND ($2::text[] IS NULL OR COALESCE(v.branch_id, n.branch_id) = ANY($2)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches])).rows
+         WHERE n.company_id=$1 AND ($2::text[] IS NULL OR COALESCE(v.branch_id, n.branch_id) = ANY($2)) AND ($3::text[] IS NULL OR n.id = ANY($3)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT credit_id AS "creditId", invoice_line_no AS "lineNo", line_no AS "ownLineNo", sku, qty, returned_qty AS "returnedQty", net, vat, unit_price AS "unitPrice", tax_code AS "taxCode" FROM credit_note_line
           WHERE company_id=$1 AND credit_id = ANY($2) ORDER BY invoice_line_no, line_no`, [p.companyId, ids])).rows : []

@@ -40,3 +40,19 @@ test('more than the list holds: the true number', async () => {
   await owner.query(`INSERT INTO sales_order (id, doc_no, ${cols}) SELECT 'n-'||g, 'SO-N-'||g, ${cols} FROM (SELECT * FROM sales_order WHERE company_id='marwa' LIMIT 1) s, generate_series(1,700) g`)
   assert.equal((await get('/books/totals', 'layla')).json().salesOrders, was + 700)
 })
+
+test('an older document is read by its id: whole, with its next steps, and only for who may open it', async () => {
+  // the newest 500 are all whole (before, the last 200 of them came without lines)
+  const list = (await get('/sales-orders?full=1', 'layla')).json() as Row[]
+  assert.equal(list.length, 500)
+  const [old] = (await owner.query(`SELECT o.id, o.doc_no, w.branch_id FROM sales_order o JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh JOIN sales_line l ON l.company_id=o.company_id AND l.doc_id=o.id WHERE w.id='WH-DXB-MAIN' LIMIT 1`)).rows
+  const [sh] = (await owner.query(`SELECT o.id FROM sales_order o JOIN sales_line l ON l.company_id=o.company_id AND l.doc_id=o.id WHERE o.wh='WH-SHJ' LIMIT 1`)).rows
+  const one = (await get(`/sales-orders?full=1&ids=${old.id}`, 'layla')).json() as Row[]
+  assert.deepEqual(one.map(x => x.docNo), [old.doc_no]); assert.ok(one[0]!.lines.length); assert.ok(one[0]!.actions.includes('confirm'))
+  assert.equal((await get(`/sales-orders?full=1&ids=${old.id},${sh.id}`, 'layla')).json().length, 2)
+  assert.equal((await get(`/sales-orders?full=1&ids=${old.id}`, 'yousuf')).statusCode === 200 ? (await get(`/sales-orders?full=1&ids=${old.id}`, 'yousuf')).json().length : 0, 0, 'another branch')
+  for (const url of ['/quotations?full=1&', '/purchase-orders?full=1&', '/transfers?full=1&', '/goods-receipts?', '/adjustments?', '/credit-notes?']) {
+    assert.deepEqual((await get(`${url}ids=none`, 'layla')).json(), [], url)
+    assert.equal((await get(`${url}ids=`, 'layla')).statusCode, 400, url)
+  }
+})
