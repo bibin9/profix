@@ -73,7 +73,7 @@ const TXN = new Set<DrawerSpec['kind']>([
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
-const CREATE = new Set<DrawerSpec['kind']>([...FULL, ...PANEL_FIRST, 'rfq-ask', 'invoice-new', 'deal-new', 'deal-edit', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'activity-new'])
+const CREATE = new Set<DrawerSpec['kind']>([...FULL, ...PANEL_FIRST, 'rfq-ask', 'invoice-new', 'deal-new', 'deal-edit', 'wo-new', 'bom-new', 'project-new', 'time-new', 'service-new', 'asset-new', 'claim-new', 'leave-new', 'lead-new', 'ticket-new', 'activity-new'])
 const isCreate = (d: DrawerSpec) => CREATE.has(d.kind) && !('id' in d && d.id)
 
 /** The open drawers, newest on top. Those underneath stay mounted but hidden, so a half-filled document keeps its

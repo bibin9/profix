@@ -118,6 +118,8 @@ test('from a lead: products, convert, the deal and its quotation, each made once
   await page.getByTestId('lead-convert').click(); await expect(page.getByTestId('conv-items')).toBeChecked(); await shot(page, 'crm-1-convert-the-lead'); await page.getByTestId('conv-save').click(); await expect(toast(page)).toContainText('converted')
   const lead = ((await get(page, '/leads')) as unknown as Row[]).find(x => x.id === l.id)!
   deal = ((await get(page, '/deals')) as unknown as Row[]).find(x => x.lines?.some((y: Row) => y.sku === svc))!; expect(deal).toBeTruthy(); expect(JSON.stringify(lead)).toContain(deal.customerId)
+  // the lead's owner is the customer's salesman, and its person is on the deal
+  expect((await get(page, `/customers/${deal.customerId}`)).salesmanId).toBe(aisha); expect(deal.contactId).toBeTruthy()
   // a lead is converted once
   expect((await page.request.post(`/api/leads/${l.id}/convert`, { data: {} })).status()).toBeGreaterThanOrEqual(400)
   await go(page, '/#/crm/pipeline'); await page.getByTestId(`deal-${deal.docNo}`).click(); await page.getByTestId('deal-quote').click(); await expect(page.getByTestId('quote-submit')).toBeVisible(); await shot(page, 'crm-2-quotation-from-the-deal')

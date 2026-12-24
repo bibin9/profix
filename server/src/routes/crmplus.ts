@@ -437,6 +437,8 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         const cid = randomUUID(), code = await nextCode(tx, p.companyId, 'CUSTOMER', 'C')
         await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage, trn, party_type, first_name, last_name) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified',$9,$10,$11,$12)`,
           [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai', l.trn || null, l.partyType, person ? first : '', person ? rest.join(' ') : ''])
+        // the lead's owner stays with the new customer: they are its salesman on the orders and invoices that follow
+        if (l.ownerId) await tx.query('UPDATE party SET salesman_id=$3 WHERE company_id=$1 AND id=$2 AND EXISTS (SELECT 1 FROM app_user u WHERE u.company_id=$1 AND u.id=$3 AND u.active)', [p.companyId, cid, l.ownerId])
         await audit(tx, p, 'create', 'customer', cid, null, { code, name, fromLead: l.no }, req.ip)
         waiting = await newMaster(tx, p, 'customer', cid, { ip: req.ip })
         customer = { id: cid, name }
@@ -458,8 +460,8 @@ export async function crmPlusRoutes(app: FastifyInstance) {
           requireBranch(p, w.branch_id); wh = w.id; whBranch = w.branch_id
         }
         dealId = randomUUID(); dealNo = await nextDocNo(tx, p.companyId, 'DEAL', t)
-        await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'',$13,$14,$15)`,
-          [p.companyId, dealId, dealNo, b.deal.title || `${customer.name}: ${l.company || l.name}`, customer.id, l.owner || 'Unassigned', b.deal.stage, t, b.deal.expectedClose, wh, b.deal.items && l.items.length ? null : round2(b.deal.amount), l.source, p.userId, l.ownerId, whBranch ?? l.branchId])
+        await tx.query(`INSERT INTO deal (company_id, id, doc_no, title, customer_id, owner, stage, created, expected_close, wh, amount, source, next_step, created_by, owner_id, branch_id, contact_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'',$13,$14,$15,(SELECT c.id FROM crm_contact c WHERE c.company_id=$1 AND c.id=$16 AND c.party_id=$5))`,
+          [p.companyId, dealId, dealNo, b.deal.title || `${customer.name}: ${l.company || l.name}`, customer.id, l.owner || 'Unassigned', b.deal.stage, t, b.deal.expectedClose, wh, b.deal.items && l.items.length ? null : round2(b.deal.amount), l.source, p.userId, l.ownerId, whBranch ?? l.branchId, contactId])
         // the products the lead asked about become the deal's lines, at their list price
         if (b.deal.items) {
           let n = 0
