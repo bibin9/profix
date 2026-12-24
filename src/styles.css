@@ -2238,6 +2238,13 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .toast-x { background: none; border: 0; color: inherit; font-size: 1.3em; line-height: 1; cursor: pointer; padding: 0 2px 0 8px; opacity: .8; }
 .toast-x:hover { opacity: 1; }
 .server-wait { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-weight: 600; }
+/* a screen or a document opened while the books follow behind Workflow Studio or My Tasks */
+.books-wait { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40vh; color: var(--muted); font-weight: 600; }
+.books-wait .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pfx-spin .8s linear infinite; }
+.books-wait-over { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(0 0 0 / .35); }
+.books-wait-over .card { padding: 20px 32px; }
+.books-wait-over .books-wait { min-height: 0; }
+@media (prefers-reduced-motion: reduce) { .books-wait .spinner { animation: none; } }
 .server-wait .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pfx-spin .8s linear infinite; }
 @keyframes pfx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .server-wait .spinner { animation: none; } }

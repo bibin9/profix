@@ -15,6 +15,7 @@ import { me } from '../app.js'
 import { afterDraftSave } from '../draftSwitch.js'
 import type { BuyOrder } from '../process/model.js'
 import * as proc from '../process/engine.js'
+import { anOrder } from '../orderWords.js'
 import { partyTerms } from './pricing.js'
 import { recordBillIntent, recordPaymentMethod, CASH_VAT_METHODS } from './cashVat.js'
 import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
@@ -859,7 +860,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!before || !canBranch(p, before.branchId)) throw notFound('Purchase order')
       // BRD v1.3, BR-98: an order with goods received on it is changed in place, within the rules of amendReceived
       if (before.status === 'partly_received' || before.status === 'received') return amendReceived(tx, p, before, b, req.ip)
-      if (before.status !== 'open') throw conflict(before.status === 'draft' ? 'This order is still a draft: edit it.' : `A ${before.status.replace('_', ' ')} order cannot be changed.`)
+      if (before.status !== 'open') throw conflict(before.status === 'draft' ? 'This order is still a draft: edit it.' : `${anOrder(before.status)} cannot be changed.`)
       if (before.lines.some(l => D(l.received).gt(0) || D(l.billed).gt(0)) || before.grns?.length) throw conflict('Goods have been received on this order. Add items on the goods receipt instead.')
       const s = await supplier(tx, p.companyId, b.supplierId)
       const w = await warehouse(tx, p.companyId, b.wh)
@@ -896,7 +897,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         if (action === 'confirm' && o.status === 'draft') await proc.assertGate(tx, p, 'purchase_order', id)
         if (action === 'cancel') await proc.cancelPending(tx, p, 'purchase_order', id, 'the order was cancelled', req.ip)
         const r = await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status = ANY($4)`, [p.companyId, id, to, from])
-        if (!r.rowCount) throw conflict(`A ${o.status.replace('_', ' ')} order cannot be ${action === 'confirm' ? 'confirmed' : action === 'cancel' ? 'cancelled' : 'closed'}.`)
+        if (!r.rowCount) throw conflict(`${anOrder(o.status)} cannot be ${action === 'confirm' ? 'confirmed' : action === 'cancel' ? 'cancelled' : 'closed'}.`)
         await audit(tx, p, action, 'purchase_order', id, { status: o.status }, { status: to }, req.ip)
         if (action === 'confirm') await proc.event(tx, p, 'purchase', 'purchase_order.confirmed', { docType: 'purchase_order', docId: id, docNo: o.docNo, branchId: o.branchId, makerId: o.createdBy, title: `Purchase order ${o.docNo} confirmed`, body: `${p.name} confirmed ${o.docNo} to ${o.supplierName}: AED ${D(o.total).toFixed(2)}.` })
         const after = (await readPO(tx, p.companyId, id))!
@@ -919,7 +920,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const o0 = await readPO(tx, p.companyId, id)
       if (!o0 || !canBranch(p, o0.branchId)) throw notFound('Purchase order')
       const st = (await tx.query(`SELECT status FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE`, [p.companyId, id])).rows[0].status as string
-      if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? 'Confirm the order before receiving goods.' : `A ${st.replace('_', ' ')} order cannot receive goods.`)
+      if (st !== 'open' && st !== 'partly_received') throw conflict(st === 'draft' ? 'Confirm the order before receiving goods.' : `${anOrder(st)} cannot receive goods.`)
       const o = (await readPO(tx, p.companyId, id))!
       const want: { lineNo: number; qty: Decimal; unitCost?: Decimal; batches?: z.infer<typeof BatchInZ>[] }[] = b.lines ?? o.lines.filter(l => receivable(o, l).gt(0)).map(l => ({ lineNo: l.lineNo, qty: receivable(o, l) }))
       if (!want.length) throw o.lines.some(l => D(l.toReceive).gt(0)) ? billComesFirst(o) : conflict('Everything on this order has been received.')

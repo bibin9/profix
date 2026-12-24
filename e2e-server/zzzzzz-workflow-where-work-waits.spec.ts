@@ -7,6 +7,8 @@ import { forgetBranches } from './branch-memory'
    test database; everything else is done through the application. */
 const PW = 'Profix-e2e-2026'
 const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]*$/, '')}/${process.env.DB ?? 'profix_e2e'}`
+// the company's own day: between midnight and 4 in the morning in Dubai the UTC date is still yesterday
+const TODAY = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 10)
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(450); await page.screenshot({ path: `${SHOTS}/${name}.png` }) } }
 interface Row { [k: string]: any } // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -36,8 +38,8 @@ test.beforeAll(async ({ browser }) => {
     await signIn(page, 'arjun'); const id = (await api(page, 'get', '/approvals/tasks')).rows.find((r: Row) => r.docNo === so.docNo).id
     await api(page, 'post', `/approvals/${id}/approve`, {})
     await signIn(page, 'layla'); await api(page, 'post', `/sales-orders/${so.id}/confirm`, {}).catch(() => undefined)
-    await api(page, 'post', `/sales-orders/${so.id}/deliver`, { date: new Date().toISOString().slice(0, 10), vehicle: '', lines: [{ lineNo: 1, qty: k === 5 ? 10 : 40 + k }] })
-    await api(page, 'post', `/sales-orders/${so.id}/invoice`, { date: new Date().toISOString().slice(0, 10), delivered: true, lines: [{ lineNo: 1, qty: k === 5 ? 10 : 40 + k }] }); made.invoiced.push(so.docNo)
+    await api(page, 'post', `/sales-orders/${so.id}/deliver`, { date: TODAY, vehicle: '', lines: [{ lineNo: 1, qty: k === 5 ? 10 : 40 + k }] })
+    await api(page, 'post', `/sales-orders/${so.id}/invoice`, { date: TODAY, delivered: true, lines: [{ lineNo: 1, qty: k === 5 ? 10 : 40 + k }] }); made.invoiced.push(so.docNo)
   }
   const late = await order(page, 3); if (late.status === 'draft') await api(page, 'post', `/sales-orders/${late.id}/confirm`, {}); made.late = late.docNo
   for (const id of ids) sql(
