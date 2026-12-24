@@ -179,7 +179,8 @@ test('supplier bank details: the approver sees them, others without finance do n
   const s = await ok(req('POST', '/suppliers', 'pia', { name: 'Gulf Metal Works', creditDays: 30 })); assert.equal(s.waiting, undefined)
   const w = await ok(await put('pia', 'suppliers', s.id, { bankName: 'Emirates NBD', iban: 'AE070331234567890123456' }) as never); assert.ok(w.waiting)
   assert.equal((await one('SELECT iban FROM party WHERE id=$1', [s.id])).iban ?? '', '')
-  const [t] = await box('arjun'); assert.ok((await ok(req('GET', `/approvals/tasks/supplier/${t!.docId}`, 'arjun'))).lines.some((l: R) => l.to === 'AE070331234567890123456'))
+  const t = (await box('arjun')).at(-1); // the longest waiting comes first, so this one is last
+  assert.ok((await ok(req('GET', `/approvals/tasks/supplier/${t!.docId}`, 'arjun'))).lines.some((l: R) => l.to === 'AE070331234567890123456'))
   assert.ok(!JSON.stringify(await on('pia', 'supplier', s.id)).includes('AE0703312345')); await ok(decide('arjun', t!.id))
   assert.equal((await one('SELECT iban FROM party WHERE id=$1', [s.id])).iban, 'AE070331234567890123456')
   const terms = (await ok(req('GET', '/payment-terms', 'arjun')) as unknown as R[])[0]?.id ?? (await ok(req('POST', '/payment-terms', 'arjun', { name: 'Net 45', lines: [{ pct: '100', days: 45 }] }))).id
