@@ -1,0 +1,202 @@
+/* The Classic look (24 Dec): long-serving desktop business software. A grey window face, blue title bars, raised grey
+   buttons, sunken white fields, ruled grids and small text, so more rows fit on a screen. Chosen per person in the account
+   menu under Look; every other look is untouched because each rule here starts with data-theme="classic". Paper is not changed. */
+@media screen {
+  html[data-theme="classic"] {
+    --face: #e4e2da; --hi: #ffffff; --lo: #8d8a7f; --face-2: #f0eee7; --panel: #f6f5f1; --paper: #fff; --ink: #000; --mid: #b5b2a7; --grid: #d3d0c6;
+    --sec: #cbd6ea; --total: #fbf6d9; --stripe: #f3f6fb; --over: #cfdcf2; --typing: #fffbcc; --title: #1f3f77;
+    --raised: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--mid);
+    --sunken: inset 1px 1px 0 var(--mid);
+    --red: #a30000; --green: #005a00; --amber: #7a4a00; --blue: #00329b;
+    --teal-soft: #d7e2f4; --teal-hover: #e8eef9; --teal-line: #8fa9d3; --teal-2: #00329b;
+  }
+  html.dark[data-theme="classic"] {
+    --face: #2a2d33; --face-2: #3a3e46; --panel: #23262b; --paper: #1b1d21; --ink: #f0efe9; --hi: #4a4e57; --mid: #16181b; --lo: #5d626d; --grid: #3a3e46;
+    --sec: #2f3d5c; --total: #3a3720; --stripe: #20232a; --over: #2c3a57; --typing: #3a3720; --title: #1f3f77;
+    --bg: #2a2d33; --card: #23262b; --surface: #23262b; --surface-2: #2a2d33; --surface-3: #33373f; --th-bg: #33373f; --line: #4d525c; --line-2: #3a3e46; --line-strong: #6b717d;
+    --red: #ff9c8f; --green: #7ed492; --amber: #f0c070; --blue: #9dbcf5; --teal-soft: #2c3a57; --teal-hover: #2c3a57; --teal-line: #5b78ad; --teal-2: #9dbcf5;
+  }
+  html[data-theme="classic"]:not([class*="ts-"]):not(.presentation) { --fs: 13px; --fz: .9; }
+  html[data-theme="classic"]:not([data-font]), html[data-theme="classic"]:not([data-font]) :is(body, button, input, select, textarea) { font-family: Tahoma, Verdana, 'Segoe UI', 'Liberation Sans', Arial, 'IBM Plex Sans Arabic', sans-serif; }
+
+  /* square, flat, still */
+  html[data-theme="classic"] :is(*, *::before, *::after):not(.spinner, .btn-spin, .spin, .audit-loading *, input[type="radio"]) { border-radius: 0 !important; box-shadow: none !important; text-shadow: none !important; animation: none !important; transition: none !important; }
+  html[data-theme="classic"] :is(h1, h2, h3) { letter-spacing: 0; }
+  html[data-theme="classic"] h1 { font-size: 1.25em; }
+  html[data-theme="classic"] :focus-visible { outline: 1px dotted var(--ink); outline-offset: -3px; }
+
+  /* menu bar */
+  html[data-theme="classic"] .tn-logo { background: var(--title); align-self: stretch; padding: 0 12px; margin-inline-start: -6px; border: 0; display: flex; align-items: center; }
+  html[data-theme="classic"] .tn-logo .wordmark svg, html[data-theme="classic"] .tn-logo svg { max-height: 20px; }
+  html[data-theme="classic"] .tn-btn svg, html[data-theme="classic"] .tn-btn.active::after { display: none; }
+  html[data-theme="classic"] .tn-btn.active { background: transparent; color: var(--ink); font-weight: 700; }
+  html[data-theme="classic"] :is(.tn-btn:hover, .tn-btn.open) { background: var(--title); color: #fff; }
+  html[data-theme="classic"] :is(.tn-menu, .popover, .search-pop) { background: var(--panel); border: 1px solid var(--lo); box-shadow: 2px 2px 0 rgba(0, 0, 0, .3) !important; }
+  html[data-theme="classic"] :is(.tn-mod, .tn-page):hover { background: var(--title); color: #fff; }
+
+  /* tool bar */
+  html[data-theme="classic"] .avatar { background: var(--title); }
+
+  /* left menu, when chosen */
+  html[data-theme="classic"] .sidebar { background: var(--panel); color: var(--ink); border-inline-end: 1px solid var(--lo); }
+  html[data-theme="classic"] .sb-logo { background: var(--title); }
+  html[data-theme="classic"] :is(.sb-item, .sb-subitem, .sb-heading, .sb-subhead, .sb-collapse) { color: var(--ink); }
+  html[data-theme="classic"] :is(.sb-item, .sb-subitem):is(:hover, .active) { background: var(--title); color: #fff; }
+
+  /* raised buttons; the main one is the bold "default button" with a black edge */
+  html[data-theme="classic"] .btn:hover:not(:disabled) { background: var(--face-2); border-color: #55534c; color: var(--ink); }
+  html[data-theme="classic"] .btn:active:not(:disabled) { box-shadow: var(--sunken) !important; }
+  html[data-theme="classic"] .btn-ghost { background: transparent; border-color: transparent; box-shadow: none !important; }
+  html[data-theme="classic"] .btn-primary { border: 2px solid var(--ink); font-weight: 700; }
+  html[data-theme="classic"] .btn-primary:hover:not(:disabled) { border-color: var(--ink); }
+  html[data-theme="classic"] .btn.btn-danger { color: var(--red); }
+  html[data-theme="classic"] .seg { background: none; border: 0; padding: 0; gap: 0; }
+  html[data-theme="classic"] :is(.seg button.on, .seg-btn.on) { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: var(--sunken) !important; }
+
+  /* sunken fields; the one being typed in turns yellow */
+  html[data-theme="classic"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea, .search) { background-color: var(--paper); border: 1px solid var(--line-strong); box-shadow: var(--sunken) !important; }
+  html[data-theme="classic"] .search input { border: 0; background: none; box-shadow: none !important; }
+  html[data-theme="classic"] :is(input:not([type="checkbox"], [type="radio"]), textarea, select):focus, html[data-theme="classic"] .search:focus-within { background-color: var(--typing); outline: 1px solid var(--ink); outline-offset: 0; }
+  html[data-theme="classic"] :is(input, select, textarea):disabled { background-color: var(--face); color: var(--ink); }
+
+  /* pages */
+  html[data-theme="classic"] :is(.card, .form-grid) { border: 1px solid var(--line); background: var(--panel); }
+  html[data-theme="classic"] section.card { margin-bottom: 8px; }
+  html[data-theme="classic"] .card-head { background: var(--sec); border-bottom: 1px solid var(--line); padding: 4px 8px; }
+
+  /* figures: a ruled strip, not a row of cards */
+  html[data-theme="classic"] .kpis > .kpi::before, html[data-theme="classic"] .kpis > .kpi::after { display: none; }
+  html[data-theme="classic"] .kpi :is(.kpi-icon, .spark, svg.spark) { display: none; }
+  html[data-theme="classic"] .kpi-value { font-size: 1.3em; letter-spacing: 0; }
+  html[data-theme="classic"] .kpi .delta { background: none !important; padding: 0; }
+
+  /* ruled grids */
+  html[data-theme="classic"] .table-wrap { border: 1px solid var(--lo); background: var(--paper); }
+
+  /* status is a coloured word, not a pill */
+  html[data-theme="classic"] :is(.badge, .pill) { background: none; border: 0; padding: 0; font-weight: 700; }
+  html[data-theme="classic"] :is(.badge, .pill) svg { display: none; }
+
+  /* a document is a window: blue title bar, grey face, buttons along the bottom */
+  html[data-theme="classic"] .drawer { background: var(--face); }
+  html[data-theme="classic"] .drawer-head { background: var(--title); color: #fff; padding: 5px 10px; border: 0; align-items: center; }
+  html[data-theme="classic"] .drawer-head :is(h2, .drawer-sub, .drawer-sub *, .link, .btn-ghost, .icon-btn) { color: #fff; }
+  html[data-theme="classic"] .drawer-head h2 { font-size: 1.05em; font-weight: 700; }
+  html[data-theme="classic"] .drawer-head .badge { background: var(--paper); padding: 0 6px; }
+  html[data-theme="classic"] .drawer-head :is(.icon-btn, .btn-ghost, .link):hover:not(:disabled) { background: #3a5f9f; color: #fff; }
+  html[data-theme="classic"] .field-label { font-weight: 400; color: var(--ink); font-size: 1em; }
+
+  /* second pass: the logo without its small tagline, tool bar buttons of one height, and the documents under the shorter bar */
+  html[data-theme="classic"] .tn-logo .logo-text > :not(.wordmark) { display: none; }
+  html[data-theme="classic"] .tn-logo .wordmark { height: 18px; }
+  html[data-theme="classic"] .tn-logo { overflow: hidden; }
+  html[data-theme="classic"] .menu-edit-btn:is(:hover, .on) { background: var(--title); color: #fff; }
+  html[data-theme="classic"] .topbar :is(.org-btn, .org-switch > button) { background: var(--face); }
+  html[data-theme="classic"] .btn.btn-ghost { background: transparent; border-color: transparent; box-shadow: none !important; }
+  html[data-theme="classic"] :is(.list-filter, .filter-box, .toolbar label, .toolbar .search) > input { border: 0; box-shadow: none !important; outline: 0; }
+  html[data-theme="classic"] .page-icon, html[data-theme="classic"] .page-header h1 > svg { display: none; }
+  html[data-theme="classic"] .dt td.sticky-r { background: inherit; }
+
+  /* Home and the insight pages on the same grey face */
+  html[data-theme="classic"] main.content.content { background: var(--face); }
+  html[data-theme="classic"] .content :is(h1, .hd-title) { font-size: 1.35em; font-weight: 700; letter-spacing: 0; }
+  html[data-theme="classic"] .kpis > .kpi :is(.kpi-value, .kpi-label, .kpi-sub) { color: var(--ink) !important; opacity: 1; }
+  html[data-theme="classic"] .kpis > .kpi-red .kpi-value { color: var(--red) !important; }
+  html[data-theme="classic"] .ai-highlights { background: var(--panel); border: 1px solid var(--line); padding: 6px 8px; margin-bottom: 8px; }
+  html[data-theme="classic"] .ai-highlights .ai-badge { background: none; color: var(--ink); padding: 0; }
+  html[data-theme="classic"] .ai-highlights .ai-badge svg { display: none; }
+  html[data-theme="classic"] .hd { --hd-bg: var(--face); --hd-text: var(--ink); --hd-text-2: var(--text-2); --hd-card: var(--paper); --hd-lav: var(--panel); --hd-teal: var(--panel); --hd-blue: var(--panel); --hd-lav-edge: var(--line); --hd-teal-edge: var(--line); --hd-blue-edge: var(--line); --hd-r: 0; }
+  html[data-theme="classic"] .hd-head { background: var(--title); padding: 6px 10px; margin-bottom: 8px; }
+  html[data-theme="classic"] .hd-head::after { display: none; }
+
+  html[data-theme="classic"] .list-search > input { border: 0; box-shadow: none !important; }
+
+  /* reports and the management pages take the same greys and blues */
+  html[data-theme="classic"] .rx { --rx-bg: var(--face); --rx-panel: var(--panel); --rx-line: var(--line); --rx-filter: var(--panel); --rx-filter-2: var(--panel); --rx-filter-line: var(--line); --rx-chart: var(--panel); --rx-chart-line: var(--line);
+    --rx-ana: var(--panel); --rx-ana-line: var(--line); --rx-table: var(--paper); --rx-table-line: var(--lo); --rx-th: var(--th-bg); --rx-th-text: var(--ink); --rx-row: var(--paper); --rx-row-alt: var(--stripe); --rx-group: var(--sec); --rx-group-text: var(--ink);
+    --rx-total: var(--total); --rx-total-text: var(--ink); --rx-chip: var(--sec); --rx-chip-text: var(--ink); --rx-navy: var(--title); --rx-navy-2: var(--title); }
+  html:not(.dark)[data-theme="classic"] .rx { --rx-teal: #1f4e9e; --rx-teal-2: #1f3f77; --rx-violet: #1f4e9e; --rx-violet-2: #1f3f77; --rx-a-net: #1f4e9e; --rx-a-gp: #3f7a3f; --rx-a-cost: #7d98c4; --rx-a-prior: #b98a1e; }
+  html[data-theme="classic"] .mis { --mis-bg: var(--face); --mis-panel: var(--panel); --mis-line: var(--line); --mis-text: var(--ink); --mis-text-2: var(--text-2); --mis-nav: var(--title); --mis-radius: 0; }
+  html:not(.dark)[data-theme="classic"] .mis { --mis-primary: #1f4e9e; --mis-on-primary: #fff; --mis-teal: #1f4e9e; --mis-violet: #7d98c4; }
+  html[data-theme="classic"] .mis-shell { background: var(--face); }
+  html[data-theme="classic"] .dt .empty-cell::before { display: none; }
+
+  html[data-theme="classic"] .flow-strip li.now .fs-dot { background: var(--title); color: #fff; }
+  html[data-theme="classic"] label:has(> svg) > input:not([type="checkbox"], [type="radio"], [type="file"]) { border: 0; box-shadow: none !important; }
+
+  html[data-theme="classic"] .drawer-head :is(.doc-pos, .doc-pos *) { color: #fff; }
+  html[data-theme="classic"] .drawer-head .doc-nav button { background: transparent; color: #fff; border-color: #8fa9d3; }
+  html[data-theme="classic"] .sb-subitem.msub-head.here:not(:hover) { color: var(--ink); background: none; font-weight: 700; }
+  html[data-theme="classic"] .sb-logo .logo-org { color: #e6ecf7; }
+  html.dark[data-theme="classic"] :is(.ds-dot, .fs-dot) { color: var(--ink); }
+  html[data-theme="classic"] .list-search { background: var(--paper); }
+  html[data-theme="classic"] .hub-feature { background: var(--title); }
+
+  .look-classic i { background: linear-gradient(#1f3f77 0 35%, #e4e2da 35%); }
+}
+@media screen {
+  html[data-theme="classic"] :is(.btn, .page-info-btn, .seg button, .seg-btn) { background: var(--face); border: 1px solid var(--line-strong); color: var(--ink); box-shadow: var(--raised) !important; font-weight: 400; }
+  html[data-theme="classic"] :is(.seg button.on, .seg-btn.on) { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: var(--sunken) !important; }
+  html[data-theme="classic"] .btn.btn-ghost { background: transparent; border-color: transparent; box-shadow: none !important; }
+  html[data-theme="classic"] .btn.btn-primary { border: 2px solid var(--ink); font-weight: 700; }
+  html[data-theme="classic"] .topbar { background: var(--face); border-bottom: 1px solid var(--lo); }
+  html[data-theme="classic"] .topnav { background: var(--face); color: var(--ink); border-bottom: 1px solid var(--lo); }
+  html[data-theme="classic"] .tn-btn { color: var(--ink); }
+  html[data-theme="classic"] .menu-edit-btn { color: var(--ink); }
+  html[data-theme="classic"] .toolbar { background: transparent; border: 0; }
+  html[data-theme="classic"] .drawer-foot { background: var(--face); }
+  html[data-theme="classic"] .scope { background: none; border: 0; color: var(--ink); }
+  html[data-theme="classic"] .kpis > .kpi { background: var(--paper) !important; color: var(--ink) !important; border: 1px solid var(--line); transform: none !important; }
+  html[data-theme="classic"] .mob-bar { background: var(--face); }
+}
+/* the tight sizes are for a mouse on a computer; phones and tablets keep their roomy bars, cards and finger-size buttons */
+@media screen and (min-width: 1000px) and (pointer: fine) {
+  html[data-theme="classic"] { --top-h: 40px; }
+  html[data-theme="classic"] .topnav { height: 32px; background: var(--face); color: var(--ink); border-bottom: 1px solid var(--lo); padding: 0 6px; }
+  html[data-theme="classic"] .top-layout .topbar { top: 32px; }
+  html[data-theme="classic"] .tn-btn { color: var(--ink); padding: 5px 10px; font-weight: 400; }
+  html[data-theme="classic"] .tn-menu:not(.mega) { top: 100%; }
+  html[data-theme="classic"] .tn-menu.mega { top: 31px; inset-inline: 84px auto; margin-inline: 0; width: min(1240px, calc(100vw - 100px)); }
+  html[data-theme="classic"] .topbar { height: 40px; background: var(--face); border-bottom: 1px solid var(--lo); padding: 0 8px; }
+  html[data-theme="classic"] .topbar .search { height: 26px; }
+  html[data-theme="classic"] .sb-item { padding-block: 4px; }
+  html[data-theme="classic"] :is(.btn, .page-info-btn, .seg button, .seg-btn) { background: var(--face); border: 1px solid var(--line-strong); color: var(--ink); box-shadow: var(--raised) !important; min-height: 26px; padding: 3px 11px; font-weight: 400; }
+  html[data-theme="classic"] :is(.field, .form-grid, .toolbar, .dt) :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: 24px; padding-block: 2px; }
+  html[data-theme="classic"] .content { padding: 8px 10px 32px; }
+  html[data-theme="classic"] .page-header { margin-bottom: 6px; }
+  html[data-theme="classic"] .page-actions { padding-top: 0; }
+  html[data-theme="classic"] .scope { background: none; border: 0; color: var(--ink); padding-inline: 0; }
+  html[data-theme="classic"] .kpis { gap: 0; border: 1px solid var(--line); background: var(--paper); margin-bottom: 8px; }
+  html[data-theme="classic"] .kpis > .kpi { background: var(--paper) !important; color: var(--ink) !important; border: 0; border-inline-end: 1px solid var(--line-2); padding: 6px 10px; transform: none !important; min-height: 0; }
+  html[data-theme="classic"] .dt th { background: var(--th-bg); color: var(--ink); font-weight: 400; padding: 4px 8px; border-bottom: 1px solid var(--lo); border-inline-end: 1px solid var(--mid); box-shadow: inset 1px 1px 0 var(--hi) !important; }
+  html[data-theme="classic"] .dt td { padding: 2px 8px; border-bottom: 1px solid var(--grid); border-inline-end: 1px solid var(--grid); }
+  html[data-theme="classic"] .dt tbody tr:nth-child(even) td { background: var(--stripe); }
+  html[data-theme="classic"] .dt tbody tr:hover td { background: var(--over); }
+  html[data-theme="classic"] .dt tfoot td { background: var(--total); border-top: 1px solid var(--ink); padding: 4px 8px; }
+  html[data-theme="classic"] .drawer-body { padding: 8px 10px; }
+  html[data-theme="classic"] .drawer-foot { background: var(--face); border-top: 1px solid var(--lo); padding: 6px 10px; }
+  html[data-theme="classic"] .form-grid { padding: 8px 10px; gap: 5px 20px; margin-bottom: 8px; }
+  html[data-theme="classic"] .menu-edit-btn { color: var(--ink); border: 0; padding: 4px 8px; }
+  html[data-theme="classic"] .app.top-layout .drawer-wrap.drawer-wrap-page { top: 32px; }
+  html[data-theme="classic"] .top-actions { align-items: center; gap: 4px; }
+  html[data-theme="classic"] .topbar .top-actions :is(.btn, .icon-btn, .org-btn, .user-btn) { height: 28px; min-height: 28px; padding-block: 0; }
+  html[data-theme="classic"] .topbar .ctx-sel { flex-direction: row; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 400; color: var(--ink); }
+  html[data-theme="classic"] .topbar .avatar { width: 22px; height: 22px; font-size: 10px; }
+  html[data-theme="classic"] .page-actions .btn.btn-primary, html[data-theme="classic"] .btn.btn-primary, html[data-theme="classic"] .drawer-foot .btn.btn-primary { border: 2px solid var(--ink); font-weight: 700; padding: 2px 10px; }
+  html[data-theme="classic"] .toolbar { background: transparent; border: 0; padding: 2px 0; margin-bottom: 6px; }
+  html[data-theme="classic"] .toolbar .btn, html[data-theme="classic"] .toolbar select { height: 26px; min-height: 26px; padding-block: 0; }
+  html[data-theme="classic"] .dt td :is(.icon-btn, .btn-sm) { padding-block: 0; min-height: 20px; height: 20px; }
+  html[data-theme="classic"] .dt td :is(.row-act, .profile-link-ico) { height: 20px; min-height: 20px; width: 22px; min-width: 22px; padding: 0; background: none; }
+  html[data-theme="classic"] .dt td.acts-cell { padding: 0 !important; }
+  html[data-theme="classic"] .scope select { min-height: 22px; height: 22px; padding-block: 0; }
+}
+/* labels beside their boxes, where there is room */
+@media screen and (min-width: 1000px) {
+  html[data-theme="classic"] .drawer:not(.drawer-quick) .form-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+  html[data-theme="classic"] .drawer:not(.drawer-quick) .form-grid > .field { display: grid; grid-template-columns: 118px minmax(0, 1fr); align-items: center; align-content: start; gap: 2px 8px; }
+  html[data-theme="classic"] .drawer:not(.drawer-quick) .form-grid > .field > :not(:first-child) { grid-column: 2; }
+}
+/* on a phone the document number fits beside the arrows */
+@media screen and (max-width: 600px) {
+  html[data-theme="classic"] .drawer-head h2 { font-size: 12px; }
+}
