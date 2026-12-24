@@ -9,7 +9,7 @@ import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
-import { Toasts, EmptyState } from './components/ui'
+import { Btn, Toasts, EmptyState } from './components/ui'
 import { FullViewExit } from './components/FullView'
 import { t, tf } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
@@ -60,7 +60,7 @@ import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
 import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTenant } from './components/Tenancy'
 import { ServerCompaniesPage } from './components/ServerCompanies'
-import { SERVER, loadStats } from './lib/server'
+import { SERVER, isLightScreen, loadStats } from './lib/server'
 import { accessBlock, ls, ss } from './lib/tenants'
 import { companyHidesModule, companyHidesPage, editionHidesPage, editionName, industryLabel, serverLacksPage } from './lib/industry'
 import { WhatsAppPage } from './pages/WhatsApp'
@@ -93,6 +93,13 @@ function ServerWait() {
     {/* report step 7 (21 Dec): a long first load explains itself instead of waiting in silence */}
     <SlowNote what="Loading your books." testid="server-wait-slow" /></div>
 }
+/** A screen, or a document, opened while the books are still on their way behind Workflow Studio or My Tasks (24 Dec). */
+function BooksWait() {
+  const { booksFailed, refresh, refreshing } = useApp()
+  return booksFailed && !refreshing
+    ? <EmptyState title="Your books could not be loaded" action={<Btn variant="primary" onClick={() => void refresh()} data-testid="books-again">{t('Try again')}</Btn>}>{t('Check the connection and try once more.')}</EmptyState>
+    : <div className="books-wait" data-testid="books-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> {t('Loading your books…')}</div>
+}
 function Gate() {
   const { signedIn, server, serverReady, sessionHeld } = useApp()
   // the session ended with work open: the screen stays mounted (and inert) behind the sign-in, so nothing typed is lost (UX-022)
@@ -113,7 +120,7 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
 function Main({ held }: { held?: boolean } = {}) {
-  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf, screenOpen } = useApp()
+  const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf, screenOpen, booksReady, closeAllDrawers } = useApp()
   const mobile = useMedia('(max-width: 760px)')
   // SME review P2: a narrow tablet (761 to 819 px, where the top bar was measured to wrap onto two rows in English) gets the
   // phone's compact menu (the Menu button and its sheet) in place of the full menu; the rest of the screen stays the desktop one
@@ -173,6 +180,8 @@ function Main({ held }: { held?: boolean } = {}) {
   const wrongAddress = isWrongAddress(location.hash, m => MODULES.some(x => x.id === m), m => !!routeAlias(m))
     || isWrongPage(route.module, route.page?.split('?')[0], (m, p) => MODULES.some(x => x.id === m && x.pages.some(y => y.id === p)) || MASTERS.some(x => x.module === m && x.page === p) || (m === 'reports' && !!reportById(p)), (m, p) => !!routeAlias(m, p))
   if (alias || insideTo) page = null
+  // the books are still on their way: a screen that needs them waits, rather than showing empty lists and zeros
+  else if (!booksReady && !wrongAddress && !isLightScreen(route)) page = <BooksWait />
   else if (wrongAddress) page = <NotFoundPage />
   else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
@@ -213,7 +222,7 @@ function Main({ held }: { held?: boolean } = {}) {
         <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{isReportPage(route.module, route.module === 'reports' ? route.page ?? defaultPage('reports') : route.page) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" aria-label="Loading" />}>{page}</Suspense></AppErrorBoundary></div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
-      <Drawers />
+      {booksReady ? <Drawers /> : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}
       <RecordPreviewHost />
       <SelectSearchPreviewHost />
       <ProcessFieldAsk />

@@ -642,9 +642,23 @@ function peopleOf(n: Names): core.People<Req> {
 }
 /** Names joined in words; "and also" where a name itself holds an "or" or "and". */
 const together = (names: string[]) => names.join(names.some(x => / (or|and|of) /.test(x)) ? ' and also ' : ' and ')
+/**
+ * Who an approval really waits for (24 Dec). Usually that is the level as it is named. Where nobody named on it can decide this
+ * document (the only HR officer sent it, or no Finance user works in its branch), an Owner stands in, and the words say so.
+ */
+export function waitName(side: Side, n: Names, steps: Step[] = []): string {
+  const l = side.rule.levels[side.current_level - 1]!, named = levelName(l, n, side)
+  if (side.reassigned_to || named.includes('the Owner decides')) return named
+  const able = [...core.approvers(side, peopleOf(n), [], steps).values()]
+  if (!able.length || !able.every(x => x.slots.every(s => s === 'owner'))) return named
+  return `${n.roles.get('owner')?.name ?? 'Owner'} (${l.name || levelWho(l, n, side).join(', ')} cannot approve this one)`
+}
 /** Who the first step of a rule waits for. */
-export const firstWho = (rule: ApprovalRule, n: Names, at: At) => together(stagesOf(rule.levels)[0]!.map(no => levelName(rule.levels[no - 1]!, n, at)))
-const waitsFor = (req: Req, n: Names) => together(openSides(req).map(s => levelName(s.rule.levels[s.current_level - 1]!, n, s)))
+export const firstWho = (rule: ApprovalRule, n: Names, at: At) => {
+  const docType = (Object.keys(GATES) as DocType[]).find(t => GATES[t].gate === rule.gate)!
+  return together(stagesOf(rule.levels)[0]!.map(no => waitName({ ...at, id: '', doc_type: docType, rule, current_level: no, escalated: false, reassigned_to: null } as Side, n)))
+}
+const waitsFor = (req: Req, n: Names, steps: Step[] = []) => together(openSides(req).map(s => waitName(s, n, steps)))
 /** Everyone who may decide something this request waits for now. */
 export const allApprovers = (req: Req, n: Names, dels: Delegation[], steps: Step[] = []) => core.allApprovers(req, peopleOf(n), dels, steps)
 /** What this user may decide now. */
@@ -686,7 +700,7 @@ export const lateAt = (side: Side, n: Names): Date | null => core.lateAt(side, c
 function sideViews(req: Req, n: Names, steps: Step[]): SideView[] | undefined {
   const all = sidesOf(req)
   if (all.length < 2) return undefined
-  return all.map(s => ({ level: s.current_level, who: levelName(s.rule.levels[s.current_level - 1]!, n, s), done: !!s.done, escalated: !s.done && s.escalated, since: s.level_started_at.toISOString(), ...(lateAt(s, n) ? { dueAt: lateAt(s, n)!.toISOString() } : {}),
+  return all.map(s => ({ level: s.current_level, who: s.done ? levelName(s.rule.levels[s.current_level - 1]!, n, s) : waitName(s, n, steps), done: !!s.done, escalated: !s.done && s.escalated, since: s.level_started_at.toISOString(), ...(lateAt(s, n) ? { dueAt: lateAt(s, n)!.toISOString() } : {}),
     by: [...new Set(steps.filter(x => x.request_id === req.id && x.level_no === s.current_level && x.decision === 'approved').map(x => n.users.get(x.approver_id)?.name ?? ''))].filter(Boolean).join(', ') }))
 }
 
@@ -703,7 +717,7 @@ export function view(req: Req, n: Names, steps: Step[], canDecide: boolean): App
   const by = last ? `${n.users.get(last.approver_id)?.name ?? 'Someone'}${last.acting_for ? ` for ${n.users.get(last.acting_for)?.name ?? 'a colleague'}` : ''}` : ''
   const base = { rule: req.rule.name, reasons: req.reasons, requestId: req.id, level: at.no, levels: at.of }
   if (req.status === 'pending') {
-    const who = req.rule.levels[req.current_level - 1] ? waitsFor(req, n) : 'the Owner', escalated = open.some(s => s.escalated), given = (sides ?? []).filter(s => s.done).map(s => s.who)
+    const who = req.rule.levels[req.current_level - 1] ? waitsFor(req, n, steps) : 'the Owner', escalated = open.some(s => s.escalated), given = (sides ?? []).filter(s => s.done).map(s => s.who)
     const late = open.map(s => lateAt(s, n)).filter(x => x !== null).sort((a, b) => +a - +b)[0]
     return { ...base, status: 'pending', ...(late ? { dueAt: late.toISOString() } : {}), waitingFor: who, since: new Date(Math.min(...open.map(s => +s.level_started_at))).toISOString(), escalated, canDecide, ...(sides ? { sides } : {}),
       message: `Waiting for ${who} approval – ${why}${at.of > 1 ? ` (level ${at.no} of ${at.of})` : ''}${open.map(s => approvalsSoFar(s, steps)).join('')}${given.length ? `. Already approved: ${given.join(', ')}` : ''}${escalated ? '. Escalated: not decided in time.' : ''}` }
@@ -961,7 +975,7 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
     if (more.length) await send(tx, p.companyId, def, 'approval.requested', { ...base, makerId: null, approverIds: more,
       title: `${docLabel(req.doc_type)} ${req.doc_no} needs your approval`, body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) now waits for you: ${req.reasons.join('; ')}.` }, n)
   }
-  return { status, level, ...(status === 'pending' && next === req && at.levels.length > 1 ? { waitingFor: waitsFor(req, n) } : {}), ...(goes ? { next: goes } : {}) }
+  return { status, level, ...(status === 'pending' && next === req && at.levels.length > 1 ? { waitingFor: waitsFor(req, n, steps) } : {}), ...(goes ? { next: goes } : {}) }
 }
 
 /** Take back a request that is still waiting. Only the person who sent it; the document can then be changed or sent again. */
@@ -1062,7 +1076,7 @@ async function remindDue(tx: Tx, companyId: string, reqs: Req[], n: Names, justL
     const left = [...all].filter(([id, v]) => !done.has(id) && stillOpen(side, n, dels!, v.slots, steps)).map(([id]) => id), late = lateAt(side, n)
     await send(tx, companyId, def, 'approval.reminder', { docType: req.doc_type, docId: req.doc_id, docNo: req.doc_no, makerId: req.requested_by, branchId: req.branch_id, approverIds: left,
       title: `Reminder: ${docLabel(req.doc_type)} ${req.doc_no} still needs approval`,
-      body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) has waited for ${levelName(level, n, side)} since ${dubai(side.level_started_at)}: ${req.reasons.join('; ')}.${late ? ` If nobody decides by ${dubai(late)}, it goes to ${level.escalateToRole ? n.roles.get(level.escalateToRole)?.name : n.users.get(level.escalateToUser ?? '')?.name} too.` : ''}` }, n)
+      body: `${req.doc_no} (${worth(req.doc_type, req.party_name, req.amount)}) has waited for ${waitName(side, n, steps)} since ${dubai(side.level_started_at)}: ${req.reasons.join('; ')}.${late ? ` If nobody decides by ${dubai(late)}, it goes to ${level.escalateToRole ? n.roles.get(level.escalateToRole)?.name : n.users.get(level.escalateToUser ?? '')?.name} too.` : ''}` }, n)
   }
 }
 
