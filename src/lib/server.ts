@@ -699,13 +699,15 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null)
   // CRM: enquiries and pipeline deals
   const [enqs, dls] = await Promise.all([early.enquiries, early.deals])
   const ln = (ls: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...unitIn(l) }))
-  d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, ...crmOwn(e), wh: e.wh ?? wh0,
+  // none chosen: the main (or first) store of the record's own branch, never another branch's while its own has one
+  const storeOf = (wh: string | null | undefined, branchId: string | null | undefined) => { if (wh) return wh; const own = d.warehouses.filter(w => w.branchId === branchId); return (own.find(w => /\bmain\b/i.test(w.name)) ?? own[0])?.id ?? wh0 }
+  d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, ...crmOwn(e), wh: storeOf(e.wh, e.branchId),
     lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}) }))
   for (const e of d.enquiries) if (e.quoteId) { const q = d.quotations.find(x => x.id === e.quoteId); if (q) q.enquiryId = e.id }
   { const cs = await early.crmSetup; if (cs) d.crmSetup = cs }
   { const g = await early.salesGoals; if (g) { d.salesGoals = g.goals.map(x => ({ ...x, amount: n(x.amount), members: x.members ?? undefined })); d.salesGoalTeams = g.teams } }
   d.targetsBySalesman = true
-  d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, ...crmOwn(x), stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: x.wh ?? wh0,
+  d.deals = dls.map((x): Deal => ({ id: x.id, no: x.docNo, title: x.title, customerId: x.customerId, owner: x.owner, ...crmOwn(x), stage: x.stage, created: x.created, expectedClose: x.expectedClose, wh: storeOf(x.wh, x.branchId),
     lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
     ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}),
     ...(x.quoteId ? { quoteId: x.quoteId } : {}), ...(x.currency ? { fx: { currency: x.currency, rate: n(x.fxRate ?? '1') } } : {}), ...(x.competitor ? { competitor: x.competitor } : {}), ...(x.contactId ? { contactId: x.contactId } : {}), members: x.members, version: x.version, lastTouch: x.lastTouch, ...(x.wh ? {} : { noStore: true }) }))

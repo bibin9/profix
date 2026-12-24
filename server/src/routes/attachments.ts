@@ -85,7 +85,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
     const r = (await cq(db, p.companyId, `SELECT ${b} AS b FROM ${table} d WHERE company_id=$1 AND ${key} ${kind} LIMIT 1`, [p.companyId, id])).rows[0]
     if (!r) throw notFound('Document')
     // an enquiry follows the CRM's rule: branch, team and owner (CRM stage 0)
-    if (t === 'enquiry') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'enquiry', id, 'Document'))
+    if (t === 'enquiry') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'enquiry', id, 'Document')).catch(e => { throw r.b && !canBranch(p, r.b) ? forbidden('That document is in a branch you do not have access to.') : e })
     if (t === 'ticket') return withCompany(db, p.companyId, tx => requireCrm(tx, p, 'crm_ticket', id, 'Document'))
     if (r.b && !canBranch(p, r.b)) throw forbidden('That document is in a branch you do not have access to.')
   }

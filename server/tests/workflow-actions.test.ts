@@ -53,7 +53,7 @@ test('nothing set: nothing is made', async () => {
 
 test('the list of what can be chosen, and what is refused when saved', async () => {
   const s = await ok(req('GET', '/process/setup', 'layla'))
-  assert.equal(s.catalog.triggers.length, 25)
+  assert.equal(s.catalog.triggers.length, 27)
   const who = { roles: ['finance'] }
   await no(save('sales', [auto('a', 'nothing', who)]), 400, /choose when/)
   await no(save('sales', [auto('a', 'payment')]), 400, /who gets/)
