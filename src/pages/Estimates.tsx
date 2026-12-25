@@ -6,7 +6,9 @@ import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Calculator, Send, CheckCircle2, Copy, Trophy, XCircle, Printer, Trash2, Package } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { TRADES, UNITS, CREW_RATES, estimateTotals, takeOff, bestOption, createEstimate, addLine, removeLine, setTerms, addBid, chooseSub, submitEstimate, approveEstimate, markSent, reviseEstimate, winEstimate, loseEstimate, type Estimate, type Trade } from '../lib/estimate'
-import { printHtml } from '../lib/printDoc'
+import { paperParty, paperSeller, printView } from '../lib/printDoc'
+import type { Paper } from '../lib/customerPaper'
+import { documentMissing } from '../lib/partyRules'
 import { suggestRates } from '../lib/ai'
 import { DrawingTakeoff } from './AiTools'
 import { AiBadge, takeFocus } from '../components/AiBadge'
@@ -20,7 +22,6 @@ import { costRestricted } from '../lib/costAccess'
 import type { Data } from '../lib/types'
 import { tf } from '../lib/i18n'
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 
 export function EstimatesPage() {
   const { idx, act, user, busy, can, server, serverAct, prefs } = useApp()
@@ -106,22 +107,22 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
   const item = d.items.find(i => i.sku === ln.sku)
   const min = d.company.approvals?.minMarginPct ?? 15
   const add = () => { void edit(dd => addLine(dd, e.id, { section: ln.section, description: ln.description, unit: ln.unit, qty: Number(ln.qty), sku: ln.sku || undefined, matPer: 1, matRate: Number(ln.matRate || item?.cost || 0), wastage: Number(ln.wastage || 0), labourHrs: Number(ln.labourHrs || 0), crew: ln.crew, equipHrs: Number(ln.equipHrs || 0), equipRate: Number(ln.equipRate || 0) }, user.id), 'BOQ line added.').then(done => { if (done) setLn({ ...blank, section: ln.section }) }) }
-  const proposal = () => {
-    const c = d.customers.find(x => x.id === e.customerId)
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(e.no)}</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:28px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:5px;text-align:left}td.n,th.n{text-align:right}tr.sec td{background:#f1f5f9;font-weight:bold}.tot td{font-weight:bold;border-top:2px solid #111}</style></head><body>
-      <h1>${esc(d.company.legalName)}: commercial proposal</h1><p>${esc(e.no)} rev ${e.rev} · ${esc(fmtDate(e.date))} · valid ${e.validDays} days<br>To: ${esc(c?.name)}<br>Project: ${esc(e.title)}, ${esc(e.site)}<br>Material supply: ${e.supply === 'foc' ? 'free issue by the client' : 'turnkey, by us'}</p>
-      <table><thead><tr><th>Item</th><th>Unit</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
-      ${t.bySection.map(s => `<tr class="sec"><td colspan="5">${esc(s.section)}</td></tr>${t.rows.filter(r => r.l.section === s.section).map(r => `<tr><td>${esc(r.l.description)}</td><td>${esc(r.l.unit)}</td><td class="n">${fmtNum(r.l.qty)}</td><td class="n">${fmtNum(r.sellRate)}</td><td class="n">${fmtNum(r.sellTotal)}</td></tr>`).join('')}`).join('')}
-      <tr class="tot"><td colspan="4">Total before VAT</td><td class="n">${esc(fmtAED(t.sell))}</td></tr></tbody></table>
-      <p>Prices exclude VAT. Payment against monthly progress valuations; 10% retention released on handover.</p></body></html>`
-    printHtml(html, 'proposal')
-  }
+  // the proposal on the same page as every customer document (25 Dec): the priced lines under their sections
+  const proposal = () => printView(d, { customerId: e.customerId, file: e.no, make: (x): Paper => {
+    const cur = x.company.currency || 'AED'
+    return { kind: 'proposal', title: ['Commercial Proposal', 'عرض تجاري'], no: `${e.no} rev ${e.rev}`, seller: paperSeller(x), party: paperParty(x.customers.find(c => c.id === e.customerId), 'Customer'),
+      facts: [{ label: 'Date', value: fmtDate(e.date) }, { label: 'Valid for', value: `${e.validDays} days` }, { label: 'Project', value: e.title }, { label: 'Site', value: e.site }, { label: 'Material supply', value: e.supply === 'foc' ? 'Free issue by the client' : 'Turnkey, by us' }],
+      summary: { label: 'Total before VAT', value: `${cur} ${fmtNum(t.sell)}` },
+      cols: [{ key: 'item', label: 'Item' }, { key: 'unit', label: 'Unit', optional: true }, { key: 'qty', label: 'Qty', num: true }, { key: 'rate', label: 'Rate', num: true }, { key: 'amount', label: `Amount (${cur})`, num: true }],
+      rows: t.bySection.flatMap(s => [{ section: s.section, cells: {} }, ...t.rows.filter(r => r.l.section === s.section).map(r => ({ cells: { item: r.l.description, unit: r.l.unit, qty: fmtNum(r.l.qty), rate: fmtNum(r.sellRate), amount: fmtNum(r.sellTotal) } }))]),
+      totals: [{ label: 'Total before VAT', value: `${cur} ${fmtNum(t.sell)}`, strong: true, id: 'paper-total' }],
+      message: 'Prices exclude VAT. Payment against monthly progress valuations; 10% retention released on handover.', signatures: [{ label: 'Prepared by' }, { label: 'Authorised signatory', image: true }, { label: 'Accepted by the client' }] } } })
   return (
     <Section className="est-detail" title={<span>{e.no} rev {e.rev} · {e.title} <StatusBadge status={e.status} /></span>}
       actions={<span className="inline-form">
         {draft && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => void stepTo(dd => submitEstimate(dd, e.id, user.id), 'submit', {}, 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
         {e.status === 'Submitted' && <Btn perm={['projects', 'post']} variant="primary" disabled={busy} onClick={() => void stepTo(dd => approveEstimate(dd, e.id, user.id), 'approve', {}, 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
-        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal printed and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Print and send proposal</Btn>}
+        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); if (!documentMissing(d.customers.find(x => x.id === e.customerId)).length) void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal opened and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Preview and send proposal</Btn>}
         {e.status === 'Sent' && <><Btn perm={['projects', 'create']} variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn perm={['projects', 'create']} onClick={() => setLost('')} icon={<XCircle size={15} />} data-testid="est-lost">Lost</Btn></>}
         {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => { let id = ''; void stepTo(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'revise', { note: 'Customer comments' }, 'Revision created.').then(r => { if (r) onSelect(r === true ? id : r.id) }) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
         {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })} data-testid="est-open-project">Open project</Btn>}

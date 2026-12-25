@@ -1,9 +1,9 @@
 /* Sales › Packages & Shipments: pack posted deliveries into boxes, hand them to a van or courier, record who received them. */
 import { useState } from 'react'
-import { Box, CheckCircle2, PackageCheck, Printer, Truck, Undo2, AlertTriangle, ExternalLink } from 'lucide-react'
+import { Box, CheckCircle2, PackageCheck, Truck, Undo2, AlertTriangle, ExternalLink, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { CARRIERS, lateShipment, markDelivered, packDelivery, packages, shipPackage, toPack, trackingUrl, unpack, type Carrier, type Package } from '../lib/shipping'
-import { packageSlipHtml, printHtml } from '../lib/printDoc'
+import { packageSlipView, printView } from '../lib/printDoc'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -107,7 +107,7 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
   const so = d.salesOrders.find(s => s.id === pk.soId)
   return (
     <Section title={<>{pk.no} · {d.customers.find(c => c.id === pk.customerId)?.name} <Badge tone={stTone(pk.status, late)}>{late ? 'Late' : pk.status}</Badge></>} actions={<>
-      <Btn icon={<Printer size={14} />} onClick={() => printHtml(packageSlipHtml(d, pk), 'package-slip')} data-testid="pkg-print">Package slip</Btn><Btn onClick={onClose}>Close</Btn></>}>
+      <Btn icon={<Eye size={14} />} onClick={() => printView(d, packageSlipView(pk))} data-testid="pkg-print">Package slip</Btn><Btn onClick={onClose}>Close</Btn></>}>
       <div data-testid="pkg-detail">
         <div className="stepper" aria-label="Package progress">{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{s}</button>)}</div>
         <div className="kv-grid">

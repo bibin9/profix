@@ -1,3 +1,4 @@
+import { requireCustomerDetails } from '../customerDetails.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
@@ -92,6 +93,7 @@ export async function docWhatsAppRoutes(app: FastifyInstance) {
 
     const x = await withCompany(db, p.companyId, async tx => {
       const doc = await theDocument(tx, p, b.docType, b.docId), who = await whoFor(tx, p.companyId, doc.partyId), s = await waSettings(tx, p.companyId)
+      await requireCustomerDetails(tx, p.companyId, doc.partyId)
       if (b.record) await dueReminder(tx, p, b.docId, { stop: b.record.stop, on: today() })
       let template: WaTemplate | null = null, body = b.text, withFile = !!pdf
       if (b.how === 'send') {

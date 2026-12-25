@@ -745,6 +745,8 @@ export interface CompanyProfile {
   country?: import('./country').CountryId; fiscalYearStart: string; docFooter: string
   /** On printed documents (UAT 8 Dec): the bank details customers pay into, standing notes or terms, and the authorised signature image. */
   printBank?: string; printNotes?: string; signature?: string
+  /** How customer documents and statements look for the whole company: chosen on the document itself (25 Dec). */
+  paper?: Partial<import('./customerPaper').PaperSettings>
   theme?: string; brandColor?: string
   /** The company's logo as a data URI (or an https link): the menu and the printed letterhead. */
   logo?: string

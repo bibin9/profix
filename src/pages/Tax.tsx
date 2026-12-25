@@ -2,7 +2,7 @@ import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
-import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
+import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { ServerStatementsPage } from './ServerClosing'
@@ -84,7 +84,7 @@ function DemoStatementsPage() {
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
-        actions={s && party ? <><Btn icon={<Printer size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Print statement</Btn>
+        actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Preview / PDF</Btn>
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
           {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to))} />}</> : undefined} />
       <SlideBar testid="soa-filters"><div className="toolbar slim">

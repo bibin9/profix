@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { AlertTriangle, BellRing, Ban, Mail, MessageCircle, Printer, Send, Users } from 'lucide-react'
+import { AlertTriangle, BellRing, Ban, Mail, MessageCircle, Send, Users, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ServerRemindersPage } from './ServerClosing'
 import { REMINDER_CHANNELS, REMINDER_GAP, REMINDER_LEVELS, dunning, levelName, liftStop, reminderText, sendAllDue, sendReminder, type ReminderChannel, type ReminderLevel } from '../lib/reminders'
 import { paymentRisk } from '../lib/ai'
 import { approvalsOn } from '../lib/industry'
-import { printHtml, printedHtml } from '../lib/printDoc'
+import { letterView, printView, printedHtml } from '../lib/printDoc'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -15,7 +15,6 @@ import { WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, type WaDraft } from '../lib/whatsapp'
 
 const tone = (l: ReminderLevel) => (l === 1 ? 'blue' : l === 2 ? 'amber' : 'red') as 'blue' | 'amber' | 'red'
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 /** Finance › Payment Reminders: chase overdue invoices in three steps, friendly, firm and final notice. */
 export function RemindersPage() {
@@ -43,7 +42,7 @@ function DemoRemindersPage() {
 
   const printLetter = () => {
     if (!sel || !letter) return
-    printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(letter.subject)}</title><style>body{font:13px/1.55 system-ui,sans-serif;margin:40px;max-width:680px;color:#0f1b2d}h1{font-size:18px}pre{font:inherit;white-space:pre-wrap}</style></head><body><p><b>${esc(d.company.legalName)}</b><br>${esc(d.company.address)}<br>TRN ${esc(d.company.trn)}</p><p>${fmtDate(t)}</p><p><b>${esc(sel.customer.name)}</b><br>${esc(sel.customer.city)}</p><h1>${esc(levelName(sel.next!))}</h1><pre>${esc(letter.body)}</pre></body></html>`, 'reminder')
+    printView(d, letterView({ kind: 'reminder', title: ['Payment Reminder', 'تذكير بالدفع'], no: levelName(sel.next!), date: t, customerId: sel.customer.id, subject: letter.subject, body: letter.body, file: `Reminder-${sel.customer.code}-${t}` }))
   }
   const record = () => {
     if (!sel?.next) return
@@ -78,7 +77,7 @@ function DemoRemindersPage() {
             {channel === 'Email' ? <a className="btn" href={letter.mailto} data-testid="rem-open-email"><Mail size={16} /> Open email draft</a>
               : channel === 'WhatsApp' ? <>{d.whatsapp && <Btn variant="primary" icon={<MessageCircle size={16} />} disabled={busy || !sel.due} onClick={() => setWa({ ...draftForReminder(d, sel.customer.id, sel.next!, sel.invoices.map(x => x.inv.no), sel.amount, addDays(t, 7)), attachment: `Reminder-${sel.customer.code}-${t}.pdf` })} data-testid="rem-wa-send">Send on WhatsApp and record</Btn>}
                 <WhatsAppLinkWithPdf key={`${sel.customer.id}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`Reminder-${sel.customer.code}-${t}.pdf`} testid="rem-open-wa"><MessageCircle size={16} /> Open in WhatsApp</WhatsAppLinkWithPdf></>
-              : <Btn icon={<Printer size={16} />} onClick={printLetter} data-testid="rem-print">Print letter</Btn>}
+              : <Btn icon={<Eye size={16} />} onClick={printLetter} data-testid="rem-print">Preview letter</Btn>}
             <Btn variant="primary" icon={<Send size={16} />} disabled={busy || !sel.due} onClick={record} data-testid="rem-send">Record as sent</Btn>
             <span className="small muted">Send it first, then record it, so the next step and the history are right.</span>
           </div>

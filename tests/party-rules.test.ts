@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultVatStatus, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor } from '../src/lib/partyRules'
+import { defaultVatStatus, followCurrency, foreignTaxLabel, documentMissing, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor } from '../src/lib/partyRules'
 import type { Party } from '../src/lib/types'
 
 // customer and supplier master, round 3 (13 Dec): the VAT status decides what must be filled in
-const p = (x: Partial<Party>): Partial<Party> => ({ name: 'Gulf Tide LLC', contact: '', phone: '0501234567', email: '', city: 'Dubai', trn: '', creditDays: 30, ...x })
+const p = (x: Partial<Party>): Partial<Party> => ({ name: 'Gulf Tide LLC', contact: 'Rana Haddad', phone: '0501234567', email: 'rana@gulftide.example', address: 'Bay Square 4', city: 'Dubai', trn: '', creditDays: 30, ...x })
 const labels = (x: Partial<Party>, kind: 'customers' | 'suppliers' = 'customers') => partyMissing(x, kind).map(m => m.label)
 
 test('a record saved before the VAT status gets one from what it already has', () => {
@@ -27,10 +27,10 @@ test('the VAT treatment follows the status: zero-rated export customer, reverse-
 })
 
 test('UAE VAT registered: TRN, address line 1 and emirate are required', () => {
-  assert.deepEqual(labels(p({ vatStatus: 'registered' })), ['TRN', 'Address line 1', 'Emirate'])
+  assert.deepEqual(labels(p({ vatStatus: 'registered', address: '' })), ['TRN', 'Address line 1', 'Emirate'])
   assert.deepEqual(labels(p({ vatStatus: 'registered', trn: '100987654300003', address: 'Bay Square 4', state: 'Dubai' })), [])
   // the same for suppliers
-  assert.deepEqual(labels(p({ vatStatus: 'registered' }), 'suppliers'), ['TRN', 'Address line 1', 'Emirate'])
+  assert.deepEqual(labels(p({ vatStatus: 'registered', address: '' }), 'suppliers'), ['TRN', 'Address line 1', 'Emirate'])
 })
 
 test('designated zone also needs the free zone number', () => {
@@ -44,7 +44,7 @@ test('UAE not registered: a company gives its trade licence, an individual nothi
 })
 
 test('outside the UAE: address and city only, every UAE tax field optional; a UAE country is refused', () => {
-  assert.deepEqual(labels(p({ vatStatus: 'outside', country: 'IN' })), ['Address line 1'])
+  assert.deepEqual(labels(p({ vatStatus: 'outside', country: 'IN', address: '' })), ['Address line 1'])
   assert.deepEqual(labels(p({ vatStatus: 'outside', country: 'IN', address: 'MG Road 12' })), [])
   assert.deepEqual(labels(p({ vatStatus: 'outside', country: 'AE', address: 'x' })), ['Country'])
 })
@@ -76,4 +76,21 @@ test('the country suggests the currency on a new party, and a currency chosen by
   assert.equal(followCurrency(undefined, 'AE', 'KR', offered), '', 'no currency on offer for it: stays AED')
   assert.equal(foreignTaxLabel('IN'), 'GSTIN')
   assert.equal(foreignTaxLabel('ZZ'), 'Tax number')
+})
+
+// 25 Dec: a customer's documents print the contact person, phone, email and full address, so all of them are mandatory
+test('a customer needs a contact person, email and address; a supplier is as before; an individual is their own contact', () => {
+  const bare = p({ contact: ' ', email: '', address: '', vatStatus: 'unregistered', tradeLicenceNo: 'TL-1' })
+  assert.deepEqual(labels(bare), ['Contact person', 'Email', 'Address line 1'])
+  assert.deepEqual(labels(bare, 'suppliers'), [])
+  assert.deepEqual(labels(p({ contact: '', partyType: 'individual', vatStatus: 'unregistered', title: 'Ms', firstName: 'Huda' })), [])
+})
+
+test('a document waits only for what it prints: not the trade licence, nor anything on the walk-in or a sister company', () => {
+  const m = (x: Partial<Party>) => documentMissing(p(x)).map(f => f.label)
+  assert.deepEqual(m({ vatStatus: 'unregistered' }), [])
+  assert.deepEqual(m({ vatStatus: 'registered', state: 'Dubai', contact: '', phone: '' }), ['Contact person', 'Phone', 'TRN'])
+  assert.deepEqual(m({ id: 'c-walkin', contact: '', phone: '', email: '', address: '' }), [])
+  assert.deepEqual(m({ internal: 'co2', contact: '', email: '' }), [])
+  assert.deepEqual(documentMissing(undefined), [])
 })
