@@ -216,8 +216,8 @@ test('4: posting with a line at a price of 0 asks to confirm, and never blocks',
 
 test('4: the Sales invoices subtitle reads in Arabic, in the demo and the server wording', () => {
   const demo = "Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope)."
-  assert.ok(src('src/pages/Modules.tsx').includes(`sub={productWording("${demo}")}`))
-  const server = demo.replace(/ \(demo scope\)/g, '')
+  const server = "Sales invoices: raised directly with New invoice (the goods leave at once if you may deliver, else when Warehouse delivers them) or from a sales order's delivery. Values include 5% VAT."
+  assert.ok(src('src/pages/Modules.tsx').includes(`sub={SERVER ? "${server}" : "${demo}"}`))
   setLang('ar')
   try { for (const k of [demo, server]) { assert.notEqual(t(k), k); assert.ok(!/[a-z]{3}/.test(t(k).replace(/VAT|New invoice/g, '')), t(k)) } } finally { setLang('en') }
 })

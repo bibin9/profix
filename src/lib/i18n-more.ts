@@ -2110,6 +2110,8 @@ export const MORE_AR: Record<string, string> = {
   'Post-dated cheque': 'شيك مؤجل',
   'Post-dated cheques': 'الشيكات المؤجلة',
   'Posted': 'مرحّل',
+  'Nothing due': 'لا شيء مستحق',
+  'Depreciation starts the month after an asset is bought.': 'يبدأ الإهلاك في الشهر التالي لشراء الأصل.',
   'Posted revaluations': 'عمليات إعادة التقييم المرحّلة',
   'Posting ref': 'مرجع الترحيل',
   'Prepare a quote: New quotation, from an enquiry or direct': 'إعداد عرض سعر: عرض سعر جديد، من استفسار أو مباشرةً',
@@ -2903,7 +2905,7 @@ export const MORE_AR: Record<string, string> = {
   'Below reorder (value)': 'تحت حد إعادة الطلب (القيمة)',
   'items below reorder level, counted once in each branch': 'صنفاً تحت حد إعادة الطلب، يُحسب الصنف مرة في كل فرع',
   // UX review 11 Dec (look and feel): words that stayed English on Arabic screens
-  "Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT.": 'فواتير المبيعات: تُصدر مباشرة بزر فاتورة جديدة (يُصرف المخزون فوراً) أو من تسليم أمر بيع. القيم تشمل ضريبة القيمة المضافة 5%.',
+  "Sales invoices: raised directly with New invoice (the goods leave at once if you may deliver, else when Warehouse delivers them) or from a sales order's delivery. Values include 5% VAT.": 'فواتير المبيعات: تُصدر مباشرة بزر فاتورة جديدة (تخرج البضاعة فوراً إن كان لك حق التسليم، وإلا فعندما يسلّمها المستودع) أو من تسليم أمر بيع. القيم تشمل ضريبة القيمة المضافة 5%.',
   'location below reorder': 'موقع دون حد إعادة الطلب',
   'locations below reorder': 'مواقع دون حد إعادة الطلب',
   'from the first money in or out': 'من أول مبلغ دخل أو خرج',

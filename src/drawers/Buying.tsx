@@ -1,3 +1,4 @@
+import { firstStore } from '../components/CrmFields'
 import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
@@ -42,7 +43,7 @@ const openMail = (href: string) => { window.location.href = href }
 
 export function MRNew() {
   const { idx, act, openDrawer, prefs, user } = useApp()
-  const [wh, setWh] = useState(prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-SHJ')
+  const [wh, setWh] = useState(prefs.warehouse === 'all' && idx.data.warehouses.some(w => w.id === 'WH-SHJ') ? 'WH-SHJ' : firstStore(idx.data.warehouses, prefs.warehouse))
   const [neededBy, setNeeded] = useState(addDays(today(), 5))
   const [purpose, setPurpose] = useState('')
   const [lines, setLines] = useState<EditLine[]>([])

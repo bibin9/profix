@@ -24,7 +24,7 @@ import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { applyFont } from './fonts'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
-import { SERVER, ApiError, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
+import { SERVER, ApiError, type AskedFor, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
@@ -138,7 +138,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string; /** with typed: the TRN read from the supplier's bill */ trn?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean; /** filled in from a received e-invoice */ einv?: string } | { kind: 'grni' } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
-  | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'count-new' } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage' } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
+  | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'count-new' } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; /** the branch whose store it starts on */ branchId?: string; /** the project the goods are for */ projectId?: string } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
   | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'time-new'; projectId?: string } | { kind: 'service'; id: string } | { kind: 'service-new' }
   | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
@@ -249,6 +249,8 @@ function askedRoute(): string | null {
   return h && (MODULES.some(x => x.id === h.split('/')[0]) || (!h.includes('/') && routeAlias(h))) ? `#/${h}` : null
 }
 
+/** How long the whole books may take before the menus show without them. Small books are in by then, so nothing flickers. */
+const SHELL_AFTER_MS = 2000
 export function AppProvider({ children }: { children: ReactNode }) {
   const [asked0] = useState(askedRoute)
   const asked = useRef<string | null>(asked0)
@@ -512,11 +514,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoute(homeRoute({ module: 'reports' }))
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, data.branches, prefs.tourDone, signedIn])
-  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks() } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks(); readShown.current = ++readSeq.current } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
   // ---- server mode ----
   /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
   const readSeq = useRef(0), readShown = useRef(0)
-  const reload = useCallback(async (fresh = false, light = false) => {
+  const reload = useCallback(async (fresh = false, light = false, opening = false) => {
     const seq = ++readSeq.current
     // asked for beside the session: what changed since the last read, so only the lists that changed are read again
     const changed = booksChanged()
@@ -527,7 +529,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // this person's own settings (20 Dec) load beside the books; a refresh of the same person keeps what is on screen
     const prevUser = userNow.current
     const newPerson = fresh || prevUser !== me.user.id
-    const [d, mine] = await Promise.all([changed.then(c => loadServerData(me, c, light)), newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)])
+    const asked: AskedFor | undefined = opening ? new Map() : undefined
+    const settings = newPerson || userSettingsOwner() !== me.user.id ? loadUserSettings(me.user.id) : Promise.resolve(null)
+    // the small lists are asked for first: a browser sends only a few requests at a time, and they would wait behind the large ones
+    const smallLists = opening ? changed.then(c => loadServerData(me, c, true, asked)) : null
+    const whole = changed.then(c => loadServerData(me, c, light, asked))
+    let d: Data, few = light
+    if (opening) {
+      // large books take seconds: when they are not in by then, the menus show with the small lists, and the books follow
+      const small = Promise.all([smallLists!, new Promise(done => setTimeout(done, SHELL_AFTER_MS))])
+      const first = await Promise.race([whole.then(x => ({ d: x, few: false })), small.then(([x]) => ({ d: x, few: true }), () => whole.then(x => ({ d: x, few: false })))])
+      d = first.d; few = first.few
+    } else d = await whole
+    const mine = await settings
     // for tracing a slow sign-in: the slowest lists, in the browser console and in window.__profixLoad
     try {
       const slow = [...loadStats.timings].sort((a, b) => b.ms - a.ms).slice(0, 8)
@@ -535,7 +549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
     // an older read that finishes after a newer one never puts its records back
-    if (seq > readShown.current) { readShown.current = seq; dataRef.current = d; setData(d); setBooksReady(!light); setBooksFailed(false) }
+    if (seq > readShown.current) { readShown.current = seq; dataRef.current = d; setData(d); setBooksReady(!few); setBooksFailed(false) }
     // a new person in this browser: their own display and saved views. Nothing kept on the server yet: the same person
     // keeps what this browser has (and it is sent up); someone else starts from the standard look, and the previous
     // person's views are put aside in this browser for them, not shown to the next person
@@ -562,28 +576,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
     // once the screens hold this person's display and views, changes are kept with their login
     if (mine) setTimeout(userSettingsApplied, 0)
-    return me.user.id
+    // the rest of the books, already on their way behind the menus
+    const rest = opening && few ? whole.then(x => { if (seq >= readShown.current) { dataRef.current = x; setData(x); setBooksReady(true); setBooksFailed(false) } }, e => { if (seq >= readShown.current) throw e }) : undefined
+    rest?.catch(() => undefined)
+    return { who: me.user.id, rest }
   }, [])
+  /** Books that could not be read behind a screen that is already open: the session ended, or the screen offers to try again. */
+  const booksLate = useCallback((e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
+    else setBooksFailed(true)
+  }, [toast])
   /** Reads the whole books behind a screen that opened without them. Whatever was opened meanwhile waits, and says so. */
-  const readBooks = useCallback(() => {
-    reload().catch(e => {
-      if (e instanceof ApiError && e.status === 401) { setHeldFor(userNow.current); setSignedIn(false); toast('err', 'Your session ended. Sign in again. What you were working on is kept.') }
-      else setBooksFailed(true)
-    })
-  }, [reload, toast])
+  const readBooks = useCallback(() => { reload().catch(booksLate) }, [reload, booksLate])
   useEffect(() => {
     if (!SERVER) return
     // Workflow Studio and My Tasks show nothing from the books: they open on the small lists, and the books follow (24 Dec)
     const light = isLightScreen(parseHash('reports'))
-    reload(newSession, light).then(() => { setSignedIn(true); if (light) setTimeout(readBooks, 0) }, () => setSignedIn(false)).finally(() => setServerReady(true))
-  }, [reload, readBooks, newSession])
+    // any other screen opens with its menus once the small lists are in, when the books are large (25 Dec)
+    reload(newSession, light, !light).then(r => { setSignedIn(true); if (light) setTimeout(readBooks, 0); else r.rest?.catch(booksLate) }, () => setSignedIn(false)).finally(() => setServerReady(true))
+  }, [reload, readBooks, booksLate, newSession])
   const serverSignIn = useCallback(async (email: string, password: string, next?: string): Promise<boolean | 'change'> => {
     try {
       const r = await serverLogin(email, password)
       if (r.mustChangePassword && !next) return 'change'
       if (r.mustChangePassword && next) await serverChangePassword(password, next)
       // the same person signing in again after their session ended keeps the branch they were in
-      const who = await reload(!heldFor)
+      // (their open forms need the whole books at once, so those are waited for)
+      const { who, rest } = await reload(!heldFor, false, !heldFor)
+      rest?.catch(booksLate)
       // the same person signing in after their session ended carries on where they were, with the open forms as typed
       if (heldFor && heldFor === who) { setHeldFor(null); setSignedIn(true); return true }
       setHeldFor(null)
@@ -595,7 +615,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setRoute(parseHash('reports'))
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
-  }, [reload, toast, heldFor])
+  }, [reload, toast, heldFor, booksLate])
   const [refreshTick, setRefreshTick] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const refreshRun = useRef<Promise<boolean> | null>(null)

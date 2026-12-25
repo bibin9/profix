@@ -174,16 +174,15 @@ export const serverSaveBranch = (branch: string) => api<{ ok: true }>('PUT', '/a
 
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? 0 : Number(v))
 type Rows<T> = { total: number; rows: T[] }
-async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Promise<R> = api): Promise<T[]> {
-  const out: T[] = []
-  for (let off = 0; off < 20000; off += 500) {
-    const sep = path.includes('?') ? '&' : '?'
-    const r = await read<Rows<T> | T[]>('GET', `${path}${sep}limit=500&offset=${off}`)
-    const rows = Array.isArray(r) ? r : r.rows
-    out.push(...rows)
-    if (Array.isArray(r) || rows.length < 500) break
-  }
-  return out
+/** A whole list that the server gives in pages. The first page says how many there are, and the others are asked for at once:
+ *  one after another, 5,000 customers were eleven trips to the server before Home could show (25 Dec). */
+const PAGE = 5000
+async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Promise<R> = api, page = 500): Promise<T[]> {
+  const at = (off: number) => read<Rows<T> | T[]>('GET', `${path}${path.includes('?') ? '&' : '?'}limit=${page}&offset=${off}`)
+  const first = await at(0)
+  if (Array.isArray(first)) return first
+  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / page) - 1) }, (_, i) => at((i + 1) * page)))
+  return rest.length ? [first, ...rest].flatMap(r => (Array.isArray(r) ? r : r.rows)) : first.rows
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
@@ -196,7 +195,7 @@ interface SMove { id: string; date: string; sku: string; wh: string; kind: strin
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean; payFirst?: boolean }
 interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
-interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
+interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; campaignId?: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
 interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; quoteId: string | null; currency: string | null; fxRate: string | null; competitor: string; contactId: string | null; members: string[]; version: number; lastTouch: string; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { reversed?: boolean; advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; branchId?: string | null; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { reversed?: boolean; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
@@ -325,7 +324,17 @@ const books: { key: string; gl?: { rows: JournalEntry[]; asOf: string }; moves?:
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
 /** The company and person the books on screen belong to (dataRefresh: a tab takes news only of the same books). */
 export const booksOf = () => books.key
-export function forgetBooks() { olderIds.clear(); books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
+export function forgetBooks() { booksRun++; olderIds.clear(); books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
+
+/** Counts each time the books are forgotten: a list still on its way for the person before is then thrown away, never kept for the next one. */
+let booksRun = 0
+async function readOf<T>(run: number, path: string, keep: (tables: string[] | null) => void): Promise<T> {
+  const left = () => { if (run !== booksRun) throw new ApiError(0, 'These books were closed.', 'books_closed') }
+  left()
+  const v = await send<T>('GET', path, undefined, undefined, keep)
+  left()
+  return v
+}
 
 /* The lists kept between reads (keptBooks.ts): each is read again only when a table it was made from changed. */
 const kept = new KeptBooks()
@@ -336,22 +345,31 @@ export const booksChanged = (): Promise<BookChanges | null> => {
 }
 type Read = <T>(method: 'GET', path: string) => Promise<T>
 /** Reads a list, or gives the one kept when nothing it was made from changed. */
-const keptRead = (c: BookChanges | null): Read => async <T,>(method: 'GET', path: string) => {
+const keptRead = (c: BookChanges | null, asked?: AskedFor, run = booksRun): Read => async <T,>(method: 'GET', path: string) => {
   if (pathRefused(limitPerms, method, path)) throw new ApiError(403, 'Your role cannot open this screen.', 'forbidden')
   const had = kept.look<T>(path, c)
   if (had?.stands) return had.kept.value
-  let tables: string[] | null = null
-  const v = await send<T>(method, path, undefined, undefined, t => { tables = t })
-  kept.keep(path, v, tables, c)
-  return v
+  const read = async () => {
+    let tables: string[] | null = null
+    const v = await readOf<T>(run, path, t => { tables = t })
+    kept.keep(path, v, tables, c)
+    return v
+  }
+  if (!asked) return read()
+  let p = asked.get(path) as Promise<T> | undefined
+  if (!p) { p = read(); asked.set(path, p) }
+  return p
 }
+/** The lists asked for while the books open: the small ones and the whole books are read side by side, each list once. */
+export type AskedFor = Map<string, Promise<unknown>>
 /** A list with its own way of reading only what is new (the ledger, stock moves, items): asked only when something it is made from changed. */
 async function keptAs<T>(name: string, c: BookChanges | null, read: (get: Read) => Promise<T>): Promise<T> {
   const had = kept.look<T>(name, c)
   if (had?.stands) return had.kept.value
   const tables = new Set<string>()
   let known = true
-  const v = await read((method, path) => send(method, path, undefined, undefined, t => { if (t) for (const x of t) tables.add(x); else known = false }))
+  const run = booksRun
+  const v = await read((_method, path) => readOf(run, path, t => { if (t) for (const x of t) tables.add(x); else known = false }))
   kept.keep(name, v, known ? [...tables] : null, c)
   return v
 }
@@ -506,14 +524,14 @@ export const LIGHT_SCREENS = ['settings/process', 'reports/approvals']
 export const isLightScreen = (r: { module: string; page?: string }) => LIGHT_SCREENS.includes(`${r.module}/${(r.page ?? '').split('?')[0]}`)
 /** The company's books from the server, in the shape the screens use. light: only the small lists, for a first look at one of
  *  the screens above; the rest stays empty, and whoever asks for it must read the whole books next. */
-export async function loadServerData(me: Me, changes: BookChanges | null = null, light = false): Promise<Data> {
+export async function loadServerData(me: Me, changes: BookChanges | null = null, light = false, asked?: AskedFor): Promise<Data> {
   const d = emptyData()
   limitPerms = me.perms as Perms
   const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms, me.user.crmScope])
   if (books.key !== key) { forgetBooks(); books.key = key }
   // every list below is read through these: one kept from the last read is used again while nothing it is made from changed
   kept.start(changes)
-  const api = keptRead(changes)
+  const api = keptRead(changes, asked)
   // round 14 (15 Dec role review): a list the role may not open is not asked for at all. The server would only refuse it
   // (403), which put about 28 refused calls and console errors on every page for Sales, HR and Warehouse and slowed phones.
   // The checks are the same ones the server makes for each list; the screens get the same empty list as before.
@@ -559,11 +577,13 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
+  // when the read is given up (signed out, or the session ended), those not waited for yet fail quietly with it
+  for (const p of Object.values(early)) (p as Promise<unknown>).catch(() => undefined)
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     only(inv, () => keptAs('items', changes, readItems), null),
-    only(may('crm') || may('sales'), () => all<SParty>('/customers?active=all', api), []),
-    only(may('crm') || may('procurement'), () => all<SParty>('/suppliers?active=all', api), []),
+    only(may('crm') || may('sales'), () => all<SParty>('/customers?active=all', api, PAGE), []),
+    only(may('crm') || may('procurement'), () => all<SParty>('/suppliers?active=all', api, PAGE), []),
     only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
@@ -580,7 +600,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     only(fin, () => api<SContra[]>('GET', '/contras'), []),
     safe(api<{ code: string; name: string; decimals: number; uqc?: string; active: boolean }[]>('GET', '/uoms'), []),
     only(fin, () => api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),
-    safe(myCompaniesOnServer(), []),
+    safe(asked ? api<NonNullable<Data['myCompanies']>>('GET', '/auth/companies') : myCompaniesOnServer(), []),
     safe(api<{ currency: string; date: string; rate: number }[]>('GET', '/fx-rates'), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
@@ -699,7 +719,8 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
   // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
-  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, d.invoices.some(i => (i.soId === so.id || !!i.soIds?.includes(so.id)) && i.deliverLater))
+  const owedSos = new Set(d.invoices.filter(i => i.deliverLater).flatMap(i => [...(i.soId ? [i.soId] : []), ...(i.soIds ?? [])]))
+  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, owedSos.has(so.id))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...(l.billed != null ? { billed: n(l.billed), toBill: n(l.toBill ?? 0) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p), ...(p.buyOrder ? { buyOrder: p.buyOrder } : {}),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}), ...(p.status === 'closed' ? { closedShort: true as const } : {}), ...(p.status === 'draft' && p.approval?.status !== 'pending' ? { draft: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
@@ -715,7 +736,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   // none chosen: the main (or first) store of the record's own branch, never another branch's while its own has one
   const storeOf = (wh: string | null | undefined, branchId: string | null | undefined) => { if (wh) return wh; const own = d.warehouses.filter(w => w.branchId === branchId); return (own.find(w => /\bmain\b/i.test(w.name)) ?? own[0])?.id ?? wh0 }
   d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, ...crmOwn(e), wh: storeOf(e.wh, e.branchId),
-    lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}) }))
+    lines: ln(e.lines), status: e.status, ...(e.quoteId ? { quoteId: e.quoteId } : {}), ...(e.lostReason ? { lostReason: e.lostReason } : {}), ...(e.campaignId ? { campaignId: e.campaignId } : {}) }))
   for (const e of d.enquiries) if (e.quoteId) { const q = d.quotations.find(x => x.id === e.quoteId); if (q) q.enquiryId = e.id }
   { const cs = await early.crmSetup; if (cs) d.crmSetup = cs }
   { const g = await early.salesGoals; if (g) { d.salesGoals = g.goals.map(x => ({ ...x, amount: n(x.amount), members: x.members ?? undefined })); d.salesGoalTeams = g.teams } }
@@ -724,8 +745,11 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
     ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}),
     ...(x.quoteId ? { quoteId: x.quoteId } : {}), ...(x.currency ? { fx: { currency: x.currency, rate: n(x.fxRate ?? '1') } } : {}), ...(x.competitor ? { competitor: x.competitor } : {}), ...(x.contactId ? { contactId: x.contactId } : {}), members: x.members, version: x.version, lastTouch: x.lastTouch, ...(x.wh ? {} : { noStore: true }) }))
+  // the stock moves of the credit notes, found in one pass over the moves
+  const backOf = new Map(cns.map(c => [c.id, [] as Movement[]]))
+  if (cns.length) for (const m of d.movements) backOf.get(m.docId)?.push(m)
   d.salesReturns = cns.map((c): SalesReturn => {
-    const back = d.movements.filter(m => m.docId === c.id)
+    const back = backOf.get(c.id)!
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
       lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
   })
@@ -1096,8 +1120,8 @@ export const updateQuoteOnServer = (id: string, q: { customerId: string; branchI
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
-const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; ownerId?: string; branchId?: string | null; wh?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
-  ({ customerId: e.customerId, source: e.source, subject: e.subject, ...ownBody(e), ...(e.wh ? { wh: e.wh } : {}), lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
+const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; ownerId?: string; branchId?: string | null; wh?: string; campaignId?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
+  ({ customerId: e.customerId, source: e.source, subject: e.subject, ...ownBody(e), ...(e.wh ? { wh: e.wh } : {}), campaignId: e.campaignId ?? null, lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const enquiryOnServer = (e: Parameters<typeof enquiryBody>[0] & { draft?: boolean }) =>
   api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
 /** BRD 20 Dec (BR-104, BR-105): change a draft or open enquiry; submit a draft (it is Open, ready to quote). */
@@ -1155,7 +1179,7 @@ export const quoteDeclinesOnServer = (from?: string, to?: string) => api<{ rows:
 export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/quotations/${id}/lost`, { reason })
 
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
-export interface SAdj { id: string; docNo: string; date: string; wh: string; reason: string; notes: string; account: string | null; purpose: string | null; damageType: string | null; postedBy: string | null
+export interface SAdj { id: string; docNo: string; date: string; wh: string; reason: string; notes: string; account: string | null; purpose: string | null; damageType: string | null; postedBy: string | null; projectId?: string | null; projectNo?: string | null; projectName?: string | null
   /** book, counted: on a stock count, what the system held and what was counted */
   lines: { sku: string; qty: string; unitCost: string; book?: string; counted?: string }[] }
 const ADJ_PURPOSE: Record<string, StockEntry['purpose']> = { issue: 'Material Issue', receipt: 'Material Receipt', damage: 'Damage', count: 'Stock Count' }
@@ -1163,20 +1187,20 @@ function mapAdjustment(a: SAdj): StockEntry | null {
   if (a.reason === 'opening') return null
   const purpose = ADJ_PURPOSE[a.purpose ?? ''] ?? (a.reason === 'damage' || a.reason === 'write_off' ? 'Damage' : a.reason === 'count' ? 'Stock Count' : a.lines.some(l => n(l.qty) > 0) ? 'Material Receipt' : 'Material Issue')
   return { id: a.id, no: a.docNo, date: String(a.date).slice(0, 10), purpose, wh: a.wh, account: a.account ?? '5100', reason: a.notes, by: a.postedBy ?? '',
-    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost), ...(l.counted != null ? { book: n(l.book), counted: n(l.counted) } : {}) })), ...(a.damageType ? { damageType: a.damageType } : {}) }
+    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost), ...(l.counted != null ? { book: n(l.book), counted: n(l.counted) } : {}) })), ...(a.damageType ? { damageType: a.damageType } : {}), ...(a.projectId ? { projectId: a.projectId, projectName: `${a.projectNo} · ${a.projectName}` } : {}) }
 }
 /** Material issue (goods used), material receipt (goods in without an order) or damage, to the account chosen. */
-export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; wh: string; account: string; reason: string; damageType?: string; lines: { sku: string; qty: number; cost?: number }[] }) {
+export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; wh: string; account: string; reason: string; damageType?: string; projectId?: string; lines: { sku: string; qty: number; cost?: number }[] }) {
   const out = e.purpose !== 'Material Receipt'
   return api<{ id: string; docNo: string }>('POST', '/adjustments', {
     wh: e.wh, reason: e.purpose === 'Damage' ? 'damage' : out ? 'other' : 'found', purpose: e.purpose === 'Damage' ? 'damage' : out ? 'issue' : 'receipt',
-    account: e.account, notes: e.reason, ...(e.damageType ? { damageType: e.damageType } : {}),
+    account: e.account, notes: e.reason, ...(e.damageType ? { damageType: e.damageType } : {}), ...(e.projectId ? { projectId: e.projectId } : {}),
     lines: e.lines.map(l => ({ sku: l.sku, qty: dec(out ? -l.qty : l.qty), ...(!out ? { unitCost: dec(l.cost ?? 0) } : {}) })),
   })
 }
 
 /* ---------------- stock transfers ---------------- */
-export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
+export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; fromBranchName?: string; toBranchName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
   lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
     requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string }[] }
@@ -1192,7 +1216,7 @@ function mapTransfer(t: STransfer): Transfer {
   // what the dispatch and receipts posted, to the fils (the panel's value card shows these, not today's average cost)
   const posted = (t.lines ?? []).some(l => l.sentValue != null)
     ? { value: { sent: round2((t.lines ?? []).reduce((s, l) => s + n(l.sentValue ?? 0), 0)), received: round2((t.lines ?? []).reduce((s, l) => s + n(l.receivedValue ?? 0), 0)) } } : {}
-  return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...posted, ...procOf(t), ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}),
+  return { id: t.id, no: t.docNo, date: String(t.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, status: TR_STATUS[t.status] ?? 'Draft', note: t.notes ?? '', lines, ...posted, ...procOf(t), ...(t.actions ? { actions: t.actions } : {}), ...(t.fromName ? { fromName: t.fromName } : {}), ...(t.toName ? { toName: t.toName } : {}), ...(t.fromBranchName ? { fromBranchName: t.fromBranchName } : {}), ...(t.toBranchName ? { toBranchName: t.toBranchName } : {}),
     ...(t.kind ? { kind: t.kind === 'request' ? 'request' as const : 'transfer' as const, neededBy: t.neededBy ?? null, reason: t.reason ?? '', rejectReason: t.rejectReason ?? null, decidedBy: t.decidedByName ?? null, vehicle: t.vehicle ?? null, driver: t.driver ?? null } : {}),
     ...(!NOT_SENT.has(t.status) && !(t.status === 'rejected' && !t.dispatchedAt) ? { dispatch: { id: `${t.id}-d`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.map(l => ({ sku: l.sku, qty: l.qty })) } as Transfer['dispatch'] } : {}),
     receipts: lines.some(l => l.received > 0) ? [{ id: `${t.id}-r`, no: t.docNo, date: at(t.dispatchedAt), lines: lines.filter(l => l.received > 0).map(l => ({ sku: l.sku, qty: l.received })) } as Transfer['receipts'][number]] : [] }
@@ -1883,10 +1907,10 @@ export interface SScorecard { supplierId: string; name: string; pos: number; rec
 export interface SLc {
   id: string; docNo: string; date: string; branchId: string; bankAccount: string; supplierId: string; supplierName: string; poId: string | null; bankRef: string; currency: string; amountFx: string; rate: string; amount: string
   marginPct: string; margin: string; charges: string; terms: 'sight' | 'usance'; usanceDays: number | null; lastShipment: string; expiry: string; incoterm: string; port: string; status: 'Open' | 'Documents received' | 'Settled' | 'Cancelled'
-  docsOn: string | null; settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelReason: string | null; actions: string[]
+  docsOn: string | null; settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelReason: string | null; settleRate: string | null; fxDiff: string | null; actions: string[]
 }
 export interface STrustReceipt { id: string; docNo: string; date: string; lcId: string | null; lcNo: string | null; supplierName: string; billNo: string; amount: string; ratePct: string; days: number; dueDate: string; repaidOn: string | null; interest: string | null; accrued: string; actions: string[] }
-export interface SLcBill { id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds?: string[]; open: string }
+export interface SLcBill { id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds?: string[]; open: string; currency: string | null; fxRate: string | null; /** open in the bill's own currency */ fxOpen: string | null }
 type QtyLine = { sku: string; qty: number }
 /** Before issuing a purchase order: open orders that already bring each item, and stock other warehouses hold. */
 export interface SBuyCheck { sku: string
@@ -1914,7 +1938,7 @@ export const scorecardsOnServer = (days: number) => api<{ from: string; to: stri
 export const lcsOnServer = () => api<{ lcs: SLc[]; trs: STrustReceipt[]; bills: SLcBill[]; canOpen: boolean }>('GET', '/lcs')
 export const openLcOnServer = (b: object) => api<SLc>('POST', '/lcs', b)
 export const lcDocsOnServer = (id: string) => api<SLc>('POST', `/lcs/${id}/docs`, {})
-export const settleLcOnServer = (id: string, b: { billId: string; mode: 'cash' | 'tr'; trDays?: number; trRatePct?: string }) => api<SLc & { trNo: string | null; pay: string }>('POST', `/lcs/${id}/settle`, b)
+export const settleLcOnServer = (id: string, b: { billId: string; mode: 'cash' | 'tr'; trDays?: number; trRatePct?: string; rate?: string }) => api<SLc & { trNo: string | null; pay: string }>('POST', `/lcs/${id}/settle`, b)
 export const cancelLcOnServer = (id: string, reason: string) => api<SLc>('POST', `/lcs/${id}/cancel`, { reason })
 export const repayTrOnServer = (id: string) => api<{ docNo: string; interest: string; days: number }>('POST', `/trust-receipts/${id}/repay`, {})
 
@@ -1996,7 +2020,7 @@ export interface SAttendanceRow { empId: string; empNo: string; name: string; br
 export interface SGratuityRow { empId: string; empNo: string; name: string; branchName: string; joinDate: string; basic: string; service: string; years: string; days: string; amount: string; accrued: string; actions: string[] }
 export const employeesOnServer = (status: 'Active' | 'Left' | 'all' = 'Active', within = 60) => api<{ rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[] }>('GET', `/employees?status=${status}&within=${within}`)
 export const employeeOnServer = (id: string) => api<SEmployeeDetail>('GET', `/employees/${id}`)
-export const createEmployeeOnServer = (b: SEmployeeIn) => api<{ id: string; empNo: string }>('POST', '/employees', b)
+export const createEmployeeOnServer = (b: SEmployeeIn & { empNo?: string }) => api<{ id: string; empNo: string }>('POST', '/employees', b)
 export const updateEmployeeOnServer = (id: string, b: SEmployeeIn) => api<{ ok: true }>('PUT', `/employees/${id}`, b)
 export const advanceOnServer = (id: string, b: { amount: string; bankAccount: string; note: string }) => api<{ docNo: string; advance: string }>('POST', `/employees/${id}/advance`, b)
 export const settlementQuoteOnServer = (id: string, lastDay: string) => api<SSettlementQuote>('GET', `/employees/${id}/settlement?lastDay=${lastDay}`)
@@ -2094,8 +2118,16 @@ export const revokePortalOnServer = (id: string) => api<{ ok: boolean }>('POST',
 /* ---------------- appraisals (full test 9 Dec) ---------------- */
 export interface SApprCycle { id: string; no: string; name: string; from: string; to: string; status: 'Open' | 'Closed' }
 export interface SAppraisal { id: string; cycleId: string; empId: string; empName: string; designation: string; reviewer: string; goals: { title: string; weight: number; self?: number; manager?: number }[]
-  status: 'Goals set' | 'Manager review' | 'Completed'; selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string }
+  status: 'Goals set' | 'Manager review' | 'Completed'; selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string; /** they sign in to PROfix, so they can score themselves in My Tasks */ hasLogin?: boolean }
 export const appraisalsOnServer = () => api<{ cycles: SApprCycle[]; appraisals: SAppraisal[]; canEdit: boolean }>('GET', '/appraisals')
+export interface SMyReview { id: string; cycle: string; to: string | null; open: boolean; reviewer: string; goals: SAppraisal['goals']; status: SAppraisal['status']; selfNote: string | null; managerNote?: string | null; score?: string | null; rating?: string | null }
+/** The signed-in person's own reviews: their role needs no access to HR. */
+export const myReviewsOnServer = () => api<SMyReview[]>('GET', '/my-appraisals')
+export const mySelfReviewOnServer = (id: string, scores: number[], note: string) => api<SMyReview>('POST', `/my-appraisals/${id}/self`, { scores, note })
+export interface SMission { id: string; empNo: string; name: string; branchId: string; renewed: boolean; start: string | null; until: string | null; projectNo: string | null; projectName: string | null }
+export const missionVisasOnServer = () => api<{ rows: SMission[]; projects: { id: string; no: string; name: string }[]; canEdit: boolean }>('GET', '/mission-visas')
+export const startMissionOnServer = (empId: string, b: { projectId: string; start: string }) => api<{ name: string; until: string }>('POST', `/employees/${empId}/mission`, b)
+export const renewMissionOnServer = (empId: string) => api<{ name: string; until: string }>('POST', `/employees/${empId}/mission/renew`, {})
 export const appraisalCycleOnServer = (b: { name: string; from: string; to: string }) => api<SApprCycle>('POST', '/appraisal-cycles', b)
 export const closeAppraisalCycleOnServer = (id: string) => api<SApprCycle>('POST', `/appraisal-cycles/${id}/close`, {})
 export const appraisalGoalsOnServer = (b: { cycleId: string; empId: string; reviewer: string; goals: { title: string; weight: number }[] }) => api<SAppraisal>('POST', '/appraisals', b)
@@ -2109,11 +2141,13 @@ export interface SProject {
   id: string; no: string; name: string; customerId: string; customerName: string; branchId: string; branchName: string; managerId: string | null; managerName: string | null
   start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string | null; status: 'Open' | 'On hold' | 'Completed'
   hours: string; billableHours: string; unbilledHours: string; tasks: number; done: number; progress: number; estHours: string; billed: string; toBill: string
-  labour: string | null; margin: string | null; budgetUsed: number | null; invoices: SProjInvoice[]; actions: string[]
+  labour: string | null; /** goods issued to it, less what came back; null when the role may not see stock cost */ materials: string | null; margin: string | null; budgetUsed: number | null; invoices: SProjInvoice[]; actions: string[]
 }
 export interface SProjTask { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string }
 export interface STimeEntry { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string | null }
-export interface SProjects { rows: SProject[]; tasks: SProjTask[]; entries: STimeEntry[]; employees: { id: string; name: string; department: string; designation: string }[]; canCreate: boolean; canPost: boolean; seesCost: boolean; customers?: { id: string; name: string }[] }
+export interface SProjMaterial { projectId: string; id: string; no: string; date: string; note: string; purpose: 'issue' | 'receipt'; value: string | null; lines: { sku: string; name: string; qty: number; value: number | null }[] }
+export interface SProjects { rows: SProject[]; tasks: SProjTask[]; entries: STimeEntry[]; materials: SProjMaterial[]; employees: { id: string; name: string; department: string; designation: string }[]; canCreate: boolean; canPost: boolean; seesCost: boolean; customers?: { id: string; name: string }[] }
+export const openProjectsOnServer = () => api<{ id: string; no: string; name: string; customerName: string; branchId: string }[]>('GET', '/projects/open')
 export const projectsOnServer = () => api<SProjects>('GET', '/projects')
 export const projectOnServer = (b: { name: string; customerId: string; branchId: string; managerId?: string; start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string }) => api<{ id: string; no: string }>('POST', '/projects', b)
 export const projectStatusOnServer = (id: string, status: SProject['status']) => api<{ id: string }>('POST', `/projects/${id}/status`, { status })

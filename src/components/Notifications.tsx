@@ -66,6 +66,7 @@ export function Notifications() {
       // payroll has no panel of its own: who decides goes to My Tasks, who prepared it to the Payroll screen
       // a customer, supplier or item: My Tasks shows what is new or changed, and opens the record from there
       if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }
+      if (s.event === 'hr.appraisal') { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
       // an activity to do, or a colleague's overdue ones: My Work shows them
       // e-invoicing (25 Dec): a document's own screen for one that was rejected or not sent; the Received tab for suppliers' ones

@@ -213,7 +213,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     if (!e.isTrusted || typed) return
     const el = e.target as HTMLInputElement
     if (!el.closest?.('.drawer-body') || el.closest('[data-nodirty], .list-search') || el.type === 'search') return
-    setTyped(Date.now())
+    // noted just after the field has taken the value: noting it first redrew the panel before React read the key, and a
+    // refresh waiting to be drawn at that moment then put the old value back (25 Dec: a draft's quantity was lost)
+    const at = Date.now()
+    setTimeout(() => setTyped(was => was || at))
   }
   // round 9: whether the discard question was opened by Esc, so its words fit ("Press Esc again" only after Esc)
   const viaEsc = useRef(false)
