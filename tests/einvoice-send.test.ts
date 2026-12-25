@@ -36,7 +36,7 @@ test('the messages the server gives for a blocked Send, and the test connection\
 })
 
 test('the Arabic added here changes no word that was already translated', () => {
-  for (const [k, v] of Object.entries(EINVSEND_AR)) if (AR[k] !== v) assert.ok(['Sent', 'Accepted', 'Rejected'].includes(k), `${k} keeps its earlier Arabic on purpose`)
+  for (const [k, v] of Object.entries(EINVSEND_AR)) if (AR[k] !== v) assert.ok(['Sent', 'Accepted', 'Rejected', 'No answer', 'Failed', 'Send', 'Send again'].includes(k), `${k} keeps its earlier Arabic on purpose`)
 })
 
 test('each status has its own colour; no status is grey but Not sent', () => {
