@@ -1,3 +1,5 @@
+import { useItemRate } from '../lib/priceTax'
+import { WithTax } from '../components/LinePrice'
 import { useEffect, useState } from 'react'
 import { BadgePercent, Box, CheckCircle2, Layers, PackageCheck, Plus, Tag, Target, Truck, Undo2, Wallet, AlertTriangle } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -37,6 +39,7 @@ export function ServerVariantsPage() {
   const [t, setT] = useState<STemplate | null>(null)
   const [form, setForm] = useState<TplForm | null>(null)
   const [base, setBase] = useState('')
+  const rateFor = useItemRate('sell')
   const reloadList = () => templatesOnServer().then(r => { setList(r); if (!sel && r.rows[0]) setSel(r.rows[0].sku) }, () => setList({ rows: [], canCreate: false }))
   useEffect(() => { void reloadList() }, [idx.data])
   useEffect(() => { if (sel) templateOnServer(sel, wh).then(setT, () => setT(null)); else setT(null) }, [sel, wh, idx.data])
@@ -57,8 +60,8 @@ export function ServerVariantsPage() {
         <div className="form-grid">
           <Field label="Template code" required><input value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="e.g. LSP" data-testid="var-sku" /></Field>
           <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. LED slim panel" data-testid="var-name" /></Field>
-          <Field label="Base cost (AED)" required><input value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} inputMode="decimal" data-testid="var-cost" /></Field>
-          <Field label="Base selling price (AED)" required><input value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} inputMode="decimal" data-testid="var-price" /></Field>
+          <Field label="Base cost (AED)" required><input value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} inputMode="decimal" data-testid="var-cost" /><WithTax sku="cost" excl={form.cost.trim() === '' ? undefined : Number(form.cost)} rate={rateFor('')} onExcl={v => setForm({ ...form, cost: String(v) })} testid="var-cost-tax" /></Field>
+          <Field label="Base selling price (AED)" required><input value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} inputMode="decimal" data-testid="var-price" /><WithTax sku="price" excl={form.price.trim() === '' ? undefined : Number(form.price)} rate={rateFor('')} onExcl={v => setForm({ ...form, price: String(v) })} testid="var-price-tax" /></Field>
           <Field label="Reorder level per variant"><input value={form.reorderLevel} onChange={e => setForm({ ...form, reorderLevel: e.target.value })} inputMode="decimal" data-testid="var-reorder" /></Field>
           <Field label="First attribute" required><input value={form.a1} onChange={e => setForm({ ...form, a1: e.target.value })} data-testid="var-a1" /></Field>
           <Field label="Its values" wide hint="Separate with commas. Add a surcharge after a plus sign, e.g. 12W, 18W +6"><input value={form.v1} onChange={e => setForm({ ...form, v1: e.target.value })} placeholder="12W, 18W +6, 24W +12" data-testid="var-v1" /></Field>
@@ -90,7 +93,7 @@ export function ServerVariantsPage() {
             <tbody>{t.rows.map(r => <tr key={r.value}><td><b>{r.value}</b></td>{r.cells.map((c, i) => <td key={i} className="num">{c ? <span title={c.skus.join(', ')}>{q(c.qty)}</span> : <span className="muted">–</span>}</td>)}</tr>)}</tbody></table>
         </Section>
         <Section title="Variants" actions={t.canEdit ? <div className="inline-form">
-          <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label="New base price" data-testid="var-base" />
+          <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label="New base price" data-testid="var-base" /><WithTax sku="base price" excl={base.trim() === '' ? undefined : Number(base)} rate={rateFor(t.sku)} onExcl={v => setBase(String(v))} testid="var-base-tax" />
           <Btn disabled={busy || !(n(base) > 0)} onClick={() => void serverAct(() => repriceTemplateOnServer(t.sku, base), `New base price set on all ${t.variants.length} variants; each surcharge kept.`).then(r => { if (r) { setT(r); setBase('') } })} data-testid="var-reprice">Reprice all</Btn>
         </div> : undefined}>
           <div data-testid="var-list"><DataTable tools cols={[
