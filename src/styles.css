@@ -2949,7 +2949,9 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 html[dir="rtl"] .page-back svg { transform: scaleX(-1); }
 /* phones hide the breadcrumb trail; Back stays, on its own line above the screen */
 .mobile-layout .crumbs:has(.page-back) { display: flex; margin: 0 0 8px; }
-.mobile-layout .crumbs:has(.page-back) > :not(.page-back) { display: none; }
+/* Back is always the first item of the trail. No :has() here: a :has() rule that ends in "any element" made the browser
+   restyle the whole page at every small change (performance report, 25 Dec) */
+.mobile-layout .crumbs > .page-back ~ * { display: none; }
 .mobile-layout .crumbs .page-back { padding: 6px 14px 6px 10px; font-size: 14px; }
 /* a side panel's Back: the arrow is labelled, so it reads as Back and not as a stray icon */
 .drawer-head .drawer-back { display: inline-flex; align-items: center; gap: 4px; width: auto; padding: 0 10px 0 6px; font-weight: 600; font-size: 13px; color: var(--teal-2); }
@@ -4207,12 +4209,11 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
 /* 17 Dec (screen recording of a purchase bill): a line whose quantity or price is over its limit showed an amount of
    AED 74,750,000,000,000,000.00, which pushed the columns out of line, and the Net, VAT and Total added it in.
    While a box on a line is over its limit, that line's amount shows a dash, and the totals of the same window wait with
-   a note until every line is within its limits. Save is held back meanwhile (lineLimits.ts). */
+   a note until every line is within its limits. Save is held back meanwhile (lineLimits.ts). What sits inside those
+   amounts is hidden by hideOverLimitAmounts in lineLimits.ts, added when a line first goes over its limit. */
 tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) { font-size: 0; }
-tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) > * { display: none; }
 tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount])::after { content: '—'; font-size: 13px; color: var(--muted); }
 :is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) { font-size: 0; }
-:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) > * { display: none; }
 :is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total])::after {
   content: 'Totals show once every line is within its limits.'; display: block; font-size: 13px; font-weight: 500; color: var(--red, #b42318);
 }

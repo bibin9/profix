@@ -138,6 +138,8 @@ test('a campaign can wait for its day, be stopped and changed; an opt-out while 
   await owner.query(`UPDATE crm_message SET tried_at=tried_at - interval '1 hour'`)
   await ok(send(`/api/campaigns/${d.id}/send`, {}, OWN))
   await until(async () => (await ok(get(`/api/campaigns/${d.id}/sending`, OWN))).tried >= 1); await sendAllMessages(db)
+  // tried is noted before the mail server answers: wait for the answer before counting who still waits
+  await until(async () => (await ok(get(`/api/campaigns/${d.id}/sending`, OWN))).waiting < 3)
   assert.equal((await ok(get(`/api/campaigns/${d.id}/sending`, OWN))).waiting, 2)
   assert.equal((await ok(send(`/api/campaigns/${d.id}/stop`, {}, OWN))).stopped, 2)
   await ok(send('/api/crm-templates/rules/sending', { perMinute: 20, managersOnly: false }, OWN, 'PUT'))

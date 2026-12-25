@@ -6,6 +6,7 @@ import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, t
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
 import { crmVisible } from '../crmAccess.js'
+import { SALESMAN_OWN, alwaysListed, salesmanBlockers, type SalesmanRow } from '../salesmanUse.js'
 import { POSTED_DELETE, mayDeletePostedRole } from './chaindelete.js'
 
 /*
@@ -355,6 +356,22 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
         for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t === 'customer_price' ? 'customer_group_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
         for (const z of m.zeroRows ?? []) await tx.query(`DELETE FROM ${z.table} WHERE company_id=$1 AND ${m.table === 'item' ? 'sku' : 'wh'}=$2`, [p.companyId, row[m.key]])
         await tx.query(`DELETE FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2`, [p.companyId, row[m.key]])
+      } }
+  }
+  // ---- salesmen (25 Dec): an agent goes with their user row; a user who signs in only leaves the salesmen list
+  if (type === 'salesman') {
+    // held until the delete is done: an invoice, order or customer crediting them meanwhile waits, then finds them gone
+    const u = (await tx.query<SalesmanRow>('SELECT id, name, agent, role_id FROM app_user WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+    const profile = u && (await tx.query('SELECT 1 FROM salesman_profile WHERE company_id=$1 AND user_id=$2', [p.companyId, id])).rowCount
+    if (!u || (!profile && !u.agent && !alwaysListed(u))) throw notFound('Salesman')
+    // the same people who may set salesmen up (salesmen.ts)
+    const allowed = can(p, 'sales', 'create') && can(p, 'sales', 'post')
+    const b = uniq(await salesmanBlockers(tx, p.companyId, u))
+    const why = b.length ? 'Other records use this salesman.' : alwaysListed(u) ? 'They sign in with the Sales role, so they are always listed as a salesman.' : null
+    return { ...base, name: u.name, allowed, deletable: allowed && !why, reason: why, blockers: b,
+      remove: async () => {
+        for (const t of SALESMAN_OWN) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND user_id=$2`, [p.companyId, id])
+        if (u.agent) await tx.query('DELETE FROM app_user WHERE company_id=$1 AND id=$2 AND agent', [p.companyId, id])
       } }
   }
   // ---- list values: list:<name>, id = code

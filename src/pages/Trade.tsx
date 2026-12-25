@@ -4,16 +4,18 @@ import { FieldLabel } from '../components/FieldHelp'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 // four charts (12 Dec): the ageing chart loads with the chart library only when Monthly Ageing opens
 const AgeingCard = lazy(() => import('../reports/charts/AgeingChart'))
-import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp } from 'lucide-react'
+import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp, ListChecks } from 'lucide-react'
 import { openImport } from './DataImport'
 import { useApp } from '../lib/store'
 import { ServerMonthlyAgeingPage } from './ServerClosing'
 import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, StatusBadge, EmptyState, ChartLoading, Field, ScopeBadge, FormCtl } from '../components/ui'
+import { Btn, Modal, PageHeader, Section, StatusBadge, EmptyState, ChartLoading, Field, ScopeBadge, FormCtl } from '../components/ui'
+import { DeleteRecord } from '../components/DeleteRecord'
+import { BulkDeleteModal, SelectBar, useSelection } from '../components/Selection'
 import { Kpi } from '../components/Kpi'
 import { MasterSelect } from '../components/MasterSelect'
 import { DemoScope } from './Finance'
@@ -25,7 +27,7 @@ import {
   type OpeningLine, type Salesman, type TradeControls,
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
-import { SERVER, salesmanOnServer, salesmanNewOnServer, openingStockOnServer, amortizationOnServer, postAmortizationOnServer } from '../lib/server'
+import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, postAmortizationOnServer } from '../lib/server'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange } from '../lib/util'
 
 /* =================== Transactions hub =================== */
@@ -70,10 +72,26 @@ export function SalesmenPage() {
   // a new salesman on the server: a new person by name, who does not sign in (default), or a user who does (UAT 8 Dec)
   const [who, setWho] = useState<'person' | 'user'>('person')
   const mayEdit = SERVER ? can('sales', 'create') && can('sales', 'post') : can('sales', 'create')
+  // 25 Dec: a bin on each salesman nothing uses, as on Item Categories. The server says which, again whenever the books reload
+  const [canGo, setCanGo] = useState<{ id: string; login: boolean }[]>([])
+  const [deleting, setDeleting] = useState<Salesman | null>(null)
+  useEffect(() => {
+    if (!SERVER || !mayEdit) return
+    let live = true
+    salesmenDeletableOnServer().then(r => { if (live) setCanGo(r) }).catch(() => { if (live) setCanGo([]) })
+    return () => { live = false }
+  }, [mayEdit, d])
+  // 25 Dec: several at once ("clear existing records as well"): Select ticks the ones nothing uses, Delete selected checks each again
+  const [selMode, setSelMode] = useState(false), [asking, setAsking] = useState(false)
+  const [match, setMatch] = useState<Row[] | null>(null)
+  const goes = (r: Row) => canGo.some(x => x.id === r._id)
+  const sel = useSelection(id => canGo.some(x => x.id === id))
+  const loginStays = (id?: string) => canGo.some(x => x.id === id && x.login) ? t('They stay a user and can still sign in. Only their salesman setup, targets and commission plan are deleted.') : undefined
+  const remove = (s: Salesman) => { setDeleting(null); void serverAct(() => salesmanDeleteOnServer(s.id), tf('{name} deleted.', { name: s.name })).then(r => { if (r && f?.id === s.id) setF(null) }) }
   const freeUsers = d.users.filter(u => u.active && !salesmenOf(d).some(s => s.id === u.id && (s.area || s.target || s.branchId)))
   const from = `${monthKey(today())}-01`
   const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
-  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? 'All', emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : 'Agent (not on payroll)', customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
+  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : t('Agent (not on payroll)'), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
   /** again: "Save and add another" (round 7). Save on a new salesman closes the form onto the list, where they flash on top. */
   const save = (again = false) => {
     if (!f) return
@@ -97,32 +115,47 @@ export function SalesmenPage() {
       if (!f.id && again) setF(blankSalesman()); else setF(null)
     }
   }
+  const offered = (match ?? rows).filter(goes)
+  const ticked = offered.filter(r => sel.has(r._id))
   const adding = !!f && (SERVER ? srvNew : !f.id)
   return (
     <div>
       <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
-        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER); setWho('person') }} data-testid="sm-new">New salesman</Btn>}</>} />
-      {f && <Section title={f.id ? `Edit ${f.name}` : 'New salesman'} className="card pad">
+        actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{(canGo.length > 0 || selMode) && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick the salesmen nothing uses, to delete them together')} data-testid="sm-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER); setWho('person') }} data-testid="sm-new">New salesman</Btn>}</>} />
+      {f && <Section title={f.id ? tf('Edit {name}', { name: f.name }) : 'New salesman'} className="card pad">
         <div className="form-grid">
           {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><FieldLabel text="Who" />
-            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> A new person (no login)</label>
-            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'user'} onChange={() => { setWho('user'); setF({ ...f, name: '' }) }} data-testid="sm-who-user" /> A user who signs in</label></div>}
-          {SERVER && srvNew && who === 'user' ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">Choose a user…</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
+            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> {t('A new person (no login)')}</label>
+            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'user'} onChange={() => { setWho('user'); setF({ ...f, name: '' }) }} data-testid="sm-who-user" /> {t('A user who signs in')}</label></div>}
+          {SERVER && srvNew && who === 'user' ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">{t('Choose a user…')}</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
             : <Field label="Name" required={SERVER && srvNew}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER && !(srvNew && who === 'person')} data-testid="sm-name" /></Field>}
           {SERVER && <Field label="Code"><input value={f.code ?? ''} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SM-01" data-testid="sm-code" /></Field>}
           {!SERVER && <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">None (agent)</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>}
-          <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="Dubai projects, Sharjah counter…" data-testid="sm-area" /></Field>
-          <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId ?? ''} onChange={v => setF(x => x && ({ ...x, branchId: v || undefined }))} testid="sm-branch"><option value="">All branches</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+          <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder={t('Dubai projects, Sharjah counter…')} data-testid="sm-area" /></Field>
+          <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId ?? ''} onChange={v => setF(x => x && ({ ...x, branchId: v || undefined }))} testid="sm-branch"><option value="">{t('All branches')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
           <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
           {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
-          <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> Active</label>
+          <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> {t('Active')}</label>
         </div>
-        <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn>
+          {SERVER && f.id && !srvNew && mayEdit && <DeleteRecord key={f.id} type="salesman" id={f.id} onDeleted={() => setF(null)} also={loginStays(f.id)}
+            instead={salesmenOf(d).some(s => s.id === f.id && s.active) ? t('Untick Active and save to stop offering them on new documents.') : undefined} />}</div>
       </Section>}
-      <div className="card table-card"><DataTable tools caption="Salesmen" rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
+      {deleting && <Modal title={tf('Delete {name}?', { name: deleting.name })} onClose={() => setDeleting(null)} actions={<>
+        <Btn variant="primary" onClick={() => setDeleting(null)} data-testid="sm-delete-keep" autoFocus>Keep it</Btn>
+        <Btn variant="danger" onClick={() => remove(deleting)} data-testid="sm-delete-yes">Delete</Btn></>}>
+        <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: deleting.name })}</p>
+        {loginStays(deleting.id) && <p>{loginStays(deleting.id)}</p>}
+      </Modal>}
+      {selMode && <SelectBar sel={sel} shown={offered} matching={offered} noun={['salesman', 'salesmen']}>
+        <Btn size="sm" variant="danger" icon={<Trash2 size={14} />} disabled={!ticked.length} onClick={() => setAsking(true)} data-testid="sel-delete">Delete selected</Btn></SelectBar>}
+      {asking && <BulkDeleteModal type="salesman" rows={ticked} nameOf={r => String(r.name)} onClose={() => setAsking(false)} onDone={ids => { sel.setMany(ids, false); if (ids.length === ticked.length) setSelMode(false); if (f?.id && ids.includes(f.id)) setF(null) }} />}
+      <div className="card table-card"><DataTable tools select={selMode ? sel : undefined} selectable={goes} onMatch={m => setMatch(m?.rows ?? null)} caption="Salesmen" rows={rows} onRowClick={mayEdit ? r => { const s = salesmenOf(d).find(x => x.id === r._id); if (s) { setF({ ...s }); setSrvNew(false) } } : undefined} empty={<EmptyState title="No salesmen yet">Add your first salesman with the button above.</EmptyState>}
         cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'emp', label: 'Employee' }, { key: 'customers', label: 'Customers', type: 'num' },
-          { key: 'target', label: 'Monthly target', type: 'aed', total: true }, { key: 'mtd', label: 'Sales this month', type: 'aed', total: true }, { key: 'pct', label: 'Achieved', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
+          { key: 'target', label: 'Monthly target', type: 'aed', total: true }, { key: 'mtd', label: 'Sales this month', type: 'aed', total: true }, { key: 'pct', label: 'Achieved', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
+          ...(SERVER && mayEdit ? [{ key: '_del', label: '', noSort: true, noCsv: true, render: (r: Row) => { const s = canGo.some(x => x.id === r._id) && salesmenOf(d).find(x => x.id === r._id)
+            return s ? <button className="icon-btn small sm-del" onClick={e => { e.stopPropagation(); setDeleting(s) }} aria-label={tf('Delete {name}', { name: s.name })} title={t('Delete')} data-testid={`sm-del-${s.id}`}><Trash2 size={14} aria-hidden /></button> : null } }] : [])]} /></div>
     </div>
   )
 }

@@ -104,16 +104,19 @@ export function setMark(d: Data, id: string, empId: string, p: { mark?: MusterMa
   void by
 }
 
-/** Device punches at this site that day: who punched in and their overtime beyond the shift. */
+/** Everyone checked in at this site that day, on the punching machine, by phone or by hand (c.source says which), and
+ *  their overtime beyond the shift. */
 export function devicePunches(d: Data, s: Pick<MusterSheet, 'projectId' | 'date'>) {
   return checkins(d).filter(c => c.date === s.date && c.projectId === s.projectId).map(c => ({ c, f: dayFacts(d, c) }))
 }
-/** Fill the sheet from the site's punching machine: everyone who punched is present, with overtime from their hours. */
-export function fillFromDevice(d: Data, id: string, by: string) {
+/** Fill the sheet from the site's punching machine: everyone who punched is present, with overtime from their hours.
+ *  Someone who checked in at the site by phone or by hand was there too, so they are marked as well, but only a punch on
+ *  the machine counts as from the device (audit OBS-002). */
+export function fillFromSite(d: Data, id: string, by: string): { workers: number; other: number } {
   const s = sheet(d, id); draft(s)
   const punches = devicePunches(d, s)
   if (!punches.length) fail(`No device punches at this site on ${s.date}. Import the punching machine's log first.`)
-  let n = 0
+  let n = 0, other = 0
   for (const { c, f } of punches) {
     const e = d.employees.find(x => x.id === c.empId)
     if (!e || e.status === 'Left' || onLeave(d, e.id, s.date)) continue
@@ -123,12 +126,19 @@ export function fillFromDevice(d: Data, id: string, by: string) {
     const mark: MusterMark = elsewhere > 0 || (c.out && f.hours < DAY_HOURS / 2 + 0.5) ? 'H' : 'P'
     const ot = mark === 'P' ? Math.min(MAX_OT, Math.floor(f.ot * 2) / 2) : 0
     if (!l) { l = { empId: c.empId, mark, ot }; s.lines.push(l) } else { l.mark = mark; l.ot = ot }
-    l.fromDevice = true
-    n++
+    l.fromDevice = c.source === 'Device'
+    n++; if (!l.fromDevice) other++
   }
-  audit(d, by, s.id, s.no, 'Filled from punching machine', `${n} workers`)
-  return n
+  audit(d, by, s.id, s.no, 'Filled from punching machine', other ? `${n} workers, ${other} of them checked in by phone or by hand` : `${n} workers`)
+  return { workers: n, other }
 }
+export const fillFromDevice = (d: Data, id: string, by: string) => fillFromSite(d, id, by).workers
+/** What the Fill button did, in words: someone who checked in another way is not said to come from the machine. */
+export const filledWords = (r: { workers: number; other: number }) => r.other
+  ? `${r.workers} workers marked: ${r.workers - r.other} from the punching machine, ${r.other} checked in by phone or by hand.`
+  : `${r.workers} workers marked from the punching machine.`
+/** How someone checked in at the site, after their times; a punch on the machine needs no words. */
+export const SOURCE_WORDS = { Device: '', Mobile: ' (by phone)', Manual: ' (by hand)' } as const
 
 export function submitMuster(d: Data, id: string, by: string) {
   const s = sheet(d, id); draft(s)

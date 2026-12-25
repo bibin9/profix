@@ -366,6 +366,12 @@ export function useFocusInside(ref: { current: HTMLElement | null }) {
     ;(f ?? el).focus()
   }, [ref])
 }
+/** A dialog of its own shape (not a Drawer or Modal) that takes the cursor when it opens, as they do (PFQA-003). */
+export function FocusBox({ label, className, testid, onKeyDown, children }: { label: string; className?: string; testid?: string; onKeyDown?: (e: React.KeyboardEvent) => void; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null)
+  useFocusInside(box)
+  return <aside className={className} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box} onKeyDown={onKeyDown} data-testid={testid}>{children}</aside>
+}
 export function Modal({ title, children, onClose, actions, onEscape, wide, testid }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
   /** 16 Dec 2.2: a popup with document lines to review (the goods receipt and delivery review) is wider */
   wide?: boolean; testid?: string }) {

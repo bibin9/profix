@@ -366,6 +366,8 @@ export const SETUP_AR: Record<string, string> = {
   "Publish {flow} setup": "نشر إعداد {flow}",
   "This applies to {scope} for documents started from that time on.": "ينطبق هذا على {scope} للمستندات التي تبدأ من ذلك الوقت فصاعداً.",
   "This applies to {scope} for documents started from now on.": "ينطبق هذا على {scope} للمستندات التي تبدأ من الآن فصاعداً.",
+  "A new delivery note or invoice follows the approval rules live when it is submitted, even when its order is older.": "يتبع كل إشعار تسليم جديد أو فاتورة جديدة قواعد الاعتماد السارية عند إرساله، حتى لو كان أمر البيع أقدم.",
+  "A new goods receipt or supplier bill follows the approval rules live when it is submitted, even when its order is older.": "يتبع كل إيصال استلام جديد أو فاتورة مورد جديدة قواعد الاعتماد السارية عند إرساله، حتى لو كان أمر الشراء أقدم.",
   "Documents already in progress keep the setup they started with. The change is recorded in the audit log.": "تبقى المستندات الجارية على الإعداد الذي بدأت به. ويُسجَّل التغيير في سجل التدقيق.",
   "What changed?": "ما الذي تغيّر؟",
   "A few words for the version history": "كلمات قليلة لسجل الإصدارات",

@@ -980,7 +980,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose the date and the site, then click Start muster.', see: 'The crew from the site\'s last muster is listed, all marked P (present). Anyone on approved leave is left off.' },
       { do: 'Click H for a half day or A for absent. Double-click Overtime to enter extra hours on a full day (up to 8).', see: 'Hours and labour cost update on each line.' },
       { do: 'To add someone, choose them under Add a worker and click Add. A worker moved between two sites that day can be on both as a half day.' },
-      { do: 'If the site has a punching machine and its log is imported, click Fill from punching machine.', see: 'Everyone who punched is marked present, with overtime from their hours beyond the shift.' },
+      { do: 'If the site has a punching machine and its log is imported, click Fill from punching machine.', see: 'Everyone who punched is marked present, with overtime from their hours beyond the shift. Someone who checked in at the site by phone or by hand is marked too, and the list says so.' },
     ] },
     { title: 'Approve', clicks: [
       { do: 'Click Submit. The site engineer (HR post permission) clicks Approve.', see: 'Each worker\'s hours go on the project\'s timesheet: billable on time-and-materials projects, cost only on fixed-price ones.' },
@@ -1114,6 +1114,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New salesman. Pick their employee record, or leave it blank for an outside agent.' },
       { do: 'Enter the area and monthly target, then click Add salesman.' },
       { do: 'Open a customer and set Salesman so their orders and invoices are tagged automatically.' },
+    ] },
+    { title: 'Delete a salesman, or stop using one', clicks: [
+      { do: 'Click the bin at the end of the row, then Delete. The bin shows only while nothing uses the salesman.', see: 'They leave the list. Someone who signs in keeps their login.' },
+      { do: 'To clear several, click Select, tick them (the box in the header ticks every one shown) and click Delete selected.', see: 'Only salesmen nothing uses have a tick box.' },
+      { do: 'No bin? Click the row: the note beside Save names the invoices, orders or customers that use them.' },
+      { do: 'To stop using a salesman who has sales, untick Active and click Save changes.', see: 'They are not offered on new documents, and their past sales stay in the reports.' },
     ] },
   ], terms: ['Salesman', 'Sales target'] },
   'sales:salesman-reports': report('Sales, gross margin, target achieved, collections, outstanding and overdue by salesman, by customer, by item and by month.', { extra: [{ do: 'Use the tabs for Summary, By customer, By item, By month or the invoice register. Pick one salesman to narrow it.' }], terms: ['Salesman', 'Sales target'] }),
@@ -1360,7 +1366,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:workflows': { purpose: 'Design approval stages: who approves, in what order, from what amount. Enterprise only.', steps: [
     { title: 'Create a workflow', clicks: [{ do: 'Click New workflow, choose the document, the amount it applies from and add stages with approver roles. Switch it on.' }] },
   ], terms: ['Approval'] },
-  'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
+  'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. A new delivery note, invoice, goods receipt or bill follows the approval rules live when it is submitted, even when its order is older. Only with the server.', steps: [
     { title: 'Choose the flow and who it applies to', clicks: [
       { do: 'Click Sales, Purchase, Stock transfer or Accounts, stock and staff entries, or pick a document in the Documents list to go straight to its approval rules. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
     ] },
