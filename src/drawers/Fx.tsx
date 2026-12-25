@@ -124,6 +124,8 @@ export interface FxPick { currency: string; rate: string }
 /** Start a form in the party's billing currency at the rate of the day (AED when the party has none). */
 export const fxPick = (d: Data, currency: string | undefined, date: string): FxPick =>
   !currency || currency === currencyCode() ? { currency: currencyCode(), rate: '' } : { currency, rate: String(rateOn(d, currency, date) || '') }
+/** Open a saved document in its own currency and rate, not the party's billing currency (none kept = AED). */
+export const fxKept = (fx: DocFx | undefined): FxPick => (fx ? { currency: fx.currency, rate: String(fx.rate) } : { currency: currencyCode(), rate: '' })
 /** What to save: nothing for AED, else the currency and rate. */
 export const fxOfPick = (p: FxPick): DocFx | undefined => (p.currency === currencyCode() ? undefined : { currency: p.currency, rate: Number(p.rate) })
 /** The rate to show amounts with: 1 for AED, or the typed rate when it is above zero. */

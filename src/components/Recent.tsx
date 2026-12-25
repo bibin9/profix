@@ -4,28 +4,30 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import type { Index } from '../lib/engine'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
+import { onePage } from '../lib/recordPage'
 import { LOADS_ITSELF, NOTED, noted, notedKey as key2 } from '../lib/recentNoted'
 
 /** "Recent": the records this user opened (documents, items, customers, suppliers…), newest first, one click to open again. */
 export interface RecentEntry { spec: DrawerSpec; title: string; type: string; at: string }
 const MAX = 25
 const key = (userId: string) => `qanat.recent.${userId}`
-export const loadRecent = (userId: string): RecentEntry[] => { try { return JSON.parse(ls.get(key(userId)) ?? '[]') as RecentEntry[] } catch { return [] } }
+export const loadRecent = (userId: string): RecentEntry[] => { try { return oneEach(JSON.parse(ls.get(key(userId)) ?? '[]') as RecentEntry[]) } catch { return [] } }
 const saveRecent = (userId: string, list: RecentEntry[]) => ls.set(key(userId), JSON.stringify(list))
 const same = (a: DrawerSpec, b: DrawerSpec) => JSON.stringify({ ...a, keep: undefined }) === JSON.stringify({ ...b, keep: undefined })
+
+/** Entries kept from when a customer, supplier or item had a profile page beside its panel: the same record is listed once. */
+const WAS_PROFILE: Record<string, string> = { 'Customer profile': 'Customer', 'Supplier profile': 'Supplier', 'Item profile': 'Item' }
+const oneEach = (list: RecentEntry[]): RecentEntry[] => list.map(e => ({ ...e, spec: onePage(e.spec), type: WAS_PROFILE[e.type] ?? e.type })).filter((e, i, all) => all.findIndex(x => same(x.spec, e.spec)) === i)
 
 /** What a drawer shows, as a name and a kind; null for "new" forms and other screens that are not a record. */
 export function describe(idx: Index, s: DrawerSpec): { title: string; type: string } | null {
   const d = idx.data
+  s = onePage(s)
   const by = <T extends { id: string; no?: string }>(list: T[] | undefined, id: string) => (list ?? []).find(x => x.id === id)
   const name = (id: string) => idx.customers.get(id)?.name ?? idx.suppliers.get(id)?.name ?? ''
   switch (s.kind) {
     case 'item': { const i = idx.items.get(s.sku); return i ? { title: `${i.sku} · ${i.name}`, type: 'Item' } : null }
     case 'party': { const p = (s.type === 'customers' ? idx.customers : idx.suppliers).get(s.id); return p ? { title: p.name, type: s.type === 'customers' ? 'Customer' : 'Supplier' } : null }
-    case 'profile': {
-      if (s.of.type === 'items') { const i = idx.items.get(s.of.id); return i ? { title: `${i.sku} · ${i.name}`, type: 'Item profile' } : null }
-      const p = (s.of.type === 'customers' ? idx.customers : idx.suppliers).get(s.of.id); return p ? { title: p.name, type: s.of.type === 'customers' ? 'Customer profile' : 'Supplier profile' } : null
-    }
     case 'invoice': { const x = by(d.invoices, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Sales invoice' } : null }
     case 'so': { const x = by(d.salesOrders, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Sales order' } : null }
     case 'quote': { const x = by(d.quotations, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Quotation' } : null }
