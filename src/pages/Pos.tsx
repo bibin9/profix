@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { factorOf, findByCode, unitPrice } from '../lib/units'
@@ -108,7 +109,7 @@ export function PosPage() {
         </Section>
         <Section title="Bill" className="pos-bill">
           {cart.length ? <table className="dt compact" data-testid="pos-cart"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Disc %</th><th className="num">Amount</th><th /></tr></thead>
-            <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div></td>
+            <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div><ItemFacts sku={l.sku} /></td>
               <td className="num"><span className="pos-qty"><button className="link" aria-label="Less" onClick={() => setLine(l.sku, { qty: l.qty - 1 })}><Minus size={14} /></button>{l.qty}<button className="link" aria-label="More" onClick={() => setLine(l.sku, { qty: l.qty + 1 })} data-testid={`pos-more-${l.sku}`}><Plus size={14} /></button></span></td>
               <td className="num"><input className="pos-disc" value={String(l.discPct ?? 0)} onChange={e => setLine(l.sku, { discPct: Number(e.target.value) || 0 })} inputMode="decimal" aria-label={`Discount on ${l.sku}`} data-testid={`pos-disc-${l.sku}`} /></td>
               <td className="num">{fmtAED(l.net)}</td><td><button className="link" aria-label="Remove" onClick={() => setLine(l.sku, { qty: 0 })}><Trash2 size={14} /></button></td></tr>)}</tbody></table>

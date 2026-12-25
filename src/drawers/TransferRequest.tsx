@@ -3,6 +3,7 @@
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
+import { ItemFacts } from '../components/ItemFacts'
 import { usePages } from '../components/PagedRows'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useOnRefresh } from '../lib/useOnRefresh'
@@ -12,12 +13,12 @@ import { Send, Check, X, Truck, Printer, Undo2, Trash2, Ban } from 'lucide-react
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
 import { Drawer, Field, Modal, AsideBlock, AsideRow } from '../components/ui'
-import { Btn, LineEditor, Actions, type EditLine } from './common'
+import { Btn, LineEditor, Actions, type EditLine, lineDesc } from './common'
 import { MasterSelect } from '../components/MasterSelect'
 import { QtyInput } from '../components/QtyInput'
 import { transferable } from '../lib/itemChecks'
 import { fmtDate, fmtQty, today, addDays } from '../lib/util'
-import { printHtml } from '../lib/printDoc'
+import { printHtml, factsPrint } from '../lib/printDoc'
 import { transferLeft } from '../lib/docFacts'
 import type { Transfer } from '../lib/types'
 import {
@@ -53,14 +54,14 @@ export function TransferRequestNew({ preset, edit }: { preset?: { sku?: string; 
   const [neededBy, setNeededBy] = useState(old ? old.neededBy ?? '' : addDays(today(), 3))
   const [reason, setReason] = useState(old?.reason ?? '')
   const [note, setNote] = useState(old?.note ?? '')
-  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.requested ?? l.qty })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.requested ?? l.qty, ...lineDesc(l) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
   const avail = useSourceStock(fromWh)
   const from = sources.find(s => s.id === fromWh)
   const branches = useMemo(() => [...new Map(sources.map(s => [s.branchId, s.branchName])).entries()], [sources])
   const noLines = !lines.some(l => l.sku && Number(l.qty) > 0)
   const why = !fromWh ? tx('Choose the warehouse to ask from.') : !toWh ? tx('Choose your warehouse the stock goes to.') : noLines ? tx('Add at least one item with a quantity.')
     : reason.trim().length < 3 ? tx('Say why the stock is needed.') : ''
-  const sent = lines.filter(l => l.sku && Number(l.qty) > 0).map(l => ({ sku: l.sku, qty: Number(l.qty) }))
+  const sent = lines.filter(l => l.sku && Number(l.qty) > 0).map(l => ({ sku: l.sku, qty: Number(l.qty), ...lineDesc(l) }))
   const save = () => void serverAct(() => old ? updateTransferOnServer(old.id, { fromWh, toWh, note, lines: sent, request: { neededBy, reason: reason.trim() } }) : requestTransferOnServer({ fromWh, toWh, neededBy, reason: reason.trim(), note, lines: sent }),
     r => r.kind === 'request' && from?.branchId !== toBranch
       ? draftSaved(r, tf('Request {no}', { no: r.docNo }), tf('Request {no} saved as a draft. Submit it when it is ready.', { no: r.docNo }), tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: from?.name ?? '' }))
@@ -112,9 +113,9 @@ export function TransferRequestAside({ t }: { t: Transfer }) {
 }
 
 /** The dispatch note: what left, from where to where, on which vehicle with which driver, signed on both ends. */
-export function printTransferNote(t: Transfer, names: { from: string; to: string; company: string }, itemName: (sku: string) => string) {
+export function printTransferNote(t: Transfer, names: { from: string; to: string; company: string }, itemName: (sku: string) => string, facts?: (sku: string, desc?: string) => string) {
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
-  const rows = t.lines.filter(l => l.qty > 0).map((l, i) => `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br>${esc(itemName(l.sku))}</td><td class="n">${fmtQty(l.qty)}</td><td></td></tr>`).join('')
+  const rows = t.lines.filter(l => l.qty > 0).map((l, i) => `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br>${esc(itemName(l.sku))}${facts?.(l.sku, l.desc) ?? ''}</td><td class="n">${fmtQty(l.qty)}</td><td></td></tr>`).join('')
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Dispatch note ${esc(t.no)}</title><style>
     body{font:13px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:28px}h1{font-size:20px;margin:0 0 4px}.ar{display:block;color:#555;font-size:12px}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}.box{border:1px solid #ccc;border-radius:6px;padding:10px}.box h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;color:#555}
@@ -142,7 +143,7 @@ export function TransferRequestButtons({ t, fromName, toName, ask: [, setAsk] }:
   const { idx, serverAct, busy, closeDrawer } = useApp()
   const may = (a: string) => !!t.actions?.includes(a)
   const open = (a: Ask) => setAsk(a)
-  const note = () => printTransferNote(t, { from: fromName, to: toName, company: idx.data.company.legalName ?? idx.data.company.name }, sku => idx.items.get(sku)?.name ?? sku)
+  const note = () => printTransferNote(t, { from: fromName, to: toName, company: idx.data.company.legalName ?? idx.data.company.name }, sku => idx.items.get(sku)?.name ?? sku, (sku, desc) => factsPrint(idx.items.get(sku), desc))
   return <>
     {may('submit_request') && <Btn perm={['inventory', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="trq-submit"
       onClick={() => void serverAct(() => submitTransferRequestOnServer(t.id), r => tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: fromName }))}>{tx('Submit')}</Btn>}
@@ -170,7 +171,7 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
   // a popup opens empty each time
   useEffect(() => { setReason(''); setQty({}); setWhy({}); setVehicle(''); setDriver('') }, [ask])
   const asked = (l: Transfer['lines'][number]) => l.requested ?? l.qty
-  const approveLines = t.lines.map((l, i) => ({ lineNo: l.lineNo ?? i + 1, sku: l.sku, asked: asked(l), qty: qty[l.lineNo ?? i + 1] ?? asked(l), reason: (why[l.lineNo ?? i + 1] ?? '').trim() }))
+  const approveLines = t.lines.map((l, i) => ({ lineNo: l.lineNo ?? i + 1, sku: l.sku, desc: l.desc, asked: asked(l), qty: qty[l.lineNo ?? i + 1] ?? asked(l), reason: (why[l.lineNo ?? i + 1] ?? '').trim() }))
   const approveWhy = approveLines.every(l => l.qty <= 0) ? tx('Nothing is approved. To turn the request down, use Reject.')
     : approveLines.some(l => l.qty < l.asked && l.reason.length < 3) ? tx('Say why less is approved on each line you cut.') : ''
   const settleLeft = t.lines.reduce((s, l) => s + Math.max(0, Math.min((l.short ?? 0) - (l.returned ?? 0) - (l.writtenOff ?? 0), transferLeft(l))), 0)
@@ -186,7 +187,7 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
       <div className="dt-scroll"><table className="dt dt-stack" data-testid="trq-approve-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Asked')}</th><th className="num">{tf('{wh} available', { wh: fromName.replace(' Warehouse', '') })}</th><th className="num">{tx('Approve')}</th><th>{tx('Why less')}</th></tr></thead>
         <tbody>{approveLines.map(l => {
           const it = idx.items.get(l.sku), a = src?.get(l.sku)
-          return <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted small">{it?.name}</span></td><td className="num">{fmtQty(l.asked)}</td>
+          return <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted small">{it?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num">{fmtQty(l.asked)}</td>
             <td className={a !== undefined && a < l.qty ? 'num neg' : 'num'} data-testid={`trq-src-${l.sku}`}>{src ? fmtQty(a ?? 0) : '…'}</td>
             <td className="num"><QtyInput it={it} max={l.asked} value={l.qty} label={tf('Approve quantity for {sku}', { sku: l.sku })} testid={`trq-qty-${l.sku}`} onChange={n => setQty(q => ({ ...q, [l.lineNo]: n }))} /></td>
             <td>{l.qty < l.asked ? <input value={why[l.lineNo] ?? ''} maxLength={200} onChange={e => setWhy(w => ({ ...w, [l.lineNo]: e.target.value }))} placeholder={tx('Reason for the cut')} data-testid={`trq-why-${l.sku}`} /> : <span className="muted small">{tx('In full')}</span>}</td></tr>
@@ -207,7 +208,7 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
         <Field label={tx('Vehicle')}><input value={vehicle} onChange={e => setVehicle(e.target.value)} maxLength={60} placeholder={tx('For example: Truck SHJ 4471')} data-testid="trq-vehicle" /></Field>
         <Field label={tx('Driver')}><input value={driver} onChange={e => setDriver(e.target.value)} maxLength={80} data-testid="trq-driver" /></Field>
       </div>
-      <ul className="small" data-testid="trq-dispatch-lines">{t.lines.filter(l => l.qty > 0).map(l => <li key={l.sku}><b>{fmtQty(l.qty)}</b> × {l.sku} {idx.items.get(l.sku)?.name}</li>)}</ul>
+      <ul className="small" data-testid="trq-dispatch-lines">{t.lines.filter(l => l.qty > 0).map(l => <li key={l.sku}><b>{fmtQty(l.qty)}</b> × {l.sku} {idx.items.get(l.sku)?.name}<ItemFacts sku={l.sku} desc={l.desc} /></li>)}</ul>
     </Modal>}
 
     {(ask === 'reject' || ask === 'refuse' || ask === 'return' || ask === 'write_off') && <Modal title={ask === 'reject' ? tf('Reject request {no}', { no: t.no }) : ask === 'refuse' ? tf('Refuse transfer {no}', { no: t.no }) : ask === 'return' ? tf('Take back short goods on {no}', { no: t.no }) : tf('Write off short goods on {no}', { no: t.no })}

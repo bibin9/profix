@@ -26,7 +26,7 @@ function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; do
   }
   const lines = po.lines.map(l => {
     const it = item(l.sku), gross = Math.round(l.qty * l.cost * 100) / 100, net = l.net ?? gross
-    return { sku: l.sku, name: it?.name ?? '', description: '', qty: l.qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor: factorOf(it, l.uom), price: l.cost, gross,
+    return { sku: l.sku, name: it?.name ?? '', description: l.desc ?? '', qty: l.qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor: factorOf(it, l.uom), price: l.cost, gross,
       discPct: l.discPct ?? null, discount: l.lineDiscount ?? 0, net, rate: VAT_RATE, vat: Math.round(net * VAT_RATE * 100) / 100, ...(l.mix ? { mixText: compound(it, l.qty) } : {}) }
   })
   const net = po.amounts?.net ?? lines.reduce((t, l) => t + l.net, 0), vat = po.amounts?.vat ?? lines.reduce((t, l) => t + l.vat, 0)

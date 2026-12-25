@@ -1,3 +1,5 @@
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
 import { mayDeliverShort, numbered, shortForDelivery } from '../lib/noStock'
 import { ShortStockNote } from '../components/ShortStock'
 import { ItemFacts } from '../components/ItemFacts'
@@ -19,7 +21,7 @@ export interface ReviewLine {
   /** a delivery: what the store can give this line (held for its order, and free) */
   avail?: number
  
-  key: string; sku: string; ordered: number; done: number; left: number; qty: number
+  key: string; sku: string; desc?: string; ordered: number; done: number; left: number; qty: number
   /** the order's cost or price for one unit (AED) */
   price: number
   /** units of an import billed before they arrived: they come in at what was billed (15 Dec 3.1) */
@@ -49,7 +51,7 @@ export interface ReviewResult { qty: Record<string, number>; cost: Record<string
  * it as a draft (22 Dec) to submit; with the draft switched off in Process Setup it is posted. The user never leaves the order. On a goods receipt an Admin may also change the cost (2.3, answered
  * 15 Dec 4.9: "Admin with full power"); everyone else sees the order's cost.
  */
-export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial, from }: {
+export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial, from, supplierId }: {
   kind: 'receipt' | 'delivery'; title: string; intro: string; lines: ReviewLine[]
   /** the cost column is an input (an Admin on a goods receipt) */
   costEditable?: boolean
@@ -62,6 +64,8 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
   initial?: ReviewResult
   /** a delivery: the store the goods leave, so a shortage is said before saving */
   from?: string
+  /** a receipt: whose tax rate its costs are shown at */
+  supplierId?: string
 }) {
   const { idx, busy, server } = useApp()
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(lines.map(l => [l.key, initial ? initial.qty[l.key] ?? 0 : l.qty])))
@@ -79,6 +83,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
   const owedOn = (x: ReviewCharge) => typeOf(x)?.payableAccount ?? null
   const pickType = (i: number, code: string) => { const ty = types?.rows.find(r => r.code === code); setCharge(i, ty ? { chargeType: ty.code, label: ty.name, vat: ty.vatDefault } : { chargeType: undefined, label: '' }) }
   const q = (l: ReviewLine) => qty[l.key] ?? l.qty
+  const rateFor = useItemRate('buy', supplierId)
   const c = (l: ReviewLine) => cost[l.key] !== undefined && cost[l.key] !== '' ? Number(cost[l.key]) : l.price
   const over = lines.find(l => q(l) > l.left + 1e-9)
   const badCost = lines.find(l => cost[l.key] !== undefined && cost[l.key] !== '' && !(Number(cost[l.key]) >= 0))
@@ -110,13 +115,13 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
       <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx(receipt ? 'Received before' : 'Delivered before')}</th><th className="num">{tx('Still due')}</th>
         <th className="num">{tx(receipt ? 'Receive now' : 'Deliver now')}</th><th className="num">{tx(receipt ? 'Unit cost' : 'Unit price')}</th><th className="num">{tx('Value')}</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.key} data-testid={`review-row-${l.sku}`}>
-        <td className="line-item"><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} />
+        <td className="line-item"><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} />
           {!!l.fromTransit && q(l) > 0 && <div className="muted small" data-testid={`review-transit-${l.sku}`}>{tf('{n} already billed: they come out of Goods in Transit at the billed cost.', { n: fmtQty(Math.min(q(l), l.fromTransit)) })}</div>}</td>
         <td className="num">{fmtQty(l.ordered)}</td><td className="num">{fmtQty(l.done)}</td><td className="num"><b>{fmtQty(l.left)}</b></td>
         <td className="num">{l.left > 0 ? <QtyInput it={idx.items.get(l.sku)} max={l.left} value={q(l)} label={tf('{what} quantity for {sku}', { what: tx(receipt ? 'Receive' : 'Deliver'), sku: l.sku })} testid={`review-qty-${l.sku}`} onChange={n => setQty(x => ({ ...x, [l.key]: n }))} /> : <span className="muted">{tx('Done')}</span>}
           {q(l) > l.left + 1e-9 && <div className="neg small" role="status">{tf('Only {n} is still due.', { n: fmtQty(l.left) })}</div>}</td>
         <td className="num">{costEditable && l.left > 0
-          ? <input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} />
+          ? <><input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} /><WithTax sku={l.sku} excl={c(l)} rate={rateFor(l.sku)} onExcl={v => setCost(x => ({ ...x, [l.key]: String(v) }))} testid={`review-cost-tax-${l.sku}`} /></>
           : <FxAmt aed={l.price} fx={fx} />}</td>
         <td className="num" data-line-amount data-testid={`review-value-${l.sku}`}>{fmtAED(round2(q(l) * c(l)))}</td>
       </tr>)}</tbody>

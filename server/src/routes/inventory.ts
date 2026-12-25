@@ -12,6 +12,7 @@ import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
+import { LineDesc } from '../lineDesc.js'
 import { fewAtOnce, jsonRow, packedAnswer } from '../packed.js'
 import { afterDraftSave } from '../draftSwitch.js'
 import * as proc from '../process/engine.js'
@@ -45,10 +46,10 @@ const bySku = <T extends { sku: string }>(a: T, b: T) => a.sku < b.sku ? -1 : a.
 
 export const TransferIn = z.object({
   date: docDate, fromWh: z.string().min(1), toWh: z.string().min(1), notes: z.string().max(500).default(''),
-  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn() })).min(1).max(500),
+  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(), description: LineDesc })).min(1).max(500),
 })
 
-interface TLine { lineNo: number; sku: string; name: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string;
+interface TLine { lineNo: number; sku: string; name: string; description: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string;
   /** What the line's dispatch and receipts posted, read from the movement ledger, so the panel shows the journal's own figures. */
   sentValue: string; receivedValue: string
   /** BR-109: what was asked for, why less was approved, what arrived short or damaged and why, and what went back or was written off. */
@@ -73,7 +74,7 @@ export async function readTransfer(tx: Tx, companyId: string, id: string): Promi
       WHERE t.company_id=$1 AND t.id=$2`, [companyId, id])
   if (!t.rows[0]) return null
   const l = await tx.query<TLine>(
-    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
             l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 ORDER BY l.line_no`, [companyId, id])
   return { ...t.rows[0], lines: l.rows }
@@ -91,7 +92,7 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
        FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
       WHERE t.company_id=$1 AND t.id = ANY($2)`, [companyId, ids])
   const l = await tx.query<TLine & { transferId: string }>(
-    `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
+    `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
             l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id = ANY($2) ORDER BY l.transfer_id, l.line_no`, [companyId, ids])
   const lines = new Map<string, TLine[]>()
@@ -147,7 +148,7 @@ const AdjIn = z.object({
     // optional: the account the value goes to instead of Stock Adjustments (an expense for goods used, an income for goods received free)
     account: z.string().trim().max(20).optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
     /** the project the goods were issued to, or brought back from */ projectId: z.string().max(60).optional(),
-    lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
+    lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional(), description: LineDesc.optional() })).min(1).max(1000),
   })
 type AdjBody = z.infer<typeof AdjIn>
 /** `gate` false: the differences of a stock count, which is its own step (Workflow Studio 1B leaves it as it is). */
@@ -193,8 +194,8 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
       value = out.value; unit = out.unitCost
       jl.push({ purpose: contra, debit: value, ccDefault: iccs.get(l.sku) ?? null }, { purpose: 'inventory', credit: value })
     }
-    await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,$3,$4,$5,$6)',
-      [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4)])
+    await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost, description) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4), l.description ?? ''])
   }
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
     narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl.map(side) })
@@ -244,7 +245,7 @@ export async function createTransferDraft(tx: Tx, p: Principal, b: z.infer<typeo
   await tx.query('INSERT INTO transfer (company_id, id, doc_no, doc_date, from_wh, to_wh, notes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
     [p.companyId, id, docNo, b.date, b.fromWh, b.toWh, b.notes, p.userId])
   let n = 0
-  for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+  for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description])
   await audit(tx, p, 'create', 'transfer', id, null, { docNo, fromWh: b.fromWh, toWh: b.toWh, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
   await proc.pin(tx, p, 'transfer', id, from.branchId)
   const t = (await readTransfer(tx, p.companyId, id))!
@@ -485,7 +486,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
           FROM stock_adjustment a JOIN warehouse w ON w.company_id=a.company_id AND w.id=a.wh LEFT JOIN project j ON j.company_id=a.company_id AND j.id=a.project_id
          WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) AND ($3::text[] IS NULL OR a.id = ANY($3)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
-      const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
+      const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, description, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []
       // a stock count's own figures: counted is the balance its posting left, and the system quantity is that less the difference
       const counts = h.filter(x => x.reason === 'count').map(x => x.id)
       const left = new Map(counts.length ? (await tx.query<{ doc: string; sku: string; bal: string }>(
@@ -584,7 +585,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       // Draft lines are replaced; a draft has never moved stock, so this is safe.
       await tx.query(`DELETE FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
       let n = 0
-      for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      for (const l of b.lines) await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description])
       await audit(tx, p, 'update', 'transfer', id, before, b, req.ip)
       const t = (await readTransfer(tx, p.companyId, id))!
       return proc.decorateOne(tx, p, 'transfer', { ...t, actions: transferActions(p, t) })

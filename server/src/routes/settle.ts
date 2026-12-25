@@ -9,6 +9,7 @@ import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
+import { LineDesc } from '../lineDesc.js'
 import * as proc from '../process/engine.js'
 import { posters, returnOrRequest, type Posted } from './returns.js'
 
@@ -193,8 +194,9 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
     [p.companyId, id, docNo, dnNo, doc.date, b.poId, po.supplier_id, po.wh, po.branch_id, b.reason, net.plus(grniValue).toFixed(2), vat.toFixed(2), debit.plus(grniValue).toFixed(2), applied.toFixed(2), grniValue.toFixed(2), billId, p.userId])
   for (const r of rows) {
-    await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, po_line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [p.companyId, id, r.l.lineNo, r.l.sku, r.qty.toFixed(4), r.unbilled.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).toFixed(2), r.vat.toFixed(2)])
+    await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, po_line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+        COALESCE((SELECT l.description FROM purchase_order_line l WHERE l.company_id=$1 AND l.po_id=$12 AND l.line_no=$3), ''))`,
+      [p.companyId, id, r.l.lineNo, r.l.sku, r.qty.toFixed(4), r.unbilled.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).toFixed(2), r.vat.toFixed(2), b.poId])
     await tx.query('UPDATE purchase_order_line SET returned_qty = returned_qty + $4, return_unbilled_qty = return_unbilled_qty + $5 WHERE company_id=$1 AND po_id=$2 AND line_no=$3',
       [p.companyId, b.poId, r.l.lineNo, r.qty.toFixed(4), r.unbilled.toFixed(4)])
   }
@@ -240,7 +242,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
  * is held with the supplier as an advance, to set against their bills. Dr Advances to Suppliers, Cr Inventory,
  * Cr VAT input (reverse charge: Dr VAT output too), and the gap between price and cost to Purchase Price Differences.
  */
-export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { supplierId: string; wh: string; date: string; reason: string; lines: { sku: string; qty: Decimal; unitPrice: Decimal; taxCode?: string }[] }, ip?: string) {
+export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { supplierId: string; wh: string; date: string; reason: string; lines: { sku: string; qty: Decimal; unitPrice: Decimal; taxCode?: string; description?: string }[] }, ip?: string) {
   const sup = (await tx.query<{ name: string; vat_treatment: string; kind: string }>('SELECT name, vat_treatment, kind FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.supplierId])).rows[0]
   if (!sup || sup.kind !== 'supplier') throw notFound('Supplier')
   const w = await warehouse(tx, p.companyId, b.wh)
@@ -251,7 +253,7 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
   const docNo = await nextDocNo(tx, p.companyId, 'PRN', b.date)
   const dnNo = await nextDocNo(tx, p.companyId, 'DBN', b.date)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'PRN', docId: id, docNo, partyId: b.supplierId }
-  const rows: { sku: string; qty: Decimal; price: Decimal; value: Decimal; unitCost: Decimal; net: Decimal; vat: Decimal; reverse: boolean; taxCode: string }[] = []
+  const rows: { sku: string; qty: Decimal; price: Decimal; value: Decimal; unitCost: Decimal; net: Decimal; vat: Decimal; reverse: boolean; taxCode: string; description: string }[] = []
   for (const x of want) {
     const it = await stockItem(tx, p.companyId, x.sku)
     checkQty(x.qty, it.decimals, x.sku)
@@ -264,7 +266,7 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
     if (sup.vat_treatment === 'overseas' && (t.kind === 'standard' || t.kind === 'exempt')) throw badRequest(`An overseas supplier does not charge UAE VAT: choose VAT-RCM IMPORT, VAT 0% or UNREG, not ${code}.`)
     const out = await stockOut(tx, doc, { sku: x.sku, wh: b.wh, qty: x.qty, kind: 'return_out', leavesCompany: true, whName: w.name })
     const net = r2(x.qty.mul(x.unitPrice)), vat = r2(net.mul(D(t.rate).div(100)))
-    rows.push({ sku: x.sku, qty: x.qty, price: x.unitPrice, value: out.value, unitCost: out.unitCost, net, vat, reverse: t.kind === 'reverse', taxCode: code })
+    rows.push({ sku: x.sku, qty: x.qty, price: x.unitPrice, value: out.value, unitCost: out.unitCost, net, vat, reverse: t.kind === 'reverse', taxCode: code, description: x.description ?? '' })
   }
   const net = rows.reduce((s, r) => s.plus(r.net), D(0))
   const vat = rows.reduce((s, r) => s.plus(r.vat), D(0))
@@ -274,8 +276,8 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
                   VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,$12,0,0,NULL,$13)`,
     [p.companyId, id, docNo, dnNo, b.date, b.supplierId, b.wh, w.branchId, b.reason, net.toFixed(2), vat.toFixed(2), debit.toFixed(2), p.userId])
   for (const [i, r] of rows.entries())
-    await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat, tax_code) VALUES ($1,$2,$3,$4,$5,0,$6,$7,$8,$9,$10,$11)`,
-      [p.companyId, id, i + 1, r.sku, r.qty.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r.net.toFixed(2), r.vat.toFixed(2), r.taxCode])
+    await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat, tax_code, description) VALUES ($1,$2,$3,$4,$5,0,$6,$7,$8,$9,$10,$11,$12)`,
+      [p.companyId, id, i + 1, r.sku, r.qty.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r.net.toFixed(2), r.vat.toFixed(2), r.taxCode, r.description])
   const stockValue = rows.reduce((s, r) => s.plus(r.value), D(0))
   const diff = net.minus(stockValue)
   const jl: PostLine[] = [
@@ -390,7 +392,7 @@ export async function settleRoutes(app: FastifyInstance) {
     const r = await tx.query(
       `SELECT r.id, r.doc_no AS "docNo", r.debit_note_no AS "debitNoteNo", r.doc_date AS date, r.po_id AS "poId", o.doc_no AS "poNo", r.supplier_id AS "supplierId", s.name AS "supplierName",
               r.wh, r.branch_id AS "branchId", r.reason, r.net, r.vat, r.total, r.applied, r.unbilled, r.bill_id AS "billId", b.doc_no AS "billNo", r.posted_by AS "postedBy", r.return_group AS "returnGroup",
-              COALESCE((SELECT json_agg(json_build_object('lineNo', l.po_line_no, 'ownLineNo', l.line_no, 'sku', l.sku, 'qty', l.qty, 'unbilledQty', l.unbilled_qty, 'unitPrice', l.unit_price, 'unitCost', l.unit_cost, 'value', l.value, 'net', l.net, 'vat', l.vat) ORDER BY l.po_line_no, l.line_no)
+              COALESCE((SELECT json_agg(json_build_object('lineNo', l.po_line_no, 'ownLineNo', l.line_no, 'sku', l.sku, 'qty', l.qty, 'unbilledQty', l.unbilled_qty, 'unitPrice', l.unit_price, 'unitCost', l.unit_cost, 'value', l.value, 'net', l.net, 'vat', l.vat, 'description', l.description) ORDER BY l.po_line_no, l.line_no)
                           FROM purchase_return_line l WHERE l.company_id=r.company_id AND l.return_id=r.id), '[]') AS lines
          FROM purchase_return r LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
          LEFT JOIN purchase_bill b ON b.company_id=r.company_id AND b.id=r.bill_id
@@ -430,7 +432,7 @@ export async function settleRoutes(app: FastifyInstance) {
       const r = direct
         ? await postDirectPurchaseReturn(tx, p, z.object({
             supplierId: z.string().min(1, 'Choose the supplier the goods go back to.'), wh: z.string().min(1, 'Choose the store the goods leave from.'), date: docDate, reason,
-            lines: z.array(z.object({ sku: z.string().trim().min(1), qty: decIn('Quantity', 4, false), unitPrice: decIn('Price', 4, false), taxCode: z.string().trim().toUpperCase().optional() })).min(1).max(500),
+            lines: z.array(z.object({ sku: z.string().trim().min(1), qty: decIn('Quantity', 4, false), unitPrice: decIn('Price', 4, false), taxCode: z.string().trim().toUpperCase().optional(), description: LineDesc })).min(1).max(500),
           }).parse(raw), ip)
         : await postPurchaseReturn(tx, p, z.object({ poId: z.string().min(1), date: docDate, reason,
             lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, false) })).min(1).max(500),
