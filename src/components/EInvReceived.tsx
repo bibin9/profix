@@ -15,13 +15,13 @@ const KIND = { invoice: 'Invoice', 'credit-note': 'Credit note', unreadable: 'Un
 const money = (v: string | null, c: string) => v === null ? '' : `${c} ${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export function EInvReceived({ c, canEdit, onSetup }: { c: SEInvConnection | null; canEdit: boolean; onSetup: () => void }) {
-  const { idx, busy, serverAct } = useApp()
+  const { idx, busy, serverAct, toast } = useApp()
   const [rows, setRows] = useState<SEInvReceived[] | null>(null)
   const [open, setOpen] = useState('')
   useEffect(() => { eInvReceivedOnServer().then(setRows, () => setRows([])) }, [idx.data])
   if (!rows) return <p className="muted">{t('Loading…')}</p>
   const x = rows.find(r => r.id === open)
-  const check = () => void serverAct(() => eInvReceiveOnServer(), r => r.error ? tf('The provider could not be asked: {error}', { error: t(r.error) }) : r.count === 0 ? t('Nothing new has come.') : r.count === 1 ? t('1 supplier e-invoice came.') : tf('{n} supplier e-invoices came.', { n: r.count }))
+  const check = () => void serverAct(() => eInvReceiveOnServer()).then(r => { if (r) toast(r.error ? 'err' : 'ok', r.error ? tf('The provider could not be asked: {error}', { error: t(r.error) }) : r.count === 0 ? t('Nothing new has come.') : r.count === 1 ? t('1 supplier e-invoice came.') : tf('{n} supplier e-invoices came.', { n: r.count })) })
   return <>
     <Section title={t('E-invoices from suppliers')} actions={canEdit && c?.receiving ? <Btn icon={<RefreshCw size={15} />} disabled={busy} onClick={check} data-testid="einv-receive">{t('Check now')}</Btn> : undefined}>
       <p className="small muted" data-testid="einv-receive-state">{c?.tally ? t('TallyPrime handles your e-invoices, so none are received here.') : !c?.receiving ? <>{t('Receiving is off.')} {canEdit && <button type="button" className="link" onClick={onSetup}>{t('Switch it on in Setup')}</button>}</>

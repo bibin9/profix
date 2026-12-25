@@ -4465,9 +4465,13 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .einv-connection { margin-top: 16px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 12px; display: grid; gap: 8px; }
 .einv-connection h4 { display: flex; align-items: center; gap: 6px; margin: 0; }
 .einv-connection p { margin: 0; }
-.einv-connection .row { flex-wrap: wrap; }
+.row.gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row.gap .btn { margin: 0; }
 /* 25 Dec: the e-invoicing provider in Setup, and the e-invoices received */
-.einv-provider { align-items: center; flex-wrap: wrap; }
 .einv-provider .muted { overflow-wrap: anywhere; }
 .einv-more { display: inline-flex; align-items: center; gap: 4px; margin: 10px 0 4px; }
+.einv-intro { margin: 0 0 12px; }
+/* the provider popup is long once its API details are open: they scroll, and Save stays in sight */
+.modal:has(.einv-intro) { display: flex; flex-direction: column; overflow: hidden; }
+.modal:has(.einv-intro) .modal-body { overflow-y: auto; min-height: 0; }
 .einv-api h4 { margin: 12px 0 6px; }

@@ -43,7 +43,7 @@ function ProviderForm({ c, onClose }: { c: SEInvConnection; onClose: () => void 
   const text = (k: keyof SEInvConfig, placeholder = '') => <input dir="ltr" value={String(f[k])} onChange={e => set(k, e.target.value)} placeholder={placeholder} data-testid={`einv-p-${k}`} />
   return <Modal title={c.provider === 'http' ? 'Change the provider' : 'Connect your provider'} wide onClose={onClose} testid="einv-provider-form"
     actions={<><Btn variant="primary" disabled={busy} onClick={save} data-testid="einv-provider-save">{t('Save')}</Btn><Btn disabled={busy} onClick={onClose}>{t('Cancel')}</Btn></>}>
-    <p className="small muted">{t('Your provider (ASP) gives you these with its API documentation. Start with its sandbox: every status stays marked as a test until you choose Live.')}</p>
+    <p className="small muted einv-intro">{t('Your provider (ASP) gives you these with its API documentation. Start with its sandbox: every status stays marked as a test until you choose Live.')}</p>
     <div className="form-grid">
       <Field label="Provider name" required><input value={name} onChange={e => setName(e.target.value)} data-testid="einv-p-name" /></Field>
       <Field label="Provider system" required><select value={environment} onChange={e => setEnvironment(e.target.value as 'sandbox' | 'live')} data-testid="einv-p-env"><option value="sandbox">{t('Sandbox (test system)')}</option><option value="live">{t('Live (real e-invoices)')}</option></select></Field>

@@ -25,12 +25,15 @@ export const einvTone = (status: string | null | undefined) => (status && TONE[s
 
 /** The status of one invoice or credit note with the ASP, and its next step. */
 export function EInvSendBox({ kind, docId, no: docNo, send, blocked, sandbox, onDone }: { kind: 'invoice' | 'credit-note'; docId: string; no?: string; send: SEInvSend; blocked: string; /** the provider's own test system, not the built-in test connection */ sandbox?: boolean; onDone?: () => void }) {
-  const { busy, serverAct, can } = useApp()
+  const { busy, serverAct, toast, can } = useApp()
   const no = docNo || t(kind === 'invoice' ? 'The invoice' : 'The credit note')
   const [attempts, setAttempts] = useState<Awaited<ReturnType<typeof eInvAttemptsOnServer>> | null>(null)
-  const act = (fn: () => Promise<{ result: string; error?: string }>) => void serverAct(fn, r => r.error ? tf('No answer yet: {error} PROfix tries again by itself.', { error: t(r.error) })
-    : r.result === 'accepted' ? tf('{no} was accepted.', { no }) : r.result === 'rejected' ? tf('{no} was rejected. The reason is below.', { no }) : r.result === 'sent' ? tf('{no} was handed to the ASP. Check its status for the answer.', { no }) : `${no}: ${r.result}.`)
-    .then(() => { setAttempts(null); onDone?.() })
+  // no answer and a rejection are not good news: they show as such, not with a tick
+  const act = (fn: () => Promise<{ result: string; error?: string }>) => void serverAct(fn).then(r => {
+    if (r) toast(r.error || r.result === 'rejected' ? 'err' : 'ok', r.error ? tf('No answer yet: {error} PROfix tries again by itself.', { error: t(r.error) })
+      : r.result === 'accepted' ? tf('{no} was accepted.', { no }) : r.result === 'rejected' ? tf('{no} was rejected. The reason is below.', { no }) : r.result === 'sent' ? tf('{no} was handed to the ASP. Check its status for the answer.', { no }) : `${no}: ${r.result}.`)
+    setAttempts(null); onDone?.()
+  })
   const showAttempts = () => void eInvAttemptsOnServer(kind, docId).then(setAttempts, () => setAttempts([]))
   const s = send
   return (
@@ -55,14 +58,14 @@ export function EInvSendBox({ kind, docId, no: docNo, send, blocked, sandbox, on
         {s.canCheck && <Btn icon={<RefreshCw size={15} />} disabled={busy} onClick={() => act(() => eInvStatusOnServer(kind, docId))} data-testid="einv-send-check">{t('Check status')}</Btn>}
         {s.status && !attempts && <Btn size="sm" icon={<History size={13} />} onClick={showAttempts} data-testid="einv-send-history">{t('Every attempt')}</Btn>}
       </div>
-      {attempts && <ul className="small einv-attempts" data-testid="einv-send-attempts">{attempts.map((a, i) => <li key={i}>{fmtDate(a.at.slice(0, 10))} {a.at.slice(11, 16)} UTC · {a.by} · {t(a.action === 'send' ? 'Send' : 'Status check')}: <b>{t(RESULT[a.result] ?? a.result)}</b>{a.aspRef ? ` · ${a.aspRef}` : ''}{a.message ? ` · ${a.message}` : ''}</li>)}</ul>}
+      {attempts && <ul className="small einv-attempts" data-testid="einv-send-attempts">{attempts.map((a, i) => <li key={i}>{fmtDate(when(a.at).slice(0, 10))} {when(a.at).slice(11, 16)} · {a.by} · {t(a.action === 'send' ? 'Send' : 'Status check')}: <b>{t(RESULT[a.result] ?? a.result)}</b>{a.aspRef ? ` · ${a.aspRef}` : ''}{a.message ? ` · ${a.message}` : ''}</li>)}</ul>}
     </div>
   )
 }
 
 /** Setup › Connection: the key, the test, and the switch that turns sending on or off for the whole company. */
 export function EInvConnectionSetup({ c, canEdit }: { c: SEInvConnection; canEdit: boolean }) {
-  const { busy, serverAct } = useApp()
+  const { busy, serverAct, toast } = useApp()
   const [key, setKey] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   const save = () => void serverAct(() => eInvKeyOnServer(key), t(c.keyHint ? 'New key saved. Test it before sending.' : 'Key saved. Test it before sending.')).then(r => { if (r) setKey('') })
@@ -86,7 +89,7 @@ export function EInvConnectionSetup({ c, canEdit }: { c: SEInvConnection; canEdi
         </div>
         <div className="row gap">
           {key.trim() && <Btn icon={<KeyRound size={15} />} disabled={busy} onClick={save} data-testid="einv-key-save">{t(c.keyHint ? 'Replace key' : 'Save key')}</Btn>}
-          {c.keyHint && !key.trim() && <Btn disabled={busy} onClick={() => void serverAct(() => eInvTestOnServer(), r => r.ok ? tf('Test passed: {message}', { message: t(r.message) }) : tf('Test failed: {message}', { message: t(r.message) }))} data-testid="einv-test">{t('Test the connection')}</Btn>}
+          {c.keyHint && !key.trim() && <Btn disabled={busy} onClick={() => void serverAct(() => eInvTestOnServer()).then(r => { if (r) toast(r.ok ? 'ok' : 'err', r.ok ? tf('Test passed: {message}', { message: t(r.message) }) : tf('Test failed: {message}', { message: t(r.message) })) })} data-testid="einv-test">{t('Test the connection')}</Btn>}
           {c.keyHint && !c.sending && c.testOk && <Btn variant="primary" disabled={busy || !!c.blocked && c.blocked !== 'Sending is switched off.'} onClick={() => { if (c.test || confirmed) void serverAct(() => eInvConnectionOnServer(true), t('Sending is on. Send now shows on ready documents.')).then(() => setConfirmed(false)); else setConfirmed(true) }} data-testid="einv-sending-on">{t(confirmed ? 'Yes, send real e-invoices' : 'Switch sending on')}</Btn>}
           {c.sending && <Btn variant="danger" disabled={busy} onClick={() => void serverAct(() => eInvConnectionOnServer(false), t('Sending is off. Nothing more is sent until it is switched on.'))} data-testid="einv-sending-off">{t('Switch sending off')}</Btn>}
           {c.keyHint && !c.receiving && c.testOk && <Btn icon={<Inbox size={15} />} disabled={busy} onClick={() => void serverAct(() => eInvReceivingOnServer(true), t('Receiving is on. Supplier e-invoices are in the Received tab.'))} data-testid="einv-receiving-on">{t('Switch receiving on')}</Btn>}

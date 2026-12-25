@@ -119,9 +119,9 @@ function Setup({ d, onSaved }: { d: SEInvoicing; onSaved: () => void }) {
           <Field label="Tally output VAT ledger" required hint="Spelt as in Tally."><input value={f.tallyVatLedger} disabled={ro} onChange={e => set({ tallyVatLedger: e.target.value })} data-testid="einv-tally-vat" /></Field>
         </>}
       </div>
-      <p className="small muted">{d.asps.find(a => a.id === f.asp)?.price}. {f.asp === 'tally'
+      {!(f.asp !== 'tally' && d.connection?.provider === 'http') && <p className="small muted">{d.asps.find(a => a.id === f.asp)?.price}. {f.asp === 'tally'
         ? 'Customers are matched to Tally ledgers by name, so keep each customer ledger in Tally named as the customer is here.'
-        : 'Connecting the account (API key) is done once the ASP contract is signed; until then nothing is sent.'}</p>
+        : 'Connecting the account (API key) is done once the ASP contract is signed; until then nothing is sent.'}</p>}
       {d.canEdit && changed && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => eInvSettingsOnServer(f), 'E-invoicing setup saved. Every document is checked against it.').then(r => { if (r) onSaved() })} data-testid="einv-save">Save setup</Btn>}
       {!d.canEdit && <p className="small muted">Only Finance can change the setup.</p>}
       {d.settings?.asp === 'tally' && <TallyFeed d={d} />}
