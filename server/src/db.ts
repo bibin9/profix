@@ -61,7 +61,9 @@ async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise
   try {
     // BEGIN and the transaction's settings in one round trip (a simple query may hold several statements), since each
     // trip to the database costs its network latency (UAT 8 Dec: about 150 ms each)
-    await tx.query(`BEGIN; ${setup(tx)}`)
+    // PostgreSQL's own compiling of queries (jit) is off: it only pays off in queries of many seconds, and cost more than the
+    // query itself here (performance report, 25 Dec: the alerts of Home 1.4 s with it, 0.6 s without)
+    await tx.query(`BEGIN; SET LOCAL jit = off; ${setup(tx)}`)
     const out = await withChecks(tx, fn)
     await tx.query('COMMIT')
     return out

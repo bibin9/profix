@@ -105,23 +105,28 @@ const TYPE_SQL = (p: Principal): Record<string, string> => ({
 })
 
 // Links between documents: (from type, id, number) -> (to type, id, number). $1 company, $2 the document ids listed.
+// An order is linked by the document's own header or by its lines, as two lists and not as one "this or that": joined that way
+// every invoice was tried against every order, and with two years of documents the register ran for many minutes (25 Dec).
 const EDGES = `SELECT * FROM (
   SELECT 'enquiry' ft, e.id fid, e.doc_no fno, 'quotation' tt, q.id tid, q.doc_no tno FROM enquiry e JOIN quotation q ON q.company_id=e.company_id AND q.id=e.quote_id WHERE e.company_id=$1
   UNION SELECT 'quotation', q.id, q.doc_no, 'sales_order', o.id, o.doc_no FROM sales_order o JOIN quotation q ON q.company_id=o.company_id AND q.id=o.quotation_id WHERE o.company_id=$1
   UNION SELECT 'quotation', q.id, q.doc_no, 'sales_order', o.id, o.doc_no FROM quotation q JOIN sales_order o ON o.company_id=q.company_id AND o.id=q.merged_into_so WHERE q.company_id=$1
   UNION SELECT 'sales_order', o.id, o.doc_no, 'delivery_note', d.id, d.doc_no FROM delivery_note d JOIN sales_order o ON o.company_id=d.company_id AND o.id=d.so_id WHERE d.company_id=$1
-  UNION SELECT 'sales_order', o.id, o.doc_no, 'sales_invoice', v.id, v.doc_no FROM sales_invoice v JOIN sales_order o ON o.company_id=v.company_id AND (o.id=v.so_id
-      OR o.id IN (SELECT l.so_id FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id)) WHERE v.company_id=$1
+  UNION SELECT 'sales_order', o.id, o.doc_no, 'sales_invoice', v.id, v.doc_no FROM sales_invoice v JOIN sales_order o ON o.company_id=v.company_id AND o.id=v.so_id WHERE v.company_id=$1
+  UNION SELECT 'sales_order', o.id, o.doc_no, 'sales_invoice', v.id, v.doc_no FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id
+      JOIN sales_order o ON o.company_id=l.company_id AND o.id=l.so_id WHERE l.company_id=$1 AND l.so_id IS NOT NULL
   UNION SELECT 'delivery_note', d.id, d.doc_no, 'sales_invoice', v.id, v.doc_no FROM delivery_note d JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id WHERE d.company_id=$1
   UNION SELECT 'sales_invoice', v.id, v.doc_no, 'credit_note', c.id, c.doc_no FROM credit_note c JOIN sales_invoice v ON v.company_id=c.company_id AND v.id=c.invoice_id WHERE c.company_id=$1
   UNION SELECT 'sales_invoice', v.id, v.doc_no, 'customer_receipt', r.id, r.doc_no FROM customer_receipt_allocation a JOIN sales_invoice v ON v.company_id=a.company_id AND v.id=a.invoice_id
       JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id WHERE a.company_id=$1
   UNION SELECT 'material_request', m.id, m.doc_no, 'rfq', f.id, f.doc_no FROM rfq f JOIN material_request m ON m.company_id=f.company_id AND m.id=f.mr_id WHERE f.company_id=$1
   UNION SELECT 'rfq', f.id, f.doc_no, 'purchase_order', o.id, o.doc_no FROM rfq f JOIN purchase_order o ON o.company_id=f.company_id AND o.id=f.po_id WHERE f.company_id=$1
-  UNION SELECT 'purchase_order', o.id, o.doc_no, 'goods_receipt', g.id, g.doc_no FROM goods_receipt g JOIN purchase_order o ON o.company_id=g.company_id AND (o.id=g.po_id
-      OR o.id IN (SELECT l.po_id FROM goods_receipt_line l WHERE l.company_id=g.company_id AND l.receipt_id=g.id)) WHERE g.company_id=$1
-  UNION SELECT 'purchase_order', o.id, o.doc_no, 'purchase_bill', b.id, b.doc_no FROM purchase_bill b JOIN purchase_order o ON o.company_id=b.company_id AND (o.id=b.po_id
-      OR o.id IN (SELECT l.po_id FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id)) WHERE b.company_id=$1
+  UNION SELECT 'purchase_order', o.id, o.doc_no, 'goods_receipt', g.id, g.doc_no FROM goods_receipt g JOIN purchase_order o ON o.company_id=g.company_id AND o.id=g.po_id WHERE g.company_id=$1
+  UNION SELECT 'purchase_order', o.id, o.doc_no, 'goods_receipt', g.id, g.doc_no FROM goods_receipt_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
+      JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id WHERE l.company_id=$1 AND l.po_id IS NOT NULL
+  UNION SELECT 'purchase_order', o.id, o.doc_no, 'purchase_bill', b.id, b.doc_no FROM purchase_bill b JOIN purchase_order o ON o.company_id=b.company_id AND o.id=b.po_id WHERE b.company_id=$1
+  UNION SELECT 'purchase_order', o.id, o.doc_no, 'purchase_bill', b.id, b.doc_no FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id
+      JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id WHERE l.company_id=$1 AND l.po_id IS NOT NULL
   UNION SELECT 'purchase_order', o.id, o.doc_no, 'purchase_return', r.id, r.doc_no FROM purchase_return r JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id WHERE r.company_id=$1
   UNION SELECT 'goods_receipt', g.id, g.doc_no, 'purchase_bill', b.id, b.doc_no FROM purchase_bill_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
       JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id WHERE l.company_id=$1

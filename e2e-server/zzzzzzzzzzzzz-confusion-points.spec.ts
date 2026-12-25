@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { sampleDocuments } from './sample-documents'
 
 /*
  * The "what could confuse users" list of the 11 Dec review (points that PR 4 did not already cover). Each check signs in
@@ -16,6 +17,8 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const top = (page: Page) => page.locator('aside.drawer').last()
+
+test.beforeAll(async ({ request }) => { await sampleDocuments(request) })
 
 test('invoice: one Receive payment button, and the form opens only after it is pressed', async ({ page }) => {
   await signIn(page, 'arjun')
