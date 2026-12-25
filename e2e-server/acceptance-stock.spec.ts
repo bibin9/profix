@@ -1,15 +1,15 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
-import { drawer, get, go, kept, ledger, list, onHand, openRow, post, shot, signIn, submit, toast, uniq, type Row } from './acceptance-helpers'
+import { KEEPER, KPW, makeKeeper, drawer, get, go, kept, ledger, list, onHand, openRow, post, shot, signIn, submit, toast, uniq, type Row } from './acceptance-helpers'
 
 /* Acceptance (25 Dec), stock: a direct sale raised by Sales and delivered by Warehouse, a transfer from Dubai to Sharjah
-   received in two parts, a stock count that finds two short, and a breakage written off. The Dubai storekeeper is made by
-   acceptance-sales-purchase; Yousuf keeps Sharjah only. */
+   received in two parts, a stock count that finds two short, and a breakage written off. Yousuf keeps Sharjah only. */
 test.describe.configure({ mode: 'serial', timeout: 150_000 })
 test.use({ actionTimeout: 8_000 })
+test.beforeAll(({ browser }) => makeKeeper(browser))
 test.beforeEach(() => forgetBranches())
-const DXB = 'WH-DXB-MAIN', SHJ = 'WH-SHJ', KEEPER = 'keeper.dxb@marwacoast.example', KPW = 'Karama-Lorry-2026'
+const DXB = 'WH-DXB-MAIN', SHJ = 'WH-SHJ'
 const n = uniq(), sku = `AST-${n}`
 let cust: Row
 const invoice = async (page: Page) => (await list(page, '/sales-invoices')).find(i => i.customerId === cust.id)!

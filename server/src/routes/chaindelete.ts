@@ -204,6 +204,10 @@ async function plan(tx: Tx, p: Principal, type: DocType, id: string, ids: string
         AND (EXISTS (SELECT 1 FROM bank_rec_cleared c WHERE c.company_id=j.company_id AND c.entry_key=j.id) OR EXISTS (SELECT 1 FROM bank_feed_line f WHERE f.company_id=j.company_id AND f.matched_key=j.id))`, [p.companyId, jIds])
     for (const r of rec.rows) problems.push({ text: `${name(r.source_id)} is ticked on a bank reconciliation or matched to a bank statement line. Untick it there first.` })
   }
+  // report step 3B: an invoice or credit note handed to the ASP as an e-invoice (not a test send) cannot be withdrawn or
+  // changed on the same number: the FTA already has it. It is corrected with a credit note. (Also stops an amend.)
+  for (const r of await q<{ doc_id: string; status: string }>(`SELECT doc_id, status FROM einv_doc WHERE company_id=$1 AND doc_id = ANY($2) AND NOT test AND status IN ('queued','sent','accepted')`))
+    problems.push({ no: chain.find(c => c.id === r.doc_id)?.no, text: `${name(r.doc_id)} was ${r.status === 'queued' ? 'handed' : r.status} to the ASP as an e-invoice. A sent e-invoice cannot be deleted or changed: issue a credit note instead.` })
   // money held on account, set-offs, advances applied
   for (const r of await q<{ doc_no: string; advance: string }>(`SELECT doc_no, advance FROM customer_receipt WHERE company_id=$1 AND id = ANY($2) AND advance > 0
                                                                UNION ALL SELECT doc_no, advance FROM supplier_payment WHERE company_id=$1 AND id = ANY($2) AND advance > 0`))

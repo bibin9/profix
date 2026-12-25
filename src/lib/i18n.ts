@@ -17,6 +17,8 @@ import { LANDED_AR } from './i18n-landed'
 import { INSIGHT_AR } from './i18n-insight'
 import { CPRICES_AR } from './i18n-cprices'
 import { CHAINDEL_AR } from './i18n-chaindel'
+import { EINVSEND_AR } from './i18n-einvsend'
+import { EINVPROVIDER_AR } from './i18n-einvprovider'
 import { MULTIADD_AR } from './i18n-multiadd'
 import { CATREPORTS_AR } from './i18n-catreports'
 import { SELECTION_AR } from './i18n-selection'
@@ -232,7 +234,6 @@ for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC23_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC24_AR)) if (!(k in AR)) AR[k] = v
-for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(DRAFTS_AR)) if (!(k in AR)) AR[k] = v
@@ -240,6 +241,10 @@ for (const [k, v] of Object.entries(STUDIO_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SETUP_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SETUP_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(CRM_AR)) if (!(k in AR)) AR[k] = v
+// the newest lists go last: a word that already has its Arabic on other screens (Failed, Send, No answer, Live) keeps it
+for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

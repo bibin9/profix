@@ -1,14 +1,15 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
-import { drawer, get, go, kept, ledger, list, onHand, openRow, post, shot, signIn, submit, toast, today, uniq, type Row } from './acceptance-helpers'
+import { KEEPER, KPW, makeKeeper, drawer, get, go, kept, ledger, list, onHand, openRow, post, shot, signIn, submit, toast, today, uniq, type Row } from './acceptance-helpers'
 
 /* Acceptance (25 Dec): QAF-002 purchase in parts, QAF-004 return after payment, QAF-006 approval with send back, QAF-012 a
-   user of one branch and another branch's documents. The Dubai storekeeper is made by acceptance-sales-purchase. */
+   user of one branch and another branch's documents.  */
 test.describe.configure({ timeout: 180_000 })
 test.use({ actionTimeout: 8_000 })
+test.beforeAll(({ browser }) => makeKeeper(browser))
 test.beforeEach(() => forgetBranches())
-const WH = 'WH-DXB-MAIN', KEEPER = 'keeper.dxb@marwacoast.example', KPW = 'Karama-Lorry-2026'
+const WH = 'WH-DXB-MAIN'
 const near = (a: number, b: number, why: string) => expect(Math.abs(a - b), `${why}: ${a} and ${b}`).toBeLessThan(0.011)
 const masters = async (page: Page) => {
   const n = uniq(), sku = `ACB-${n}`

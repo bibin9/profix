@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
 
 /* Acceptance walks (25 Dec): every step is taken on the screen, by the role that takes it, without the two test switches that
    submit drafts by themselves. The API is used only to set up masters and to read the result back. */
@@ -61,4 +61,17 @@ export const submit = async (page: Page, name: string) => {
 export const ledger = async (page: Page, account: string) => {
   const r = (await list(page, '/trial-balance')).find(x => x.code === account)
   return r ? Number(r.balanceDebit) - Number(r.balanceCredit) : 0
+}
+/** The Dubai storekeeper the walks sign in as: made by the first file that needs it, so each file can also run on its own fresh database. */
+export const KEEPER = 'keeper.dxb@marwacoast.example', KPW = 'Karama-Lorry-2026'
+export const makeKeeper = async (browser: Browser) => {
+  const page = await browser.newPage(), start = 'Temp-pass-2026'
+  await signIn(page, 'layla')
+  const u = await page.request.post('/api/users', { data: { email: KEEPER, name: 'Dubai Storekeeper', roleId: 'warehouse', branches: ['BR-DXB'], password: start } })
+  if (u.status() === 200) {
+    await page.context().clearCookies()
+    expect((await page.request.post('/api/auth/login', { data: { email: KEEPER, password: start } })).status()).toBe(200)
+    expect((await page.request.post('/api/auth/change-password', { data: { current: start, next: KPW } })).status()).toBe(200)
+  } else expect(u.status(), await u.text()).toBe(409)
+  await page.close()
 }

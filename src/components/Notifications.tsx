@@ -1,6 +1,7 @@
 import { opensWaiting } from '../lib/openDoc'
 import { ls } from '../lib/tenants'
 import { showConversation } from '../lib/crmMessages'
+import { showReceivedEInvoices } from '../lib/einvReceived'
 import { Art } from './Art'
 import { t, tf } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -68,6 +69,9 @@ export function Notifications() {
       if (s.event === 'hr.appraisal') { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
       // an activity to do, or a colleague's overdue ones: My Work shows them
+      // e-invoicing (25 Dec): a document's own screen for one that was rejected or not sent; the Received tab for suppliers' ones
+      if (s.event === 'einvoice.received') { navigate({ module: 'finance', page: 'einvoicing' } as Route); showReceivedEInvoices(); return }
+      if (/^einvoice\./.test(s.event) && s.docId) { openDrawer({ kind: s.docType === 'credit_note' ? 'srn' : 'invoice', id: s.docId }); return }
       if (s.event === 'crm.reminder') { navigate({ module: 'crm', page: 'my-work' } as Route); return }
       // an automatic message of the CRM: the lead, deal, quotation or invoice it is about
       if (s.event === 'crm.told') { const to = s.docType && s.docId ? opensWaiting(idx.data, { type: s.docType, id: s.docId }) : null; if (to) openDrawer(to); else navigate({ module: 'crm', page: 'my-work' } as Route); return }
