@@ -329,12 +329,15 @@ async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Re
 
 /** The fields a VAT status needs, read back after the save so a field left out of the request counts as stored. */
 async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'customer' | 'supplier') {
-  const r = (await tx.query<{ vat_status: string; party_type: string; country: string; trn: string | null; address: string; state: string; city: string; trade_licence_no: string; free_zone_no: string; title: string }>(
-    'SELECT vat_status, party_type, country, trn, address, state, city, trade_licence_no, free_zone_no, title FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
+  const r = (await tx.query<{ vat_status: string; party_type: string; country: string; trn: string | null; address: string; state: string; city: string; trade_licence_no: string; free_zone_no: string; title: string; contact: string | null; email: string | null }>(
+    'SELECT vat_status, party_type, country, trn, address, state, city, trade_licence_no, free_zone_no, title, contact, email FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
   if (!r) return
   const s = r.vat_status
   const miss: string[] = []
   if (r.party_type === 'individual' && !r.title) miss.push('Title')
+  // 25 Dec: every document to a customer prints their contact person, phone, email and address
+  if (kind === 'customer' && r.party_type !== 'individual' && !r.contact?.trim()) miss.push('Contact person')
+  if (kind === 'customer' && !r.email?.trim()) miss.push('Email')
   if (s === 'outside' && r.country === 'AE') throw badRequest(`Choose the ${kind}'s country: "Outside UAE" needs a country other than the UAE.`)
   if (s !== 'outside' && r.country !== 'AE') throw badRequest(`A ${kind} in another country is "Outside UAE" for VAT.`)
   if (s === 'registered' || s === 'designated_zone') {
@@ -348,7 +351,7 @@ async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'cust
     if (r.trn) throw badRequest(`A ${kind} not registered for VAT has no TRN. Clear the TRN, or choose "UAE, VAT registered".`)
     if (r.party_type !== 'individual' && !r.trade_licence_no) miss.push('Trade licence number')
   }
-  if (s === 'outside' && !r.address.trim()) miss.push('Address line 1')
+  if ((s === 'outside' || (s === 'unregistered' && kind === 'customer')) && !r.address.trim()) miss.push('Address line 1')
   if (!r.city.trim()) miss.push('City')
   if (miss.length) throw badRequest(`Fill in the required fields: ${miss.join(', ')}.`)
 }

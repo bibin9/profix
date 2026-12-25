@@ -1449,6 +1449,7 @@ test('customer and supplier on the server: address and opening balance from the 
   await page.getByRole('button', { name: /New customer/ }).click()
   const dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Company name' }).locator('input').fill('Gulf Fitout LLC')
+  await dr.getByTestId('party-contact').fill('Test Contact'); await dr.getByTestId('party-email').fill('contact@customer.example')
   await dr.getByTestId('party-phone').fill('+971 4 555 0101')
   await dr.getByTestId('party-trn').fill('100234567800003')
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')

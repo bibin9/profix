@@ -1175,6 +1175,8 @@ test('selling: price lists, credit hold and release, part delivery, return with 
   // return 1 from the first invoice, with a credit note; print the tax invoice
   await page.getByRole('dialog').first().getByRole('button', { name: /^INV-/ }).first().click()
   await page.getByTestId('inv-print').click()
+  await page.getByTestId('doc-print').click()
+  await page.getByTestId('doc-close').click()
   await expect(page.locator('iframe[data-doc="tax-invoice"]')).toHaveCount(1)
   await page.getByTestId('inv-return').click()
   await page.getByTestId('srn-qty-LED-12').fill('1')
@@ -1220,6 +1222,8 @@ test('UAE finance: post-dated cheque, statement of account, VAT 201 with reverse
   await expect(page.getByTestId('soa-aging')).toContainText('Not due')
   await expect(page.getByTestId('soa-email')).toHaveAttribute('href', /^mailto:.+subject=Statement/)
   await page.getByTestId('soa-print').click()
+  await page.getByTestId('doc-print').click()
+  await page.getByTestId('doc-close').click()
   await expect(page.locator('iframe[data-doc="statement"]')).toHaveCount(1)
   await shot(page, `101-statement-${info.project.name}`)
 
@@ -1269,8 +1273,10 @@ test('UAE finance: post-dated cheque, statement of account, VAT 201 with reverse
   // tax invoice prints with Arabic and a QR code
   await page.getByRole('row').filter({ hasText: /INV-/ }).first().click()
   await page.getByTestId('inv-print').click()
+  await page.getByTestId('doc-print').click()
+  await page.getByTestId('doc-close').click()
   const frame = page.frameLocator('iframe[data-doc="tax-invoice"]')
-  await expect(frame.locator('.qr svg')).toHaveCount(1)
+  await expect(frame.locator('.pp-qr svg')).toHaveCount(1)
   await expect(frame.locator('h1')).toContainText('فاتورة ضريبية')
 })
 
@@ -1643,6 +1649,8 @@ test('estimation: BOQ build-up, subcontract choice, margin gate needs the owner,
   await shot(page, `138-estimate-boq-${info.project.name}`)
   await page.getByTestId('est-approve').click() // owner may approve under the minimum
   await page.getByTestId('est-send').click()
+  await page.getByTestId('doc-print').click()
+  await page.getByTestId('doc-close').click()
   await expect(page.locator('[data-testid=print-frame][data-doc=proposal]')).toHaveCount(1)
   await page.getByTestId('est-win').click()
   await page.getByTestId('estw-po').fill('PGPM/LOA/118')
@@ -2031,6 +2039,8 @@ test('payment reminders: final notice to a late payer puts the account on stop, 
   await expect(page.getByTestId('rem-preview')).toContainText('INV-')
   await page.getByTestId('rem-channel').selectOption('Letter')
   await page.getByTestId('rem-print').click()
+  await page.getByTestId('doc-print').click()
+  await page.getByTestId('doc-close').click()
   await expect(page.getByTestId('print-frame')).toHaveAttribute('data-doc', 'reminder')
   await page.getByTestId('rem-stop').check()
   await shot(page, `170-payment-reminders-${info.project.name}`)

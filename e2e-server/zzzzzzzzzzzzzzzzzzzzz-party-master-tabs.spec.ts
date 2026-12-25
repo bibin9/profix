@@ -43,8 +43,8 @@ test('Owner: a new UAE company customer, VAT registered: four segments on one pa
   await shot(page, 'pt-01-customer-basic-tab')
   // nothing filled: the message names every required field and they are marked where they are
   await dr(page).getByTestId('party-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Company name, Phone, TRN, Address line 1.')
-  await expect(dr(page).locator('.field-invalid')).toHaveCount(4)
+  await expect(toast(page)).toContainText('Fill in the required fields: Company name, Contact person, Phone, Email, TRN, Address line 1.')
+  await expect(dr(page).locator('.field-invalid')).toHaveCount(6)
   await shot(page, 'pt-02-customer-required-marked')
   await dr(page).getByTestId('party-name').fill(`Harbour Fitout LLC ${n}`)
   await dr(page).getByTestId('party-phone').fill('050 123 45'); await dr(page).getByTestId('party-phone').blur()
@@ -61,7 +61,7 @@ test('Owner: a new UAE company customer, VAT registered: four segments on one pa
   await expect(dr(page).getByTestId('party-trn-check')).toHaveCount(0)
   await dr(page).getByTestId('party-address').fill('Al Khan Tower 2, Corniche St')
   await dr(page).getByTestId('party-contact-title').selectOption('Mrs')
-  await dr(page).getByTestId('party-contact').fill('Noura Saeed')
+  await dr(page).getByTestId('party-contact').fill('Noura Saeed'); await dr(page).getByTestId('party-email').fill('noura@harbour.example')
   // the other segments hold the rest, on the same page
   await tab(page, 'address').click(); await dr(page).getByTestId('party-pobox').fill('54321'); await shot(page, 'pt-04-address-tab')
   await tab(page, 'tax').click(); await expect(dr(page).getByTestId('party-trade-licence')).toBeVisible(); await shot(page, 'pt-05-tax-tab')
@@ -87,7 +87,7 @@ test('Owner: an individual customer needs a title; a new title is added from the
   await expect(dr(page).getByTestId('party-trn')).toHaveCount(0)
   await dr(page).getByTestId('party-first-name').fill('Rashid')
   await dr(page).getByTestId('party-last-name').fill(`Al Falasi ${n}`)
-  await dr(page).getByTestId('party-phone').fill('055 765 4321')
+  await dr(page).getByTestId('party-phone').fill('055 765 4321'); await dr(page).getByTestId('party-email').fill('rashid@alfalasi.example'); await dr(page).getByTestId('party-address').fill('Villa 4, Al Barsha 2')
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText('Fill in the required fields: Title.')
   await shot(page, 'pt-09-individual-title-required')
@@ -120,7 +120,7 @@ test('Sales: a customer in India: calling code, currency and "Outside UAE" follo
   await expect(dr(page).getByTestId('party-trn')).toHaveCount(0)
   await expect(dr(page).locator('.field', { hasText: 'GSTIN' })).toBeVisible()
   await dr(page).getByTestId('party-foreign-tax').fill('27ABCDE1234F1Z5')
-  await dr(page).getByTestId('party-phone').fill('98450 12345')
+  await dr(page).getByTestId('party-phone').fill('98450 12345'); await dr(page).getByTestId('party-contact').fill('Anil Shah'); await dr(page).getByTestId('party-email').fill('anil@mumbaisigns.example')
   await expect(dr(page).getByTestId('party-phone-check')).toHaveCount(0)
   // a city outside the list is added with + New
   if (await dr(page).getByTestId('party-city').locator('option[value="Mumbai"]').count()) await dr(page).getByTestId('party-city').selectOption('Mumbai')
@@ -184,10 +184,14 @@ test('Owner: suppliers have the same segments; not registered needs the trade li
   expect(await find(page, 'suppliers', `Riyadh Steel Co ${n}`)).toMatchObject({ vatStatus: 'outside', vatTreatment: 'overseas', country: 'SA' })
 })
 
+const OLD = `Before The Status ${n}`
 test('Owner: a customer saved before opens with its gaps marked, and is saved once they are filled', async ({ page }) => {
   await signIn(page, 'layla')
+  // a customer from before the VAT status, as an import leaves it: no TRN and no address
+  const old = await page.request.post('/api/customers', { data: { name: OLD, contact: 'Mira Kapoor', phone: '+971 4 555 0162', email: 'mira@old.example', city: 'Dubai' } })
+  expect(old.status(), await old.text()).toBe(200); await page.reload()
   await page.goto('/#/crm/customers')
-  await page.getByPlaceholder('Filter this list…').fill('Desert Rose Interiors')
+  await page.getByPlaceholder('Filter this list…').fill(OLD)
   await page.locator('table.dt tbody tr').first().click()
   await page.getByRole('button', { name: 'Edit details' }).click()
   await expect(dr(page).getByTestId('party-old-gaps')).toContainText('Fill in TRN, Address line 1')
@@ -202,7 +206,7 @@ test('Owner: a customer saved before opens with its gaps marked, and is saved on
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText('Saved.')
   await shot(page, 'pt-18-old-customer-saved')
-  expect(await find(page, 'customers', 'Desert Rose Interiors')).toMatchObject({ vatStatus: 'registered', address: 'Al Quoz 3, Warehouse 14' })
+  expect(await find(page, 'customers', OLD)).toMatchObject({ vatStatus: 'registered', address: 'Al Quoz 3, Warehouse 14' })
 })
 
 test('Finance: a new bill from a supplier not registered for VAT says so', async ({ page }) => {

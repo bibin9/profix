@@ -1,3 +1,4 @@
+import { requireCustomerDetails } from '../customerDetails.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
@@ -148,25 +149,26 @@ export async function mailRoutes(app: FastifyInstance) {
 
     const { s, docNo } = await withCompany(db, p.companyId, async tx => {
       // the document must be this company's and one this person may open
-      let docNo = ''
+      let docNo = '', partyId = ''
       if (b.docType === 'quotation') {
-        const q = (await tx.query<{ doc_no: string; branch_id: string }>('SELECT doc_no, branch_id FROM quotation WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
+        const q = (await tx.query<{ doc_no: string; branch_id: string; customer_id: string }>('SELECT doc_no, branch_id, customer_id FROM quotation WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
         if (!q || !canBranch(p, q.branch_id)) throw notFound('Quotation')
-        docNo = q.doc_no
+        docNo = q.doc_no; partyId = q.customer_id
       } else if (b.docType === 'invoice') {
-        const v = (await tx.query<{ doc_no: string; branch_id: string }>('SELECT doc_no, branch_id FROM sales_invoice WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
+        const v = (await tx.query<{ doc_no: string; branch_id: string; customer_id: string }>('SELECT doc_no, branch_id, customer_id FROM sales_invoice WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
         if (!v || !canBranch(p, v.branch_id) || !(await docVisible(tx, p, 'sales_invoice', b.docId))) throw notFound('Invoice')
-        docNo = v.doc_no
+        docNo = v.doc_no; partyId = v.customer_id
       } else if (DOC_TABLE[b.docType]) {
         const t = DOC_TABLE[b.docType]!
-        const r = (await tx.query<{ doc_no: string; branch_id: string }>(`SELECT d.doc_no, ${t.branch} AS branch_id FROM ${t.table} WHERE d.company_id=$1 AND d.id=$2`, [p.companyId, b.docId])).rows[0]
+        const r = (await tx.query<{ doc_no: string; branch_id: string; customer_id: string | null }>(`SELECT d.doc_no, ${t.branch} AS branch_id, to_jsonb(d)->>'customer_id' AS customer_id FROM ${t.table} WHERE d.company_id=$1 AND d.id=$2`, [p.companyId, b.docId])).rows[0]
         if (!r || !canBranch(p, r.branch_id)) throw notFound(t.what)
-        docNo = r.doc_no
+        docNo = r.doc_no; partyId = r.customer_id ?? ''
       } else {
         const c = (await tx.query<{ name: string }>('SELECT name FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.docId])).rows[0]
         if (!c) throw notFound('Customer or supplier')
-        docNo = c.name
+        docNo = c.name; partyId = b.docId
       }
+      await requireCustomerDetails(tx, p.companyId, partyId)
       const recent = (await tx.query<{ n: string }>(`SELECT count(*) AS n FROM mail_log WHERE company_id=$1 AND user_id=$2 AND at > now() - interval '1 hour'`, [p.companyId, p.userId])).rows[0]!
       if (Number(recent.n) >= PER_HOUR) throw new HttpError(429, `You have sent ${PER_HOUR} emails in the last hour. Wait a little, then send again.`, 'rate_limited')
       return { s: await mailSettings(tx, p.companyId), docNo }
