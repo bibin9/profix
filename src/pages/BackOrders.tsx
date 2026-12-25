@@ -1,3 +1,5 @@
+import { useItemRate } from '../lib/priceTax'
+import { WithTax } from '../components/LinePrice'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
@@ -124,6 +126,7 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
   const [cost, setCost] = useState(String(r.lastSupplier?.cost ?? it?.cost ?? ''))
   const [fromWh, setFromWh] = useState(r.elsewhere[0]?.wh ?? '')
   const [expected, setExpected] = useState(r.expected ?? '')
+  const rateFor = useItemRate('buy', supplierId)
   const from = r.elsewhere.find(e => e.wh === fromWh)
   const title = pop.kind === 'po' ? `Raise a purchase order for ${r.sku}` : pop.kind === 'transfer' ? `Ask another warehouse for ${r.sku}` : `When is ${r.sku} expected?`
   const ok = pop.kind === 'po' ? !!supplierId && Number(cost) > 0 : pop.kind === 'transfer' ? !!fromWh : !!expected
@@ -131,10 +134,11 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
   return (
     <Modal title={title} onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !ok} onClick={() => void go()} data-testid="bo-save">{pop.kind === 'po' ? 'Raise PO' : pop.kind === 'transfer' ? 'Request transfer' : 'Save date'}</Btn></>}>
       <p className="small muted" data-testid="bo-pop-line">{r.soNo} · {r.customer} · {r.whName}: <b>{r.backOrdered} {r.uom}</b> of {r.sku} {r.name} waiting{r.allocated ? ` (${r.allocated} already held)` : ''}.</p>
+      <p><ItemFacts sku={r.sku} /></p>
       <div className="form-grid">
         {pop.kind === 'po' && <>
           <Field label="Supplier" required hint={r.lastSupplier ? 'Last bought from this supplier.' : undefined}><MasterSelect kind="supplier" noOpen value={supplierId} onChange={setSupplierId} testid="bo-supplier"><option value="">Choose a supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
-          <Field label="Unit cost (AED)" required><input className="amt" value={cost} onChange={e => setCost(e.target.value)} inputMode="decimal" data-testid="bo-cost" /></Field>
+          <Field label="Unit cost (AED)" required><input value={cost} onChange={e => setCost(e.target.value)} inputMode="decimal" data-testid="bo-cost" /><WithTax sku={r.sku} excl={cost.trim() === '' ? undefined : Number(cost)} rate={rateFor(r.sku)} onExcl={v => setCost(String(v))} testid="bo-cost-tax" /></Field>
           <Field label="Quantity"><input value={`${r.backOrdered} ${r.uom}`} readOnly /></Field>
         </>}
         {pop.kind === 'transfer' && <>
