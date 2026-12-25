@@ -26,11 +26,13 @@ const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr
  * Delete button is shown (UX review 11 Dec, problem 6: only the valid next step is a button): a short note gives the
  * reason and the records that block it, each a link to open it, and what to do instead where the screen says.
  */
-export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { type: string; id: string; onDeleted?: () => void
+export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }: { type: string; id: string; onDeleted?: () => void
   /** a row of a long list: the check runs when Delete is pressed, and a popup then confirms it or says what blocks it */
   lazy?: boolean; perm?: boolean
   /** UX review 11 Dec, problem 6: what to do instead when it can't be deleted, e.g. reverse a posted invoice with a credit note */
-  instead?: ReactNode }) {
+  instead?: ReactNode
+  /** one more line in the confirmation: what stays when this goes, e.g. a salesman's login */
+  also?: ReactNode }) {
   const { server, serverAct, closeDrawer, openDrawer, busy, idx } = useApp()
   // round 2 (11 Dec): the check is asked again whenever the books reload (a receipt, a cancel, a bill posted from the same
   // panel), so the note follows the document's state instead of the one it had when the panel opened ("the stock is on the
@@ -112,6 +114,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead }: { typ
       <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
       <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></>}>
       <p>Nothing uses {c.name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.</p>
+      {also && <p>{also}</p>}
     </Modal>}
   </>
 }
