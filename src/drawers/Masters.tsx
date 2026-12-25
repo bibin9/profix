@@ -3,7 +3,7 @@ import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
 import { usePendingFiles } from '../components/Attachments'
 import { KeptChange } from '../components/MasterApproval'
-import { keptItem, keptParty, salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, warehouseOnServer } from '../lib/server'
+import { keptItem, keptParty, salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, branchEditOnServer, warehouseEditOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, warehouseOnServer } from '../lib/server'
 import { syncCounterpart } from '../lib/counterparts'
 import { ss } from '../lib/tenants'
 import { useRef, useState } from 'react'
@@ -936,6 +936,30 @@ export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }
         <Field label="Branch" required={server}><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="wh-branch">{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
         <Field label="Warehouse code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
         <Field label="Warehouse name" wide required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" data-testid="wh-name" /></Field>
+      </div>
+    </Drawer>
+  )
+}
+/** Edit a branch or a warehouse. The code stays, and a warehouse stays in its branch: document numbers, stock and postings carry them. */
+export function LocationEdit({ of, id }: { of: 'branch' | 'warehouse'; id: string }) {
+  const { idx, busy, closeDrawer, serverAct, toast } = useApp()
+  const br = of === 'branch' ? idx.data.branches.find(b => b.id === id) : undefined, wh = of === 'warehouse' ? idx.data.warehouses.find(w => w.id === id) : undefined
+  const rec = br ?? wh
+  const [f, setF] = useState({ name: rec?.name ?? '', city: br?.city ?? '' })
+  if (!rec) return <Drawer title={br ? 'Edit branch' : 'Edit warehouse'}><p className="muted">{tx('This record was not found.')}</p></Drawer>
+  const save = () => {
+    const miss = missingFields(br ? [['Branch name', f.name], ['City / emirate', f.city]] : [['Warehouse name', f.name]])
+    if (miss.length) { toast('err', `Fill in the required fields: ${miss.join(', ')}.`); return }
+    void serverAct(() => br ? branchEditOnServer(id, f) : warehouseEditOnServer(id, f.name), tf('{name} saved.', { name: f.name.trim() })).then(r => { if (r) closeDrawer() })
+  }
+  const t = br ? 'br' : 'wh'
+  return (
+    <Drawer full cancel title={tf('Edit {name}', { name: rec.name })} footer={<Actions><Btn variant="primary" perm={['branches', 'create']} disabled={busy} data-testid={`${t}-edit-save`} onClick={save}>Save changes</Btn></Actions>}>
+      <div className="form-grid">
+        {wh && <Field label="Branch" hint="A warehouse stays in its branch, because its stock and postings are already there."><input value={idx.data.branches.find(b => b.id === wh.branchId)?.name ?? ''} disabled data-testid="wh-edit-branch" /></Field>}
+        <Field label={br ? 'Branch code' : 'Warehouse code'} hint="The code does not change, because saved documents carry it."><input value={rec.code} disabled data-testid={`${t}-edit-code`} /></Field>
+        <Field label={br ? 'Branch name' : 'Warehouse name'} required><input value={f.name} maxLength={120} onChange={e => setF({ ...f, name: e.target.value })} data-testid={`${t}-edit-name`} /></Field>
+        {br && <Field label="City / emirate" required><input value={f.city} maxLength={80} onChange={e => setF({ ...f, city: e.target.value })} data-testid="br-edit-city" /></Field>}
       </div>
     </Drawer>
   )

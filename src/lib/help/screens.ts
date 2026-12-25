@@ -1312,6 +1312,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'projects:list': { purpose: 'Jobs for customers: tasks, hours, materials used, what has been billed and the margin so far.', steps: [
     { title: 'Run a project', clicks: [
       { do: 'Click New project, choose the customer and billing (by hour or by stage) and click Create project.' },
+      { do: 'To correct a project, open it and click Edit. What its invoices already use, such as the customer, stays.' },
       { do: 'Open a project to see cost against budget and invoice unbilled hours or a stage.' },
       { do: 'Click Issue materials to take goods from a store for the project. Goods you buy for it come into the store first.', see: 'Stock goes down, and the cost shows under Materials and in the margin.' },
     ] },
@@ -1325,6 +1326,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
   'projects:timesheets': { purpose: 'Hours people spend on projects. Billable hours are invoiced from the project.', steps: [
     { title: 'Log time', clicks: [{ do: 'Click Log time, choose the project and task, type the hours and click Save.' }] },
+    { title: 'Correct hours', clicks: [{ do: 'Click Edit on the line, change it and click Save changes. Hours already invoiced, or from a site muster, have no Edit.' }] },
   ], flows: ['estimate-to-invoice'], terms: ['Timesheet'] },
   'projects:service': { purpose: 'Customer faults and maintenance visits, with warranty checked from the serial number.', steps: [
     { title: 'Handle a call', clicks: [
@@ -1337,6 +1339,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Add a location', clicks: [
       { do: 'Click New branch for a new place of business, then New warehouse for each store room or shop in it.' },
       { do: 'Click View stock on a warehouse to see what it holds.' },
+      { do: 'Click Edit beside a branch or warehouse to correct its name. The code does not change.' },
     ] },
   ], terms: ['Branch', 'Warehouse'] },
   'settings:company': { purpose: 'Your company details, brand colour, industry and edition. Details appear on printed invoices and reports.', steps: [

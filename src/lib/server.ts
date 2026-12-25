@@ -1037,6 +1037,8 @@ export const journalOnServer = (j: { date: string; narration: string; branchId?:
 /** The modules the server knows for permissions; other screens follow these. */
 export const SERVER_MODULES = ['reports', 'inventory', 'procurement', 'sales', 'finance', 'crm', 'hr', 'projects', 'manufacturing', 'branches', 'settings'] as const
 export const branchOnServer = (b: { code: string; name: string; city: string }) => api<{ id: string }>('POST', '/branches', { code: b.code.trim(), name: b.name.trim(), city: b.city.trim() })
+export const branchEditOnServer = (id: string, b: { name: string; city: string }) => api<{ ok: true }>('PATCH', `/branches/${id}`, { name: b.name.trim(), city: b.city.trim() })
+export const warehouseEditOnServer = (id: string, name: string) => api<{ ok: true }>('PATCH', `/warehouses/${id}`, { name: name.trim() })
 export const warehouseOnServer = (w: { code: string; name: string; branchId: string }) => api<{ id: string }>('POST', '/warehouses', { code: w.code.trim(), name: w.name.trim(), branchId: w.branchId })
 /** A new ledger account. Leave the code out and the server gives it the next code of its group. */
 export const accountOnServer = (a: { code?: string; name: string; type: AccountType; groupId?: string }) => api<{ code: string }>('POST', '/accounts', { ...(a.code?.trim() ? { code: a.code.trim() } : {}), name: a.name.trim(), type: a.type, ...(a.groupId ? { groupId: a.groupId } : {}) })
@@ -2148,20 +2150,24 @@ export interface SProjInvoice { projectId: string; invoiceId: string; invoiceNo:
 export interface SProject {
   id: string; no: string; name: string; customerId: string; customerName: string; branchId: string; branchName: string; managerId: string | null; managerName: string | null
   start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string | null; status: 'Open' | 'On hold' | 'Completed'
+  /** changes with every save */ rev: string; /** what its estimate, invoices or stock entries already use */ locks: ('customer' | 'branch' | 'billing')[]
   hours: string; billableHours: string; unbilledHours: string; tasks: number; done: number; progress: number; estHours: string; billed: string; toBill: string
   labour: string | null; /** goods issued to it, less what came back; null when the role may not see stock cost */ materials: string | null; margin: string | null; budgetUsed: number | null; invoices: SProjInvoice[]; actions: string[]
 }
 export interface SProjTask { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string }
-export interface STimeEntry { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string | null }
+export interface STimeEntry { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string | null
+  rev: string; source: 'checkin' | 'muster' | null; canEdit: boolean }
 export interface SProjMaterial { projectId: string; id: string; no: string; date: string; note: string; purpose: 'issue' | 'receipt'; value: string | null; lines: { sku: string; name: string; qty: number; value: number | null }[] }
 export interface SProjects { rows: SProject[]; tasks: SProjTask[]; entries: STimeEntry[]; materials: SProjMaterial[]; employees: { id: string; name: string; department: string; designation: string }[]; canCreate: boolean; canPost: boolean; seesCost: boolean; customers?: { id: string; name: string }[] }
 export const openProjectsOnServer = () => api<{ id: string; no: string; name: string; customerName: string; branchId: string }[]>('GET', '/projects/open')
 export const projectsOnServer = () => api<SProjects>('GET', '/projects')
 export const projectOnServer = (b: { name: string; customerId: string; branchId: string; managerId?: string; start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string }) => api<{ id: string; no: string }>('POST', '/projects', b)
+export const projectEditOnServer = (id: string, b: { rev: string; name: string; customerId: string; branchId: string; managerId?: string; start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost?: string }) => api<{ id: string; no: string }>('PUT', `/projects/${id}`, b)
 export const projectStatusOnServer = (id: string, status: SProject['status']) => api<{ id: string }>('POST', `/projects/${id}/status`, { status })
 export const projectTaskOnServer = (id: string, b: { title: string; empId?: string; due: string; estHours: string }) => api<{ id: string; no: string }>('POST', `/projects/${id}/tasks`, b)
 export const taskStatusOnServer = (id: string, status: SProjTask['status']) => api<{ id: string }>('POST', `/project-tasks/${id}/status`, { status })
 export const logTimeOnServer = (b: { projectId: string; taskId?: string; empId: string; date: string; hours: string; billable: boolean; note: string }) => api<{ id: string; hours: string }>('POST', '/timesheets', b)
+export const timeEditOnServer = (id: string, b: { rev: string; projectId: string; taskId?: string; empId: string; date: string; hours: string; billable: boolean; note: string }) => api<{ id: string; hours: string }>('PUT', `/timesheets/${id}`, b)
 export const billProjectOnServer = (id: string, b: { percent?: string }) => api<{ invoiceId: string; invoiceNo: string; total: string; hours: string | null; percent: string | null }>('POST', `/projects/${id}/bill`, b)
 
 /* ---------------- departments and job titles (full test 9 Dec) ---------------- */

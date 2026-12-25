@@ -17,7 +17,7 @@ export function CustomFieldsSection({ doctype, id, perm }: { doctype: CFDoctype;
   const set = (k: string, x: string | boolean) => setEdit({ ...v, [k]: x })
   const missing = missingRequired(idx.data, doctype, id)
   return (
-    <Section title="More details" actions={edit ? undefined : (perm && can(perm[0], perm[1]) ? <button className="link small" onClick={() => setEdit({ ...saved })} data-testid="cf-edit">{tx('Edit')}</button> : undefined)}>
+    <Section title="More details" actions={edit ? undefined : (perm && can(perm[0], perm[1]) ? <button className="btn btn-sm btn-edit" onClick={() => setEdit({ ...saved })} data-testid="cf-edit">{tx('Edit')}</button> : undefined)}>
       {missing.length > 0 && !edit && <p className="small warn-text">Required but empty: {missing.map(f => f.label).join(', ')}</p>}
       {edit ? <>
         <div className="form-grid" data-testid="cf-form">
