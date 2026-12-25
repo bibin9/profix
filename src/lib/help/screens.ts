@@ -1359,7 +1359,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:workflows': { purpose: 'Design approval stages: who approves, in what order, from what amount. Enterprise only.', steps: [
     { title: 'Create a workflow', clicks: [{ do: 'Click New workflow, choose the document, the amount it applies from and add stages with approver roles. Switch it on.' }] },
   ], terms: ['Approval'] },
-  'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. Only with the server.', steps: [
+  'settings:process': { purpose: 'Set how sales, purchases and stock transfers run in your company: which steps are used, what needs approval and by whom, and the rules on the way. One screen, for the company or for one branch or department. Nothing changes for users until you publish, and documents already in progress keep the setup they started with. A new delivery note, invoice, goods receipt or bill follows the approval rules live when it is submitted, even when its order is older. Only with the server.', steps: [
     { title: 'Choose the flow and who it applies to', clicks: [
       { do: 'Click Sales, Purchase, Stock transfer or Accounts, stock and staff entries, or pick a document in the Documents list to go straight to its approval rules. Leave Applies to on Company, or pick "+ New setup for a branch or department…" to give one branch or department its own setup.', see: 'The steps of the flow, top to bottom, as they run today.' },
     ] },

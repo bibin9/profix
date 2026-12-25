@@ -9,11 +9,17 @@ import { readFileOnServer, type FileKind, type FileRead, type Override, type Set
 
 /* Workflow Studio: publishing a draft now or at a set date and time (23 Dec), and reading a workflow from a file. */
 
+/** Orders keep their setup, but what is made from them later is a document of its own (QA report 23 Dec, fault 2). */
+const LATER_PAPERS: Partial<Record<Template['flow'], string>> = {
+  sales: 'A new delivery note or invoice follows the approval rules live when it is submitted, even when its order is older.',
+  purchase: 'A new goods receipt or supplier bill follows the approval rules live when it is submitted, even when its order is older.',
+}
+
 /** A date and time picked on the screen are UAE time, wherever the browser is. */
 const uae = (day: string, time: string) => new Date(`${day}T${time}:00+04:00`)
 const YEAR = 366 * 86_400_000
 
-export function PublishPop({ scope, flowLabel, busy, set, onClose, onPublish, onSchedule }: { scope: string; flowLabel: string; busy: boolean; /** the time and note already set, to change them */ set?: { at: string; note: string }
+export function PublishPop({ scope, flow, flowLabel, busy, set, onClose, onPublish, onSchedule }: { scope: string; flow: Template['flow']; flowLabel: string; busy: boolean; /** the time and note already set, to change them */ set?: { at: string; note: string }
   onClose: () => void; onPublish: (note: string) => Promise<void>; onSchedule: (note: string, at: string) => Promise<void> }) {
   const [note, setNote] = useState(set?.note ?? '')
   const [later, setLater] = useState(!!set)
@@ -24,6 +30,7 @@ export function PublishPop({ scope, flowLabel, busy, set, onClose, onPublish, on
   return (
     <Modal title={set ? tx('Change the time') : tf('Publish {flow} setup', { flow: flowLabel.toLowerCase() })} onClose={onClose} actions={<><Btn variant="primary" disabled={wait} onClick={() => void (later ? onSchedule(note.trim(), at!.toISOString()) : onPublish(note.trim()))} data-testid="ps-publish-save">{later ? tx('Set the time') : tx('Publish')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <p>{tfParts<React.ReactNode>(later ? 'This applies to {scope} for documents started from that time on.' : 'This applies to {scope} for documents started from now on.', { scope: <b key="scope">{scope}</b> }).map((x, i) => <Fragment key={i}>{x}</Fragment>)} {tx('Documents already in progress keep the setup they started with. The change is recorded in the audit log.')}</p>
+      {LATER_PAPERS[flow] && <p data-testid="ps-publish-older">{tx(LATER_PAPERS[flow])}</p>}
       <Field label="What changed?" required wide hint={tx('A few words for the version history')}><input value={note} onChange={e => setNote(e.target.value)} maxLength={300} placeholder={tx('e.g. Orders above AED 50,000 need Finance approval')} data-testid="ps-publish-note" /></Field>
       {!set && <p className="ps-when"><span className="seg" role="group" aria-label={tx('When to publish')}>
         <button type="button" className={later ? '' : 'on'} aria-pressed={!later} onClick={() => setLater(false)} data-testid="ps-publish-now">{tx('Now')}</button>
