@@ -31,7 +31,6 @@ const fresh = async (page: Page, hash = '/#/') => { await page.goto(hash); await
 const profileOf = async (page: Page, type: 'customers' | 'suppliers', name: string) => {
   await fresh(page, `/#/masters/${type}`)
   await page.getByRole('row', { name: new RegExp(name) }).first().click()
-  await page.getByTestId('party-profile').click()
   await expect(drawer(page).getByTestId('profile')).toBeVisible()
 }
 

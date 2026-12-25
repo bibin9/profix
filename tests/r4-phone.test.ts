@@ -54,9 +54,9 @@ test('phone CSS: list cards put the open button at the right with no divider, an
 })
 
 test('customer and supplier panel: Transactions stack as cards on a phone and keep the wide column on a desktop', () => {
-  assert.match(profile, /<div className="dt-scroll"><table className="dt dt-stack" id="profile-tx"/)
+  assert.match(readFileSync('src/drawers/ProfileParts.tsx', 'utf8'), /<div className="dt-scroll"><table className="dt dt-stack" id="profile-tx"/)
   // round 4: the heading is translated, so it may start with tx('Transactions')
-  assert.match(profile, /<div className="profile-side">[\s\S]*Bank details[\s\S]*<\/div>\s*<Section title=\{`(Transactions|\$\{tx\('Transactions'\)\})/)
+  assert.match(profile, /<div className="profile-side"[\s\S]*Bank details[\s\S]*<\/div>\s*<div className="profile-main">\s*<div data-seg="tx"><Transactions /)
   assert.match(css, /\.profile-side \{ display: flex; flex-direction: column;/)
 })
 

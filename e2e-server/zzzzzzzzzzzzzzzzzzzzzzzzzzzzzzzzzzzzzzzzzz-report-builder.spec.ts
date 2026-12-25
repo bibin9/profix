@@ -86,6 +86,29 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await shot(page, `r4-${tag}-save`)
       await page.getByTestId('rb-save-confirm').click()
       await expect(page.getByTestId('rb-name')).toHaveCount(0, { timeout: 15_000 })
+      // 25 Dec: saving opens Report Library on Saved reports, with the report in its folder, and the message names both
+      await expect(page).toHaveURL(/reports\/report-hub/)
+      await expect(page.getByTestId(`lib-folder-${folder}`).getByTestId(`lib-saved-${name}`)).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator('.toast', { hasText: folder })).toContainText(lang === 'en' ? 'Report Library › Saved reports' : 'مكتبة التقارير')
+      await expect(page.getByText('All reports', { exact: false })).toHaveCount(0)
+      // on a phone the page moves down to the fold, far enough from the top to clear the header (which slides away going down)
+      if (phone) await expect.poll(async () => { const y = (await page.getByTestId('hub-acc-saved').boundingBox())!.y; return y > 140 && y < 240 }, { timeout: 5_000 }).toBe(true)
+      await expect(page.getByTestId(`lib-saved-${name}`)).toBeInViewport({ timeout: 5_000 })
+      await shot(page, `find-${tag}-1-after-save`)
+      // the search finds the folder by its name, and the report by its own; a word that is in neither finds nothing
+      const search = page.getByTestId('hub-search'), panel = page.getByTestId('lib-saved')
+      await search.fill(`older ${who}-${lang}-${dev}`.toUpperCase())
+      await expect(panel).toHaveCount(1)
+      await expect(panel.getByTestId(`lib-folder-${folder}`).getByTestId(`lib-saved-${name}`)).toBeVisible()
+      await expect(page.getByTestId('hub-empty')).toHaveCount(0)
+      if (!phone) await expect(page.getByTestId('hub-panel').locator('h2')).toContainText('1 ')
+      await shot(page, `find-${tag}-2-search-folder`)
+      await search.fill(`atrix ${tag}`)
+      await expect(panel.getByTestId(`lib-saved-${name}`)).toBeVisible()
+      await search.fill('zzqq nothing')
+      await expect(panel).toHaveCount(0)
+      if (!phone) await expect(page.getByTestId('hub-empty')).toBeVisible()
+      await search.fill('')
       // Report library › Saved reports: the report sits in its folder
       await savedTab(page, phone)
       const box = page.getByTestId(`lib-folder-${folder}`)
@@ -102,6 +125,13 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await box2.getByTestId(`lib-move-${name}`).selectOption('')
       await expect(page.getByTestId('lib-folder-none').getByTestId(`lib-saved-${name}`)).toBeVisible({ timeout: 15_000 })
       await expect(box2).toContainText(lang === 'en' ? 'Empty.' : 'فارغ')
+      // an empty folder is found by its name too
+      await page.getByTestId('hub-search').fill(folder)
+      await expect(page.getByTestId('lib-saved').getByTestId(`lib-folder-${folder} 2`)).toBeVisible()
+      await expect(page.getByTestId(`lib-saved-${name}`)).toHaveCount(0)
+      if (!phone) await expect(page.getByTestId('hub-panel').locator('h2')).toHaveText(lang === 'en' ? '1 folder found' : /مجلد/)
+      await shot(page, `find-${tag}-3-empty-folder`)
+      await page.getByTestId('hub-search').fill('')
       // open it again: the builder shows the matrix it was saved with
       await page.getByTestId(`lib-saved-${name}`).click()
       await expect(page.getByTestId('rb-matrix-chip')).toBeVisible({ timeout: 15_000 })
@@ -126,8 +156,9 @@ test('who sees what: a shared report for everyone, a private one for its maker o
   test.setTimeout(180_000)
   const a = await open(browser, 'desktop')
   await signIn(a.page, 'layla', 'en')
-  await a.page.goto('/#/reports/builder')
   for (const [n, vis] of [['Shared by Layla', 'global'], ['Private to Layla', 'private']] as const) {
+    // each save opens Report Library, so the builder is opened again for the next one
+    await a.page.goto('/#/reports/builder')
     await a.page.getByTestId('rb-save').click()
     await a.page.getByTestId('rb-name').fill(n)
     if (await a.page.getByTestId('rb-save-new').count()) { await a.page.getByTestId('rb-name').fill(n); await a.page.getByTestId(`rb-vis-${vis}`).check(); await a.page.getByTestId('rb-save-new').click() }

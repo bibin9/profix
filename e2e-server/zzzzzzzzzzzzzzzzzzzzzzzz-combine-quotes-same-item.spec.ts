@@ -27,7 +27,6 @@ const quote = async (page: Page, lines: object[]) => { const q = await post(page
 const openCombine = async (page: Page) => {
   await fresh(page, '/#/masters/customers')
   await page.getByRole('row', { name: new RegExp(CUST) }).first().click()
-  await page.getByTestId('party-profile').click()
   await drawer(page).getByTestId('pending-quotes-party').click()
   await expect(drawer(page).getByTestId('quote-multi-list')).toBeVisible()
 }
