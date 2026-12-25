@@ -1,9 +1,13 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'after-a-rejection': 'Most networks refuse a corrected document under the ID that was rejected. Untick it only if your provider\'s documentation says to keep the same ID.',
+  'api-address': 'The web address of your provider\'s API, without the path of each call. It starts with https:// and is in the provider\'s API documentation.',
   'carried-on': 'The part of those at the step before that went on to this step. Deals opened without a lead are not in it at the step where they join.',
   'cities': 'The cities or emirates this rule is for, with a comma between them. Capital letters do not matter. Empty: any city.',
   'days-before': 'How many days before the date PROfix acts, such as 3 days before a quotation expires.',
   'estimated-value-from': 'Only leads worth at least this much. Empty: any value.',
+  'how-the-xml-is-sent': 'Whether the provider takes the XML inside a JSON message or as the message itself. Its API documentation shows an example of the send call.',
+  'key-header': 'The name of the header the provider expects its key in, such as X-Api-Key.',
   'kind-of-follow-up': 'What is planned for the salesperson: a call, a visit, a meeting, an email or another task. They can change it.',
   'customer-rating': 'How happy the customer is with the way the complaint was handled, from 1 to 5 stars. Leave it empty if you could not ask.',
   'hours-after-its-time': 'How many hours after the time to resolve has passed the manager gets the message. 0 is at once.',

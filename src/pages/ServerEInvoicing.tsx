@@ -6,14 +6,16 @@ import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, EmptyState } from '../components/ui'
 import { cx, downloadText, fmtAED, fmtDate, today } from '../lib/util'
-import { t as tr } from '../lib/i18n'
+import { t as tr, tf } from '../lib/i18n'
+import { onReceivedEInvoices } from '../lib/einvReceived'
+import { EInvReceived } from '../components/EInvReceived'
 import { EInvSendBox, EInvConnectionSetup, einvTone } from '../components/EInvSend'
 
 /* E-invoicing on the server, "ready to send" (the owner's choice, 9 Dec): the ASP the company appointed, the seller details
    PINT AE needs, the go-live date and each customer's Peppol status are saved on the server, and every invoice and credit
-   note is checked against the mandatory fields. There is no Send button: nothing leaves PROfix until a real ASP account and
-   its API key are connected, so no document ever shows a status it has not reached. */
-type Tab = 'documents' | 'customers' | 'setup'
+   note is checked against the mandatory fields. Nothing leaves PROfix until a provider's account and its key are connected in
+   Setup and sending is switched on, so no document ever shows a status it has not reached. */
+type Tab = 'documents' | 'received' | 'customers' | 'setup'
 const blank = (): SEInvSettings => ({ asp: 'wafeq', appointed: false, licenceNo: '', licenceType: 'TL', legalName: '', address: '', city: '', emirate: '', goLive: null, tallyCompany: '', tallySalesLedger: 'Sales', tallyVatLedger: 'Output VAT @ 5%' })
 
 export function ServerEInvoicingPage() {
@@ -21,6 +23,8 @@ export function ServerEInvoicingPage() {
   const [d, setD] = useState<SEInvoicing | null>(null)
   const [tab, setTab] = useState<Tab | null>(null)
   useEffect(() => { eInvoicingOnServer().then(setD, () => setD(null)) }, [idx.data])
+  // a notification of supplier e-invoices opens their tab
+  useEffect(() => onReceivedEInvoices(() => setTab('received')), [])
   if (!d) return <div><PageHeader title="E-Invoicing" /><p className="muted">Loading…</p></div>
   const t = tab ?? (d.settings ? 'documents' : 'setup')
   const ready = d.docs.filter(x => x.ready).length, fix = d.docs.length - ready
@@ -28,7 +32,8 @@ export function ServerEInvoicingPage() {
     <div>
       <PageHeader title="E-Invoicing" subtitle={<span className="muted">UAE e-invoicing (Peppol PINT AE) through your Accredited Service Provider. Set up the details every e-invoice needs; each invoice and credit note is checked against the Ministry of Finance's mandatory fields, with the fix for anything missing.</span>} />
       {/* step 3B (21 Dec): once sending is on, the banner says where documents go; off, it reads as before */}
-      {d.connection?.sending && !d.connection.tally ? <div className="einv-banner small" role="status" data-testid="einv-test-sending"><PlugZap size={15} aria-hidden /> <b>{tr('Sending to the test connection.')}</b> {tr('Nothing leaves PROfix: it checks each document as an ASP would, and every status it gives is marked as a test. Your ASP is connected once it is chosen and its sandbox key arrives.')}</div>
+      {d.connection?.sending && !d.connection.tally && d.connection.provider === 'http' ? <div className="einv-banner small" role="status" data-testid={d.connected ? 'einv-live' : 'einv-sandbox'}><PlugZap size={15} aria-hidden /> <b>{tf(d.connected ? 'Connected to {name}.' : 'Sending to the test system (sandbox) of {name}.', { name: d.connection.providerName })}</b> {tr(d.connected ? 'Documents sent from here are real e-invoices: delivered over Peppol and reported to the FTA.' : 'Every status is marked as a test, and nothing counts for Peppol or the FTA.')}</div>
+      : d.connection?.sending && !d.connection.tally ? <div className="einv-banner small" role="status" data-testid="einv-test-sending"><PlugZap size={15} aria-hidden /> <b>{tr('Sending to the test connection.')}</b> {tr('Nothing leaves PROfix: it checks each document as an ASP would, and every status it gives is marked as a test. Your ASP is connected once it is chosen and its sandbox key arrives.')}</div>
       : <div className="einv-banner small" role="status" data-testid="einv-not-connected"><PlugZap size={15} aria-hidden /> {d.settings?.asp === 'tally'
         ? <><b>Sending through TallyPrime.</b> Tally takes the ready invoices and credit notes from the voucher feed (or the file below) and its own e-invoicing sends them. Nothing is sent to Peppol or the FTA from PROfix itself.</>
         : <><b>Ready to send, not sending.</b> Nothing is sent to an ASP, Peppol or the FTA from here until your ASP account and its API key are connected. {d.settings ? `Appointed ASP: ${d.asps.find(a => a.id === d.settings!.asp)?.name}.` : 'Choose your ASP under Setup.'}</>}</div>}
@@ -39,10 +44,11 @@ export function ServerEInvoicingPage() {
         <Kpi icon={<FileText size={18} />} label="Need a PDF copy" value={String(d.docs.filter(x => x.pdfCopy).length)} sub="buyer not on Peppol, or export" />
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">
-        {(['documents', 'customers', 'setup'] as Tab[]).map(k => <button key={k} role="tab" aria-selected={t === k} className={cx(t === k && 'on')} onClick={() => setTab(k)} data-testid={`einv-tab-${k}`}>{k === 'documents' ? 'Documents' : k === 'customers' ? 'Customers' : 'Setup'}</button>)}
+        {(['documents', 'received', 'customers', 'setup'] as Tab[]).map(k => <button key={k} role="tab" aria-selected={t === k} className={cx(t === k && 'on')} onClick={() => setTab(k)} data-testid={`einv-tab-${k}`}>{k === 'documents' ? 'Documents' : k === 'received' ? 'Received' : k === 'customers' ? 'Customers' : 'Setup'}</button>)}
       </div></div>
       {t === 'documents' && d.settings?.asp === 'tally' && <TallyDownload d={d} />}
       {t === 'documents' && <Documents d={d} />}
+      {t === 'received' && <EInvReceived c={d.connection ?? null} canEdit={d.canEdit} onSetup={() => setTab('setup')} />}
       {t === 'customers' && <Customers d={d} />}
       {t === 'setup' && <Setup d={d} onSaved={() => setTab('documents')} />}
     </div>
@@ -66,10 +72,10 @@ function Documents({ d }: { d: SEInvoicing }) {
         empty={<EmptyState title="No documents to check">Invoices and credit notes dated from the go-live date appear here.</EmptyState>} /></div>
     </Section>
     {x && <Section title={`${x.no} · ${x.customer} · ${fmtAED(x.total)}`} actions={<Btn icon={<FileCode2 size={15} />} onClick={() => xml(x.kind, x.id, x.no)} data-testid="einv-xml">Download PINT AE XML</Btn>}>
-      {x.ready ? <p className="small" data-testid="einv-doc-ready"><CheckCircle2 size={14} aria-hidden /> Every mandatory field is there. {d.settings?.asp === 'tally' ? 'It is in the Tally voucher feed, and Tally sends it.' : x.send?.status ? '' : d.connection?.sending ? tr('Press Send to hand it to the test connection.') : 'It will go to the ASP once the account is connected.'}</p>
+      {x.ready ? <p className="small" data-testid="einv-doc-ready"><CheckCircle2 size={14} aria-hidden /> Every mandatory field is there. {d.settings?.asp === 'tally' ? 'It is in the Tally voucher feed, and Tally sends it.' : x.send?.status ? '' : d.connection?.sending ? tr(d.connection.provider === 'http' ? 'Press Send to hand it to the provider.' : 'Press Send to hand it to the test connection.') : 'It will go to the ASP once the account is connected.'}</p>
         : <div className="einv-issues" role="alert" data-testid="einv-issues"><b><AlertTriangle size={15} aria-hidden /> Fix these before it can be sent:</b><ul>{x.issues.map((i, n) => <li key={n}><b>{i.field}</b>: {i.message} <span className="muted">{i.fix}</span></li>)}</ul></div>}
       {x.pdfCopy && <p className="small einv-pdf"><FileText size={14} aria-hidden /> The buyer is not on Peppol (or is an export buyer): the e-invoice goes to the FTA only, so also give them the printed tax invoice.</p>}
-      {x.send && d.connection && !d.connection.tally && <EInvSendBox kind={x.kind} docId={x.id} no={x.no} send={x.send} blocked={d.connection.blocked} />}
+      {x.send && d.connection && !d.connection.tally && <EInvSendBox kind={x.kind} docId={x.id} no={x.no} send={x.send} blocked={d.connection.blocked} sandbox={d.connection.provider === 'http'} />}
     </Section>}
   </>
 }
@@ -113,9 +119,9 @@ function Setup({ d, onSaved }: { d: SEInvoicing; onSaved: () => void }) {
           <Field label="Tally output VAT ledger" required hint="Spelt as in Tally."><input value={f.tallyVatLedger} disabled={ro} onChange={e => set({ tallyVatLedger: e.target.value })} data-testid="einv-tally-vat" /></Field>
         </>}
       </div>
-      <p className="small muted">{d.asps.find(a => a.id === f.asp)?.price}. {f.asp === 'tally'
+      {!(f.asp !== 'tally' && d.connection?.provider === 'http') && <p className="small muted">{d.asps.find(a => a.id === f.asp)?.price}. {f.asp === 'tally'
         ? 'Customers are matched to Tally ledgers by name, so keep each customer ledger in Tally named as the customer is here.'
-        : 'Connecting the account (API key) is done once the ASP contract is signed; until then nothing is sent.'}</p>
+        : 'Connecting the account (API key) is done once the ASP contract is signed; until then nothing is sent.'}</p>}
       {d.canEdit && changed && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => eInvSettingsOnServer(f), 'E-invoicing setup saved. Every document is checked against it.').then(r => { if (r) onSaved() })} data-testid="einv-save">Save setup</Btn>}
       {!d.canEdit && <p className="small muted">Only Finance can change the setup.</p>}
       {d.settings?.asp === 'tally' && <TallyFeed d={d} />}
@@ -180,11 +186,11 @@ export function ServerEInvoicePanel({ kind, docId }: { kind: 'invoice' | 'credit
         {!c.configured ? <p className="small muted">E-invoicing is not set up yet. <button className="link" onClick={open}>Set it up</button></p>
           : c.beforeGoLive ? <p className="small muted" data-testid="einv-before">Dated before e-invoicing goes live on {fmtDate(c.goLive ?? today())}, so it is not sent.</p>
             : <>
-              {c.ready ? <p className="small">{c.tally ? 'Every mandatory field is there. It is in the Tally voucher feed; Tally sends it from its own e-invoicing.' : c.send?.status ? tr('Every mandatory field is there.') : c.connection?.sending ? tr('Every mandatory field is there. Press Send to hand it to the test connection.') : `Every mandatory field is there. It goes to ${c.asp ?? 'the ASP'} once the account is connected; nothing has been sent yet.`}</p>
+              {c.ready ? <p className="small">{c.tally ? 'Every mandatory field is there. It is in the Tally voucher feed; Tally sends it from its own e-invoicing.' : c.send?.status ? tr('Every mandatory field is there.') : c.connection?.sending ? tr(c.connection.provider === 'http' ? 'Every mandatory field is there. Press Send to hand it to the provider.' : 'Every mandatory field is there. Press Send to hand it to the test connection.') : `Every mandatory field is there. It goes to ${c.asp ?? 'the ASP'} once the account is connected; nothing has been sent yet.`}</p>
                 : <div className="einv-issues" role="alert"><b><AlertTriangle size={15} aria-hidden /> Fix these before it can be sent:</b><ul>{c.issues.map((i, n) => <li key={n}><b>{i.field}</b>: {i.message} <span className="muted">{i.fix}</span></li>)}</ul></div>}
               {c.pdfCopy && <p className="small einv-pdf"><FileText size={14} aria-hidden /> The buyer is not on Peppol (or is an export buyer): also give them the printed tax invoice.</p>}
               <p className="small muted">Buyer endpoint <code>{c.endpoint}</code> · transaction type <code>{c.transactionType}</code></p>
-              {c.send && !c.tally && (c.send.status || c.connection?.sending) && <EInvSendBox kind={kind} docId={docId} send={c.send} blocked={c.connection?.blocked ?? ''} />}
+              {c.send && !c.tally && (c.send.status || c.connection?.sending) && <EInvSendBox kind={kind} docId={docId} send={c.send} blocked={c.connection?.blocked ?? ''} sandbox={c.connection?.provider === 'http'} />}
             </>}
       </div>
     </Section>

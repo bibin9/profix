@@ -8,13 +8,21 @@ import { EINVSEND_AR } from '../src/lib/i18n-einvsend'
 /* Report step 3B (21 Dec): the e-invoice status, Send, Send again and Check status, and the connection in Setup. */
 const src = readFileSync(new URL('../src/components/EInvSend.tsx', import.meta.url), 'utf8')
 const page = readFileSync(new URL('../src/pages/ServerEInvoicing.tsx', import.meta.url), 'utf8')
-const server = readFileSync(new URL('../server/src/routes/einvSend.ts', import.meta.url), 'utf8') + readFileSync(new URL('../server/src/einvAsp.ts', import.meta.url), 'utf8')
+/* 25 Dec: the provider's setup and the e-invoices received are part of the same screens */
+const more = ['../src/components/EInvProvider.tsx', '../src/components/EInvReceived.tsx'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+const server = readFileSync(new URL('../server/src/routes/einvSend.ts', import.meta.url), 'utf8') + readFileSync(new URL('../server/src/einvAsp.ts', import.meta.url), 'utf8') + readFileSync(new URL('../server/src/einvWork.ts', import.meta.url), 'utf8')
 
 test('every word put through the translation on the new parts has Arabic', () => {
-  const said = [...src.matchAll(/\bt[f]?\('((?:[^'\\]|\\.)+)'/g), ...page.matchAll(/\btr\('((?:[^'\\]|\\.)+)'/g)].map(m => m[1]!)
+  const said = [...`${src}\n${more}`.matchAll(/\bt[f]?\('((?:[^'\\]|\\.)+)'/g), ...page.matchAll(/\btr\('((?:[^'\\]|\\.)+)'/g)].map(m => m[1]!)
   const both = [...src.matchAll(/\bt\([a-zA-Z.!? ]+\? '([^']+)' : '([^']+)'\)/g)].flatMap(m => [m[1]!, m[2]!])
+  // every sentence, however the choice between them is written, and every field, title and state of the new parts
+  const plain = (x: string) => x.replace(/\\'/g, "'")
+  const wide = [...`${src}\n${more}\n${page.slice(page.indexOf('einv-live') - 200, page.indexOf('einv-not-connected'))}`.matchAll(/'((?:[A-Z]|\{no\}|\{n\})(?:[^'\\\n]|\\.)*[ .)](?:[^'\\\n]|\\.)*)'/g)].map(m => plain(m[1]!)).filter(x => !/^(X-|Try-)/.test(x))
+  const fields = [...`${src}\n${more}`.matchAll(/(?:<Field label|title)="([^"]+)"/g), ...more.matchAll(/label: '([^']+)'/g)].map(m => m[1]!)
+  const missingWide = [...new Set([...wide, ...fields])].filter(k => !AR[k])
+  assert.deepEqual(missingWide, [])
   assert.ok(said.length >= 40 && both.length >= 6, `found ${said.length} and ${both.length}`)
-  const missing = [...said, ...both].filter(k => !AR[k])
+  const missing = [...said, ...both].map(plain).filter(k => !AR[k])
   assert.deepEqual(missing, [])
 })
 
@@ -44,6 +52,9 @@ test('each button shows only when it is the valid next step, and the key field n
   assert.match(src, /\{s\.canSend && <Btn/)
   assert.match(src, /\{s\.canSendAgain && <Btn/)
   assert.match(src, /\{s\.canCheck && <Btn/)
+  assert.match(src, /\{s\.canRetry && <Btn/)
+  assert.match(src, /\{c\.keyHint && !c\.receiving && c\.testOk && <Btn/)
+  for (const b of ['canBill', 'canDone', 'canAside', 'canBack']) assert.match(more, new RegExp(`\\{x\\.${b} &&`))
   assert.match(src, /type="password" autoComplete="off"/)
   assert.match(src, /\{c\.keyHint && !c\.sending && c\.testOk && <Btn/, 'Switch sending on only after a passed test')
   assert.match(src, /\{c\.sending && <Btn variant="danger"/, 'Switch sending off only while it is on')

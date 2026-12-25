@@ -1,5 +1,6 @@
 /** Arabic for a supplier's bill read from its file (Phase 5, 23 Dec). */
 export const READ_BILL_AR: Record<string, string> = {
+  'This e-invoice came through a test connection. Do not submit the bill unless it is a real one.': 'وصلت هذه الفاتورة الإلكترونية عبر اتصال تجريبي. لا تقدّم فاتورة الشراء إلا إذا كانت حقيقية.',
   'Read from file': 'القراءة من ملف',
   'Read another file': 'قراءة ملف آخر',
   'Reading the bill…': 'جارٍ قراءة الفاتورة…',
