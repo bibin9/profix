@@ -14,7 +14,7 @@ const n = uniq()
 const themed = async (b: Locator) => {
   await expect(b).toBeVisible()
   await expect.poll(() => b.evaluate(e => {
-    const g = document.createElement('i'); g.style.background = 'var(--action)'; g.style.color = 'var(--on-action)'; document.body.append(g)
+    const g = document.createElement('i'); g.style.background = 'var(--edit)'; g.style.color = 'var(--on-edit)'; document.body.append(g)
     const want = getComputedStyle(g), is = getComputedStyle(e), r = [is.backgroundColor === want.backgroundColor, is.color === want.color, is.backgroundColor !== 'rgb(255, 255, 255)']
     g.remove(); return r.join()
   })).toBe('true,true,true')
@@ -80,8 +80,10 @@ test('Edit is in the theme colour on the profile pages and in every look, light 
     const e = page.getByRole('button', { name: /^Edit( details| item)?$/ }).filter({ visible: true }).first(); await themed(e); await shot(page, `colour-profile-${kind}`)
   }
   await page.goto('/#/branches/locations'); await page.reload(); const b = page.locator('[data-testid^="branch-edit-"]').first(); await themed(b)
-  for (const look of ['classic', 'light', 'dark']) {
-    await page.evaluate(l => { const h = document.documentElement; h.classList.toggle('dark', l === 'dark'); if (l === 'classic') h.dataset.theme = 'classic' }, look)
-    await themed(b); await shot(page, `colour-${look}`); if (look === 'classic') await page.reload()
+  for (const look of ['daylight', 'midnight', 'classic']) {
+    await page.getByTestId('user-menu').click(); await page.getByTestId(`look-${look}`).click(); await page.keyboard.press('Escape')
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(look)
+    await themed(b); await shot(page, `colour-look-${look}`)
   }
+  await page.getByTestId('user-menu').click(); await page.getByTestId('look-company').click()
 })
