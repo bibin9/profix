@@ -2,7 +2,7 @@ import { RelatedDocs } from '../drawers/Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useEffect, useMemo, useState } from 'react'
-import { FileText, Plus, Printer } from 'lucide-react'
+import { FileText, Plus, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { DraftsFrom, useDraftTab, useDraftsFrom } from '../drawers/PostingDraft'
@@ -118,7 +118,7 @@ export function DNView({ id }: { id: string }) {
   const link = (r: Ref[] | null, kind: 'so' | 'invoice', testid: string) => r?.length ? <span data-testid={testid}>{r.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={() => openDrawer({ kind, id: x.id })}>{x.docNo}</button></span>)}</span> : <span className="muted">{t(kind === 'invoice' ? 'Not invoiced yet' : 'Not on an order')}</span>
   return (
     <Drawer wide del={{ type: 'delivery_note', id: d.id }} title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /> · {t('from')} {d.whName} · {fmtDate(d.date)}</>}
-      footer={<Actions>{mayInvoice && !inv && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} onClick={createInvoice} data-testid="dn-invoice">{t('Create invoice')}</Btn>}<Btn icon={<Printer size={16} />} onClick={print} data-testid="dn-print">{t('Print')}</Btn>
+      footer={<Actions>{mayInvoice && !inv && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} onClick={createInvoice} data-testid="dn-invoice">{t('Create invoice')}</Btn>}<Btn icon={<Eye size={16} />} onClick={print} data-testid="dn-print">Preview / PDF</Btn>
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
         <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
           draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,

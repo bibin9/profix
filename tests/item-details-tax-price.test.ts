@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { priceRate, withTax, withoutTax } from '../src/lib/priceTax'
 import { itemFactsOf } from '../src/lib/itemFacts'
-import { factsPrint } from '../src/lib/printDoc'
+import { docHtml, factsPrint } from '../src/lib/printDoc'
+import { seedData } from '../src/lib/seed'
 import type { Item } from '../src/lib/types'
 import type { TaxCodeRow } from '../src/lib/taxCodes'
 
@@ -37,4 +38,13 @@ test('printed lines carry the brand and the line’s own description', () => {
   assert.match(factsPrint(it, 'Warm white for the lobby'), /Warm white for the lobby/)
   assert.doesNotMatch(factsPrint(it, 'Warm white for the lobby'), /Cool white/)
   assert.match(factsPrint(it), /Cool white/)
+})
+
+test('a customer document prints the line’s own description, and the item master’s when the line has none', () => {
+  const d = seedData(), x = d.items.find(i => i.description && i.description !== i.name) ?? Object.assign(d.items[0], { description: 'From the item master' })
+  const page = (desc?: string) => docHtml(d, { kind: 'quotation', no: 'QT-1', date: '2026-12-25', customerId: d.customers[0].id, meta: [], lines: [{ sku: x.sku, qty: 2, price: 9.5238, desc }] })
+  assert.ok(page('Warm white for the lobby').includes('Warm white for the lobby'))
+  assert.ok(!page('Warm white for the lobby').includes('From the item master'))
+  assert.ok(page().includes(x.description!.split(/[&<>\n]/)[0]))
+  for (const kind of ['delivery-note', 'tax-invoice', 'sales-order', 'credit-note'] as const) assert.ok(docHtml(d, { kind, no: 'X-1', date: '2026-12-25', customerId: d.customers[0].id, meta: [], lines: [{ sku: x.sku, qty: 1, price: 1, desc: 'Lobby only' }] }).includes('Lobby only'), kind)
 })

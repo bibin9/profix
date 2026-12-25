@@ -8,3 +8,6 @@ export function itemFactsOf(it: Pick<Item, 'sku' | 'name' | 'brand' | 'partNumbe
   const brand = it?.brand?.trim() ?? '', part = it?.partNumber?.trim() ?? ''
   return { brand, part: part && part.toLowerCase() !== it!.sku.toLowerCase() ? part : '', description: own(desc) || own(it?.description) }
 }
+/** Delivered lines with the description their order line carries, for the delivery note's paper. */
+export const lineDescs = <T extends { sku: string }>(lines: T[], order: { sku: string; desc?: string }[]): (T & { desc?: string })[] =>
+  lines.map(l => ({ ...l, desc: (l as { desc?: string }).desc ?? order.find(o => o.sku === l.sku)?.desc }))

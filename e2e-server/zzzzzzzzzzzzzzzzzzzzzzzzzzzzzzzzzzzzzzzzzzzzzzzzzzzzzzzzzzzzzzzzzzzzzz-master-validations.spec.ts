@@ -64,7 +64,7 @@ for (const [who, kind] of [['layla', 'customers'], ['aisha', 'customers'], ['lay
 
 test('customer saved long ago with a bad phone: it opens with a warning and saves; changed to another bad one it does not', async ({ page }) => {
   await signIn(page, 'aisha')
-  const made = await page.request.post('/api/customers', { data: { name: `Old Phone LLC ${n}`, phoneCode: '+971', phone: '50 123 4567', city: 'Dubai', address: 'Office 1', state: 'Dubai', trn: `1${n.padStart(14, '7')}`, vatStatus: 'registered' } })
+  const made = await page.request.post('/api/customers', { data: { name: `Old Phone LLC ${n}`, contact: 'Ahmed Saleh', email: 'old@phone.example', phoneCode: '+971', phone: '50 123 4567', city: 'Dubai', address: 'Office 1', state: 'Dubai', trn: `1${n.padStart(14, '7')}`, vatStatus: 'registered' } })
   expect(made.ok(), await made.text()).toBe(true)
   const { id } = await made.json() as { id: string }
   sql(`UPDATE party SET phone='12345678901234' WHERE company_id='marwa' AND id='${id}'`)

@@ -19,7 +19,7 @@ const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, he
 const send = (method: 'POST' | 'PUT', url: string, payload: object, cookie: string) => app.inject({ method, url, payload, headers: { cookie } })
 const ok = async (r: Promise<Res>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() }
 const no = async (r: Promise<Res>, code: number, re: RegExp) => { const x = await r; assert.equal(x.statusCode, code, x.body); assert.match(x.body, re) }
-const NEW = { phone: '04 555 0177', phoneCode: '+971', city: 'Dubai', country: 'AE', vatStatus: 'registered', trn: '100123456799993', address: 'Bay Sq 7', state: 'Dubai' }
+const NEW = { contact: 'Huda Salem', email: 'accounts@test.example', phone: '04 555 0177', phoneCode: '+971', city: 'Dubai', country: 'AE', vatStatus: 'registered', trn: '100123456799993', address: 'Bay Sq 7', state: 'Dubai' }
 const edit = async (id: string, cookie: string, extra: object) => {
   const cur = await ok(get(`/api/customers/${id}`, cookie))
   return send('PUT', `/api/customers/${id}`, { ...cur, ...extra, version: cur.version }, cookie)

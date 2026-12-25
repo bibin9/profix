@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { VAT_LABEL } from '../lib/server'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect } from '../components/MasterSelect'
-import { FileText, Send, X, CheckCircle2, MessageSquareText, CopyPlus, Printer, Pencil, Truck } from 'lucide-react'
+import { FileText, Send, X, CheckCircle2, MessageSquareText, CopyPlus, Pencil, Truck, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { deliversAlone } from '../lib/docOrder'
 import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
@@ -86,7 +86,7 @@ export function EnquiryView({ id }: { id: string }) {
       r => `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(r => { if (r) openDrawer({ kind: 'quote', id: r.id }, true) })
     let qid = ''; if (act(d => { const q = quoteEnquiry(d, e.id, { draft: true, by: user.id }); qid = q.id; audit(d, user.id, q.id, q.no, 'Created from ' + e.no); audit(d, user.id, e.id, e.no, 'Quotation prepared', q.no) }, `Draft quotation prepared from ${e.no}. Check the prices, then send it.`)) openDrawer({ kind: 'quote', id: qid }, true) }
   return (
-    <Drawer wide del={{ type: 'enquiry', id: e.id }} top={<Btn icon={<Printer size={16} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
+    <Drawer wide del={{ type: 'enquiry', id: e.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Preview / PDF</Btn>} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
         <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow>{server && <AsideRow label="Branch">{branchName(e.branchId)}</AsideRow>}<AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>{e.campaignId && <AsideRow label="From campaign">{(idx.data.campaigns ?? []).find(c => c.id === e.campaignId)?.name}</AsideRow>}
@@ -311,7 +311,7 @@ export function QuoteView({ id }: { id: string }) {
   const markSent = (how: 'email' | 'whatsapp' | 'hand' | 'phone' | 'other', to = '') => { if (q.status === 'Ready to send') void serverAct(() => markQuoteSentOnServer(q.id, how, to), `${q.no} marked as sent to the customer.`) }
   const viaLabel: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', hand: 'By hand', phone: 'Phone', other: 'Other' }
   return (
-    <Drawer wide del={{ type: 'quotation', id: q.id }} top={st === 'Sent' || st === 'Ready to send' ? <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print / PDF</Btn> : <Btn icon={<Printer size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Print quotation</Btn>} title={<>{q.no} {approvalSt !== st && <span data-testid="quote-approval"><StatusBadge status={approvalSt} /></span>} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })}{q.owner ? ` · ${q.owner}` : ''}</>}
+    <Drawer wide del={{ type: 'quotation', id: q.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printQuote(idx.data, q)} data-testid="quote-print">Preview / PDF</Btn>} title={<>{q.no} {approvalSt !== st && <span data-testid="quote-approval"><StatusBadge status={approvalSt} /></span>} <StatusBadge status={st} /></>} subtitle={<><ProfileLink type="customers" id={q.customerId} /> · {tf('valid until {date}', { date: fmtDate(q.validUntil) })}{q.owner ? ` · ${q.owner}` : ''}</>}
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Expiry date">{fmtDate(q.validUntil)}</AsideRow>

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { completeTax, partyTab } from './party-helpers'
+import { completeTax, partyTab, throughViewer } from './party-helpers'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
 
@@ -47,6 +47,7 @@ const NEW = '__new__'
 const printed = async (page: Page, click: () => Promise<void>) => {
   await page.evaluate(() => document.querySelectorAll('[data-testid=print-frame]').forEach(f => f.remove()))
   await click()
+  await throughViewer(page)
   const frame = page.getByTestId('print-frame').last()
   await expect(frame).toHaveCount(1)
   return frame.evaluate(f => (f as HTMLIFrameElement).contentDocument?.documentElement.outerHTML ?? '')

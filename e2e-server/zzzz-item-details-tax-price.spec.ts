@@ -45,6 +45,17 @@ const fourInView = async (page: Page, desc: string, sku = SKU) => {
   await expect(facts(page, sku)).toContainText(desc)
 }
 
+/** The customer's document (full-screen preview) carries the line's own description. */
+const onPaper = async (page: Page, button: ReturnType<Page['locator']>, name: string) => {
+  await button.click()
+  const paper = page.getByTestId('doc-preview')
+  for (const x of [SKU, 'Panel light 60x60', 'Philips', OWN]) await expect(paper).toContainText(x)
+  await expect(paper).not.toContainText(DESC)
+  await shot(page, name)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('doc-view')).toHaveCount(0)
+}
+
 test.describe.configure({ mode: 'serial' })
 test.beforeEach(() => forgetBranches())
 let quote: Row, so: Row, po: Row, tr: Row, exporter: Row, abroad: Row
@@ -128,11 +139,12 @@ test('Sales then the Dubai storekeeper and Finance: quotation to order, part del
   await open(page, '/sales/orders'); await row(page, so.docNo).click()
   await fourInView(page, OWN); await fourInView(page, 'Fixing on site', SVC)
   await shot(page, '05-sales-order')
+  await onPaper(page, dr(page).getByTestId('so-print'), '05b-sales-order-preview')
 
   await signIn(page, 'dina')
   const dn = (await send(page, `/sales-orders/${so.id}/deliver`, { lines: [{ lineNo: 1, qty: 4 }] })).delivery
   await open(page, '/sales/delivery-notes').catch(() => null)
-  if (await row(page, dn.docNo).count()) { await row(page, dn.docNo).click(); await fourInView(page, OWN); await shot(page, '06-dubai-store-delivery-note') }
+  if (await row(page, dn.docNo).count()) { await row(page, dn.docNo).click(); await fourInView(page, OWN); await shot(page, '06-dubai-store-delivery-note'); await onPaper(page, dr(page).getByTestId('dn-print'), '06b-delivery-note-preview') }
 
   await signIn(page, 'layla')
   await open(page, '/sales/orders'); await row(page, so.docNo).click()
@@ -148,6 +160,7 @@ test('Sales then the Dubai storekeeper and Finance: quotation to order, part del
   await open(page, '/sales/invoices'); await row(page, inv.docNo).click()
   await fourInView(page, OWN)
   await shot(page, '08-tax-invoice')
+  await onPaper(page, dr(page).getByTestId('inv-print'), '08a-tax-invoice-preview')
 
   await signIn(page, 'arjun')
   const cn = await send(page, `/sales-invoices/${inv.id}/credit-note`, { reason: 'one came broken', lines: [{ lineNo: 1, qty: 1, returnQty: 1 }] })
@@ -155,6 +168,7 @@ test('Sales then the Dubai storekeeper and Finance: quotation to order, part del
   await open(page, '/sales/returns'); await row(page, cn.docNo).click()
   await fourInView(page, OWN)
   await shot(page, '08b-finance-credit-note')
+  await onPaper(page, dr(page).getByTestId('srn-print'), '08c-credit-note-preview')
 })
 
 test('Owner: a purchase order: the cost with tax, the description, part receipt into Dubai and the supplier bill', async ({ page }) => {

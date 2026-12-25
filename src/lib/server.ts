@@ -1344,6 +1344,8 @@ export const itemPictureOnServer = (sku: string, p: { fileName: string; picture:
 export const removeItemPictureOnServer = (sku: string) => api('POST', `/items/${encodeURIComponent(sku)}/picture/remove`, {})
 /** BR-61: pictures in item lists and reports, for the whole company (an administrator). */
 export const itemPicturesInReportsOnServer = (on: boolean) => api<{ inReports: boolean }>('PUT', '/company/item-pictures', { inReports: on })
+/** The look of customer documents and statements, for the whole company (settings right). */
+export const paperOnServer = (s: import('./customerPaper').PaperSettings) => api<{ paper: import('./customerPaper').PaperSettings }>('PUT', '/company/paper', s)
 export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
 /** A customer's or supplier's opening balance on the go-live date: an open opening invoice or bill. */
 export const partyOpeningOnServer = (type: 'customers' | 'suppliers', id: string, o: { amount: number; date: string; ref: string; dueDays: number; branchId: string }) =>
