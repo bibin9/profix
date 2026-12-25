@@ -151,7 +151,7 @@ function one(d: DrawerSpec, k: string) {
     case 'prn': return <PRNView key={k} id={d.id} />
     case 'retreq': return <ReturnRequestView key={k} id={d.id} />
     case 'ste': return <OlderDoc key={k} kind="ste" id={d.id}><STEView id={d.id} /></OlderDoc>
-    case 'ste-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <STENew purpose={d.purpose} draft={x} />}</DraftLoader> : <STENew key={k} purpose={d.purpose} />
+    case 'ste-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <STENew purpose={d.purpose} draft={x} />}</DraftLoader> : <STENew key={k} purpose={d.purpose} projectId={d.projectId} branchId={d.branchId} />
     case 'lcv': return <LCVView key={k} id={d.id} />
     case 'lcv-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <LCVNew draft={x} />}</DraftLoader> : <LCVNew key={k} receiptNo={d.receiptNo} />
     case 'pdc': return <PDCView key={k} id={d.id} />
@@ -187,7 +187,7 @@ function one(d: DrawerSpec, k: string) {
     case 'account': return <AccountEditForm key={k} code={d.code} />
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />
     case 'bill': return <BillView key={k} id={d.id} />
-    case 'bill-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillNew draft={x} />}</DraftLoader> : <BillNew key={k} poId={d.poId} supplierId={d.supplierId} />
+    case 'bill-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillNew draft={x} />}</DraftLoader> : <BillNew key={k} poId={d.poId} supplierId={d.supplierId} einv={d.einv} />
     case 'grni': return <WaitingReceipts key={k} />
     case 'stock-figure': return <StockFigureDocs key={k} sku={d.sku} wh={d.wh} figure={d.figure} />
     case 'supplier-pay': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SupplierPay draft={x} />}</DraftLoader> : <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />

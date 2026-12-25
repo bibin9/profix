@@ -8,7 +8,7 @@ import { Btn } from './common'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { settleForeign } from '../lib/fx'
 import { settleForeignOnServer, fxSettlePreviewOnServer, fxSettleOnServer, reversalsOnServer, reverseSettlementOnServer, type SFxPlan, type SReversal } from '../lib/server'
-import { rateOn, fmtFx, currencyDp, rateDirection } from '../lib/currency'
+import { rateOn, fmtFx, currencyDp, currencyChoices, rateDirection } from '../lib/currency'
 import type { Data, DocFx, Bill, Invoice, Payment } from '../lib/types'
 import { billBalance } from '../lib/accounting'
 import { invoiceBalance } from '../lib/engine'
@@ -130,17 +130,22 @@ export const fxOfPick = (p: FxPick): DocFx | undefined => (p.currency === curren
 export const pickRate = (p: FxPick) => (p.currency === currencyCode() ? 1 : Number(p.rate) > 0 ? Number(p.rate) : 0)
 
 /** Currency and exchange rate on a new transaction. The books stay in AED; amounts typed in the currency are converted at the rate. */
-export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 'doc', compact }: {
+export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 'doc', compact, allowed, kept }: {
   value: FxPick; onChange: (p: FxPick) => void; date: string; partyCurrency?: string; testid?: string; compact?: boolean
+  /** The customer's allowed currencies (undefined = any), and the currency the document already has, which it may keep. */
+  allowed?: string[]; kept?: string
 }) {
   const { idx } = useApp()
   const pick = (c: string) => onChange(fxPick(idx.data, c, date))
-  const sel = <CurrencySelect value={value.currency} onChange={pick} base={{ value: currencyCode(), label: currencyCode() === 'AED' ? 'AED · UAE Dirham' : currencyCode() }} aria-label="Currency" testid={`${testid}-currency`} />
+  const ok = (c: string) => !allowed || allowed.includes(c) || c === kept
+  const sel = <CurrencySelect value={value.currency} onChange={pick} base={ok(currencyCode()) ? { value: currencyCode(), label: currencyCode() === 'AED' ? 'AED · UAE Dirham' : currencyCode() } : undefined}
+    choices={allowed && currencyChoices(idx.data, [...allowed, ...(kept ? [kept] : [])])} noNew={!!allowed} aria-label="Currency" testid={`${testid}-currency`} />
+  const only = allowed && <span className="field-hint" data-testid={`${testid}-allowed`}>{tf('Allowed for this customer: {list}', { list: allowed.join(', ') })}</span>
   const rate = value.currency !== currencyCode() && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`${currencyCode()} for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
   const note = value.currency !== currencyCode() && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || currencyCode()}</span> : null
-  if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">{currencyCode()} for 1 {value.currency}</small></span>}</span>
+  if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">{currencyCode()} for 1 {value.currency}</small></span>}{only}</span>
   return <>
-    <Field label="Currency" hint={value.currency === currencyCode() ? tf('Books are kept in {cur}', { cur: currencyCode() }) : note ?? tf('Rate on {date}; change it if your bank gave another', { date })}>{sel}</Field>
+    <Field label="Currency" hint={value.currency === currencyCode() ? tf('Books are kept in {cur}', { cur: currencyCode() }) : note ?? tf('Rate on {date}; change it if your bank gave another', { date })}>{sel}{only}</Field>
     {rate && <Field label={`Rate (${currencyCode()} for 1 ${value.currency})`} hint={Number(value.rate) > 0 ? rateDirection(value.currency, value.rate) : undefined}>{rate}</Field>}
   </>
 }

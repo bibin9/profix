@@ -2,7 +2,7 @@
    temperature; each combination is its own SKU with its own barcode, stock and price. The template is never
    stocked or sold; documents use the variants. Ideas follow ERPNext's Item Variants and Item Attribute; the code is our own. */
 import type { Data, Item } from './types'
-import { PostingError, addItem, balance } from './engine'
+import { PostingError, addItem, balance, notBelowZero } from './engine'
 import { audit } from './approvals'
 import { round2 } from './util'
 
@@ -74,7 +74,7 @@ export function stockMatrix(d: Data, sku: string, wh?: string) {
   const t = d.items.find(i => i.sku === sku && i.hasVariants) ?? fail('Choose a template item.')
   const [rowA, colA] = t.attributes ?? []
   const whs = wh ? [wh] : d.warehouses.map(w => w.id)
-  const qty = (v: Item) => whs.reduce((s, w) => s + balance(d, v.sku, w), 0)
+  const qty = (v: Item) => whs.reduce((s, w) => s + notBelowZero(balance(d, v.sku, w)), 0)
   const vs = variantsOf(d, sku)
   const cols = colA ? colA.values.map(v => v.value) : ['Stock']
   const rows = (rowA?.values ?? []).map(r => ({ value: r.value, cells: cols.map(c => { const m = vs.filter(v => v.attrs?.[rowA.name] === r.value && (!colA || v.attrs?.[colA.name] === c)); return m.length ? { qty: m.reduce((s, v) => s + qty(v), 0), skus: m.map(v => v.sku) } : null }) }))

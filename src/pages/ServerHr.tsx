@@ -6,17 +6,18 @@ import { useApp } from '../lib/store'
 import {
   employeesOnServer, employeeOnServer, createEmployeeOnServer, updateEmployeeOnServer, advanceOnServer, settlementQuoteOnServer, settleOnServer,
   attendanceOnServer, setAttendanceOnServer, leavesOnServer, decideLeaveOnServer,
-  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer,
+  payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer, missionVisasOnServer, startMissionOnServer, renewMissionOnServer,
   type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
 } from '../lib/server'
 import { ProcessBox } from '../components/ProcessBox'
+import { countryOf } from '../lib/country'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FocusBox } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FocusBox, Modal } from '../components/ui'
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
-import { EmployeePopup } from '../components/EmployeeSelect'
+import { EmployeePopup, EmployeeSelect } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { markCreated } from '../lib/masterSave'
 import { RecordDetails } from '../components/RecordDetails'
@@ -226,10 +227,10 @@ export function ServerDocumentsPage() {
   const { idx, navigate, busy, serverAct } = useApp()
   const [within, setWithin] = useState(90)
   const [rows, setRows] = useState<SEmployeeRow[] | null>(null)
-  const [canEdit, setCanEdit] = useState(false)
+  const [canEdit, setCanEdit] = useState(false), [again, setAgain] = useState(0)
   // renewing happens here, in a small form above the list: no need to open the whole employee record (full test, 9 Dec)
   const [rn, setRn] = useState<null | { empId: string; name: string; doc: 'Visa' | 'Emirates ID' | 'Passport'; current: string; expiry: string; number: string }>(null)
-  useEffect(() => { employeesOnServer('Active', within).then(r => { setRows(r.rows); setCanEdit(r.canCreate) }, () => setRows([])) }, [within, idx.data])
+  useEffect(() => { employeesOnServer('Active', within).then(r => { setRows(r.rows); setCanEdit(r.canCreate) }, () => setRows([])) }, [within, idx.data, again])
   const list = (rows ?? []).flatMap(e => e.docs.map(d => ({ e, ...d }))).sort((a, b) => a.days - b.days)
   return (
     <div>
@@ -251,8 +252,40 @@ export function ServerDocumentsPage() {
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'doc', label: 'Document' }, { key: 'date', label: 'Expires', type: 'date' },
           { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' },
           ...(canEdit ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: Row) => rn && rn.empId === r.empId && rn.doc === r.doc ? null : <Btn size="sm" onClick={e => { e.stopPropagation(); setRn({ empId: String(r.empId), name: String(r.name), doc: r.doc as 'Visa' | 'Emirates ID' | 'Passport', current: String(r.date), expiry: '', number: '' }) }} data-testid={`doc-renew-${r.no}-${String(r.doc).replace(' ', '-')}`}>Renew</Btn> }] : [])]} /></div>
+      <ServerMissionVisas onDone={() => setAgain(x => x + 1)} />
     </div>
   )
+}
+
+/** Under Visas & Documents: workers on a mission visa, renewed for 90 days once, and starting one (QAF-109). */
+function ServerMissionVisas({ onDone }: { onDone: () => void }) {
+  const { idx, busy, serverAct } = useApp()
+  const [d, setD] = useState<Awaited<ReturnType<typeof missionVisasOnServer>> | null>(null)
+  const [emps, setEmps] = useState<SEmployeeRow[]>([])
+  const [f, setF] = useState<null | { empId: string; projectId: string; start: string }>(null)
+  const uae = countryOf(idx.data.company).id === 'ae'
+  const load = () => { missionVisasOnServer().then(setD, () => setD(null)) }
+  useEffect(() => { if (uae) load() }, [uae, idx.data])
+  const open = () => { setF({ empId: '', projectId: d?.projects.length === 1 ? d.projects[0]!.id : '', start: today() }); employeesOnServer('Active').then(r => setEmps(r.rows), () => setEmps([])) }
+  if (!uae || !d) return null
+  const on = new Set(d.rows.filter(r => r.until).map(r => r.id))
+  return <Section title={tr('Mission visas')} actions={d.canEdit ? <Btn icon={<Plus size={16} />} disabled={!d.projects.length} title={d.projects.length ? undefined : tr('Open a project first: a mission visa is for one project.')} onClick={open} data-testid="mv-new">Start mission visa</Btn> : undefined}>
+    <p className="small muted">{tr('Workers brought in for one project on a 90-day visa, renewable once.')}</p>
+    <div data-testid="mv-list"><DataTable compact rows={d.rows.map(m => ({ _id: m.id, no: m.empNo, name: m.name, project: m.projectNo ? `${m.projectNo} ${m.projectName}` : '—', start: m.start ?? '', until: m.until ?? '', left: m.until ? Math.round((Date.parse(m.until) - Date.parse(today())) / 86400000) : '', renewed: m.renewed }))}
+      highlight={r => r.until !== '' && n(r.left as number) < 15} empty={tr('Nobody is on a mission visa.')}
+      cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Worker' }, { key: 'project', label: 'Project' }, { key: 'start', label: 'From', type: 'date' }, { key: 'until', label: 'Until', type: 'date' },
+        { key: 'left', label: 'Days left', type: 'num', render: r => r.until === '' ? '—' : <b className={n(r.left as number) < 15 ? 'neg' : ''}>{n(r.left as number)}</b> },
+        { key: 'x', label: '', noSort: true, noCsv: true, render: r => r.renewed ? <span className="small muted">{tr('Renewed once')}</span> : d.canEdit && r.until !== '' ? <Btn size="sm" disabled={busy} data-testid={`mv-renew-${r.no}`}
+          onClick={() => void serverAct(() => renewMissionOnServer(String(r._id)), x => tf('Mission visa for {name} renewed to {date}.', { name: x.name, date: fmtDate(x.until) })).then(x => { if (x) { load(); onDone() } })}>Renew 90 days</Btn> : null }]} /></div>
+    {f && <Modal title={tr('Start mission visa')} onClose={() => setF(null)} actions={<><Btn variant="primary" disabled={busy || !f.empId || !f.projectId || !f.start} data-testid="mv-start"
+      onClick={() => void serverAct(() => startMissionOnServer(f.empId, { projectId: f.projectId, start: f.start }), x => tf('Mission visa for {name} runs to {date}.', { name: x.name, date: fmtDate(x.until) })).then(x => { if (x) { setF(null); load(); onDone() } })}>Start mission visa</Btn><Btn onClick={() => setF(null)}>Cancel</Btn></>}>
+      <div className="form-grid" data-testid="mv-form">
+        <Field label="Worker" required><EmployeeSelect value={f.empId} onChange={empId => setF({ ...f, empId })} none={tr('Choose…')} employees={emps.filter(e => !on.has(e.id)).map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid="mv-emp" /></Field>
+        <Field label="Project" required><select value={f.projectId} onChange={e => setF({ ...f, projectId: e.target.value })} data-testid="mv-project"><option value="">{tr('Choose…')}</option>{d.projects.map(p => <option key={p.id} value={p.id}>{p.no} {p.name}</option>)}</select></Field>
+        <Field label="Start date" required hint={f.start ? tf('Runs to {date}.', { date: fmtDate(addDays(f.start, 89)) }) : undefined}><input type="date" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} data-testid="mv-from" /></Field>
+      </div>
+    </Modal>}
+  </Section>
 }
 
 /* ---------------- attendance ---------------- */

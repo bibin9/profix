@@ -81,8 +81,8 @@ test('the delivered quantity prefers the server delivery notes and falls back to
   const engine = readFileSync('src/lib/engine.ts', 'utf8')
   assert.match(engine, /export const deliveredQty = \(so: SalesOrder, sku: string\) => \(so\.serverDeliveries \?\? deliveriesOf\(so\)\)\.reduce/)
   // reservedQty and the reserved map both go through deliveredQty
-  assert.match(engine, /q \+= l\.qty - deliveredQty\(so, l\.sku\)/)
-  assert.match(engine, /reserved\.set\(key\(l\.sku, so\.wh\), \(reserved\.get\(key\(l\.sku, so\.wh\)\) \?\? 0\) \+ l\.qty - deliveredQty\(so, l\.sku\)\)/)
+  assert.match(engine, /q \+= Math\.max\(0, l\.qty - deliveredQty\(so, l\.sku\)\)/)
+  assert.match(engine, /reserved\.set\(key\(l\.sku, so\.wh\), \(reserved\.get\(key\(l\.sku, so\.wh\)\) \?\? 0\) \+ Math\.max\(0, l\.qty - deliveredQty\(so, l\.sku\)\)\)/)
 })
 
 /* ---------- 2. charts always finish drawing ---------- */

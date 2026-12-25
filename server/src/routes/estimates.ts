@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, requireBranch, seesStockCost, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -69,6 +69,15 @@ async function checkLines(tx: Tx, companyId: string, lines: BoqLine[]) {
   for (const l of lines) if (l.subcontract && !l.bids?.some(b => b.supplierId === l.subcontract)) throw badRequest('That subcontractor has not bid on this line.')
 }
 
+/** A role that is not sent stock cost cannot send a rate it was never shown, so a stock item left without one is priced
+    from the item list here. Otherwise the job would be quoted with its material free. */
+async function fillCosts(tx: Tx, companyId: string, lines: BoqLine[]) {
+  const open = lines.filter(l => l.sku && !l.matRate)
+  if (!open.length) return
+  const cost = new Map((await tx.query<{ sku: string; cost: number }>('SELECT sku, std_cost::float AS cost FROM item WHERE company_id=$1 AND sku = ANY($2)', [companyId, open.map(l => l.sku)])).rows.map(r => [r.sku, r.cost]))
+  for (const l of open) l.matRate = cost.get(l.sku!) ?? 0
+}
+
 /** What this user may decide on an estimate now, as the approve step below checks it (My Tasks). */
 export const estimateActions = (p: Principal, e: { status: string; branchId: string; marginPct: number }) =>
   e.status === 'Submitted' && can(p, 'projects', 'post') && canBranch(p, e.branchId) && (e.marginPct >= MIN_MARGIN || p.roleId === 'owner') ? ['approve'] : []
@@ -114,6 +123,7 @@ export async function estimateRoutes(app: FastifyInstance) {
       requireBranch(p, e.branchId)
       if (e.status !== 'Draft') throw conflict(`${e.no} rev ${e.rev} is ${e.status.toLowerCase()}. Make a revision to change it.`)
       await checkLines(tx, p.companyId, b.lines)
+      if (!seesStockCost(p)) await fillCosts(tx, p.companyId, b.lines)
       const r = await tx.query(`UPDATE estimate SET lines=$3, overhead_pct=$4, contingency_pct=$5, markup_pct=$6, supply=$7, valid_days=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND version=$9 AND status='Draft'`,
         [p.companyId, id, JSON.stringify(b.lines), b.overheadPct, b.contingencyPct, b.markupPct, b.supply, b.validDays, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this estimate. Reload and try again.')

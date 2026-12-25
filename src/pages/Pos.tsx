@@ -3,7 +3,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { factorOf, findByCode, unitPrice } from '../lib/units'
 import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { balance } from '../lib/engine'
+import { balance, notBelowZero } from '../lib/engine'
 import { basket, closeShift, openShift, posSale, shiftSummary, startShift, terminals, type PosLine } from '../lib/pos'
 import { createTemplate, makeVariants, repriceVariants, stockMatrix, templatesOf, variantsOf } from '../lib/variants'
 import { printHtml } from '../lib/printDoc'
@@ -39,7 +39,7 @@ export function PosPage() {
   const [last, setLast] = useState<string | null>(null)
   const canSell = can('sales', 'create')
   const b = basket(cart)
-  const stock = (sku: string) => (t ? balance(d, sku, t.wh) : 0)
+  const stock = (sku: string) => (t ? notBelowZero(balance(d, sku, t.wh)) : 0)
   const sellable = d.items.filter(i => !i.hasVariants)
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -205,7 +205,7 @@ export function VariantsPage() {
       </Section>}
       {sel && <Section title="Variants" actions={canEdit && <span className="inline-form"><input value={base} onChange={e => setBase(e.target.value)} placeholder={`Base price ${m?.template.price ?? ''}`} inputMode="decimal" aria-label="New base price" data-testid="var-base" /><Btn disabled={busy || !base} onClick={() => { if (act(dd => repriceVariants(dd, sel, Number(base), user.id), 'Variant prices updated, keeping each surcharge.')) setBase('') }} data-testid="var-reprice">Reprice all</Btn></span>}>
         <DataTable compact cols={[{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Name' }, ...(m?.template.attributes ?? []).map(a => ({ key: `a:${a.name}`, label: a.name })), { key: 'barcode', label: 'Barcode' }, { key: 'cost', label: 'Cost', type: 'aed' as const }, { key: 'price', label: 'Price', type: 'aed' as const }, { key: 'stock', label: 'Stock', type: 'qty' as const }]}
-          rows={vs.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, barcode: v.barcode, cost: v.cost, price: v.price, stock: d.warehouses.reduce((s, w) => s + balance(d, v.sku, w.id), 0), ...Object.fromEntries(Object.entries(v.attrs ?? {}).map(([k, val]) => [`a:${k}`, val])) }))} />
+          rows={vs.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, barcode: v.barcode, cost: v.cost, price: v.price, stock: d.warehouses.reduce((s, w) => s + notBelowZero(balance(d, v.sku, w.id)), 0), ...Object.fromEntries(Object.entries(v.attrs ?? {}).map(([k, val]) => [`a:${k}`, val])) }))} />
       </Section>}
     </div>
   )

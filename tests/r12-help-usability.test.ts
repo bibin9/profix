@@ -105,7 +105,7 @@ test('4. a quantity with its unit and a share below 1% keep their order in Arabi
   })
   const defs = readFileSync('src/reports/defs.tsx', 'utf8')
   assert.match(defs, /\{isoLtr\(`\$\{fmtQty\(r\.available\)\} \$\{r\.uom\}`\)\}/)
-  assert.match(defs, /render: r => isoLtr\(`\$\{fmtQty\(r\.qty\)\} \$\{r\.uom\}`\)/, 'stock on hand')
+  assert.match(defs, /render: r => <>\{isoLtr\(`\$\{fmtQty\(r\.qty\)\} \$\{r\.uom\}`\)\}/, 'stock on hand')
   assert.match(defs, /<b>\{isoLtr\(`\$\{fmtQty\(s\.closing\)\} \$\{s\.uom\}`\)\}<\/b>/, 'ledger closing')
   assert.match(readFileSync('src/components/DataTable.tsx', 'utf8'), /isoLtr\(`\$\{fmtQty\(v\)\} \$\{r\._uom\}`\)/, 'every quantity column')
   assert.match(readFileSync('src/components/DataTable.tsx', 'utf8'), /isoLtr\(`\$\{fmtQty\(v\)\}\$\{u \? ' ' \+ u : ''\}`\)/, 'the total line')

@@ -21,13 +21,13 @@ const isAdmin = (p: Principal) => can(p, 'settings', 'create')
 const seesSettings = (p: Principal) => can(p, 'settings', 'view') || isAdmin(p)
 // BR-108 (20 Dec): every customer and supplier document that has a PDF, not only quotations, invoices and statements
 const DOC_TYPES = ['quotation', 'invoice', 'statement', 'sales_order', 'delivery_note', 'credit_note', 'purchase_order'] as const
-type DocType = typeof DOC_TYPES[number]
+export type DocType = typeof DOC_TYPES[number]
 /** The fields a message template may use, filled from the document in the browser. */
 const TEMPLATE_FIELDS = ['party', 'contact', 'docNo', 'date', 'amount', 'dueDate', 'company', 'user']
 /** At most this many emails a person may send in an hour, so a mistake cannot flood the company's mail account. */
 const PER_HOUR = 60
 
-function mayEmail(p: Principal, t: DocType): boolean {
+export function mayEmail(p: Principal, t: DocType): boolean {
   if (t === 'quotation') return can(p, 'sales', 'create')
   if (t === 'invoice' || t === 'sales_order' || t === 'credit_note') return can(p, 'sales', 'view') || can(p, 'finance', 'view')
   // the delivery note goes with the goods: sales, finance and the warehouse that sent them

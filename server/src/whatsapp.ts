@@ -60,7 +60,7 @@ async function call<T>(s: WaRow, method: 'GET' | 'POST', path: string, body?: un
   if (!token) throw new WaError('The saved access token can no longer be read on this server. An administrator should enter it again in Settings › WhatsApp.', 190, false, true)
   let r: Response
   try {
-    r = await fetch(`${base()}/${path}`, { method, signal: AbortSignal.timeout(20_000), redirect: 'error', headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    r = await fetch(`${base()}/${path}`, { method, signal: AbortSignal.timeout(20_000), redirect: 'error', headers: { authorization: `Bearer ${token}`, ...(body && !(body instanceof FormData) ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}) })
   } catch (e) {
     const late = (e as Error).name === 'TimeoutError'
     // a message that was sent off without an answer may have arrived, so it is not sent again by itself
@@ -74,15 +74,30 @@ async function call<T>(s: WaRow, method: 'GET' | 'POST', path: string, body?: un
 }
 
 export interface WaTemplate { name: string; lang: string; values: string[] }
+/** A PDF that was uploaded to Meta, which keeps it for 30 days. */
+export interface WaFile { id: string; name: string }
+/** Longest text that fits under a document. */
+export const WA_CAPTION = 1024
 /** Send one message; gives back WhatsApp's id for it. */
-export async function sendWhatsApp(s: WaRow, to: string, m: { template: WaTemplate } | { text: string }): Promise<string> {
+export async function sendWhatsApp(s: WaRow, to: string, m: ({ template: WaTemplate } | { text: string }) & { file?: WaFile | null }): Promise<string> {
+  const doc = m.file ? { id: m.file.id, filename: m.file.name } : null
   const what = 'template' in m
-    ? { type: 'template', template: { name: m.template.name, language: { code: m.template.lang }, ...(m.template.values.length ? { components: [{ type: 'body', parameters: m.template.values.map(v => ({ type: 'text', text: v.replace(/\s+/g, ' ').trim() || '-' })) }] } : {}) } }
+    ? { type: 'template', template: { name: m.template.name, language: { code: m.template.lang }, ...(m.template.values.length || doc ? { components: [...(doc ? [{ type: 'header', parameters: [{ type: 'document', document: doc }] }] : []), ...(m.template.values.length ? [{ type: 'body', parameters: m.template.values.map(v => ({ type: 'text', text: v.replace(/\s+/g, ' ').trim() || '-' })) }] : [])] } : {}) } }
+    : doc ? { type: 'document', document: { ...doc, caption: m.text } }
     : { type: 'text', text: { body: m.text, preview_url: true } }
   const r = await call<{ messages?: { id: string }[] }>(s, 'POST', `${s.phoneNumberId}/messages`, { messaging_product: 'whatsapp', recipient_type: 'individual', to, ...what })
   const id = r.messages?.[0]?.id
   if (!id) throw new WaError('WhatsApp gave no receipt for the message, so it may have arrived. Check before you send it again.', -1, false)
   return id
+}
+/** Hand a PDF to Meta, to be sent with a message; gives back what Meta calls it. */
+export async function uploadPdf(s: WaRow, pdf: Buffer, name: string): Promise<WaFile> {
+  const form = new FormData()
+  form.append('messaging_product', 'whatsapp'); form.append('type', 'application/pdf')
+  form.append('file', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), name)
+  const r = await call<{ id?: string }>(s, 'POST', `${s.phoneNumberId}/media`, form)
+  if (!r.id) throw new WaError('WhatsApp did not take the PDF. Try again, or send the message without it.', -1, false)
+  return { id: r.id, name }
 }
 /** Is the number there and does the token open it? Gives back the number as Meta shows it. */
 export const checkNumber = (s: WaRow) => call<{ display_phone_number?: string; verified_name?: string }>(s, 'GET', `${s.phoneNumberId}?fields=display_phone_number,verified_name`)

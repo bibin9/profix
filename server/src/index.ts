@@ -11,6 +11,7 @@ import { ticketSweep } from './tickets.js'
 import { sendAllDue } from './process/outbox.js'
 import { sendAllLinks } from './process/links.js'
 import { publishDue } from './process/versions.js'
+import { sweepEInvoices } from './einvWork.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
 // that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
@@ -114,6 +115,15 @@ setInterval(async () => {
   writing = true
   try { await sendAllMessages(db) } catch (e) { console.error('CRM messages failed:', (e as Error).message) } finally { writing = false }
 }, 10_000).unref()
+
+// E-invoicing (25 Dec): sends the provider did not answer, documents waiting for its answer, and suppliers' e-invoices. Looked at
+// every half minute, one run at a time; what is due is in the database, so a restart loses nothing.
+let invoicing = false
+setInterval(async () => {
+  if (invoicing) return
+  invoicing = true
+  try { await sweepEInvoices(db) } catch (e) { console.error('e-invoicing failed:', (e as Error).message) } finally { invoicing = false }
+}, 30_000).unref()
 
 // The notes of which tables changed (changes.ts) are needed for a day at most: older ones are dropped every hour.
 setInterval(() => { withTx(db, tx => tx.query('SELECT change_log_trim()')).catch(e => console.error('trimming the change notes failed:', (e as Error).message)) }, 60 * 60_000).unref()

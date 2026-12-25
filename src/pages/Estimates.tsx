@@ -16,6 +16,7 @@ import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx } from '../lib/util'
 import { estimateOnServer, saveEstimateOnServer, estimateStepOnServer, type SEstimate } from '../lib/server'
 import { PostingError } from '../lib/engine'
+import { costRestricted } from '../lib/costAccess'
 import type { Data } from '../lib/types'
 import { tf } from '../lib/i18n'
 
@@ -174,7 +175,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
             <select value={ln.unit} onChange={x => setLn({ ...ln, unit: x.target.value })} aria-label="Unit">{UNITS.map(u => <option key={u}>{u}</option>)}</select>
             <input type="number" value={ln.qty} onChange={x => setLn({ ...ln, qty: x.target.value })} placeholder="Qty" aria-label="Quantity" data-testid="estl-qty" />
             <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">Material not stocked</option><ItemOptions items={d.items} value={ln.sku} format="sku" /></MasterSelect>
-            <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={item ? `Cost ${item.cost}` : 'Material / unit'} aria-label="Material cost per unit" data-testid="estl-mat" />
+            <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={!item ? 'Material / unit' : costRestricted(d) ? 'From the item list' : `Cost ${item.cost}`} aria-label="Material cost per unit" data-testid="estl-mat" />
             <input type="number" value={ln.wastage} onChange={x => setLn({ ...ln, wastage: x.target.value })} placeholder="Waste %" aria-label="Wastage percent" />
             <input type="number" value={ln.labourHrs} onChange={x => setLn({ ...ln, labourHrs: x.target.value })} placeholder="Hrs / unit" aria-label="Labour hours per unit" data-testid="estl-hrs" />
             <select value={ln.crew} onChange={x => setLn({ ...ln, crew: x.target.value })} aria-label="Trade">{Object.entries(CREW_RATES).map(([k, v]) => <option key={k} value={k}>{k} {v}/h</option>)}</select>

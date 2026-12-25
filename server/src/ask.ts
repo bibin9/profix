@@ -238,8 +238,8 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       const q = z.object({ search: z.string().max(80), below_reorder_only: z.boolean(), top: z.number() }).parse(input)
       const cost = can(p, 'finance', 'view') || can(p, 'inventory', 'export')
       const like = q.search.trim() ? `%${q.search.trim().toLowerCase().replace(/[%_\\]/g, m => '\\' + m)}%` : null
-      const rows = (await tx.query<{ sku: string; name: string; uom: string; onHand: string; reserved: string; reorder: string; value: string }>(
-        `SELECT i.sku, i.name, i.uom, coalesce(sum(b.on_hand),0) AS "onHand", coalesce(sum(b.reserved),0) AS reserved, i.reorder_level AS reorder,
+      const rows = (await tx.query<{ sku: string; name: string; uom: string; onHand: string; available: string; reorder: string; value: string }>(
+        `SELECT i.sku, i.name, i.uom, coalesce(sum(greatest(b.on_hand,0)),0) AS "onHand", coalesce(sum(greatest(b.on_hand - b.reserved,0)),0) AS available, i.reorder_level AS reorder,
                 round(coalesce(sum(b.on_hand),0) * coalesce(c.avg_cost, i.std_cost), 2) AS value
            FROM item i LEFT JOIN stock_balance b ON b.company_id=i.company_id AND b.sku=i.sku
              AND ($3::text[] IS NULL OR b.wh IN (SELECT w.id FROM warehouse w WHERE w.company_id=i.company_id AND w.branch_id = ANY($3)))
@@ -251,7 +251,7 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       const cols: Col[] = [{ key: 'name', label: 'Item', type: 'text' }, { key: 'onHand', label: 'On hand', type: 'number' }, { key: 'available', label: 'Available', type: 'number' }, { key: 'reorder', label: 'Reorder level', type: 'number' }]
       if (cost) cols.push({ key: 'value', label: 'Value at cost (AED)', type: 'money' })
       return { ref, title: q.below_reorder_only ? 'Items below reorder level' : 'Stock on hand', columns: cols,
-        rows: rows.slice(0, clampTop(q.top)).map(r => ({ name: `${r.name} (${r.sku})`, onHand: Number(D(r.onHand).toFixed(2)), available: Number(D(r.onHand).minus(r.reserved).toFixed(2)), reorder: Number(D(r.reorder).toFixed(2)), ...(cost ? { value: D(r.value).toFixed(2) } : {}) })),
+        rows: rows.slice(0, clampTop(q.top)).map(r => ({ name: `${r.name} (${r.sku})`, onHand: Number(D(r.onHand).toFixed(2)), available: Number(D(r.available).toFixed(2)), reorder: Number(D(r.reorder).toFixed(2)), ...(cost ? { value: D(r.value).toFixed(2) } : {}) })),
         totals: cost ? { value: f2(rows.reduce((t, r) => t.plus(r.value), D(0))), items: String(rows.length) } : { items: String(rows.length) },
         notes: [br ? 'Only your branches.' : 'All branches.'], report: { module: 'reports', page: q.below_reorder_only ? 'low-stock' : 'stock-valuation' } }
     }

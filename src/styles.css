@@ -2228,6 +2228,8 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 /* currency on a new document */
 .fx-pick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fx-pick select { max-width: 170px; }
+.fx-pick .field-hint { flex-basis: 100%; font-weight: 400; }
+.allowed-cur .chips { gap: 4px 6px; margin: 0; }
 .fx-rate { display: inline-flex; align-items: center; gap: 4px; }
 .fx-rate input { width: 86px; }
 .fx-total { font-size: 13px; }
@@ -4427,7 +4429,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .msg-at { margin-inline-start: auto; }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 [dir=rtl] .msg-top .lucide-arrow-up-right, [dir=rtl] .msg-top .lucide-arrow-down-left { transform: scaleX(-1); }
-.msg-cell { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 220px; max-width: 460px; }
+.msg-cell, .dt td.msg-cell { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 220px; max-width: 460px; }
 .conv { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .conv-list, .conv-thread { padding: 8px; }
 .conv-list { max-height: calc(100vh - 240px); overflow: auto; }
@@ -4456,6 +4458,25 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .note-add { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
 .note-add textarea { width: 100%; }
 .note-list li + li { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+/* step 3B (21 Dec): e-invoice status and Send on a document, and the connection in Setup */
+.einv-send { margin-top: 10px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; display: grid; gap: 8px; }
+.einv-send p { margin: 0; }
+.einv-send code { word-break: break-all; }
+.einv-attempts { margin: 0; padding-inline-start: 18px; }
+.einv-attempts li { margin: 2px 0; overflow-wrap: anywhere; }
+.einv-connection { margin-top: 16px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 12px; display: grid; gap: 8px; }
+.einv-connection h4 { display: flex; align-items: center; gap: 6px; margin: 0; }
+.einv-connection p { margin: 0; }
+.row.gap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row.gap .btn { margin: 0; }
+/* 25 Dec: the e-invoicing provider in Setup, and the e-invoices received */
+.einv-provider .muted { overflow-wrap: anywhere; }
+.einv-more { display: inline-flex; align-items: center; gap: 4px; margin: 10px 0 4px; }
+.einv-intro { margin: 0 0 12px; }
+/* the provider popup is long once its API details are open: they scroll, and Save stays in sight */
+.modal:has(.einv-intro) { display: flex; flex-direction: column; overflow: hidden; }
+.modal:has(.einv-intro) .modal-body { overflow-y: auto; min-height: 0; }
+.einv-api h4 { margin: 12px 0 6px; }
 /* Report step 7 (21 Dec): Settings › Sample Data › Tidy test branches and users */
 .tidy-h { font-size: 14px; margin: 14px 0 6px; }
 .tidy-table .input { min-width: 180px; width: 100%; }

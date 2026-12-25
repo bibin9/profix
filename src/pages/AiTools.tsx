@@ -1,16 +1,18 @@
-import { t as tr } from '../lib/i18n'
+import { t as tr, tf } from '../lib/i18n'
 import { useMemo, useRef, useState } from 'react'
 import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
 import { MasterSelect } from '../components/MasterSelect'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { classify, readBill, readDelivery, readEid, samples, postBillDraft, postDeliveryDraft, addEmployeeFromEid, type BillDraft, type DeliveryDraft, type EidDraft } from '../lib/docread'
+import { classify, readBill, readDelivery, readEid, samples, postBillDraft, postDeliveryDraft, addEmployeeFromEid, eidValid, type BillDraft, type DeliveryDraft, type EidDraft } from '../lib/docread'
 import { parseDxf, takeoff, addTakeoffToEstimate, sampleDxf, RULES, type DxfModel } from '../lib/takeoff'
 import { suggestMatches, acceptMatch, acceptSure, importLines, sampleStatementLines, cashForecast } from '../lib/cashai'
 import { ACCEPT, STATEMENT_FORMATS, readStatement, writeCamt, writeCsv, writeMt94x, writePdf, writeXlsx, type ParsedStatement, type StatementLine } from '../lib/bankformats'
 import { buildIndex, PostingError } from '../lib/engine'
-import { importFeedOnServer, matchFeedOnServer } from '../lib/server'
+import { asDraft, billFromPOOnServer, createEmployeeOnServer, employeesOnServer, expenseBillOnServer, importFeedOnServer, matchFeedOnServer, receivePOOnServer } from '../lib/server'
+import { receivableNow } from '../lib/docOrder'
+import { currencyCode, today } from '../lib/util'
 import { useRun } from '../lib/useRun'
 import { industriesOf, INDUSTRIES } from '../lib/industry'
 import { DataTable } from '../components/DataTable'
@@ -22,18 +24,23 @@ const sureCls = (sure: boolean) => cx(!sure && 'ai-unsure')
 
 /* ---------------- read a document ---------------- */
 export function DocReader({ bills }: { /** Phase 5: supplier bills are read on the New purchase bill form */ bills?: boolean }) {
-  const { idx, act, user, busy, navigate, markDemo, openDrawer } = useApp()
+  const { idx, act, user, busy, navigate, markDemo, openDrawer, server, serverAct, toast, prefs, branchesAllowed, can } = useApp()
   const d = idx.data
   const stock = industriesOf(d.company).some(i => i !== 'services')
-  const list = samples(d).filter(s => stock || s.kind !== 'delivery')
+  const branches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
+  const myBranch = branches.some(b => b.id === prefs.branch) ? prefs.branch : branches[0]?.id ?? ''
+  // on the server each kind of document is for those who may save it, as on its own screen
+  const may = { bill: !server || can('finance', 'create'), delivery: !server || can('procurement', 'post'), eid: !server || can('hr', 'create') }
+  const list = samples(d).filter(s => (stock || s.kind !== 'delivery') && may[s.kind])
   const [text, setText] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [draft, setDraft] = useState<BillDraft | DeliveryDraft | EidDraft | null>(null)
-  const [emp, setEmp] = useState({ designation: '', department: 'Operations', branchId: d.branches[0]?.id ?? '', basic: '' })
+  const [emp, setEmp] = useState({ designation: '', department: 'Operations', branchId: myBranch, basic: '' })
   const read = (t: string) => {
     const k = classify(t)
     setNote(k ? '' : 'Could not tell what this document is. It needs words such as Tax Invoice, Delivery Note or Emirates ID.')
+    if (k && !may[k]) { setNote(k === 'eid' ? 'Employees are added by HR.' : k === 'delivery' ? 'Goods are received by those who may receive purchase orders.' : 'Supplier bills are recorded by Finance.'); setDraft(null); return }
     setDraft(k === 'bill' ? readBill(d, t) : k === 'delivery' ? readDelivery(d, t) : k === 'eid' ? readEid(d, t) : null)
   }
   const onFile = async (f: File | undefined) => {
@@ -41,13 +48,57 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
     setDraft(null)
     if (/^image\/|pdf$/.test(f.type)) {
       setPreview(f.type.startsWith('image/') ? URL.createObjectURL(f) : null)
-      setNote(`${f.name} is a scan. In production Claude reads scans and photos; this offline demo reads text, so paste the text below or pick a sample.`)
+      setNote(server ? tf('{name} is a scan, and only text is read here. Paste the text below, or press Read a supplier bill for a bill where that is switched on.', { name: f.name }) : `${f.name} is a scan. In production Claude reads scans and photos; this offline demo reads text, so paste the text below or pick a sample.`)
       return
     }
     const t = await f.text(); setText(t); setPreview(null); read(t)
   }
   const set = <T extends BillDraft | DeliveryDraft | EidDraft>(patch: Partial<T>) => setDraft(x => (x ? { ...x, ...patch } as T : x))
   const done = (msg: string, module: string, page: string) => { markDemo('ai:doc'); setDraft(null); setText(''); setNote(msg); navigate({ module: module as never, page }) }
+
+  /* On the server the same buttons save what the document's own screen saves: a draft purchase bill or goods receipt (Submit posts
+     it), or the employee. The draft opens over this page, so it can be checked, changed or submitted there. */
+  const bookBill = async (b: BillDraft) => {
+    const po = d.pos.find(p => p.id === b.poId.value), sup = po?.supplierId ?? b.supplierId.value
+    if (!sup) return toast('err', 'Choose the supplier.')
+    if (!b.supplierRef.value.trim()) return toast('err', 'Enter the supplier invoice number.')
+    if (!po && !(b.net.value > 0)) return toast('err', 'Enter the net amount.')
+    const ref = b.supplierRef.value.trim(), date = b.date.value, memo = b.memo || `Supplier invoice ${ref}`, name = d.suppliers.find(s => s.id === sup)?.name ?? ''
+    let kept = false
+    const r = await serverAct(async () => {
+      const x = await asDraft<{ docNo: string }>({ docType: 'bill', over: true, form: po ? { mode: 'po', po: po.id, ref, date, supTotal: b.total.value ? String(b.total.value) : '' } : { mode: 'expense', sup, ref, date, account: b.account.value, net: String(b.net.value), memo, branchId: myBranch, fxp: { currency: currencyCode(), rate: '1' } },
+        summary: { party: name, amount: b.total.value || null, date, text: [ref, po?.no ?? memo].filter(Boolean).join(' · ') } }, () => po ? billFromPOOnServer(po.id, { supplierRef: ref, date }) : expenseBillOnServer({ supplierId: sup, supplierRef: ref, account: b.account.value, net: b.net.value, date, memo, branchId: myBranch }))
+      kept = true; return x
+    }, x => `Bill ${x.docNo} recorded.`)
+    if (kept) finish(r ? tf('Booked as {no}.', { no: r.docNo }) : 'Saved as a draft purchase bill. Submit it to post it.')
+  }
+  const receiveGoods = async (x: DeliveryDraft) => {
+    const po = d.pos.find(p => p.id === x.poId.value)
+    if (!po) return toast('err', 'Choose the purchase order.')
+    const qtys = po.lines.map(l => Math.min(x.lines.find(n => n.sku === l.sku)?.qty ?? 0, receivableNow(po, l)))
+    if (!qtys.some(q => q > 0)) return toast('err', 'Nothing on the note is left to receive on this order.')
+    const net = po.lines.reduce((s, l, i) => s + qtys[i]! * (l.netUnit ?? l.cost), 0)
+    let kept = false
+    const r = await serverAct(async () => {
+      const g = await asDraft<{ docNo: string; receipt?: { docNo: string } }>({ docType: 'grn', over: true, form: { from: 'po', fromId: po.id, review: { qty: Object.fromEntries(qtys.map((q, i) => [String(i + 1), q])), cost: {}, note: x.dnNo }, lots: {}, extra: [] },
+        summary: { party: d.suppliers.find(s => s.id === po.supplierId)?.name ?? '', amount: net, date: today(), text: [po.no, x.dnNo, po.lines.map((l, i) => qtys[i]! > 0 ? `${qtys[i]} × ${l.sku}` : '').filter(Boolean).join(', ')].filter(Boolean).join(' · ') } }, () => receivePOOnServer(po.id, today(), qtys, undefined, { deliveryNote: x.dnNo }))
+      kept = true; return g
+    }, g => `Goods received (${g.receipt?.docNo ?? g.docNo}).`)
+    if (kept) finish(r ? tf('Received as {no}.', { no: r.receipt?.docNo ?? r.docNo }) : 'Saved as a draft goods receipt. Submit it to receive the goods.')
+  }
+  const addEmployee = async (x: EidDraft) => {
+    if (!x.name.value.trim()) return toast('err', 'Enter the name as on the card.')
+    if (!eidValid(x.idNo.value)) return toast('err', 'Enter a valid Emirates ID number (784-YYYY-NNNNNNN-C).')
+    if (!emp.designation.trim()) return toast('err', 'Enter the job title.')
+    if (!(Number(emp.basic) > 0)) return toast('err', 'Enter the basic salary.')
+    const r = await serverAct(async () => {
+      if ((await employeesOnServer('all')).rows.some(e => e.eidNo.replace(/\D/g, '') === x.idNo.value.replace(/\D/g, ''))) throw new PostingError('An employee with this Emirates ID is already on file.')
+      return createEmployeeOnServer({ name: x.name.value.trim(), nationality: x.nationality.value, department: emp.department, designation: emp.designation.trim(), branchId: emp.branchId, joinDate: today(), email: '', phone: '', basic: String(Number(emp.basic)), housing: '0', transport: '0', other: '0',
+        visaType: 'Employment', visaExpiry: null, eidNo: x.idNo.value, eidExpiry: x.expiry.value || null, passportNo: '', passportExpiry: null, laborCardNo: '', payMethod: 'cash', bankName: '', iban: '', routingCode: '', leaveBalance: 0, userId: null })
+    }, r => tf('Employee {no} added from the Emirates ID.', { no: r.empNo }))
+    if (r) { finish(tf('Added as {no}, joining today and paid in cash. Add the bank, labour card and visa on the employee.', { no: r.empNo })); navigate({ module: 'hr', page: 'employees' }); openDrawer({ kind: 'employee', id: r.id }) }
+  }
+  const finish = (msg: string) => { setDraft(null); setText(''); setNote(msg) }
 
   return (
     <div id="ai-doc"><Section title={<span><FileScan size={16} aria-hidden /> Read a document <AiBadge /></span>}>
@@ -77,7 +128,7 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
           {draft?.kind === 'delivery' && <div data-testid="doc-draft-delivery">
             <div className="form-grid">
               <Field label="Supplier"><input className={sureCls(draft.supplierId.sure)} value={d.suppliers.find(s => s.id === draft.supplierId.value)?.name ?? ''} readOnly /></Field>
-              <Field label="Purchase order"><select className={sureCls(draft.poId.sure)} value={draft.poId.value} onChange={e => setDraft(readDelivery(d, text.replace(/PO-\d{4}/i, d.pos.find(p => p.id === e.target.value)?.no ?? '')))}><option value="">Choose…</option>{d.pos.filter(p => p.status !== 'Received').map(p => <option key={p.id} value={p.id}>{p.no} · {d.suppliers.find(s => s.id === p.supplierId)?.name}</option>)}</select></Field>
+              <Field label="Purchase order"><select className={sureCls(draft.poId.sure)} value={draft.poId.value} onChange={e => setDraft(readDelivery(d, text, e.target.value || undefined))}><option value="">Choose…</option>{d.pos.filter(p => p.status !== 'Received' && !p.cancelled && (!server || p.status !== 'Awaiting approval')).map(p => <option key={p.id} value={p.id}>{p.no} · {d.suppliers.find(s => s.id === p.supplierId)?.name}</option>)}</select></Field>
               <Field label="Supplier note no."><input value={draft.dnNo} readOnly /></Field>
             </div>
             <DataTable compact cols={[{ key: 'sku', label: 'Item' }, { key: 'text', label: 'Line on the note' }, { key: 'qty', label: 'Delivered', type: 'qty' }, { key: 'left', label: 'Left on PO', type: 'qty' }, { key: 'ok', label: '', noSort: true, render: r => r.ok ? <Badge tone="green">Matches</Badge> : <Badge tone="amber">Check</Badge> }]}
@@ -91,14 +142,14 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
             <Field label="ID expiry"><input className={sureCls(draft.expiry.sure)} value={draft.expiry.value ? fmtDate(draft.expiry.value) : ''} readOnly /></Field>
             <Field label="Job title"><input value={emp.designation} onChange={e => setEmp({ ...emp, designation: e.target.value })} placeholder="Not on the card" data-testid="doce-title" /></Field>
             <Field label="Department"><input value={emp.department} onChange={e => setEmp({ ...emp, department: e.target.value })} /></Field>
-            <Field label="Branch"><select value={emp.branchId} onChange={e => setEmp({ ...emp, branchId: e.target.value })}>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+            <Field label="Branch"><select value={emp.branchId} onChange={e => setEmp({ ...emp, branchId: e.target.value })}>{(server ? branches : d.branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="Basic salary"><input value={emp.basic} onChange={e => setEmp({ ...emp, basic: e.target.value })} inputMode="decimal" data-testid="doce-basic" /></Field>
           </div>}
           {draft && draft.checks.length > 0 && <ul className="doc-checks" data-testid="doc-checks">{draft.checks.map((c, i) => <li key={i}><AlertTriangle size={14} aria-hidden /> {c}</li>)}</ul>}
           {draft && <div className="inline-form">
-            {draft.kind === 'bill' && <Btn variant="primary" disabled={busy} onClick={() => { let no = ''; if (act(dd => { no = postBillDraft(dd, draft, user.id).no }, 'Bill booked from the document.')) done(`Booked as ${no}.`, 'finance', 'bills') }} data-testid="doc-post">Book the bill</Btn>}
-            {draft.kind === 'delivery' && <Btn variant="primary" disabled={busy} onClick={() => { let no = ''; if (act(dd => { no = postDeliveryDraft(dd, draft, user.id).no }, 'Goods received from the delivery note.')) done(`Received as ${no}.`, 'procurement', 'receipts') }} data-testid="doc-post">Receive the goods</Btn>}
-            {draft.kind === 'eid' && <Btn variant="primary" disabled={busy} onClick={() => { let no = ''; if (act(dd => { no = addEmployeeFromEid(dd, draft, { designation: emp.designation, department: emp.department, branchId: emp.branchId, basic: Number(emp.basic) }, user.id).no }, 'Employee added from the Emirates ID.')) done(`Added as ${no}.`, 'hr', 'employees') }} data-testid="doc-post">Add the employee</Btn>}
+            {draft.kind === 'bill' && <Btn variant="primary" disabled={busy} onClick={() => { if (server) { void bookBill(draft); return } let no = ''; if (act(dd => { no = postBillDraft(dd, draft, user.id).no }, 'Bill booked from the document.')) done(`Booked as ${no}.`, 'finance', 'bills') }} data-testid="doc-post">Book the bill</Btn>}
+            {draft.kind === 'delivery' && <Btn variant="primary" disabled={busy} onClick={() => { if (server) { void receiveGoods(draft); return } let no = ''; if (act(dd => { no = postDeliveryDraft(dd, draft, user.id).no }, 'Goods received from the delivery note.')) done(`Received as ${no}.`, 'procurement', 'receipts') }} data-testid="doc-post">Receive the goods</Btn>}
+            {draft.kind === 'eid' && <Btn variant="primary" disabled={busy} onClick={() => { if (server) { void addEmployee(draft); return } let no = ''; if (act(dd => { no = addEmployeeFromEid(dd, draft, { designation: emp.designation, department: emp.department, branchId: emp.branchId, basic: Number(emp.basic) }, user.id).no }, 'Employee added from the Emirates ID.')) done(`Added as ${no}.`, 'hr', 'employees') }} data-testid="doc-post">Add the employee</Btn>}
             <Btn onClick={() => setDraft(null)}>Discard</Btn>
           </div>}
         </div>
