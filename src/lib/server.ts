@@ -1401,17 +1401,20 @@ const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0
 /** The same on a sale, where the home currency picked on the form is sent too: left out, the server takes the customer's
  *  billing currency, so AED picked for a customer billed in EUR was saved in EUR (25 Dec). */
 const saleFx = (fx: DFx) => (fx?.currency === currencyCode() ? { fx: { currency: fx.currency, rate: '1' } } : fxBody(fx))
+/** The same on a change: the currency on the form is always said, and one left without a rate is refused by the server rather
+ *  than dropped, which turned the document into AED (25 Dec). */
+const changedFx = (fx: DFx) => (fx ? { fx: { currency: fx.currency, rate: fx.currency === currencyCode() ? '1' : String(fx.rate) } } : {})
 /** Lines as sent to the server since the financial review (9 Dec): the list price with the line discount % as given; the server works out every amount. */
 // BRD v1.3, stream E: a tax code chosen on the line goes with it; without one the server gives the item's (as before)
 const pctLine = (l: { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })
 const saleBody = (ls: SaleLine[], docDisc = 0) => ({ lines: ls.map(pctLine), ...(docDisc > 0 ? { docDiscount: dec(docDisc, 2) } : {}) })
 /** Change a confirmed order before anything went out or was invoiced (10 Dec): its lines replaced, confirmed again. */
-export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; customerRef?: string }) {
+export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; customerRef?: string; fx?: DFx }) {
   const cur = await api<{ version: number; status: string; customerId: string; wh: string; date: string; customerRef?: string; notes?: string }>('GET', `/sales-orders/${id}`)
   // Process Setup: an order still in draft (sent back, rejected or not yet sent for approval) is changed as a draft;
   // if it no longer needs approval after the change it is confirmed, otherwise it says what it needs
   if (cur.status === 'draft') {
-    const r = await withFields(x => api<{ id: string; docNo: string; approval?: ApprovalView }>('PUT', `/sales-orders/${id}`, { customerId: cur.customerId, wh: cur.wh, date: String(cur.date).slice(0, 10), customerRef: edited.customerRef !== undefined ? edited.customerRef.trim() : cur.customerRef ?? '', notes: cur.notes ?? '', ...saleBody(edited.lines, edited.docDisc), version: cur.version, ...('salesmanId' in edited ? { salesmanId: edited.salesmanId || null } : {}), ...x }))
+    const r = await withFields(x => api<{ id: string; docNo: string; approval?: ApprovalView }>('PUT', `/sales-orders/${id}`, { customerId: cur.customerId, wh: cur.wh, date: String(cur.date).slice(0, 10), customerRef: edited.customerRef !== undefined ? edited.customerRef.trim() : cur.customerRef ?? '', notes: cur.notes ?? '', ...saleBody(edited.lines, edited.docDisc), ...changedFx(edited.fx), version: cur.version, ...('salesmanId' in edited ? { salesmanId: edited.salesmanId || null } : {}), ...x }))
     if (r.approval) return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: r.approval.message as string | undefined }
     // PROfix concept (20 Dec): a draft changed stays a draft; Submit on the order moves it on
     return { id: r.id, docNo: r.docNo, shortages: [] as string[], approvalNeeded: undefined as string | undefined, stillDraft: true }
@@ -1654,7 +1657,7 @@ export async function submitPOOnServer(id: string) {
  *  changed and issued again. Lines changed, added or removed. */
 export async function amendPOOnServer(id: string, p: { supplierId: string; wh: string; expected: string; lines: POLineIn[]; fx?: DFx; docDiscount?: number }) {
   const cur = await api<{ version: number; status: string; date: string; supplierRef: string; notes: string }>('GET', `/purchase-orders/${id}`)
-  const body = { supplierId: p.supplierId, wh: p.wh, date: String(cur.date).slice(0, 10), expectedDate: p.expected, supplierRef: cur.supplierRef ?? '', notes: cur.notes ?? '', lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount), ...fxBody(p.fx), version: cur.version }
+  const body = { supplierId: p.supplierId, wh: p.wh, date: String(cur.date).slice(0, 10), expectedDate: p.expected, supplierRef: cur.supplierRef ?? '', notes: cur.notes ?? '', lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount), ...changedFx(p.fx), version: cur.version }
   return withFields(x => api<{ id: string; docNo: string; status: string; approvalNeeded?: string }>(cur.status === 'draft' ? 'PUT' : 'POST', cur.status === 'draft' ? `/purchase-orders/${id}` : `/purchase-orders/${id}/amend`, { ...body, ...x }))
 }
 /** A draft purchase order (raised by a supplier-quote award or a back order) is confirmed, which issues it to the

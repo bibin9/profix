@@ -144,7 +144,7 @@ test('finance: a USD invoice of a customer since limited to EUR is still receive
 
 test('the storekeeper cannot change the list; Arabic and the phone show it in full', async ({ page }) => {
   await signIn(page, 'yousuf'); expect((await page.request.put(`/api/customers/${c.id}`, { data: { name: NAME, allowedCurrencies: [], version: 1 } })).status()).toBe(403)
-  await signIn(page, 'aisha', 'ar'); await openCustomer(page, OLD); await page.locator('.drawer').last().locator('.drawer-foot button, footer button').first().click()
+  await signIn(page, 'aisha', 'ar'); await openCustomer(page, OLD); await dr(page).getByTestId('profile-edit').click()
   const box = dr(page).getByTestId('party-allowed'); await expect(box).toContainText('العملات المسموح بها'); await shot(page, '12-arabic-customer', box)
   await signIn(page, 'aisha'); await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/#/sales/quotations'); await page.getByTestId('quote-new').click()
   if (await page.getByTestId('qn-mode-direct').count()) await page.getByTestId('qn-mode-direct').click()

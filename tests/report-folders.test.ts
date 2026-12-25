@@ -6,7 +6,7 @@ import { seedData } from '../src/lib/seed'
 import { buildIndex } from '../src/lib/engine'
 import { runSpec, sourceById, MATRIX_MAX_COLS, type BuilderSpec } from '../src/reports/reportBuilder'
 import { outTable } from '../src/reports/outTable'
-import { byFolder, foldersFor, mayChange, seen } from '../src/reports/savedReportList'
+import { byFolder, foldersFor, matchSaved, mayChange, seen } from '../src/reports/savedReportList'
 import type { ReportFolder } from '../src/lib/types'
 import { GRID_AR } from '../src/lib/i18n-grid'
 
@@ -87,4 +87,21 @@ test('a wide matrix keeps the first columns and adds the rest under Other; the s
 test('every new label of round 4 has its Arabic', () => {
   for (const k of ['Folder', 'No folder', 'New folder…', 'Saved reports', 'Move to folder', 'Rename folder', 'Remove folder', 'Matrix', 'Count of records', 'Worked out as', 'Keep it'])
     assert.ok(GRID_AR[k], k)
+})
+
+test('a search finds a saved report by its own name or its folder’s, and a folder with nothing in it (25 Dec)', () => {
+  const folders = [fol('f1', 'Month-end'), fol('f2', 'Empty one'), fol('f3', 'Debtors')]
+  const reports = [rep('r1', 'Zeta', { folderId: 'f1' }), rep('r2', 'Alpha', { folderId: 'f1' }), rep('r3', 'Aged month', { folderId: 'f3' }), rep('r4', 'Loose')]
+  const find = (q: string) => { const m = matchSaved(reports, folders, q); return [m.reports.map(r => r.id), m.folders.map(f => f.id)] }
+  assert.deepEqual(find('  MONTH-e '), [['r1', 'r2'], ['f1']], 'the folder’s name brings all its reports')
+  assert.deepEqual(find('month'), [['r1', 'r2', 'r3'], ['f1', 'f3']], 'a folder by name, and another for the report in it')
+  assert.deepEqual(find('zet'), [['r1'], ['f1']], 'text anywhere in the report’s name, shown in its folder')
+  assert.deepEqual(find('empty'), [[], ['f2']])
+  assert.deepEqual(find('nothing like it'), [[], []])
+  assert.equal(matchSaved(reports, folders, ' ').reports.length, 4)
+})
+
+test('the words said after saving, and the folder counts, have their Arabic (25 Dec)', () => {
+  for (const k of ['Saved “{name}” for you only, in the folder {folder}. It is in Report Library › Saved reports.', 'Saved “{name}” for everyone, in the folder {folder}. It is in Report Library › Saved reports.',
+    'Saved “{name}” for you only. It is in Report Library › Saved reports.', 'Saved “{name}” for everyone. It is in Report Library › Saved reports.', 'folder found', 'folders found']) assert.ok(GRID_AR[k], k)
 })

@@ -87,7 +87,8 @@ test('Owner: customer, profile, item, supplier, enquiry, sales order and purchas
   const po = await post(page, '/api/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '12', unitPrice: '4' }] })
   const opened: [string, object, RegExp][] = [
     ['crm/customers', { kind: 'party', type: 'customers', id: 'c1' }, /Customer ·/],
-    ['crm/customers', { kind: 'profile', of: { type: 'customers', id: 'c1' } }, /Customer profile/],
+    // the same customer through a profile link is the same page: still one entry (25 Dec)
+    ['crm/customers', { kind: 'profile', of: { type: 'customers', id: 'c1' } }, /Customer ·/],
     ['inventory/items', { kind: 'item', sku: 'LED-12' }, /Item ·/],
     ['crm/suppliers', { kind: 'party', type: 'suppliers', id: 's1' }, /Supplier ·/],
     ['sales/enquiries', { kind: 'enquiry', id: enq.id }, /Enquiry/],
@@ -102,7 +103,7 @@ test('Owner: customer, profile, item, supplier, enquiry, sales order and purchas
     await page.getByTestId('recent-btn').click()
   }
   const rows = await recentRows(page)
-  await expect(rows).toHaveCount(opened.length)
+  await expect(rows).toHaveCount(opened.length - 1)
   await expect(rows.nth(0)).toContainText(po.docNo)
   await expect(rows.nth(1)).toContainText(so.docNo)
   await expect(rows.nth(2)).toContainText(enq.docNo)
@@ -126,7 +127,7 @@ test('Owner: an order opened from a customer profile, then closed, stays above t
   await closeAll(page)
   const rows = await recentRows(page)
   await expect(rows.first()).toContainText(so.docNo)
-  await expect(rows.nth(1)).toContainText('Customer profile')
+  await expect(rows.nth(1)).toContainText('Customer ·')
   await shot(page, 'recent-04-order-from-profile-stays-on-top')
 })
 

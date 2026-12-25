@@ -9,7 +9,7 @@ import { t } from '../lib/i18n'
  */
 export type JumpSeg = [id: string, label: string, note?: string]
 
-export function FormJump({ segs, testidPrefix = 'form-jump', label = 'Jump to' }: { segs: JumpSeg[]; testidPrefix?: string; label?: string }) {
+export function FormJump({ segs, testidPrefix = 'form-jump', navTestid = 'form-jump', label = 'Jump to' }: { segs: JumpSeg[]; testidPrefix?: string; navTestid?: string; label?: string }) {
   const go = (id: string, el: HTMLElement) => {
     const body = el.closest('.drawer-body') ?? el.closest('.drawer') ?? document
     const seg = body.querySelector<HTMLElement>(`[data-seg="${id}"]`)
@@ -23,7 +23,7 @@ export function FormJump({ segs, testidPrefix = 'form-jump', label = 'Jump to' }
     } else seg.scrollIntoView({ block: 'start' })
   }
   return (
-    <nav className="form-jump" aria-label={t(label)} data-testid="form-jump">
+    <nav className="form-jump" aria-label={t(label)} data-testid={navTestid}>
       <span className="form-jump-label small muted">{t(label)}</span>
       {segs.map(([id, text, note]) => (
         <button key={id} type="button" className="form-jump-btn" data-tab-for={id} onClick={e => go(id, e.currentTarget)} data-testid={`${testidPrefix}-${id}`}>

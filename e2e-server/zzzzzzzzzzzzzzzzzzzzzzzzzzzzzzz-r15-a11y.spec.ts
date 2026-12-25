@@ -67,6 +67,8 @@ test('a typed-in dialog asks Keep editing / Discard; both keep focus inside, and
   await page.getByRole('button', { name: /New customer/ }).first().click()
   const dlg = page.locator('.drawer[aria-modal="true"]').last()
   const name = dlg.getByTestId('party-name'); await name.fill('R15 Focus Test LLC')
+  // the panel notes that something was typed just after the field takes it (25 Dec), so Escape comes at a person's pace
+  await page.waitForTimeout(150)
   await page.keyboard.press('Escape')
   const ask = page.getByRole('alertdialog'); await expect(ask).toBeVisible()
   await expect(page.getByTestId('discard-keep')).toBeFocused()

@@ -696,11 +696,10 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
     await expect(page.locator('[data-testid="print-frame"][data-doc="profile"]').last()).toBeAttached()
     return page.locator('[data-testid="print-frame"][data-doc="profile"]').last().contentFrame().locator('body').innerText()
   }
-  // customer: the detail panel keeps its buttons and adds Profile
+  // customer: one page holds the details, the actions and every transaction (25 Dec: no second profile page)
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().click()
   await expect(page.locator('.drawer').last().getByRole('button', { name: 'Edit details' })).toBeVisible()
-  await page.getByTestId('party-profile').click()
   const prof = page.getByTestId('profile')
   await expect(prof).toBeVisible()
   await expect(prof).toContainText('Balance due')
@@ -733,7 +732,6 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   // supplier
   await page.goto('/#/masters/suppliers')
   await page.locator('table.dt tbody tr').first().click()
-  await page.getByTestId('party-profile').click()
   await expect(page.getByTestId('profile')).toContainText('Payable')
   await expect(page.getByTestId('profile')).toContainText('Open purchase orders')
   await shot(page, 'req-profile-supplier')
@@ -744,19 +742,18 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   // item: stock position, movements and the item's own actions
   await page.goto('/#/inventory/items')
   await page.getByRole('row', { name: /LED-12/ }).first().click()
-  await page.getByTestId('item-profile').click()
   await expect(page.getByTestId('profile')).toContainText('On hand')
-  await expect(page.getByTestId('profile')).toContainText('Stock by warehouse')
+  await expect(page.getByTestId('profile')).toContainText('Stock by location')
   await expect(page.getByTestId('profile-tx').locator('tbody tr').first()).not.toContainText('No transactions')
   await shot(page, 'req-profile-item')
   await page.getByTestId('profile-print').click()
   expect(await printed()).toContain('LED-12')
-  await page.getByTestId('profile-edit').click()
+  await page.getByTestId('item-edit-btn').click()
   await expect(page.locator('.drawer').last()).toContainText('Edit LED-12')
   await closeAll(page)
-  // Recent lists the profile
+  // Recent lists the item once
   await page.getByTestId('recent-btn').click()
-  await expect(page.getByTestId('recent-row').filter({ hasText: 'Item profile' }).first()).toContainText('LED-12')
+  await expect(page.getByTestId('recent-row').filter({ hasText: 'LED-12' })).toHaveCount(1)
   await page.keyboard.press('Escape')
 
   // Sales: may edit the customer and raise an invoice, but cannot receive money or change items
@@ -764,7 +761,6 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   await signIn(page, 'aisha')
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().click()
-  await page.getByTestId('party-profile').click()
   await expect(page.getByTestId('profile-edit')).toBeEnabled()
   await expect(page.getByTestId('profile-new-invoice')).toBeEnabled()
   const recv = page.getByTestId('profile-receive')
@@ -773,8 +769,7 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   await closeAll(page)
   await page.goto('/#/inventory/items')
   await page.getByRole('row', { name: /LED-12/ }).first().click()
-  await page.getByTestId('item-profile').click()
-  await expect(page.getByTestId('profile-edit')).toHaveCount(0) // sales cannot change items: no Edit (UI gap audit)
+  await expect(page.getByTestId('item-edit-btn')).toHaveCount(0) // sales cannot change items: no Edit (UI gap audit)
   await expect(page.getByTestId('profile-print')).toBeEnabled()
   await shot(page, 'req-profile-item-sales-role')
 })
@@ -995,9 +990,8 @@ test('8 Dec request: customer, supplier and item names link to their profile pag
   await closeAll(page)
   // a report: the SKU in stock on hand
   await page.goto('/#/reports/stock-valuation')
-  // reports already link the SKU to the item panel (the low-stock transfer starts there); its Profile button is one click on
+  // reports already link the SKU to the item panel (the low-stock transfer starts there): the item's one page
   await page.locator('.table-card').getByRole('button', { name: 'LED-12', exact: true }).first().click()
-  await page.getByTestId('item-profile').click()
   await expect(profile).toContainText('On hand')
   await shot(page, 'req-link-report-to-item-profile')
 })
