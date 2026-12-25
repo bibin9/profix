@@ -100,6 +100,8 @@ export interface Party {
   internal?: string
   /** Billing currency for this party (blank = AED). */
   currency?: string
+  /** Customers only: the currencies they may be sold in, the billing currency among them; blank = any. */
+  allowedCurrencies?: string[]
   /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
   onStop?: boolean
   /** The same company on the other side: a customer's supplier record, or a supplier's customer record (Tally keeps two ledgers; linked here for one balance and set-off). */

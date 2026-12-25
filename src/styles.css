@@ -2228,6 +2228,8 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 /* currency on a new document */
 .fx-pick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fx-pick select { max-width: 170px; }
+.fx-pick .field-hint { flex-basis: 100%; font-weight: 400; }
+.allowed-cur .chips { gap: 4px 6px; margin: 0; }
 .fx-rate { display: inline-flex; align-items: center; gap: 4px; }
 .fx-rate input { width: 86px; }
 .fx-total { font-size: 13px; }

@@ -56,7 +56,8 @@ import { callingCode, followCallingCode } from '../lib/callingCodes'
 import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState, partyShownName } from '../lib/partyRules'
 import { LicenceWarning, PartyFinance } from './PartyFinance'
 import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
-import { currencyOptions } from '../lib/currency'
+import { allowedCurrencies, currencyOptions } from '../lib/currency'
+import { AllowedCurrencies } from '../components/AllowedCurrencies'
 import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
 import { NEW_CUSTOMER_STAGE, customerStage } from '../lib/partyStage'
@@ -724,6 +725,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
       <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
       <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>
       <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+      <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
       <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
         if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
         s('priceListId')(e)
@@ -836,6 +838,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
             <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} data-testid="party-credit-days" /></Field>
             {cust && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
             <Field label="Billing currency" hint={cust ? "New invoices for this customer carry the day's rate" : "New bills for this supplier carry the day's rate"}><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+            {cust && <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />}
             {cust && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
               if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
               s('priceListId')(e)
@@ -984,7 +987,7 @@ export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: s
       {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
       <LicenceWarning expiry={p.tradeLicenceExpiry} />
       <PartyFinance side={type} id={p.id} />
-      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ...(server ? [['Customer group', customerGroupOf(idx.data, p.id)?.name ?? 'None'] as [string, React.ReactNode]] : []), ['Price list', `${customerPriceList(idx.data, p.id)?.list.name ?? 'Standard selling'}${customerPriceList(idx.data, p.id)?.group ? ` (${tx('from the group')})` : ''}`] as [string, React.ReactNode], ['Default discount', customerDiscount(idx.data, p.id) ? `${customerDiscount(idx.data, p.id)}%${p.defaultDiscount ? '' : ` (${tx('from the group')})`}` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
+      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' && allowedCurrencies(p) ? [['Allowed currencies', <span key="ac" data-testid="party-allowed-view">{allowedCurrencies(p)!.join(', ')}</span>] as [string, React.ReactNode]] : []), ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ...(server ? [['Customer group', customerGroupOf(idx.data, p.id)?.name ?? 'None'] as [string, React.ReactNode]] : []), ['Price list', `${customerPriceList(idx.data, p.id)?.list.name ?? 'Standard selling'}${customerPriceList(idx.data, p.id)?.group ? ` (${tx('from the group')})` : ''}`] as [string, React.ReactNode], ['Default discount', customerDiscount(idx.data, p.id) ? `${customerDiscount(idx.data, p.id)}%${p.defaultDiscount ? '' : ` (${tx('from the group')})`}` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
       {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
       {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
       {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}

@@ -5,7 +5,7 @@ import { cq, withCompany, type Tx } from '../db.js'
 import { can, forbidden, badRequest, notFound, conflict, requireBranch, type Principal } from '../access.js'
 import { audit } from '../audit.js'
 import { D } from '../money.js'
-import { FxIn, fxCols } from '../fx.js'
+import { FxIn, fxCols, requireAllowedCurrency } from '../fx.js'
 import { logStage } from './dealtools.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
@@ -192,12 +192,13 @@ export async function crmRoutes(app: FastifyInstance) {
     // CRM stage 1: the currency the customer is quoted in (amounts stay in the company's own), who else is bidding, the contact, and who works on it with the owner
     fx: FxIn, competitor: z.string().trim().max(120).default(''), contactId: z.string().nullish(), members: z.array(z.string().min(1)).max(50).optional() })
   /** What both a new and a changed deal are checked for. */
-  const dealBody = async (tx: Tx, p: Principal, b: z.infer<typeof DealIn>) => {
+  const dealBody = async (tx: Tx, p: Principal, b: z.infer<typeof DealIn>, kept?: string | null) => {
     const wh = await storeFor(tx, p, b.wh)
     const lines = await cleanLines(tx, p.companyId, b.lines, true)
     const amount = b.amount && D(b.amount).gt(0) ? D(b.amount).toFixed(2) : null
     if (!lines.length && !amount) throw badRequest('Add item lines or an estimated amount.')
     const [currency, rate] = await fxCols(tx, p.companyId, b.fx)
+    await requireAllowedCurrency(tx, p.companyId, b.customerId, currency, kept)
     if (b.contactId && !(await tx.query('SELECT 1 FROM crm_contact WHERE company_id=$1 AND id=$2 AND party_id IN ($3, (SELECT merged_into FROM party WHERE company_id=$1 AND id=$3))', [p.companyId, b.contactId, b.customerId])).rowCount) throw badRequest('Choose a contact of the deal\'s customer.')
     return { wh, lines, amount: lines.length ? null : amount, currency, rate, contactId: b.contactId || null }
   }
@@ -249,15 +250,15 @@ export async function crmRoutes(app: FastifyInstance) {
     if (!b.title) throw badRequest('Give the deal a short title.')
     return withCompany(db, p.companyId, async tx => {
       const id = (req.params as { id: string }).id
-      const d = (await tx.query<{ doc_no: string; so_id: string | null; customer_id: string; contact_id: string | null; owner: string; owner_id: string | null; branch_id: string | null; wh: string | null; version: number }>(
-        'SELECT doc_no, so_id, customer_id, contact_id, owner, owner_id, branch_id, wh, version FROM deal WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      const d = (await tx.query<{ doc_no: string; so_id: string | null; customer_id: string; contact_id: string | null; owner: string; owner_id: string | null; branch_id: string | null; wh: string | null; currency: string | null; version: number }>(
+        'SELECT doc_no, so_id, customer_id, contact_id, owner, owner_id, branch_id, wh, currency, version FROM deal WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
       if (!d || !(await crmVisible(tx, p, 'deal', id))) throw notFound('Deal')
       if (d.so_id) throw conflict(`${d.doc_no} is already converted to a sales order and is closed.`)
       if (d.version !== b.version) throw conflict('Someone else changed this deal after you opened it. Reload and try again.')
       if (b.customerId !== d.customer_id) throw badRequest('The customer of a deal cannot be changed. Add a new deal for the other customer.')
       // a colleague helping from another branch may save the deal without having its store
       const sameStore = !!b.wh && b.wh === d.wh
-      const x = await dealBody(tx, p, sameStore ? { ...b, wh: null } : b), wh = sameStore ? d.wh : x.wh
+      const x = await dealBody(tx, p, sameStore ? { ...b, wh: null } : b, d.currency), wh = sameStore ? d.wh : x.wh
       const owner = await ownerFor(tx, p, b, { id: d.owner_id, name: d.owner })
       const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id }, { branchId: d.branch_id })
       const read = async () => (await tx.query(`SELECT title, owner, branch_id AS "branchId", expected_close AS "expectedClose", wh, amount, source, next_step AS "nextStep", currency, fx_rate AS "fxRate", competitor, contact_id AS "contactId",
