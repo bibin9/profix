@@ -226,9 +226,12 @@ export const httpConnector: AspConnector = {
   },
   async fetchOne(c, id) {
     const r = await ask(c, 'GET', fill(c.config.inboxDocPath, { id }))
-    const xml = good(r) ? xmlIn(r.text, c.config.inboxXmlField) : null
-    if (!xml) throw new NoAnswer(`A received e-invoice could not be fetched (${r.status}).`)
-    return xml
+    if (!good(r)) throw new NoAnswer(`A received e-invoice could not be fetched (${r.status}).`)
+    const xml = xmlIn(r.text, c.config.inboxXmlField), raw = at(json(r), c.config.inboxXmlField || '-')
+    if (xml) return xml
+    // something is there but it is no XML: kept as it came, and shown as one that cannot be read. Nothing there: the setup is wrong, so it stays at the provider
+    if (typeof raw === 'string' && raw) return raw
+    throw new NoAnswer('A received e-invoice came without its XML. Check the XML field in Setup.')
   },
   async taken(c, id) { if (c.config.inboxTakenPath) await ask(c, 'POST', fill(c.config.inboxTakenPath, { id }), { type: 'application/json', text: '{}' }) },
 }

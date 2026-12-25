@@ -144,7 +144,8 @@ export async function eInvSendRoutes(app: FastifyInstance) {
       const place = (provider: string, env: string, c: ProviderConfig) => provider === 'test' ? 'test' : [provider, env, hostOf(c.baseUrl), c.auth === 'oauth' ? hostOf(c.tokenUrl) : ''].join('|')
       const moved = place(before.provider, before.environment, was) !== place(b.provider, environment, config)
       const other = moved || (http && JSON.stringify(was) !== JSON.stringify(config))
-      const waiting = moved ? (await tx.query<{ no: string }>(`SELECT doc_no AS no FROM einv_doc WHERE company_id=$1 AND NOT test AND status IN ('queued','sent') ORDER BY updated_at LIMIT 1`, [p.companyId])).rows[0] : undefined
+      // one PROfix has stopped asking about does not hold the change for ever
+      const waiting = moved ? (await tx.query<{ no: string }>(`SELECT doc_no AS no FROM einv_doc WHERE company_id=$1 AND NOT test AND status IN ('queued','sent') AND next_try_at IS NOT NULL ORDER BY updated_at LIMIT 1`, [p.companyId])).rows[0] : undefined
       if (waiting) throw conflict(`${waiting.no} is still waiting for an answer from ${before.name || 'the provider'}. Change the provider once it is decided.`)
       await tx.query(`UPDATE einv_connection SET provider=$2, name=$3, environment=$4, config=$5, updated_by=$6, updated_at=now()
           ${other ? ', sending=false, receiving=false, tested_at=NULL, test_ok=NULL, test_note=NULL, receive_note=NULL, next_receive_at=NULL' : ''}${moved ? ', key_enc=NULL, key_hint=NULL, key_set_at=NULL, key_set_by=NULL, received_at=NULL' : ''} WHERE company_id=$1`,
