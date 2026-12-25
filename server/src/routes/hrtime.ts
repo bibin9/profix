@@ -346,10 +346,10 @@ export async function hrTimeRoutes(app: FastifyInstance) {
           const dev = devs.find(d => d.project_id === s.projectId)
           const sitePunches = punches.filter(c => c.projectId === s.projectId)
           const acts = sheetActions(p, s, ls.length)
-          return { ...s, totals: tot(s), device: dev?.name ?? null, punches: sitePunches.length, actions: acts.includes('edit') && sitePunches.length ? [...acts, 'fill'] : acts,
+          return { ...s, totals: tot(s), device: dev?.name ?? null, punches: sitePunches.length, otherCheckins: sitePunches.filter(c => c.source !== 'Device').length, actions: acts.includes('edit') && sitePunches.length ? [...acts, 'fill'] : acts,
             lines: ls.map(l => { const e = emp.get(l.empId), c = sitePunches.find(x => x.empId === l.empId)
               return { empId: l.empId, name: e?.name ?? l.empId, trade: e?.designation ?? '', mark: l.mark, ot: Number(l.ot), note: l.note, fromDevice: l.fromDevice, hours: lineHours(l.mark, Number(l.ot)),
-                cost: cost ? r2(lineHours(l.mark, Number(l.ot)) * hourly(l.empId)) : null, punch: c ? `${c.in}${c.out ? ` – ${c.out}` : ''}` : '', other: dayLines.find(x => x.empId === l.empId && x.sheetId !== s.id)?.no ?? null } }),
+                cost: cost ? r2(lineHours(l.mark, Number(l.ot)) * hourly(l.empId)) : null, punch: c ? `${c.in}${c.out ? ` – ${c.out}` : ''}${c.source === 'Mobile' ? ' (by phone)' : c.source === 'Manual' ? ' (by hand)' : ''}` : '', other: dayLines.find(x => x.empId === l.empId && x.sheetId !== s.id)?.no ?? null } }),
             addable: acts.includes('edit') ? emps.filter(e => e.status === 'Active' && e.joinDate <= s.date && canBranch(p, e.branchId) && !ls.some(l => l.empId === e.id) && !onLeave(leaves, e.id, s.date)
               && dayLines.filter(x => x.empId === e.id).length === 0).map(e => ({ id: e.id, name: e.name, designation: e.designation })) : [] }
         }),
@@ -452,7 +452,9 @@ export async function hrTimeRoutes(app: FastifyInstance) {
     })
   })
 
-  /** Fill the sheet from the site's device punches: everyone who punched is present, with overtime from their hours. */
+  /** Fill the sheet from the site's device punches: everyone who punched is present, with overtime from their hours.
+   *  Someone who checked in at the site by phone or by hand was there too, so they are marked as well, but only a punch on
+   *  the machine is kept as from_device (audit OBS-002). */
   app.post('/musters/:id/fill', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
@@ -464,7 +466,7 @@ export async function hrTimeRoutes(app: FastifyInstance) {
       const lines = await linesOf(tx, p.companyId, [id])
       const emps = new Map((await staffOf(tx, p, true)).map(e => [e.id, e]))
       const leaves = await leavesIn(tx, p.companyId, s.date, s.date)
-      let n = 0
+      let n = 0, others = 0
       for (const c of punches) {
         const e = emps.get(c.empId)
         if (!e || e.status !== 'Active' || onLeave(leaves, e.id, s.date)) continue
@@ -473,12 +475,13 @@ export async function hrTimeRoutes(app: FastifyInstance) {
         const f = dayFacts(c)
         const mark: Mark = other.share > 0 || (c.out && f.hours < DAY_HOURS / 2 + 0.5) ? 'H' : 'P'
         const ot = mark === 'P' ? Math.min(MAX_OT, Math.floor(f.ot * 2) / 2) : 0
-        if (lines.some(l => l.empId === c.empId)) await tx.query('UPDATE muster_line SET mark=$4, ot=$5, from_device=true WHERE company_id=$1 AND sheet_id=$2 AND emp_id=$3', [p.companyId, id, c.empId, mark, ot])
-        else await tx.query('INSERT INTO muster_line (company_id, sheet_id, emp_id, mark, ot, from_device) VALUES ($1,$2,$3,$4,$5,true)', [p.companyId, id, c.empId, mark, ot])
-        n++
+        const device = c.source === 'Device'
+        if (lines.some(l => l.empId === c.empId)) await tx.query('UPDATE muster_line SET mark=$4, ot=$5, from_device=$6 WHERE company_id=$1 AND sheet_id=$2 AND emp_id=$3', [p.companyId, id, c.empId, mark, ot, device])
+        else await tx.query('INSERT INTO muster_line (company_id, sheet_id, emp_id, mark, ot, from_device) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, c.empId, mark, ot, device])
+        n++; if (!device) others++
       }
-      await audit(tx, p, 'fill_from_device', 'muster_sheet', id, null, { workers: n }, req.ip)
-      return { workers: n }
+      await audit(tx, p, 'fill_from_device', 'muster_sheet', id, null, { workers: n, ...(others ? { byPhoneOrHand: others } : {}) }, req.ip)
+      return { workers: n, other: others }
     })
   })
 

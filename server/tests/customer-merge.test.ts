@@ -11,7 +11,9 @@ const C: Record<string, string> = {}
 const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, who: string, payload?: object) => app.inject({ method, url, payload, headers: { cookie: C[who]! } })
 const ok = async (r: ReturnType<typeof req>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() as any }
 const refused = async (r: ReturnType<typeof req>, re: RegExp) => { const x = await r; assert.ok(x.statusCode >= 400 && x.statusCode < 500, `${x.statusCode} ${x.body}`); assert.match(x.body, re) }
-const D = '2026-12-24'
+// the company's own day, whatever day the tests run
+const D = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
+const LATER = new Date(Date.parse(`${D}T00:00:00Z`) + 31 * 86_400_000).toISOString().slice(0, 10)
 before(async () => {
   ({ app, owner, teardown } = await setup())
   await ok2()
@@ -26,7 +28,7 @@ async function ok2() {
 after(async () => teardown?.())
 let n = 0
 const cust = (more: object = {}) => ok(req('POST', '/api/customers', 'layla', { name: `Harbour Trading ${++n} LLC`, phone: `05011122${String(n).padStart(2, '0')}`, city: 'Dubai', ...more }))
-const quote = (customerId: string, send = true) => ok(req('POST', '/api/quotations', 'layla', { date: D, validUntil: '2027-01-24', customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '40' }], ...(send ? {} : { draft: true }) }))
+const quote = (customerId: string, send = true) => ok(req('POST', '/api/quotations', 'layla', { date: D, validUntil: LATER, customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '40' }], ...(send ? {} : { draft: true }) }))
 const books = async () => (await owner.query(`SELECT count(*) AS n, sum(debit) AS d, md5(string_agg(l::text, '|' ORDER BY l::text)) AS h FROM journal_line l`)).rows[0]
 
 test('CRM records and empty details move; documents and the ledger do not change; the other one is switched off', async () => {
@@ -69,7 +71,7 @@ test('CRM records and empty details move; documents and the ledger do not change
   await ok(req('POST', `/api/customers/${third.id}/merge`, 'layla', { from: keep.id }))
   assert.equal((await ok(req('GET', `/api/customers/${gone.id}`, 'layla'))).mergedInto, third.id, 'the chain leads to the one that is left')
 })
-const quoteRaw = (customerId: string) => req('POST', '/api/quotations', 'layla', { date: D, validUntil: '2027-01-24', customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
+const quoteRaw = (customerId: string) => req('POST', '/api/quotations', 'layla', { date: D, validUntil: LATER, customerId, branchId: 'BR-DXB', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
 
 test('only a sales manager merges; not into itself, not counter sales, not an unknown one', async () => {
   const a = await cust(), b = await cust()

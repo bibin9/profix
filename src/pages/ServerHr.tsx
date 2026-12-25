@@ -12,7 +12,7 @@ import {
 import { ProcessBox } from '../components/ProcessBox'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FocusBox } from '../components/ui'
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../lib/util'
 import { blankEmp, type EmpForm } from '../lib/empform'
@@ -197,11 +197,11 @@ export function ServerEmployeesPage() {
       </div>}
       {/* the employee form opens as a popup over the list, like every other master form (usability audit UX-025) */}
       {form && createPortal(<div className="drawer-wrap emp-pop" role="presentation" data-testid="emp-pop"><div className="drawer-backdrop" />
-        <aside className="drawer drawer-quick drawer-quick-big" role="dialog" aria-modal="true" aria-label={form.id ? 'Edit employee' : 'New employee'}><div className="drawer-body">
+        <FocusBox className="drawer drawer-quick drawer-quick-big" label={form.id ? 'Edit employee' : 'New employee'}><div className="drawer-body">
           {/* round 7: a new employee flashes on top of the list behind their panel; an edit goes back to the panel as before */}
           <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { if (!form.id) markCreated(id); setForm(null); setOpen(id); void reload() }}
             onAnother={id => { markCreated(id); void reload() }} />
-        </div></aside></div>, document.body)}
+        </div></FocusBox></div>, document.body)}
       {open && !form && <EmployeePanel id={open} users={data?.users ?? []} onClose={() => setOpen(null)} onChanged={() => void reload()}
         onEdit={e => setForm({ id: e.id, initial: { name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
           basic: String(n(e.basic)), housing: String(n(e.housing)), transport: String(n(e.transport)), other: String(n(e.other)), visaType: e.visaType, visaExpiry: e.visaExpiry, eidNo: e.eidNo, eidExpiry: e.eidExpiry, passportNo: e.passportNo,

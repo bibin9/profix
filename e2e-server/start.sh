@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ADMIN=${TEST_ADMIN_URL:-postgres://profix:profix@localhost:5432/postgres}
-DB=profix_e2e
+# one run is one database; a run that gives each file its own (e2e-server/isolated.sh) passes its name
+DB=${DB:-profix_e2e}
 psql "$ADMIN" -q -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
 # AI Ask always goes to a stand-in for the Anthropic API that the smart-alerts-ask spec starts on this port (never the real API, whatever the shell has set)
 export ANTHROPIC_BASE_URL=${E2E_ANTHROPIC_BASE_URL:-http://127.0.0.1:4199}

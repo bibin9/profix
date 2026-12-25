@@ -137,17 +137,29 @@ test('punch import: new days, double punches, night shifts, duplicates, unknown 
 test('site punching machine fills the muster, and hours are never timesheeted twice', () => {
   const { d, day } = setup()
   const site = P.devices(d).find(x => x.projectId)!
-  // the sample company may already hold a punch at this site on that day (it depends on the weekday it is seeded)
+  // the sample company may already hold a check-in at this site on that day (it depends on the weekday it is seeded): the
+  // same day is made on every date, with one person who checked in on the site by phone and the rest on the machine (OBS-002)
   C.checkins(d).splice(0, Infinity, ...C.checkins(d).filter(c => c.date !== day))
-  const crew = d.employees.filter(e => e.missionProjectId === site.projectId && e.joinDate < day && !C.checkins(d).some(c => c.empId === e.id && c.date === day))
+  const crew = d.employees.filter(e => e.missionProjectId === site.projectId && e.joinDate < day)
   assert.ok(crew.length)
+  const phone = d.employees.find(e => e.status !== 'Left' && e.joinDate < day && !crew.includes(e) && !H.onLeave(d, e.id, day))!
+  C.checkIn(d, { empId: phone.id, date: day, time: '09:00', projectId: site.projectId, source: 'Mobile' }, 'u5')
   const log = crew.map(e => `${P.punchIdOf(e)}\t${day} 06:50:00\t0\n${P.punchIdOf(e)}\t${day} 19:40:00\t1`).join('\n')
   P.importPunches(d, site.id, log, 'site.dat', 'u5', T)
   const c = C.checkins(d).find(x => x.empId === crew[0].id && x.date === day)!
   assert.equal(c.projectId, site.projectId, 'tagged to the site')
   const s = M.startMuster(d, { projectId: site.projectId!, date: day, crew: [] }, 'u5')
-  assert.equal(M.fillFromDevice(d, s.id, 'u5'), crew.length)
-  assert.ok(s.lines.every(l => l.mark === 'P' && l.ot === 3.5 && l.fromDevice), 'office shift 09:00 to 18:00: 11.8 h worked, 3.5 h overtime')
+  assert.deepEqual(M.fillFromSite(d, s.id, 'u5'), { workers: crew.length + 1, other: 1 })
+  assert.equal(new Set(s.lines.map(l => l.empId)).size, crew.length + 1, 'each worker once')
+  const machine = s.lines.filter(l => l.empId !== phone.id)
+  assert.deepEqual(machine.map(l => l.empId).sort(), crew.map(e => e.id).sort())
+  assert.ok(machine.every(l => l.mark === 'P' && l.ot === 3.5 && l.fromDevice), 'office shift 09:00 to 18:00: 11.8 h worked, 3.5 h overtime')
+  const ph = s.lines.find(l => l.empId === phone.id)!
+  assert.deepEqual([ph.mark, ph.ot, ph.fromDevice], ['P', 0, false], 'on the site, but not from the machine')
+  assert.equal(M.filledWords({ workers: 3, other: 1 }), '3 workers marked: 2 from the punching machine, 1 checked in by phone or by hand.')
+  assert.equal(M.filledWords({ workers: 2, other: 0 }), '2 workers marked from the punching machine.')
+  // filling again changes nothing and adds nobody
+  assert.equal(M.fillFromDevice(d, s.id, 'u5'), crew.length + 1); assert.equal(s.lines.length, crew.length + 1)
   M.submitMuster(d, s.id, 'u5'); M.approveMuster(d, s.id, 'u1')
   assert.throws(() => C.toTimesheet(d, c.id, 'u5'), /site muster/)
 })

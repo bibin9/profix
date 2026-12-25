@@ -70,7 +70,7 @@ export function WebShopPage() {
 
       <Section title="Products on the shop">
         <DataTable compact cols={[{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wooId', label: 'Shop ID' }, { key: 'shopPrice', label: 'Shop price', type: 'aed' }, { key: 'price', label: 'PROfix price', type: 'aed' },
-          { key: 'shopStock', label: 'Shop stock', type: 'qty' }, { key: 'stock', label: 'Free stock', type: 'qty' }, { key: 'state', label: '', render: r => r.changed ? <Badge tone="amber">Push needed</Badge> : <Badge tone="green">In step</Badge> },
+          { key: 'shopStock', label: 'Shop stock', type: 'qty' }, { key: 'stock', label: 'Free stock', type: 'qty' }, { key: 'state', label: '', noSort: true, render: r => r.changed ? <Badge tone="amber">Push needed</Badge> : <Badge tone="green">In step</Badge> },
           { key: 'act', label: '', noSort: true, render: r => admin ? <span onClick={e => e.stopPropagation()}><Btn size="sm" variant="ghost" onClick={() => act(dd => unpublish(dd, String(r._id)), 'Taken off the shop (kept as a draft).')}>Unpublish</Btn></span> : null }]}
           rows={rows.map(r => ({ _id: r.sku, ...r }))} onRowClick={r => openDrawer({ kind: 'item', sku: String(r._id) })}
           empty="Nothing published yet. Pick items below." />

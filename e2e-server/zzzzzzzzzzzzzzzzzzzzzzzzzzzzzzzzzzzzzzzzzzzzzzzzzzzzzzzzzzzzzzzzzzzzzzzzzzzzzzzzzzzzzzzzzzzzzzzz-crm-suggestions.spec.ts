@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
    Claude's summary before a meeting and first draft of a message. Both are off until switched on. The AI service is a stand-in on
    port 4199 (e2e-server/start.sh). Every role, Arabic and phone. Screenshots go to CRM_SHOTS. */
 const PW = 'Profix-e2e-2026', DIR = process.env.CRM_SHOTS, T = String(Date.now() % 100000).padStart(5, '0')
-const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]+$/, '')}/profix_e2e`
+const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]+$/, '')}/${process.env.DB ?? 'profix_e2e'}`
 let n = 0
 const shot = async (page: Page, name: string, at?: string) => { n++; if (DIR) { if (at) await page.getByTestId(at).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(700); await page.screenshot({ path: `${DIR}/${String(n).padStart(2, '0')}-${name}.png` }) } }
 const day = (k: number) => new Date(Date.now() + 4 * 3600e3 + k * 86400e3).toISOString().slice(0, 10)

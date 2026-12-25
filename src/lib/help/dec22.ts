@@ -37,7 +37,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       { title: 'Add the rule', screen: 'settings:process', clicks: [
         { do: 'Click Add rule. Name it and say when it applies: amount from and to, discount above, margin below, over the credit limit, item categories, branches.', see: 'Every condition you fill in must be true for the rule to apply. Leave all empty to catch every document.' },
         { do: 'Under Who approves, tick a role or named people. Add a second level if two people must agree one after the other. Click Add rule.' },
-        { do: 'Click Done, then Publish, and write a short note.', see: 'The new version is live. Documents already in progress keep the setup they started with.' },
+        { do: 'Click Done, then Publish, and write a short note.', see: 'The new version is live. Documents already in progress keep the setup they started with. A new delivery note, invoice, goods receipt or bill follows the approval rules live when it is submitted, even when its order is older.' },
       ] },
       { title: 'Or draw it on the Canvas', screen: 'settings:process', clicks: [
         { do: 'Click Canvas next to Simple, then pick a document in the Documents list.', see: 'The same rules as a chart: rules from top to bottom, approvals from left to right.' },

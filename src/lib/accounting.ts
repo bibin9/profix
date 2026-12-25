@@ -435,8 +435,13 @@ export function waitingReceipts(idx: Index, asOf: string) {
 }
 export function unbilledReceipts(d: Data, poId: string) {
   const po = d.pos.find(p => p.id === poId); if (!po) return []
-  const billed = new Set(d.bills.flatMap(b => b.receiptIds))
-  return po.receipts.filter(r => !billed.has(r.id) && !r.billed)
+  // the receipt's own mark first: the server marks what is billed, and a list of 500 orders must not read every bill for each
+  // of them (performance report 24 Dec: 2 seconds on Home with 11,000 bills)
+  const open = po.receipts.filter(r => !r.billed)
+  if (!open.length) return []
+  const billed = new Set<string>()
+  for (const b of d.bills) for (const id of b.receiptIds) billed.add(id)
+  return open.filter(r => !billed.has(r.id))
 }
 export function createBillFromPO(d: Data, poId: string, p: { supplierRef: string; date?: string; receiptIds?: string[]; supplierTotal?: number }): Bill {
   const po = d.pos.find(x => x.id === poId) ?? fail('Purchase order not found.')

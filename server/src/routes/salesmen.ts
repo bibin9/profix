@@ -6,6 +6,7 @@ import { audit } from '../audit.js'
 import { D } from '../money.js'
 import { me } from '../app.js'
 import { randomUUID } from 'node:crypto'
+import { deletableSalesmen } from '../salesmanUse.js'
 import { checkFields } from '../masterFields.js'
 
 const amount = z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,2})?$/.test(v), 'A target is an amount of zero or more, up to 2 decimals.')
@@ -30,6 +31,13 @@ export async function salesmenRoutes(app: FastifyInstance) {
         WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])).rows
   })
 
+  /** The salesmen that can be deleted now, for the bins on the Salesmen screen. DELETE /records/salesman/:id deletes one. */
+  app.get('/salesmen/deletable', async req => {
+    const p = me(req)
+    manage(p)
+    return withCompany(db, p.companyId, tx => deletableSalesmen(tx, p.companyId))
+  })
+
   /**
    * A new salesman by name (UAT 8 Dec: "salesman creation not happening", "add salesman and new salesman"): an outside
    * agent, or staff who do not use the system. Sales can be credited to them like any salesman. They get a user row,
@@ -52,7 +60,10 @@ export async function salesmenRoutes(app: FastifyInstance) {
       const role = (await tx.query<{ id: string }>(`SELECT id FROM role WHERE company_id=$1 ORDER BY (id='sales') DESC, id LIMIT 1`, [p.companyId])).rows[0]
       if (!role) throw badRequest('Set up a role first.')
       const id = randomUUID()
-      const n = Number((await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM salesman_profile WHERE company_id=$1`, [p.companyId])).rows[0]?.n ?? 0) + 1
+      // numbered by how many there are, skipping a code in use: after a delete the count alone would give one out twice
+      const codes = (await tx.query<{ code: string }>(`SELECT code FROM salesman_profile WHERE company_id=$1`, [p.companyId])).rows.map(r => r.code)
+      let n = codes.length + 1
+      while (codes.includes(`SM-${String(n).padStart(3, '0')}`)) n++
       const code = b.code || `SM-${String(n).padStart(3, '0')}`
       // "!" is not a password hash, so no password ever matches; the email is on a reserved domain nobody can receive at
       await tx.query(`INSERT INTO app_user (company_id, id, email, name, role_id, all_branches, password_hash, active, agent) VALUES ($1,$2,$3,$4,$5,false,'!',true,true)`,
