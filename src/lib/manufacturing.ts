@@ -2,7 +2,7 @@
    short, consume components and receive finished goods at cost. Concepts follow ERPNext's BOM, Work Order and
    Stock Entry (Manufacture); the code is our own. */
 import type { BOM, Data, WorkOrder } from './types'
-import { PostingError, assertVatOpen, balance, buildIndex, nextNo, post, reservedQty, avgCostAsOf, type Index } from './engine'
+import { PostingError, assertVatOpen, balance, notBelowZero, buildIndex, nextNo, post, reservedQty, avgCostAsOf, type Index } from './engine'
 import { createMR } from './buying'
 import { audit } from './approvals'
 import { addDays, round2, today, uid } from './util'
@@ -42,8 +42,8 @@ export function setDefaultBOM(d: Data, id: string, by: string) {
 /** What a work order still needs, against what is free in its warehouse. */
 export function woNeeds(d: Data, wo: WorkOrder, qty = wo.qty - produced(wo)) {
   const b = (d.boms ?? []).find(x => x.id === wo.bomId)!
-  return b.lines.map(l => { const need = Math.ceil(l.qty * qty / b.qty - 1e-9), free = balance(d, l.sku, wo.wh) - reservedQty(d, l.sku, wo.wh)
-    return { sku: l.sku, need, free, short: Math.max(0, need - free) } })
+  return b.lines.map(l => { const need = Math.ceil(l.qty * qty / b.qty - 1e-9), net = balance(d, l.sku, wo.wh) - reservedQty(d, l.sku, wo.wh)
+    return { sku: l.sku, need, free: notBelowZero(net), net, short: Math.max(0, need - net) } })
 }
 export const produced = (wo: WorkOrder) => wo.entries.reduce((s, e) => s + e.qty, 0)
 

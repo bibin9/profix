@@ -4,7 +4,7 @@ import { Calculator, Layers, Plus, Scale, FileStack, Boxes } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { paperSampleOnServer } from '../lib/server'
 import { SAMPLE_PAPER, SHEET_SIZES, addSamplePaper, fromSheets, paperFacts, paperItems, pricePerSheet, pricesFrom, toSheets, type PaperSpec, type PaperUnit } from '../lib/paper'
-import { balance } from '../lib/engine'
+import { balance, notBelowZero } from '../lib/engine'
 import { Kpi } from '../components/Kpi'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, KV } from '../components/ui'
@@ -32,7 +32,7 @@ export function PaperPage() {
   const prices = ok && Number(price) > 0 ? pricesFrom(spec, pricePerSheet(spec, Number(price), per)) : undefined
   const pick = (v: string) => { setSku(v); const x = items.find(i => i.sku === v); if (x) { setPrice(String(x.price)); setPer('SHT') } }
   const setC = (k: keyof PaperSpec) => (e: React.ChangeEvent<HTMLInputElement>) => setCustom(c => ({ ...c, [k]: Number(e.target.value) }))
-  const total = (s: string) => idx.data.warehouses.reduce((t, w) => t + balance(idx.data, s, w.id), 0)
+  const total = (s: string) => idx.data.warehouses.reduce((t, w) => t + notBelowZero(balance(idx.data, s, w.id)), 0)
 
   return (
     <div>

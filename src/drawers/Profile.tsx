@@ -11,7 +11,7 @@ import { Btn, Actions } from './common'
 import { PartyStart } from './PartyStart'
 import { MasterApproval } from '../components/MasterApproval'
 import { Attachments } from '../components/Attachments'
-import { customerGroupOf, customerPriceList, invoiceBalance, avgCostAsOf, key, docValue, VAT_RATE } from '../lib/engine'
+import { customerGroupOf, customerPriceList, invoiceBalance, avgCostAsOf, stockShown, docValue, VAT_RATE } from '../lib/engine'
 import { billBalance, billStatus } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { onOrderQty } from '../lib/onorder'
@@ -118,12 +118,13 @@ export function ProfileView({ of }: { of: ProfileOf }) {
     if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
     title = `${it.sku} · ${it.name}`; sub = [itemCatPath(d, it), `Unit ${it.uom}`, it.barcode ? `Barcode ${it.barcode}` : ''].filter(Boolean).join(' · ')
     edit = { kind: 'item-edit', sku: it.sku }
-    const onHand = d.warehouses.reduce((s, w) => s + (idx.balance.get(key(it.sku, w.id)) ?? 0), 0)
-    const reserved = d.warehouses.reduce((s, w) => s + (idx.reserved.get(key(it.sku, w.id)) ?? 0), 0)
+    const stock = d.warehouses.map(w => ({ w, ...stockShown(idx, it.sku, w.id) })), add = (f: (s: (typeof stock)[number]) => number) => stock.reduce((t, s) => t + f(s), 0)
+    const onHand = add(s => s.onHand), available = add(s => s.available), net = add(s => s.net)
     const avg = avgCostAsOf(idx, it.sku, today())
-    tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(onHand - reserved)} ${it.uom}`, onHand - reserved < it.reorderLevel ? 'neg' : ''], ['On order', `${fmtQty(onOrderQty(d, it.sku))} ${it.uom}`], ['Average cost', costRestricted(d) ? 'Restricted' : fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED(onHand * avg)]]
+    tiles = [['On hand', `${fmtQty(onHand)} ${it.uom}`], ['Available', `${fmtQty(available)} ${it.uom}`, net < it.reorderLevel ? 'neg' : ''], ['On order', `${fmtQty(onOrderQty(d, it.sku))} ${it.uom}`], ['Average cost', costRestricted(d) ? 'Restricted' : fmtAED(avg)], ['List price', fmtAED(it.price)], ['Stock value', fmtAED((onHand - add(s => s.ahead)) * avg)]]
     facts = [...(it.description ? [['Description', it.description] as [string, string]] : []), ...itemAttrRows(d, it), ['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : '—'], ['HS code', it.hsCode || '—'],
-      ['Stock by warehouse', d.warehouses.map(w => [w.name.replace(' Warehouse', ''), idx.balance.get(key(it.sku, w.id)) ?? 0] as const).filter(([, q]) => q).map(([n, q]) => `${n} ${fmtQty(q)}`).join(' · ') || 'None']]
+      ['Stock by warehouse', stock.map(s => [s.w.name.replace(' Warehouse', ''), s.onHand] as const).filter(([, q]) => q).map(([n, q]) => `${n} ${fmtQty(q)}`).join(' · ') || 'None'],
+      ...(add(s => s.ahead) ? [['Delivered before receipt', `${fmtQty(add(s => s.ahead))} ${it.uom}`] as [string, string]] : [])]
     const moveDoc = (m: { docType: string; docId: string; sku: string; src?: string }): DrawerSpec => serverMoveDoc(d, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : m.docType === 'INV' ? { kind: 'invoice', id: m.docId } : { kind: 'item', sku: it.sku })
     const KIND: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST: 'Adjustment' }
     rows = idx.sorted.filter(m => m.sku === it.sku).map((m): TxRow => ({ date: m.date, kind: KIND[m.kind] ?? m.kind, no: m.docNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) }))
