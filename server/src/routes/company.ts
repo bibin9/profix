@@ -171,6 +171,30 @@ export async function companyRoutes(app: FastifyInstance) {
     })
   })
 
+  /** 25 Dec: how customer documents and statements look (layout, colour, columns, sections, closing message, ageing
+   *  periods), chosen on the document itself and used by everyone. Kept with the features. */
+  app.put('/company/paper', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const key = z.string().regex(/^[a-z-]{1,30}(:[a-z]{1,20})?$/)
+    const parsed = z.object({
+      look: z.enum(['cards', 'band', 'letterhead', 'plain']),
+      accent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'The colour must be a hex code such as #0f5c63.'),
+      arabic: z.boolean(), hide: z.array(key).max(20), hideCols: z.array(key).max(200), message: text(1000),
+      ageing: z.array(z.number().int().min(1).max(999)).min(1, 'Enter at least one ageing period.').max(5, 'Enter at most five ageing periods.')
+        .refine(a => a.every((n, i) => !i || n > a[i - 1]!), 'Each ageing period must end later than the one before it.'),
+    }).strict().safeParse(req.body)
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Check the document design.')
+    const paper = { ...parsed.data, accent: parsed.data.accent.toLowerCase(), hide: [...new Set(parsed.data.hide)], hideCols: [...new Set(parsed.data.hideCols)] }
+    return withCompany(db, p.companyId, async tx => {
+      const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
+      if (!cur) throw notFound('Company')
+      await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify({ paper })])
+      await audit(tx, p, 'update', 'company_paper', p.companyId, (cur.features as { paper?: unknown } | null)?.paper ?? null, paper, req.ip)
+      return { paper }
+    })
+  })
+
   /** Stock valuation: weighted average (default) or FIFO. Before any stock has moved it can change freely. After that,
    *  only from the start of a financial year (1 January) on which no stock has moved yet; movements dated before that
    *  are then closed, so costs already worked out never change. */

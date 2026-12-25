@@ -19,7 +19,7 @@ const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, he
 const send = (method: 'POST' | 'PUT', url: string, payload: object, cookie: string) => app.inject({ method, url, payload, headers: { cookie } })
 const ok = async (r: Promise<Res>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() }
 const no = async (r: Promise<Res>, code: number, re: RegExp) => { const x = await r; assert.equal(x.statusCode, code, x.body); assert.match(x.body, re) }
-const REG = { phone: '04 555 0100', phoneCode: '+971', city: 'Dubai', country: 'AE', vatStatus: 'registered', address: 'Bay Sq 4', state: 'Dubai' }
+const REG = { contact: 'Huda Salem', email: 'accounts@test.example', phone: '04 555 0100', phoneCode: '+971', city: 'Dubai', country: 'AE', vatStatus: 'registered', address: 'Bay Sq 4', state: 'Dubai' }
 
 test('a customer keeps its CT registration number and trade licence expiry; blank clears the date', async () => {
   const c = await ok(send('POST', '/api/customers', { name: 'CT Trading', ...REG, trn: '100123456790013', ctNo: '100987654300003', tradeLicenceNo: 'TL-901', tradeLicenceExpiry: '2027-01-10' }, SAL))

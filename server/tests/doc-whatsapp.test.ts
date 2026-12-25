@@ -28,7 +28,7 @@ let inv: { id: string; no: string; party: string }, cust = ''
 const url = (t: string, id: string, to = '') => `/api/documents/whatsapp?docType=${t}&docId=${id}${to ? `&to=${encodeURIComponent(to)}` : ''}`
 
 test('not connected: the popup is told so, and a message opened in the own WhatsApp is noted on the document', async () => {
-  cust = (await ok(send('/api/customers', { name: 'Palm Interiors LLC', city: 'Dubai', creditDays: 30, contact: 'Huda', phone: '050 111 7788' }, OWN))).id
+  cust = (await ok(send('/api/customers', { name: 'Palm Interiors LLC', city: 'Dubai', creditDays: 30, contact: 'Huda', phone: '050 111 7788', email: 'huda@palm.example', address: 'Office 2, Al Barsha 1', state: 'Dubai', trn: '100555444300003' }, OWN))).id
   await owner.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, branch_id, wh, subtotal, vat, total, posted_by, customer_ref)
     SELECT 'marwa','wi1','INV-WA-1',(now()-interval '40 days')::date,(now()-interval '10 days')::date,$1,'BR-DXB',(SELECT id FROM warehouse WHERE company_id='marwa' AND branch_id='BR-DXB' LIMIT 1),100,5,105,(SELECT id FROM app_user WHERE company_id='marwa' LIMIT 1),''`, [cust])
   inv = { id: 'wi1', no: 'INV-WA-1', party: cust }

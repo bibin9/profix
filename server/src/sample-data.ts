@@ -30,6 +30,20 @@ export const SAMPLE_CUSTOMERS: [string, string, string, string, string, string, 
   ['C-010', 'Rimal Mall Management', 'Karan Mehta', '+971 2 555 0150', 'karan@rimalmall.example', 'Abu Dhabi', 45, 'Qualified'],
   ['C-011', 'Muscat Lighting Trading SPC', 'Salim Al Habsi', '+968 2455 0161', 'salim@muscatlighting.example', 'Muscat', 30, 'Customer'],
 ]
+/** Address line 1, emirate and TRN of each sample customer, by code: every document to a customer prints them (25 Dec). */
+export const SAMPLE_CUSTOMER_DETAILS: Record<string, [string, string, string]> = {
+  'C-001': ['Office 1204, Al Khaleej Tower, Business Bay', 'Dubai', '100000148270003'],
+  'C-002': ['Shop 7, Jumeirah Beach Road, Umm Suqeim 2', 'Dubai', '100000248270003'],
+  'C-003': ['Floor 9, Corniche Street, Al Khalidiyah', 'Abu Dhabi', '100000348270003'],
+  'C-004': ['Warehouse 14, Industrial Area 6', 'Sharjah', '100000448270003'],
+  'C-005': ['Level 3, Marina Walk, Dubai Marina', 'Dubai', '100000548270003'],
+  'C-006': ['Plot 88, Street 12, Mussafah M-17', 'Abu Dhabi', '100000648270003'],
+  'C-007': ['Office 402, Oasis Centre, Al Quoz 1', 'Dubai', '100000748270003'],
+  'C-008': ['Unit 21, Al Qasba Canal Road', 'Sharjah', '100000848270003'],
+  'C-009': ['Seaview Campus, Al Wasl Road, Jumeirah 1', 'Dubai', '100000948270003'],
+  'C-010': ['Management Office, Rimal Mall, Al Reem Island', 'Abu Dhabi', '100001048270003'],
+  'C-011': ['Building 212, Way 4015, Ruwi', '', ''],
+}
 export const SAMPLE_SUPPLIERS: [string, string, string, string, string, string, number, string, string][] = [
   ['S-001', 'Brightway Lighting Manufacturing Co.', 'Li Wei', '+86 755 555 0101', 'export@brightway.example', 'Shenzhen', 60, 'overseas', 'CN'],
   ['S-002', 'Coralline Cable Industries FZE', 'Priya Nair', '+971 4 555 0202', 'sales@coralline.example', 'Jebel Ali', 45, 'standard', 'AE'],

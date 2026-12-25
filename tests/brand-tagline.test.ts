@@ -21,13 +21,14 @@ test('each printed document carries it once, in the footer, named as PROfix\'s',
   const pages = (['tax-invoice', 'credit-note', 'quotation', 'delivery-note', 'enquiry'] as const).map(kind => docHtml(d, { kind, no: 'X-1', date: '2026-12-23', customerId: c.id, lines, meta: [] } as never))
   pages.push(statementHtml(d, 'customer', c.id, '2026-01-01', '2026-12-31'), statementHtml(d, 'supplier', d.suppliers[0].id, '2026-01-01', '2026-12-31'), purchaseOrderHtml(d, d.pos[0]),
     packageSlipHtml(d, { no: 'PK-1', date: '2026-12-23', soId: d.salesOrders[0].id, customerId: c.id, lines, boxes: 1, weightKg: 2, dims: '', notes: '' }))
-  for (const h of pages) { assert.equal(count(h, PRINT_TAGLINE), 1); assert.ok(h.indexOf(PRINT_TAGLINE) > h.indexOf('class="foot"')) }
+  for (const h of pages) { assert.equal(count(h, PRINT_TAGLINE), 1); assert.ok(h.indexOf(PRINT_TAGLINE) > h.search(/class="(pp-thanks )?foot"/)) }
   assert.equal(count(editionSheetHtml(), tagline()), 1)
 })
 
 test('no footer that says "Prepared in PROfix" is left without it', () => {
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
   const feet = walk('src').flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => /class="foot">.*Prepared in PROfix/.test(l)).map(l => [f, l]))
-  assert.ok(feet.length >= 8)
+  // the customer documents share one footer (lib/customerPaper.ts), checked in the test above
+  assert.ok(feet.length >= 5, String(feet.length))
   for (const [f, l] of feet) assert.ok(l.includes('${PRINT_TAGLINE}</div>'), f)
 })

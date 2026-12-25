@@ -1,9 +1,9 @@
 /* The one page of a customer or a supplier: who they are with their phone, email, address and salesman right under the name,
- * what is owed, everything on file about them, every transaction, and the next actions. It replaces the side panel and the
+ * everything on file about them, what is owed, every transaction, and every action in the bottom bar only (25 Dec). It replaces the side panel and the
  * separate profile page, which each held only part of this (client, 25 Dec: "keep only one and add complete details").
  * An item's page is ItemDrawer (Docs.tsx). */
 import type { ReactNode } from 'react'
-import { FileText, IdCard, Mail, MapPin, Pencil, Phone, Plus, ShoppingCart, User, UserCheck, Wallet } from 'lucide-react'
+import { IdCard, Mail, MapPin, Pencil, Phone, User, UserCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Iso, KV, Ltr, Section, StatusBadge } from '../components/ui'
 import { FormJump, type JumpSeg } from '../components/FormSegments'
@@ -20,7 +20,7 @@ import { StatementButton } from './PartyStatement'
 import { MergeButton, MergedNote, PartyAddresses } from './CustomerMore'
 import { LicenceWarning, PartyFinance } from './PartyFinance'
 import { CounterpartSection, CustomerCrm, CustomerRatingSection, SupplierRatingSection } from './PartySections'
-import { FactGroups, PageOutput, Transactions, filled, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
+import { FactGroups, PageOutput, Transactions, filled, latestFacts, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
 import { retainers, retApplied, retLeft, retRefunded } from '../lib/books'
 import { advances, advLeft, advRecovered, termsList } from '../lib/terms'
 import { depositStatus } from '../lib/deposits'
@@ -109,19 +109,20 @@ function partyFacts(d: Data, p: Party, side: Side, mayEdit: boolean, server: boo
 }
 
 export function PartyPage({ type, id }: { type: Side; id: string }) {
-  const { server, idx, openDrawer, can, screenOpen } = useApp()
+  const { server, idx, openDrawer, can } = useApp()
   const d = idx.data
   const cust = type === 'customers'
   // an inactive one still opens: its documents, balance and history stay
   const p = (cust ? idx.customers : idx.suppliers).get(id)
   const yearStart = `${today().slice(0, 4)}-01-01`
-  let tiles: [string, string, string?][] = [], rows: TxRow[] = [], actions: ReactNode = null
+  let tiles: [string, string, string?][] = [], rows: TxRow[] = [], owed = false
   // round 8: a customer's badge is its stage, by the same rule as the Customers list and the document pickers
   let stage = 'Supplier'
   if (p && cust) {
     const invs = d.invoices.filter(i => i.customerId === p.id)
     stage = customerStage(p, invs.length > 0 || d.salesOrders.some(so => so.customerId === p.id))
     const due = invs.reduce((s, i) => s + invoiceBalance(i), 0)
+    owed = due > 0
     const overdue = invs.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
     const ytd = invs.filter(i => i.date >= yearStart).reduce((s, i) => s + i.total, 0)
     tiles = [['Balance due', fmtAED(due)], ['Overdue', fmtAED(overdue), overdue > 0 ? 'neg' : ''], ['Sales this year', fmtAED(ytd)], ['Credit limit', p.creditLimit ? fmtAED(p.creditLimit) : 'No limit']]
@@ -133,15 +134,10 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
       ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: o.status, open: { kind: 'so', id: o.id } })),
       ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, amount: round2(docValue(q.lines) * (1 + VAT_RATE)), status: q.status, open: { kind: 'quote', id: q.id } })),
     ]
-    actions = <>
-      {!p.inactive && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new', customerId: p.id })} data-testid="profile-new-invoice">New invoice</Btn>}
-      {!p.inactive && <Btn perm={['sales', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'quote-new', customerId: p.id })}>New quotation</Btn>}
-      {!p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: p.id } })} data-testid="party-new-deal">New deal</Btn>}
-      {due > 0 && screenOpen('finance', 'receipts') && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'receipt-new', customerId: p.id })} data-testid="profile-receive">Receive payment</Btn>}
-    </>
   } else if (p) {
     const bills = d.bills.filter(b => b.supplierId === p.id)
     const due = bills.reduce((s, b) => s + billBalance(b), 0)
+    owed = due > 0
     const ytd = bills.filter(b => b.date >= yearStart).reduce((s, b) => s + b.total, 0)
     const openPos = d.pos.filter(o => o.supplierId === p.id && !['Closed', 'Cancelled', 'Received', 'Billed'].includes(o.status)).length
     tiles = [['Payable', fmtAED(due)], ['Overdue', fmtAED(bills.filter(b => b.dueDate < today()).reduce((s, b) => s + billBalance(b), 0))], ['Purchases this year', fmtAED(ytd)], ['Open purchase orders', String(openPos)]]
@@ -151,11 +147,6 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
       ...advances(d).filter(x => x.supplierId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Advance', no: x.no, amount: x.amount, balance: -advLeft(x), status: depositStatus(x.amount, advRecovered(x)), open: { kind: 'deposit', side: 'supplier', id: x.id } })),
       ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: round2(o.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: poStatusOf(d, o), open: { kind: 'po', id: o.id } })),
     ]
-    actions = <>
-      {!p.inactive && <Btn perm={['procurement', 'create']} variant="primary" icon={<ShoppingCart size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { supplierId: p.id } })}>New purchase order</Btn>}
-      {!p.inactive && <Btn perm={['finance', 'create']} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new', supplierId: p.id })}>New bill</Btn>}
-      {due > 0 && <Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: p.id })} data-testid="profile-pay">Pay supplier</Btn>}
-    </>
   }
   const list = useTransactions(rows)
   if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
@@ -165,7 +156,7 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
   // the server lets CRM, and the side's own module, change the record: the same people are offered Edit
   const own: ['crm' | 'sales' | 'procurement', 'create'] = [can('crm', 'create') ? 'crm' : cust ? 'sales' : 'procurement', 'create']
   const mayEdit = can(own[0], 'create')
-  const facts = partyFacts(d, p, type, mayEdit, server)
+  const facts = [...partyFacts(d, p, type, mayEdit, server), latestFacts(cust ? ['Quotation', 'Sales order', 'Invoice', 'Receipt'] : ['Purchase order', 'Bill', 'Payment'], list.rows)]
   const reach: FactGroup = ['Contact and address', filled([['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['Contact person', p.contact], ['Address', addressLine(d, p)], ['TRN', p.trn], ...(cust ? [['Salesman', salesmanOf(d, p)] as [string, string]] : [])])]
   // bank details, when any are on file (UAT 8 Dec). BRD BR-05/09: a supplier's only; a customer's are kept on file but not shown
   const bank: [string, string][] = !cust && (p.bankName || p.bankAccountNo || p.iban) ? [['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']] : []
@@ -174,16 +165,15 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
   return (
     <Drawer full del={{ type: side, id: p.id }} title={<><span className="party-title-name" title={title}>{title}</span> <StatusBadge status={stage} /></>} subtitle={sub}
       head={<ContactStrip d={d} p={p} side={type} />}
-      footer={<Actions>{actions}
-        <Btn icon={<Pencil size={16} />} perm={own} onClick={() => openDrawer({ kind: 'party-edit', type, id: p.id })} data-testid="profile-edit">Edit details</Btn>
+      footer={<Actions><PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} owed={owed} />
+        <div className="foot-group"><Btn icon={<Pencil size={16} />} perm={own} onClick={() => openDrawer({ kind: 'party-edit', type, id: p.id })} data-testid="profile-edit">Edit details</Btn>
         {cust && <MergeButton p={p} />}
         <StatementButton side={side} id={p.id} />
         <PageOutput title={title} sub={sub} tiles={tiles} groups={[reach, ...facts, ...(bank.length ? [['Bank details', bank] as FactGroup] : [])]} rows={list.shown} />
-        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></Actions>}>
+        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></div></Actions>}>
       <div className="profile" data-testid="profile">
         <FormJump segs={jump} testidPrefix="profile-jump" navTestid="profile-jump" />
         {server && <MasterApproval kind={side} id={p.id} />}
-        <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
         {cust && <MergedNote p={p} />}
         <LicenceWarning expiry={p.tradeLicenceExpiry} />
         {/* everything on file comes first, as on the item page: the client asked for the complete details to be easy to see (25 Dec) */}

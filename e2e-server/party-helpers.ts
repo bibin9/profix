@@ -1,4 +1,4 @@
-import { type Locator } from '@playwright/test'
+import { type Locator, type Page } from '@playwright/test'
 
 /* Customer and supplier form, round 3 (13 Dec, owner's approved list): helpers for test scripts written before it.
    BRD v1.3 (BR-75): the form is one page in segments (information with the address, Tax / E-Invoice, Finance, More) with
@@ -13,6 +13,11 @@ export const partyTab = (dr: Locator, k: 'basic' | 'address' | 'tax' | 'finance'
 export async function completeTax(dr: Locator, address = 'Office 1, Test Building') {
   // the "+ New" popup over a document has no jump bar
   if (await dr.getByTestId('party-jump-basic').count()) await partyTab(dr, 'basic')
+  // 25 Dec: a customer also gives a contact person and an email, printed on every document to them
+  for (const [id, v] of [['party-contact', 'Test Contact'], ['party-email', 'contact@customer.example']]) {
+    const b = dr.getByTestId(id)
+    if (await b.count() && await b.isVisible() && !(await b.inputValue()).trim()) await b.fill(v)
+  }
   const trn = dr.getByTestId('party-trn')
   if (await trn.count() && !(await trn.inputValue()).trim()) await trn.fill(freshTrn())
   const addr = dr.getByTestId('party-address')
@@ -21,4 +26,19 @@ export async function completeTax(dr: Locator, address = 'Office 1, Test Buildin
   if (await st.count() && !(await st.inputValue()) && await st.evaluate(e => e.tagName === 'SELECT')) await st.selectOption('Dubai')
   const tl = dr.getByTestId('party-trade-licence')
   if (await tl.count() && await tl.isVisible() && !(await tl.inputValue()).trim()) await tl.fill(`TL-${Date.now() % 1000000}`)
+}
+
+/** The details a document prints about its customer, for customers made straight through the API (25 Dec: a document does
+ *  not go out while one is missing). */
+export const fullDetails = () => ({ contact: 'Test Contact', phone: '+971 4 555 0199', email: 'contact@customer.example', address: 'Office 1, Test Building', city: 'Dubai', state: 'Dubai', trn: freshTrn() })
+
+/** A customer document opens in the full-screen viewer first (25 Dec): Print there writes the page the test reads. Anything
+ *  else (a purchase order, a report) still prints straight away. */
+export async function throughViewer(page: Page) {
+  const view = page.getByTestId('doc-print'), frame = page.getByTestId('print-frame')
+  await view.or(frame).first().waitFor({ state: 'attached', timeout: 15_000 })
+  if (!await view.count()) return
+  await view.click()
+  await frame.last().waitFor({ state: 'attached' })
+  await page.getByTestId('doc-close').click()
 }

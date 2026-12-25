@@ -8,6 +8,8 @@ import {
   WA_KIND_LABEL, type WaDraft, type WaMessage, type WaStatus,
 } from '../lib/whatsapp'
 import { Badge, Btn, Field } from './ui'
+import { heldPaper, usePaperGate } from './DocumentViewer'
+import { openPaper } from '../lib/paperView'
 import { WaSentBefore } from './WaSentBefore'
 import { sendPdfAndText, touchDevice, viewPdf } from '../lib/docPdf'
 import { useDocPdf } from '../lib/useDocPdf'
@@ -52,6 +54,10 @@ interface SendProps { draft: WaDraft; onClose: () => void; onSent?: (m: WaMessag
 /** Send one document on WhatsApp. On the server it goes out from the company's own number once that is connected (Settings ›
  *  WhatsApp); without it, or when the person asks for it, WhatsApp opens on their own number as before. */
 export function WhatsAppSend(p: SendProps) {
+  // a document whose customer has details missing opens on the viewer instead, to fill them in (25 Dec)
+  return usePaperGate(p.pdf, p.onClose) ? null : <WhatsAppReady {...p} />
+}
+function WhatsAppReady(p: SendProps) {
   const doc = serverDoc(p.draft)
   const [state, setState] = useState<WaDocState | null>(null), [own, setOwn] = useState(!doc)
   const type = doc?.type, id = doc?.id
@@ -180,9 +186,11 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
 export function WhatsAppLinkWithPdf({ href, pdf, name, testid, children }: { href: string; pdf: () => string; name: string; testid: string; children: ReactNode }) {
   const file = useDocPdf(pdf, name)
   const [attach, setAttach] = useState(true)
-  const { toast } = useApp()
+  const { toast, idx } = useApp()
   const text = (() => { try { return new URL(href).searchParams.get('text') ?? '' } catch { return '' } })()
   const go = (e: MouseEvent) => {
+    const held = heldPaper(pdf, idx.customers)
+    if (held) { e.preventDefault(); openPaper(held); toast('err', tx('Fill in the missing customer details first, then send the document.')); return }
     if (!attach || !file.bytes) return
     e.preventDefault()
     void sendPdfAndText({ bytes: file.bytes, name, text, link: href, title: name }).then(r => {

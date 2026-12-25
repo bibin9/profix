@@ -43,7 +43,7 @@ const openFirst = async (page: Page, route: string) => {
 }
 /** English labels the review saw on the Arabic sales order panel; none may show there now. */
 const ENGLISH = ['Ordered', 'Delivered', 'Invoiced', 'Unit price', 'Net price', 'List price', 'Line total', 'This time', 'Delivery note', 'Tax invoice',
-  'Sales order', 'Print order', 'Proforma invoice', 'Create invoice', 'Create delivery note', 'Deliver the rest', 'Invoice delivered goods',
+  'Sales order', 'Preview / PDF', 'Proforma invoice', 'Create invoice', 'Create delivery note', 'Deliver the rest', 'Invoice delivered goods',
   'Deliver and invoice together', 'Request supplier quotes', 'Change order', "Can't delete", 'Delete', 'Items', 'Date']
 const noEnglish = async (where: Locator, what: string) => {
   const text = await where.innerText()

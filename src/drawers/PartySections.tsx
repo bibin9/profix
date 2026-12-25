@@ -38,7 +38,7 @@ export function CustomerCrm({ id }: { id: string }) {
         : <p className="muted small">{tx('No deals yet.')}</p>}
     </Section>
     <Section title={tf('Contacts ({n})', { n: people.length })}>
-      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="link small" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">{tx('No contacts yet. Add them under Masters › Contacts.')}</p>}
+      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="btn btn-sm btn-edit" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">{tx('No contacts yet. Add them under Masters › Contacts.')}</p>}
     </Section>
     <ActivityPanel kind="customer" id={id} />
     <CustomerTickets id={id} />

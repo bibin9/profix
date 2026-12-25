@@ -29,7 +29,7 @@ test('QAF-091, 095, 098, 101: overtime from check-in, absence from the muster, a
   await page.getByTestId(`${t}-submit`).click(); await expect(page.getByTestId(`${t}-submit`)).toHaveCount(0); await see(page, 'QAF-095-01-muster-absent')
   await signIn(page, 'arjun'); await go(page, '/#/hr/muster'); await page.getByTestId(`${t}-approve`).click(); await expect(page.getByTestId(`${t}-approve`)).toHaveCount(0)
   await signIn(page, 'mariam'); await go(page, '/#/hr/muster'); await page.getByTestId('mus-sync').click(); await go(page, '/#/hr/checkins'); if (await page.getByTestId('chk-sync').isVisible()) await page.getByTestId('chk-sync').click()
-  await page.waitForTimeout(800); const att = (await get(page, `/attendance?month=${month}`)).rows as Row[]; const A = att.find(x => x.empId === a.id)!, B = att.find(x => x.empId === b.id)!;
+  await page.waitForTimeout(800); await see(page, 'QAF-098-03-counted-from-first-check-in'); const att = (await get(page, `/attendance?month=${month}`)).rows as Row[]; const A = att.find(x => x.empId === a.id)!, B = att.find(x => x.empId === b.id)!;
   // 091: a commission approved for the month
   await signIn(page, 'aisha'); const me = await get(page, '/auth/me'); const cu = await post(page, '/customers', { name: `Commission client ${n}`, city: 'Dubai', creditDays: 0, creditLimit: '0' }); const inv = await post(page, '/sales-invoices', { customerId: cu.id, wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 20 }] })
   await signIn(page, 'arjun'); await post(page, '/customer-receipts', { customerId: cu.id, bankAccount: '1110', amount: inv.total, reference: `TT${n}`, allocations: [{ invoiceId: inv.id, amount: inv.total }] })
@@ -42,7 +42,9 @@ test('QAF-091, 095, 098, 101: overtime from check-in, absence from the muster, a
   const pr = (await list(page, '/payroll'))[0]!, d = await get(page, `/payroll/${pr.id}`), of = (id: string) => d.lines.find((l: Row) => l.empId === id)
   await see(page, 'QAF-098-01-payroll')
   expect(A.otHours).toBeGreaterThan(0); expect(Number(of(a.id).overtime)).toBeCloseTo(3000 / 240 * 1.25 * A.otHours, 2)
-  expect(B.absent).toBeGreaterThan(0); expect(Number(of(b.id).absenceDeduction)).toBeCloseTo(100 * B.absent, 2)
+  // the first day of each is today, so the working days before it are not absences: the present one has none, the absent one has today (none on a weekend)
+  expect(A.absent).toBe(0); expect(Number(of(a.id).absenceDeduction)).toBe(0)
+  expect(B.absent).toBe([0, 6].includes(new Date(`${day(0)}T00:00:00Z`).getUTCDay()) ? 0 : 1); expect(Number(of(b.id).absenceDeduction)).toBeCloseTo(100 * B.absent, 2)
   expect(Number(of(c.id).basic)).toBeCloseTo(3000 * 21 / 31, 2)
   if (linked) expect(Number(of(linked.id).commission)).toBeGreaterThan(0)
   await signIn(page, 'arjun'); await go(page, '/#/hr/payroll'); await page.getByTestId('pr-list').getByText(pr.docNo, { exact: true }).click(); await page.getByTestId('pr-approve').click(); await expect(page.getByTestId('pr-approve')).toHaveCount(0); await page.getByTestId('pr-pay').click(); await expect(page.getByTestId('pr-pay')).toHaveCount(0); await see(page, 'QAF-098-02-paid')

@@ -1,3 +1,4 @@
+import { fullDetails } from './party-helpers'
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
@@ -15,7 +16,7 @@ test.beforeEach(() => forgetBranches())
 const day = (n: number) => new Date(Date.now() + 4 * 3600000 + n * 864e5).toISOString().slice(0, 10)
 const n = uniq(), WH = 'WH-DXB-MAIN'
 const home = async (page: Page, who = 'layla') => { await signIn(page, who); const s = page.getByTestId('company-select'); if (await s.isVisible().catch(() => false) && !(await list(page, '/branches')).some(b => b.id === 'BR-DXB')) { const o = (await s.locator('option').allInnerTexts()).find(x => /Marwa/i.test(x))!; await s.selectOption({ label: o }); await expect(toast(page)).toContainText('Now working in') } }
-const customer = (page: Page, name: string, o: object = {}) => post(page, '/customers', { name: `${name} ${n}`, phone: '+971501112233', city: 'Dubai', creditDays: 0, creditLimit: '0', ...o })
+const customer = (page: Page, name: string, o: object = {}) => post(page, '/customers', { ...fullDetails(), name: `${name} ${n}`, phone: '+971501112233', city: 'Dubai', creditDays: 0, creditLimit: '0', ...o })
 const noWhatsApp = (page: Page) => page.context().route(/wa\.me|whatsapp\.com/, r => r.fulfill({ status: 200, body: 'WhatsApp' }))
 /** The company number on or off: connected to the stand-in, which keeps what it is sent. */
 const connect = async (page: Page, enabled: boolean) => { const r = await page.request.put('/api/settings/whatsapp', { data: { enabled, phoneNumberId: '109876543210987', wabaId: '55667788990', token: 'EAAG-stand-in-access-token-1234', secret: '0123456789abcdef0123456789abcdef' } }); expect(r.status(), await r.text()).toBe(200) }

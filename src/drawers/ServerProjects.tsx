@@ -1,9 +1,9 @@
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { useStartTab } from '../lib/startTab'
 import { ItemOptions } from '../components/LazyOptions'
-import { t as tr, tStatus } from '../lib/i18n'
+import { t as tr, tf, tStatus } from '../lib/i18n'
 import { useEffect, useState } from 'react'
-import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck } from 'lucide-react'
+import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { noteRecent } from '../lib/recentNoted'
 import { MasterSelect } from '../components/MasterSelect'
@@ -17,7 +17,7 @@ import { weekStart } from '../lib/projects'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, cx } from '../lib/util'
 import { RESTRICTED } from '../lib/costAccess'
 import {
-  projectsOnServer, projectOnServer, projectStatusOnServer, projectTaskOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
+  projectsOnServer, projectOnServer, projectEditOnServer, timeEditOnServer, projectStatusOnServer, projectTaskOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
   serviceCallsOnServer, warrantyOnServer, serviceCallOnServer, serviceStepOnServer, type SServiceCalls, type SServiceCall,
 } from '../lib/server'
 
@@ -92,6 +92,7 @@ export function ServerProjectView({ id }: { id: string }) {
       head={<DocStepper steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(p.progress * 100)}% of tasks done`, sub: `${p.done} of ${p.tasks}`, state: p.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
       aside={<AsideBlock title="Money"><AsideRow label={p.billing === 'time' ? 'Rate' : 'Contract'}>{p.billing === 'time' ? `${fmtAED(n(p.rate))} / h` : fmtAED(n(p.contractValue))}</AsideRow><AsideRow label="Billed">{fmtAED(n(p.billed))}</AsideRow>
         {d.seesCost && <><AsideRow label="Labour">{fmtAED(n(p.labour))}</AsideRow><AsideRow label="Materials"><span data-testid="prj-materials-cost">{p.materials == null ? tr(RESTRICTED) : fmtAED(n(p.materials))}</span></AsideRow><AsideRow label="Margin"><span data-testid="prj-margin-so-far">{p.margin == null ? tr(RESTRICTED) : fmtAED(n(p.margin))}</span></AsideRow><AsideRow label="Budget used">{p.budgetUsed == null ? '—' : `${Math.round(p.budgetUsed * 100)}% of ${fmtAED(n(p.budgetCost))}`}</AsideRow></>}</AsideBlock>}
+      top={has('edit') ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'project-edit', id: p.id })} data-testid="prj-edit">Edit</Btn> : undefined}
       footer={(has('log_time') || has('issue') || has('hold') || has('complete') || has('reopen')) ? <Actions>
         {has('log_time') && <Btn onClick={() => openDrawer({ kind: 'time-new', projectId: p.id })} data-testid="prj-log">Log time</Btn>}
         {has('issue') && <Btn onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue', projectId: p.id, branchId: p.branchId })} data-testid="prj-issue">Issue materials</Btn>}
@@ -135,55 +136,83 @@ export function ServerProjectView({ id }: { id: string }) {
   )
 }
 
-export function ServerProjectNew() {
-  const { idx, busy, serverAct, openDrawer, branchesAllowed } = useApp()
+/** New project, and Edit of one that is not completed. The form opens once the project is read, so nothing typed is overwritten. */
+export function ServerProjectNew({ editId }: { editId?: string } = {}) {
   const d = useProjects()
+  const pr = editId ? d?.rows.find(x => x.id === editId) : undefined
+  if (editId && !d) return <Drawer title="Edit project"><p className="muted">Loading…</p></Drawer>
+  if (editId && !pr?.actions.includes('edit')) return <Drawer title="Edit project"><p>This project can't be changed: it is completed, or in a branch you do not work in.</p></Drawer>
+  return <ProjectForm d={d} pr={pr} />
+}
+function ProjectForm({ d, pr: opened }: { d: SProjects | null; pr?: SProjects['rows'][number] }) {
+  const { idx, busy, serverAct, openDrawer, closeDrawer, branchesAllowed } = useApp()
+  // the copy the form was opened on: a save over someone else's change is refused by the server
+  const [pr] = useState(opened)
   const t = today()
   const branches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const [f, setF] = useState({ name: '', customerId: '', branchId: '', managerId: '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
+  const amt = (v: string | null | undefined) => n(v) ? String(n(v)) : ''
+  const [f, setF] = useState(pr ? { name: pr.name, customerId: pr.customerId, branchId: pr.branchId, managerId: pr.managerId ?? '', start: pr.start, end: pr.end, billing: pr.billing, rate: amt(pr.rate), contractValue: amt(pr.contractValue), budgetCost: amt(pr.budgetCost) }
+    : { name: '', customerId: '', branchId: '', managerId: '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
   const set = (k: keyof typeof f) => (v: string) => setF(s => ({ ...s, [k]: v }))
   const branchId = f.branchId || branches[0]?.id || ''
   const ready = f.name.trim() && f.customerId && branchId && f.start && f.end >= f.start && (f.billing === 'time' ? Number(f.rate) > 0 : Number(f.contractValue) > 0)
-  const save = () => void serverAct(() => projectOnServer({ ...f, branchId, managerId: f.managerId || undefined }), r => `Project ${r.no} created. Add tasks and log time against it.`).then(r => { if (r) openDrawer({ kind: 'project', id: r.id }, true) })
+  const save = () => pr
+    ? void serverAct(() => projectEditOnServer(pr.id, { ...f, rev: pr.rev, managerId: f.managerId || undefined, budgetCost: d?.seesCost ? f.budgetCost : undefined }), r => `Project ${r.no} saved.`).then(r => { if (r) closeDrawer() })
+    : void serverAct(() => projectOnServer({ ...f, branchId, managerId: f.managerId || undefined }), r => `Project ${r.no} created. Add tasks and log time against it.`).then(r => { if (r) openDrawer({ kind: 'project', id: r.id }, true) })
+  const held = (k: 'customer' | 'branch' | 'billing') => !!pr?.locks.includes(k)
+  const why = (k: 'customer' | 'branch' | 'billing') => held(k) ? 'Already used on its estimate, invoices or stock entries, so it stays.' : undefined
+  const customers = idx.data.customers.length ? idx.data.customers.filter(c => !c.inactive) : d?.customers ?? []
   return (
-    <Drawer title="New project" subtitle="A job for a customer, billed by the hour or as a fixed price in stages."
-      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
+    <Drawer title={pr ? tf('Edit {name}', { name: pr.no }) : 'New project'} cancel={!!pr} subtitle="A job for a customer, billed by the hour or as a fixed price in stages."
+      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">{pr ? 'Save changes' : 'Create project'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
-        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{(idx.data.customers.length ? idx.data.customers.filter(c => !c.inactive) : d?.customers ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
-        <Field label="Branch (cost centre) *"><MasterSelect kind="branch" newOnServer value={branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
-        <Field label="Project manager"><EmployeeSelect value={f.managerId} onChange={set('managerId')} none="Not set" employees={d?.employees ?? []} branchId={branchId} testid="project-manager" /></Field>
-        <Field label="Start *"><input type="date" value={f.start} onChange={e => set('start')(e.target.value)} /></Field>
-        <Field label="End *"><input type="date" value={f.end} onChange={e => set('end')(e.target.value)} /></Field>
-        <Field label="Billing *"><select value={f.billing} onChange={e => set('billing')(e.target.value)} data-testid="project-billing"><option value="fixed">Fixed price, billed in stages</option><option value="time">Time and materials, by the hour</option></select></Field>
-        {f.billing === 'time' ? <Field label="Rate per hour (AED) *"><input type="number" min={0} value={f.rate} onChange={e => set('rate')(e.target.value)} data-testid="project-rate" /></Field>
+        <Field label="Customer *" hint={why('customer')}>{held('customer') ? <input value={pr!.customerName} disabled data-testid="project-customer" /> : <MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{pr && !customers.some(c => c.id === pr.customerId) && <option value={pr.customerId}>{pr.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>}</Field>
+        <Field label="Branch (cost centre) *" hint={why('branch')}>{held('branch') ? <input value={pr!.branchName} disabled data-testid="project-branch" /> : <MasterSelect kind="branch" newOnServer value={branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
+        <Field label="Project manager"><EmployeeSelect value={f.managerId} onChange={set('managerId')} none="Not set" employees={withPerson(d?.employees ?? [], pr?.managerId, pr?.managerName)} branchId={branchId} testid="project-manager" /></Field>
+        <Field label="Start *"><input type="date" value={f.start} onChange={e => set('start')(e.target.value)} data-testid="project-start" /></Field>
+        <Field label="End *"><input type="date" value={f.end} onChange={e => set('end')(e.target.value)} data-testid="project-end" /></Field>
+        <Field label="Billing *" hint={why('billing')}><select value={f.billing} disabled={held('billing')} onChange={e => set('billing')(e.target.value)} data-testid="project-billing"><option value="fixed">Fixed price, billed in stages</option><option value="time">Time and materials, by the hour</option></select></Field>
+        {f.billing === 'time' ? <Field label="Rate per hour (AED) *" hint={pr ? 'Used for the hours not yet invoiced.' : undefined}><input type="number" min={0} value={f.rate} onChange={e => set('rate')(e.target.value)} data-testid="project-rate" /></Field>
           : <Field label="Contract value (AED) *"><input type="number" min={0} value={f.contractValue} onChange={e => set('contractValue')(e.target.value)} data-testid="project-value" /></Field>}
-        <Field label="Cost budget (AED)" hint="Labour you expect to spend"><input type="number" min={0} value={f.budgetCost} onChange={e => set('budgetCost')(e.target.value)} /></Field>
+        {(!pr || d?.seesCost) && <Field label="Cost budget (AED)" hint="Labour you expect to spend"><input type="number" min={0} value={f.budgetCost} onChange={e => set('budgetCost')(e.target.value)} data-testid="project-budget" /></Field>}
       </div>
     </Drawer>
   )
 }
+/** The people to choose from, with the one already on the record even when they have left. */
+const withPerson = (list: SProjects['employees'], id?: string | null, name?: string | null) => id && name && !list.some(e => e.id === id) ? [{ id, name, department: '', designation: '' }, ...list] : list
 
-export function ServerTimeNew({ projectId }: { projectId?: string }) {
-  const { busy, serverAct, closeDrawer } = useApp()
+/** Log time, and Edit of hours not yet invoiced. */
+export function ServerTimeNew({ projectId, editId }: { projectId?: string; editId?: string }) {
   const d = useProjects()
+  const e = editId ? d?.entries.find(x => x.id === editId) : undefined
+  if (editId && !d) return <Drawer title="Edit time"><p className="muted">Loading…</p></Drawer>
+  if (editId && !e?.canEdit) return <Drawer title="Edit time"><p>These hours can't be changed: they are invoiced, came from a site muster, or their project is not open.</p></Drawer>
+  return <TimeForm d={d} projectId={projectId} entry={e} />
+}
+function TimeForm({ d, projectId, entry }: { d: SProjects | null; projectId?: string; entry?: SProjects['entries'][number] }) {
+  const { busy, serverAct, closeDrawer } = useApp()
+  const [e0] = useState(entry)
   const open = (d?.rows ?? []).filter(p => p.actions.includes('log_time'))
-  const [f, setF] = useState({ projectId: projectId ?? '', taskId: '', empId: '', date: today(), hours: '8', billable: true, note: '' })
+  const [f, setF] = useState(e0 ? { projectId: e0.projectId, taskId: e0.taskId ?? '', empId: e0.empId, date: e0.date, hours: String(n(e0.hours)), billable: e0.billable, note: e0.note }
+    : { projectId: projectId ?? '', taskId: '', empId: '', date: today(), hours: '8', billable: true, note: '' })
   const pid = f.projectId || open[0]?.id || ''
-  const tasks = (d?.tasks ?? []).filter(t => t.projectId === pid && t.status !== 'Done')
+  const tasks = (d?.tasks ?? []).filter(t => t.projectId === pid && (t.status !== 'Done' || t.id === e0?.taskId))
   const ready = pid && f.empId && Number(f.hours) > 0 && Number(f.hours) <= 16 && f.date && f.date <= today()
-  const save = () => void serverAct(() => logTimeOnServer({ ...f, projectId: pid, taskId: f.taskId || undefined }), `${f.hours} hours logged.`).then(r => { if (r) closeDrawer() })
+  const save = () => void serverAct(() => e0 ? timeEditOnServer(e0.id, { ...f, rev: e0.rev, taskId: f.taskId || undefined }) : logTimeOnServer({ ...f, projectId: pid, taskId: f.taskId || undefined }), e0 ? 'Hours saved.' : `${f.hours} hours logged.`).then(r => { if (r) closeDrawer() })
+  const fromCheckin = e0?.source === 'checkin', stays = fromCheckin ? 'From a check-in, so it stays.' : undefined
   return (
-    <Drawer title="Log time" subtitle="Hours worked on a project. Billable hours on time and materials jobs are invoiced from the project."
-      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="time-save">Save</Btn></Actions>}>
+    <Drawer title={e0 ? 'Edit time' : 'Log time'} cancel={!!e0} subtitle="Hours worked on a project. Billable hours on time and materials jobs are invoiced from the project."
+      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="time-save">{e0 ? 'Save changes' : 'Save'}</Btn></Actions>}>
       {d && !open.length ? <p className="muted" data-testid="time-none">There is no open project to log time against.</p> : <div className="form-grid">
         <Field label="Project *"><select value={pid} onChange={e => setF({ ...f, projectId: e.target.value, taskId: '' })} data-testid="time-project">{open.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
         <Field label="Task"><select value={f.taskId} onChange={e => setF({ ...f, taskId: e.target.value })} data-testid="time-task"><option value="">General</option>{tasks.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
-        <Field label="Person *"><EmployeeSelect value={f.empId} onChange={v => setF(x => ({ ...x, empId: v }))} none="Choose…" employees={d?.employees ?? []} branchId={(d?.rows ?? []).find(p => p.id === pid)?.branchId} testid="time-emp" /></Field>
-        <Field label="Date *"><input type="date" max={today()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} data-testid="time-date" /></Field>
+        <Field label="Person *" hint={stays}>{fromCheckin ? <input value={e0!.empName} disabled data-testid="time-emp" /> : <EmployeeSelect value={f.empId} onChange={v => setF(x => ({ ...x, empId: v }))} none="Choose…" employees={withPerson(d?.employees ?? [], e0?.empId, e0?.empName)} branchId={(d?.rows ?? []).find(p => p.id === pid)?.branchId} testid="time-emp" />}</Field>
+        <Field label="Date *" hint={stays}><input type="date" max={today()} value={f.date} disabled={fromCheckin} onChange={e => setF({ ...f, date: e.target.value })} data-testid="time-date" /></Field>
         <Field label="Hours *"><input type="number" min={0} max={16} step={0.5} value={f.hours} onChange={e => setF({ ...f, hours: e.target.value })} data-testid="time-hours" /></Field>
         <Field label="Billable"><select value={f.billable ? 'y' : 'n'} onChange={e => setF({ ...f, billable: e.target.value === 'y' })} data-testid="time-billable"><option value="y">Billable to the customer</option><option value="n">Internal</option></select></Field>
-        <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="What was done" /></Field>
+        <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="What was done" data-testid="time-note" /></Field>
       </div>}
     </Drawer>
   )
@@ -242,7 +271,7 @@ export function ServerTimesheetsPage() {
   const entries = (d?.entries ?? []).filter(t => t.date >= from && (!emp || t.empId === emp))
   const cost = !!d?.seesCost
   const rows: Row[] = entries.map(t => ({ _id: t.id, date: t.date, emp: t.empName, project: d!.rows.find(p => p.id === t.projectId)?.name ?? '', task: t.taskTitle ?? '', hours: n(t.hours),
-    billable: t.billable ? 'Billable' : 'Internal', cost: n(t.hours) * n(t.hourly), billed: t.invoiceNo ?? '', _p: t.projectId }))
+    billable: t.billable ? 'Billable' : 'Internal', cost: n(t.hours) * n(t.hourly), billed: t.invoiceNo ?? '', _p: t.projectId, canEdit: t.canEdit }))
   const total = entries.reduce((s, t) => s + n(t.hours), 0), bill = entries.filter(t => t.billable).reduce((s, t) => s + n(t.hours), 0)
   const canLog = (d?.rows ?? []).some(p => p.actions.includes('log_time'))
   return (
@@ -260,7 +289,8 @@ export function ServerTimesheetsPage() {
       </div>
       <div className="card table-card" data-testid="ts-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title={d ? 'No time logged in this period' : 'Loading…'} />}
         cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'emp', label: 'Person' }, { key: 'project', label: 'Project' }, { key: 'task', label: 'Task' }, { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'billable', label: 'Type' },
-          ...(cost ? [{ key: 'cost', label: 'Cost', type: 'aed' as const, total: true }] : []), { key: 'billed', label: 'Invoice' }]} /></div>
+          ...(cost ? [{ key: 'cost', label: 'Cost', type: 'aed' as const, total: true }] : []), { key: 'billed', label: 'Invoice' },
+          ...(entries.some(e => e.canEdit) ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Row) => r.canEdit ? <button className="btn btn-sm btn-edit" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'time-edit', id: String(r._id) }) }} data-testid={`ts-edit-${String(r._id)}`}>{tr('Edit')}</button> : null }] : [])]} /></div>
     </div>
   )
 }

@@ -72,7 +72,7 @@ function WorkList({ list, empty, testid }: { list: Activity[]; empty: string; te
     </div>
     {can('crm', 'create') && closing !== a.id && <span className="rem-acts">
       <button type="button" className="link small" onClick={() => setClosing(a.id)} data-testid={`mw-done-${a.no}`}><CheckCircle2 size={13} /> {t('Done')}</button>
-      <button type="button" className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })} data-testid={`mw-edit-${a.no}`}><Pencil size={13} /> {t('Edit')}</button>
+      <button type="button" className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })} data-testid={`mw-edit-${a.no}`}><Pencil size={13} /> {t('Edit')}</button>
       {mayHand && <button type="button" className="link small" onClick={() => setHanding(a)} data-testid={`mw-hand-${a.no}`}><UserPlus size={13} /> {t('Hand over')}</button>}
       <ActivityCancel a={a} testid={`mw-cancel-${a.no}`} /></span>}
   </li>)}</ul>{handing && <HandOver list={[handing]} onClose={() => setHanding(null)} />}</div>
