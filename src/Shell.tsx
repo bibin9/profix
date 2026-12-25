@@ -136,6 +136,8 @@ function PagePanel({ id, pages, here, go }: { id: 'settings'; pages: PanelPage[]
     <div key={key} className={cx('msub', sel === key && 'open')}><button type="button" className="tn-railbtn msub-head" aria-expanded={sel === key} onClick={() => setSel(key)} data-testid={testid}>
       {icon}<span className="msub-label">{t(label)}</span>{n != null && <b className="tn-rail-n">{n}</b>}<ChevronRight size={13} className="msub-chev" aria-hidden /></button></div>
   const shortcuts = ['users', 'company', 'controls'].map(x => pages.find(p => p.id === x)).filter((p): p is PanelPage => !!p)
+  // PF8-002: only the ones the open section does not already list, so no screen has two links side by side
+  const quick = shortcuts.filter(p => sel !== 'all' && !cur?.list.some(x => x.id === p.id))
   const group = (x: Sec) => <Fragment key={x.id}><div className="tn-pane-head"><span className="tn-pane-title">{x.icon}{t(x.title)}</span></div>
     <div className="msub-list tn-grid" role="group" aria-label={t(x.title)}>{x.list.map(item)}</div></Fragment>
   return <div className="tn-mega">
@@ -146,9 +148,9 @@ function PagePanel({ id, pages, here, go }: { id: 'settings'; pages: PanelPage[]
     <div className="tn-pane">
       {sel === 'all' ? secs.map(group) : cur && group(cur)}
     </div>
-    {shortcuts.length > 0 && <aside className="tn-aside" data-testid="tn-aside">
+    {quick.length > 0 && <aside className="tn-aside" data-testid="tn-aside">
       <div className="tn-aside-title">{t('Most used')}</div>
-      {shortcuts.map(p => <button key={p.id} type="button" className="tn-aside-row" onClick={() => go(pageRoute(id, p.id))} data-testid={`saside-${p.id}`}><span>{t(p.label)}</span><ChevronRight size={14} aria-hidden /></button>)}
+      {quick.map(p => <button key={p.id} type="button" className="tn-aside-row" onClick={() => go(pageRoute(id, p.id))} data-testid={`saside-${p.id}`}><span>{t(p.label)}</span><ChevronRight size={14} aria-hidden /></button>)}
     </aside>}
   </div>
 }
@@ -320,9 +322,9 @@ function ModulesPanel({ mods, me, go, onView, onDone }: { mods: ModuleId[]; me: 
             {list.map((p, pi, arr) => { const off = me.editing && me.pageHidden(id, p.id); const hd = reportHead(id, p.id, arr[pi - 1]?.id); const blurb = pageBlurb(id, p.id)
               return <Fragment key={p.id}>{hd && <div className="tn-sub">{t(hd)}</div>}<div className={cx('tn-row', off && 'menu-off')}>
                 <button className={cx('tn-page', 'msub-item', here === p.id && 'active')} aria-current={here === p.id ? 'page' : undefined} onClick={() => go(pageRoute(id, p.id))}>
-                  <span className="tn-item-name">{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</span>{blurb && <small className="tn-blurb" aria-hidden>{t(blurb)}</small>}</button>
+                  <span className="tn-item-name">{t(p.label)}{AI_PAGES.has(`${id}:${p.id}`) && <AiBadge />}</span>{blurb && <small className="tn-blurb" aria-hidden>{t(blurb)}</small>}{!me.editing && isEntry(id, p.id) && <ListTag testid={`pnav-list-${id}-${p.id}`} />}</button>
                 {me.editing && <Eye_ hidden={off} label={p.label} onClick={() => me.togglePage(id, p.id)} testid={`eye-${id}-${p.id}`} />}
-                {!me.editing && <PageActs id={id} pid={p.id} label={p.label} go={go} onDone={onDone} />}</div></Fragment> })}
+                {!me.editing && <PageActs id={id} pid={p.id} label={p.label} onDone={onDone} />}</div></Fragment> })}
             {f && f.more.length > 0 && <div className="tn-row tn-more-row"><button className="tn-page menu-more" onClick={f.toggle} aria-expanded={f.shown} data-testid={`more-${id}`}>{f.shown ? t('Fewer') : `${t('More')} (${f.more.length})`}</button></div>}
             {id === 'reports' && views.length > 0 && <>
               <div className="tn-sub"><Bookmark size={12} /> Saved views</div>
@@ -333,23 +335,35 @@ function ModulesPanel({ mods, me, go, onView, onDone }: { mods: ModuleId[]; me: 
       })}
     </div>
     {/* "In this area" on the right, as in Masters (13 Dec, the user's picture): the area's documents with how many there are */
-    !me.editing && (() => { const list = TRANSACTIONS.filter(x => shown.includes(x.module) && x.count && pagesOf(x.module).some(p => p.id === x.page))
+    !me.editing && (() => {
+      // PF8-002: a screen the middle already lists is a plain count here, not a second link; one folded under More stays a link
+      const listed = (id: ModuleId, pg: string) => { const f = fold(id, pagesOf(id), curIn(route, app.defaultPage, id), true); return [...f.main, ...(f.shown ? f.more : [])].some(p => p.id === pg) }
+      const list = TRANSACTIONS.filter(x => shown.includes(x.module) && x.count && pagesOf(x.module).some(p => p.id === x.page))
       .filter((x, i, a) => a.findIndex(y => y.module === x.module && y.page === x.page) === i)
       .map(x => ({ x, n: x.count!(app.data) })).sort((a, b) => b.n - a.n).slice(0, 6)
       return list.length > 0 && <aside className="tn-aside" data-testid="tn-aside"><div className="tn-aside-title">{t(sel === 'all' && mods.length > 1 ? 'Your biggest lists' : 'In this area')}</div>
-        {list.map(({ x, n }) => <button key={x.id} type="button" className="tn-aside-row" onClick={() => go({ module: x.module, page: x.page })} data-testid={`paside-${x.id}`}><span>{t(x.label)}</span><b>{n.toLocaleString()}</b></button>)}</aside> })()}
+        {list.map(({ x, n }) => <AsideCount key={x.id} label={x.label} n={n} listed={listed(x.module, x.page)} onClick={() => go({ module: x.module, page: x.page })} testid={`paside-${x.id}`} />)}</aside> })()}
   </div>
 }
-/** List and + Create beside an entry screen of a module menu, as beside each master (13 Dec, "every menu like Masters").
+/** The word List inside a menu row's button (PF8-002): the row and its List open the same screen, so they are one button with
+ *  the word in view, not two stops for the keyboard. Like the line of help under the name, it is not part of the button's name. */
+const ListTag = ({ testid }: { testid: string }) => <span className="msub-list-tag" aria-hidden data-testid={testid}>{t('List')}</span>
+const isEntry = (id: ModuleId, pid: string) => TRANSACTIONS.some(y => y.module === id && y.page === pid)
+/** A list with how many records it has, on the right of a wide menu: a link only where the menu does not list that screen beside it. */
+function AsideCount({ label, n, listed, onClick, testid }: { label: string; n: number; listed: boolean; onClick: () => void; testid: string }) {
+  const body = <><span>{t(label)}</span><b>{n.toLocaleString()}</b></>
+  return listed ? <div className="tn-aside-row plain" data-testid={testid}>{body}</div> : <button type="button" className="tn-aside-row" onClick={onClick} data-testid={testid}>{body}</button>
+}
+/** + Create beside an entry screen of a module menu, as beside each master (13 Dec, "every menu like Masters").
  *  Create shows only to a role that may add one, with the same rule as the screen's own New button. */
-function PageActs({ id, pid, label, go, onDone }: { id: ModuleId; pid: string; label: string; go: (r: Route) => void; onDone?: () => void }) {
+function PageActs({ id, pid, label, onDone }: { id: ModuleId; pid: string; label: string; onDone?: () => void }) {
   const app = useApp()
   const x = TRANSACTIONS.find(y => y.module === id && y.page === pid)
   if (!x) return null
   const mk = x.create && app.can(x.create.perm[0], x.create.perm[1]) ? x.create : null
+  if (!mk) return null
   return <span className="msub-acts">
-    <button type="button" className="link small" onClick={() => go({ module: id, page: pid })} data-testid={`pnav-list-${id}-${pid}`} aria-label={`${t(label)}: ${t('List')}`}>{t('List')}</button>
-    {mk && <button type="button" className="link small" onClick={() => { onDone?.(); app.openDrawer(mk.spec) }} data-testid={`pnav-create-${id}-${pid}`} aria-label={`${t(label)}: ${t('Create')}`}><Plus size={12} aria-hidden /> {t('Create')}</button>}
+    <button type="button" className="link small" onClick={() => { onDone?.(); app.openDrawer(mk.spec) }} data-testid={`pnav-create-${id}-${pid}`} aria-label={`${t(label)}: ${t('Create')}`}><Plus size={12} aria-hidden /> {t('Create')}</button>
   </span>
 }
 /** The Reports menu: the main reports first, then More with each area's reports (as in Transactions) and the report tools. */
@@ -424,13 +438,12 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
         {edit && <Eye_ hidden={gOff} label={g.label} onClick={() => edit.setPagesHidden('masters', [g.id, ...mine.map(m => m.id)], !gOff)} testid={`eye-masters-${g.id}`} />}
         </div>,
         items: mine.map(m => { const b = <button key={m.id} className={cx(item, 'msub-item', cur(m) && 'active')} aria-current={cur(m) ? 'page' : undefined}
-            onClick={() => onGo({ module: m.module, page: m.page })} title={variant === 'sb' ? t(m.blurb) : undefined} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : t(m.label)}</button>
+            onClick={() => onGo({ module: m.module, page: m.page })} title={variant === 'sb' ? t(m.blurb) : undefined} data-testid={`mnav-item-${m.id}`}>{variant === 'tn' ? <><span className="tn-item-name">{t(m.label)}</span><small className="tn-blurb" aria-hidden>{t(m.blurb)}</small></> : <span className="msub-label">{t(m.label)}</span>}<ListTag testid={`mnav-list-${m.id}`} /></button>
             // BRD BR-01: Create and List beside each master; Create shows only to a role that may add one. They stay in view while
             // the menu is edited too (owner, 13 Dec): the eye there still hides a master from the menu
             const mk = masterCreate(m.id, app, m)
-            const acts = <span className="msub-acts">
-              <button type="button" className="link small" onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`mnav-list-${m.id}`} aria-label={`${t(m.label)}: ${t('List')}`}>{t('List')}</button>
-              {mk && <button type="button" className="link small" onClick={() => { onDone?.(); mk() }} data-testid={`mnav-create-${m.id}`} aria-label={`${t(m.label)}: ${t('Create')}`}><Plus size={12} aria-hidden /> {t('Create')}</button>}
+            const acts = mk && <span className="msub-acts">
+              <button type="button" className="link small" onClick={() => { onDone?.(); mk() }} data-testid={`mnav-create-${m.id}`} aria-label={`${t(m.label)}: ${t('Create')}`}><Plus size={12} aria-hidden /> {t('Create')}</button>
             </span>
             if (edit) return <div key={m.id} className={cx(row, off(m.id) && 'menu-off')}><div className="msub-pair" data-testid={`mnav-pair-${m.id}`}>{b}{acts}</div><Eye_ hidden={off(m.id)} label={m.label} onClick={() => edit.togglePage('masters', m.id)} testid={`eye-masters-${m.id}`} /></div>
             return <div key={m.id} className="msub-pair" data-testid={`mnav-pair-${m.id}`}>{b}{acts}</div> }) }
@@ -443,7 +456,7 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
       <p className="tn-idle-hint">{t('Pick an area on the left to see its lists.')}</p></>}
     aside={edit ? undefined : sel => { const list = masters.filter(m => !sel || m.group === sel.id).map(m => ({ m, n: m.count(app.data) })).sort((x, y) => y.n - x.n).slice(0, 6)
       return <><div className="tn-aside-title">{t(sel ? 'In this area' : 'Your biggest lists')}</div>
-        {list.map(({ m, n }) => <button key={m.id} type="button" className="tn-aside-row" onClick={() => onGo({ module: m.module, page: m.page })} data-testid={`maside-${m.id}`}><span>{t(m.label)}</span><b>{n.toLocaleString()}</b></button>)}</> }} />
+        {list.map(({ m, n }) => <AsideCount key={m.id} label={m.label} n={n} listed={!!sel} onClick={() => onGo({ module: m.module, page: m.page })} testid={`maside-${m.id}`} />)}</> }} />
 }
 
 /**

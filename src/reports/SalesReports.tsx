@@ -66,11 +66,11 @@ export function SalesReportsPage() {
           {AREAS.map(a => (
             <div key={a} className="rb-block">
               <div className="rb-head"><b>{a}</b></div>
-              <ul className="sr-list" role="radiogroup" aria-label={a}>
+              <div role="radiogroup" aria-label={a}><ul className="sr-list">
                 {SALES_REPORTS.filter(r => r.area === a).map(r => (
                   <li key={r.id}><label className={cx('check', r.id === id && 'on')} title={r.what}>
                     <input type="radio" name="sr-report" checked={r.id === id} onChange={() => setId(r.id)} data-testid={`sr-${r.id}`} /> {r.name}</label></li>))}
-              </ul>
+              </ul></div>
             </div>))}
         </aside></SlideSide>
         <section className="rb-main">

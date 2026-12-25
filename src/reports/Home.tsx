@@ -126,8 +126,7 @@ function KpiCard({ c, theme, rich }: { c: Card; theme: CardTheme; rich: boolean 
   const n = parseShown(c.value)?.n
   const meaning = n == null ? null : n < 0 ? 'loss' : Math.abs(n) < 0.005 ? 'zero' : null
   return (
-    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static', meaning && `hk-is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}
-      aria-label={`${tr(c.label)}: ${c.value}. ${c.sub}. ${c.basis}`}>
+    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static', meaning && `hk-is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}>
       <span className="hk-top"><span className="hk-icon" aria-hidden>{c.icon}</span><span className="hk-label">{tr(c.label)}</span></span>
       <span className="hk-basis">{c.basis}</span>
       <span className="hk-row"><span className="hk-value num"><CountUp value={c.value} /></span>{c.spark && c.spark.length > 1 && <Spark values={c.spark} tone={rich ? 'navy' : 'teal'} />}</span>

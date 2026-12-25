@@ -246,11 +246,12 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
             {select && (() => { const ids = (groups ? sorted : shownRows).filter(r => !selectable || selectable(r)).map(r => r._id)
               return <th className="sel-cell"><SelCheck state={select.pageState(ids)} disabled={!ids.length} onChange={() => select.togglePage(ids)} label={t(paged ? 'Select every row on this page' : 'Select every row shown')} testid="sel-page" /></th> })()}
             {cols.map(c => {
-              const active = effSort?.key === c.key
+              // PF8-005: a column with no heading (row buttons) is never a sort button: it would have no name
+              const active = effSort?.key === c.key, sorts = !c.noSort && !!c.label
               return (
-                <th key={c.key} className={cx(isNum(c) && 'num', !c.noSort && 'sortable', c.sticky && 'sticky-r', c.cls)} title={c.title ? t(c.title) : undefined} data-label={c.label}
+                <th key={c.key} className={cx(isNum(c) && 'num', sorts && 'sortable', c.sticky && 'sticky-r', c.cls)} title={c.title ? t(c.title) : undefined} data-label={c.label}
                   aria-sort={active ? (effSort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-                  {!c.noSort ? (
+                  {sorts ? (
                     <button className="th-btn" onClick={() => clickSort(c)}>
                       {t(c.label)}{active ? (effSort!.dir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />) : <ChevronsUpDown size={13} className="th-idle" />}
                     </button>
