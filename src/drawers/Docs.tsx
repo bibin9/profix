@@ -1189,6 +1189,9 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const canDeliver = flow ? (so.saleOrder ? flow.actions.includes('deliver_invoice') && !dnWaits : dnNext) && sellOk && !invWaits : canInvoice && dnOk
   const ahead = !!flow && invoicesFirst(so)
   const partOk = flow ? dnNext || canInvoice || canDeliver : canInvoice
+  // the order can still be changed: nothing delivered or invoiced. A service or non-stock line is always ready to invoice, so
+  // only a stock line says by it that goods went out (25 Dec: an order with a service line had no Edit order button)
+  const nothingGone = !!flow && flow.lines.every(l => !l.delivered && !l.invoiced && (l.kind !== 'stock' || !(l.toInvoice - (l.ahead ?? 0))))
   const toInvoiceDelivered = flow ? flow.lines.some(l => l.kind === 'stock' && l.toInvoice - (l.ahead ?? 0) > 0.00001) : false
   // round 6: on the server the invoice follows the delivery: before goods go out, Create invoice is not offered in the footer
   // (Create delivery note and Deliver and invoice together are); a service-only order still invoices straight away
@@ -1264,7 +1267,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       // BR-93 (client list, 15 Dec): Edit and Print side by side at the top. Edit only while the order can still be changed
       // (nothing delivered or invoiced, 10 Dec rule); Print while the order is not cancelled.
       top={<>
-        {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && !!flow && flow.lines.every(l => !l.delivered && !(l.toInvoice - (l.ahead ?? 0))) && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
+        {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && nothingGone && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
         {so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>}
         {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfix once the company's mail account is set up */}
         {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" vars={() => { const c = idx.customers.get(so.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: so.no, date: fmtDate(so.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}
