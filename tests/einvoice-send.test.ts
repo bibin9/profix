@@ -59,3 +59,8 @@ test('each button shows only when it is the valid next step, and the key field n
   assert.match(src, /\{c\.keyHint && !c\.sending && c\.testOk && <Btn/, 'Switch sending on only after a passed test')
   assert.match(src, /\{c\.sending && <Btn variant="danger"/, 'Switch sending off only while it is on')
 })
+
+test('words that other screens already had in Arabic keep it: the new lists never replace them', async () => {
+  const { AR } = await import('../src/lib/i18n')
+  assert.deepEqual([AR['Failed'], AR['No answer'], AR['Send'], AR['Live'], AR['Stopped']], ['فشلت', 'لم يرد', 'أرسل', 'ساري', 'متوقف'])
+})

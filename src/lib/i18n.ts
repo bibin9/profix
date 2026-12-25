@@ -209,8 +209,6 @@ for (const [k, v] of Object.entries(LANDED_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(INSIGHT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CPRICES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CHAINDEL_AR)) if (!(k in AR)) AR[k] = v
-for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
-for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MULTIADD_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CATREPORTS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SELECTION_AR)) if (!(k in AR)) AR[k] = v
@@ -236,7 +234,6 @@ for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC23_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC24_AR)) if (!(k in AR)) AR[k] = v
-for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(DRAFTS_AR)) if (!(k in AR)) AR[k] = v
@@ -244,6 +241,10 @@ for (const [k, v] of Object.entries(STUDIO_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SETUP_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(SETUP_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(CRM_AR)) if (!(k in AR)) AR[k] = v
+// the newest lists go last: a word that already has its Arabic on other screens (Failed, Send, No answer, Live) keeps it
+for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
