@@ -327,7 +327,7 @@ export function ProcessSetupPage() {
         setWork(def); setPop(null); setPanel(same(def, tpl.live?.definition ?? {}) ? null : { kind: 'versions', compare: true })
         toast('ok', [same(def, saved) ? tx('The file holds the same setup as this one: nothing changed.') : tx('The file is on the screen, not saved. Check what is different, then save the draft or publish.'), ...notes.map(n => tx(n))].join(' '))
       }} />}
-      {(pop === 'publish' || pop === 'time') && <PublishPop key={pop} scope={scopeName(tpl)} flowLabel={cat.label} busy={busy} set={pop === 'time' && tpl.draft?.publishAt ? { at: tpl.draft.publishAt, note: tpl.draft.note } : undefined} onSchedule={async (note, at) => {
+      {(pop === 'publish' || pop === 'time') && <PublishPop key={pop} scope={scopeName(tpl)} flow={tpl.flow} flowLabel={cat.label} busy={busy} set={pop === 'time' && tpl.draft?.publishAt ? { at: tpl.draft.publishAt, note: tpl.draft.note } : undefined} onSchedule={async (note, at) => {
         const rev = dirty ? await saveDraft(true) : seen.rev
         if (!rev) return
         const r = await run(() => scheduleOnServer(tpl.id, note, at, rev))
