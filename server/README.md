@@ -299,6 +299,34 @@ Rule-based smart alerts (no AI, no cost) by role and branch, and the paid AI Ask
 limit per company, encrypted API key). Set `PROFIX_SECRET_KEY` in production so the key's encryption does not depend
 on the database URL. See *Smart alerts and AI Ask* in the main README for the rules and the endpoints.
 
+## Connecting an e-invoicing provider (ASP)
+
+**Finance › E-Invoicing › Setup › Connection** works with any accredited provider that takes documents over a web API. Until one
+is connected, the built-in test connection is used, and it never leaves PROfix.
+
+1. Ask the provider for its API documentation, a sandbox address and a sandbox key.
+2. **Connect your provider:** its name, **Sandbox**, the API address and how it signs in (bearer token, a key header, or OAuth
+   client credentials). **API details** holds the paths, the field names and the words it uses for accepted and rejected. The usual ones are
+   filled in; change what its documentation writes differently.
+3. Save the key, **Test the connection**, then switch on sending, receiving or both. They are separate switches.
+4. Send an invoice and a credit note and check their answers. Every status says "(test)" while the provider is on Sandbox.
+5. To go live, choose **Live** with the live address, then enter the live key. Documents sent as a test count as not sent.
+
+How it behaves:
+
+- **Sending** happens only when someone presses Send. When the provider does not answer, the server tries again by itself after
+  1, 5 and 30 minutes, then 2 and 12 hours, with the same document ID, so nothing is sent twice. **Try again now** does it at once.
+- **Status** is asked for by itself, less often as time passes, for up to 30 checks. **Check status** asks now.
+- **Receiving** brings suppliers' e-invoices into the **Received** tab every few minutes. **Make the bill** fills in a supplier bill, which is
+  saved as a draft and submitted like any other. Nothing posts by itself.
+- The key is sealed with the server's secret and is never shown again. Only public https addresses are allowed.
+- A provider that does not fit the settings (for example, one that needs its own signature on each request) needs a connector of
+  its own in `src/einvAsp.ts`; the screens and everything around it stay the same.
+
+To try it without a provider: `npm run mock-asp` (address `http://127.0.0.1:4199`, key `mock-key-1234`) with
+`PROFIX_LINKS_LOCAL=1` on the server, which allows addresses on this machine. Never set that on a hosted server.
+Tests: `tests/einvoice-provider.test.ts` and `../e2e-server/*-einvoice-provider.spec.ts`.
+
 ## API
 
 | Method | Path | Who |

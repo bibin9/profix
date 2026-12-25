@@ -8,10 +8,14 @@ import {
   WA_KIND_LABEL, type WaDraft, type WaMessage, type WaStatus,
 } from '../lib/whatsapp'
 import { Badge, Btn, Field } from './ui'
+import { WaSentBefore } from './WaSentBefore'
 import { sendPdfAndText, touchDevice, viewPdf } from '../lib/docPdf'
 import { useDocPdf } from '../lib/useDocPdf'
 import { downloadBytes } from '../lib/xlsx'
 import { SERVER } from '../lib/server'
+import { WhatsAppCompanySend } from './WhatsAppCompany'
+import { sendWaDocOnServer, waDocOnServer, type WaDocSent, type WaDocState, type WaDocType } from '../lib/crmMessages'
+import { t as tx, tf } from '../lib/i18n'
 import { cx } from '../lib/util'
 
 const TONE: Record<WaStatus, 'green' | 'blue' | 'amber' | 'red' | 'neutral' | 'teal'> = { Read: 'green', Delivered: 'teal', Sent: 'blue', 'Opened in WhatsApp': 'neutral', Failed: 'red' }
@@ -39,8 +43,25 @@ export function WhatsAppButton({ draft, perm, testid, label = 'WhatsApp', pdf, o
   </>
 }
 
-/** Send one document on WhatsApp: number, template, message preview, opt-in, then the live status once sent. */
-export function WhatsAppSend({ draft, onClose, onSent, pdf: pdfHtml }: { draft: WaDraft; onClose: () => void; onSent?: (m: WaMessage) => void; pdf?: () => string }) {
+/** The document as the server knows it: a statement and a reminder belong to their customer. */
+const serverDoc = (d: WaDraft): { type: WaDocType; id: string } | null => !SERVER || d.kind === 'test' ? null : d.kind === 'statement' || d.kind === 'reminder' ? d.customerId ? { type: d.kind, id: d.customerId } : null : d.docId ? { type: d.kind, id: d.docId } : null
+
+interface SendProps { draft: WaDraft; onClose: () => void; onSent?: (m: WaMessage) => void; pdf?: () => string
+  /** a payment reminder: recorded in the same step (server). stop: the final notice also puts the account on stop */
+  record?: { stop: boolean; done: (r: WaDocSent) => void } }
+/** Send one document on WhatsApp. On the server it goes out from the company's own number once that is connected (Settings ›
+ *  WhatsApp); without it, or when the person asks for it, WhatsApp opens on their own number as before. */
+export function WhatsAppSend(p: SendProps) {
+  const doc = serverDoc(p.draft)
+  const [state, setState] = useState<WaDocState | null>(null), [own, setOwn] = useState(!doc)
+  const type = doc?.type, id = doc?.id
+  useEffect(() => { if (type && id) waDocOnServer(type, id).then(r => { setState(r); if (!r.ready) setOwn(true) }, () => setOwn(true)) }, [type, id])
+  if (own) return <WhatsAppOwn {...p} state={state} doc={doc} />
+  if (!state || !doc) return null
+  return <WhatsAppCompanySend {...p} state={state} doc={doc} onOwn={() => setOwn(true)} />
+}
+/** In the user's own WhatsApp (and the sample company's Cloud API): number, template, message preview, opt-in, then the live status once sent. */
+function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, state, doc }: SendProps & { state: WaDocState | null; doc: { type: WaDocType; id: string } | null }) {
   const { idx, act, user, navigate, can, closeAllDrawers, toast } = useApp()
   useWhatsAppPoll()
   const d = idx.data
@@ -50,7 +71,7 @@ export function WhatsAppSend({ draft, onClose, onSent, pdf: pdfHtml }: { draft: 
   const customer = d.customers.find(c => c.id === draft.customerId)
   const choices = templatesOf(d).filter(t => t.kind === draft.kind)
   const first = templateFor(d, draft.kind, draft.level)
-  const [to, setTo] = useState(contact.number ? showNumber(contact.number) : customer?.phone ?? '')
+  const [to, setTo] = useState(contact.number ? showNumber(contact.number) : customer?.phone || (state?.to ? showNumber(state.to) : ''))
   const [tid, setTid] = useState(first?.id ?? '')
   const t = choices.find(x => x.id === tid)
   const [text, setText] = useState(t ? fillTemplate(t, draft.values) : '')
@@ -78,7 +99,12 @@ export function WhatsAppSend({ draft, onClose, onSent, pdf: pdfHtml }: { draft: 
     if (SERVER) {
       try { m = sendWhatsApp({ ...d, waMessages: [], audit: [], waContacts: { ...(d.waContacts ?? {}) } }, { draft, to, templateId: t?.id, optIn, ...input }, user.id) }
       catch (e) { toast('err', (e as Error).message); return }
-      setShown(m); setSentId(m.id); toast('ok', ok(m)); onSent?.(m); return
+      const sent = m
+      setShown(sent); setSentId(sent.id); toast('ok', ok(sent)); onSent?.(sent)
+      // noted on the document (and a reminder recorded): the person presses Send in WhatsApp itself
+      if (doc) sendWaDocOnServer({ docType: doc.type, docId: doc.id, to: sent.to, how: 'opened', text: sent.text, ...(sent.attachment ? { filename: sent.attachment } : {}), ...(remind ? { record: { stop: remind.stop } } : {}) })
+        .then(r => remind?.done(r), e => toast('err', tf('WhatsApp opened, but this was not noted on the document: {why}', { why: (e as Error).message })))
+      return
     }
     if (act(dd => { m = sendWhatsApp(dd, { draft, to, templateId: t?.id, optIn, ...input }, user.id) }, () => ok(m!))) { setSentId(m!.id); onSent?.(m!) }
   }
@@ -126,6 +152,7 @@ export function WhatsAppSend({ draft, onClose, onSent, pdf: pdfHtml }: { draft: 
             </div>
             : <p className="small muted" data-testid="wa-attach-manual"><Paperclip size={14} aria-hidden /> {pdf.state === 'failed' ? 'The PDF could not be made on this device. ' : ''}To include the PDF, save it with Print first and attach it in WhatsApp.</p>)}
           {needsOptIn && <label className="check wa-optin" data-testid="wa-optin-row"><input type="checkbox" checked={optIn} onChange={e => setOptIn(e.target.checked)} data-testid="wa-optin" /> {customer?.name ?? 'The customer'} has agreed to get messages from us on WhatsApp (Meta requires this before a business sends to a number)</label>}
+          {state && state.sent.length > 0 && <WaSentBefore rows={state.sent} />}
           {earlier.length > 0 && <div className="wa-earlier" data-testid="wa-earlier"><b className="small">Sent before</b>
             <ul>{earlier.slice(0, 4).map(m => <li key={m.id} className="small"><span className="muted">{waTime(m.at)}</span> to {showNumber(m.to)} <WaStatusBadge status={m.status} /></li>)}</ul></div>}
         </div>
@@ -141,7 +168,7 @@ export function WhatsAppSend({ draft, onClose, onSent, pdf: pdfHtml }: { draft: 
           {sent ? <>
             {sent.status === 'Failed' && <Btn onClick={() => setSentId(null)} data-testid="wa-retry">Change number</Btn>}
             <Btn variant="primary" onClick={onClose} data-testid="wa-close">Done</Btn></>
-            : <><Btn variant="primary" icon={<Send size={15} />} disabled={!canSend} onClick={send} data-testid="wa-send">{cloud ? 'Send on WhatsApp' : attaching && pdf.state === 'making' ? 'Preparing PDF…' : 'Open in WhatsApp'}</Btn>
+            : <><Btn variant="primary" icon={<Send size={15} />} disabled={!canSend} onClick={send} data-testid="wa-send">{cloud ? 'Send on WhatsApp' : attaching && pdf.state === 'making' ? 'Preparing PDF…' : remind ? tx('Open in WhatsApp and record') : 'Open in WhatsApp'}</Btn>
               <Btn onClick={onClose}>Cancel</Btn></>}
         </div>
       </div>

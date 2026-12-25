@@ -7,6 +7,7 @@ import type { Index } from './engine'
 import { invoiceBalance, createEnquiry, quoteEnquiry, createPO, PostingError } from './engine'
 import { projectSummary } from './projects'
 import { industriesOf, type IndustryId } from './industry'
+import { onOrderQty } from './onorder'
 import { addDays, daysBetween, fmtAED, round2, today } from './util'
 
 /* ---------------- demand forecast and reorder ---------------- */
@@ -35,6 +36,16 @@ export function demandForecast(d: Data, on = today()) {
     return { sku: it.sku, name: it.name, weeks, weekly, trend: round2(trend * 100), next4, stock, cover, order, value: round2(order * it.cost) }
   })
   return out.filter(x => x.weeks.some(Boolean)).sort((a, b) => a.cover - b.cover)
+}
+
+/** Items a store holds, or has held, that can now fill less than their reorder level: the list the smart alert names, whether
+ *  they sold lately or not. What is already on order for the store comes off what to order. */
+export function underReorder(idx: Index) {
+  const d = idx.data, moved = new Set(d.movements.map(m => `${m.sku}|${m.wh}`))
+  return d.warehouses.flatMap(w => d.items.filter(i => i.reorderLevel > 0 && !i.hasVariants && moved.has(`${i.sku}|${w.id}`)).map(i => {
+    const free = round2((idx.balance.get(`${i.sku}|${w.id}`) ?? 0) - (idx.reserved.get(`${i.sku}|${w.id}`) ?? 0)), coming = onOrderQty(d, i.sku, w.id)
+    return { sku: i.sku, wh: w.id, free, level: i.reorderLevel, coming, order: Math.max(0, Math.ceil(i.reorderLevel - free - coming)) }
+  }).filter(x => x.free < x.level))
 }
 
 /* ---------------- late-payment risk ---------------- */
@@ -120,7 +131,7 @@ export function suggestRates(d: Data, description: string, unit?: string) {
 }
 
 /* ---------------- ask in plain language ---------------- */
-export interface Action { label: string; kind: 'quote' | 'po'; customerId?: string; supplierId?: string; wh: string; lines: { sku: string; qty: number; price: number }[]; groups?: { supplierId: string; lines: { sku: string; qty: number; price: number }[] }[] }
+export interface Action { label: string; kind: 'quote' | 'po'; customerId?: string; supplierId?: string; wh: string; lines: { sku: string; qty: number; price: number }[]; groups?: { supplierId: string; /** its own store, where not the one above */ wh?: string; lines: { sku: string; qty: number; price: number }[] }[] }
 export interface Answer { text: string; go?: { module: string; page: string }; action?: Action }
 
 /** Find the customer or supplier a sentence names: the most name words in common, ignoring company suffixes. */
@@ -152,7 +163,7 @@ export function runAction(d: Data, a: Action, by: string, owner: string): { docN
     return { docNo: q.no, module: 'sales', page: 'quotations' }
   }
   const nos: string[] = []
-  for (const g of a.groups ?? []) nos.push(createPO(d, { supplierId: g.supplierId, wh: a.wh, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.price })), note: 'Reorder proposed by PROfix Assist from the demand forecast' }).no)
+  for (const g of a.groups ?? []) nos.push(createPO(d, { supplierId: g.supplierId, wh: g.wh ?? a.wh, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.price })), note: 'Reorder proposed by PROfix Assist from the demand forecast' }).no)
   if (!nos.length) throw new PostingError('Nothing to order.')
   return { docNo: nos.join(', '), module: 'procurement', page: 'orders' }
 }
@@ -173,11 +184,19 @@ export function ask(idx: Index, q: string, on = today()): Answer {
     const from = s.match(/from\s+(.+)$/)
     const sup = from ? findParty(d.suppliers.filter(x => !x.internal), from[1]) : undefined
     const lastSup = (sku: string) => [...d.pos].filter(p => p.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date))[0]
-    const need = demandForecast(d, on).filter(x => x.order > 0 && !d.items.find(i => i.sku === x.sku)?.hasVariants).map(x => { const po = lastSup(x.sku); return { sku: x.sku, qty: x.order, supplierId: po?.supplierId ?? '', price: po?.lines.find(l => l.sku === x.sku)?.cost ?? d.items.find(i => i.sku === x.sku)!.cost } }).filter(x => x.supplierId && (!sup || x.supplierId === sup.id))
-    if (!need.length) return { text: sup ? `Nothing from ${sup.name} needs ordering: stock covers the next four weeks.` : 'Stock covers the next four weeks of demand. Nothing to order.' }
-    const groups = [...new Set(need.map(n => n.supplierId))].map(id => ({ supplierId: id, lines: need.filter(n => n.supplierId === id).map(n => ({ sku: n.sku, qty: n.qty, price: n.price })) }))
-    const val = need.reduce((t, n) => t + n.qty * n.price, 0)
-    return { text: `Reorder from the demand forecast: ${groups.map(g => `${d.suppliers.find(x => x.id === g.supplierId)?.name}: ${g.lines.map(l => `${l.qty} × ${l.sku}`).join(', ')}`).join('; ')}. About ${fmtAED(val)} at the last prices paid, into ${d.warehouses[0].name}.`, action: { label: groups.length > 1 ? `Raise ${groups.length} purchase orders` : 'Raise the purchase order', kind: 'po', wh: d.warehouses[0].id, lines: need.map(n => ({ sku: n.sku, qty: n.qty, price: n.price })), groups: groups.map(g => ({ supplierId: g.supplierId, lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.price })) })) } }
+    const main = d.warehouses[0]?.id ?? '', cost = (sku: string) => d.items.find(i => i.sku === sku)!.cost
+    const row = (sku: string, qty: number, wh: string) => { const po = lastSup(sku); return { sku, qty, wh, supplierId: po?.supplierId ?? '', price: po?.lines.find(l => l.sku === sku)?.cost ?? cost(sku) } }
+    // what the forecast asks for, then what is under its reorder level without having sold lately, for the store it is short in
+    const fc = demandForecast(d, on).filter(x => x.order > 0 && !d.items.find(i => i.sku === x.sku)?.hasVariants).map(x => row(x.sku, x.order, main))
+    const under = underReorder(idx).filter(x => !fc.some(f => f.sku === x.sku)), all = [...fc, ...under.filter(x => x.order > 0).map(x => row(x.sku, x.order, x.wh))]
+    const need = all.filter(x => x.supplierId && (!sup || x.supplierId === sup.id)), orphan = sup ? [] : all.filter(x => !x.supplierId)
+    const noSup = orphan.length ? ` ${orphan.map(x => `${x.qty} × ${x.sku}`).join(', ')}: never bought before, so there is no supplier to order from yet. Raise a purchase order and choose one.` : ''
+    const coming = sup ? [] : under.filter(x => x.order === 0)
+    const onWay = coming.length ? ` ${coming.map(x => x.sku).join(', ')}: under the reorder level, and what is already on order covers it.` : ''
+    if (!need.length) return { text: sup ? `Nothing from ${sup.name} needs ordering: stock covers the next four weeks.` : noSup || onWay ? `Under the reorder level:${noSup}${onWay}` : 'Stock covers the next four weeks of demand. Nothing to order.', ...(noSup || onWay ? { go: { module: 'reports', page: 'low-stock' } } : {}) }
+    const groups = [...new Set(need.map(n => `${n.supplierId}|${n.wh}`))].map(k => { const [supplierId, wh] = k.split('|') as [string, string]; return { supplierId, wh, lines: need.filter(n => n.supplierId === supplierId && n.wh === wh).map(n => ({ sku: n.sku, qty: n.qty, price: n.price })) } })
+    const val = need.reduce((t, n) => t + n.qty * n.price, 0), whName = (id: string) => d.warehouses.find(w => w.id === id)?.name ?? id, stores = [...new Set(groups.map(g => g.wh))]
+    return { text: `Reorder from the demand forecast${under.length ? ' and the reorder levels' : ''}: ${groups.map(g => `${d.suppliers.find(x => x.id === g.supplierId)?.name}${stores.length > 1 ? ` (${whName(g.wh)})` : ''}: ${g.lines.map(l => `${l.qty} × ${l.sku}`).join(', ')}`).join('; ')}.${d.costRestricted ? '' : ` About ${fmtAED(val)} at the last prices paid`}${stores.length > 1 ? '' : `${d.costRestricted ? ' Into' : ', into'} ${whName(stores[0]!)}`}.${noSup}${onWay}`, action: { label: groups.length > 1 ? `Raise ${groups.length} purchase orders` : 'Raise the purchase order', kind: 'po', wh: main, lines: need.map(n => ({ sku: n.sku, qty: n.qty, price: n.price })), groups } }
   }
   if (/(who|which).*(owe|overdue|late)|overdue|receivable/.test(s)) {
     const r = paymentRisk(d, on).filter(x => x.owed > 0).slice(0, 3)
@@ -185,7 +204,9 @@ export function ask(idx: Index, q: string, on = today()): Answer {
   }
   if (/(low|out of|run out|reorder|stock)/.test(s)) {
     const f = demandForecast(d, on).filter(x => x.order > 0).slice(0, 3)
-    return { text: f.length ? `Order soon: ${f.map(x => `${x.sku} (${x.stock} left, about ${x.cover === Infinity ? 'no' : x.cover} weeks of cover; order ${x.order})`).join('; ')}.` : 'Stock covers the next four weeks of demand.', go: { module: 'reports', page: 'low-stock' } }
+    const u = underReorder(idx).filter(x => !f.some(y => y.sku === x.sku)).slice(0, 5)
+    const low = u.length ? `Under the reorder level: ${u.map(x => `${x.sku} (${x.free} free in ${d.warehouses.find(w => w.id === x.wh)?.name}, reorder level ${x.level})`).join('; ')}.` : ''
+    return { text: f.length ? `Order soon: ${f.map(x => `${x.sku} (${x.stock} left, about ${x.cover === Infinity ? 'no' : x.cover} weeks of cover; order ${x.order})`).join('; ')}.${low ? ` ${low}` : ''}` : low || 'Stock covers the next four weeks of demand.', go: { module: 'reports', page: 'low-stock' } }
   }
   if (/(sales|revenue|sold).*(month|week|year)|this month|last month/.test(s)) {
     const last = /last month/.test(s), m = last ? addDays(`${on.slice(0, 7)}-01`, -1).slice(0, 7) : on.slice(0, 7)

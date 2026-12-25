@@ -13,7 +13,7 @@ import { History } from '../components/Approvals'
 import { LEAD_SOURCES, LOST_REASONS, contacts, dealQuietDays, liveQuote, loseDeal, quoteDeal, updateDeal } from '../lib/crm'
 import { useApp } from '../lib/store'
 import { convertDealOnServer, dealOnServer, dealStageOnServer, quotationOnServer } from '../lib/server'
-import { fmtFx } from '../lib/currency'
+import { allowedCurrencies, fmtFx } from '../lib/currency'
 import { CurrencyPicker, FxTotal, fxOfPick, fxPick, pickRate, type FxPick } from './Fx'
 import { createDeal, moveDeal, convertDeal, dealValue, VAT_RATE } from '../lib/engine'
 import { priceFor } from '../lib/engine'
@@ -150,7 +150,7 @@ export function DealNew({ preset, editId }: { preset?: { stage?: string; custome
         <Field label="Source"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value })} data-testid="deal-source">{!LEAD_SOURCES.some(x => x === f.source) && <option value={f.source}>{f.source || tx('Not set')}</option>}{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
         {f.customerId ? <Field label="Contact"><MasterSelect kind="contact" partyId={f.customerId} value={f.contactId} onChange={v => setF(x => ({ ...x, contactId: v }))} testid="deal-contact"><option value="">{people.length ? 'Choose…' : 'No contact yet'}</option>{people.map(c => <option key={c.id} value={c.id}>{c.name}{c.role ? `, ${c.role}` : ''}</option>)}</MasterSelect></Field>
           : <Field label="Contact"><select disabled value="" data-testid="deal-contact"><option value="">Pick the customer first</option></select></Field>}
-        <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="deal" />
+        <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === f.customerId))} kept={was ? was.fx?.currency ?? currencyCode() : undefined} testid="deal" />
         <Field label="Competitor"><input value={f.competitor} maxLength={120} onChange={e => setF({ ...f, competitor: e.target.value })} placeholder="Who else is quoting" data-testid="deal-competitor" /></Field>
         <Field label="Next step" wide><input value={f.nextStep} onChange={e => setF({ ...f, nextStep: e.target.value })} placeholder="e.g. Site visit on Monday" data-testid="deal-next" /></Field>
         {server && colleagues.length > 0 && <div className="field field-wide" role="group" aria-label={tx('Also working on it')}><span className="field-label">{tx('Also working on it')}</span>

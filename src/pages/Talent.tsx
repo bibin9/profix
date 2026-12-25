@@ -13,6 +13,7 @@ import { Kpi } from '../components/Kpi'
 import { AiBadge } from '../components/AiBadge'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 import { MasterSelect } from '../components/MasterSelect'
+import { t as tr } from '../lib/i18n'
 import { jobOnServer, jobStatusOnServer, applicantOnServer, applicantStepOnServer, appraisalsOnServer, appraisalCycleOnServer, closeAppraisalCycleOnServer, appraisalGoalsOnServer, appraisalSelfOnServer, appraisalManagerOnServer, appraisalRiseOnServer, employeesOnServer, type SApprCycle, type SAppraisal, type SEmployeeRow } from '../lib/server'
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
@@ -375,7 +376,7 @@ function ServerAppraisalsPage() {
             {self !== null && <p className="small muted">Self score {self.toFixed(2)} of 5.</p>}
             {ap.status === 'Completed' && sug && <p data-testid="apr-result"><b>{score?.toFixed(2)} of 5: {ap.rating}.</b> Suggested pay rise {sug.rise}%{ap.appliedOn ? `; ${Number(ap.increment)}% applied on ${fmtDate(ap.appliedOn)}, basic is now ${fmtAED(basic)}.` : '.'}</p>}
             {canEdit && cycle?.status === 'Open' && ap.status === 'Goals set' && <div className="inline-form">
-              <span className="small muted">The employee scores each goal in the Self column above.</span>
+              <span className="small muted" data-testid="apr-self-how">{tr(ap.hasLogin ? 'They score themselves in My Tasks on their own sign-in. You can also enter their scores for them in the Self column above.' : 'They have no sign-in, so enter their scores for them in the Self column above.')}</span>
               <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="Their comments (optional)" aria-label="Employee comments" />
               <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => appraisalSelfOnServer(ap.id, scores, note), 'Self review saved.').then(after)} data-testid="apr-self-save">Save self review</Btn>
             </div>}
