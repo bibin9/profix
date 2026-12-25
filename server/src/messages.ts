@@ -13,7 +13,7 @@ import { withCompany, withTx, type Db, type Tx } from './db.js'
 import type { Principal } from './access.js'
 import { crmSql } from './crmAccess.js'
 import { mailErrorText, mailReady, mailSettings, sendMail } from './mail.js'
-import { WA_OPTED_OUT, WaError, sendWhatsApp, waMobile, waReady, waSettings, type WaTemplate } from './whatsapp.js'
+import { WA_OPTED_OUT, WaError, sendWhatsApp, waMobile, waReady, waSettings, type WaFile, type WaTemplate } from './whatsapp.js'
 
 export type Channel = 'Email' | 'WhatsApp'
 export const RETRY_MIN = [1, 5, 30, 120]
@@ -100,9 +100,17 @@ export async function audienceOf(tx: Tx, p: Principal, c: { channel: string; sta
 export const FIELDS = ['contact', 'party', 'company', 'user'] as const
 export type Values = Record<typeof FIELDS[number], string>
 export const fill = (text: string, v: Values) => text.replace(/\{(contact|party|company|user)\}/g, (_, k: keyof Values) => v[k])
+/** What a template for a document may take from that document, beside the four above: in the order Meta's own examples use them. */
+export const DOC_FIELDS: Record<string, readonly string[]> = {
+  invoice: ['docNo', 'date', 'amount', 'dueDate', 'balance'], quotation: ['docNo', 'date', 'amount', 'validUntil'], statement: ['from', 'to', 'balance'],
+  reminder_1: ['overdue', 'invoices', 'payBy'], reminder_2: ['overdue', 'invoices', 'payBy'], reminder_3: ['overdue', 'invoices', 'payBy'],
+}
+const allowed = (kind: string) => [...FIELDS, ...(DOC_FIELDS[kind] ?? [])] as string[]
+export const fillDoc = (kind: string, text: string, v: Record<string, string>) => text.replace(/\{(\w+)\}/g, (all, k: string) => allowed(kind).includes(k) ? v[k] ?? '' : all)
+export const docValuesIn = (kind: string, text: string, v: Record<string, string>) => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]!).filter(k => allowed(kind).includes(k)).map(k => v[k] ?? '')
 /** The values of a WhatsApp template, in the order the fields stand in it. */
 export const valuesIn = (text: string, v: Values) => [...text.matchAll(/\{(contact|party|company|user)\}/g)].map(m => v[m[1] as keyof Values])
-export const unknownField = (text: string) => [...text.matchAll(/\{([A-Za-z]+)\}/g)].map(m => m[1]!).find(k => !(FIELDS as readonly string[]).includes(k))
+export const unknownField = (text: string, kind = '') => [...text.matchAll(/\{([A-Za-z]+)\}/g)].map(m => m[1]!).find(k => !allowed(kind).includes(k))
 const footer = (company: string, url: string, arabic: boolean) => arabic
   ? `\n\n--\nوصلتك هذه الرسالة لأنك وافقت على تلقي عروض ${company}.\nلإيقافها: ${url}`
   : `\n\n--\nYou get this because you agreed to receive offers from ${company}.\nTo stop them: ${url}`
@@ -111,15 +119,18 @@ export const stopLink = (m: { base_url: string; token: string }) => `${m.base_ur
 /* ---- the queue ------------------------------------------------------------------------------------------- */
 
 export interface NewMessage { channel: Channel; address: string; person: string; subject?: string; body: string; template?: WaTemplate | null; marketing?: boolean; contactId?: string | null; partyId?: string | null; leadId?: string | null; dealId?: string | null
-  quoteId?: string | null; campaignId?: string | null; baseUrl?: string; status?: 'queued' | 'opened' | 'noted'; at?: Date | null; by: string }
+  quoteId?: string | null; campaignId?: string | null; baseUrl?: string; status?: 'queued' | 'opened' | 'noted'; at?: Date | null; by: string
+  /** about a document: which one, its branch, and its PDF at Meta (only the name when it went with the user's own WhatsApp) */
+  doc?: { type: 'invoice' | 'quotation' | 'statement' | 'reminder' | 'test'; id: string; no: string; branchId: string | null }; file?: WaFile | { name: string } | null }
 export async function queueMessages(tx: Tx, companyId: string, ms: NewMessage[]): Promise<string[]> {
   const rows = ms.map(m => ({ id: randomUUID(), channel: m.channel, status: m.status ?? 'queued', address: m.address, person: m.person, subject: m.subject ?? '', body: m.body, template: m.template ?? null, marketing: !!m.marketing,
     contact_id: m.contactId ?? null, party_id: m.partyId ?? null, lead_id: m.leadId ?? null, deal_id: m.dealId ?? null, quote_id: m.quoteId ?? null, campaign_id: m.campaignId ?? null,
-    token: m.marketing ? randomBytes(20).toString('base64url') : null, base_url: m.baseUrl ?? '', next_try_at: (m.at ?? new Date()).toISOString(), created_by: m.by, sent_at: m.status === 'opened' || m.status === 'noted' ? (m.at ?? new Date()).toISOString() : null }))
+    token: m.marketing ? randomBytes(20).toString('base64url') : null, base_url: m.baseUrl ?? '', next_try_at: (m.at ?? new Date()).toISOString(), created_by: m.by, sent_at: m.status === 'opened' || m.status === 'noted' ? (m.at ?? new Date()).toISOString() : null,
+    doc_type: m.doc?.type ?? null, doc_id: m.doc?.id ?? null, doc_no: m.doc?.no ?? '', branch_id: m.doc?.branchId ?? null, file: m.file ?? null }))
   for (let i = 0; i < rows.length; i += 500) await tx.query(
-    `INSERT INTO crm_message (company_id, id, channel, direction, status, address, person, subject, body, template, marketing, contact_id, party_id, lead_id, deal_id, quote_id, campaign_id, token, base_url, next_try_at, created_by, sent_at)
-     SELECT $1, r.id, r.channel, 'out', r.status, r.address, r.person, r.subject, r.body, r.template, r.marketing, r.contact_id, r.party_id, r.lead_id, r.deal_id, r.quote_id, r.campaign_id, r.token, r.base_url, r.next_try_at, r.created_by, r.sent_at
-       FROM jsonb_to_recordset($2::jsonb) AS r(id text, channel text, status text, address text, person text, subject text, body text, template jsonb, marketing boolean, contact_id text, party_id text, lead_id text, deal_id text, quote_id text, campaign_id text, token text, base_url text, next_try_at timestamptz, created_by text, sent_at timestamptz)`,
+    `INSERT INTO crm_message (company_id, id, channel, direction, status, address, person, subject, body, template, marketing, contact_id, party_id, lead_id, deal_id, quote_id, campaign_id, token, base_url, next_try_at, created_by, sent_at, doc_type, doc_id, doc_no, branch_id, file)
+     SELECT $1, r.id, r.channel, 'out', r.status, r.address, r.person, r.subject, r.body, r.template, r.marketing, r.contact_id, r.party_id, r.lead_id, r.deal_id, r.quote_id, r.campaign_id, r.token, r.base_url, r.next_try_at, r.created_by, r.sent_at, r.doc_type, r.doc_id, r.doc_no, r.branch_id, r.file
+       FROM jsonb_to_recordset($2::jsonb) AS r(id text, channel text, status text, address text, person text, subject text, body text, template jsonb, marketing boolean, contact_id text, party_id text, lead_id text, deal_id text, quote_id text, campaign_id text, token text, base_url text, next_try_at timestamptz, created_by text, sent_at timestamptz, doc_type text, doc_id text, doc_no text, branch_id text, file jsonb)`,
     [companyId, JSON.stringify(rows.slice(i, i + 500))])
   return rows.map(r => r.id)
 }
@@ -134,7 +145,7 @@ export async function queueAgain(tx: Tx, companyId: string, where: { id: string 
   return rows.length
 }
 
-interface Out { id: string; channel: Channel; address: string; subject: string; body: string; template: WaTemplate | null; marketing: boolean; token: string | null; base_url: string; attempts: number; contact_id: string | null; lead_id: string | null; party_id: string | null; ok: boolean }
+interface Out { id: string; channel: Channel; address: string; subject: string; body: string; template: WaTemplate | null; marketing: boolean; token: string | null; base_url: string; attempts: number; contact_id: string | null; lead_id: string | null; party_id: string | null; file: WaFile | null; ok: boolean }
 /** Send what is due for one company. `only`: just this message, without waiting for the campaign ones before it. */
 export async function sendMessages(db: Db, companyId: string, only?: string): Promise<{ sent: number; refused: number }> {
   const done = { sent: 0, refused: 0 }
@@ -150,7 +161,7 @@ export async function sendMessages(db: Db, companyId: string, only?: string): Pr
       `WITH due AS (SELECT id FROM crm_message WHERE company_id=$1 AND status='queued' AND next_try_at <= now() AND channel = ANY($2) AND ($4::text IS NULL OR id=$4) AND (NOT marketing OR id IN (SELECT id FROM crm_message WHERE company_id=$1 AND marketing AND status='queued' AND next_try_at <= now() AND channel = ANY($2) ORDER BY next_try_at, seq LIMIT $5))
                      ORDER BY marketing, next_try_at, seq LIMIT $3 FOR UPDATE SKIP LOCKED)
        UPDATE crm_message m SET status='sending', attempts=m.attempts+1, tried_at=now(), next_try_at=now() + make_interval(mins => $6) FROM due WHERE m.company_id=$1 AND m.id=due.id
-       RETURNING m.id, m.channel, m.address, m.subject, m.body, m.template, m.marketing, m.token, m.base_url, m.attempts, m.contact_id, m.lead_id, m.party_id,
+       RETURNING m.id, m.channel, m.address, m.subject, m.body, m.template, m.marketing, m.token, m.base_url, m.attempts, m.contact_id, m.lead_id, m.party_id, m.file,
          (NOT m.marketing OR COALESCE((SELECT k.opt_in AND NOT k.opted_out FROM crm_contact k WHERE k.company_id=$1 AND k.id=m.contact_id), (SELECT l.opt_in AND NOT l.opted_out FROM crm_lead l WHERE l.company_id=$1 AND l.id=m.lead_id), false)) AS ok`,
       [companyId, on, BATCH, only ?? null, Math.max(0, room), CLAIM_MIN])).rows
     return { mail, wa, company, rows }
@@ -167,7 +178,7 @@ export async function sendMessages(db: Db, companyId: string, only?: string): Pr
         const r = await sendMail(got!.mail, { to: [m.address], subject: m.subject, text: m.body + (link ? footer(got!.company, link, /[\u0600-\u06FF]/.test(m.body)) : ''),
           ...(link ? { noCopy: true, headers: { 'List-Unsubscribe': `<${link}>`, ...(link.startsWith('https:') ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}) } } : {}) })
         provider = r.messageId || null
-      } else provider = await sendWhatsApp(got!.wa, m.address, m.template ? { template: m.template } : { text: m.body })
+      } else provider = await sendWhatsApp(got!.wa, m.address, { ...(m.template ? { template: m.template } : { text: m.body }), file: m.file })
     } catch (e) {
       if (e instanceof WaError) {
         error = e.message; again = e.again || e.account

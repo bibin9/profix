@@ -47,4 +47,12 @@ export function currencyOptions(d: Data): { code: string; name: string }[] {
   for (const v of d.lists?.values ?? []) if (v.list === 'currency' && v.active && v.code !== currencyCode() && !out.some(c => c.code === v.code)) out.push({ code: v.code, name: v.name })
   return out
 }
-
+/** The currencies a customer may be sold in, billing currency first; undefined when any currency may be used. */
+export function allowedCurrencies(p?: Pick<Party, 'currency' | 'allowedCurrencies'>): string[] | undefined {
+  return p?.allowedCurrencies?.length ? [...new Set([p.currency || currencyCode(), ...p.allowedCurrencies])] : undefined
+}
+/** These currencies with their names, for a dropdown that lists the home currency on its own. */
+export function currencyChoices(d: Data, codes: string[]): { code: string; name: string }[] {
+  const all = currencyOptions(d)
+  return [...new Set(codes)].filter(c => c !== currencyCode()).map(c => all.find(x => x.code === c) ?? { code: c, name: d.lists?.values.find(v => v.list === 'currency' && v.code === c)?.name ?? c })
+}

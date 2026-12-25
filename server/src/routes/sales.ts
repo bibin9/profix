@@ -22,7 +22,7 @@ import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
 import { autoDeposits } from './advances.js'
-import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
+import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, requireAllowedCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { requireApproved } from '../process/hold.js'
 import { anItsStatus, anOrder } from '../orderWords.js'
 import * as proc from '../process/engine.js'
@@ -92,6 +92,12 @@ export async function customer(tx: Tx, companyId: string, id: string, settle: bo
   if (!c.active && settle !== true && !c.merged) throw badRequest(`${c.name} is inactive.`)
   // MC-03: the party's currency is its preferred one, filled on new documents; any document may be in another
   return c
+}
+
+/** The currency of the document a new one is made from (null = the base currency); undefined when there is none. */
+async function sourceCurrency(tx: Tx, companyId: string, from: ['quotation' | 'deal', string] | null): Promise<string | null | undefined> {
+  if (!from) return undefined
+  return (await tx.query<{ currency: string | null }>(`SELECT currency FROM ${from[0]} WHERE company_id=$1 AND id=$2`, [companyId, from[1]])).rows[0]?.currency
 }
 
 async function taxCode(tx: Tx, companyId: string, code: string) {
@@ -1207,6 +1213,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await proc.requireFields(tx, p, 'sales', 'quotation', b.branchId, { notes: b.notes })
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date)
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], await sourceCurrency(tx, p.companyId, b.revises ? ['quotation', b.revises] : b.dealId ? ['deal', b.dealId] : null))
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       const id = randomUUID()
       const docNo = rev?.docNo ?? await proc.docNo(tx, p, 'sales', 'QT', b.date, b.branchId)
@@ -1290,6 +1297,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await proc.cancelPending(tx, p, 'quotation', id, 'the quotation was changed', req.ip)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date)
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], before.currency ?? null)
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       const status = before.status === 'draft' ? 'draft' : 'ready'
       const r = await tx.query(`UPDATE quotation SET doc_date=$3, valid_until=$4, notes=$5, wh=$6, status=$7, version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('draft','ready','sent') AND version=$8`,
@@ -1502,6 +1510,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0])
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       // Process Setup: where a quotation is mandatory, an order starts from an accepted quotation (unless a skip allows it)
       await proc.requirePrior(tx, p, 'sales', 'quotation', w.branchId, 'raise the quotation first and accept it to make the sales order', () => saleFacts(tx, p.companyId, priced))
@@ -1536,6 +1545,8 @@ export async function salesRoutes(app: FastifyInstance) {
       // a changed order is a different order: an approval asked for or given on the old one no longer counts
       await proc.cancelPending(tx, p, 'sales_order', id, 'the order was changed', req.ip)
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      // a change sent without a currency is read as before; one sent is checked, unless the order is already in it
+      if (b.fx) await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], c.id === before.customerId ? before.currency ?? null : undefined)
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
@@ -1818,6 +1829,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], await sourceCurrency(tx, p.companyId, b.quotationId ? ['quotation', b.quotationId] : null))
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       if (!priced.lines.some(l => l.stock)) throw badRequest('A delivery note carries stock items. For services only, raise an invoice.')
       await proc.requirePrior(tx, p, 'sales', 'sales_order', w.branchId, 'raise the sales order first and deliver from it', () => saleFacts(tx, p.companyId, priced))
@@ -1881,6 +1893,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0])
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       // A cash sale paid in full at the counter owes nothing; anything left unpaid counts against the credit limit.
       const unpaid = priced.total.minus(b.payment?.amount ?? 0)

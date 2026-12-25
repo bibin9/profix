@@ -57,7 +57,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     if (c.channel === 'Email' && !mailReady(await mailSettings(tx, p.companyId))) why.push('Email sending is not set up yet. An administrator does it in Settings › Email Sending.')
     if (c.channel === 'WhatsApp') {
       if (!waReady(await waSettings(tx, p.companyId))) why.push('WhatsApp is not connected yet. An administrator does it in Settings › WhatsApp.')
-      if (!(await tx.query(`SELECT 1 FROM crm_template WHERE company_id=$1 AND id=$2 AND channel='WhatsApp' AND wa_name <> '' AND active`, [p.companyId, c.templateId])).rowCount) why.push('Choose a WhatsApp template that Meta has approved: WhatsApp takes no other message for a campaign.')
+      if (!(await tx.query(`SELECT 1 FROM crm_template WHERE company_id=$1 AND id=$2 AND channel='WhatsApp' AND wa_name <> '' AND active AND kind=''`, [p.companyId, c.templateId])).rowCount) why.push('Choose a WhatsApp template that Meta has approved: WhatsApp takes no other message for a campaign.')
     } else if (!c.subject.trim()) why.push('Write the subject of the email.')
     if (!c.message.trim()) why.push('Write the message.')
     if (t > c.end) why.push('The campaign has ended. Change its end date to send it.')

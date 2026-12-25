@@ -11,7 +11,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
 import { ExportMenu } from './ExportMenu'
-import { useExportActions, useNoReportYet, useScreenReport, usePageExportOverride, type ExportFormat } from '../lib/exportActions'
+import { useExportActions, useNoReportYet, useScreenReport, usePageExportOverride, usePageWhatsApp, type ExportFormat } from '../lib/exportActions'
 
 /** UX review 11 Dec, problem 6: the Report Library is a list of reports, so Export and WhatsApp wait until one is open. */
 const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home', 'report-hub'])
@@ -38,7 +38,7 @@ export function ReportShare() {
     return { bytes, name }
   }
   // the page's own files (for example the report builder's formatted Excel) win; the rest are read off the screen
-  const page = usePageExportOverride()
+  const page = usePageExportOverride(), ownWa = usePageWhatsApp()
   const fromScreen = useExportActions(read)
   const pick = (f: ExportFormat) => { if (page?.has.includes(f)) page.pick(f); else fromScreen(f) }
   const files = canExport || page?.allow
@@ -70,7 +70,7 @@ export function ReportShare() {
   return (
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
-      {canExport && <button onClick={openWa} className="wa" title="Send on WhatsApp" data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
+      {canExport && <button onClick={ownWa ?? openWa} className="wa" title="Send on WhatsApp" data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
       {wa && <Modal title={`Send "${wa.r.title}" on WhatsApp`} onClose={() => setWa(null)} actions={<>
         <Btn onClick={() => setWa(null)}>Cancel</Btn>
         <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={!!wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">Open WhatsApp</Btn></>}>

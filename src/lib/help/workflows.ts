@@ -522,7 +522,8 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Set three or four weighted goals for each person at the start of the cycle.' },
       ] },
       { title: 'Review', screen: 'hr:appraisals', clicks: [
-        { do: 'The employee scores themselves, then the manager scores and comments.' },
+        { do: 'The employee opens My Tasks and clicks Score my goals. HR can enter the scores for someone with no sign-in.', see: 'The review moves to the manager.' },
+        { do: 'The manager scores each goal and comments.', see: 'The employee reads the result in My Tasks.' },
       ] },
       { title: 'Pay', screen: 'hr:appraisals', clicks: [
         { do: 'Apply the suggested pay rise.', see: 'Basic salary goes up from the next payroll run.' },

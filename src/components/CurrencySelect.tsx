@@ -13,21 +13,25 @@ const NEW = '__new__'
  * decimal places, which follow the ISO code until changed: 3 for KWD, 0 for JPY);
  * the new currency is saved and picked straight away, and the cursor goes back to the dropdown.
  */
-export function CurrencySelect({ value, onChange, base, label, testid, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+export function CurrencySelect({ value, onChange, base, label, testid, choices, noNew, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
   value: string; onChange: (code: string) => void
   /** The first row: how AED (the books' currency) is shown, with its value ('AED', or '' for "no foreign currency"). */
   base?: { value: string; label: string }
   /** How each foreign currency is shown: code only, or code and name (the default). */
   label?: 'code' | 'full'; testid?: string
+  /** Offer only these (a customer's allowed currencies); left out, every currency. */
+  choices?: { code: string; name: string }[]
+  /** No "+ New currency…": a currency added here could not be used on this document. */
+  noNew?: boolean
 }) {
   const { idx, server, serverAct } = useApp()
   const d = idx.data
   const def = d.lists?.defs.find(x => x.list === 'currency')
-  const canAdd = server && !!def?.canCreate
+  const canAdd = server && !noNew && !!def?.canCreate
   type Adding = { code: string; name: string; symbol?: string; decimals?: string; dpSet?: boolean }
   const [adding, setAdding] = useState<Adding | null>(null)
   const ref = useRef<HTMLSelectElement>(null)
-  const opts = currencyOptions(d)
+  const opts = currencyOptions(d), shown = choices ?? opts
   const close = () => { setAdding(null); setTimeout(() => ref.current?.focus(), 0) }
   const save = () => {
     if (!adding) return
@@ -48,8 +52,8 @@ export function CurrencySelect({ value, onChange, base, label, testid, ...rest }
         }}>
         {canAdd && <option value={NEW}>+ New currency…</option>}
         {base && <option value={base.value}>{base.label}</option>}
-        {opts.map(c => <option key={c.code} value={c.code}>{label === 'code' ? c.code : `${c.code} · ${c.name}`}</option>)}
-        {value && value !== base?.value && !opts.some(c => c.code === value) && <option value={value}>{value}</option>}
+        {shown.map(c => <option key={c.code} value={c.code}>{label === 'code' ? c.code : `${c.code} · ${c.name}`}</option>)}
+        {value && value !== base?.value && !shown.some(c => c.code === value) && <option value={value}>{value}</option>}
       </select>
       {adding && <Modal title="New currency" onClose={close} actions={<>
         <Btn onClick={close}>Cancel</Btn>

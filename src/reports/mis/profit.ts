@@ -47,8 +47,15 @@ export const STATUS_LABEL: Record<CostStatus, string> = {
 
 const month = (d: string) => d.slice(0, 7)
 
-/** Builds every profit fact in the books. Cheap enough to run once per data change (memoise on idx). */
+const factsKept = new WeakMap<Index, readonly ProfitLine[]>()
+/** Every profit fact in the books, worked out once for the books as they stand: Home, dashboards and reports share it.
+ *  Each caller gets its own list of the same lines, so one may sort its list without moving another's. */
 export function profitLines(idx: Index): ProfitLine[] {
+  let f = factsKept.get(idx)
+  if (!f) { f = makeProfitLines(idx); factsKept.set(idx, f) }
+  return [...f]
+}
+function makeProfitLines(idx: Index): ProfitLine[] {
   const d = idx.data
   // the role may not see cost: the server sent none, so no line has a cost, a gross profit or a margin (not zero)
   const hidden = costRestricted(d)
