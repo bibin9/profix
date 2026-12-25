@@ -34,14 +34,15 @@ export interface DNDetail extends Omit<DNRow, 'qty' | 'lines' | 'packed'> { pack
 const DN_TABS = ['All', 'To invoice', 'Partly invoiced', 'Invoiced'] as const
 const nos = (r: Ref[] | null) => (r ?? []).map(x => x.docNo).join(', ')
 
-/** Every delivery note: the server gives 500 at a time, and the list, its tabs and its search cover them all. */
+/** Every delivery note: the server gives 500 at a time, and the list, its tabs and its search cover them all. The first page
+    says how many there are; the others are read three at a time, so that years of notes do not wait one page after another. */
 async function allNotes(live: () => boolean): Promise<DNRow[]> {
-  const byId = new Map<string, DNRow>()
-  for (let at = 0; ; at += 500) {
-    const r = await api<{ total: number; rows: DNRow[] }>('GET', `/delivery-notes?limit=500&offset=${at}`)
-    for (const x of r.rows) byId.set(x.id, x)
-    if (r.rows.length < 500 || at + 500 >= r.total || !live()) return [...byId.values()]
-  }
+  const page = (n: number) => api<{ total: number; rows: DNRow[] }>('GET', `/delivery-notes?limit=500&offset=${n * 500}`)
+  const first = await page(0), pages = [first.rows], count = Math.ceil(first.total / 500)
+  let next = 1
+  const reader = async () => { while (next < count && live()) { const n = next++; pages[n] = (await page(n)).rows } }
+  await Promise.all([reader(), reader(), reader()])
+  return [...new Map(pages.flat().map(x => [x.id, x])).values()]
 }
 
 /** The Delivery Notes list (server). Branch picker and the person's branches apply, as on every sales list. */
