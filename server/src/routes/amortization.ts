@@ -39,6 +39,12 @@ const chargeFor = (a: Row, month: string): Decimal => {
   return month === end ? left(a) : Decimal.min(base, left(a))
 }
 
+/** The months with a prepaid cost's charge not yet posted, and for how many schedules (the Period Close checklist). */
+export async function amortizationDue(tx: Tx, companyId: string, months: string[]) {
+  const rows = await read(tx, companyId)
+  return months.map(m => ({ month: m, n: rows.filter(a => chargeFor(a, m).gt(0)).length })).filter(x => x.n)
+}
+
 async function account(tx: Tx, companyId: string, code: string) {
   return (await tx.query<{ type: string; active: boolean; bank: boolean; system: boolean }>('SELECT type, active, bank, system FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
 }

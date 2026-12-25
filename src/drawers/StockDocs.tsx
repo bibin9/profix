@@ -1,18 +1,19 @@
+import { firstStore } from '../components/CrmFields'
 import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf } from '../lib/i18n'
 import { draftTitle } from '../lib/draftTitle'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { Attachments, usePendingFiles } from '../components/Attachments'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
-import { stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from '../lib/server'
+import { openProjectsOnServer, stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from '../lib/server'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
 import { createStockEntry, createLandedCost, landedAmounts, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
-import { balance, reservedQty } from '../lib/engine'
+import { balance, notBelowZero, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
 import { fmtAED, fmtDate, fmtQty, fmtRate, round2, today } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
@@ -29,7 +30,7 @@ export function STEView({ id }: { id: string }) {
   const acc = idx.data.accounts.find(a => a.code === e.account)
   return (
     <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
-      aside={<AsideBlock title="Value"><AsideRow label={count ? 'Net difference' : 'Stock value'}>{fmtAED(value)}</AsideRow><AsideRow label="Posted to">{acc ? `${acc.code} ${acc.name}` : e.account}</AsideRow><AsideRow label="By">{idx.data.users.find(u => u.id === e.by)?.name ?? ''}</AsideRow></AsideBlock>}>
+      aside={<AsideBlock title="Value"><AsideRow label={count ? 'Net difference' : 'Stock value'}>{fmtAED(value)}</AsideRow><AsideRow label="Posted to">{acc ? `${acc.code} ${acc.name}` : e.account}</AsideRow>{e.projectId && <AsideRow label="Project"><span data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span></AsideRow>}<AsideRow label="By">{idx.data.users.find(u => u.id === e.by)?.name ?? ''}</AsideRow></AsideBlock>}>
       <table data-qcols={count ? '2 3 4' : '2'} className="dt"><thead><tr><th>{tx('Item')}</th>{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0
           const lots = m ? tr.lotsByMovement.get(m.id)?.map(x => `${x.batch} × ${x.qty}`).join(', ') : ''; const units = m ? tr.unitsByMovement.get(m.id) : undefined
@@ -44,16 +45,21 @@ export function STEView({ id }: { id: string }) {
   )
 }
 
-export function STENew({ purpose, draft }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit }) {
+export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit; projectId?: string; branchId?: string }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string }>
+  const df = (draft?.form ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string; project: string }>
   const damage = purpose === 'Damage'
   const issue = purpose === 'Material Issue' || damage
-  const [wh, setWh] = useState(df.wh ?? idx.data.warehouses[0]?.id ?? '')
+  const [wh, setWh] = useState(df.wh ?? ((branchId && firstStore(idx.data.warehouses.filter(w => w.branchId === branchId), 'all')) || (idx.data.warehouses[0]?.id ?? '')))
   const [lines, setLines] = useState<EditLine[]>(df.lines ?? [])
   const [reason, setReason] = useState(df.reason ?? '')
   const [type, setType] = useState(df.type ?? '')
+  // goods issued for a job, or brought back from it, go on the cost of the project
+  const [project, setProject] = useState(df.project ?? projectId ?? '')
+  const [projects, setProjects] = useState<{ id: string; no: string; name: string; branchId: string }[]>(() => server ? [] : (idx.data.projects ?? []).filter(p => p.status === 'Open'))
+  useEffect(() => { if (server && !damage) openProjectsOnServer().then(setProjects, () => {}) }, [server, damage])
+  const pr = damage ? undefined : projects.find(p => p.id === project)
   // BRD v1.3, BR-79: photos of the damage or a signed issue note, attached while the entry is made
   const att = usePendingFiles('stock')
   const accounts = idx.data.accounts.filter(a => issue ? a.type === 'Expense' && !['5000', ...(server ? [] : [STOCK_ACC.adjust]), '6900'].includes(a.code) : (a.type === 'Income' || a.type === 'Equity') && a.code !== '4000')
@@ -64,14 +70,14 @@ export function STENew({ purpose, draft }: { purpose: 'Material Issue' | 'Materi
   const save = () => {
     if (server) {
       // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit moves the stock
-      void serverAct(() => asDraft({ docType: 'stock_entry', form: { purpose, wh, lines, reason, type, account }, summary: { party: idx.whs.get(wh)?.name ?? '', amount: value || null, date: today(), text: [purpose, reason.trim(), lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-        () => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) })),
+      void serverAct(() => asDraft({ docType: 'stock_entry', form: { purpose, wh, lines, reason, type, account, project }, summary: { party: idx.whs.get(wh)?.name ?? '', amount: value || null, date: today(), text: [purpose, pr?.no, reason.trim(), lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+        () => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) })),
         r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
         .then(async r => { if (r) { await att.uploadTo('adjustment', r.id); openDrawer({ kind: 'ste', id: r.id }, true) } })
       return
     }
     let id = ''
-    if (act(d => { id = createStockEntry(d, { purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}) }, user.id).id }, damage ? 'Damage written off. Stock is down and the cost is charged to the P&L.' : issue ? 'Goods issued. Stock is down and the cost is booked to the account you chose.' : 'Goods received into stock.')) openDrawer({ kind: 'ste', id }, true)
+    if (act(d => { id = createStockEntry(d, { purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) }, user.id).id }, damage ? 'Damage written off. Stock is down and the cost is charged to the P&L.' : issue ? 'Goods issued. Stock is down and the cost is booked to the account you chose.' : 'Goods received into stock.')) openDrawer({ kind: 'ste', id }, true)
   }
   return (
     <Drawer wide title={draftTitle(draft, damage ? 'damage entry' : issue ? 'material issue' : 'material receipt', damage ? 'Damage entry' : issue ? 'Material issue' : 'Material receipt')} subtitle={damage ? 'Write off goods that are broken, expired, water-damaged or missing. The cost comes off stock and is charged to the profit and loss.' : issue ? 'Take goods out of stock for use: a site job, showroom display, repairs or samples given away' : 'Bring goods into stock without a purchase order: free samples, goods found, returns from a site'}
@@ -80,11 +86,12 @@ export function STENew({ purpose, draft }: { purpose: 'Material Issue' | 'Materi
         <Field label="Warehouse"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="ste-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         {damage && <Field label="What happened"><select value={type} onChange={e => setType(e.target.value)} data-testid="ste-damage-type"><option value="">Choose…</option>{DAMAGE_TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>}
         <Field label={damage ? 'P&L account charged' : issue ? 'Cost goes to' : 'Value comes from'}><MasterSelect kind="account" value={account} onChange={v => setAccount(v)} testid="ste-account">{accounts.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
+        {!damage && projects.length > 0 && <Field label={issue ? 'For project' : 'Back from project'} hint={pr && (issue ? 'The cost of the goods is added to this project.' : 'The value of the goods comes off the cost of this project.')}><WrapSelect value={pr?.id ?? ''} onChange={e => setProject(e.target.value)} data-testid="ste-project"><option value="">{tx('No project')}</option>{projects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</WrapSelect></Field>}
         <Field label={damage ? 'Details' : issue ? 'Used for' : 'Where from'} wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={damage ? 'Carton dropped from rack B-03, found in count, rain leak in bay 4…' : issue ? 'Site job at Al Barsha villa, showroom display…' : 'Free samples from supplier, found in count…'} data-testid="ste-reason" /></Field>
       </div>
       {damage && <p className="small muted">Posting: debit {account} {idx.data.accounts.find(a => a.code === account)?.name}, credit 1300 Inventory, at average cost. If an insurer or supplier will pay for it, book their claim later with a journal.</p>}
       <LineEditor lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
-        info={(sku, qty) => { const onHand = balance(idx.data, sku, wh); const free = damage ? onHand : onHand - reservedQty(idx.data, sku, wh); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
+        info={(sku, qty) => { const onHand = notBelowZero(balance(idx.data, sku, wh)); const free = damage ? onHand : notBelowZero(balance(idx.data, sku, wh) - reservedQty(idx.data, sku, wh)); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
       {att.picker}
     </Drawer>
   )

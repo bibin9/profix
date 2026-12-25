@@ -8,7 +8,7 @@ import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings 
 import { useApp, type Route } from '../lib/store'
 import { Section, Badge } from './ui'
 import { smartAlertsOnServer, takeAlertFocus, type SmartAlert, type SmartAlerts as Data, type AlertArea, type AlertOpen } from '../lib/assistServer'
-import { cx } from '../lib/util'
+import { fmtDate, cx } from '../lib/util'
 
 const AREAS: { id: AlertArea; label: string; icon: React.ReactNode }[] = [
   { id: 'money_in', label: 'Money in', icon: <Wallet size={15} /> }, { id: 'money_out', label: 'Money out', icon: <ReceiptText size={15} /> },
@@ -51,7 +51,7 @@ export function SmartAlerts() {
         <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title="Check again">Check again</button>
         {admin && <button className="btn btn-ghost btn-sm" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="sa-settings"><Cog size={14} /> Settings</button>}
       </span>}>
-      <p className="small muted">Checked from your books each time you open this page, for your role and branches only{data ? ` (as of ${data.asOf})` : ''}. Click a line to open it.</p>
+      <p className="small muted">Checked from your books each time you open this page, for your role and branches only{data ? ` (as of ${fmtDate(data.asOf)})` : ''}. Click a line to open it.</p>
       {err && <p className="neg small" role="alert">{err}</p>}
       {!data && !err && <p className="small muted" data-testid="sa-loading">Checking…</p>}
       {data && areas.length > 1 && <div className="login-chips sa-filter" role="group" aria-label="Show alerts for">

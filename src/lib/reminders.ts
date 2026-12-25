@@ -4,7 +4,7 @@
 import type { Data, Invoice, Party } from './types'
 import { PostingError, invoiceBalance, nextNo } from './engine'
 import { audit } from './approvals'
-import { addDays, daysBetween, round2, today, uid } from './util'
+import { addDays, daysBetween, letterDate, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
@@ -54,8 +54,8 @@ const money = (n: number) => 'AED ' + n.toLocaleString('en-US', { minimumFractio
 export function reminderText(d: Data, customerId: string, level: ReminderLevel, invoices: { inv: Invoice; days: number; balance: number }[], on = today()) {
   const c = d.customers.find(x => x.id === customerId)
   const total = round2(invoices.reduce((s, x) => s + x.balance, 0))
-  const list = invoices.map(x => `  ${x.inv.no}, due ${x.inv.dueDate}, ${x.days} days late: ${money(x.balance)}`)
-  const payBy = addDays(on, 7)
+  const list = invoices.map(x => `  ${x.inv.no}, due ${letterDate(x.inv.dueDate)}, ${x.days} ${x.days === 1 ? 'day' : 'days'} late: ${money(x.balance)}`)
+  const payBy = letterDate(addDays(on, 7))
   const subject = level === 1 ? `Friendly reminder: ${money(total)} past due · ${d.company.name}`
     : level === 2 ? `Second reminder: ${money(total)} overdue · please pay by ${payBy}`
     : `Final notice: ${money(total)} overdue · ${d.company.name}`

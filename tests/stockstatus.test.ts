@@ -65,11 +65,12 @@ test('the figures match the Low Stock, Back Orders and In Transit screens', () =
     assert.equal(s.inTransit, transitLines(idx, '9999-12-31').filter(l => l.sku === s.sku && l.transfer.toWh === s.wh).reduce((x, l) => x + l.outstanding, 0))
     assert.ok(s.available >= 0)
   }
-  // Low Stock's Available (which can go below 0) = this Available less Back order
+  // Low Stock lists by this Available less Back order, and shows Available itself, never below 0 (25 Dec)
   for (const l of lowStock(idx, new Set(d.warehouses.map(w => w.id)))) {
     const s = ss.get(key(l.sku, l.wh))
     if (!s) continue
-    assert.equal(l.available, s.available - s.backOrder, `${l.sku} ${l.wh}`)
+    assert.equal(l.net, s.available - s.backOrder, `${l.sku} ${l.wh}`)
+    assert.equal(l.available, s.available, `${l.sku} ${l.wh}`)
     assert.equal(l.onHand, s.onHand)
   }
   assert.equal(backOrderRows(d).reduce((x, r) => x + r.backOrdered, 0), [...ss.values()].reduce((x, s) => x + s.backOrder, 0))

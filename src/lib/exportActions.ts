@@ -59,6 +59,16 @@ const emit = () => subs.forEach(f => f())
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export const usePageExportOverride = () => useSyncExternalStore(subscribe, () => current, () => null)
 
+/* A page about one customer has its own WhatsApp message (number, balance, PDF): the bar's WhatsApp button opens that one. */
+let ownWa: (() => void) | null = null
+export const usePageWhatsApp = () => useSyncExternalStore(subscribe, () => ownWa, () => null)
+export function useOwnWhatsApp(open: (() => void) | null) {
+  const fn = useRef(open)
+  useLayoutEffect(() => { fn.current = open })
+  const on = !!open
+  useLayoutEffect(() => { if (!on) return; const f = () => fn.current?.(); ownWa = f; emit(); return () => { if (ownWa === f) { ownWa = null; emit() } } }, [on])
+}
+
 /* A report page that shows no report yet (the report builder's first page): there is nothing to export or send, so the bar hides both buttons. */
 let noReport = false
 export const useNoReportYet = () => useSyncExternalStore(subscribe, () => noReport, () => false)

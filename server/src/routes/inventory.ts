@@ -65,8 +65,8 @@ const TLINE_VALUES = `(SELECT COALESCE(sum(m.value), 0) FROM stock_move m WHERE 
             l.returned_qty AS "returned", l.written_off_qty AS "writtenOff", l.written_off_value AS "writtenOffValue"`
 export async function readTransfer(tx: Tx, companyId: string, id: string): Promise<TDoc | null> {
   const t = await tx.query(
-    `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
-            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
+    `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch", (SELECT b.name FROM branch b WHERE b.company_id=f.company_id AND b.id=f.branch_id) AS "fromBranchName",
+            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", (SELECT b.name FROM branch b WHERE b.company_id=w.company_id AND b.id=w.branch_id) AS "toBranchName", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
             t.kind, to_char(t.needed_by,'YYYY-MM-DD') AS "neededBy", t.reason, t.reject_reason AS "rejectReason", t.vehicle, t.driver, t.created_by AS "createdBy",
             (SELECT u.name FROM app_user u WHERE u.company_id=t.company_id AND u.id=t.decided_by) AS "decidedByName"
        FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
@@ -84,8 +84,8 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
   const out = new Map<string, TDoc>()
   if (!ids.length) return out
   const t = await tx.query(
-    `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch",
-            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
+    `SELECT t.id, t.doc_no AS "docNo", t.doc_date AS date, t.from_wh AS "fromWh", f.name AS "fromName", f.branch_id AS "fromBranch", (SELECT b.name FROM branch b WHERE b.company_id=f.company_id AND b.id=f.branch_id) AS "fromBranchName",
+            t.to_wh AS "toWh", w.name AS "toName", w.branch_id AS "toBranch", (SELECT b.name FROM branch b WHERE b.company_id=w.company_id AND b.id=w.branch_id) AS "toBranchName", t.status, t.notes, t.version, t.dispatched_at AS "dispatchedAt",
             t.kind, to_char(t.needed_by,'YYYY-MM-DD') AS "neededBy", t.reason, t.reject_reason AS "rejectReason", t.vehicle, t.driver, t.created_by AS "createdBy",
             (SELECT u.name FROM app_user u WHERE u.company_id=t.company_id AND u.id=t.decided_by) AS "decidedByName"
        FROM transfer t JOIN warehouse f ON f.company_id=t.company_id AND f.id=t.from_wh JOIN warehouse w ON w.company_id=t.company_id AND w.id=t.to_wh
@@ -146,6 +146,7 @@ const AdjIn = z.object({
     date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
     // optional: the account the value goes to instead of Stock Adjustments (an expense for goods used, an income for goods received free)
     account: z.string().trim().max(20).optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
+    /** the project the goods were issued to, or brought back from */ projectId: z.string().max(60).optional(),
     lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional() })).min(1).max(1000),
   })
 type AdjBody = z.infer<typeof AdjIn>
@@ -162,8 +163,14 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
     if (!['Expense', 'Income', 'Equity'].includes(a.type) || ['inventory', 'cogs', 'sales'].includes(a.purpose ?? '')) throw badRequest(`Account ${b.account} cannot take a stock adjustment; choose an expense or income account.`)
     contraAcc = b.account
   }
-  await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by, account, purpose, damage_type) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-    [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null])
+  if (b.projectId) {
+    if (b.purpose !== 'issue' && b.purpose !== 'receipt') throw badRequest('Only a material issue or a material receipt can name a project.')
+    const pr = (await tx.query<{ no: string; status: string; branch: string }>('SELECT doc_no AS no, status, branch_id AS branch FROM project WHERE company_id=$1 AND id=$2', [p.companyId, b.projectId])).rows[0]
+    if (!pr || !canBranch(p, pr.branch)) throw badRequest('Choose one of the projects.')
+    if (pr.status !== 'Open') throw conflict(`${pr.no} is ${pr.status.toLowerCase()}: goods can no longer be put on it.`)
+  }
+  await tx.query('INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by, account, purpose, damage_type, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+    [p.companyId, id, docNo, b.date, b.wh, b.reason, b.notes, p.userId, contraAcc ?? null, b.purpose ?? null, b.damageType || null, b.projectId || null])
   if (gate) gatePosting(tx, p, 'stock_entry', id)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
   const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
@@ -299,7 +306,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ branch: z.string().optional(), wh: z.string().optional(), sku: z.string().optional(), q: z.string().optional(), category: z.string().optional() }).parse(req.query)
     const r = await cq(db, p.companyId,
       `SELECT b.sku, i.name, i.category, i.item_group AS "group", i.uom, b.wh, w.name AS "whName", w.branch_id AS "branchId",
-              b.on_hand AS "onHand", b.reserved, b.on_hand - b.reserved AS available, i.reorder_level AS "reorderLevel",
+              greatest(b.on_hand, 0) AS "onHand", greatest(-b.on_hand, 0) AS ahead, b.reserved, greatest(b.on_hand - b.reserved, 0) AS available, i.reorder_level AS "reorderLevel",
               COALESCE(c.avg_cost, i.std_cost) AS "avgCost", round(b.on_hand * COALESCE(c.avg_cost, i.std_cost), 2) AS value
          FROM stock_balance b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku
          JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
@@ -320,7 +327,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'view')
     const q = z.object({ branch: z.string().optional() }).parse(req.query)
     const r = await cq(db, p.companyId,
-      `SELECT b.sku, i.name, b.wh, w.name AS "whName", w.branch_id AS "branchId", b.on_hand - b.reserved AS available, i.reorder_level AS "reorderLevel",
+      `SELECT b.sku, i.name, b.wh, w.name AS "whName", w.branch_id AS "branchId", greatest(b.on_hand - b.reserved, 0) AS available, b.on_hand - b.reserved AS net, i.reorder_level AS "reorderLevel",
               (SELECT COALESCE(json_agg(json_build_object('wh', o.wh, 'whName', ow.name, 'available', o.on_hand - o.reserved) ORDER BY o.on_hand - o.reserved DESC), '[]')
                  FROM stock_balance o JOIN warehouse ow ON ow.company_id=o.company_id AND ow.id=o.wh
                 WHERE o.company_id=b.company_id AND o.sku=b.sku AND o.wh<>b.wh AND o.on_hand - o.reserved > 0) AS elsewhere,
@@ -330,8 +337,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
          JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh AND w.active
         WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND i.reorder_level > 0 AND b.on_hand - b.reserved < i.reorder_level
         ORDER BY (b.on_hand - b.reserved) / i.reorder_level, b.sku`, [p.companyId, q.branch ?? null])
-    return r.rows.map(x => {
-      const need = D(x.reorderLevel).mul(2).minus(x.available)
+    return r.rows.map(({ net, ...x }) => {
+      const need = D(x.reorderLevel).mul(2).minus(net) // from the true figure, so what is short is ordered too
       return { ...x, suggestedQty: need.div(10).ceil().mul(10).toFixed() }
     })
   })
@@ -474,8 +481,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ ids: DocIds }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
-      const h = (await tx.query(`SELECT a.id, a.doc_no AS "docNo", a.doc_date AS date, a.wh, a.reason, a.notes, a.account, a.purpose, a.damage_type AS "damageType", a.posted_by AS "postedBy"
-          FROM stock_adjustment a JOIN warehouse w ON w.company_id=a.company_id AND w.id=a.wh
+      const h = (await tx.query(`SELECT a.id, a.doc_no AS "docNo", a.doc_date AS date, a.wh, a.reason, a.notes, a.account, a.purpose, a.damage_type AS "damageType", a.posted_by AS "postedBy", a.project_id AS "projectId", j.doc_no AS "projectNo", j.name AS "projectName"
+          FROM stock_adjustment a JOIN warehouse w ON w.company_id=a.company_id AND w.id=a.wh LEFT JOIN project j ON j.company_id=a.company_id AND j.id=a.project_id
          WHERE a.company_id=$1 AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) AND ($3::text[] IS NULL OR a.id = ANY($3)) ORDER BY a.doc_date DESC, a.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT adjustment_id AS "adjustmentId", sku, qty, unit_cost AS "unitCost" FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id = ANY($2) ORDER BY line_no`, [p.companyId, ids])).rows : []

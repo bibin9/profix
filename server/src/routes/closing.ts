@@ -8,6 +8,8 @@ import { nextDocNo } from '../numbering.js'
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { depreciationDue } from './assets.js'
+import { amortizationDue } from './amortization.js'
 
 /* Functionality list, item 4: statements of account and monthly ageing from the server's books, payment reminders
    (dunning) with account stop, and period close (books closed through a day, enforced by the database). */
@@ -71,13 +73,18 @@ async function dunning(tx: Tx, p: Principal, on: string) {
   }).filter(r => r.invoices.length || r.onStop).sort((a, b) => Number(b.due) - Number(a.due) || b.oldest - a.oldest)
 }
 
-async function sendReminder(tx: Tx, p: Principal, customerId: string, o: { channel: string; stop: boolean; on: string }, ip?: string) {
-  await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, customerId])
+/** The next reminder of a customer, when it may go today. */
+export async function dueReminder(tx: Tx, p: Principal, customerId: string, o: { stop: boolean; on: string }) {
   const row = (await dunning(tx, p, o.on)).find(r => r.customerId === customerId)
   if (!row || !row.invoices.length) throw conflict('Nothing is overdue for this customer.')
   if (!row.next) throw conflict(`The final notice has already gone to ${row.name}. Call them, or pass the account to collections.`)
   if (!row.due) throw conflict(`The last reminder went on ${row.last!.date}. Wait until ${row.from} before sending the next one.`)
   if (o.stop && row.next !== 3) throw badRequest('Only a final notice can put an account on stop.')
+  return { ...row, next: row.next }
+}
+export async function sendReminder(tx: Tx, p: Principal, customerId: string, o: { channel: string; stop: boolean; on: string }, ip?: string) {
+  await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, customerId])
+  const row = await dueReminder(tx, p, customerId, o)
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'REM', o.on)
   await tx.query(`INSERT INTO payment_reminder (company_id, id, doc_no, doc_date, customer_id, level, channel, invoice_ids, amount, stop, sent_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -102,6 +109,39 @@ function quartersEnded(from: string, through: string) {
   }
   return out
 }
+/** The whole months being closed: after the last close, at most a year back; the last one only when the books were never closed. */
+function monthsToClose(closed: string | null, through: string) {
+  const out: string[] = []
+  let m = through === monthEnd(through.slice(0, 7)) ? through.slice(0, 7) : addDays(`${through.slice(0, 7)}-01`, -1).slice(0, 7)
+  while (out.length < 12 && (!closed || monthEnd(m) > closed)) { out.unshift(m); if (!closed) break; m = addDays(`${m}-01`, -1).slice(0, 7) }
+  return out
+}
+const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+const dmy = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+/** The month-end jobs that are easy to forget (acceptance test 25 Dec, QAF-007). They warn and never stop the close. */
+async function monthEndJobs(tx: Tx, companyId: string, through: string) {
+  const closed = (await tx.query<{ d: string | null }>(`SELECT to_char(books_closed_through,'YYYY-MM-DD') AS d FROM company WHERE id=$1`, [companyId])).rows[0]?.d ?? null
+  const months = monthsToClose(closed, through)
+  const list = (due: { month: string }[]) => `Not posted for ${due.map(x => monthName(x.month)).join(', ')}`
+  const dep = await depreciationDue(tx, companyId, months), amo = await amortizationDue(tx, companyId, months)
+  const rec = (await tx.query<{ no: string }>(`SELECT doc_no AS no FROM recurring_profile WHERE company_id=$1 AND status='Active' AND next_run <= $2 AND (end_date IS NULL OR next_run <= end_date) ORDER BY next_run, doc_no`, [companyId, through])).rows
+  // open invoices and bills in another currency whose rate moved since they were booked, or that have no rate at all
+  const fx = (await tx.query<{ currency: string; rate: string | null }>(
+    `SELECT d.currency, (SELECT r.rate FROM fx_rate r WHERE r.company_id=$1 AND r.currency=d.currency AND r.rate_date <= $2 ORDER BY r.rate_date DESC LIMIT 1) AS rate
+       FROM (SELECT currency, fx_rate FROM sales_invoice WHERE company_id=$1 AND currency IS NOT NULL AND doc_date <= $2 AND total - paid - credited > 0
+             UNION SELECT currency, fx_rate FROM purchase_bill WHERE company_id=$1 AND currency IS NOT NULL AND doc_date <= $2 AND total - paid > 0) d
+      WHERE (SELECT r.rate FROM fx_rate r WHERE r.company_id=$1 AND r.currency=d.currency AND r.rate_date <= $2 ORDER BY r.rate_date DESC LIMIT 1) IS DISTINCT FROM d.fx_rate`, [companyId, through])).rows
+  const revalued = !!(await tx.query(`SELECT 1 FROM journal j WHERE j.company_id=$1 AND j.source_type='fx_revaluation' AND j.journal_date=$2
+                                         AND NOT EXISTS (SELECT 1 FROM fx_revaluation_cancel c WHERE c.company_id=j.company_id AND c.run_id=j.source_id) LIMIT 1`, [companyId, through])).rowCount
+  const open = [...new Set(fx.map(x => x.currency))].sort(), noRate = [...new Set(fx.filter(x => x.rate === null).map(x => x.currency))].sort()
+  return [
+    { id: 'depreciation', label: 'Depreciation posted', ok: !dep.length, soft: true, detail: dep.length ? list(dep) : 'All posted', go: ['finance', 'assets'] },
+    { id: 'prepaid', label: 'Prepaid costs charged to their months', ok: !amo.length, soft: true, detail: amo.length ? list(amo) : 'All posted', go: ['finance', 'amortization'] },
+    { id: 'recurring', label: 'Repeating entries made', ok: !rec.length, soft: true, detail: rec.length ? `${rec.slice(0, 5).map(r => r.no).join(', ')}${rec.length > 5 ? ` and ${rec.length - 5} more` : ''} due by ${dmy(through)}` : 'None waiting', go: ['finance', 'recurring'] },
+    { id: 'revaluation', label: 'Open foreign balances revalued', ok: !open.length || (revalued && !noRate.length), soft: true,
+      detail: noRate.length ? `No exchange rate for ${noRate.join(', ')}` : open.length && !revalued ? `${open.join(', ')} not revalued on ${dmy(through)}` : 'Nothing to revalue', go: ['finance', 'fx-revaluation'] },
+  ]
+}
 async function closeChecks(tx: Tx, companyId: string, through: string) {
   const banks = (await tx.query<{ code: string; name: string; statement_date: string | null }>(
     `SELECT a.code, a.name, to_char(r.statement_date,'YYYY-MM-DD') AS statement_date FROM account a LEFT JOIN bank_rec r ON r.company_id=a.company_id AND r.account=a.code
@@ -118,10 +158,11 @@ async function closeChecks(tx: Tx, companyId: string, through: string) {
   const drafts = Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM transfer WHERE company_id=$1 AND status='draft' AND doc_date <= $2`, [companyId, through])).rows[0]!.n)
   return [
     { id: 'bank', label: 'Bank statements reconciled to the period end', ok: !behind.length, soft: false,
-      detail: behind.length ? behind.map(b => `${b.name}: ${b.statement_date ? `statement to ${b.statement_date}` : 'no statement entered'}`).join('; ') : 'All reconciled', go: ['finance', 'bank'] },
+      detail: behind.length ? behind.map(b => `${b.name}: ${b.statement_date ? `statement to ${dmy(b.statement_date)}` : 'no statement entered'}`).join('; ') : 'All reconciled', go: ['finance', 'bank'] },
     { id: 'vat', label: 'VAT returns filed for quarters that ended', ok: !vatOpen.length, soft: false, detail: vatOpen.length ? `${vatOpen.map(q => q.label).join(', ')} not filed` : 'All filed', go: ['finance', 'vat'] },
     { id: 'grni', label: 'Goods received have their supplier bills', ok: grni === 0, soft: true, detail: grni ? `${grni} orders with goods received but not billed (accrued as goods received not invoiced)` : 'All billed', go: ['procurement', 'receipts'] },
     { id: 'drafts', label: 'No draft transfers left in the period', ok: drafts === 0, soft: true, detail: drafts ? `${drafts} drafts` : 'None', go: ['inventory', 'transfers'] },
+    ...await monthEndJobs(tx, companyId, through),
   ]
 }
 

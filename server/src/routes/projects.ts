@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, requireBranch, screenCan, seesStockCost, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDecIn, type Decimal } from '../money.js'
 import { today } from '../stock.js'
@@ -59,8 +59,20 @@ async function bills(tx: Tx, companyId: string, ids: string[]) {
        FROM project_bill b JOIN sales_invoice v ON v.company_id=b.company_id AND v.id=b.invoice_id WHERE b.company_id=$1 AND b.project_id = ANY($2) ORDER BY v.doc_no`, [companyId, ids])).rows
 }
 
+interface MRow { projectId: string; id: string; no: string; date: string; note: string; purpose: string; lines: { sku: string; name: string; qty: string; value: string }[]; value: string }
+/** Goods issued to the projects, less what came back, at the cost the ledger has for them. */
+async function materials(tx: Tx, companyId: string, ids: string[]): Promise<MRow[]> {
+  if (!ids.length) return []
+  return (await tx.query<MRow>(
+    `SELECT a.project_id AS "projectId", a.id, a.doc_no AS no, to_char(a.doc_date,'YYYY-MM-DD') AS date, a.notes AS note, a.purpose,
+            json_agg(json_build_object('sku', m.sku, 'name', i.name, 'qty', m.qty_out - m.qty_in, 'value', CASE WHEN m.qty_out > 0 THEN m.value ELSE -m.value END) ORDER BY m.id) AS lines,
+            sum(CASE WHEN m.qty_out > 0 THEN m.value ELSE -m.value END)::text AS value
+       FROM stock_adjustment a JOIN stock_move m ON m.company_id=a.company_id AND m.doc_id=a.id JOIN item i ON i.company_id=m.company_id AND i.sku=m.sku
+      WHERE a.company_id=$1 AND a.project_id = ANY($2) GROUP BY a.project_id, a.id, a.doc_no, a.doc_date, a.notes, a.purpose ORDER BY a.doc_date DESC, a.doc_no DESC`, [companyId, ids])).rows
+}
+
 /** Every project with its hours, cost (for roles that may see it), billing and margin. */
-function summarise(p: Principal, pr: PRow, ts: TRow[], es: ERow[], bs: Awaited<ReturnType<typeof bills>>) {
+function summarise(p: Principal, pr: PRow, ts: TRow[], es: ERow[], bs: Awaited<ReturnType<typeof bills>>, ms: MRow[]) {
   const mine = es.filter(e => e.projectId === pr.id), tk = ts.filter(t => t.projectId === pr.id), bl = bs.filter(b => b.projectId === pr.id)
   const hours = mine.reduce((s, e) => s.plus(e.hours), D(0)), billable = mine.filter(e => e.billable).reduce((s, e) => s.plus(e.hours), D(0))
   const unbilled = mine.filter(e => e.billable && !e.invoiceId).reduce((s, e) => s.plus(e.hours), D(0))
@@ -68,16 +80,19 @@ function summarise(p: Principal, pr: PRow, ts: TRow[], es: ERow[], bs: Awaited<R
   const billed = bl.reduce((s, b) => s.plus(b.net), D(0))
   const toBill = pr.billing === 'time' ? r2(unbilled.mul(pr.rate)) : D(pr.contractValue).minus(billed)
   const done = tk.filter(t => t.status === 'Done').length
-  const cost = seesCost(p)
+  const cost = seesCost(p), goods = ms.filter(m => m.projectId === pr.id), material = goods.reduce((s, m) => s.plus(m.value), D(0))
+  // a role that sees pay but not stock cost (HR) is not shown a margin or a budget figure the materials could be worked out from
+  const whole = cost && (seesStockCost(p) || !goods.length), spent = labour.plus(material)
   return { ...pr, hours: hours.toFixed(2), billableHours: billable.toFixed(2), unbilledHours: unbilled.toFixed(2), tasks: tk.length, done, progress: tk.length ? done / tk.length : 0,
     estHours: tk.reduce((s, t) => s.plus(t.estHours), D(0)).toFixed(2), billed: billed.toFixed(2), toBill: (toBill.isNeg() ? D(0) : toBill).toFixed(2),
-    labour: cost ? labour.toFixed(2) : null, margin: cost ? billed.minus(labour).toFixed(2) : null, budgetUsed: cost && D(pr.budgetCost).gt(0) ? labour.div(pr.budgetCost).toNumber() : null,
+    labour: cost ? labour.toFixed(2) : null, materials: whole ? material.toFixed(2) : null, margin: whole ? billed.minus(spent).toFixed(2) : null, budgetUsed: whole && D(pr.budgetCost).gt(0) ? spent.div(pr.budgetCost).toNumber() : null,
     budgetCost: cost ? pr.budgetCost : null, invoices: bl }
 }
 function actions(p: Principal, s: ReturnType<typeof summarise>, openTasks: number) {
   const a: string[] = []
   if (s.status !== 'Open') { if (can(p, 'projects', 'post') && s.status === 'On hold') a.push('reopen'); return a }
   if (can(p, 'projects', 'create')) a.push('add_task', 'log_time')
+  if (screenCan(p.perms, 'inventory:entries', 'post')) a.push('issue')
   if (can(p, 'projects', 'post')) {
     if (s.billing === 'time' ? D(s.unbilledHours).gt(0) : D(s.toBill).gt(0)) a.push('bill')
     a.push('hold')
@@ -120,15 +135,23 @@ export async function projectRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const ps = await projects(tx, p)
       const ids = ps.map(x => x.id)
-      const [ts, es, bs] = await Promise.all([tasks(tx, p.companyId, ids), entries(tx, p.companyId, ids), bills(tx, p.companyId, ids)])
-      const rows = ps.map(x => { const s = summarise(p, x, ts, es, bs); return { ...s, actions: actions(p, s, ts.filter(t => t.projectId === x.id && t.status !== 'Done').length) } })
-      const cost = seesCost(p)
+      const [ts, es, bs, ms] = await Promise.all([tasks(tx, p.companyId, ids), entries(tx, p.companyId, ids), bills(tx, p.companyId, ids), materials(tx, p.companyId, ids)])
+      const rows = ps.map(x => { const s = summarise(p, x, ts, es, bs, ms); return { ...s, actions: actions(p, s, ts.filter(t => t.projectId === x.id && t.status !== 'Done').length) } })
+      const cost = seesCost(p), stockCost = seesStockCost(p)
       const from = q.from ?? '0000-01-01'
-      return { rows, tasks: ts, entries: es.filter(e => e.date >= from).map(e => ({ ...e, hourly: cost ? e.hourly : null })), employees: await emps(tx, p.companyId),
+      return { rows, tasks: ts, entries: es.filter(e => e.date >= from).map(e => ({ ...e, hourly: cost ? e.hourly : null })),
+        materials: ms.map(m => stockCost ? m : { ...m, value: null, lines: m.lines.map(l => ({ ...l, value: null })) }), employees: await emps(tx, p.companyId),
         canCreate: can(p, 'projects', 'create'), canPost: can(p, 'projects', 'post'), seesCost: cost,
         // a role that may start a project but has no customer list of its own (HR, for a site muster) still picks the customer
         customers: can(p, 'projects', 'create') ? (await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND kind='customer' AND active ORDER BY name LIMIT 5000`, [p.companyId])).rows : [] }
     })
+  })
+
+  /** The open projects goods can be issued to: also for the storekeeper, who may have no Projects menu. */
+  app.get('/projects/open', async req => {
+    const p = me(req)
+    if (!can(p, 'projects', 'view')) requirePerm(p, 'inventory', 'post')
+    return withCompany(db, p.companyId, async tx => (await projects(tx, p)).filter(x => x.status === 'Open').map(x => ({ id: x.id, no: x.no, name: x.name, customerName: x.customerName, branchId: x.branchId })))
   })
 
   app.post('/projects', async req => {

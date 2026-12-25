@@ -42,6 +42,12 @@ const left = (a: Row) => D(a.cost).minus(a.salvage).minus(accumulated(a))
 const monthly = (a: Row) => r2(D(a.cost).minus(a.salvage).div(a.lifeMonths))
 const chargeFor = (a: Row, month: string): Decimal => (a.disposed || a.purchaseDate.slice(0, 7) >= month || a.depreciated.some(x => x.month === month) || !left(a).gt(0)) ? D(0) : Decimal.min(monthly(a), left(a))
 
+/** The months from `from` through `to` with depreciation not yet posted, and for how many assets (the Period Close checklist). */
+export async function depreciationDue(tx: Tx, companyId: string, months: string[]) {
+  const rows = await read(tx, companyId)
+  return months.map(m => ({ month: m, n: rows.filter(a => chargeFor(a, m).gt(0)).length })).filter(x => x.n)
+}
+
 async function account(tx: Tx, companyId: string, code: string) {
   return (await tx.query<{ type: string; active: boolean; bank: boolean; purpose: string | null }>('SELECT type, active, bank, purpose FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
 }
