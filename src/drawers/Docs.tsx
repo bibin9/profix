@@ -45,7 +45,7 @@ import { ItemThumb, pictureOf } from '../components/ItemPicture'
 import { ProcessBox } from '../components/ProcessBox'
 import { TransferRequestAside, TransferRequestButtons, TransferRequestPopups, useTransferAsk } from './TransferRequest'
 import { heldForApproval } from '../lib/process'
-import { confirmSOOnServer, submitSOOnServer, ApiError, draftSaved } from '../lib/server'
+import { confirmSOOnServer, submitSOOnServer, ApiError, draftSaved, transferSourcesOnServer, type TransferSource } from '../lib/server'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, type LineLock, lineUnit, QtyShown, OverpayBox, ItemCell } from './common'
@@ -140,13 +140,14 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
   </div>
 }
 function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{tx(s.branch)}</b> · {tx(s.warehouse)}</span> }
-const WhSelect = ({ value, onChange, label, exclude, testid, disabled }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string; disabled?: boolean }) => {
+const WhSelect = ({ value, onChange, label, exclude, testid, disabled, others = [] }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string; disabled?: boolean; /** warehouses of branches this user does not work in, where the choice reaches them */ others?: TransferSource[] }) => {
   const { idx } = useApp()
   return (
     <Field label={label}>
       <MasterSelect kind="warehouse" value={value} onChange={onChange} testid={testid} disabled={disabled}>
         <option value="">{tx('Choose warehouse…')}</option>
         {idx.data.branches.map(b => <optgroup key={b.id} label={b.name}>{idx.data.warehouses.filter(w => w.branchId === b.id && w.id !== exclude).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}
+        {[...new Map(others.map(o => [o.branchId, o.branchName]))].map(([id, name]) => <optgroup key={id} label={name}>{others.filter(o => o.branchId === id && o.id !== exclude).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>)}
       </MasterSelect>
     </Field>
   )
@@ -304,6 +305,10 @@ export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: 
   // round 3: with only one other warehouse in the company (or in the branch in the top bar) To starts on it; never on From
   const [toWh, setToWh] = useState(() => old?.toWh ?? preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
   const [toChosen, setToChosen] = useState(!!old || !!preset?.toWh)
+  // stock may be sent to any branch, which receives or refuses it: a storekeeper of one branch needs the others in To (25 Dec)
+  const [sources, setSources] = useState<TransferSource[]>([])
+  useEffect(() => { if (server) transferSourcesOnServer().then(setSources, () => setSources([])) }, [server])
+  const others = sources.filter(s => !idx.whs.has(s.id))
   const setTo = (v: string) => { setToWh(v); setToChosen(true) }
   const setFrom = (v: string) => { setFromWh(v); if (!toChosen || toWh === v) setToWh(defaultTransferTo(idx.data.warehouses, v, prefs.branch)) }
   const [note, setNote] = useState(old?.note ?? preset?.reason ?? '')
@@ -340,13 +345,13 @@ export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: 
       )}
       <div className="form-grid">
         <WhSelect label="From (source)" value={fromWh} onChange={setFrom} exclude={toWh} testid="transfer-from" />
-        <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" />
+        <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" others={others} />
         <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} placeholder={tx('Optional reason or reference')} /></Field>
       </div>
       <LineEditor lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
         if (!fromWh) return null
         const a = st.avail(sku, fromWh)
-        return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
+        return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh && idx.whs.has(toWh) ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
       }} />
       {/* round 8 item 12: the short-stock reason on its own line above the footer, so the footer's buttons stay on one line */}
       {att.picker}

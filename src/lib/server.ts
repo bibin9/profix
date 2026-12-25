@@ -174,16 +174,15 @@ export const serverSaveBranch = (branch: string) => api<{ ok: true }>('PUT', '/a
 
 const n = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? 0 : Number(v))
 type Rows<T> = { total: number; rows: T[] }
-async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Promise<R> = api): Promise<T[]> {
-  const out: T[] = []
-  for (let off = 0; off < 20000; off += 500) {
-    const sep = path.includes('?') ? '&' : '?'
-    const r = await read<Rows<T> | T[]>('GET', `${path}${sep}limit=500&offset=${off}`)
-    const rows = Array.isArray(r) ? r : r.rows
-    out.push(...rows)
-    if (Array.isArray(r) || rows.length < 500) break
-  }
-  return out
+/** A whole list that the server gives in pages. The first page says how many there are, and the others are asked for at once:
+ *  one after another, 5,000 customers were eleven trips to the server before Home could show (25 Dec). */
+const PAGE = 5000
+async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Promise<R> = api, page = 500): Promise<T[]> {
+  const at = (off: number) => read<Rows<T> | T[]>('GET', `${path}${path.includes('?') ? '&' : '?'}limit=${page}&offset=${off}`)
+  const first = await at(0)
+  if (Array.isArray(first)) return first
+  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / page) - 1) }, (_, i) => at((i + 1) * page)))
+  return rest.length ? [first, ...rest].flatMap(r => (Array.isArray(r) ? r : r.rows)) : first.rows
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
@@ -325,7 +324,17 @@ const books: { key: string; gl?: { rows: JournalEntry[]; asOf: string }; moves?:
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
 /** The company and person the books on screen belong to (dataRefresh: a tab takes news only of the same books). */
 export const booksOf = () => books.key
-export function forgetBooks() { olderIds.clear(); books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
+export function forgetBooks() { booksRun++; olderIds.clear(); books.key = ''; books.gl = undefined; books.moves = undefined; books.items = undefined; kept.forget() }
+
+/** Counts each time the books are forgotten: a list still on its way for the person before is then thrown away, never kept for the next one. */
+let booksRun = 0
+async function readOf<T>(run: number, path: string, keep: (tables: string[] | null) => void): Promise<T> {
+  const left = () => { if (run !== booksRun) throw new ApiError(0, 'These books were closed.', 'books_closed') }
+  left()
+  const v = await send<T>('GET', path, undefined, undefined, keep)
+  left()
+  return v
+}
 
 /* The lists kept between reads (keptBooks.ts): each is read again only when a table it was made from changed. */
 const kept = new KeptBooks()
@@ -336,22 +345,31 @@ export const booksChanged = (): Promise<BookChanges | null> => {
 }
 type Read = <T>(method: 'GET', path: string) => Promise<T>
 /** Reads a list, or gives the one kept when nothing it was made from changed. */
-const keptRead = (c: BookChanges | null): Read => async <T,>(method: 'GET', path: string) => {
+const keptRead = (c: BookChanges | null, asked?: AskedFor, run = booksRun): Read => async <T,>(method: 'GET', path: string) => {
   if (pathRefused(limitPerms, method, path)) throw new ApiError(403, 'Your role cannot open this screen.', 'forbidden')
   const had = kept.look<T>(path, c)
   if (had?.stands) return had.kept.value
-  let tables: string[] | null = null
-  const v = await send<T>(method, path, undefined, undefined, t => { tables = t })
-  kept.keep(path, v, tables, c)
-  return v
+  const read = async () => {
+    let tables: string[] | null = null
+    const v = await readOf<T>(run, path, t => { tables = t })
+    kept.keep(path, v, tables, c)
+    return v
+  }
+  if (!asked) return read()
+  let p = asked.get(path) as Promise<T> | undefined
+  if (!p) { p = read(); asked.set(path, p) }
+  return p
 }
+/** The lists asked for while the books open: the small ones and the whole books are read side by side, each list once. */
+export type AskedFor = Map<string, Promise<unknown>>
 /** A list with its own way of reading only what is new (the ledger, stock moves, items): asked only when something it is made from changed. */
 async function keptAs<T>(name: string, c: BookChanges | null, read: (get: Read) => Promise<T>): Promise<T> {
   const had = kept.look<T>(name, c)
   if (had?.stands) return had.kept.value
   const tables = new Set<string>()
   let known = true
-  const v = await read((method, path) => send(method, path, undefined, undefined, t => { if (t) for (const x of t) tables.add(x); else known = false }))
+  const run = booksRun
+  const v = await read((_method, path) => readOf(run, path, t => { if (t) for (const x of t) tables.add(x); else known = false }))
   kept.keep(name, v, known ? [...tables] : null, c)
   return v
 }
@@ -506,14 +524,14 @@ export const LIGHT_SCREENS = ['settings/process', 'reports/approvals']
 export const isLightScreen = (r: { module: string; page?: string }) => LIGHT_SCREENS.includes(`${r.module}/${(r.page ?? '').split('?')[0]}`)
 /** The company's books from the server, in the shape the screens use. light: only the small lists, for a first look at one of
  *  the screens above; the rest stays empty, and whoever asks for it must read the whole books next. */
-export async function loadServerData(me: Me, changes: BookChanges | null = null, light = false): Promise<Data> {
+export async function loadServerData(me: Me, changes: BookChanges | null = null, light = false, asked?: AskedFor): Promise<Data> {
   const d = emptyData()
   limitPerms = me.perms as Perms
   const key = JSON.stringify([me.company.id, me.user.id, me.user.roleId, me.user.branches, me.perms, me.user.crmScope])
   if (books.key !== key) { forgetBooks(); books.key = key }
   // every list below is read through these: one kept from the last read is used again while nothing it is made from changed
   kept.start(changes)
-  const api = keptRead(changes)
+  const api = keptRead(changes, asked)
   // round 14 (15 Dec role review): a list the role may not open is not asked for at all. The server would only refuse it
   // (403), which put about 28 refused calls and console errors on every page for Sales, HR and Warehouse and slowed phones.
   // The checks are the same ones the server makes for each list; the screens get the same empty list as before.
@@ -559,11 +577,13 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
+  // when the read is given up (signed out, or the session ended), those not waited for yet fail quietly with it
+  for (const p of Object.values(early)) (p as Promise<unknown>).catch(() => undefined)
   const [branches, items, customers, suppliers, accounts, users, roles, moves, invs, sos, pos, bills, co, trfs, adjs, qts, cns, ctrs, uoms, mjs, myCos, fxr] = await Promise.all([
     api<SBranch[]>('GET', '/branches'),
     only(inv, () => keptAs('items', changes, readItems), null),
-    only(may('crm') || may('sales'), () => all<SParty>('/customers?active=all', api), []),
-    only(may('crm') || may('procurement'), () => all<SParty>('/suppliers?active=all', api), []),
+    only(may('crm') || may('sales'), () => all<SParty>('/customers?active=all', api, PAGE), []),
+    only(may('crm') || may('procurement'), () => all<SParty>('/suppliers?active=all', api, PAGE), []),
     only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
@@ -580,7 +600,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     only(fin, () => api<SContra[]>('GET', '/contras'), []),
     safe(api<{ code: string; name: string; decimals: number; uqc?: string; active: boolean }[]>('GET', '/uoms'), []),
     only(fin, () => api<SJournalRow[]>('GET', '/journals?sourceType=manual&limit=500'), []),
-    safe(myCompaniesOnServer(), []),
+    safe(asked ? api<NonNullable<Data['myCompanies']>>('GET', '/auth/companies') : myCompaniesOnServer(), []),
     safe(api<{ currency: string; date: string; rate: number }[]>('GET', '/fx-rates'), []),
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
@@ -699,7 +719,8 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
   // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
-  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, d.invoices.some(i => (i.soId === so.id || !!i.soIds?.includes(so.id)) && i.deliverLater))
+  const owedSos = new Set(d.invoices.filter(i => i.deliverLater).flatMap(i => [...(i.soId ? [i.soId] : []), ...(i.soIds ?? [])]))
+  for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, owedSos.has(so.id))
   d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...(l.billed != null ? { billed: n(l.billed), toBill: n(l.toBill ?? 0) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p), ...(p.buyOrder ? { buyOrder: p.buyOrder } : {}),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}), ...(p.status === 'closed' ? { closedShort: true as const } : {}), ...(p.status === 'draft' && p.approval?.status !== 'pending' ? { draft: true as const } : {}),
     ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
@@ -724,8 +745,11 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     lines: ln(x.lines), history: x.history, ...(x.soId ? { soId: x.soId } : {}), ...(x.amount != null && !x.lines.length ? { amount: n(x.amount) } : {}), ...(x.source ? { source: x.source } : {}),
     ...(x.lostReason ? { lostReason: x.lostReason } : {}), ...(x.nextStep ? { nextStep: x.nextStep } : {}),
     ...(x.quoteId ? { quoteId: x.quoteId } : {}), ...(x.currency ? { fx: { currency: x.currency, rate: n(x.fxRate ?? '1') } } : {}), ...(x.competitor ? { competitor: x.competitor } : {}), ...(x.contactId ? { contactId: x.contactId } : {}), members: x.members, version: x.version, lastTouch: x.lastTouch, ...(x.wh ? {} : { noStore: true }) }))
+  // the stock moves of the credit notes, found in one pass over the moves
+  const backOf = new Map(cns.map(c => [c.id, [] as Movement[]]))
+  if (cns.length) for (const m of d.movements) backOf.get(m.docId)?.push(m)
   d.salesReturns = cns.map((c): SalesReturn => {
-    const back = d.movements.filter(m => m.docId === c.id)
+    const back = backOf.get(c.id)!
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
       lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
   })

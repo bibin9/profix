@@ -44,8 +44,8 @@ test('the books load skips lists the role may not open, by the server\'s own che
   assert.match(load, /only\(crm, \(\) => keptRows<SActivity>\('\/activities', changes/)
   assert.match(load, /only\(inv, \(\) => keptAs\('items', changes, readItems\), null\)/)
   assert.match(load, /only\(inv, \(\) => keptAs\('moves', changes, readMoves\), null\)/)
-  assert.match(load, /only\(may\('crm'\) \|\| may\('sales'\), \(\) => all<SParty>\('\/customers\?active=all', api\), \[\]\)/)
-  assert.match(load, /only\(may\('crm'\) \|\| may\('procurement'\), \(\) => all<SParty>\('\/suppliers\?active=all', api\), \[\]\)/)
+  assert.match(load, /only\(may\('crm'\) \|\| may\('sales'\), \(\) => all<SParty>\('\/customers\?active=all', api, PAGE\), \[\]\)/)
+  assert.match(load, /only\(may\('crm'\) \|\| may\('procurement'\), \(\) => all<SParty>\('\/suppliers\?active=all', api, PAGE\), \[\]\)/)
   assert.match(load, /gl: only\(fin, \(\) => keptAs\('gl', changes, readGl\), null\)/)
   // 24 Dec: a light first read (Workflow Studio, My Tasks) asks for still less, never for more
   assert.match(load, /const has = \(m: string\) => !light && may\(m\)/)
