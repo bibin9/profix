@@ -80,7 +80,7 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
               <Field label="Purchase order"><select className={sureCls(draft.poId.sure)} value={draft.poId.value} onChange={e => setDraft(readDelivery(d, text.replace(/PO-\d{4}/i, d.pos.find(p => p.id === e.target.value)?.no ?? '')))}><option value="">Choose…</option>{d.pos.filter(p => p.status !== 'Received').map(p => <option key={p.id} value={p.id}>{p.no} · {d.suppliers.find(s => s.id === p.supplierId)?.name}</option>)}</select></Field>
               <Field label="Supplier note no."><input value={draft.dnNo} readOnly /></Field>
             </div>
-            <DataTable compact cols={[{ key: 'sku', label: 'Item' }, { key: 'text', label: 'Line on the note' }, { key: 'qty', label: 'Delivered', type: 'qty' }, { key: 'left', label: 'Left on PO', type: 'qty' }, { key: 'ok', label: '', render: r => r.ok ? <Badge tone="green">Matches</Badge> : <Badge tone="amber">Check</Badge> }]}
+            <DataTable compact cols={[{ key: 'sku', label: 'Item' }, { key: 'text', label: 'Line on the note' }, { key: 'qty', label: 'Delivered', type: 'qty' }, { key: 'left', label: 'Left on PO', type: 'qty' }, { key: 'ok', label: '', noSort: true, render: r => r.ok ? <Badge tone="green">Matches</Badge> : <Badge tone="amber">Check</Badge> }]}
               rows={draft.lines.map(l => ({ _id: l.sku, sku: l.sku, text: l.text, qty: l.qty, left: l.left, ok: l.sure }))} />
           </div>}
           {draft?.kind === 'eid' && <div className="form-grid" data-testid="doc-draft-eid">
