@@ -62,7 +62,7 @@ for (const who of ['layla', 'arjun']) test(`${who}: the item purchase tab comes 
   // a supplier with nothing waiting: straight to the items
   await page.goto('/#/masters/suppliers'); await page.reload()
   await page.getByRole('row', { name: free.name }).first().click()
-  await page.getByRole('button', { name: 'New bill' }).first().click()
+  await page.getByTestId('start-bill').click()
   await expect(page.getByTestId('bill-ref')).toBeVisible()
   await expect(chosen(page)).toHaveText('Items (no PO)')
   await expect(page.getByTestId('bill-items-supplier')).toHaveValue(free.id)
