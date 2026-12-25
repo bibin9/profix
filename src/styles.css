@@ -4533,10 +4533,14 @@ html:has(.cv-full) .topnav { z-index: 1; }
   /* room for the added columns: narrower boxes and cell padding, and a long heading may wrap */
   .line-table.line-cards td, .line-table.line-cards th { padding-inline: 5px; }
   .line-table.line-cards th { white-space: normal; vertical-align: bottom; }
+  /* a price heading may take two lines: each of them ends where the price box ends, not over the history button after it */
+  .line-table.line-cards th.lh-amt-tools { padding-inline-end: calc(5px + var(--lh-tools-room)); }
+  .line-table.line-cards th.lh-amt-tools::after { display: none; }
   .line-table.line-cards td.lc-desc { min-width: 130px; width: 20%; }
   /* a price shows all its figures: no room kept for the browser's up and down arrows */
-  .line-table.line-cards input.amt { padding-inline: 5px; appearance: textfield; }
+  .line-table.line-cards input.amt, .line-table.line-cards .qty-in input[type=number] { padding-inline: 5px; appearance: textfield; }
   .line-table.line-cards input.amt::-webkit-inner-spin-button, .line-table.line-cards input.amt::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  .line-table.line-cards .qty-in input[type=number]::-webkit-inner-spin-button, .line-table.line-cards .qty-in input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
   /* a grid still wider than its card (large amounts, a small laptop, a tablet) moves sideways inside the card */
   .lines.lines-wide { overflow-x: auto; }
   .lines.lines-wide > :not(table) { position: sticky; inset-inline-start: 0; }
@@ -4561,11 +4565,12 @@ html:has(.cv-full) .topnav { z-index: 1; }
 }
 @media (min-width: 761px) and (max-width: 1399px) {
   .line-table.line-cards td, .line-table.line-cards th { padding-inline: 4px; }
+  .line-table.line-cards th.lh-amt-tools { padding-inline-end: calc(4px + var(--lh-tools-room)); }
   .line-table.line-cards > tbody > tr > td.lc-item { min-width: 126px; }
-  .line-table.line-cards td.lc-desc { min-width: 112px; }
-  .line-table.line-cards .qty-in input[type=number] { width: 58px; }
+  .line-table.line-cards td.lc-desc { min-width: 106px; }
+  .line-table.line-cards .qty-in input[type=number] { width: 64px; }
   .line-table.line-cards .qty-in > .uom-sel, .line-table.line-cards .qty-in > span.muted { width: 76px; min-width: 76px; max-width: 76px; }
-  .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { width: 142px; }
+  .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { width: 148px; }
   .line-table.line-cards input.amt:not(.disc) { width: 72px; }
   .line-table.line-cards input.amt.disc { width: 46px; }
   .line-table.line-cards .tax-sel { max-width: 88px; }

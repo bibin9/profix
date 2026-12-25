@@ -121,7 +121,7 @@ for (const [who, w, lang, least] of [
     await add.selectOption(sku)
     const unit = top(page).locator('td.lc-qty .qty-in').first().locator(':scope > .uom-sel, :scope > span.muted').first()
     const box = await unit.boundingBox()
-    expect(Math.round(box!.width)).toBe(w >= 1200 ? 128 : 84)
+    expect(Math.round(box!.width)).toBe(w >= 1700 ? 128 : w >= 1400 ? 88 : 76) // 26 Dec: narrower on a laptop and a tablet, for the brand, description and With tax columns
   }
 })
 
