@@ -12,6 +12,7 @@ import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
+import { fewAtOnce, jsonRow, packedAnswer } from '../packed.js'
 import { afterDraftSave } from '../draftSwitch.js'
 import * as proc from '../process/engine.js'
 import { FxIn, fxCols } from '../fx.js'
@@ -366,28 +367,32 @@ export async function inventoryRoutes(app: FastifyInstance) {
          FROM item_cost_adjust a WHERE a.company_id=$1 ORDER BY a.adj_date, a.after_move_id, a.id`, [p.companyId])).rows
   })
 
-  app.get('/stock-moves', async req => {
+  const MOVE_PACK = { cols: ['id', 'date', 'sku', 'wh', 'kind', 'qtyIn', 'qtyOut', 'unitCost', 'docType', 'docId', 'docNo', 'batchNo'], text: ['id', 'qtyIn', 'qtyOut', 'unitCost'] }
+  app.get('/stock-moves', async (req, reply) => {
     const p = me(req)
     requirePerm(p, 'inventory', 'view')
     // afterId: only the moves after that one, with the count of all of them (stock moves never change once posted), so a
     // screen refreshing after a save takes what is new instead of every move again
     const q = z.object({ sku: z.string().optional(), wh: z.string().optional(), branch: z.string().optional(), from: dateStr.optional(), to: dateStr.optional(), docId: z.string().optional(),
-      afterId: z.string().regex(/^\d{1,18}$/).optional() }).parse(req.query)
+      afterId: z.string().regex(/^\d{1,18}$/).optional(), pack: z.literal('1').optional() }).parse(req.query)
     if (q.branch) requireBranch(p, q.branch)
     const branches = p.branches === 'all' ? null : p.branches
     const params = [p.companyId, q.sku?.toUpperCase() ?? null, q.wh ?? null, q.branch ?? null, branches, q.docId ?? null]
     const where = `m.company_id=$1 AND ($2::text IS NULL OR m.sku=$2) AND ($3::text IS NULL OR m.wh=$3) AND ($4::text IS NULL OR w.branch_id=$4)
                    AND ($5::text[] IS NULL OR w.branch_id = ANY($5)) AND ($6::text IS NULL OR m.doc_id=$6)`
-    return withCompany(db, p.companyId, async tx => {
+    const read = () => withCompany(db, p.companyId, async tx => {
       const opening = q.from ? (await tx.query(
         `SELECT COALESCE(sum(m.qty_in - m.qty_out), 0) AS qty FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh WHERE ${where} AND m.move_date < $7`,
         [...params, q.from])).rows[0].qty : '0'
-      const rows = (await tx.query(
+      const list = (cost: boolean) =>
         `SELECT m.id, m.move_date AS date, m.sku, i.name, m.wh, w.name AS "whName", m.kind, m.qty_in AS "qtyIn", m.qty_out AS "qtyOut",
-                m.unit_cost AS "unitCost", m.value, m.balance_qty AS "balanceAtWh", m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo", m.batch_no AS "batchNo"
+                ${cost ? 'm.unit_cost' : 'NULL::numeric'} AS "unitCost", m.value, m.balance_qty AS "balanceAtWh", m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo", m.batch_no AS "batchNo"
            FROM stock_move m JOIN warehouse w ON w.company_id=m.company_id AND w.id=m.wh JOIN item i ON i.company_id=m.company_id AND i.sku=m.sku
           WHERE ${where} AND ($7::date IS NULL OR m.move_date >= $7) AND ($8::date IS NULL OR m.move_date <= $8) AND ($9::bigint IS NULL OR m.id > $9)
-          ORDER BY m.move_date, m.id`, [...params, q.from ?? null, q.to ?? null, q.afterId ?? null])).rows
+          ORDER BY m.move_date, m.id`
+      // every move for the screens' books, packed: only the fields they keep, the cost only for those who may see it
+      if (q.pack && !q.afterId) return packedAnswer(reply, tx, list(seesCost(p)), [...params, q.from ?? null, q.to ?? null, null], MOVE_PACK)
+      const rows = (await tx.query(list(true), [...params, q.from ?? null, q.to ?? null, q.afterId ?? null])).rows
       const receipts = rows.reduce((s, r) => s.plus(r.qtyIn), D(0)), issues = rows.reduce((s, r) => s.plus(r.qtyOut), D(0))
       // cost and value only for those who may see stock value, as on the stock screen (security review B18)
       const cost = seesCost(p)
@@ -397,6 +402,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       return { opening: D(opening).toFixed(), receipts: receipts.toFixed(), issues: issues.toFixed(), closing: D(opening).plus(receipts).minus(issues).toFixed(),
         rows: cost ? rows : rows.map(r => ({ ...r, unitCost: null, value: null })), ...total }
     })
+    return q.pack && !q.afterId ? fewAtOnce(read) : read()
   })
 
   /** Goods in transit: dispatched transfer lines not yet fully received. */
@@ -1099,17 +1105,19 @@ export async function inventoryRoutes(app: FastifyInstance) {
   const sourceNos = (only = '') => SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1${only.replace('?', t)}`).join(' UNION ALL ')
   // for the few journals posted since the last read, only their own documents are looked up (performance test, 24 Dec: 3 s for one new journal)
   const SOURCE_NOS = sourceNos(), SOURCE_NOS_NEW = sourceNos(` AND x.id = ANY(ARRAY(SELECT f.source_id FROM fresh f WHERE f.source_type='?'))`)
-  app.get('/gl', async req => {
+  const GL_LINE: [string, string][] = [['account', 'l.account'], ['debit', 'l.debit'], ['credit', 'l.credit'], ['costCentre', 'l.cost_centre'], ['partyId', 'l.party_id'], ['branchId', 'l.branch_id'], ['narration', "NULLIF(l.narration,'')"]]
+  const GL_PACK = { cols: ['id', 'docNo', 'date', 'sourceType', 'sourceId', 'narration', 'branchId', 'sourceNo', 'lines'], sub: { lines: GL_LINE.map(f => f[0]) } }
+  app.get('/gl', async (req, reply) => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
     // postedSince (a time the screens got from an earlier answer): only the journals posted since then, with the count of
     // all of them, so a screen refreshing after a save takes what is new instead of the whole ledger again. Journals never
     // change once posted (append-only in the database), so what the screen holds stays right.
-    const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), postedSince: z.string().datetime({ offset: true }).optional() }).parse(req.query)
+    const q = z.object({ from: dateStr.optional(), to: dateStr.optional(), postedSince: z.string().datetime({ offset: true }).optional(), pack: z.literal('1').optional() }).parse(req.query)
     const args = [p.companyId, q.from ?? null, q.to ?? null, q.postedSince ?? null]
-    const sqlFor = (news: boolean) =>
+    const sqlFor = (news: boolean, packed = false) =>
       `WITH ${news ? 'fresh AS MATERIALIZED (SELECT j.id, j.source_type, j.source_id FROM journal j WHERE j.company_id=$1 AND j.posted_at >= $4), ' : ''}src AS (${news ? SOURCE_NOS_NEW : SOURCE_NOS}),
-            ln AS (SELECT l.journal_id, json_agg(json_build_object('account', l.account, 'debit', l.debit, 'credit', l.credit, 'costCentre', l.cost_centre, 'partyId', l.party_id, 'branchId', l.branch_id, 'narration', NULLIF(l.narration,'')) ORDER BY l.id) AS lines
+            ln AS (SELECT l.journal_id, json_agg(${jsonRow(packed, GL_LINE)} ORDER BY l.id) AS lines
                      FROM journal_line l WHERE l.company_id=$1 AND ${news ? 'l.journal_id = ANY(ARRAY(SELECT f.id FROM fresh f))' : '($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4))'} GROUP BY l.journal_id)
        SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
               s.no AS "sourceNo", ln.lines
@@ -1118,15 +1126,18 @@ export async function inventoryRoutes(app: FastifyInstance) {
           AND ($4::timestamptz IS NULL OR j.posted_at >= $4)
         ORDER BY j.journal_date DESC, j.doc_no DESC`
     if (!q.postedSince) return (await cq(db, p.companyId, sqlFor(false), args)).rows
-    return withCompany(db, p.companyId, async tx => {
+    const read = () => withCompany(db, p.companyId, async tx => {
       // a first read asks from the beginning of time, and an import may post thousands: those are read as the whole ledger is
       const few = (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM (SELECT 1 FROM journal WHERE company_id=$1 AND posted_at >= $2 LIMIT 1001) x', [p.companyId, q.postedSince])).rows[0]!.n <= 1000
-      const rows = (await tx.query(sqlFor(few), args)).rows
       const c = await tx.query<{ total: number; asOf: string }>(
         `SELECT count(*)::int AS total, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "asOf" FROM journal j
           WHERE j.company_id=$1 AND EXISTS (SELECT 1 FROM journal_line l WHERE l.company_id=j.company_id AND l.journal_id=j.id)`, [p.companyId])
+      // the whole ledger for the screens' books: packed when they ask for it so
+      if (q.pack) return packedAnswer(reply, tx, sqlFor(few, true), args, GL_PACK, c.rows[0]!)
+      const rows = (await tx.query(sqlFor(few), args)).rows
       return { rows, total: c.rows[0]!.total, asOf: c.rows[0]!.asOf }
     })
+    return q.pack ? fewAtOnce(read) : read()
   })
 
   app.get('/trial-balance', async req => {

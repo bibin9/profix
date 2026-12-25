@@ -183,9 +183,11 @@ export async function procReportRoutes(app: FastifyInstance) {
                 -- 14 Dec: a bill for several orders names them all
                 COALESCE((SELECT string_agg(o2.doc_no, ', ' ORDER BY o2.doc_no) FROM purchase_order o2 WHERE o2.company_id=b.company_id
                    AND o2.id IN (SELECT l.po_id FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id AND l.po_id IS NOT NULL)), o.doc_no) AS "poNo",
-                (SELECT array_agg(DISTINCT g.doc_no) FROM goods_receipt g WHERE g.company_id=b.company_id AND (g.id IN (SELECT l.receipt_id FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id)
-                   OR (b.po_id IS NOT NULL AND g.id IN (SELECT gl.receipt_id FROM goods_receipt_line gl WHERE gl.company_id=b.company_id AND gl.po_id=b.po_id))
-                   OR g.id IN (SELECT gl.receipt_id FROM goods_receipt_line gl JOIN purchase_bill_line l ON l.company_id=gl.company_id AND l.po_id=gl.po_id WHERE l.company_id=b.company_id AND l.bill_id=b.id))) AS "receiptNos"
+                -- its receipts: named on its lines, or of its order or orders. Gathered first, so that every receipt is not read for every bill (25 Dec: 13 s for a year)
+                (SELECT array_agg(DISTINCT g.doc_no) FROM goods_receipt g WHERE g.company_id=b.company_id AND g.id = ANY(ARRAY(
+                   SELECT l.receipt_id FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id
+                   UNION SELECT gl.receipt_id FROM goods_receipt_line gl WHERE gl.company_id=b.company_id AND gl.po_id=b.po_id
+                   UNION SELECT gl.receipt_id FROM goods_receipt_line gl JOIN purchase_bill_line l ON l.company_id=gl.company_id AND l.po_id=gl.po_id WHERE l.company_id=b.company_id AND l.bill_id=b.id))) AS "receiptNos"
            FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id JOIN branch br ON br.company_id=b.company_id AND br.id=b.branch_id
            LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=b.po_id
           WHERE b.company_id=$1 AND b.doc_date BETWEEN $2 AND $3 AND ($4::text IS NULL OR b.supplier_id=$4) AND ($5::text IS NULL OR b.branch_id=$5) AND ($6::text[] IS NULL OR b.branch_id = ANY($6))
@@ -286,10 +288,12 @@ export async function procReportRoutes(app: FastifyInstance) {
       const allRec = poKeys.length ? (await tx.query<{ poId: string; poLineNo: number; receiptId: string; qty: string }>(
         `SELECT COALESCE(gl.po_id, g.po_id) AS "poId", gl.po_line_no AS "poLineNo", gl.receipt_id AS "receiptId", gl.qty FROM goods_receipt_line gl JOIN goods_receipt g ON g.company_id=gl.company_id AND g.id=gl.receipt_id
           WHERE gl.company_id=$1 AND gl.po_line_no IS NOT NULL AND COALESCE(gl.po_id, g.po_id) = ANY($2) ORDER BY g.doc_date, g.doc_no`, [p.companyId, poKeys])).rows : []
+      const recOf = new Map<string, typeof allRec>()
+      for (const r of allRec) { const k = `${r.poId}:${r.poLineNo}`, had = recOf.get(k); if (had) had.push(r); else recOf.set(k, [r]) }
       const billedOf = new Map<string, Decimal>()
       for (const x of pol) {
         let left = D(x.billed)
-        for (const r of allRec.filter(r => r.poId === x.poId && r.poLineNo === x.lineNo)) {
+        for (const r of recOf.get(`${x.poId}:${x.lineNo}`) ?? []) {
           const take = Decimal.min(left, D(r.qty)); left = left.minus(take)
           billedOf.set(`${r.receiptId}:${x.poId}:${x.lineNo}`, take)
         }
@@ -299,19 +303,23 @@ export async function procReportRoutes(app: FastifyInstance) {
            FROM stock_move m LEFT JOIN item_batch b ON b.company_id=m.company_id AND b.sku=m.sku AND b.batch_no=m.batch_no
           WHERE m.company_id=$1 AND m.doc_type='GRN' AND m.doc_id = ANY($2) AND m.qty_in > 0
           GROUP BY m.doc_id, m.sku, m.batch_no, b.expiry_date, b.mfg_date`, [p.companyId, ids])).rows : []
+      const batchesOf = new Map<string, typeof moves>()
+      for (const m of moves) if (m.batchNo) { const k = `${m.docId}:${m.sku}`, had = batchesOf.get(k); if (had) had.push(m); else batchesOf.set(k, [m]) }
       const returned = poKeys.length ? new Map((await tx.query<{ poId: string; qty: string }>(
         `SELECT po_id AS "poId", sum(returned_qty) AS qty FROM purchase_order_line WHERE company_id=$1 AND po_id = ANY($2) GROUP BY po_id`, [p.companyId, poKeys])).rows.map(r => [r.poId, D(r.qty)])) : new Map<string, Decimal>()
       const detailAll = lines.map(l => {
         const billed = l.poId ? billedOf.get(`${l.receiptId}:${l.poId}:${l.poLineNo}`) ?? D(0) : D(l.standaloneBilled)
-        const batches = moves.filter(m => m.docId === l.receiptId && m.sku === l.sku && m.batchNo).map(m => ({ batchNo: m.batchNo!, qty: D(m.qty).toFixed(4), expiry: m.expiry, mfg: m.mfg }))
+        const batches = (batchesOf.get(`${l.receiptId}:${l.sku}`) ?? []).map(m => ({ batchNo: m.batchNo!, qty: D(m.qty).toFixed(4), expiry: m.expiry, mfg: m.mfg }))
         const factor = D(l.uomFactor)
         return { receiptId: l.receiptId, docNo: l.docNo, date: l.date, poId: l.poId, poNo: l.poNo, poLineNo: l.poLineNo, lineNo: l.lineNo, sku: l.sku, name: l.name, stockUom: l.stockUom,
           uom: l.uom ?? l.stockUom, uomFactor: factor.toFixed(6), uomQty: D(l.qty).div(factor).toDecimalPlaces(4).toFixed(4), qty: D(l.qty).toFixed(4), unitCost: D(l.unitCost).toFixed(4), value: f2(D(l.value)),
           billed: billed.toFixed(4), unbilled: D(l.qty).minus(billed).toFixed(4), unbilledValue: f2(D(l.qty).minus(billed).mul(l.unitCost)), batches }
       })
       const detail = detailAll.filter(l => (!q.sku || l.sku === q.sku) && (!q.poId || l.poId === q.poId) && (!q.batch || l.batches.some(b => b.batchNo.toLowerCase().includes(q.batch!.toLowerCase()))))
+      const linesOf = new Map<string, typeof detail>()
+      for (const l of detail) { const had = linesOf.get(l.receiptId); if (had) had.push(l); else linesOf.set(l.receiptId, [l]) }
       const rows = heads.map(h => {
-        const mine = detail.filter(l => l.receiptId === h.id)
+        const mine = linesOf.get(h.id) ?? []
         const qty = mine.reduce((t, l) => t.plus(l.qty), D(0)), billed = mine.reduce((t, l) => t.plus(l.billed), D(0))
         const orders = [...new Map(mine.filter(l => l.poId).map(l => [l.poId!, { id: l.poId!, docNo: l.poNo ?? '' }])).values()]
         return { ...h, orders, lines: mine.length, qty: qty.toFixed(4), value: f2(mine.reduce((t, l) => t.plus(l.value), D(0))), billedQty: billed.toFixed(4), unbilledQty: qty.minus(billed).toFixed(4),

@@ -604,9 +604,19 @@ export function avgCostAsOf(idx: Index, sku: string, asOf: string): number {
 /** Value of one item in one warehouse, rounded to the fils once: the rule of Stock on Hand & Valuation (and of the server's
  *  stock list). Every stock total adds these lines, so a total, its breakdowns and the report agree (PFQA-002). */
 export const stockLineValue = (idx: Index, sku: string, qty: number, asOf: string): number => round2(qty * avgCostAsOf(idx, sku, asOf))
-export function stockAsOf(idx: Index, asOf: string): Map<string, number> {
+/** Stock per item and store on a day. Home asks for the same day from several cards at once, so the last few days asked of
+ *  one set of books are kept with it; new books bring a new index and start again. Read only: nobody may change the map. */
+const STOCK_DAYS_KEPT = 4
+const stockDays = new WeakMap<Index, Map<string, ReadonlyMap<string, number>>>()
+export function stockAsOf(idx: Index, asOf: string): ReadonlyMap<string, number> {
+  let days = stockDays.get(idx)
+  if (!days) stockDays.set(idx, days = new Map())
+  const kept = days.get(asOf)
+  if (kept) return kept
   const out = new Map<string, number>()
-  for (const m of idx.sorted) { if (m.date > asOf) break; out.set(key(m.sku, m.wh), (out.get(key(m.sku, m.wh)) ?? 0) + m.qty) }
+  for (const m of idx.sorted) { if (m.date > asOf) break; const k = key(m.sku, m.wh); out.set(k, (out.get(k) ?? 0) + m.qty) }
+  if (days.size >= STOCK_DAYS_KEPT) days.delete(days.keys().next().value!)
+  days.set(asOf, out)
   return out
 }
 export interface TransitLine { transfer: Transfer; sku: string; dispatched: number; received: number; outstanding: number; dispatchDate: string; lastReceipt?: string
@@ -636,13 +646,11 @@ export interface LowStockRow { sku: string; wh: string; onHand: number; reserved
   held: { wh: string; onHand: number; reserved: number }[] }
 /** Low stock: per warehouse that has stocked the SKU, available (on hand − reserved) below the item's reorder level. */
 export function lowStock(idx: Index, whIds: Set<string>): LowStockRow[] {
-  const stocked = new Set<string>()
-  // stream J (BR-69): an item that never moved in any store is passed over at once, not once per store
-  const moved = new Set<string>()
-  for (const m of idx.sorted) { stocked.add(key(m.sku, m.wh)); moved.add(m.sku) }
+  // stream J (BR-69): an item that never moved in any store is passed over at once, not once per store. The index already
+  // knows both from the moves it was built from: a balance for each item and store that moved, a cost line for each item.
   const rows: LowStockRow[] = []
-  for (const it of idx.data.items) if (moved.has(it.sku)) for (const w of idx.data.warehouses) {
-    if (w.subcontractor || !whIds.has(w.id) || !stocked.has(key(it.sku, w.id))) continue
+  for (const it of idx.data.items) if (idx.avgTimeline.has(it.sku)) for (const w of idx.data.warehouses) {
+    if (w.subcontractor || !whIds.has(w.id) || !idx.balance.has(key(it.sku, w.id))) continue
     const onHand = idx.balance.get(key(it.sku, w.id)) ?? 0
     const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0
     const available = onHand - reserved
