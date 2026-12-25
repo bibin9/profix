@@ -34,7 +34,7 @@ test.beforeAll(async ({ browser }) => {
   for (const [currency, rate] of [['EUR', '4'], ['USD', '3.6725'], ['GBP', '4.7']]) await send(page, 'PUT', '/fx-rates', { currency, date: today(), rate })
   const city = async (name: string, parent: string) => (await send(page, 'POST', '/lists/city', { name, parent })).code as string
   const de = await city('Hamburg', 'DE'), gb = await city('London', 'GB'); await send(page, 'POST', '/lists/country', { name: 'France', code: 'FR' }); await city('Paris', 'FR')
-  const base = { vatStatus: 'outside', vatTreatment: 'zero', phoneCode: '+49', phone: '3012345678', address: 'Hafenstrasse 1', creditDays: 30 }
+  const base = { vatStatus: 'outside', vatTreatment: 'zero', phoneCode: '+49', phone: '3012345678', contact: 'Anna Weber', email: 'anna@buyer.example', address: 'Hafenstrasse 1', creditDays: 30 }
   c = await send(page, 'POST', '/customers', { ...base, name: NAME, country: 'DE', city: de, currency: 'EUR' })
   old = await send(page, 'POST', '/customers', { ...base, name: OLD, country: 'GB', city: gb, currency: 'EUR' })
   oldQuote = await send(page, 'POST', '/quotations', { customerId: old.id, branchId: 'BR-AUH', wh: 'WH-AUH-MUS', date: today(), validDays: 30, draft: true, lines: [{ sku: 'LED-12', qty: '5', unitPrice: '47' }], fx: { currency: 'GBP', rate: '4.7' } })

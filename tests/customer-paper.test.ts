@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
 import { DEFAULT_PAPER, PAPER_LOOKS, ageingProblem, ageingRows, inkOn, paperBody, paperHtml, paperSettings } from '../src/lib/customerPaper'
 import { docPaper, docHtml, statementHtml } from '../src/lib/printDoc'
+import { documentMissing } from '../src/lib/partyRules'
 import { paperSlices } from '../src/lib/docPdf'
 
 const doc = (d = seedData()) => ({ kind: 'tax-invoice' as const, no: 'INV-9', date: '2026-12-25', customerId: d.customers[0].id, lines: [{ sku: d.items[0].sku, qty: 2.5, price: 10 }, { sku: 'Site visit <b>', qty: 1, price: 99 }], meta: [] as [string, string][] })
@@ -55,4 +56,8 @@ test('PDF pages: a break falls between rows, a page starting inside a table repe
   for (const [i, x] of s.entries()) { if (i) assert.equal(x.from, s[i - 1].to); assert.ok(x.to - x.from + (x.head ? 30 : 0) <= (i ? 950 : 1000)); if (x.to !== total) assert.ok(rows.includes(x.to)) }
   assert.ok(!s[0].head && s[1].head)
   assert.equal(paperSlices([300], 400, []).length, 1)
+})
+test('every sample customer that has sales is complete, so its documents can go out', () => {
+  const d = seedData(), sold = new Set([...d.invoices, ...d.salesOrders].map(x => x.customerId))
+  assert.deepEqual(d.customers.filter(c => sold.has(c.id)).flatMap(c => documentMissing(c).map(m => `${c.name}: ${m.label}`)), [])
 })

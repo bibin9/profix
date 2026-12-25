@@ -147,7 +147,7 @@ test('MC-07 statement by currency: entries with currency, amount, rate, exchange
   await page.getByTestId('soa-print').click()
   await throughViewer(page)
   await expect(page.frameLocator('[data-testid=print-frame]').last().locator('h1')).toContainText('by currency')
-  await expect(page.frameLocator('[data-testid=print-frame]').last().locator('body')).toContainText('Consolidated balance (AED): AED 800.00')
+  await expect(page.frameLocator('[data-testid=print-frame]').last().locator('body')).toContainText(/Consolidated balance \(AED\)\s*AED 800\.00/)
 })
 
 test('MC-02/MC-08 currency master and the exchange report: Finance edits KWD in a popup and stays on the page; the report lists the realised gain with its invoices; Excel export is on the table', async ({ page }) => {

@@ -159,6 +159,7 @@ test('Owner: an individual gets no M/s; a name typed with M/s already is never p
   await dr(page).getByTestId('party-first-name').fill('Rashid')
   await dr(page).getByTestId('party-last-name').fill(INDIV)
   await dr(page).getByTestId('party-phone').fill('055 765 4321')
+  await dr(page).getByTestId('party-email').fill('rashid@customer.example'); await dr(page).getByTestId('party-address').fill('Villa 3, Al Khan')
   await shot(page, 'a-04-individual-no-ms')
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New customer created: Mr Rashid ${INDIV}.`)

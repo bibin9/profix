@@ -403,6 +403,7 @@ export function seedSalesBase(d: Data, T: string, rnd: () => number) {
     if (d.customers.some(c => c.id === id)) continue
     const n = Number(id.slice(1))
     d.customers.push({ ...P(id, `C-${String(n).padStart(3, '0')}`, name, contact, phone(n), `${contact.split(' ')[0].toLowerCase()}@${name.split(' ')[0].toLowerCase()}.example`, city, creditDays, 'Customer'),
+      address: `Office ${n}, ${area}`, ...(country ? {} : { state: city === 'Al Ain' ? 'Abu Dhabi' : city }),
       area, category, customerType, salesRep, ...(city === 'Ajman' || city === 'Ras Al Khaimah' ? { salesmanId: 'sm-004' } : {}), ...(country ? { country, trn: '', vatTreatment: 'zero' as const } : {}) })
     const c = d.customers.at(-1)!
     d.contacts?.push({ id: `con-${id}`, name: contact, partyType: 'customer', partyId: id, role: 'Purchasing', email: c.email, phone: c.phone, primary: true, optIn: true, lastContact: addDays(T, -(n % 9) - 2) })
