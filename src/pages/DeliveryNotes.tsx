@@ -29,7 +29,7 @@ type Ref = { id: string; docNo: string }
 export interface DNRow { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string
   vehicle: string; orders: Ref[] | null; invoices: Ref[] | null; qty: string; lines: number; status: 'To invoice' | 'Partly invoiced' | 'Invoiced'; packed: boolean }
 export interface DNDetail extends Omit<DNRow, 'qty' | 'lines' | 'packed'> { packages: Ref[] | null; postedBy: string | null; postedAt: string
-  lines: { sku: string; name: string; qty: string; soNo: string | null; soId: string | null; soLineNo: number | null; /** on this note and not yet invoiced */ toInvoice: string; ordered: string | null; delivered: string | null; remaining: string | null }[] }
+  lines: { sku: string; name: string; description?: string; qty: string; soNo: string | null; soId: string | null; soLineNo: number | null; /** on this note and not yet invoiced */ toInvoice: string; ordered: string | null; delivered: string | null; remaining: string | null }[] }
 
 const DN_TABS = ['All', 'To invoice', 'Partly invoiced', 'Invoiced'] as const
 const nos = (r: Ref[] | null) => (r ?? []).map(x => x.docNo).join(', ')
@@ -100,7 +100,7 @@ export function DNView({ id }: { id: string }) {
   }, [id, refreshTick])
   if (err) return <Drawer title={t('Delivery note not found')}><p>{err}</p></Drawer>
   if (!d) return <Drawer title={t('Delivery note')}><p className="muted">{t('Loading…')}</p></Drawer>
-  const print = () => printDocument(idx.data, { kind: 'delivery-note', no: d.docNo, date: d.date, customerId: d.customerId, lines: d.lines.map(l => ({ sku: l.sku, qty: Number(l.qty) })),
+  const print = () => printDocument(idx.data, { kind: 'delivery-note', no: d.docNo, date: d.date, customerId: d.customerId, lines: d.lines.map(l => ({ sku: l.sku, qty: Number(l.qty), desc: l.description })),
     meta: [...(d.orders?.length ? [['Sales order', nos(d.orders)] as [string, string]] : []), ...(d.invoices?.length ? [['Tax invoice', nos(d.invoices)] as [string, string]] : []), ['From', d.whName]] })
   // client list 23 Dec (SI-03): what this note delivered and is not yet invoiced goes on an invoice from here, saved as a draft
   // first. It shows only while something is left, the order allows it and no invoice draft waits already.
@@ -129,7 +129,7 @@ export function DNView({ id }: { id: string }) {
         ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} />
       <Section title="Lines">
         <div className="dt-scroll"><table className="dt dt-stack" data-testid="dn-lines"><thead><tr><th>{t('Item')}</th><th>{t('Sales order')}</th><th className="num">{t('On this note')}</th><th className="num">{t('Ordered')}</th><th className="num">{t('Delivered so far')}</th><th className="num">{t('Left to deliver')}</th></tr></thead>
-          <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></span></td><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
+          <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} desc={l.description} /></span></td><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
             <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}>{fmtQty(Number(l.qty))}</td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
             <td className="num" data-stack-label={t('Delivered so far')}>{l.delivered == null ? '' : fmtQty(Number(l.delivered))}</td><td className="num" data-stack-label={t('Left to deliver')} data-testid={`dn-left-${i}`}>{l.remaining == null ? '' : fmtQty(Number(l.remaining))}</td></tr>)}</tbody></table></div>
       </Section>

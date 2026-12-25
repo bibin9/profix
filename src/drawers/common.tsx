@@ -17,6 +17,8 @@ import { FootSaving } from '../components/footSaving'
 import { SelCheck } from '../components/Selection'
 import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/selection'
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
+import { DescInput, WithTax } from '../components/LinePrice'
+import { priceRate, useItemRate } from '../lib/priceTax'
 import { CustomerPriceTag } from '../components/CustomerPriceTag'
 import { customerPriceOn, customerPriceList } from '../lib/engine'
 import { fmtFx } from '../lib/currency'
@@ -30,14 +32,17 @@ import { compound, compoundHint, docUnit, factorOf, findByCode, growChars, growO
  *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
 export interface EditLine { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number
   /** BRD v1.3, stream E: the tax code chosen for the line. Blank: the line's default (taxCol.defaultFor), as the server gives it. */
-  tax?: string }
+  tax?: string
+  /** 25 Dec (client): the description on this document's line. Not set: the item master's. */
+  desc?: string }
 
 export function findItem(items: Item[], code: string): Item | undefined {
   return findByCode(items, code)?.it
 }
 
-/** What to save about the unit a line was typed in: the pack, or that it was mixed units. */
-export const lineUnit = (l: EditLine) => (l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {})
+/** What to save about how a line was typed in: the pack, or that it was mixed units, and its own description. */
+export const lineUnit = (l: Pick<EditLine, 'uom' | 'mix' | 'desc'>) => ({ ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...lineDesc(l) })
+export const lineDesc = (l: Pick<EditLine, 'desc'>) => (l.desc ? { desc: l.desc } : {})
 /** A saved line's quantity as it was entered: "3 BOX" or "2 CTN 3 BOX 5 PCS", with the stock-unit total underneath. */
 export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: number; uom?: string; mix?: boolean; unit?: boolean }) {
   const { idx } = useApp()
@@ -107,6 +112,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   const fr = fx && fx.rate > 0 ? fx.rate : 1, cur = fx && fx.rate > 0 ? fx.currency : currencyCode()
   const money = (aed: number) => (cur === currencyCode() ? fmtAED(aed) : fmtFx(aed / fr, cur))
   const { idx, toast, server } = useApp()
+  const itemRate = useItemRate(side, party ?? priceOf?.customerId)
+  const rateFor = (l: EditLine) => taxCol ? priceRate(taxCol.all, taxCol.locked ? taxCol.defaultFor(idx.items.get(l.sku), l.sku) : l.tax ?? taxCol.defaultFor(idx.items.get(l.sku), l.sku)) : itemRate(l.sku, l.tax)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const fOf = (l: EditLine) => factorOf(idx.items.get(l.sku), l.mix ? undefined : l.uom)
   /** per-stock-unit amount for a line in unit u: a sales line in a unit with its own price uses that price */
@@ -256,7 +263,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       {asking && <Modal title={tfsel(ticked.size === 1 ? 'Remove {n} line?' : 'Remove {n} lines?', { n: ticked.size })} onClose={() => setAsking(false)}
         actions={<><Btn variant="primary" onClick={() => setAsking(false)} data-testid="lines-remove-keep" autoFocus>Keep them</Btn><Btn variant="danger" onClick={removeTicked} data-testid="lines-remove-yes">Remove</Btn></>}>
         <p>{tr('These lines come off this draft. The quantities, discounts and totals are worked out again. Nothing is saved until you save the document.')}</p>
-        <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}</li>)}</ul>
+        <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}<ItemFacts sku={l.sku} desc={l.desc} /></li>)}</ul>
       </Modal>}
       {at != null && <div className="sel-bar line-insert-bar" role="status" data-testid="line-insert-bar">
         <BetweenHorizontalStart size={16} aria-hidden /> <span>{tfsel('The next item goes above line {n} ({sku}). Scan, pick or use Find items.', { n: at + 1, sku: lines[at]!.sku })}</span>
@@ -291,7 +298,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
             return (
               <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${it.description ? `\n${it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span><ItemFacts sku={l.sku} />{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${l.desc || it.description ? `\n${l.desc || it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span><ItemFacts sku={l.sku} line /><DescInput sku={l.sku} desc={l.desc} disabled={!!lk?.all} onChange={desc => setLine(i, { desc })} />{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
                   {side === 'sell' && (withDisc || priceOf) && l.qty * (l.amount ?? 0) > 0 && namedLikeDiscount(it) && <div className="small warn-text line-disc-note" role="note" data-testid={`line-adds-${l.sku}`}><AlertTriangle size={11} aria-hidden /> {tfsel('This line adds {amount} to the total. It does not take it off.', { amount: money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) })} {tr(withDisc ? 'To give a discount, remove this line and use Disc %, or the discount on the whole document.' : 'To give a discount, remove this line and set the discount on the quotation, order or invoice.')}</div>}</td>
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
@@ -318,7 +325,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span></td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}<WithTax sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}
                 {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
                 {(withDisc || withNet) && <td className="num lc-net" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
@@ -415,12 +422,12 @@ export function OverpayBox({ excess, due, checked, onChange, testid }: { excess:
 
 /** An item on a document line: the name first (it opens the item), with its code underneath in small grey
  *  (review 11 Dec, batch 6: transfer lines showed only codes). A code with no item record shows on its own. */
-export function ItemCell({ sku, name }: { sku: string; name?: string }) {
+export function ItemCell({ sku, name, desc }: { sku: string; name?: string; desc?: string | null }) {
   const { idx } = useApp()
   const n = name ?? idx.items.get(sku)?.name
   return <span className="item-cell" data-testid={`item-cell-${sku}`}>
     <ItemLink sku={sku} className="item-cell-name">{n || sku}</ItemLink>
     {n && <span className="item-cell-code muted small">{sku}</span>}
-    <ItemFacts sku={sku} />
+    <ItemFacts sku={sku} desc={desc} />
   </span>
 }

@@ -1,3 +1,6 @@
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
+import { ItemFacts } from '../components/ItemFacts'
 import { usePages } from '../components/PagedRows'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -63,7 +66,7 @@ export function CustomerPrices({ customerId }: { customerId?: string }) {
         empty={<span data-testid="cp-empty">{t(show === 'ended' ? 'No ended customer prices.' : 'No customer prices yet. A customer price is used on their sales lines instead of the price list, for the dates you set.')}</span>}
         cols={[
           ...(customerId ? [] : [{ key: 'customerName', label: 'Customer or group', render: (r: Record<string, unknown>) => <>{String(r.customerName)}{r.customerGroupId ? <> <span className="cp-status cp-group" data-testid={`cp-group-${r.sku}`}>{t('Group')}</span></> : null}</> }]),
-          { key: 'item', label: 'Item', render: r => <><b>{String(r.sku)}</b> <span className="muted small">{String(r.itemName)}</span>{customerId && r.customerGroupId ? <> <span className="cp-status cp-group" data-testid={`cp-group-${r.sku}`}>{tf('Group: {name}', { name: String(r.customerName) })}</span></> : null}</> },
+          { key: 'item', label: 'Item', render: r => <><b>{String(r.sku)}</b> <span className="muted small">{String(r.itemName)}</span><ItemFacts sku={String(r.sku)} />{customerId && r.customerGroupId ? <> <span className="cp-status cp-group" data-testid={`cp-group-${r.sku}`}>{tf('Group: {name}', { name: String(r.customerName) })}</span></> : null}</> },
           { key: 'uom', label: 'Unit' },
           { key: 'priceNum', label: 'Price', render: r => <b data-testid={`cp-price-${r.sku}-${r.uom}`}>{money(String(r.currency), String(r.price))}</b> },
           { key: 'validFrom', label: 'Valid from', type: 'date' },
@@ -100,6 +103,7 @@ export function CustomerPriceForm({ cur, customerId, onClose, onSaved }: { cur?:
   const units = useMemo(() => it ? [it.uom, ...(it.uoms ?? []).map(u => u.uom)] : [], [it])
   const cust = grp ? undefined : idx.data.customers.find(c => c.id === f.customerId)
   const currencies = [...new Set([currencyCode(), ...(cust?.currency && cust.currency !== currencyCode() ? [cust.currency] : []), ...(cur ? [cur.currency] : [])])]
+  const rateFor = useItemRate('sell', grp ? undefined : f.customerId)
   const ready = !!(grp ? f.groupId : f.customerId) && !!f.sku && Number(f.price) > 0 && !!f.validFrom && (!f.validTo || f.validTo >= f.validFrom)
   const save = async () => {
     setBusy(true)
@@ -134,7 +138,7 @@ export function CustomerPriceForm({ cur, customerId, onClose, onSaved }: { cur?:
         <Field label="Currency">
           <select value={f.currency || currencies[0]} onChange={e => setF({ ...f, currency: e.target.value })} disabled={!!cur || currencies.length < 2} data-testid="cp-currency">
             {currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>
-        <Field label="Price" required><input type="number" min={0} step={0.01} inputMode="decimal" value={f.price} onChange={e => setF({ ...f, price: e.target.value })} data-testid="cp-price" autoFocus={!!cur} /></Field>
+        <Field label="Price" required><input type="number" min={0} step={0.01} inputMode="decimal" value={f.price} onChange={e => setF({ ...f, price: e.target.value })} data-testid="cp-price" autoFocus={!!cur} /><WithTax sku={f.sku} excl={f.price === '' ? undefined : Number(f.price)} rate={rateFor(f.sku)} onExcl={v => setF({ ...f, price: String(v) })} testid="cp-price-tax" /></Field>
         <Field label="Valid from" required><input type="date" value={f.validFrom} onChange={e => setF({ ...f, validFrom: e.target.value })} data-testid="cp-from" /></Field>
         <Field label="Valid to" hint={t('Leave empty for no end date. After the last day, sales lines start from the price list again.')}>
           <input type="date" value={f.validTo} min={f.validFrom} onChange={e => setF({ ...f, validTo: e.target.value })} data-testid="cp-to" /></Field>
