@@ -28,6 +28,12 @@ export function fmtDate(iso?: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   return `${pad(d)} ${monthName(m - 1)} ${y}`
 }
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** The same style inside a message or letter to a customer, which stays in its own language whatever the screen is in: 25 Nov 2026. */
+export function letterDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return y && m && d ? `${pad(d)} ${EN_MONTHS[m - 1]} ${y}` : iso
+}
 /** A period in the app's one date style (UX review 11 Dec, problem 14): "12 Nov – 11 Dec 2026", the year once when both ends share it. */
 export function fmtRange(from?: string, to?: string): string {
   if (!from || !to) return `${fmtDate(from)} – ${fmtDate(to)}`

@@ -88,7 +88,7 @@ export function EnquiryView({ id }: { id: string }) {
     <Drawer wide del={{ type: 'enquiry', id: e.id }} top={<Btn icon={<Printer size={16} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Print enquiry</Btn>} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /> · {tf('via {source}', { source: tx(e.source) })}</>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" />}
       aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />
-        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow>{server && <AsideRow label="Branch">{branchName(e.branchId)}</AsideRow>}<AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>
+        <AsideBlock title="Enquiry"><AsideRow label="Received">{fmtDate(e.date)}</AsideRow><AsideRow label="Source">{tx(e.source)}</AsideRow><AsideRow label="Owner">{e.owner}</AsideRow>{server && <AsideRow label="Branch">{branchName(e.branchId)}</AsideRow>}<AsideRow label="Ship from">{idx.whs.get(e.wh)?.name}</AsideRow>{e.campaignId && <AsideRow label="From campaign">{(idx.data.campaigns ?? []).find(c => c.id === e.campaignId)?.name}</AsideRow>}
           {e.lostReason && <AsideRow label="Lost reason">{e.lostReason}</AsideRow>}</AsideBlock></>}
       footer={<Actions>
         {/* BRD 20 Dec (BR-104, BR-105): a draft is changed and submitted; an open enquiry not yet quoted can still be changed */}
@@ -113,13 +113,13 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
   // BRD 20 Dec (BR-105): the same form changes a draft or open enquiry (server); the customer stays
   const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort(), me = useMeAsOwner()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse) })
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, campaignId: editing.campaignId, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse) })
   const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}) })))
   const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
   const att = usePendingFiles()
   const save = (draft = false) => {
-    const body = { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, ownerId: f.ownerId, branchId: f.branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }
+    const body = { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, ownerId: f.ownerId, branchId: f.branchId, wh: f.wh, campaignId: f.campaignId, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }
     if (server && editing) return void serverAct(() => updateEnquiryOnServer(editing.id, body), `${editing.no} changed.`).then(r => { if (r) openDrawer({ kind: 'enquiry', id: editing.id }, true) })
     if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? draftSaved(r, `Enquiry ${r.docNo}`, `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.`, `Enquiry ${r.docNo} saved and submitted. It is open, ready to quote.`) : `Enquiry ${r.docNo} recorded.`)
       .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })

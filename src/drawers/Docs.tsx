@@ -1,3 +1,4 @@
+import { ownFirstStore } from '../components/CrmFields'
 import { InvoiceSettled } from './InvoiceSettled'
 import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
@@ -298,10 +299,10 @@ export function ItemDrawer({ sku }: { sku: string }) {
 
 /* =================== TRANSFER =================== */
 export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** Server mode: change this transfer while it is a draft (22 Dec) */ edit?: string }) {
-  const { idx, prefs, act, openDrawer, server, serverAct } = useApp()
+  const { idx, prefs, act, openDrawer, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
   const old = edit ? idx.data.transfers.find(x => x.id === edit) : undefined
-  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
+  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
   // round 3: with only one other warehouse in the company (or in the branch in the top bar) To starts on it; never on From
   const [toWh, setToWh] = useState(() => old?.toWh ?? preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
   const [toChosen, setToChosen] = useState(!!old || !!preset?.toWh)
@@ -419,8 +420,8 @@ export function TransferView({ id }: { id: string }) {
       head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><TransferChain t={t} testid="transfer-steps" /></>}
       aside={<>
         <AsideBlock title="Route">
-          <AsideRow label="From">{from.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(from.branchId)?.name}</AsideRow>
-          <AsideRow label="To">{to.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(to.branchId)?.name}</AsideRow>
+          <AsideRow label="From">{from.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(from.branchId)?.name ?? t.fromBranchName}</AsideRow>
+          <AsideRow label="To">{to.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(to.branchId)?.name ?? t.toBranchName}</AsideRow>
         </AsideBlock>
         <AsideBlock title="Summary">
           <AsideRow label="Lines">{t.lines.length}</AsideRow>
@@ -498,7 +499,7 @@ export function TransferView({ id }: { id: string }) {
 /* =================== PURCHASE ORDER =================== */
 export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }) {
   const att = usePendingFiles('buy')
-  const { idx, prefs, act, openDrawer, user, server, serverAct } = useApp()
+  const { idx, prefs, act, openDrawer, user, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId
   // changing an order (10 Dec, server): it opens with its own lines to change, add to or remove
@@ -515,7 +516,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     return { keep: true, note: tx('Nothing received yet: can change, stays on the order') }
   }
   const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? (preset?.sku ? supFor(preset.sku) : undefined) ?? '')
-  const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
+  const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed

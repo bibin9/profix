@@ -46,6 +46,13 @@ function matchSupplier(d: Data, text: string): Field<string> {
   return best && best.score >= 0.5 ? { value: best.s.id, sure: best.score >= 0.75, from: best.s.name } : { value: '', sure: false }
 }
 
+/** The purchase order a text names: by its full number (PO-1042, PO-2026-00012, PO-DXB-0007), else what was printed, to say so. */
+function orderIn(d: Data, text: string) {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const po = [...d.pos].sort((a, b) => b.no.length - a.no.length).find(p => new RegExp(`(^|[^A-Z0-9-])${esc(p.no)}(?![A-Z0-9-])`, 'i').test(text))
+  return { po, poNo: po?.no ?? grab(text, /\b(PO-[A-Z0-9-]*\d)\b/i)?.toUpperCase() }
+}
+
 /* ---------------- supplier tax invoice ---------------- */
 export interface BillDraft { kind: 'bill'; supplierId: Field<string>; supplierRef: Field<string>; date: Field<string>; net: Field<number>; vat: Field<number>; total: Field<number>; poId: Field<string>; account: Field<string>; memo: string; checks: string[] }
 const ACCOUNT_HINTS: [RegExp, string][] = [[/freight|clearing|shipping|container|courier|transport/i, '6200'], [/rent|lease/i, '6100'], [/dewa|sewa|addc|electricity|water/i, '6300'], [/visa|labour|immigration|emirates id/i, '6500'], [/stationery|printer|office|cleaning/i, '6700']]
@@ -62,8 +69,7 @@ export function readBill(d: Data, text: string): BillDraft {
   if (Number.isNaN(n) && !Number.isNaN(t)) n = round2(t / 1.05)
   if (Number.isNaN(v) && !Number.isNaN(n)) v = round2(n * 0.05)
   if (Number.isNaN(t) && !Number.isNaN(n)) t = round2(n + v)
-  const poNo = grab(text, /\b(PO-\d{4})\b/i)?.toUpperCase()
-  const po = poNo ? d.pos.find(p => p.no === poNo) : undefined
+  const { po, poNo } = orderIn(d, text)
   const hint = ACCOUNT_HINTS.find(([re]) => re.test(text))
   const checks: string[] = []
   if (!Number.isNaN(n + v + t) && Math.abs(round2(n + v) - t) > 0.02) checks.push(`Net ${n.toFixed(2)} + VAT ${v.toFixed(2)} does not equal the total ${t.toFixed(2)}.`)
@@ -97,10 +103,10 @@ export function postBillDraft(d: Data, b: BillDraft, by: string) {
 
 /* ---------------- supplier delivery note ---------------- */
 export interface DeliveryDraft { kind: 'delivery'; supplierId: Field<string>; poId: Field<string>; dnNo: string; date: Field<string>; lines: { sku: string; qty: number; text: string; left: number; sure: boolean }[]; checks: string[] }
-export function readDelivery(d: Data, text: string): DeliveryDraft {
+export function readDelivery(d: Data, text: string, /** the order picked on the draft, in place of the one the note names */ poId?: string): DeliveryDraft {
   const supplierId = matchSupplier(d, text)
-  const poNo = grab(text, /\b(PO-\d{4})\b/i)?.toUpperCase()
-  const po = poNo ? d.pos.find(p => p.no === poNo) : d.pos.filter(p => p.supplierId === supplierId.value && p.status !== 'Received').sort((a, b) => b.date.localeCompare(a.date))[0]
+  const named = orderIn(d, text), poNo = named.poNo
+  const po = poId ? d.pos.find(p => p.id === poId) : poNo ? named.po : d.pos.filter(p => p.supplierId === supplierId.value && p.status !== 'Received').sort((a, b) => b.date.localeCompare(a.date))[0]
   const dt = grab(text, new RegExp(`date\\s*[:\\-]?\\s*${DATE_RE}`, 'i'))
   const dn = grab(text, /(?:d\.?n\.?|delivery\s*(?:note|order))\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-/]{2,})/i) ?? ''
   const lines: DeliveryDraft['lines'] = []
@@ -120,7 +126,7 @@ export function readDelivery(d: Data, text: string): DeliveryDraft {
     else if (po && l.qty > l.left) checks.push(`${l.sku}: ${l.qty} delivered but only ${l.left} left to receive on ${po.no}.`)
   }
   if (po && po.lines.some(x => x.qty > x.received && !lines.some(l => l.sku === x.sku))) checks.push(`Not on the note: ${po.lines.filter(x => x.qty > x.received && !lines.some(l => l.sku === x.sku)).map(x => x.sku).join(', ')}. They stay open on the PO.`)
-  return { kind: 'delivery', supplierId, poId: { value: po?.id ?? '', sure: !!poNo && !!po, from: poNo }, dnNo: dn, date: { value: dt ? parseDate(dt) ?? today() : today(), sure: !!dt }, lines, checks }
+  return { kind: 'delivery', supplierId, poId: { value: po?.id ?? '', sure: !!po && (!!poNo || !!poId), from: poNo }, dnNo: dn, date: { value: dt ? parseDate(dt) ?? today() : today(), sure: !!dt }, lines, checks }
 }
 export function postDeliveryDraft(d: Data, x: DeliveryDraft, by: string) {
   const po = d.pos.find(p => p.id === x.poId.value) ?? fail('Choose the purchase order.')

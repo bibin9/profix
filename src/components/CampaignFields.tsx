@@ -33,7 +33,7 @@ export function CampaignFields({ f, setF, sent }: { f: CampaignDraft; setF: (f: 
   const cities = [...new Set(d.customers.filter(c => !c.internal).map(c => c.city))].filter(Boolean)
   const out = goesOut(f.channel), s = f.segment, seg = (x: Partial<Segment>) => setF({ ...f, segment: clean({ ...s, ...x }) })
   const narrowed = Object.keys(clean(s)).some(k => k !== 'leads'), [more, setMore] = useState(narrowed), [pop, setPop] = useState(false)
-  const tpl = useServerRead(server && out && !sent ? templatesOnServer : null, `templates:${server && out && !sent}`), templates = tpl.data?.rows.filter(t => t.channel === f.channel && (t.active || t.id === f.templateId) && (f.channel === 'Email' || t.waName)) ?? []
+  const tpl = useServerRead(server && out && !sent ? templatesOnServer : null, `templates:${server && out && !sent}`), templates = tpl.data?.rows.filter(t => !t.kind && t.channel === f.channel && (t.active || t.id === f.templateId) && (f.channel === 'Email' || t.waName)) ?? []
   const ask = JSON.stringify({ channel: f.channel, stages: f.stages, cities: f.cities, segment: clean(s) }), [asked, setAsked] = useState(ask)
   useEffect(() => { const t = setTimeout(() => setAsked(ask), 400); return () => clearTimeout(t) }, [ask])
   const reach = useServerRead(server && out && !sent ? () => reachOnServer(JSON.parse(asked) as Parameters<typeof reachOnServer>[0]) : null, `reach:${server && out && !sent}:${asked}`)

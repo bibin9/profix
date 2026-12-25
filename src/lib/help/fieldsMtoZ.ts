@@ -465,4 +465,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'name-at-meta': 'The name of the template in your WhatsApp Business account, exactly as Meta has it: small letters, numbers and underscores.',
   'narrow-it-down': 'Reach only some of the people above, such as one customer group, those who bought a product, or those who have not bought for a while.',
   'they-are': 'Whether the person behind this number is someone at a customer or one of your leads.',
+  'my-comments': 'What you want your reviewer to know about the year: what went well, and what stood in the way.',
+  'my-score': 'How well you think you did on this goal, from 1 (unsatisfactory) to 5 (outstanding). Your reviewer scores it after you.',
+  'pdf': 'Tick this when Meta approved the template with a document in its heading. The PDF of the document is then sent with the message.',
+  'send-a-test-message-to': 'A mobile number of your own. PROfix sends one message there from the company number, so you see that it arrives.',
+  'start-date': 'The day the 90-day mission visa starts. The last day is worked out from it.',
+  'worker': 'The employee who comes in, or moves, to a mission visa for this project. UAE nationals and those already on one are not listed.',
 }

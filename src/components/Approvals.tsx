@@ -55,7 +55,7 @@ const ACTION: Record<string, string> = {
   pay: 'Paid', receive: 'Received', dispatch: 'Dispatched', attach: 'Supporting document added', detach: 'Supporting document removed',
   apply_advance: 'Advance applied', credit_release: 'Released from credit hold', risk_override: 'Sold despite the credit risk', award: 'Awarded', quote: 'Quoted', open: 'Opened',
   settle: 'Settled', docs: 'Documents received', stage: 'Stage changed', transfer: 'Transfer raised', recalc: 'Recalculated', export_sif: 'WPS salary file exported',
-  submit: 'Submitted', sent: 'Sent to customer',
+  submit: 'Submitted', sent: 'Sent to customer', email: 'Emailed', whatsapp: 'Sent on WhatsApp', whatsapp_opened: 'Opened in WhatsApp to send', whatsapp_failed: 'WhatsApp did not deliver it',
   discard: 'Discarded', decide: 'Decided', return: 'Returned', hold: 'Put on hold', release: 'Released',
   'draft.save': 'Saved as draft', 'draft.edit': 'Draft changed', 'draft.delete': 'Draft deleted', 'draft.submit': 'Submitted', 'draft.submit_refused': 'Submit refused, kept as draft', amend: 'Amended',
   start: 'Started', wait: 'Waiting for customer', resume: 'Continued', resolve: 'Resolved', visit: 'Service call made', hand_over: 'Given to someone else', schedule: 'Scheduled', log: 'Logged', complete: 'Marked done', status: 'Status changed', merge: 'Merged',

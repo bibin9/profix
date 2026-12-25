@@ -128,8 +128,10 @@ export function recordSpend(d: Data, id: string, amount: number, by: string) {
 /** What the campaign brought in: enquiries tagged with it, the quotations made from them and the orders won. */
 export function campaignResults(d: Data, c: Campaign) {
   const enq = d.enquiries.filter(e => e.campaignId === c.id)
-  const qIds = new Set(d.quotations.filter(q => q.enquiryId && enq.some(e => e.id === q.enquiryId)).map(q => q.id))
-  const orders = d.salesOrders.filter(s => s.quoteId && qIds.has(s.quoteId) && s.status !== 'Cancelled')
+  const qs = d.quotations.filter(q => q.enquiryId && enq.some(e => e.id === q.enquiryId)), qIds = new Set(qs.map(q => q.id))
+  // the server names the order on its quotation (also when several quotations made one order); the sample company names the quotation on the order
+  const soIds = new Set(qs.map(q => q.soId).filter(Boolean))
+  const orders = d.salesOrders.filter(s => ((s.quoteId && qIds.has(s.quoteId)) || soIds.has(s.id)) && s.status !== 'Cancelled')
   const won = round2(orders.reduce((s, o) => s + o.lines.reduce((t, l) => t + l.qty * l.price, 0), 0))
   return { enquiries: enq.length, quotes: qIds.size, orders: orders.length, won, roi: c.spent ? round2(won / c.spent) : null, costPerEnquiry: enq.length ? round2(c.spent / enq.length) : null }
 }

@@ -107,6 +107,7 @@ import { lineCostRoutes } from './routes/linecost.js'
 import { assistRoutes } from './routes/assist.js'
 import { readBillRoutes } from './routes/readbill.js'
 import { mailRoutes } from './routes/mail.js'
+import { docWhatsAppRoutes } from './routes/docwhatsapp.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -345,6 +346,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(assistRoutes, { prefix: '/api' })
   await app.register(readBillRoutes, { prefix: '/api' })
   await app.register(mailRoutes, { prefix: '/api' })
+  await app.register(docWhatsAppRoutes, { prefix: '/api' })
   await app.register(recordRoutes, { prefix: '/api' })
   await app.register(processRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)

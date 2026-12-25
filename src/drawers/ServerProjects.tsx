@@ -14,7 +14,8 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { History } from '../components/Approvals'
 import { weekStart } from '../lib/projects'
-import { addDays, fmtAED, fmtAEDShort, fmtDate, today, cx } from '../lib/util'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, cx } from '../lib/util'
+import { RESTRICTED } from '../lib/costAccess'
 import {
   projectsOnServer, projectOnServer, projectStatusOnServer, projectTaskOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
   serviceCallsOnServer, warrantyOnServer, serviceCallOnServer, serviceStepOnServer, type SServiceCalls, type SServiceCall,
@@ -28,7 +29,7 @@ const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`
 function useProjects() {
   const { idx } = useApp()
   const [d, setD] = useState<SProjects | null>(null)
-  useEffect(() => { projectsOnServer().then(setD, () => setD({ rows: [], tasks: [], entries: [], employees: [], canCreate: false, canPost: false, seesCost: false })) }, [idx.data])
+  useEffect(() => { projectsOnServer().then(setD, () => setD({ rows: [], tasks: [], entries: [], employees: [], materials: [], canCreate: false, canPost: false, seesCost: false })) }, [idx.data])
   return d
 }
 
@@ -44,7 +45,7 @@ export function ServerProjectsList() {
   const open = all.filter(p => p.status === 'Open')
   const over = open.filter(p => (p.budgetUsed ?? 0) > p.progress + 0.15)
   const rows: Row[] = shown.map(p => ({ _id: p.id, no: p.no, name: p.name, customer: p.customerName, branch: p.branchName, billing: p.billing === 'time' ? `Time · AED ${n(p.rate)}/h` : `Fixed · ${fmtAEDShort(n(p.contractValue))}`,
-    end: p.end, progress: p.progress, hours: n(p.hours), cost: n(p.labour), budget: p.budgetUsed, billed: n(p.billed), toBill: n(p.toBill), margin: n(p.margin), status: p.status }))
+    end: p.end, progress: p.progress, hours: n(p.hours), cost: n(p.labour), materials: p.materials == null ? null : n(p.materials), budget: p.budgetUsed, billed: n(p.billed), toBill: n(p.toBill), margin: p.margin == null ? null : n(p.margin), status: p.status }))
   const cost = !!d?.seesCost
   return (
     <div>
@@ -53,7 +54,7 @@ export function ServerProjectsList() {
       <div className="kpis kpis-4">
         <Kpi testid="prj-open" label="Open projects" value={String(open.length)} sub={`${open.reduce((s, x) => s + x.tasks - x.done, 0)} tasks still to do`} icon={<FolderKanban size={18} />} onClick={() => setStatus('Open')} />
         <Kpi testid="prj-tobill" label="Ready to bill" value={fmtAEDShort(open.reduce((s, x) => s + (x.billing === 'time' ? n(x.toBill) : 0), 0))} sub="Unbilled hours on time and materials jobs" tone="blue" icon={<Receipt size={18} />} />
-        {cost && <Kpi testid="prj-margin" label="Margin so far" value={fmtAEDShort(open.reduce((s, x) => s + n(x.margin), 0))} sub={`Billed ${fmtAEDShort(open.reduce((s, x) => s + n(x.billed), 0))} against labour ${fmtAEDShort(open.reduce((s, x) => s + n(x.labour), 0))}`} tone="green" icon={<Clock size={18} />} />}
+        {cost && <Kpi testid="prj-margin" label="Margin so far" value={fmtAEDShort(open.reduce((s, x) => s + n(x.margin), 0))} sub={`Billed ${fmtAEDShort(open.reduce((s, x) => s + n(x.billed), 0))} against cost ${fmtAEDShort(open.reduce((s, x) => s + n(x.labour) + n(x.materials), 0))}`} tone="green" icon={<Clock size={18} />} />}
         {cost && <Kpi testid="prj-over" label="Cost running ahead" value={String(over.length)} sub={over.map(o => o.no).join(', ') || 'All within budget'} tone={over.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />}
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{PRJ_TABS.map(o => <button key={o} role="tab" aria-selected={status === o} className={status === o ? 'on' : ''} onClick={() => setStatus(o)}>{tStatus(o)}</button>)}</div></div>
@@ -61,7 +62,7 @@ export function ServerProjectsList() {
         cols={[{ key: 'no', label: 'Project' }, { key: 'name', label: 'Name' }, { key: 'customer', label: 'Customer' }, { key: 'branch', label: 'Branch' }, { key: 'billing', label: 'Billing' }, { key: 'end', label: 'Ends', type: 'date' },
           { key: 'progress', label: 'Tasks done', render: r => <span className="bar-cell"><span className="bar-fill" style={{ width: `${Number(r.progress) * 60}px` }} /> {pct(Number(r.progress))}</span> },
           { key: 'hours', label: 'Hours', type: 'num', total: true },
-          ...(cost ? [{ key: 'cost', label: 'Labour', type: 'aed' as const, total: true }, { key: 'budget', label: 'Budget used', render: (r: Row) => <span className={cx(Number(r.budget) > Number(r.progress) + 0.15 && 'neg')}>{pct(r.budget as number | null)}</span> }] : []),
+          ...(cost ? [{ key: 'cost', label: 'Labour', type: 'aed' as const, total: true }, { key: 'materials', label: 'Materials', type: 'aed' as const, total: true }, { key: 'budget', label: 'Budget used', render: (r: Row) => <span className={cx(Number(r.budget) > Number(r.progress) + 0.15 && 'neg')}>{pct(r.budget as number | null)}</span> }] : []),
           { key: 'billed', label: 'Billed', type: 'aed', total: true }, { key: 'toBill', label: 'Still to bill', type: 'aed', total: true },
           ...(cost ? [{ key: 'margin', label: 'Margin', type: 'aed' as const, total: true }] : []),
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
@@ -82,6 +83,7 @@ export function ServerProjectView({ id }: { id: string }) {
   noteRecent('project', id, `${p.no} · ${p.name}`, 'Project')
   const tasks = d.tasks.filter(t => t.projectId === id)
   const ts = d.entries.filter(t => t.projectId === id)
+  const mats = d.materials.filter(m => m.projectId === id)
   const byPerson = [...new Set(ts.map(t => t.empId))].map(e => { const mine = ts.filter(t => t.empId === e); return { e, name: mine[0]!.empName, h: mine.reduce((a, t) => a + n(t.hours), 0), c: mine.reduce((a, t) => a + n(t.hours) * n(t.hourly), 0) } }).sort((a, b) => b.h - a.h)
   const has = (a: string) => p.actions.includes(a)
   const status = (s: 'Open' | 'On hold' | 'Completed', msg: string) => void serverAct(() => projectStatusOnServer(p.id, s), msg)
@@ -89,14 +91,15 @@ export function ServerProjectView({ id }: { id: string }) {
     <Drawer wide title={<>{p.no} <StatusBadge status={p.status} /></>} subtitle={<>{p.name} · {p.customerName} · {p.branchName}{p.managerName ? ` · managed by ${p.managerName}` : ''}</>}
       head={<DocStepper steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(p.progress * 100)}% of tasks done`, sub: `${p.done} of ${p.tasks}`, state: p.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
       aside={<AsideBlock title="Money"><AsideRow label={p.billing === 'time' ? 'Rate' : 'Contract'}>{p.billing === 'time' ? `${fmtAED(n(p.rate))} / h` : fmtAED(n(p.contractValue))}</AsideRow><AsideRow label="Billed">{fmtAED(n(p.billed))}</AsideRow>
-        {d.seesCost && <><AsideRow label="Labour">{fmtAED(n(p.labour))}</AsideRow><AsideRow label="Margin">{fmtAED(n(p.margin))}</AsideRow><AsideRow label="Budget used">{p.budgetUsed == null ? '—' : `${Math.round(p.budgetUsed * 100)}% of ${fmtAED(n(p.budgetCost))}`}</AsideRow></>}</AsideBlock>}
-      footer={(has('log_time') || has('hold') || has('complete') || has('reopen')) ? <Actions>
+        {d.seesCost && <><AsideRow label="Labour">{fmtAED(n(p.labour))}</AsideRow><AsideRow label="Materials"><span data-testid="prj-materials-cost">{p.materials == null ? tr(RESTRICTED) : fmtAED(n(p.materials))}</span></AsideRow><AsideRow label="Margin"><span data-testid="prj-margin-so-far">{p.margin == null ? tr(RESTRICTED) : fmtAED(n(p.margin))}</span></AsideRow><AsideRow label="Budget used">{p.budgetUsed == null ? '—' : `${Math.round(p.budgetUsed * 100)}% of ${fmtAED(n(p.budgetCost))}`}</AsideRow></>}</AsideBlock>}
+      footer={(has('log_time') || has('issue') || has('hold') || has('complete') || has('reopen')) ? <Actions>
         {has('log_time') && <Btn onClick={() => openDrawer({ kind: 'time-new', projectId: p.id })} data-testid="prj-log">Log time</Btn>}
+        {has('issue') && <Btn onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue', projectId: p.id, branchId: p.branchId })} data-testid="prj-issue">Issue materials</Btn>}
         {has('hold') && <Btn disabled={busy} onClick={() => status('On hold', `${p.no} put on hold.`)} data-testid="prj-hold">Put on hold</Btn>}
         {has('reopen') && <Btn disabled={busy} onClick={() => status('Open', `${p.no} reopened.`)} data-testid="prj-reopen">Reopen</Btn>}
         {has('complete') && <Btn disabled={busy} onClick={() => status('Completed', `${p.no} completed.`)} data-testid="prj-complete">Mark completed</Btn>}
       </Actions> : undefined}>
-      {d.seesCost && (p.budgetUsed ?? 0) > p.progress + 0.15 && <p className="banner warn small" data-testid="prj-over">Labour is at {Math.round((p.budgetUsed ?? 0) * 100)}% of budget with {Math.round(p.progress * 100)}% of the tasks done.</p>}
+      {d.seesCost && (p.budgetUsed ?? 0) > p.progress + 0.15 && <p className="banner warn small" data-testid="prj-over">Cost is at {Math.round((p.budgetUsed ?? 0) * 100)}% of budget with {Math.round(p.progress * 100)}% of the tasks done.</p>}
       {p.status === 'Open' && p.tasks > p.done && d.canPost && <p className="small muted" data-testid="prj-why-open">Mark completed shows once every task is done.</p>}
       <KV items={[['Hours logged', `${n(p.hours)} (${n(p.billableHours)} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Branch (cost centre)', p.branchName], ['Still to bill', fmtAED(n(p.toBill))]]} />
       {(has('bill') || p.invoices.length > 0 || waits.length > 0) && <Section title="Bill the customer">
@@ -121,6 +124,11 @@ export function ServerProjectView({ id }: { id: string }) {
       </Section>
       <Section title="Who worked on it">
         {byPerson.length === 0 ? <p className="muted small">No time logged yet.</p> : byPerson.map(x => <div key={x.e} className="wh-row small"><span>{x.name}</span><span>{x.h} h{d.seesCost ? ` · ${fmtAED(x.c)}` : ''}</span></div>)}
+      </Section>
+      <Section title="Materials used">
+        {mats.length === 0 ? <p className="muted small" data-testid="prj-materials">No goods issued to this project yet.</p>
+          : <div className="dt-wrap"><table className="dt compact" data-testid="prj-materials"><thead><tr><th>{tr('Date')}</th><th>{tr('Stock entry')}</th><th>{tr('Item')}</th><th className="num">{tr('Qty')}</th><th className="num">{tr('Cost')}</th></tr></thead>
+            <tbody>{mats.flatMap(m => m.lines.map((l, i) => <tr key={`${m.id}-${i}`}><td>{fmtDate(m.date)}</td><td>{m.no}{m.purpose === 'receipt' && <span className="muted"> · {tr('returned')}</span>}</td><td>{l.sku} <span className="muted">{l.name}</span></td><td className="num">{fmtQty(n(String(l.qty)))}</td><td className="num">{l.value == null ? tr(RESTRICTED) : fmtAED(l.value)}</td></tr>))}</tbody></table></div>}
       </Section>
       <History docId={p.id} />
     </Drawer>
