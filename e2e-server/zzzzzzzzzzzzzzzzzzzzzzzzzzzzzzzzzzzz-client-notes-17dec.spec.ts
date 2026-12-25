@@ -89,9 +89,7 @@ test('2.1 finance: Statement on the customer profile: Ledger and Outstanding in 
   await pop.getByTestId('st-close').click()
   await expect(pop).toHaveCount(0)
   await expect(drawer(page)).toContainText('Desert Rose Interiors')
-  // the full profile has it too, and a supplier
-  await page.getByTestId('party-profile').click()
-  await expect(page.getByTestId('profile').locator('..').locator('..').getByTestId('party-statement').or(page.getByTestId('party-statement').last())).toBeVisible()
+  // and a supplier
   await page.goto('/#/masters/suppliers')
   await page.getByRole('row', { name: /Northgate Switchgear/ }).first().click()
   await page.getByTestId('party-statement').click()

@@ -996,7 +996,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To correct an approved sheet, click Reopen.', see: 'Its timesheet entries are taken back. Hours already invoiced to the customer cannot be reopened.' },
     ] },
     { title: 'Send the month to payroll', clicks: [
-      { do: 'Under Manpower by site, check the man-days, overtime and labour cost for each site, then click Update attendance for payroll.', see: 'Absences (half a day for H) and overtime go to the Attendance screen and the next payroll run. Work on a rest day counts as overtime.' },
+      { do: 'Under Manpower by site, check the man-days, overtime and labour cost for each site, then click Update attendance for payroll.', see: 'Absences (half a day for H) and overtime go to the Attendance screen and the next payroll run. Days before the first check-in or muster of a person are not absences. Work on a rest day counts as overtime.' },
     ] },
   ], mistakes: ['Leaving sheets waiting approval at month end: only approved sheets count for attendance and project cost.', 'Marking a worker present on two sites the same day: a full day on one site leaves only a half day free on another, and two full days are refused.', 'Mustering after the month\'s payroll is approved: the month is locked by then.'], flows: ['muster'], terms: ['Site muster', 'Overtime', 'Punching machine'] },
   'hr:devices': { purpose: 'Fingerprint and face attendance devices at the warehouses and on project sites. Import a device\'s punch log and each person\'s day becomes a check-in, first punch in and last punch out, feeding late arrivals, overtime, the site muster and payroll.', steps: [
@@ -1019,7 +1019,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Send the month to payroll', clicks: [
       { do: 'Under Month from check-ins, check the days absent, late arrivals and overtime for each person.' },
-      { do: 'Click Update attendance for payroll.', see: 'The Attendance screen and the next payroll run use these numbers: unpaid absence is deducted and overtime paid at 1.25×.' },
+      { do: 'Click Update attendance for payroll.', see: 'The Attendance screen and the next payroll run use these numbers: unpaid absence is deducted and overtime paid at 1.25×. Days before the first check-in or muster of a person are not absences.' },
     ] },
     { title: 'Bill site hours', clicks: [
       { do: 'Check-ins made on a project site are listed under Site hours. Click Add to timesheet.', see: 'The hours go on the project as billable time.' },
@@ -1552,7 +1552,7 @@ const COMBINE_RULES: Click = { do: 'Only documents of one customer or supplier, 
 const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>> = {
   'sales:quotations': { steps: [
     { title: 'Customer orders several quotations at once: one sales order', clicks: [
-      { do: 'Open the customer (Masters › Accounts › Customers, click the name, then Profile) and click One order from quotations, or click New sales order and choose the customer.', see: 'With two or more sent, still valid quotations, a blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
+      { do: 'Open the customer (Masters › Accounts › Customers, click the name) and click One order from quotations, or click New sales order and choose the customer.', see: 'With two or more sent, still valid quotations, a blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
       { do: 'Click One order from quotations. Check Ship from, tick the quotations (the box in the header ticks all) and type the customer\'s order number in Customer reference.', see: 'Order net adds up the ticked quotations.' },
       { do: 'Click Make sales order.', see: 'One order with the lines of every ticked quotation. Each quotation shows Accepted and the order number in the Sales order column.' },
       COMBINE_RULES,
@@ -1600,7 +1600,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
   ], mistakes: ['Receiving the full ordered quantity on every line without counting: type what really came.'], flows: ['combine-buying'], terms: ['Pending documents'] },
   'finance:bills': { steps: [
     { title: 'One supplier invoice for several orders or goods receipts', clicks: [
-      { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill received orders together. Or click New bill on Match a purchase order and choose an order of that supplier.', see: 'The note says how many orders have goods received and not yet billed.' },
+      { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name) and click Bill received orders together. Or click New bill on Match a purchase order and choose an order of that supplier.', see: 'The note says how many orders have goods received and not yet billed.' },
       { do: 'Tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
       { do: 'On each line: lower Bill now if they billed part; change Unit price if they charged a different price. Type the price before discount: the order\'s discount comes over by itself.' },
       { do: 'Type the Supplier invoice no. (Save stays grey without it) and check the net after order discounts against their invoice before VAT.' },

@@ -18,7 +18,7 @@ import { useState } from 'react'
 import { ItemDrawer, TransferNew, TransferView, PONew, POView, SONew, SOView, InvoiceView, OpeningView } from './Docs'
 import { OlderDoc } from './OlderDoc'
 import { DealView, DealNew } from './Deals'
-import { ProfileView } from './Profile'
+import { PartyPage } from './Profile'
 import { LeadView, LeadForm, ActivityForm } from './Crm'
 import { LeadImport, LeadMerge } from './CrmLeads'
 import { CustomerMerge } from './CustomerMore'
@@ -40,7 +40,7 @@ import { DepositView } from './Deposit'
 import { OrderAdvanceNew } from './OrderAdvance'
 import { PostingDraftView, DraftLoader } from './PostingDraft'
 import { CountEdit } from './StockCount'
-import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, LocationEdit, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
+import { ItemForm, PartyForm, WarehouseForm, BranchForm, LocationEdit, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
 const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'quote-edit', 'enquiry-new', 'enquiry-edit', 'po-new', 'journal-new', 'transfer-new', 'transfer-request-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new', 'count-new'])
@@ -176,8 +176,9 @@ function one(d: DrawerSpec, k: string) {
     case 'prn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PRNNew poId={d.poId} draft={x} />}</DraftLoader> : <PRNNew key={k} poId={d.poId} />
     case 'invoice': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <InvoiceView id={d.id} draft={x} />}</DraftLoader> : <InvoiceView key={k} id={d.id} />
     case 'opening': return <OpeningView key={k} id={d.id} />
-    case 'party': return <PartyView key={k} type={d.type} id={d.id} />
-    case 'profile': return <ProfileView key={k} of={d.of} />
+    case 'party': return <PartyPage key={k} type={d.type} id={d.id} />
+    // a link to a "profile" is turned into the one page when it is opened (lib/recordPage); this keeps one that was not
+    case 'profile': return d.of.type === 'items' ? <ItemDrawer key={k} sku={d.of.id} /> : <PartyPage key={k} type={d.of.type} id={d.of.id} />
     case 'party-new': return <PartyForm key={k} type={d.type} pick={d.pick} typed={d.typed} trn={d.trn} />
     case 'party-edit': return <PartyForm key={k} type={d.type} id={d.id} />
     case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} typed={d.typed} />

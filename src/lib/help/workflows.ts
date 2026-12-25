@@ -252,7 +252,7 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'When a customer has two or more documents waiting for the same next step, put them on one new document: several quotations into one sales order, several orders on one delivery note, several orders or delivery notes on one tax invoice, and one receipt for several invoices. Each order keeps its own delivered and invoiced quantities. Only documents of one branch, one store and one currency go together; the others are shown greyed with the reason. The note only appears when two or more are pending and your role may make the document.',
     steps: [
       { title: 'Several quotations into one sales order (Sales, Owner)', screen: 'sales:orders', clicks: [
-        { do: 'Open the customer (Masters › Accounts › Customers, click the name, then Profile) and click Sales order, or click New sales order and choose the customer.', see: 'A blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
+        { do: 'Open the customer (Masters › Accounts › Customers, click the name) and click Sales order, or click New sales order and choose the customer.', see: 'A blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
         { do: 'Click One order from quotations. Check Ship from, tick the quotations (the header box ticks all) and type the customer\'s order number in Customer reference.', see: 'Order net adds up the ticked quotations.' },
         { do: 'Click Make sales order.', see: 'The order opens with the lines of every ticked quotation; each quotation shows Accepted and links to it.' },
         { do: 'The order is confirmed and holds the stock. If it shows On credit hold, the customer is over their credit limit (or an approval is needed): the Owner or Finance Manager types a reason and clicks Release credit hold.', see: 'The order becomes Confirmed and stock is reserved.' },
@@ -289,7 +289,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click Save, then Submit on the draft.', see: 'One goods receipt lists every order it covers and the order line of each item.' },
       ] },
       { title: 'Several orders or goods receipts on one bill (Finance, Owner)', screen: 'finance:bills', clicks: [
-        { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill, or start a new bill and choose its order.', see: 'The note says how many orders have goods received and not billed.' },
+        { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name) and click Bill, or start a new bill and choose its order.', see: 'The note says how many orders have goods received and not billed.' },
         { do: 'Click Bill received orders together and tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
         { do: 'Lower Bill now if they billed part; change Unit price if they charged a different price. Type the Supplier invoice no.', see: 'The net after order discounts should match the supplier\'s invoice before VAT.' },
         { do: 'Click Save, then Submit on the draft.', see: 'One bill; each order shows it in its progress bar and linked documents.' },

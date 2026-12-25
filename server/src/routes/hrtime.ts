@@ -17,7 +17,7 @@ import { checkFields } from '../masterFields.js'
      minutes after the start is late, hours beyond the shift are overtime.
    - A muster is the foreman's roll call of a site's crew: present, half day or absent, overtime on a full day only. HR
      submits it, an approver (HR post) approves it, and its hours go on the project's timesheet.
-   - Approved musters rule their day; otherwise a check-in counts. "Update attendance" writes the month's absence, late
+   - Approved musters rule their day; otherwise a check-in counts. Absence counts from a person's first check-in or muster. "Update attendance" writes the month's absence, late
      arrivals and overtime into the attendance that payroll reads. Payroll approved for a month locks the update, the
      musters and device imports for that month; people still clock in and out (as in the prototype).
    - A punching machine's log (file or pasted) becomes check-ins: first punch in, last punch out; importing twice is safe. */
@@ -107,6 +107,13 @@ async function monthFacts(tx: Tx, p: Principal, month: string, on: string, only?
   const leaves = await leavesIn(tx, p.companyId, ms, me_)
   const staff = new Map((await staffOf(tx, p)).map(e => [e.id, e]))
   const who = [...new Set([...chk.map(c => c.empId), ...must.map(m => m.empId)])].filter(id => staff.has(id) && (!only || only.includes(id)))
+  // a person is on check-in from their first day in it, at the door or on an approved muster: earlier days are nobody's record,
+  // so they are not absences (client, 25 Dec). Someone with a day in an earlier month counts from the 1st, as before.
+  const first = new Map((await tx.query<{ empId: string; day: string }>(
+    `SELECT x.emp_id AS "empId", to_char(min(x.d),'YYYY-MM-DD') AS day FROM (
+       SELECT emp_id, work_date AS d FROM checkin WHERE company_id=$1 AND emp_id = ANY($2)
+       UNION ALL SELECT l.emp_id, s.work_date FROM muster_line l JOIN muster_sheet s ON s.company_id=l.company_id AND s.id=l.sheet_id WHERE l.company_id=$1 AND s.status='Approved' AND l.emp_id = ANY($2)
+     ) x GROUP BY x.emp_id`, [p.companyId, who])).rows.map(r => [r.empId, r.day]))
   const last = me_ < on ? me_ : on
   return who.map(empId => {
     const e = staff.get(empId)!
@@ -114,6 +121,7 @@ async function monthFacts(tx: Tx, p: Principal, month: string, on: string, only?
     let workDays = 0, absent = 0, leave = 0, present = 0, mustered = 0, ot = 0
     for (let day = ms; day <= last; day = addDays(day, 1)) {
       if (day < e.joinDate) continue
+      if (day < (first.get(empId) ?? ms) && !onLeave(leaves, empId, day)) continue
       const lines = must.filter(m => m.empId === empId && m.date === day)
       const m = lines.length ? { share: Math.min(1, lines.reduce((t, l) => t + MARK_DAY[l.mark], 0)), ot: lines.reduce((t, l) => t + (l.mark === 'A' ? 0 : Number(l.ot)), 0) } : undefined
       const c = mine.find(x => x.date === day)

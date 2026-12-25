@@ -58,7 +58,7 @@ test('owner: a double is merged; what moves and what stays is shown first', asyn
 })
 test('the merged customer opens from the one that stayed, starts nothing new, and its order is delivered, invoiced and paid', async ({ page }) => {
   await signIn(page, 'layla'); await profile(page, keep.id); await page.getByTestId('merged-from').getByRole('button').first().click()
-  await expect(page.getByTestId('merged-into')).toContainText(keep.name); for (const b of ['party-merge', 'active-on', 'party-new-invoice', 'party-new-deal']) await expect(page.getByTestId(b)).toHaveCount(0)
+  await expect(page.getByTestId('merged-into')).toContainText(keep.name); for (const b of ['party-merge', 'active-on', 'profile-new-invoice', 'party-new-deal']) await expect(page.getByTestId(b)).toHaveCount(0)
   await shot(page, 'owner-merged-customer')
   await page.goto('/#/sales/quotations'); await page.getByTestId('quote-new').or(page.getByTestId('quote-first')).first().click(); await expect(page.getByTestId('qn-customer').locator(`option[value="${keep.id}"]`)).toHaveCount(1); await expect(page.getByTestId('qn-customer').locator(`option[value="${gone.id}"]`)).toHaveCount(0)
   await post(`/api/sales-orders/${so}/deliver`, { date: day(0) })
@@ -66,8 +66,8 @@ test('the merged customer opens from the one that stayed, starts nothing new, an
   const inv = await post(`/api/sales-orders/${so}/invoice`, { date: day(0) }), invId = inv.id ?? inv.invoice?.id
 
   await profile(page, keep.id); await expect(page.getByTestId('merged-from')).toContainText('AED 252.00 still due')
-  await panel(page, { kind: 'party', type: 'customers', id: gone.id }); await expect(page.getByTestId('party-receive')).toBeVisible(); expect(invId).toBeTruthy()
-  await page.getByTestId('party-receive').click(); await expect(page.getByTestId('rcpt-customer')).toHaveValue(gone.id); await expect(page.getByTestId('rcpt-invoices')).toBeVisible(); await shot(page, 'owner-receive-from-merged')
+  await panel(page, { kind: 'party', type: 'customers', id: gone.id }); await expect(page.getByTestId('profile-receive')).toBeVisible(); expect(invId).toBeTruthy()
+  await page.getByTestId('profile-receive').click(); await expect(page.getByTestId('rcpt-customer')).toHaveValue(gone.id); await expect(page.getByTestId('rcpt-invoices')).toBeVisible(); await shot(page, 'owner-receive-from-merged')
   await page.getByTestId('rcpt-invoices').getByRole('checkbox').first().check(); await page.getByTestId('rcpt-save').click(); await expect(page.getByText(/RCT-/).first()).toBeVisible()
   await expect.poll(async () => { const r = await (await api.get(`/api/sales-invoices/${invId}`)).json(); return Number(r.total) - Number(r.paid) }).toBe(0)
 })

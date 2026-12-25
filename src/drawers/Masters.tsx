@@ -1,39 +1,24 @@
-import { SuggestionPanel } from '../components/Suggestions'
-import { CustomerSummary } from '../components/CrmWriting'
-import { ContactEdit } from '../components/ContactFields'
-import { ConversationPanel } from '../components/Conversation'
-import { CustomerTickets } from './Tickets'
-import { stageLabel } from '../lib/stages'
-import { tStatus, t as tx, tf } from '../lib/i18n'
-import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
+import { t as tx, tf } from '../lib/i18n'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
-import { customerRating } from '../lib/ratings'
-import { Attachments, usePendingFiles } from '../components/Attachments'
-import { ActiveToggle } from '../components/ActiveState'
-import { KeptChange, MasterApproval } from '../components/MasterApproval'
-import { keptItem, keptParty, salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, branchEditOnServer, warehouseEditOnServer, contraOnServer, linkPartyOnServer, partyStageOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, unlinkPartyOnServer, warehouseOnServer } from '../lib/server'
-import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../lib/counterparts'
-import { scorecards } from '../lib/quality'
-import { GradeChip } from './Docs'
+import { usePendingFiles } from '../components/Attachments'
+import { KeptChange } from '../components/MasterApproval'
+import { keptItem, keptParty, salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, branchEditOnServer, warehouseEditOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, warehouseOnServer } from '../lib/server'
+import { syncCounterpart } from '../lib/counterparts'
 import { ss } from '../lib/tenants'
 import { useRef, useState } from 'react'
-import { CustomFieldsSection } from '../components/Customize'
 import { useApp } from '../lib/store'
-import { addBranch, addItem, addParty, addWarehouse, customerDiscount, customerExposure, customerGroupOf, customerPriceList, dealValue, invoiceBalance, updateItem, updateParty } from '../lib/engine'
-import { contacts } from '../lib/crm'
+import { addBranch, addItem, addParty, addWarehouse, updateItem, updateParty } from '../lib/engine'
 import { findPartyDupes } from '../lib/partyDupes'
-import { ActivityPanel } from './Crm'
-import { MergeButton, MergedNote } from './CustomerMore'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
-import { MasterSelect, WrapSelect } from '../components/MasterSelect'
+import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
 import { CustomerGroupForm } from '../pages/CustomerGroups'
 import { Trash2 } from 'lucide-react'
-import type { AccountType, Data, Item, ItemUnit, LeadStage, Party } from '../lib/types'
-import { Drawer, Field, Section, StatusBadge, KV, Modal, missingFields } from '../components/ui'
+import type { AccountType, Data, Item, ItemUnit, Party } from '../lib/types'
+import { Drawer, Field, Section, Modal, missingFields } from '../components/ui'
 import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { FormJump, FormSeg, type JumpSeg } from '../components/FormSegments'
 import { CategorySelect } from '../components/CategorySelect'
@@ -44,25 +29,21 @@ import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
-import { PartyStart } from './PartyStart'
-import { StatementButton } from './PartyStatement'
-import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
 import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { callingCode, followCallingCode } from '../lib/callingCodes'
-import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState, partyShownName } from '../lib/partyRules'
-import { LicenceWarning, PartyFinance } from './PartyFinance'
+import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState } from '../lib/partyRules'
 import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
-import { allowedCurrencies, currencyOptions } from '../lib/currency'
+import { currencyOptions } from '../lib/currency'
 import { AllowedCurrencies } from '../components/AllowedCurrencies'
 import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
-import { NEW_CUSTOMER_STAGE, customerStage } from '../lib/partyStage'
-import { nationalPhone, phoneShown } from '../lib/phone'
-import { CustomerPrices } from '../pages/CustomerPrices'
+import { NEW_CUSTOMER_STAGE } from '../lib/partyStage'
+import { nationalPhone } from '../lib/phone'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
@@ -484,9 +465,6 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
   </>
 }
 
-const STAGES: LeadStage[] = ['Lead', 'Qualified', 'Customer', 'Inactive']
-/** BRD BR-05: lead stage is left off the customer profile (it stays on the record and in CRM). */
-const SLIM_CUSTOMER = true
 export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 'suppliers'; id?: string; pick?: string; typed?: string; trn?: string }) {
   const { idx, act, openDrawer, closeDrawer, setPicked, user, can, server, serverAct, toast } = useApp()
   const done = useMasterDone()
@@ -939,80 +917,6 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     </Drawer>
   )
 }
-/** On a customer: its people, deals and the activity timeline (Zoho-style account view). */
-function CustomerCrm({ id }: { id: string }) {
-  const [fix, setFix] = useState<ReturnType<typeof contacts>[number] | null>(null)
-  const { idx, openDrawer, can } = useApp()
-  const people = contacts(idx.data).filter(c => c.partyType === 'customer' && c.partyId === id)
-  const deals = idx.data.deals.filter(x => x.customerId === id).sort((a, b) => b.created.localeCompare(a.created))
-  return <>
-    <SuggestionPanel about={{ kind: 'customer', id }} />
-    <CustomerSummary about={{ kind: 'customer', id }} />
-    <Section title={tf('Deals ({n})', { n: deals.length })}>
-      {deals.length ? <table className="dt"><thead><tr><th>{tx('Deal')}</th><th>{tx('Stage')}</th><th>{tx('Owner')}</th><th>{tx('Expected close')}</th><th className="num">{tx('Value')}</th></tr></thead>
-        <tbody>{deals.slice(0, 10).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'deal', id: x.id })}><td className="link">{x.no} · {x.title}</td><td><StatusBadge status={stageLabel(idx.data, x.stage)} /></td><td>{x.owner}</td><td>{fmtDate(x.expectedClose)}</td><td className="num">{fmtAED(dealValue(x))}</td></tr>)}</tbody></table>
-        : <p className="muted small">{tx('No deals yet.')}</p>}
-    </Section>
-    <Section title={tf('Contacts ({n})', { n: people.length })}>
-      {people.length ? <ul className="plain">{people.map(c => <li key={c.id}><b>{c.name}</b>{c.role ? `, ${c.role}` : ''}{c.primary ? ' · main contact' : ''} · {c.phone || c.email}{c.lastContact ? ` · last contact ${fmtDate(c.lastContact)}` : ''}{can('crm', 'create') && <> <button type="button" className="btn btn-sm btn-edit" onClick={() => setFix(c)} data-testid={`cust-con-edit-${c.id}`}>Edit</button></>}</li>)}</ul> : <p className="muted small">{tx('No contacts yet. Add them under Masters › Contacts.')}</p>}
-    </Section>
-    <ActivityPanel kind="customer" id={id} />
-    <CustomerTickets id={id} />
-    <ConversationPanel about={{ kind: 'customer', id }} />
-    {fix && <ContactEdit c={fix} onClose={() => setFix(null)} />}
-  </>
-}
-export function PartyView({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
-  const { idx, openDrawer, act, server, serverAct, can } = useApp()
-  // an inactive one still opens: its documents, balance and history stay
-  const p = (type === 'customers' ? idx.customers : idx.suppliers).get(id)
-  if (!p) return <Drawer title="Not found"><p>This record no longer exists.</p></Drawer>
-  const invs = type === 'customers' ? idx.data.invoices.filter(i => i.customerId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
-  const pos = type === 'suppliers' ? idx.data.pos.filter(x => x.supplierId === id).sort((a, b) => b.date.localeCompare(a.date)) : []
-  const bal = invs.reduce((s, i) => s + invoiceBalance(i), 0)
-  return (
-    <Drawer wide del={{ type: type === 'customers' ? 'customer' : 'supplier', id: p.id }} title={<><span className="party-title-name" title={partyShownName(p)}>{partyShownName(p)}</span> {type === 'customers' && <StatusBadge status={customerStage(p, invs.length > 0 || idx.data.salesOrders.some(so => so.customerId === id))} />}</>} subtitle={`${p.code} · ${p.city}`}
-      footer={<Actions><Btn variant="primary" onClick={() => openDrawer({ kind: 'party-edit', type, id })}>Edit details</Btn>
-        <Btn onClick={() => openDrawer({ kind: 'profile', of: { type, id } })} data-testid="party-profile">Profile</Btn>
-        <StatementButton side={type === 'customers' ? 'customer' : 'supplier'} id={p.id} />
-        {type === 'customers' && !p.inactive && <Btn perm={['crm', 'create']} onClick={() => openDrawer({ kind: 'deal-new', preset: { customerId: id } })} data-testid="party-new-deal">New deal</Btn>}
-        {type === 'customers' && !p.inactive && <Btn perm={['sales', 'create']} onClick={() => openDrawer({ kind: 'invoice-new', customerId: id })} data-testid="party-new-invoice">New invoice</Btn>}
-        {type === 'customers' && bal > 0 && <Btn perm={['finance', 'post']} onClick={() => openDrawer({ kind: 'receipt-new', customerId: id })} data-testid="party-receive">Receive payment</Btn>}
-        {type === 'suppliers' && !p.inactive && <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'bill-new', supplierId: id })}>New bill</Btn>}
-        {type === 'customers' && <MergeButton p={p} />}
-        <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></Actions>}>
-      {server && <MasterApproval kind={type === 'customers' ? 'customer' : 'supplier'} id={p.id} />}
-      <PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} />
-      {type === 'customers' && <MergedNote p={p} />}
-      {/* BRD v1.3 BR-81 and BR-82: the trade licence warning, then balance (Dr/Cr), open orders and advances */}
-      <LicenceWarning expiry={p.tradeLicenceExpiry} />
-      <PartyFinance side={type} id={p.id} />
-      <KV items={[['Contact', p.contact], ['Phone', phoneShown(p.phone, p.phoneCode)], ['Email', p.email], ['TRN', p.trn || '—'], ['Credit terms', tf('{n} days', { n: p.creditDays })], ...(type === 'customers' && allowedCurrencies(p) ? [['Allowed currencies', <span key="ac" data-testid="party-allowed-view">{allowedCurrencies(p)!.join(', ')}</span>] as [string, React.ReactNode]] : []), ...(type === 'customers' ? [['Balance due', <b key="b">{fmtAED(bal)}</b>] as [string, React.ReactNode], ['Credit limit', p.creditLimit ? `${fmtAED(p.creditLimit)} · ${fmtAED(Math.max(0, p.creditLimit - customerExposure(idx.data, p.id)))} available` : 'No limit'] as [string, React.ReactNode], ...(server ? [['Customer group', customerGroupOf(idx.data, p.id)?.name ?? 'None'] as [string, React.ReactNode]] : []), ['Price list', `${customerPriceList(idx.data, p.id)?.list.name ?? 'Standard selling'}${customerPriceList(idx.data, p.id)?.group ? ` (${tx('from the group')})` : ''}`] as [string, React.ReactNode], ['Default discount', customerDiscount(idx.data, p.id) ? `${customerDiscount(idx.data, p.id)}%${p.defaultDiscount ? '' : ` (${tx('from the group')})`}` : 'None'] as [string, React.ReactNode], ...(p.salesRep ? [['Salesperson', idx.data.employees.find(e => e.id === p.salesRep)?.name ?? ''] as [string, React.ReactNode]] : []), ['Salesman', salesmenOf(idx.data).find(m => m.id === (p.salesmanId ?? salesmenOf(idx.data).find(x => x.empId === p.salesRep)?.id))?.name ?? 'None'] as [string, React.ReactNode]] : [])]} />
-      {type === 'suppliers' && (p.bankName || p.bankAccountNo || p.iban) && <Section title="Bank details"><div data-testid="party-bank-view"><KV items={[['Bank', p.bankName || '—'], ['Account name', p.bankAccountName || '—'], ['Account number', p.bankAccountNo || '—'], ['IBAN', p.iban || '—'], ['SWIFT / BIC', p.swift || '—']]} /></div></Section>}
-      {type === 'customers' ? <CustomerRatingSection id={p.id} /> : <SupplierRatingSection id={p.id} />}
-      {/* BRD BR-05: a customer no longer offers "Also a supplier"; one already linked still shows its combined balance */}
-      {(type === 'suppliers' || p.counterpartId) && <CounterpartSection type={type} id={p.id} />}
-      {type === 'customers' && !SLIM_CUSTOMER && <Section title="Lead stage">
-        <div className="seg" role="group" aria-label="Lead stage">{STAGES.map(s => <button key={s} className={p.stage === s ? 'on' : ''} onClick={() => server ? void serverAct(() => partyStageOnServer(id, s), `Stage set to ${s}.`) : act(d => updateParty(d, 'customers', id, { stage: s }), `Stage set to ${s}.`)}>{tStatus(s)}</button>)}</div>
-      </Section>}
-      {type === 'customers' && <Section title={tf('Invoices ({n})', { n: invs.length })}>
-        {invs.length ? <table className="dt"><thead><tr><th>{tx('Invoice')}</th><th>{tx('Date')}</th><th>{tx('Due')}</th><th className="num">{tx('Total')}</th><th className="num">{tx('Balance')}</th></tr></thead>
-          <tbody>{invs.slice(0, 15).map(i => <tr key={i.id} className="clickable" onClick={() => openDrawer({ kind: 'invoice', id: i.id })}><td className="link">{i.no}</td><td>{fmtDate(i.date)}</td><td>{fmtDate(i.dueDate)}</td><td className="num">{fmtAED(i.total)}</td><td className="num">{fmtAED(invoiceBalance(i))}</td></tr>)}</tbody></table>
-          : <p className="muted">No invoices yet.</p>}
-      </Section>}
-      {type === 'customers' && <CustomerCrm id={p.id} />}
-      {/* BR-103: the customer's own fixed prices, with + New in a popup */}
-      {type === 'customers' && server && (can('sales', 'view') || can('finance', 'view')) && <Section title="Prices"><CustomerPrices customerId={p.id} /></Section>}
-      {type === 'suppliers' && <Section title={tf('Purchase orders ({n})', { n: pos.length })}>
-        <table className="dt"><thead><tr><th>{tx('PO')}</th><th>{tx('Date')}</th><th>{tx('Status')}</th></tr></thead>
-          <tbody>{pos.slice(0, 15).map(x => <tr key={x.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: x.id })}><td className="link">{x.no}</td><td>{fmtDate(x.date)}</td><td><StatusBadge status={x.status} /></td></tr>)}</tbody></table>
-      </Section>}
-      <Attachments docType={type === 'customers' ? 'customer' : 'supplier'} docId={p.id} canAdd={can('crm', 'create') || can(type === 'customers' ? 'sales' : 'procurement', 'create')} />
-      <CustomFieldsSection doctype={type === 'customers' ? 'customer' : 'supplier'} id={p.id} perm={['crm', 'create']} />
-    </Drawer>
-  )
-}
-
 export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }) {
   const { idx, act, closeDrawer, prefs, setPicked, server, serverAct, toast } = useApp()
   const done = useMasterDone()
@@ -1289,80 +1193,6 @@ export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: 
   )
 }
 
-/** Customer rating from their own history: grade, score parts and what to do. */
-function CustomerRatingSection({ id }: { id: string }) {
-  const { idx } = useApp()
-  const r = customerRating(idx.data, id)
-  const parts: [string, number, number][] = [['Pays on time', r.parts.onTime, 40], ['Nothing long overdue', r.parts.overdue, 25], ['Margin', r.parts.margin, 20], ['Few returns', r.parts.returns, 10], ['Buys regularly', r.parts.regular, 5]]
-  return <Section title="Rating from their history">
-    <div data-testid="party-rating">
-      <p><GradeChip r={r} /> <span className="small">{r.advice}</span></p>
-      <table className="dt compact-table"><tbody>{parts.map(([l, v, max]) => <tr key={l}><td>{l}</td><td className="num">{v} / {max}</td></tr>)}<tr><td><b>Score</b></td><td className="num"><b>{r.score} / 100</b></td></tr></tbody></table>
-      <p className="small muted">{r.invoices} invoice{r.invoices === 1 ? '' : 's'}{r.paidOnTimePct !== null ? ` · ${r.paidOnTimePct}% paid on time` : ''}{r.avgDaysLate ? ` · on average ${Math.round(r.avgDaysLate)} days late` : ''}{r.marginPct !== null ? ` · margin ${r.marginPct}%` : ''}{r.returnsPct ? ` · returns ${r.returnsPct}%` : ''}</p>
-      {r.reasons.length > 0 && <ul className="plain small">{r.reasons.map(x => <li key={x}>{x}</li>)}</ul>}
-    </div>
-  </Section>
-}
-function SupplierRatingSection({ id }: { id: string }) {
-  const { idx } = useApp()
-  const c = scorecards(idx.data).find(x => x.supplierId === id)
-  return <Section title="Rating from their history">
-    <div data-testid="party-rating">{c ? <p><span className={cx('pchip grade-chip', c.grade === 'D' ? 'grade-neg' : c.grade === 'C' ? 'grade-warn' : 'grade-pos')} data-testid="grade-chip">{tf('Rated {grade} · {score}', { grade: c.grade, score: c.score })}</span> <span className="small">{supplierRatingLine(c)}</span></p>
-      : <p className="small muted">{tx('No purchase orders in the last 12 months, so no rating yet.')}</p>}</div>
-  </Section>
-}
-
-/** A customer that is also a supplier: link the two records, one combined balance, and set one off against the other. */
-function CounterpartSection({ type, id }: { type: 'customers' | 'suppliers'; id: string }) {
-  const { idx, act, user, can, openDrawer, server, serverAct } = useApp()
-  const d = idx.data
-  const p = d[type].find(x => x.id === id)!
-  // on the server, linking creates or changes a record on both sides, so it needs create rights for customers and for suppliers
-  const canLink = server ? (can('crm', 'create') || can('sales', 'create')) && (can('crm', 'create') || can('procurement', 'create')) : can('crm', 'create')
-  const otherType = type === 'customers' ? 'suppliers' : 'customers'
-  const otherLabel = otherType === 'suppliers' ? 'supplier' : 'customer'
-  const nb = netBalance(d, type, id)
-  const [linkOpen, setLinkOpen] = useState(false)
-  const [linkTo, setLinkTo] = useState('')
-  const [setOff, setSetOff] = useState<{ amount: string; date: string; note: string } | null>(null)
-  const sameName = d[otherType].filter(x => !x.counterpartId && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())
-  const contras = (d.contras ?? []).filter(c => nb && c.customerId === nb.customer.id)
-  // round 8: said in the reader's language (the supplier panel read English in Arabic)
-  const cpw = counterpartWords(otherType)
-  if (!nb) return <Section title={tx(cpw.ask)}>
-    <p className="small muted">{tf(cpw.why, { name: p.name })}</p>
-    {sameName.length > 0 && <p className="small" data-testid="cp-hint">{tx(cpw.same)} <b>{sameName[0].code} · {sameName[0].name}</b>.</p>}
-    {canLink && !linkOpen && <Btn onClick={() => { setLinkTo(sameName[0]?.id ?? ''); setLinkOpen(true) }} data-testid="cp-link">{tx(cpw.also)}</Btn>}
-    {linkOpen && <Modal title={cpw.also} onClose={() => setLinkOpen(false)} actions={<>
-      <Btn onClick={() => setLinkOpen(false)}>Cancel</Btn>
-      <Btn variant="primary" data-testid="cp-link-save" onClick={() => { if (server) { const nm = d[otherType].find(x => x.id === linkTo)?.name; void serverAct(() => linkPartyOnServer(type, id, linkTo || undefined), () => linkTo ? `Linked to the ${otherLabel} ${nm}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`).then(r => { if (r) setLinkOpen(false) }); return } let o = ''; if (act(dd => { o = linkCounterpart(dd, type, id, user.id, linkTo || undefined).name }, () => linkTo ? `Linked to the ${otherLabel} ${o}.` : `${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record created and linked.`)) setLinkOpen(false) }}>Link</Btn></>}>
-      <Field label={`${otherLabel[0].toUpperCase() + otherLabel.slice(1)} record`} helpId="linked-party-record"><WrapSelect value={linkTo} onChange={e => setLinkTo(e.target.value)} data-testid="cp-link-to">
-        <option value="">Create a new {otherLabel} with the same details</option>
-        {d[otherType].filter(x => !x.counterpartId).map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</WrapSelect></Field>
-    </Modal>}
-  </Section>
-  const other = type === 'customers' ? nb.supplier : nb.customer
-  return <Section title={tx(cpw.combined)}>
-    <div data-testid="cp-balance">
-      <p className="small">{tx(cpw.linked)} <button className="link" onClick={() => openDrawer({ kind: 'party', type: otherType, id: other.id })} data-testid="cp-open">{other.code} · {other.name}</button></p>
-      <KV items={[['They owe us (receivable)', fmtAED(nb.receivable)], ['We owe them (payable)', fmtAED(nb.payable)], ['Net', <b key="n" data-testid="cp-net">{nb.summary}</b>]]} />
-      <div className="inline-form">
-        {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}
-        {canLink && contras.length === 0 && <button className="link small" onClick={() => server ? void serverAct(() => unlinkPartyOnServer(type, id), 'Unlinked.') : act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">{tx('Unlink')}</button>}
-      </div>
-      {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>{tx('Contra')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th>{tx('Journal')}</th></tr></thead>
-        <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{c.journalNo ?? d.journals.find(j => j.id === c.journalId)?.no}</td></tr>)}</tbody></table>}
-    </div>
-    {setOff && <Modal title="Set off receivable against payable" onClose={() => setSetOff(null)} actions={<>
-      <Btn onClick={() => setSetOff(null)}>Cancel</Btn>
-      <Btn variant="primary" data-testid="cp-contra-save" onClick={() => { if (server) { void serverAct(() => contraOnServer({ partyId: nb.customer.id, amount: Number(setOff.amount), date: setOff.date, notes: setOff.note }), r => `Contra ${r.docNo} posted: AED ${Number(r.amount).toFixed(2)} set off.`).then(r => { if (r) setSetOff(null) }); return } let no = ''; if (act(dd => { no = postContra(dd, { customerId: nb.customer.id, amount: Number(setOff.amount), date: setOff.date, note: setOff.note }, user.id).no }, () => `Contra ${no} posted: AED ${Number(setOff.amount).toFixed(2)} set off.`)) setSetOff(null) }}>Post contra</Btn></>}>
-      <p className="small">Clears the oldest invoices of {nb.customer.name} against the oldest bills of {nb.supplier.name}, and posts Dr Accounts Payable, Cr Accounts Receivable. At most {fmtAED(nb.canSetOff)}.</p>
-      <Field label="Amount (AED)"><input type="number" min={0} max={nb.canSetOff} step={0.01} value={setOff.amount} onChange={e => setSetOff({ ...setOff, amount: e.target.value })} data-testid="cp-contra-amount" /></Field>
-      <Field label="Date"><input type="date" value={setOff.date} onChange={e => setSetOff({ ...setOff, date: e.target.value })} /></Field>
-      <Field label="Note"><input value={setOff.note} onChange={e => setSetOff({ ...setOff, note: e.target.value })} placeholder="e.g. Agreed with their accounts team" /></Field>
-    </Modal>}
-  </Section>
-}
 
 /** A new salesman by name, from a salesman dropdown ("+ New salesman") or Masters › Salesmen (UAT 8 Dec). On the server
  *  they do not sign in: sales are credited to them all the same. Someone who should sign in is added as a user first. */
