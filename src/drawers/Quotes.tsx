@@ -33,6 +33,7 @@ import { audit, quoteChecks, sendQuote, setQuotePrice, rulesOf } from '../lib/ap
 import type { Data, LineUnit } from '../lib/types'
 const rulesMin = (d: Data) => rulesOf(d).minMarginPct / 100
 import { addDays, fmtAED, fmtDate, fmtQty, today, currencyCode } from '../lib/util'
+import { allowedCurrencies } from '../lib/currency'
 import { fail } from '../lib/engine'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { EmailButton } from '../components/EmailDoc'
@@ -184,6 +185,8 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   const [fxp, setFxp] = useState<FxPick>(() => from?.fx ? { currency: from.fx.currency, rate: String(from.fx.rate) } as FxPick : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
+  // what is saved: the currency picked, the home one included (the server would put the billing currency on it otherwise)
+  const saveFx = lineFx ?? { currency: currencyCode(), rate: 1 }
   // client answer 15 Dec (4.2): the tax code is chosen on each quoted line, to quote the right VAT; it goes on to the order
   const taxCodes = useTaxCodes()
   const custVat = (cid?: string) => idx.data.customers.find(c => c.id === cid)?.vatTreatment
@@ -200,7 +203,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
     if (server && editing) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
       void serverAct(() => updateQuoteOnServer(editing.id, { customerId: editing.customerId, branchId, wh: f.wh, date: editing.date, validDays, version: editing.version ?? 1,
-        lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx }),
+        lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: saveFx }),
         r => r.status === 'draft' ? `${editing.no} changed. It is still a draft.` : `${editing.no} changed. Send it to the customer again.`).then(r => { if (r) openDrawer({ kind: 'quote', id: editing.id }, true) })
       return
     }
@@ -208,13 +211,13 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
       const e = open.find(x => x.id === enq)
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
-        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), draft, validDays }),
+        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), draft, validDays, fx: saveFx }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft from ${e.no}. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted from ${e.no}. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: lineFx, draft, validDays, ...(revising ? { revises: revising.id } : {}) }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: saveFx, draft, validDays, ...(revising ? { revises: revising.id } : {}) }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
@@ -239,7 +242,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
       </div>}
       {mode === 'enquiry' ? <>
         <div className="form-grid" style={{ marginTop: 12 }}>
-          <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency} testid="qn" />
+          <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId)))} testid="qn" />
           {expiryField}
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
@@ -256,7 +259,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
           <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer" disabled={!!from}><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
           <Field label="Customer asked by"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-          <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} testid="qn" />
+          <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === f.customerId))} kept={from ? from.fx?.currency ?? currencyCode() : undefined} testid="qn" />
           {expiryField}
         </div>
         <LineEditor side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />

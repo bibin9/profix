@@ -188,7 +188,7 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { unapproved?: boolean; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
+interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; allowedCurrencies?: string[]; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
@@ -239,7 +239,7 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   ...(i.pictureId ? { pictureId: i.pictureId } : {}), ...(i.familyPictureId ? { familyPictureId: i.familyPictureId } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays, ...(p.unapproved ? { unapproved: true } : {}), ...(p.mergedInto ? { mergedInto: p.mergedInto, ...(p.mergedOn ? { mergedOn: p.mergedOn } : {}) } : {}),
-  ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}),
+  ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}), ...(p.allowedCurrencies?.length ? { allowedCurrencies: p.allowedCurrencies } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
   ...(p.address ? { address: p.address } : {}), ...(p.address2 ? { address2: p.address2 } : {}), ...(p.state ? { state: p.state } : {}), ...(p.poBox ? { poBox: p.poBox } : {}), ...(p.postalCode ? { postalCode: p.postalCode } : {}),
@@ -1114,10 +1114,10 @@ const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != nu
 export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean; validDays?: number; dealId?: string; /** the quotation this is a new version of */ revises?: string }) =>
   // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
   // BRD 20 Dec (BR-104): draft saves it as a draft; left out, it is submitted (ready to send)
-  api<SQuote & { autoSubmit?: AutoSubmit }>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}), ...(q.draft ? { draft: true } : {}), ...(q.validDays ? { validDays: q.validDays } : {}), ...(q.dealId ? { dealId: q.dealId } : {}), ...(q.revises ? { revises: q.revises } : {}) })
+  api<SQuote & { autoSubmit?: AutoSubmit }>('POST', '/quotations', { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), lines: quoteLinesBody(q.lines), ...saleFx(q.fx), ...(q.draft ? { draft: true } : {}), ...(q.validDays ? { validDays: q.validDays } : {}), ...(q.dealId ? { dealId: q.dealId } : {}), ...(q.revises ? { revises: q.revises } : {}) })
 /** BRD 20 Dec (BR-105): change a quotation that is not accepted or declined; customer and branch stay, validity keeps its length. */
 export const updateQuoteOnServer = (id: string, q: { customerId: string; branchId: string; wh?: string; date: string; validDays: number; version: number; lines: QLineIn[]; fx?: { currency: string; rate: number } }) =>
-  api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...(q.fx && q.fx.currency !== currencyCode() ? { fx: { currency: q.fx.currency, rate: String(q.fx.rate) } } : {}) })
+  api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...saleFx(q.fx) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
 const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; ownerId?: string; branchId?: string | null; wh?: string; campaignId?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
@@ -1129,8 +1129,8 @@ export const updateEnquiryOnServer = (id: string, e: Parameters<typeof enquiryBo
 export const submitEnquiryOnServer = (id: string) => api<{ id: string; docNo: string }>('POST', `/enquiries/${id}/submit`, {})
 export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
 /** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
-export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[]; draft?: boolean; validDays?: number }) {
-  const q = await quotationOnServer({ validDays: e.validDays, customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines, draft: e.draft })
+export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[]; draft?: boolean; validDays?: number; fx?: DFx }) {
+  const q = await quotationOnServer({ fx: e.fx, validDays: e.validDays, customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines, draft: e.draft })
   await api('POST', `/enquiries/${e.id}/quoted`, { quoteId: q.id })
   return q
 }
@@ -1285,6 +1285,8 @@ export function partyBody(p: Omit<Party, 'id' | 'code'>) {
     category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}),
     // the billing currency picked on the form (round 3, 13 Dec: it was not sent, so a new party always got the base currency)
     ...(p.currency ? { currency: p.currency } : {}),
+    // the currencies the customer may be sold in (25 Dec); blank = any
+    ...('allowedCurrencies' in p ? { allowedCurrencies: p.allowedCurrencies ?? [] } : {}),
     ...(p.costCentre !== undefined ? { costCentre: p.costCentre } : {}), ...(p.fields ? { attrs: p.fields } : {}),
     // the customer's own salesman (UAT review F07): blank clears it
     ...('salesmanId' in p ? { salesmanId: p.salesmanId || null } : {}),
@@ -1396,6 +1398,9 @@ const lineTotals = (l: { net?: string; vat?: string }) => (l.net != null && l.va
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
 const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
+/** The same on a sale, where the home currency picked on the form is sent too: left out, the server takes the customer's
+ *  billing currency, so AED picked for a customer billed in EUR was saved in EUR (25 Dec). */
+const saleFx = (fx: DFx) => (fx?.currency === currencyCode() ? { fx: { currency: fx.currency, rate: '1' } } : fxBody(fx))
 /** Lines as sent to the server since the financial review (9 Dec): the list price with the line discount % as given; the server works out every amount. */
 // BRD v1.3, stream E: a tax code chosen on the line goes with it; without one the server gives the item's (as before)
 const pctLine = (l: { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })
@@ -1434,7 +1439,7 @@ export function serverPreview(ls: ScreenLine[], docDisc = 0, vatRate = 0.05) {
 export async function directInvoiceOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; fx?: DFx; saleType?: 'cash' | 'credit' }) {
   // one call: the invoice and its delivery together, so short stock refuses both and nothing is left half done.
   // Round 2: Not tagged on the form goes as null, so the invoice has no salesman (not the user who posted it)
-  return api<{ id: string; docNo: string; actions: string[]; delivery?: { id: string; docNo: string } }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...fxBody(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), salesmanId: p.salesmanId || null, ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
+  return api<{ id: string; docNo: string; actions: string[]; delivery?: { id: string; docNo: string } }>('POST', '/sales-invoices', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), deliver: true, ...saleFx(p.fx), ...(p.riskReason ? { riskReason: p.riskReason } : {}), salesmanId: p.salesmanId || null, ...(p.saleType === 'cash' ? { saleType: 'cash' } : {}) })
 }
 /** Finance or the Owner releases an order on credit hold; the reason goes in the audit trail. */
 /** PROfix concept (20 Dec): Submit on a draft order. Through the approval flow when one applies; over the credit limit the
@@ -1534,7 +1539,7 @@ export async function salesOrderOnServer(p: { customerId: string; wh: string; da
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
   // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
   const ref = (p.customerRef ?? '').trim()
-  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...fxBody(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
+  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc), ...saleFx(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
   // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later (21 Dec: unless Process Setup switches the draft off)
   if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit }
   let c: { status: string }

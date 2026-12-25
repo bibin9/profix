@@ -3,6 +3,7 @@
  * fields) and what the details panel shows, in sections. Every value comes from the record as loaded; a value the
  * record does not have shows as "Not set", never a made-up one. Every field names who may see it, by the same module
  * permissions the rest of the app uses: sales staff never see cost, and bank details stay with Finance. */
+import { allowedCurrencies } from '../currency'
 import type { Index } from '../engine'
 import { invoiceBalance, key } from '../engine'
 import { billBalance } from '../accounting'
@@ -173,7 +174,7 @@ function partyPreview(c: PreviewCtx, side: 'customer' | 'supplier', id: string):
   const place = [p.address, p.address2, p.city, p.state, p.country].filter(Boolean).join(', ')
   const sections: PreviewSection[] = [{ id: 'overview', title: 'Overview', rows: [
     { label: 'Code', value: p.code }, { label: cust ? 'Company name' : 'Name', value: p.name },
-    { label: 'TRN', value: v(p.trn) }, { label: 'Currency', value: p.currency || 'AED' },
+    { label: 'TRN', value: v(p.trn) }, { label: 'Currency', value: p.currency || 'AED' }, ...(allowedCurrencies(p) ? [{ label: 'Allowed currencies', value: allowedCurrencies(p)!.join(', ') }] : []),
     ...(cust ? [{ label: 'Credit limit', value: p.creditLimit ? c.fmtMoney(p.creditLimit) : 'No limit' }] : []),
     { label: 'Status', value: status.label },
   ] }]
