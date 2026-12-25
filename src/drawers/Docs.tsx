@@ -28,9 +28,12 @@ import { compound, compoundHint, factorOf, nestedLabel, unitDef, unitPrice, unit
 import { MasterSelect } from '../components/MasterSelect'
 import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
-import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate, type FxPick } from './Fx'
+import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxKept, fxPick, pickRate, type FxPick } from './Fx'
 import { allowedCurrencies, fmtFx } from '../lib/currency'
 import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Banknote, Package, Clock, Award } from 'lucide-react'
+import { FactGroups, PageOutput, TxFilter, TxTable, filled, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
+import { listName } from '../components/ListSelect'
+import type { Data, Item, Movement } from '../lib/types'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
@@ -158,10 +161,34 @@ const WhSelect = ({ value, onChange, label, exclude, testid, disabled, others = 
 }
 
 /* =================== ITEM =================== */
+const MOVE_LABEL: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST_IN: 'Stock entry in', ADJUST_OUT: 'Stock entry out' }
+/** Everything on an item's record, in groups; what is empty is left out, but a tax code and a reorder level always show. */
+function itemFacts(d: Data, it: Item, taxName?: string): FactGroup[] {
+  const pct = it.taxCode ? [it.taxCode, taxName].filter(Boolean).join(' · ') : ''
+  const kind = it.kind === 'service' ? 'Service' : it.kind === 'nonstock' ? 'Non-stock item' : 'Stock item'
+  const parent = it.variantOf ? d.items.find(x => x.sku === it.variantOf) : undefined
+  return [
+    // 14 Dec (owner's ask): the item's description, wherever the item is viewed
+    ['Item', filled([['SKU', it.sku], ['Name', it.name], ['Description', it.description], ['What it is', kind], ['Category', itemCatPath(d, it)], ['Stock group', it.catId ? '' : it.group], ['Brand', it.brand], ['Variant of', parent ? `${parent.sku} · ${parent.name}` : it.variantOf],
+      ...Object.entries(it.attrs ?? {}).map(([k, v]): [string, string] => [k, v]),
+      ['Division', it.division], ['Department', it.department], ['Item type', it.itemType], ['Colour', it.color], ['Finish', it.finish], ['Size', it.size], ['Cost centre', listName(d, 'cost_centre', it.costCentre)],
+      ...(d.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('item')).map((l): [string, string] => [l.label, listName(d, l.list, it.fields?.[l.list])])])],
+    ['Codes and tax', filled([['Barcode', it.barcode], ["Maker's code (alias)", it.partNumber], ['Old code (alias)', it.oldCode], ['HS code', it.hsCode], ['Country of origin', it.origin && tx(countryName(it.origin))], ['Tax code', pct]])],
+    ['Prices and units', filled([['List price', fmtAED(it.price)], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : ''], ['Stock unit', it.uom], ['Buy in', it.buyUom ?? it.uom], ['Sell in', it.sellUom ?? it.uom]])],
+    ['Stock rules', it.kind ? [] : filled([['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Shelf / bin', it.bin], ['Batches', it.batchTracked ? 'Yes' : 'No'], ['Expiry dates', it.hasExpiry ? 'Yes' : ''], ['Shelf life', it.shelfLifeDays ? tf('{n} days', { n: it.shelfLifeDays }) : ''], ['Serial numbers', it.serialTracked ? ['Yes', it.serialPrefix].filter(Boolean).join(' · ') : 'No']])],
+  ]
+}
+/** The one page of an item: what it is with its stock and prices under the name, every detail on file, stock by location, and
+ *  every movement and order (client, 25 Dec: "keep only one and add complete details"). */
 export function ItemDrawer({ sku }: { sku: string }) {
   const { idx, openDrawer, navigate, setReportState, prefs, setPrefs, markDemo, can, server } = useApp()
   const st = useStock()
   const it = idx.items.get(sku)
+  const d = idx.data
+  // every movement of the item, each opening its own document
+  const moveDoc = (m: Movement): DrawerSpec => serverMoveDoc(d, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : { kind: 'opening', id: m.docId })
+  const moves = useTransactions(idx.sorted.filter(m => m.sku === sku).reverse().map((m): TxRow => ({ date: m.date, kind: MOVE_LABEL[m.kind] ?? m.kind, no: m.docNo, ref: m.refNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) })))
+  const taxCodes = useTaxCodes()
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
   useEffect(() => { if (sku === 'LED-12') markDemo('item') }, [sku, markDemo])
   if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
@@ -174,14 +201,12 @@ export function ItemDrawer({ sku }: { sku: string }) {
   // a transfer is the next step only when another location has stock that is not reserved for orders
   const freeFrom = target ? best(target.w.id) : undefined
   const canMove = !target || (freeFrom?.available ?? 0) > 0
-  const history = idx.sorted.filter(m => m.sku === sku).slice(-14).reverse()
   const avg = avgCostAsOf(idx, sku, today())
   const openLedger = () => {
     setReportState('ledger', s => ({ ...s, filters: { ...defaultFilters(), ...s.filters, sku, category: 'all', group: 'all', brand: 'all', segment: null }, viewId: null }))
     setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' }))
     navigate({ module: 'reports', page: 'ledger' })
   }
-  const kindLabel: Record<string, string> = { OPENING: 'Opening', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return', RETURN_IN: 'Sales return', ADJUST_IN: 'Stock entry in', ADJUST_OUT: 'Stock entry out' }
   const tr = it.batchTracked || it.serialTracked ? tracking(idx) : null
   const lots = tr?.lots.filter(l => l.sku === sku) ?? []
   const units = tr?.units.filter(u => u.sku === sku && u.wh) ?? []
@@ -191,24 +216,31 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const buys = idx.data.pos.filter(po => po.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const margin = it.price ? (it.price - avg) / it.price : 0
   const noCost = costRestricted(idx.data)
-  const tabLabel = { moves: 'Recent movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
+  const tabLabel = { moves: 'Movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
   const coming = openPOLines(idx.data, sku)
+  const cost = noCost ? tx(RESTRICTED) : fmtAED(avg)
+  const tiles: [string, string][] = [...(it.kind ? [] : [['On hand', `${fmtQty(totOn)} ${it.uom}`], ['Available', `${fmtQty(totAvail)} ${it.uom}`], ['On order', `${fmtQty(onOrderQty(d, sku))} ${it.uom}`]] as [string, string][]), ['Average cost', cost], ['List price', fmtAED(it.price)], ...(it.kind ? [] : [['Value at cost', noCost ? tx(RESTRICTED) : fmtAED((totOn - totAhead) * avg)] as [string, string]])]
+  const facts = itemFacts(d, it, taxCodes?.find(c => c.code === it.taxCode)?.name)
   return (
-    <Drawer wide del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={<>{it.barcode ? `Barcode ${it.barcode} · ` : ''}{itemCatPath(idx.data, it)} · Unit {it.uom}{it.hsCode ? ` · HS ${it.hsCode}` : ''}{it.origin ? ` · Origin ${countryName(it.origin)}` : ''}</>}
+    <Drawer full del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={[it.barcode && `Barcode ${it.barcode}`, itemCatPath(d, it), it.brand, `Unit ${it.uom}`, it.hsCode && `HS ${it.hsCode}`, it.origin && `Origin ${countryName(it.origin)}`].filter(Boolean).join(' · ')}
       head={<div className="item-head" data-testid="item-head">
+        {!it.kind && <><div><span>{tx('On hand')}</span><b data-testid="item-head-onhand">{fmtQty(totOn)} {it.uom}</b></div>
+        <div><span>{tx('Available')}</span><b data-testid="item-head-available">{fmtQty(totAvail)} {it.uom}</b></div></>}
         {/* a withheld cost is not a zero cost: no average cost, margin or value worked out from it (costAccess.ts) */}
         <div><span>Average cost</span>{noCost ? <b className="muted" data-testid="item-avg-restricted">{tx(RESTRICTED)}</b> : <b>{fmtAED(avg)}</b>}</div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
         <div><span>Margin at list</span>{noCost ? <b className="muted" data-testid="item-margin-restricted">{tx(RESTRICTED)}</b> : it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title="Set a list price to see the margin" data-testid="item-margin-none">No price</b>}</div>
-        <div><span>Reorder level</span><b>{it.reorderLevel} {it.uom}</b></div>
+        {!it.kind && <div><span>Reorder level</span><b>{it.reorderLevel} {it.uom}</b></div>}
         {it.minPrice ? <div><span>Bottom price</span><b data-testid="item-bottom">{fmtAED(it.minPrice)}</b></div> : null}
-        <div className="item-flags">{low.length ? <span className="flag flag-red">Low at {low.length} location{low.length === 1 ? '' : 's'}</span> : <span className="flag flag-green">Stock healthy</span>}<span className="flag">Sold</span><span className="flag">Purchased</span><span className="flag">Stock tracked</span>{it.batchTracked && <span className="flag">Batch{it.shelfLifeDays ? `, ${it.shelfLifeDays}-day shelf life` : ''}</span>}{it.serialTracked && <span className="flag">Serial numbers</span>}{it.paper && <span className="flag" data-testid="item-paper-flag">{it.paper.gsm} gsm · {it.paper.widthCm} × {it.paper.lengthCm} cm · {paperFacts(it.paper).reamKg} kg a ream</span>}{it.uoms?.map(u => <span key={u.uom} className="flag">{nestedLabel(it, u)}</span>)}</div>
+        <div className="item-flags">{it.kind ? <span className="flag">{tx(it.kind === 'service' ? 'Service' : 'Non-stock item')}</span> : low.length ? <span className="flag flag-red">Low at {low.length} location{low.length === 1 ? '' : 's'}</span> : <span className="flag flag-green">Stock healthy</span>}<span className="flag">Sold</span><span className="flag">Purchased</span>{!it.kind && <span className="flag">Stock tracked</span>}{it.batchTracked && <span className="flag">Batch{it.shelfLifeDays ? `, ${it.shelfLifeDays}-day shelf life` : ''}</span>}{it.serialTracked && <span className="flag">Serial numbers</span>}{it.paper && <span className="flag" data-testid="item-paper-flag">{it.paper.gsm} gsm · {it.paper.widthCm} × {it.paper.lengthCm} cm · {paperFacts(it.paper).reamKg} kg a ream</span>}{it.uoms?.map(u => <span key={u.uom} className="flag">{nestedLabel(it, u)}</span>)}</div>
       </div>}
-      aside={<>
+      aside={(!it.kind || itemAttrRows(d, it).length > 0 || (server && !!pictureOf(it))) && <>
         {/* BR-59: the item's picture (or its family's), with a larger preview on click */}
         {server && pictureOf(it) && <AsideBlock title="Picture"><div className="item-pic-aside" data-testid="item-view-picture"><ItemThumb sku={sku} size={150} />{!it.pictureId && <p className="small muted">{tx('Product family picture')}</p>}</div></AsideBlock>}
         {/* the values its category asks for (GSM 80, Size A3), so they are seen without opening Edit */}
         {itemAttrRows(idx.data, it).length > 0 && <AsideBlock title="Attributes"><div data-testid="item-view-attrs">{itemAttrRows(idx.data, it).map(([k, v]) => <AsideRow key={k} label={k}>{v}</AsideRow>)}</div></AsideBlock>}
+        {/* a service or non-stock item is never counted: no stock position, and no table of zeros below (25 Dec) */}
+        {!it.kind && <>
         <AsideBlock title="Stock position">
           <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}<AheadNote qty={totAhead} testid="item-ahead" /></AsideRow>
           <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>
@@ -221,6 +253,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <AsideBlock title="Stocked at">
           <div className="aside-chips">{rows.filter(r => stocked.has(r.w.id)).map(r => <span key={r.w.id}>{r.w.name.replace(' Warehouse', '')}</span>)}</div>
         </AsideBlock>
+        </>}
       </>}
       footer={<Actions>
         {/* an inactive item takes no new documents: only its history, and switching it back on; a service or non-stock item
@@ -232,16 +265,16 @@ export function ItemDrawer({ sku }: { sku: string }) {
         }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
         {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.net, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
-        <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
         {/* round 8: the standard secondary button (border and padding), like the buttons beside it */}
-        <Btn onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>
+        <Btn icon={<Pencil size={16} />} perm={['inventory', 'create']} onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>
+        <PageOutput item title={`${it.sku} · ${it.name}`} sub={[itemCatPath(d, it), `Unit ${it.uom}`, it.barcode && `Barcode ${it.barcode}`].filter(Boolean).join(' · ')} tiles={tiles} groups={[...facts, ['Attributes', itemAttrRows(d, it)]]} rows={moves.shown} />
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
+      <div className="profile" data-testid="profile">
       {server && <MasterApproval kind="item" id={it.sku} />}
-      {/* 14 Dec (owner's ask): the item's description, wherever the item is viewed */}
-      {it.description && <p className="item-view-desc" data-testid="item-view-desc"><span className="muted small">{tx('Description')}</span><br />{it.description}</p>}
-      {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul><button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button></div> })()}
-      <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
+      {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul>{can('inventory', 'create') && <button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button>}</div> })()}
+      <Section title="Details"><FactGroups groups={facts} testid="item-details" /></Section>
+      {!it.kind && <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
         <table className="dt" data-testid="item-stock-table">
           <thead><tr><th>{tx('Warehouse')}</th><th className="num">{tx('On hand')}</th><th className="num">{tx('Available')}</th><th className="num">{tx('In transit')}</th>{!!it.uoms?.length && <th className="num">{tx('In packs')}</th>}<th style={{ width: '26%' }}>{tx('Level')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{rows.map(r => {
@@ -256,7 +289,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
               </tr>)
           })}</tbody>
         </table>
-      </Section>
+      </Section>}
       {/* client notes 17 Dec (3.1): no stock-by-branch graph on the item profile; the warehouse table above has the figures */}
       {coming.length > 0 && <Section title={`On order (${coming.length} open purchase order${coming.length === 1 ? '' : 's'})`}>
         <table className="dt compact-table on-order-table" data-testid="item-on-order-table"><thead><tr><th>{tx('Order')}</th><th>{tx('Supplier')}</th><th>{tx('Deliver to')}</th><th>{tx('Raised')}</th><th>{tx('Expected')}</th><th className="num">{tx('Still to come')}</th></tr></thead>
@@ -271,15 +304,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
       {lots.length > 0 && <Section title={`Batches in stock (${lots.length})`}><table className="dt compact-table" data-testid="item-lots"><thead><tr><th>{tx('Batch')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th>{tx('Expires')}</th></tr></thead>
         <tbody>{lots.sort((a, b) => (a.expiry ?? '9999').localeCompare(b.expiry ?? '9999')).map(l => <tr key={l.batch + l.wh}><td>{l.batch}</td><td>{idx.whs.get(l.wh)?.name}</td><td className="num">{fmtQty(l.qty)}</td><td>{l.expiry ? <>{fmtDate(l.expiry)}{l.expiry < today() ? <span className="bad-text"> · expired</span> : daysBetween(today(), l.expiry) <= 60 ? <span className="bad-text"> · {daysBetween(today(), l.expiry)} days left</span> : null}</> : 'No expiry'}</td></tr>)}</tbody></table></Section>}
       {units.length > 0 && <Section title={`Serial numbers in stock (${units.length})`}><p className="small serial-list" data-testid="item-serials">{units.slice(0, 24).map(u => <span key={u.serial} className="chip">{u.serial} <span className="muted">· {idx.whs.get(u.wh!)?.name}</span></span>)}{units.length > 24 ? <span className="muted"> and {units.length - 24} more</span> : null}</p></Section>}
-      <Section title={tabLabel[tab]} actions={<div className="seg" role="tablist" aria-label="Item activity">{(['moves', 'sales', 'buys'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={cx('seg-btn', tab === k && 'on')} onClick={() => setTab(k)} data-testid={`item-tab-${k}`}>{tabLabel[k].replace('Recent ', '').replace(/^./, c => c.toUpperCase())}</button>)}</div>}>
-        {tab === 'moves' && <table className="dt">
-          <thead><tr><th>{tx('Date')}</th><th>{tx('Document')}</th><th>{tx('Movement')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></tr></thead>
-          <tbody>{history.map(m => (
-            <tr key={m.id} className="clickable" onClick={() => openDrawer(serverMoveDoc(idx.data, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : { kind: 'opening', id: m.docId }))}>
-              <td>{fmtDate(m.date)}</td><td><span className="link">{m.docNo}</span> <span className="muted small">{m.refNo !== m.docNo ? m.refNo : ''}</span></td><td>{kindLabel[m.kind]}</td><td>{idx.whs.get(m.wh)?.name}</td>
-              <td className={`num ${m.qty < 0 ? 'neg' : 'pos'}`}>{m.qty > 0 ? '+' : ''}{fmtQty(m.qty)}</td>
-            </tr>))}</tbody>
-        </table>}
+      <Section title={tab === 'moves' ? `${tx('Movements')} (${moves.rows.length})` : tabLabel[tab]} actions={<>{tab === 'moves' && <TxFilter of={moves} />}<div className="seg" role="tablist" aria-label="Item activity">{(['moves', 'sales', 'buys'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={cx('seg-btn', tab === k && 'on')} onClick={() => setTab(k)} data-testid={`item-tab-${k}`}>{tx(tabLabel[k])}</button>)}</div></>}>
+        {tab === 'moves' && <TxTable of={moves} item />}
         {tab === 'sales' && <table className="dt">
           <thead><tr><th>{tx('Date')}</th><th>{tx('Order')}</th><th>{tx('Customer')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{sales.length ? sales.map(so => { const l = so.lines.find(x => x.sku === sku)!; return (
@@ -295,6 +321,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       </Section>
       <Attachments docType="item" docId={it.sku} canAdd={can('inventory', 'create')} />
       <CustomFieldsSection doctype="item" id={it.sku} perm={['inventory', 'create']} />
+      </div>
     </Drawer>
   )
 }
@@ -550,7 +577,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     const share = gross - lineDisc > 0 ? ln * orderDisc / (gross - lineDisc) : 0
     return t + round2((ln - share) * (rateOf(taxCodes, code) ?? VAT_RATE))
   }, 0)) : net * VAT_RATE
-  const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => amendPo ? fxKept(amendPo.fx) : fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
   const buy = useBuyChecks(wh, lines.map(l => l.sku))
@@ -874,7 +901,11 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const seesMargin = useSeesMargin()
   const costs = useLineCosts(seesMargin ? lines.map(l => l.sku) : [])
   const outlook = useStockOutlook(wh, lines.filter(l => !idx.items.get(l.sku)?.kind).map(l => l.sku))
-  const [fxp, setFxp] = useState<FxPick>(() => pdf.fxp ?? fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
+  // an order being changed, or made from a quotation, opens in its own currency and rate (25 Dec: it opened in the customer's
+  // billing currency). Only a new or draft order can take another: a confirmed one, and an accepted quotation, keep theirs
+  const madeFrom = amendSo ?? quote
+  const fxFixed = server && (amendSo ? amendSo.status === 'Confirmed' : !!quote)
+  const [fxp, setFxp] = useState<FxPick>(() => pdf.fxp ?? (madeFrom ? fxKept(madeFrom.fx) : undefined) ?? fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // what is saved: the currency picked, the home one included (the server would put the billing currency on it otherwise)
   const saveFx = lineFx ?? { currency: currencyCode(), rate: 1 }
@@ -964,7 +995,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) }))
   const saveOnServer = (thenInvoice: boolean, draft = false) => {
     const reason = riskReason.trim() || undefined
-    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo }),
+    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo, fx: saveFx }),
       r => 'stillDraft' in r && r.stillDraft ? `Sales order ${r.docNo} changed. It is still a draft: Submit it from the order when it is ready.` : r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true, declines, accepted),
@@ -1074,7 +1105,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
               <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} {...keptDate(postingDraft)} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">{tx('Choose warehouse…')}</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
-              <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} allowed={allowedCurrencies(cust)} testid="so" /></dd>
+              <dt>Currency</dt><dd>{fxFixed ? <span className="muted" data-testid="so-currency-kept">{lineFx ? <>{lineFx.currency} {lineFx.rate} · {tx(amendSo ? 'rate kept from the order' : 'rate kept from the quotation')}</> : currencyCode()}</span>
+                : <CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} allowed={allowedCurrencies(cust)} kept={madeFrom ? madeFrom.fx?.currency ?? currencyCode() : undefined} testid="so" />}</dd>
               {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label="Customer LPO number" title="The customer's own purchase order number. It prints on the order and goes on its invoices." data-testid="so-lpo" /></dd></>}
               <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
               {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
@@ -1184,6 +1216,9 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const canDeliver = flow ? (so.saleOrder ? flow.actions.includes('deliver_invoice') && !dnWaits : dnNext) && sellOk && !invWaits : canInvoice && dnOk
   const ahead = !!flow && invoicesFirst(so)
   const partOk = flow ? dnNext || canInvoice || canDeliver : canInvoice
+  // the order can still be changed: nothing delivered or invoiced. A service or non-stock line is always ready to invoice, so
+  // only a stock line says by it that goods went out (25 Dec: an order with a service line had no Edit order button)
+  const nothingGone = !!flow && flow.lines.every(l => !l.delivered && !l.invoiced && (l.kind !== 'stock' || !(l.toInvoice - (l.ahead ?? 0))))
   const toInvoiceDelivered = flow ? flow.lines.some(l => l.kind === 'stock' && l.toInvoice - (l.ahead ?? 0) > 0.00001) : false
   // round 6: on the server the invoice follows the delivery: before goods go out, Create invoice is not offered in the footer
   // (Create delivery note and Deliver and invoice together are); a service-only order still invoices straight away
@@ -1259,7 +1294,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       // BR-93 (client list, 15 Dec): Edit and Print side by side at the top. Edit only while the order can still be changed
       // (nothing delivered or invoiced, 10 Dec rule); Print while the order is not cancelled.
       top={<>
-        {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && !!flow && flow.lines.every(l => !l.delivered && !(l.toInvoice - (l.ahead ?? 0))) && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
+        {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && nothingGone && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
         {so.status !== 'Cancelled' && <Btn icon={<Printer size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Print order</Btn>}
         {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfix once the company's mail account is set up */}
         {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" vars={() => { const c = idx.customers.get(so.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: so.no, date: fmtDate(so.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}

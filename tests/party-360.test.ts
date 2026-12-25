@@ -200,8 +200,9 @@ test('360 view: in Arabic, with counts in the right form, and only on customers 
   assert.equal(tCount(14, 'day', 'days'), '14 days')
   assert.equal(tf('Show all {n}', { n: 9 }), 'Show all 9')
   const profile = readFileSync(new URL('../src/drawers/Profile.tsx', import.meta.url), 'utf8')
-  assert.match(profile, /\(of\.type === 'customers' \|\| of\.type === 'suppliers'\) && <Party360 /, 'items have no 360 view')
-  assert.ok(profile.indexOf('<Party360') > profile.indexOf('profile-tiles') && profile.indexOf('<Party360') < profile.indexOf('title="Details"'), 'after the tiles, before Details')
+  assert.doesNotMatch(readFileSync(new URL('../src/drawers/Docs.tsx', import.meta.url), 'utf8'), /<Party360 /, 'items have no 360 view')
+  // 25 Dec: the complete details come first on the one page, so the 360 view follows the tiles and comes before Transactions
+  assert.ok(profile.indexOf('<Party360') > profile.indexOf('profile-tiles') && profile.indexOf('<Party360') < profile.indexOf('<Transactions '), 'after the tiles, before Transactions')
 })
 
 test('buying pattern: one purchase a day counts once, the average gap over twelve months, and late only when well over it', () => {

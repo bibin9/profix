@@ -184,9 +184,8 @@ test('buttons a role cannot use are not shown: finance has no New invoice; sales
   await page.keyboard.press('Escape')
   await page.goto('/#/inventory/items')
   await page.getByRole('row', { name: /LED-12/ }).first().click()
-  await page.getByTestId('item-profile').click()
   await expect(page.getByTestId('profile-print')).toBeVisible()
-  await expect(page.getByTestId('profile-edit')).toHaveCount(0)
+  await expect(page.getByTestId('item-edit-btn')).toHaveCount(0)
 })
 
 test('owner: screens that cannot save on the server yet are left out of the menus, the Transactions hub and the feature list; a link to one says so; Bank Rules stays', async ({ page }) => {

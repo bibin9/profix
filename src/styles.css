@@ -2320,6 +2320,21 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .profile-tile > b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .profile-facts > div { display: contents; }
 .profile-tile > b.neg { color: var(--red, #b91c1c); }
+/* One page per customer, supplier and item (25 Dec): how to reach them right under the name, and every detail in groups */
+.contact-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 24px; margin: 0; }
+.contact-strip > div { min-width: 0; }
+.contact-strip > .contact-wide { grid-column: 1 / -1; }
+.contact-strip dt { display: flex; align-items: center; gap: 6px; color: var(--muted, #64748b); font-size: 12.5px; }
+.contact-strip dt svg { flex: none; }
+.contact-strip dd { margin: 1px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.contact-strip dd .muted { font-weight: 400; }
+.drawer-full .drawer-strip { padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
+.fact-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 18px 32px; padding: 4px 0 6px; }
+.fact-group { min-width: 0; }
+.fact-group h4 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+.profile-main { display: flex; flex-direction: column; min-width: 0; }
+@media (max-width: 600px) { .contact-strip { grid-template-columns: 1fr 1fr; gap: 8px 14px; } }
+.profile [data-seg] { scroll-margin-top: 56px; }
 
 /* Home page search: the same search as the top bar, larger, above the dashboard */
 .home-search-wrap { margin: 0 0 24px; }
@@ -3597,7 +3612,7 @@ html.dark .p360-tip { color: #E6ECF6; }
   .dt-cardable .dt tfoot td { position: static !important; padding: 0 !important; background: transparent !important; border: 0 !important; white-space: normal; }
 }
 /* the Details and Bank details cards share the narrow column on a wide screen */
-.profile-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.profile-side { display: flex; flex-direction: column; min-width: 0; }
 .profile-grid > * { min-width: 0; }
 /* Phone pass, second look on UAT (12 Dec): a panel is never wider than the screen beside a scrollbar (it sat 12px off the left
    edge), a card's first line has no column divider, the blocked-delete note stays inside the footer, a card's "Document" name
@@ -3814,7 +3829,7 @@ section.card > svg.cf-chart { width: calc(100% - 32px); display: block; }
 /* Edit menu in the side menu and on phones (13 Dec): an area's own page keeps its eye at the right edge, like every other row */
 .rmenu-foot.sb > .sb-subrow { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; }
 /* 14 Dec: the item's description on its view panel */
-.item-view-desc { margin: 0 0 12px; white-space: pre-line; max-width: 80ch; }
+.fact-group dd { white-space: pre-line; }
 
 /* Dark mode, round 6: the Active branch and warehouse chip (beside report titles and on list pages) and the chosen look tile in
    the avatar menu read pale text on a pale fill. In dark mode they get a dark teal fill with light text (about 10:1). Light mode

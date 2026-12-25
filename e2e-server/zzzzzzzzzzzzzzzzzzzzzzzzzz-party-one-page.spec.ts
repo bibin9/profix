@@ -182,8 +182,7 @@ test('Owner: the panel and profile show M/s, the licence warning and the Finance
   await expect(dr(page).getByTestId('party-fin-orders')).toContainText('1 order')
   await expect(dr(page).getByTestId('party-fin-advance-value')).toHaveText(aed(300))
   await shot(page, 'a-05-customer-panel-ms-licence-finance')
-  // the profile: same block; the balance narrows Transactions to open invoices; the advance opens its list in a popup
-  await dr(page).getByTestId('party-profile').click()
+  // on the same page the balance narrows Transactions to open invoices; the advance opens its list in a popup
   await expect(dr(page).getByTestId('profile')).toBeVisible()
   await expect(dr(page)).toContainText(`M/s ${CUST}`)
   await expect(dr(page).getByTestId('party-fin-balance-value')).toHaveText(`${aed(closing)} ${closing > 0 ? 'Dr' : 'Cr'}`)
@@ -205,7 +204,6 @@ test('Owner: the panel and profile show M/s, the licence warning and the Finance
 test('Owner: prints carry M/s: invoice, sales order, profile', async ({ page }) => {
   await signIn(page, 'layla')
   await openParty(page, 'customers', CUST)
-  await dr(page).getByTestId('party-profile').click()
   const prof = await printed(page, () => dr(page).getByTestId('profile-print').click(), 'a-10-profile-printed')
   expect(prof).toContain(`M/s ${CUST}`)
   expect(prof).not.toContain('M/s M/s')
@@ -248,7 +246,6 @@ test('Owner: a supplier has the same page, M/s, the licence expired warning and 
   await expect(dr(page).getByTestId('party-fin-advance-value')).toHaveText(aed(400))
   await shot(page, 'a-13-supplier-panel-ms-expired-finance')
   // the purchase order prints the supplier as M/s
-  await dr(page).getByTestId('party-profile').click()
   await dr(page).getByTestId('party-fin-orders').click()
   const poHtml = await printed(page, () => dr(page).getByRole('button', { name: /^Print/ }).first().click(), 'a-14-po-printed-ms')
   expect(poHtml).toContain(`M/s ${SUPP}`)
