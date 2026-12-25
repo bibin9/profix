@@ -762,7 +762,7 @@ test('8 Dec requests: profile pages for a customer, a supplier and an item, with
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().click()
   await expect(page.getByTestId('profile-edit')).toBeEnabled()
-  await expect(page.getByTestId('profile-new-invoice')).toBeEnabled()
+  await expect(page.getByTestId('start-invoice')).toBeEnabled()
   const recv = page.getByTestId('profile-receive')
   await expect(recv).toHaveCount(0) // a step the sales role cannot take is not shown (UI gap audit)
   await shot(page, 'req-profile-customer-sales-role')

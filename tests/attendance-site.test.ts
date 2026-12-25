@@ -174,3 +174,19 @@ test('seeded demo: devices, musters and the sample log', () => {
   const plan = P.planImport(d, site.id, P.parsePunchLog(s.text).punches, T)
   assert.ok(plan.some(r => r.action === 'Unknown ID'))
 })
+
+test('absence counts from the first check-in or approved muster ever, not from the 1st of the month', () => {
+  const { d, crew } = setup()
+  const id = crew[0].id, month = '2026-10', on = '2026-11-20'
+  d.employees.find(e => e.id === id)!.joinDate = '2026-01-01'
+  d.checkins = C.checkins(d).filter(c => c.empId !== id)
+  const like = { id: 'ck1', empId: id, date: '2026-10-21', in: '09:00', out: '18:00', source: 'Manual', by: 'u5' } as unknown as ReturnType<typeof C.checkins>[number]
+  d.checkins.push(like)
+  // Wed 21 Oct worked; 22, 23 and 26 to 30 Oct missed: 7 days, not the 14 working days before the 21st as well
+  let m = C.monthFromCheckins(d, id, month, on)
+  assert.deepEqual([m.workDays, m.present, m.absent], [8, 1, 7])
+  // on check-in since September: the days from the 1st count, as before
+  d.checkins.push({ ...like, id: 'ck0', date: '2026-09-15' })
+  m = C.monthFromCheckins(d, id, month, on)
+  assert.deepEqual([m.workDays, m.present, m.absent], [22, 1, 21])
+})

@@ -985,7 +985,7 @@ test('inactive item and customer: switched off from their own screen, gone from 
   await page.getByTestId('active-off').click()
   await page.getByTestId('active-off-confirm').click()
   await expect(page.locator('.toast').last()).toContainText(`${custName} is inactive`)
-  await expect(page.getByTestId('profile-new-invoice')).toHaveCount(0)
+  await expect(page.getByTestId('start-invoice')).toHaveCount(0)
   await closeAll(page)
   await expect(page.getByRole('row', { name: new RegExp(custName) })).toHaveCount(0)
   // not offered on a new invoice
@@ -1449,6 +1449,7 @@ test('customer and supplier on the server: address and opening balance from the 
   await page.getByRole('button', { name: /New customer/ }).click()
   const dr = page.locator('.drawer').last()
   await dr.locator('.field', { hasText: 'Company name' }).locator('input').fill('Gulf Fitout LLC')
+  await dr.getByTestId('party-contact').fill('Test Contact'); await dr.getByTestId('party-email').fill('contact@customer.example')
   await dr.getByTestId('party-phone').fill('+971 4 555 0101')
   await dr.getByTestId('party-trn').fill('100234567800003')
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { fullDetails, throughViewer } from './party-helpers'
 
 /* Multi-currency accounting (MC-001) through the screens, by the role that does each step, read back from the API.
    A EUR customer with two EUR invoices booked at 4.00; Finance receives EUR over both in one receipt at 4.10 from the
@@ -38,7 +39,7 @@ test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage()
   await signIn(page, 'layla')
   await send(page, 'PUT', '/fx-rates', { currency: 'EUR', date: day(-3), rate: '4.00' })
-  cust = await send(page, 'POST', '/customers', { name: NAME, currency: 'EUR', vatTreatment: 'zero', country: 'DE', creditDays: 30, creditLimit: '0' })
+  cust = await send(page, 'POST', '/customers', { ...fullDetails(), name: NAME, currency: 'EUR', vatTreatment: 'zero', country: 'DE', creditDays: 30, creditLimit: '0' })
   const inv = (eur: string) => send(page, 'POST', '/sales-invoices', { customerId: cust.id, wh: 'WH-DXB-MAIN', date: day(-3), lines: [{ sku: 'LED-12', qty: 1, unitPrice: eur }], fx: { currency: 'EUR', rate: '4.00', pricesIn: 'currency' } })
   inv1 = await inv('1000'); inv2 = await inv('500'); inv3 = await inv('200')
   await page.close()
@@ -144,8 +145,9 @@ test('MC-07 statement by currency: entries with currency, amount, rate, exchange
   expect(s.outstandingByCurrency).toEqual([{ currency: 'EUR', amount: '200.00', overdue: '0.00', baseEquivalent: '800.00', documents: 1 }])
   expect(s.consolidatedBase).toBe('800.00')
   await page.getByTestId('soa-print').click()
-  await expect(page.frameLocator('[data-testid=print-frame]').last().locator('h2')).toContainText('by currency')
-  await expect(page.frameLocator('[data-testid=print-frame]').last().locator('body')).toContainText('Consolidated balance (AED): AED 800.00')
+  await throughViewer(page)
+  await expect(page.frameLocator('[data-testid=print-frame]').last().locator('h1')).toContainText('by currency')
+  await expect(page.frameLocator('[data-testid=print-frame]').last().locator('body')).toContainText(/Consolidated balance \(AED\)\s*AED 800\.00/)
 })
 
 test('MC-02/MC-08 currency master and the exchange report: Finance edits KWD in a popup and stays on the page; the report lists the realised gain with its invoices; Excel export is on the table', async ({ page }) => {
