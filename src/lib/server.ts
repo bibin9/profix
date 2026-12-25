@@ -193,17 +193,17 @@ interface SBranch { id: string; code: string; name: string; city: string; active
 interface SCostAdj { id: string; date: string; sku: string; amount: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean; payFirst?: boolean }
-interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
+interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]; deliveries?: { id: string; docNo: string }[] }
 interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
-interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; campaignId?: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
-interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; quoteId: string | null; currency: string | null; fxRate: string | null; competitor: string; contactId: string | null; members: string[]; version: number; lastTouch: string; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; history: { date: string; stage: DealStage }[] }
+interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; campaignId?: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[] }
+interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; quoteId: string | null; currency: string | null; fxRate: string | null; competitor: string; contactId: string | null; members: string[]; version: number; lastTouch: string; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { reversed?: boolean; advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; branchId?: string | null; allocations: { invoiceId: string; amount: string }[] }
 interface SSupPay { reversed?: boolean; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; supplierId: string; bankAccount: string; amount: string; reference: string; allocations: { billId: string; amount: string }[] }
-interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]; deliveries?: { id: string; docNo: string }[] }
-interface SSO { saleOrder?: SaleOrderId[]; creditHeld?: boolean; customerRef?: string; salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; vat?: string; invoiced?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; toInvoiceAhead?: string; onInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
+interface SInv extends SInvList { currency?: string | null; fxRate?: string | null; fxTotal?: string | null; branchId: string; subtotal: string; vat: string; soId: string | null; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]; deliveries?: { id: string; docNo: string }[] }
+interface SSO { saleOrder?: SaleOrderId[]; creditHeld?: boolean; customerRef?: string; salesmanId?: string | null; salesmanSet?: boolean; approval?: ApprovalView; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; customerId: string; wh: string; status: string; actions?: string[]; lines?: { uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string; lineNo?: number; sku: string; qty: string; unitPrice: string; net?: string; vat?: string; invoiced?: string; taxCode?: string; kind?: string; reserved?: string; delivered?: string; toDeliver?: string; toInvoice?: string; toInvoiceAhead?: string; onInvoice?: string; backOrdered?: string; boSourceType?: 'po' | 'transfer' | null; boSourceId?: string | null; boSourceNo?: string | null; boExpected?: string | null }[]
   deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 interface SPO { buyOrder?: BuyOrderId[]; approval?: ApprovalView; actions?: string[]; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; expectedDate?: string; supplierId: string; wh: string; status: string; createdBy?: string | null; lines?: { lineNo: number; sku: string; qty: string; unitPrice: string; received: string; billed: string; toBill: string; taxCode?: string
-    discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; transitQty?: string; transitValue?: string }[]
+    discountPct?: string | null; lineDiscount?: string; docDiscount?: string; netUnit?: string; net?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string; transitQty?: string; transitValue?: string }[]
   subtotal?: string; vat?: string; total?: string; docDiscount?: string; supplierRef?: string; notes?: string
   grns?: { id: string; docNo: string; date: string; wh: string; deliveryNote: string; lines: { sku: string; qty: string }[] }[] }
 interface SPdc { id: string; no: string; direction: 'in' | 'out'; partyId: string; chequeNo: string; bankName: string | null; chequeDate: string; receivedOn: string; amount: string; bankAccount: string; branchId: string; status: string
@@ -261,8 +261,11 @@ const over = <T extends object>(form: T, was: object, mine: string[]): T => {
 export const keptItem = (form: Item, row: Record<string, unknown>): Item => over(form, mapItem(row as unknown as SItem), ['sku', 'reserved', 'unapproved', 'inactive', 'pictureId', 'familyPictureId', ...('stdCost' in row ? [] : ['cost', 'costHidden'])])
 export const keptParty = <T extends Omit<Party, 'id' | 'code'>>(form: T, row: Record<string, unknown>): T => over(form, mapParty(row as unknown as SParty), ['id', 'code', 'counterpartId', 'unapproved', 'onStop', ...(['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'].filter(k => !(k in row)))])
 /** UAT 14 Dec: how a saved line was entered, as the screens keep it: mixed units, or a pack bigger than the stock unit; nothing for the stock unit. */
-export const unitIn = (l: { uom?: string | null; uomFactor?: string | number | null; uomMix?: boolean | null }) =>
-  (l.uomMix ? { mix: true } : l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom } : {})
+export const unitIn = (l: { uom?: string | null; uomFactor?: string | number | null; uomMix?: boolean | null; description?: string | null }) =>
+  ({ ...(l.uomMix ? { mix: true } : l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom } : {}), ...descIn(l) })
+/** 25 Dec (client): the line's own item description as the screens keep it, and as it is sent. None: the item master's is shown. */
+const descIn = (l: { description?: string | null }) => (l.description ? { desc: l.description } : {})
+const descBody = (l: { desc?: string }) => (l.desc?.trim() ? { description: l.desc.trim() } : {})
 /** BR-38/BR-42 (server): a purchase order line's unit and discount, only when it has one, so an order without either maps as before. */
 function poLineExtra(l: NonNullable<SPO['lines']>[number]) {
   const disc = n(l.lineDiscount ?? 0) + n(l.docDiscount ?? 0)
@@ -732,7 +735,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.quotations = qFull.map(q => mapQuote(q, q.wh || (d.warehouses.find(w => w.branchId === q.branchId)?.id ?? wh0)))
   // CRM: enquiries and pipeline deals
   const [enqs, dls] = await Promise.all([early.enquiries, early.deals])
-  const ln = (ls: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...unitIn(l) }))
+  const ln = (ls: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]) => ls.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.unitPrice), ...unitIn(l) }))
   // none chosen: the main (or first) store of the record's own branch, never another branch's while its own has one
   const storeOf = (wh: string | null | undefined, branchId: string | null | undefined) => { if (wh) return wh; const own = d.warehouses.filter(w => w.branchId === branchId); return (own.find(w => /\bmain\b/i.test(w.name)) ?? own[0])?.id ?? wh0 }
   d.enquiries = enqs.map((e): Enquiry => ({ id: e.id, no: e.docNo, date: e.date, customerId: e.customerId, source: e.source as Enquiry['source'], subject: e.subject, owner: e.owner, ...crmOwn(e), wh: storeOf(e.wh, e.branchId),
@@ -751,7 +754,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.salesReturns = cns.map((c): SalesReturn => {
     const back = backOf.get(c.id)!
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
-      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0 })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
+      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0, ...descIn(l) })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
   })
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
@@ -949,7 +952,7 @@ export const mapRecurring = (r: SRecurring): RecurringProfile => ({ id: r.id, no
   created: r.created.map(c => ({ date: c.forDate, docId: c.docId, docNo: c.docNo, total: n(c.total) })) })
 export const recurringOnServer = (id: string | undefined, b: RecurInput & { branchId: string }) => api<SRecurring>(id ? 'PUT' : 'POST', id ? `/recurring/${id}` : '/recurring', {
   name: b.name.trim(), kind: b.kind, frequency: b.frequency, start: b.start, end: b.end || null, branchId: b.branchId, memo: (b.memo ?? '').trim(),
-  ...(b.kind === 'invoice' ? { customerId: b.customerId, lines: (b.lines ?? []).filter(l => l.description.trim() || l.price || l.sku).map(l => ({ ...(l.sku ? { sku: l.sku } : {}), description: l.description.trim(), qty: dec(l.qty), price: dec(l.price, 2) })) } : {}),
+  ...(b.kind === 'invoice' ? { customerId: b.customerId, lines: (b.lines ?? []).filter(l => l.description.trim() || l.price || l.sku).map(l => ({ ...(l.sku ? { sku: l.sku } : {}), description: l.description.trim(), qty: dec(l.qty), price: dec(l.price, 4) })) } : {}),
   ...(b.kind === 'bill' ? { supplierId: b.supplierId, account: b.account, net: dec(b.net ?? 0, 2), supplierRef: (b.supplierRef ?? '').trim() } : {}),
   ...(b.kind === 'journal' ? { journal: (b.journal ?? []).filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}) })
 type RecurMade = { made: { profile: string; forDate: string; date: string; docId: string; docNo: string; total: string; /** kept as a draft that waits for approval */ waiting?: string }[] }
@@ -1080,7 +1083,7 @@ export async function partyStageOnServer(id: string, stage: NonNullable<Party['s
 
 /* ---------------- sales returns (credit notes) ---------------- */
 export interface SCredit { id: string; docNo: string; date: string; invoiceId: string | null; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; postedBy: string | null; returnGroup?: string | null
-  lines: { lineNo: number; sku: string; qty: string; returnedQty: string; net: string; vat: string }[] }
+  lines: { lineNo: number; sku: string; description?: string; qty: string; returnedQty: string; net: string; vat: string }[] }
 /** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
 export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string, warranty = false) {
   const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
@@ -1091,7 +1094,7 @@ export async function creditNoteOnServer(invoiceId: string, lines: { sku: string
 /* ---------------- quotations ---------------- */
 export interface SQuote { createdBy?: string | null; acceptedBy?: string | null; acceptedOn?: string | null; versions?: { id: string; docNo: string; date: string; total: string; status: string }[] | null; sentOn?: string | null; sentVia?: string | null; sentTo?: string | null; version?: number; approval?: ApprovalView; wh?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; validUntil: string; customerId?: string; branchId?: string; status: string; salesOrderId?: string | null; actions?: string[]
   vat?: string
-  lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
+  lines?: { lineNo?: number; sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; taxCode?: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]
   declines?: { lineNo: number; sku: string; qty: string; value: string; reason: string; at?: string }[] }
 // BRD 20 Dec (BR-104, BR-107): a draft is submitted (ready to send), and is Sent only once it went to the customer
 const Q_STATUS: Record<string, QuoteStatus> = { draft: 'Draft', ready: 'Ready to send', sent: 'Sent', accepted: 'Accepted', lost: 'Declined', revised: 'Revised' }
@@ -1111,8 +1114,8 @@ export const submitQuoteOnServer = (id: string) => api<SQuote>('POST', `/quotati
 /** BRD 20 Dec (BR-107): the quotation went to the customer (email, WhatsApp, by hand, by phone or other). */
 export const markQuoteSentOnServer = (id: string, via: 'email' | 'whatsapp' | 'hand' | 'phone' | 'other', to = '', note = '') => api<SQuote>('POST', `/quotations/${id}/sent`, { via, to, note })
 /** A quotation to a customer, from the branch of the warehouse chosen. */
-type QLineIn = { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }
-const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(l.tax ? { taxCode: l.tax } : {}) }))
+type QLineIn = { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }
+const quoteLinesBody = (lines: QLineIn[]) => lines.map(l => ({ ...(l.price != null ? pctLine({ sku: l.sku, qty: l.qty, price: l.price, disc: l.disc, uom: l.uom, mix: l.mix, desc: l.desc }) : { sku: l.sku, qty: dec(l.qty), ...unitBody(l) }), ...(l.tax ? { taxCode: l.tax } : {}) }))
 export const quotationOnServer = (q: { customerId: string; branchId: string; wh?: string; lines: QLineIn[]; fx?: { currency: string; rate: number }; draft?: boolean; validDays?: number; dealId?: string; /** the quotation this is a new version of */ revises?: string }) =>
   // client answer 15 Dec (4.2): each quoted line carries the tax code chosen on it, which goes on to its sales order
   // BRD 20 Dec (BR-104): draft saves it as a draft; left out, it is submitted (ready to send)
@@ -1122,7 +1125,7 @@ export const updateQuoteOnServer = (id: string, q: { customerId: string; branchI
   api<SQuote>('PUT', `/quotations/${id}`, { customerId: q.customerId, branchId: q.branchId, ...(q.wh ? { wh: q.wh } : {}), date: q.date, validDays: Math.min(365, Math.max(1, q.validDays)), version: q.version, lines: quoteLinesBody(q.lines), ...saleFx(q.fx) })
 /** The customer accepted: a sales order with the quoted lines, shipped from the warehouse given. */
 /** CRM: an enquiry (list prices filled in when left blank); closed as lost; marked quoted once its quotation is made. */
-const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; ownerId?: string; branchId?: string | null; wh?: string; campaignId?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean }[] }) =>
+const enquiryBody = (e: { customerId: string; source: string; subject: string; owner: string; ownerId?: string; branchId?: string | null; wh?: string; campaignId?: string; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; desc?: string }[] }) =>
   ({ customerId: e.customerId, source: e.source, subject: e.subject, ...ownBody(e), ...(e.wh ? { wh: e.wh } : {}), campaignId: e.campaignId ?? null, lines: e.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price ?? 0), ...unitBody(l) })) })
 export const enquiryOnServer = (e: Parameters<typeof enquiryBody>[0] & { draft?: boolean }) =>
   api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', '/enquiries', { ...enquiryBody(e), ...(e.draft ? { draft: true } : {}) })
@@ -1131,7 +1134,7 @@ export const updateEnquiryOnServer = (id: string, e: Parameters<typeof enquiryBo
 export const submitEnquiryOnServer = (id: string) => api<{ id: string; docNo: string }>('POST', `/enquiries/${id}/submit`, {})
 export const loseEnquiryOnServer = (id: string, reason: string) => api('POST', `/enquiries/${id}/lose`, { reason })
 /** Quote an enquiry: the quotation with its lines, then the enquiry marked quoted. */
-export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string }[]; draft?: boolean; validDays?: number; fx?: DFx }) {
+export async function quoteEnquiryOnServer(e: { id: string; customerId: string; branchId: string; wh?: string; lines: { sku: string; qty: number; price: number; uom?: string; mix?: boolean; tax?: string; desc?: string }[]; draft?: boolean; validDays?: number; fx?: DFx }) {
   const q = await quotationOnServer({ fx: e.fx, validDays: e.validDays, customerId: e.customerId, branchId: e.branchId, wh: e.wh, lines: e.lines, draft: e.draft })
   await api('POST', `/enquiries/${e.id}/quoted`, { quoteId: q.id })
   return q
@@ -1183,35 +1186,35 @@ export const lostQuoteOnServer = (id: string, reason: string) => api('POST', `/q
 /* ---------------- stock adjustments: material issue and receipt, damage ---------------- */
 export interface SAdj { id: string; docNo: string; date: string; wh: string; reason: string; notes: string; account: string | null; purpose: string | null; damageType: string | null; postedBy: string | null; projectId?: string | null; projectNo?: string | null; projectName?: string | null
   /** book, counted: on a stock count, what the system held and what was counted */
-  lines: { sku: string; qty: string; unitCost: string; book?: string; counted?: string }[] }
+  lines: { sku: string; description?: string; qty: string; unitCost: string; book?: string; counted?: string }[] }
 const ADJ_PURPOSE: Record<string, StockEntry['purpose']> = { issue: 'Material Issue', receipt: 'Material Receipt', damage: 'Damage', count: 'Stock Count' }
 function mapAdjustment(a: SAdj): StockEntry | null {
   if (a.reason === 'opening') return null
   const purpose = ADJ_PURPOSE[a.purpose ?? ''] ?? (a.reason === 'damage' || a.reason === 'write_off' ? 'Damage' : a.reason === 'count' ? 'Stock Count' : a.lines.some(l => n(l.qty) > 0) ? 'Material Receipt' : 'Material Issue')
   return { id: a.id, no: a.docNo, date: String(a.date).slice(0, 10), purpose, wh: a.wh, account: a.account ?? '5100', reason: a.notes, by: a.postedBy ?? '',
-    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost), ...(l.counted != null ? { book: n(l.book), counted: n(l.counted) } : {}) })), ...(a.damageType ? { damageType: a.damageType } : {}), ...(a.projectId ? { projectId: a.projectId, projectName: `${a.projectNo} · ${a.projectName}` } : {}) }
+    lines: a.lines.map(l => ({ sku: l.sku, qty: purpose === 'Stock Count' ? n(l.qty) : Math.abs(n(l.qty)), cost: n(l.unitCost), ...descIn(l), ...(l.counted != null ? { book: n(l.book), counted: n(l.counted) } : {}) })), ...(a.damageType ? { damageType: a.damageType } : {}), ...(a.projectId ? { projectId: a.projectId, projectName: `${a.projectNo} · ${a.projectName}` } : {}) }
 }
 /** Material issue (goods used), material receipt (goods in without an order) or damage, to the account chosen. */
-export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; wh: string; account: string; reason: string; damageType?: string; projectId?: string; lines: { sku: string; qty: number; cost?: number }[] }) {
+export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; wh: string; account: string; reason: string; damageType?: string; projectId?: string; lines: { sku: string; qty: number; cost?: number; desc?: string }[] }) {
   const out = e.purpose !== 'Material Receipt'
   return api<{ id: string; docNo: string }>('POST', '/adjustments', {
     wh: e.wh, reason: e.purpose === 'Damage' ? 'damage' : out ? 'other' : 'found', purpose: e.purpose === 'Damage' ? 'damage' : out ? 'issue' : 'receipt',
     account: e.account, notes: e.reason, ...(e.damageType ? { damageType: e.damageType } : {}), ...(e.projectId ? { projectId: e.projectId } : {}),
-    lines: e.lines.map(l => ({ sku: l.sku, qty: dec(out ? -l.qty : l.qty), ...(!out ? { unitCost: dec(l.cost ?? 0) } : {}) })),
+    lines: e.lines.map(l => ({ sku: l.sku, qty: dec(out ? -l.qty : l.qty), ...(!out ? { unitCost: dec(l.cost ?? 0) } : {}), ...descBody(l) })),
   })
 }
 
 /* ---------------- stock transfers ---------------- */
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; fromBranchName?: string; toBranchName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
-  lines?: { lineNo: number; sku: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
+  lines?: { lineNo: number; sku: string; description?: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
     requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string }[] }
 const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received',
   requested: 'Requested', approved: 'Approved', part_approved: 'Part approved', rejected: 'Rejected' }
 /** BR-109: stages before anything leaves the sender (a refused transfer had left, and came back). */
 const NOT_SENT = new Set(['draft', 'requested', 'approved', 'part_approved'])
 function mapTransfer(t: STransfer): Transfer {
-  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received),
+  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received), ...descIn(l),
     ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}),
     ...(l.sentValue != null && l.returnedValue != null ? { transitValue: round2(n(l.sentValue) - n(l.receivedValue ?? 0) - n(l.returnedValue) - n(l.writtenOffValue ?? 0)) } : {}) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
@@ -1225,12 +1228,12 @@ function mapTransfer(t: STransfer): Transfer {
 }
 /** A transfer between warehouses: saved as a draft, and dispatched straight away when asked. */
 /** 22 Dec (PROfix save concept): Save keeps the transfer as a draft; Submit on it dispatches it, or sends it for approval. */
-export const transferOnServer = (t: { fromWh: string; toWh: string; note: string; lines: { sku: string; qty: number }[] }) =>
-  withFields(x => api<STransfer & { autoSubmit?: AutoSubmit }>('POST', '/transfers', { fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })), ...x, draft: true }))
+export const transferOnServer = (t: { fromWh: string; toWh: string; note: string; lines: QtyLine[] }) =>
+  withFields(x => api<STransfer & { autoSubmit?: AutoSubmit }>('POST', '/transfers', { fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...descBody(l) })), ...x, draft: true }))
 /** Change a transfer (or a stock request) that is still a draft: it stays a draft until it is submitted. */
-export async function updateTransferOnServer(id: string, t: { fromWh: string; toWh: string; note: string; lines: { sku: string; qty: number }[]; request?: { neededBy?: string; reason: string } }) {
+export async function updateTransferOnServer(id: string, t: { fromWh: string; toWh: string; note: string; lines: QtyLine[]; request?: { neededBy?: string; reason: string } }) {
   const cur = await api<STransfer & { version: number }>('GET', `/transfers/${id}`)
-  return withFields(x => api<STransfer>('PUT', `/transfers/${id}`, { version: cur.version, date: String(cur.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })),
+  return withFields(x => api<STransfer>('PUT', `/transfers/${id}`, { version: cur.version, date: String(cur.date).slice(0, 10), fromWh: t.fromWh, toWh: t.toWh, notes: t.note, lines: t.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...descBody(l) })),
     ...(t.request ? { reason: t.request.reason, neededBy: t.request.neededBy || null } : {}), ...x }))
 }
 /** Submit a draft transfer: dispatched, or sent for approval where Process Setup asks for it. */
@@ -1251,8 +1254,8 @@ export async function receiveTransferOnServer(id: string, lines: { sku: string; 
 export interface TransferSource { id: string; code: string; name: string; branchId: string; branchName: string }
 export const transferSourcesOnServer = () => api<TransferSource[]>('GET', '/transfers/sources')
 export const sourceStockOnServer = (wh: string) => api<{ sku: string; available: string; onHand: string }[]>('GET', `/stock?wh=${encodeURIComponent(wh)}`)
-export const requestTransferOnServer = (r: { fromWh: string; toWh: string; neededBy?: string; reason: string; note: string; lines: { sku: string; qty: number }[] }) =>
-  api<STransfer & { autoSubmit?: AutoSubmit }>('POST', '/transfers/request', { draft: true, fromWh: r.fromWh, toWh: r.toWh, reason: r.reason, notes: r.note, ...(r.neededBy ? { neededBy: r.neededBy } : {}), lines: r.lines.map(l => ({ sku: l.sku, qty: dec(l.qty) })) })
+export const requestTransferOnServer = (r: { fromWh: string; toWh: string; neededBy?: string; reason: string; note: string; lines: QtyLine[] }) =>
+  api<STransfer & { autoSubmit?: AutoSubmit }>('POST', '/transfers/request', { draft: true, fromWh: r.fromWh, toWh: r.toWh, reason: r.reason, notes: r.note, ...(r.neededBy ? { neededBy: r.neededBy } : {}), lines: r.lines.map(l => ({ sku: l.sku, qty: dec(l.qty), ...descBody(l) })) })
 export const submitTransferRequestOnServer = (id: string) => api<STransfer>('POST', `/transfers/${id}/submit-request`, {})
 export const approveTransferOnServer = (id: string, lines: { lineNo: number; qty: number; reason?: string }[]) =>
   api<STransfer>('POST', `/transfers/${id}/approve`, { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.reason ? { reason: l.reason } : {}) })) })
@@ -1371,9 +1374,9 @@ export const saveGoalOnServer = (g: import('./goals').GoalIn, id?: string) => ap
 export const removeGoalOnServer = (id: string) => api<{ ok: true }>('DELETE', `/sales-goals/${id}`)
 export const salesTargetOnServer = (salesmanId: string, month: string, amount: number) => api('PUT', '/salesman-targets', { salesmanId, month, amount: dec(amount, 2) })
 
-type SaleLine = { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string }
+type SaleLine = { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }
 /** UAT 14 Dec: how a line was entered, for the server to keep: one of the item's units (CTN), or mixed units (2 CTN 10 PKT). */
-const unitBody = (l: { uom?: string; mix?: boolean }) => (l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {})
+const unitBody = (l: { uom?: string; mix?: boolean; desc?: string }) => ({ ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...descBody(l) })
 /** A sales line as the screens enter it: list = unit price before discount, disc = line discount %. */
 export type ScreenLine = { sku: string; qty: number; list: number; disc?: number
   /** Stream E: the line's own VAT rate (0.05, 0…) from its tax code; without it the document's rate is used. */
@@ -1410,7 +1413,7 @@ const saleFx = (fx: DFx) => (fx?.currency === currencyCode() ? { fx: { currency:
 const changedFx = (fx: DFx) => (fx ? { fx: { currency: fx.currency, rate: fx.currency === currencyCode() ? '1' : String(fx.rate) } } : {})
 /** Lines as sent to the server since the financial review (9 Dec): the list price with the line discount % as given; the server works out every amount. */
 // BRD v1.3, stream E: a tax code chosen on the line goes with it; without one the server gives the item's (as before)
-const pctLine = (l: { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })
+const pctLine = (l: { sku: string; qty: number; price: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })
 const saleBody = (ls: SaleLine[], docDisc = 0) => ({ lines: ls.map(pctLine), ...(docDisc > 0 ? { docDiscount: dec(docDisc, 2) } : {}) })
 /** Change a confirmed order before anything went out or was invoiced (10 Dec): its lines replaced, confirmed again. */
 export async function amendSOOnServer(id: string, edited: { lines: SaleLine[]; docDisc?: number; riskReason?: string; salesmanId?: string; customerRef?: string; fx?: DFx }) {
@@ -1467,10 +1470,10 @@ export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ s
 export const invoiceSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[], deliver = false) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string }; total?: string; lines?: { soLineNo?: number | null; stock: boolean; qty: string; toDeliver?: string }[] }>('POST', `/sales-orders/${id}/invoice`, { date, ...(lines?.length ? { lines } : {}), ...(deliver ? { deliver: true } : {}) })
 /** The order's invoice with changes (9 Dec): order lines at another quantity, rate or description, lines left out, and items the order did not have. The order is unchanged. */
-export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineNo: number; qty: number; price?: number; description?: string }[], extra: { sku: string; qty: number; price: number; disc?: number }[], deliveryId?: string) =>
+export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineNo: number; qty: number; price?: number; description?: string }[], extra: { sku: string; qty: number; price: number; disc?: number; desc?: string }[], deliveryId?: string) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/invoice`, { date, ...(deliveryId ? { deliveryId } : {}),
     lines: lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}), ...(l.description ? { description: l.description } : {}) })),
-    ...(extra.length ? { extra: extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}) })), deliver: false } : {}) })
+    ...(extra.length ? { extra: extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...descBody(l) })), deliver: false } : {}) })
 /** The delivery note from a confirmed order, before its invoice (9 Dec): all that is left, or the given order lines, in part. */
 export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
   api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
@@ -1478,7 +1481,7 @@ export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: nu
 const soIdsOf = (head: string | null, lines: { soId?: string | null }[]) => { const o = [...new Set(lines.map(l => l.soId).filter((x): x is string => !!x && x !== head))]; return o.length ? { soIds: o } : {} }
 /** D14: what is open, line by line, on a customer's confirmed orders: to deliver, or delivered and not yet invoiced (and services). */
 export interface SOpenSOLine { soId: string; docNo: string; date: string; customerId: string; customerName: string; branchId: string; wh: string; whName: string; currency: string | null; fxRate: string | null
-  customerRef: string; status: string; lineNo: number; sku: string; name: string; kind: string; qty: string; delivered: string; invoiced: string; left: string; /** Workflow Studio 2A: of left, goods still in the store */ ahead?: string; unitPrice: string; net: string; vat: string
+  customerRef: string; status: string; lineNo: number; sku: string; name: string; description?: string; kind: string; qty: string; delivered: string; invoiced: string; left: string; /** Workflow Studio 2A: of left, goods still in the store */ ahead?: string; unitPrice: string; net: string; vat: string
   /** 14 Dec: stock still to deliver on the line (asked with withUndelivered), and the delivery notes whose goods on it are not yet invoiced */
   undelivered?: string; deliveryNotes?: string[] }
 export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice'; withUndelivered?: boolean }) =>
@@ -1516,7 +1519,7 @@ export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: s
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,
     poIds: [...new Set(b.lines.map(l => l.poId))], lines: b.lines.filter(l => l.qty > 0).map(l => ({ poId: l.poId, poLineNo: l.lineNo, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
-export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; quotationId?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string }[] }) =>
+export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; quotationId?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }[] }) =>
   api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',
     // 21 Dec (stationery checklist 1.1): straight from a submitted quotation, which is accepted with it
     ...(b.quotationId ? { quotationId: b.quotationId } : {}),
@@ -1525,7 +1528,7 @@ export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: 
 /** Client list 23 Dec (SI-05): what was set against the invoice, each with its document (useId: an allocation of a deposit that still stands). */
 export interface SInvSettled { kind: 'receipt' | 'deposit' | 'credit' | 'contra'; id: string; docNo: string; date: string; amount: string; useId?: string | null; auto?: boolean | null }
 export interface SInvDetail { settled?: SInvSettled[]; id: string; docNo: string; date: string; soId: string | null; actions: string[]
-  lines: { lineNo: number; sku: string; name: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
+  lines: { lineNo: number; sku: string; name: string; description?: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
   deliveries: { id: string; docNo: string; date: string; fromOrder: boolean }[]; receipts: { id: string; docNo: string; date: string; receivedBy: string; note: string; lines: { sku: string; qty: string }[] }[] }
 export const invoiceDetailOnServer = (id: string) => api<SInvDetail>('GET', `/sales-invoices/${id}`)
 /** The customer's delivery receipt after the invoice: who signed, and what reached them per line (in part if need be). */
@@ -1639,8 +1642,8 @@ export const revalueOnServer = (date: string) => api<{ journal: string | null; r
 
 /* ---------------- buying ---------------- */
 /** BR-38/BR-42: a purchase line as sent: its discount % (if any) and the unit it was entered in (if not the stock unit). */
-export interface POLineIn { sku: string; qty: number; cost: number; disc?: number; uom?: string; mix?: boolean; tax?: string }
-const poLineBody = (l: POLineIn) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost), ...(l.disc && l.disc > 0 ? { discountPct: String(l.disc) } : {}), ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.tax ? { taxCode: l.tax } : {}) })
+export interface POLineIn { sku: string; qty: number; cost: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }
+const poLineBody = (l: POLineIn) => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.cost), ...(l.disc && l.disc > 0 ? { discountPct: String(l.disc) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })
 const poDiscBody = (d?: number) => d && d > 0 ? { docDiscount: dec(d, 2) } : {}
 /** 22 Dec (PROfix save concept): Save keeps the order as a draft, and Submit on the order issues it; where Process Setup switches
  *  the draft off, the server submits it as soon as it is saved (autoSubmit says how that went). */
@@ -1680,10 +1683,10 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
 export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number
   /** 10 Dec: the order's lines as changed on the bill (part quantities, another price, lines left out), and items not on the order, received into wh. */
-  edit?: { lines: { poLineNo: number; qty: number; price: number; tax?: string }[]; extra: { sku: string; qty: number; price: number; tax?: string }[]; wh?: string } }) {
+  edit?: { lines: { poLineNo: number; qty: number; price: number; tax?: string; desc?: string }[]; extra: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; wh?: string } }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
   const lines: Record<string, unknown>[] = p.edit
-    ? [...p.edit.lines.filter(l => l.qty > 0).map(l => ({ poLineNo: l.poLineNo, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...p.edit.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) }))]
+    ? [...p.edit.lines.filter(l => l.qty > 0).map(l => ({ poLineNo: l.poLineNo, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...p.edit.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) }))]
     : po.lines.filter(l => n(l.toBill) > 0).map(l => ({ poLineNo: l.lineNo, qty: dec(n(l.toBill)) }))
   // other suppliers' charges for these goods (freight, customs, clearing): each becomes that supplier's own bill and is added to the items' cost
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
@@ -1694,9 +1697,9 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string }[]; fx?: DFx; costCentre?: string }) {
+export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
-    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
+    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
 export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
@@ -1708,9 +1711,9 @@ export const advancesOnServer = (partyId: string) => api<{ customer: string; sup
 export const applyAdvanceOnServer = (kind: 'invoice' | 'bill', id: string, amount?: number) =>
   api<{ docNo: string; amount: string; outstanding: string; advanceLeft: string; journal: string | null }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${id}/apply-advance`, amount ? { amount: dec(amount, 2) } : {})
 export interface SPReturn { id: string; docNo: string; debitNoteNo: string; date: string; poId: string | null; supplierId: string; wh: string; reason: string; net: string; vat: string; total: string; applied: string; unbilled: string; billId: string | null; billNo: string | null; postedBy: string | null; returnGroup?: string | null
-  lines: { lineNo: number; sku: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number }[] }
+  lines: { lineNo: number; sku: string; description?: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number }[] }
 const mapPReturn = (r: SPReturn): PurchaseReturn => ({ id: r.id, no: r.docNo, date: String(r.date).slice(0, 10), poId: r.poId ?? '', supplierId: r.supplierId, wh: r.wh, reason: r.reason, by: r.postedBy ?? '',
-  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice) })), net: n(r.net), vat: n(r.vat), total: n(r.total), debitNoteNo: r.debitNoteNo,
+  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), ...descIn(l) })), net: n(r.net), vat: n(r.vat), total: n(r.total), debitNoteNo: r.debitNoteNo,
   ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill', ...(r.returnGroup ? { group: r.returnGroup } : {}) })
 /* ---------------- start at any stage (9 Dec) ---------------- */
 export interface SGrn { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; wh: string; branchId: string; deliveryNote: string
@@ -1722,7 +1725,7 @@ const mapGrn = (g: SGrn): GoodsReceiptDoc => ({ id: g.id, no: g.docNo, date: Str
   ...(g.orders && g.orders.length > 1 ? { orders: g.orders } : {}) })
 /** BR-40: the open lines of a supplier's orders that can come in on one receipt (with ?poId, those that can go with that order). */
 export interface SOpenPOLine { poId: string; docNo: string; date: string; expected: string | null; status: string; wh: string; whName: string; branchId: string; currency: string | null
-  lineNo: number; sku: string; name: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean }
+  lineNo: number; sku: string; name: string; description?: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean }
 export const openPOLinesOnServer = (q: { supplierId?: string; poId?: string }) =>
   api<SOpenPOLine[]>('GET', `/goods-receipts/open-lines?${q.poId ? `poId=${encodeURIComponent(q.poId)}` : `supplierId=${encodeURIComponent(q.supplierId ?? '')}`}`)
 /** BR-40: one goods receipt for several open orders of one supplier (same branch, store and currency): each line names its order. */
@@ -1732,20 +1735,20 @@ export const multiReceiptOnServer = (b: { deliveryNote: string; lines: { poId: s
     lines: lines.map(l => ({ poId: l.poId, lineNo: l.lineNo, qty: dec(l.qty), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })) })
 }
 /** A goods receipt without an order (supplier, store, items at their cost), or on an order with items it did not have. */
-export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; cost?: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; extra: { sku: string; qty: number; cost: number }[] }) =>
+export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; cost?: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; extra: { sku: string; qty: number; cost: number; desc?: string }[] }) =>
   api<SGrn & { journal: string | null }>('POST', '/goods-receipts', { ...(b.poId ? { poId: b.poId } : { supplierId: b.supplierId, wh: b.wh }), deliveryNote: b.deliveryNote ?? '',
     lines: [...(b.orderLines ?? []).filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.cost !== undefined ? { unitCost: dec(l.cost) } : {}), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })),
-      ...b.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitCost: dec(l.cost) }))] })
+      ...b.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitCost: dec(l.cost), ...descBody(l) }))] })
 /** The supplier's bill for goods receipt lines that are not on an order. */
 export const billReceiptOnServer = (b: { supplierId: string; supplierInvoiceNo: string; lines: { receiptId: string; lineNo: number; qty: number; price: number }[] }) =>
   api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(),
     lines: b.lines.filter(l => l.qty > 0).map(l => ({ receiptId: l.receiptId, receiptLineNo: l.lineNo, qty: dec(l.qty), unitPrice: dec(l.price) })) })
 /** Goods back to a supplier without an order: each item at the price the supplier credits. */
-export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string }[] }) =>
-  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { supplierId: b.supplierId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...warrantyOf(b.warranty) })
+export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[] }) =>
+  api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { supplierId: b.supplierId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...warrantyOf(b.warranty) })
 /** A sales return without an invoice: the customer, each item at the price credited, back into the store chosen. */
-export const directCreditNoteOnServer = (b: { customerId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string }[] }) =>
-  api<{ id: string; docNo: string; total: string; refundDue: string }>('POST', '/credit-notes', { customerId: b.customerId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...warrantyOf(b.warranty) })
+export const directCreditNoteOnServer = (b: { customerId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[] }) =>
+  api<{ id: string; docNo: string; total: string; refundDue: string }>('POST', '/credit-notes', { customerId: b.customerId, wh: b.wh, reason: b.reason.trim(), lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...warrantyOf(b.warranty) })
 
 /** Goods back to the supplier on a purchase order (lines by the order's line number); raises the debit note. */
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; warranty?: boolean; lines: { lineNo: number; qty: number }[] }) =>
@@ -1794,7 +1797,7 @@ interface STerms { id: string; name: string; active: boolean; version: number; l
 /** A new price list: every item's standard price (or another list's), moved by a percentage. */
 export const priceListOnServer = (name: string, fromList?: string, pct = 0) => api<{ id: string; name: string; items: number }>('POST', '/price-lists', { name: name.trim(), ...(fromList ? { fromList } : {}), pct: String(pct) })
 /** One item's price on a list (never below its cost). */
-export const listPriceOnServer = (listId: string, sku: string, price: number) => api<{ price: string }>('PUT', `/price-lists/${encodeURIComponent(listId)}/prices`, { sku, price: dec(price, 2) })
+export const listPriceOnServer = (listId: string, sku: string, price: number) => api<{ price: string }>('PUT', `/price-lists/${encodeURIComponent(listId)}/prices`, { sku, price: dec(price, 4) })
 /** The list a customer buys on; none = standard selling. */
 export const customerPriceListOnServer = (customerId: string, listId?: string) => api('PUT', `/customers/${encodeURIComponent(customerId)}/price-list`, { priceListId: listId || null })
 /* ---------- 22 Dec: customer groups for pricing ---------- */
@@ -1903,7 +1906,7 @@ export const closeBooksOnServer = (through: string) => api<{ closedThrough: stri
 export const reopenBooksOnServer = (reason: string) => api<{ closedThrough: string }>('POST', '/period-close/reopen', { reason })
 
 /* ---- functionality list item 5: material requests, RFQs, scorecards, letters of credit ---- */
-export interface SMrLine { lineNo: number; sku: string; name: string; qty: string; viaTransfer: string; viaPurchase: string; open: string }
+export interface SMrLine { lineNo: number; sku: string; name: string; description?: string; qty: string; viaTransfer: string; viaPurchase: string; open: string }
 export interface SMaterialRequest {
   id: string; docNo: string; date: string; neededBy: string; wh: string; whName: string; branchId: string; purpose: string; status: string; requestedBy: string | null; requestedByName: string | null; version?: number
   decidedByName: string | null; decideNote: string; lines: SMrLine[]; transfers: { id: string; docNo: string; status: string }[]; rfqs: { id: string; docNo: string; status: string }[]
@@ -1912,7 +1915,7 @@ export interface SMaterialRequest {
 export interface SRfq {
   id: string; docNo: string; date: string; dueDate: string; wh: string; whName: string; branchId: string; mrId: string | null; mrNo: string | null; soId?: string | null; soNo?: string | null; status: string; supplierIds: string[]; version?: number
   awardSupplier: string | null; awardReason: string | null; awardedOn: string | null; poId: string | null; poNo: string | null
-  lines: { sku: string; name: string; qty: string; lastCost: string }[]; offers: { supplierId: string; sku: string; price: string; leadDays: number }[]
+  lines: { sku: string; name: string; description?: string; qty: string; lastCost: string }[]; offers: { supplierId: string; sku: string; price: string; leadDays: number }[]
   suppliers: { supplierId: string; name: string; complete: boolean; priced: number; total: string; lead: number }[]; lowest: Record<string, string>; best: string | null; saving: string; actions: string[]
 }
 export interface SScorecard { supplierId: string; name: string; pos: number; receipts: number; onTime: number; quality: number | null; fill: number; priceVar: number; returns: number; ncrs: number; openNcrs: number; score: number; grade: 'A' | 'B' | 'C' | 'D'; spend: number }
@@ -1923,7 +1926,8 @@ export interface SLc {
 }
 export interface STrustReceipt { id: string; docNo: string; date: string; lcId: string | null; lcNo: string | null; supplierName: string; billNo: string; amount: string; ratePct: string; days: number; dueDate: string; repaidOn: string | null; interest: string | null; accrued: string; actions: string[] }
 export interface SLcBill { id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds?: string[]; open: string; currency: string | null; fxRate: string | null; /** open in the bill's own currency */ fxOpen: string | null }
-type QtyLine = { sku: string; qty: number }
+type QtyLine = { sku: string; qty: number; desc?: string }
+const qtyLines = (ls: QtyLine[]) => ls.map(l => ({ sku: l.sku, qty: l.qty, ...descBody(l) }))
 /** Before issuing a purchase order: open orders that already bring each item, and stock other warehouses hold. */
 export interface SBuyCheck { sku: string
   openPOs: { poId: string; docNo: string; date: string; expected: string | null; status: string; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; branchName: string; raisedBy: string | null; qty: string; toCome: string; canOpen: boolean }[]
@@ -1931,17 +1935,17 @@ export interface SBuyCheck { sku: string
 export const buyCheckOnServer = (wh: string, skus: string[]) => api<SBuyCheck[]>('GET', `/purchase-orders/buy-check?wh=${encodeURIComponent(wh)}&skus=${encodeURIComponent(skus.join(','))}`)
 export const materialRequestsOnServer = () => api<{ rows: SMaterialRequest[]; canCreate: boolean }>('GET', '/material-requests')
 export const materialRequestOnServer = (id: string) => api<SMaterialRequest>('GET', `/approvals/purchase-requests/${encodeURIComponent(id)}`)
-export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest & { autoSubmit?: AutoSubmit }>('POST', '/material-requests', b)
+export const createMrOnServer = (b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; draft?: boolean }) => api<SMaterialRequest & { autoSubmit?: AutoSubmit }>('POST', '/material-requests', { ...b, lines: qtyLines(b.lines) })
 /** 20 Dec (client): a saved request is a draft; it is changed while a draft, and Submit sends it for approval. */
-export const updateMrOnServer = (id: string, b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; version: number }) => api<SMaterialRequest>('PUT', `/material-requests/${id}`, b)
+export const updateMrOnServer = (id: string, b: { wh: string; neededBy: string; purpose: string; lines: QtyLine[]; version: number }) => api<SMaterialRequest>('PUT', `/material-requests/${id}`, { ...b, lines: qtyLines(b.lines) })
 export const submitMrOnServer = (id: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/submit`, {})
 export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', note: string) => api<SMaterialRequest>('POST', `/material-requests/${id}/${decision}`, { note })
 export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
 export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
 export const rfqsOnServer = (soId?: string) => api<{ rows: SRfq[]; canCreate: boolean }>('GET', soId ? `/rfqs?soId=${encodeURIComponent(soId)}` : '/rfqs')
-export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq & { autoSubmit?: AutoSubmit }>('POST', '/rfqs', b)
+export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq & { autoSubmit?: AutoSubmit }>('POST', '/rfqs', { ...b, lines: qtyLines(b.lines) })
 /** 20 Dec (client): a saved request for quotation is a draft; it is changed while a draft, and Submit sends it to the suppliers. */
-export const updateRfqOnServer = (id: string, b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; version: number }) => api<SRfq>('PUT', `/rfqs/${id}`, b)
+export const updateRfqOnServer = (id: string, b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; version: number }) => api<SRfq>('PUT', `/rfqs/${id}`, { ...b, lines: qtyLines(b.lines) })
 export const submitRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/submit`, {})
 export const rfqOfferOnServer = (id: string, b: { supplierId: string; sku: string; price: string; leadDays: number }) => api<SRfq>('POST', `/rfqs/${id}/offers`, b)
 export const awardRfqOnServer = (id: string, supplierId: string, reason: string) => api<{ rfq: SRfq; po: { id: string; docNo: string } }>('POST', `/rfqs/${id}/award`, { supplierId, reason })

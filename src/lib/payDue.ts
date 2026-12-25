@@ -11,7 +11,7 @@ export function billLinesNet(lines: { qty: number; price: number }[], extra: { q
 /** One line of a purchase bill as its panel lists it. */
 export interface BillLineRow { key: string; sku?: string; account?: string; label: string; note?: string; qty: number; price: number; net: number; vat: number
   /** UAT 14 Dec: the unit the line was entered in (CTN), or mixed units; the quantity stays in the stock unit */
-  uom?: string; mix?: boolean }
+  uom?: string; mix?: boolean; /** the bill line's own item description */ desc?: string }
 /** The demo's bill lines, worked out as the bill was: each goods receipt it covers at the order's price, or the one
  *  expense line. The server keeps the lines on the bill itself. */
 export function demoBillLines(b: { receiptIds: string[]; expenseAccount?: string; memo: string; net: number; vat: number }, po?: { lines: { sku: string; cost: number }[]; receipts: { id: string; lines: { sku: string; qty: number }[] }[] }, vatRate = 0.05): BillLineRow[] {

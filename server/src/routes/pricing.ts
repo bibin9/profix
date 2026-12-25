@@ -19,8 +19,10 @@ import { checkFields } from '../masterFields.js'
  */
 
 const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+/** A list price in whole fils as 37.75; one worked out from a price with tax keeps its 4 decimals (9.5238). */
+const shown = (v: string | ReturnType<typeof D>) => D(v).decimalPlaces() > 2 ? D(v).toFixed(4) : D(v).toFixed(2)
 const price = (field: string) => z.union([z.string(), z.number()]).transform((v, ctx) => {
-  try { const d = parseDec(v, field, { min: 0, dp: 2, max: '999999999' }); if (d.isZero()) throw new Error(`Enter a ${field.toLowerCase()} above zero.`); return d }
+  try { const d = parseDec(v, field, { min: 0, dp: 4, max: '999999999' }); if (d.isZero()) throw new Error(`Enter a ${field.toLowerCase()} above zero.`); return d }
   catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
 })
 const viewSales = (p: Principal) => { if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see price lists.') }
@@ -81,7 +83,7 @@ export async function pricingRoutes(app: FastifyInstance) {
     viewSales(p)
     const lists = (await cq(db, p.companyId, `SELECT id, name, note, active, version FROM price_list WHERE company_id=$1 ORDER BY lower(name)`, [p.companyId])).rows
     const prices = (await cq<{ list_id: string; sku: string; price: string }>(db, p.companyId, `SELECT list_id, sku, price FROM price_list_price WHERE company_id=$1`, [p.companyId])).rows
-    return lists.map(l => ({ ...l, prices: Object.fromEntries(prices.filter(x => x.list_id === l.id).map(x => [x.sku, x.price])) }))
+    return lists.map(l => ({ ...l, prices: Object.fromEntries(prices.filter(x => x.list_id === l.id).map(x => [x.sku, shown(x.price)])) }))
   })
 
   /** A new list: every item's price from the standard selling price or another list, moved by a percentage. */
@@ -152,9 +154,9 @@ export async function pricingRoutes(app: FastifyInstance) {
       if (b.price.lt(cost)) throw badRequest(`AED ${b.price.toFixed(2)} is below the cost of ${b.sku} (AED ${r2(cost).toFixed(2)}).`)
       const before = (await tx.query('SELECT price FROM price_list_price WHERE company_id=$1 AND list_id=$2 AND sku=$3', [p.companyId, id, b.sku])).rows[0] ?? null
       await tx.query(`INSERT INTO price_list_price (company_id, list_id, sku, price, updated_by) VALUES ($1,$2,$3,$4,$5)
-                      ON CONFLICT (company_id, list_id, sku) DO UPDATE SET price=$4, updated_by=$5, updated_at=now()`, [p.companyId, id, b.sku, b.price.toFixed(2), p.userId])
-      await audit(tx, p, 'update', 'price_list_price', `${id}:${b.sku}`, before, { price: b.price.toFixed(2) }, req.ip)
-      return { ok: true, price: b.price.toFixed(2) }
+                      ON CONFLICT (company_id, list_id, sku) DO UPDATE SET price=$4, updated_by=$5, updated_at=now()`, [p.companyId, id, b.sku, b.price.toFixed(4), p.userId])
+      await audit(tx, p, 'update', 'price_list_price', `${id}:${b.sku}`, before, { price: shown(b.price) }, req.ip)
+      return { ok: true, price: shown(b.price) }
     })
   })
 

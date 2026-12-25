@@ -139,18 +139,18 @@ const EDGES = `SELECT * FROM (
 
 // Lines of the documents listed (view "by line"). $1 company, $2 ids, $3 item code or null.
 const LINE_SQL: Record<string, string> = {
-  enquiry: `SELECT l.enquiry_id id, l.line_no, l.sku, NULL::text descr, l.qty, l.uom, l.unit_price rate, NULL::numeric disc, round(l.qty * COALESCE(l.unit_price,0), 2) net FROM enquiry_line l WHERE l.company_id=$1 AND l.enquiry_id = ANY($2)`,
+  enquiry: `SELECT l.enquiry_id id, l.line_no, l.sku, NULLIF(l.description,'') descr, l.qty, l.uom, l.unit_price rate, NULL::numeric disc, round(l.qty * COALESCE(l.unit_price,0), 2) net FROM enquiry_line l WHERE l.company_id=$1 AND l.enquiry_id = ANY($2)`,
   quotation: `SELECT l.doc_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.discount, l.net FROM sales_line l WHERE l.company_id=$1 AND l.doc_kind='q' AND l.doc_id = ANY($2)`,
   sales_order: `SELECT l.doc_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.discount, l.net FROM sales_line l WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id = ANY($2)`,
-  delivery_note: `SELECT l.delivery_id id, COALESCE(l.invoice_line_no, l.so_line_no) line_no, l.sku, NULL::text, l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM delivery_note_line l WHERE l.company_id=$1 AND l.delivery_id = ANY($2)`,
+  delivery_note: `SELECT l.delivery_id id, COALESCE(l.invoice_line_no, l.so_line_no) line_no, l.sku, NULLIF(l.description,''), l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM delivery_note_line l WHERE l.company_id=$1 AND l.delivery_id = ANY($2)`,
   sales_invoice: `SELECT l.invoice_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.discount, l.net FROM sales_invoice_line l WHERE l.company_id=$1 AND l.invoice_id = ANY($2)`,
-  credit_note: `SELECT l.credit_id id, l.line_no, l.sku, NULL::text, -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM credit_note_line l WHERE l.company_id=$1 AND l.credit_id = ANY($2)`,
-  material_request: `SELECT l.mr_id id, l.line_no, l.sku, NULL::text, l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM material_request_line l WHERE l.company_id=$1 AND l.mr_id = ANY($2)`,
-  rfq: `SELECT l.rfq_id id, l.line_no, l.sku, NULL::text, l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM rfq_line l WHERE l.company_id=$1 AND l.rfq_id = ANY($2)`,
+  credit_note: `SELECT l.credit_id id, l.line_no, l.sku, NULLIF(l.description,''), -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM credit_note_line l WHERE l.company_id=$1 AND l.credit_id = ANY($2)`,
+  material_request: `SELECT l.mr_id id, l.line_no, l.sku, NULLIF(l.description,''), l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM material_request_line l WHERE l.company_id=$1 AND l.mr_id = ANY($2)`,
+  rfq: `SELECT l.rfq_id id, l.line_no, l.sku, NULLIF(l.description,''), l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM rfq_line l WHERE l.company_id=$1 AND l.rfq_id = ANY($2)`,
   purchase_order: `SELECT l.po_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.line_discount + l.doc_discount, l.net FROM purchase_order_line l WHERE l.company_id=$1 AND l.po_id = ANY($2)`,
   goods_receipt: `SELECT l.receipt_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_cost, NULL::numeric, l.value FROM goods_receipt_line l WHERE l.company_id=$1 AND l.receipt_id = ANY($2)`,
   purchase_bill: `SELECT l.bill_id id, l.line_no, l.sku, COALESCE(NULLIF(l.description,''), l.charge_type), l.qty, l.uom, l.unit_price, l.line_discount + l.doc_discount, l.net FROM purchase_bill_line l WHERE l.company_id=$1 AND l.bill_id = ANY($2)`,
-  purchase_return: `SELECT l.return_id id, l.line_no, l.sku, NULL::text, -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM purchase_return_line l WHERE l.company_id=$1 AND l.return_id = ANY($2)`,
+  purchase_return: `SELECT l.return_id id, l.line_no, l.sku, NULLIF(l.description,''), -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM purchase_return_line l WHERE l.company_id=$1 AND l.return_id = ANY($2)`,
   landed_voucher: `SELECT l.voucher_id id, l.line_no, NULL::text sku, l.label, NULL::numeric, NULL::text, NULL::numeric, NULL::numeric, l.amount FROM landed_voucher_charge l WHERE l.company_id=$1 AND l.voucher_id = ANY($2)`,
 }
 

@@ -27,15 +27,15 @@ const addMonths = (iso: string, n: number) => {
 }
 /** The date after this one on the schedule; 31 Jan monthly gives 28 Feb (the screens use the same rule). */
 export const nextDate = (iso: string, f: Frequency) => f === 'Weekly' ? addDays(iso, 7) : addMonths(iso, f === 'Monthly' ? 1 : f === 'Quarterly' ? 3 : f === 'Half-yearly' ? 6 : 12)
-const amount = (field: string) => z.union([z.string(), z.number()]).transform((v, ctx) => {
-  try { return parseDec(v === '' ? 0 : v, field, { min: 0, dp: 2, max: '999999999999' }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+const amount = (field: string, dp = 2) => z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try { return parseDec(v === '' ? 0 : v, field, { min: 0, dp, max: '999999999999' }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
 })
 
 const ProfileIn = z.object({
   name: z.string().trim().min(1, 'Give the profile a name, for example "Warehouse rent" or "AMC: Corniche Facilities".').max(120),
   kind: z.enum(['invoice', 'bill', 'journal']), frequency: z.enum(FREQUENCIES), start: dateStr, end: dateStr.nullish(), branchId: z.string().min(1, 'Choose the branch.'),
   memo: z.string().trim().max(300).default(''),
-  customerId: z.string().optional(), lines: z.array(z.object({ sku: z.string().trim().toUpperCase().optional(), description: z.string().trim().max(300), qty: amount('Quantity'), price: amount('Price') })).max(50).optional(),
+  customerId: z.string().optional(), lines: z.array(z.object({ sku: z.string().trim().toUpperCase().optional(), description: z.string().trim().max(1900), qty: amount('Quantity'), price: amount('Price', 4) })).max(50).optional(),
   supplierId: z.string().optional(), account: z.string().optional(), net: amount('Amount').optional(), supplierRef: z.string().trim().max(40).default(''),
   // client notes 17 Dec: a journal line may also name its customer or supplier, a tax code and its own narration
   journal: z.array(z.object({ account: z.string().trim().min(1), debit: amount('Debit').default(D(0)), credit: amount('Credit').default(D(0)),
@@ -116,7 +116,7 @@ async function check(tx: Tx, p: Principal, b: ProfileInT) {
 
 const cols = (b: ProfileInT, c: Awaited<ReturnType<typeof check>>) => ({
   customer_id: b.kind === 'invoice' ? b.customerId! : null,
-  lines: b.kind === 'invoice' ? JSON.stringify(c.lines!.map(l => ({ sku: l.sku, description: l.description, qty: l.qty.toFixed(), price: l.price.toFixed(2) }))) : null,
+  lines: b.kind === 'invoice' ? JSON.stringify(c.lines!.map(l => ({ sku: l.sku, description: l.description, qty: l.qty.toFixed(), price: l.price.toFixed(4) }))) : null,
   supplier_id: b.kind === 'bill' ? b.supplierId! : null, account: b.kind === 'bill' ? b.account! : null, net: b.kind === 'bill' ? b.net!.toFixed(2) : null, supplier_ref: b.kind === 'bill' ? b.supplierRef : '',
   journal: b.kind === 'journal' ? JSON.stringify(c.journal!.map(l => ({ account: l.account, debit: l.debit.toFixed(2), credit: l.credit.toFixed(2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) }))) : null,
 })
