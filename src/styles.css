@@ -4456,3 +4456,13 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .note-add { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 10px; }
 .note-add textarea { width: 100%; }
 .note-list li + li { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+/* step 3B (21 Dec): e-invoice status and Send on a document, and the connection in Setup */
+.einv-send { margin-top: 10px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 10px; display: grid; gap: 8px; }
+.einv-send p { margin: 0; }
+.einv-send code { word-break: break-all; }
+.einv-attempts { margin: 0; padding-inline-start: 18px; }
+.einv-attempts li { margin: 2px 0; overflow-wrap: anywhere; }
+.einv-connection { margin-top: 16px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 12px; display: grid; gap: 8px; }
+.einv-connection h4 { display: flex; align-items: center; gap: 6px; margin: 0; }
+.einv-connection p { margin: 0; }
+.einv-connection .row { flex-wrap: wrap; }

@@ -85,7 +85,8 @@ import { RefreshButton, SortPicker } from '../components/ListTools'
 import { FullViewButton } from '../components/FullView'
 import { ListBulkActions, SelectBar, useSelection } from '../components/Selection'
 import { ProfileLink } from '../components/ProfileLink'
-import { Btn, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
+import { Btn, Badge, PageHeader, ScopeBadge, StatusBadge, EmptyState, Section } from '../components/ui'
+import { useEInvStatuses, einvTone } from '../components/EInvSend'
 import { NewestNote } from '../components/NewestNote'
 import type { ArtName } from '../components/Art'
 import { grnBilling } from '../lib/grnBilling'
@@ -566,13 +567,16 @@ const INV_TABS: Record<string, (status: string) => boolean> = {
 function Invoices() {
   const { idx, openDrawer, prefs } = useApp()
   const [tab, setTab] = useState('All')
+  // step 3B (21 Dec): the e-invoice status of each invoice, once the company has used sending; no column before
+  const einv = useEInvStatuses('invoice')
   const rows: Row[] = [...idx.data.invoices].reverse().filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tab] ?? INV_TABS.All)(invoiceStatus(i))).map(i => ({ _id: i.id, no: i.no, date: i.date, due: i.dueDate, customer: idx.customers.get(i.customerId)?.name, branch: idx.branches.get(i.branchId)?.name, net: i.net, total: i.total, balance: invoiceBalance(i), paidShare: i.total > 0 ? Math.max(0, Math.min(1, (i.total - invoiceBalance(i)) / i.total)) : null,
-    status: invoiceStatus(i) }))
+    status: invoiceStatus(i), ...(einv ? { einv: einv.get(i.id)?.label ?? 'Not sent', einvStatus: einv.get(i.id)?.status ?? '' } : {}) }))
   return <ListPage drafts={['invoice']} title="Invoices" sub={productWording("Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).")} rows={rows} onRow={r => openDrawer({ kind: 'invoice', id: r._id })}
     bulk={{ noun: ['invoice', 'invoices'], all: new Set(idx.data.invoices.map(x => x.id)) }}
     tabs={{ value: tab, set: setTab, options: Object.keys(INV_TABS), count: tb => idx.data.invoices.filter(i => (prefs.branch === 'all' || i.branchId === prefs.branch) && (INV_TABS[tb] ?? INV_TABS.All)(invoiceStatus(i))).length }}
     actions={<><Btn perm={['finance', 'post']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })}>Receive payment</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'invoice-new' })} data-testid="inv-new">New invoice</Btn></>}
-    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <span className="status-share"><StatusBadge status={r.status} /><ShareBar v={r.paidShare as number | null} label="Paid so far" testid={`inv-bar-${r.no}`} /></span> }]} />
+    cols={[{ key: 'no', label: 'Invoice', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'branch', label: 'Branch' }, { key: 'net', label: 'Net (before VAT)', type: 'aed', total: true }, { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true, card: 'amount' }, { key: 'status', label: 'Status', card: 'status', render: r => <span className="status-share"><StatusBadge status={r.status} /><ShareBar v={r.paidShare as number | null} label="Paid so far" testid={`inv-bar-${r.no}`} /></span> },
+      ...(einv ? [{ key: 'einv', label: 'E-invoice', render: (r: Row) => <span data-testid={`einv-list-${String(r.no)}`}><Badge tone={einvTone(String(r.einvStatus))}>{t(String(r.einv))}</Badge></span> }] : [])]} />
 }
 
 /* ---------------- Finance ---------------- */

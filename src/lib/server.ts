@@ -2202,12 +2202,28 @@ export interface SEInvSettings { asp: 'wafeq' | 'flick' | 'complyance' | 'cleart
   tallyCompany: string; tallySalesLedger: string; tallyVatLedger: string }
 export interface SEInvoicing { settings: SEInvSettings | null; asps: { id: SEInvSettings['asp']; name: string; price: string }[]; emirates: { code: string; name: string }[]; canEdit: boolean; connected: false; from: string
   tallyKey: { hint: string; createdAt: string; createdBy: string; lastUsedAt: string | null } | null; tallyFeedPath: string
-  docs: { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; customerId: string; customer: string; total: number; endpoint: string; pdfCopy: boolean; ready: boolean; issues: SEIssue[] }[]
+  docs: { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; customerId: string; customer: string; total: number; endpoint: string; pdfCopy: boolean; ready: boolean; issues: SEIssue[]; send?: SEInvSend }[]
+  /** report step 3B (21 Dec): the connection to the ASP; off by default */
+  connection?: SEInvConnection
   customers: { id: string; code: string; name: string; trn: string; trnOk: boolean; emirate: string; emirateOk: boolean; endpoint: string; peppol: 'Export' | 'Not yet' | 'Registered' | 'Not checked'; ready: boolean }[] }
 export const eInvoicingOnServer = () => api<SEInvoicing>('GET', '/einvoicing')
 export const eInvSettingsOnServer = (b: SEInvSettings) => api<SEInvSettings>('PUT', '/einvoicing/settings', b)
 export const customerPeppolOnServer = (id: string, value: 'yes' | 'no' | null) => api<{ ok: true }>('PUT', `/customers/${id}/peppol`, { value })
-export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: false; asp: string | null; tally?: boolean; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
+export const eInvDocOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ send?: SEInvSend; connection?: { sending: boolean; test: boolean; providerName: string; blocked: string }; configured: boolean; goLive: string | null; beforeGoLive: boolean; connected: false; asp: string | null; tally?: boolean; ready: boolean; issues: SEIssue[]; endpoint: string; pdfCopy: boolean; transactionType: string }>('GET', `/einvoicing/${kind}/${id}`)
+/* report step 3B (21 Dec): the connection layer, each document's e-invoice status, Send, Send again and Check status. Only the
+   test connection exists so far; it never leaves PROfix, and every status it gives is marked as a test. */
+export interface SEInvConnection { provider: 'test'; providerName: string; test: boolean; sending: boolean; mode: 'manual'; keyHint: string | null; keySetAt: string | null; keySetBy: string | null
+  testedAt: string | null; testOk: boolean | null; testNote: string | null; updatedAt: string | null; updatedBy: string | null; tally: boolean; blocked: string }
+export interface SEInvSend { status: 'queued' | 'sent' | 'accepted' | 'rejected' | null; label: string; test: boolean; aspRef: string | null; reason: string | null; attempts: number; sentAt: string | null; decidedAt: string | null
+  changedSinceRejection: boolean; canSend: boolean; canSendAgain: boolean; canCheck: boolean }
+export const eInvConnectionOnServer = (sending: boolean) => api<SEInvConnection>('PUT', '/einvoicing/connection', { provider: 'test', sending })
+export const eInvKeyOnServer = (key: string) => api<SEInvConnection>('PUT', '/einvoicing/connection/key', { key })
+export const eInvRemoveKeyOnServer = () => api<SEInvConnection>('POST', '/einvoicing/connection/key/remove', {})
+export const eInvTestOnServer = () => api<{ ok: boolean; message: string; connection: SEInvConnection }>('POST', '/einvoicing/connection/test', {})
+export const eInvSendOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ result: string; error?: string; state: SEInvSend }>('POST', `/einvoicing/${kind}/${encodeURIComponent(id)}/send`, {})
+export const eInvStatusOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ result: string; error?: string; state: SEInvSend }>('POST', `/einvoicing/${kind}/${encodeURIComponent(id)}/status`, {})
+export const eInvAttemptsOnServer = (kind: 'invoice' | 'credit-note', id: string) => api<{ at: string; by: string; action: 'send' | 'status'; result: string; aspRef: string | null; message: string | null }[]>('GET', `/einvoicing/${kind}/${encodeURIComponent(id)}/attempts`)
+export const eInvStatusesOnServer = () => api<{ used: boolean; docs: { kind: 'invoice' | 'credit-note'; id: string; status: string; label: string }[] }>('GET', '/einvoicing/statuses')
 export async function eInvXmlOnServer(kind: 'invoice' | 'credit-note', id: string) {
   const r = await fetch(`/api/einvoicing/${kind}/${encodeURIComponent(id)}/xml`, { credentials: 'same-origin' })
   if (!r.ok) throw new Error('The XML could not be built.')
