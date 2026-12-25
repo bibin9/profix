@@ -12,6 +12,8 @@ import type { Tx } from './db.js'
 import { can, isFullAdmin, type Principal } from './access.js'
 import { D, Decimal } from './money.js'
 
+/** 25 Dec 2026, the app's one date style, inside a sentence. */
+const dmy = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const f2 = (d: Decimal) => d.toFixed(2)
 const branchesOf = (p: Principal) => p.branches === 'all' ? null : p.branches
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
@@ -93,7 +95,7 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
       const total = inv.reduce((t, x) => t.plus(x.open), D(0)), worst = Math.max(...inv.map(x => x.days))
       out.push({ id: 'overdueInvoices', area: 'money_in', severity: worst > 60 ? 'high' : 'medium', title: `${inv.length} customer invoice${inv.length === 1 ? '' : 's'} overdue`,
         detail: `${money(total)} past the due date; the oldest is ${worst} day${worst === 1 ? '' : 's'} late.`, count: inv.length, amount: f2(total),
-        rows: [...inv].sort((a, b) => b.days - a.days || Number(b.open) - Number(a.open)).slice(0, ROWS).map(x => ({ key: x.id, label: `${x.docNo} · ${x.name}`, sub: `Due ${x.due}, ${x.days} days late`, amount: D(x.open).toFixed(2), days: x.days, open: { kind: 'invoice', id: x.id } })),
+        rows: [...inv].sort((a, b) => b.days - a.days || Number(b.open) - Number(a.open)).slice(0, ROWS).map(x => ({ key: x.id, label: `${x.docNo} · ${x.name}`, sub: `Due ${dmy(x.due)}, ${x.days} days late`, amount: D(x.open).toFixed(2), days: x.days, open: { kind: 'invoice', id: x.id } })),
         more: Math.max(0, inv.length - ROWS), report: { module: 'reports', page: 'receivables-aging' } })
     }
     if (want('latePayers')) {
@@ -124,7 +126,7 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
       out.push({ id: 'billsDue', area: 'money_out', severity: overdue.length ? 'high' : 'medium',
         title: overdue.length ? `${overdue.length} supplier bill${overdue.length === 1 ? '' : 's'} overdue, ${bills.length - overdue.length} due in ${s.billsDue.days} days` : `${bills.length} supplier bill${bills.length === 1 ? '' : 's'} due in ${s.billsDue.days} days`,
         detail: `${money(total)} to pay by ${until}${overdue.length ? `, of which ${money(overdueSum)} is already past due` : ''}.`, count: bills.length, amount: f2(total),
-        rows: bills.slice(0, ROWS).map(b => ({ key: b.id, label: `${b.docNo} · ${b.name}`, sub: `${b.supplierInvoiceNo ? `Their invoice ${b.supplierInvoiceNo}, ` : ''}${b.days > 0 ? `${b.days} days overdue` : b.days === 0 ? 'due today' : `due ${b.due}`}`, amount: D(b.open).toFixed(2), days: b.days, open: { kind: 'bill', id: b.id } })),
+        rows: bills.slice(0, ROWS).map(b => ({ key: b.id, label: `${b.docNo} · ${b.name}`, sub: `${b.supplierInvoiceNo ? `Their invoice ${b.supplierInvoiceNo}, ` : ''}${b.days > 0 ? `${b.days} days overdue` : b.days === 0 ? 'due today' : `due ${dmy(b.due)}`}`, amount: D(b.open).toFixed(2), days: b.days, open: { kind: 'bill', id: b.id } })),
         more: Math.max(0, bills.length - ROWS), report: { module: 'finance', page: 'payables-due' } })
     }
   }

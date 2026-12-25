@@ -9,7 +9,7 @@ import { me } from '../app.js'
 import { sealKey } from '../ask.js'
 import { EMAIL_RE, mailReady, mailSettings } from '../mail.js'
 import { checkNumber, metaTemplates, newVerifyToken, signedBy, waMobile, waNumber, waReady, waSettings, WaError, WA_OPTED_OUT, waErrorText, type WaRow } from '../whatsapp.js'
-import { fill, queueAgain, queueMessages, sendMessages, setConsent, stopAddress, unknownField, valuesIn, type Channel, type Values } from '../messages.js'
+import { DOC_FIELDS, FIELDS, fill, queueAgain, queueMessages, sendMessages, setConsent, stopAddress, unknownField, valuesIn, type Channel, type Values } from '../messages.js'
 import { baseUrl, isCrmManager } from './campaigns.js'
 
 /*
@@ -28,12 +28,15 @@ const AT = (c: string) => `to_char(${c} AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD HH
 const MESSAGE = `m.id, m.channel, m.direction, m.status, m.address, m.person, m.subject, m.body, m.error, m.marketing, m.lead_id AS "leadId", m.deal_id AS "dealId", m.party_id AS "partyId", m.contact_id AS "contactId", m.campaign_id AS "campaignId", m.quote_id AS "quoteId",
   (SELECT c.name FROM crm_campaign c WHERE c.company_id=m.company_id AND c.id=m.campaign_id) AS campaign, (SELECT q.doc_no FROM quotation q WHERE q.company_id=m.company_id AND q.id=m.quote_id) AS "quoteNo",
   (SELECT d.doc_no FROM deal d WHERE d.company_id=m.company_id AND d.id=m.deal_id) AS "dealNo", (SELECT l.doc_no FROM crm_lead l WHERE l.company_id=m.company_id AND l.id=m.lead_id) AS "leadNo",
-  (SELECT u.name FROM app_user u WHERE u.company_id=m.company_id AND u.id=m.created_by) AS by, ${AT('COALESCE(m.sent_at, CASE WHEN m.status=\'queued\' THEN m.next_try_at END, m.at)')} AS at, m.handled_at IS NOT NULL AS handled`
+  (SELECT u.name FROM app_user u WHERE u.company_id=m.company_id AND u.id=m.created_by) AS by, ${AT('COALESCE(m.sent_at, CASE WHEN m.status=\'queued\' THEN m.next_try_at END, m.at)')} AS at, m.handled_at IS NOT NULL AS handled, m.doc_type AS "docType", m.doc_id AS "docId", m.doc_no AS "docNo", m.file->>'name' AS file`
 /** Only messages of leads and deals this person may see. */
 const seenSql = (p: Principal) => {
   const l = crmSql(p, 'vl', 'crm_lead'), d = crmSql(p, 'vd', 'deal')
   return (l ? ` AND (m.lead_id IS NULL OR m.party_id IS NOT NULL OR EXISTS (SELECT 1 FROM crm_lead vl WHERE vl.company_id=m.company_id AND vl.id=m.lead_id${l}))` : '')
     + (d ? ` AND (m.deal_id IS NULL OR EXISTS (SELECT 1 FROM deal vd WHERE vd.company_id=m.company_id AND vd.id=m.deal_id${d}))` : '')
+    // a message about a document names its amounts: only those who may open such a document see it, and only in their branches
+    + ` AND (m.doc_type IS NULL OR (${[can(p, 'finance', 'view') ? `m.doc_type IN ('statement','reminder')` : 'false', can(p, 'sales', 'view') || can(p, 'finance', 'view') ? `m.doc_type IN ('invoice','quotation')` : 'false'].join(' OR ')}))`
+    + (p.branches === 'all' ? '' : ` AND (m.branch_id IS NULL OR m.branch_id IN (${p.branches.map(x => `'${x.replace(/'/g, "''")}'`).join(',') || "''"}))`)
 }
 /** Told to whoever looks after the lead, the deal or the customer; nobody when it has no owner. */
 const tell = (tx: Tx, companyId: string, userId: string | null, title: string, body: string, about: About | null) => userId
@@ -177,7 +180,7 @@ export async function messageRoutes(app: FastifyInstance) {
       }
       const company = (await tx.query<{ name: string }>('SELECT name FROM company WHERE id=$1', [p.companyId])).rows[0]!.name
       const v: Values = { contact: who.name, party: x.name, company, user: p.name }
-      const t = b.templateId ? (await tx.query<{ channel: string; body: string; wa_name: string; wa_lang: string }>('SELECT channel, body, wa_name, wa_lang FROM crm_template WHERE company_id=$1 AND id=$2 AND active', [p.companyId, b.templateId])).rows[0] : null
+      const t = b.templateId ? (await tx.query<{ channel: string; body: string; wa_name: string; wa_lang: string }>(`SELECT channel, body, wa_name, wa_lang FROM crm_template WHERE company_id=$1 AND id=$2 AND active AND kind=''`, [p.companyId, b.templateId])).rows[0] : null
       if (b.templateId && t?.channel !== b.channel) throw badRequest('Choose a message template of this channel.')
       let template = null, body = fill(b.body, v)
       if (b.how === 'send') {
@@ -226,7 +229,7 @@ export async function messageRoutes(app: FastifyInstance) {
   })
 
   /* ---------------- message templates and the sending rules ---------------- */
-  const TEMPLATE = `id, name, channel, subject, body, wa_name AS "waName", wa_lang AS "waLang", active`
+  const TEMPLATE = `id, name, channel, subject, body, wa_name AS "waName", wa_lang AS "waLang", active, kind, doc_file AS "docFile"`
   app.get('/crm-templates', async req => {
     const p = me(req); view(p)
     return withCompany(db, p.companyId, async tx => {
@@ -235,15 +238,20 @@ export async function messageRoutes(app: FastifyInstance) {
     })
   })
   const TemplateIn = z.object({ name: z.string().trim().min(1, 'Name the template.').max(120), channel: z.enum(['Email', 'WhatsApp']), subject: z.string().trim().max(200).default(''), body: z.string().trim().min(1, 'Write the message.').max(4000),
-    waName: z.string().trim().max(512).regex(/^[a-z0-9_]*$/, 'The name at Meta has only small letters, numbers and underscores.').default(''), waLang: z.string().trim().max(20).regex(/^([a-z]{2,3}(_[A-Z]{2})?)?$/, 'The language as Meta writes it, such as en, en_US or ar.').default(''), active: z.boolean().default(true) })
+    waName: z.string().trim().max(512).regex(/^[a-z0-9_]*$/, 'The name at Meta has only small letters, numbers and underscores.').default(''), waLang: z.string().trim().max(20).regex(/^([a-z]{2,3}(_[A-Z]{2})?)?$/, 'The language as Meta writes it, such as en, en_US or ar.').default(''), active: z.boolean().default(true),
+    // left out: what the template is for stays as it is (a new one: written by hand and in campaigns)
+    kind: z.enum(['', 'invoice', 'quotation', 'statement', 'reminder_1', 'reminder_2', 'reminder_3']).optional(), docFile: z.boolean().optional() })
   const saveTemplate = async (tx: Tx, p: Principal, id: string, b: z.infer<typeof TemplateIn>, fresh: boolean, ip: string) => {
-    const odd = unknownField(b.body) ?? unknownField(b.subject)
-    if (odd) throw badRequest(`{${odd}} is not something a message can fill in. Use {contact}, {party}, {company} or {user}.`)
+    const was = fresh ? undefined : (await tx.query<{ kind: string; doc_file: boolean }>('SELECT kind, doc_file FROM crm_template WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+    const kind = b.channel === 'WhatsApp' ? b.kind ?? was?.kind ?? '' : '', docFile = !!kind && !!b.waName && (b.docFile ?? was?.doc_file ?? false)
+    if (b.channel === 'Email' && b.kind) throw badRequest('The email of a document is set in Settings › Email Sending.')
+    const odd = unknownField(b.body, kind) ?? unknownField(b.subject)
+    if (odd) throw badRequest(kind ? `{${odd}} is not something this template can fill in. Use ${[...FIELDS, ...DOC_FIELDS[kind]!].map(f => `{${f}}`).join(', ')}.` : `{${odd}} is not something a message can fill in. Use {contact}, {party}, {company} or {user}.`)
     if (b.channel === 'WhatsApp' && !!b.waName !== !!b.waLang) throw badRequest('Enter both the name and the language Meta approved the template under.')
     if ((await tx.query('SELECT 1 FROM crm_template WHERE company_id=$1 AND channel=$2 AND lower(name)=lower($3) AND id <> $4', [p.companyId, b.channel, b.name, id])).rowCount) throw conflict(`There is already a template called ${b.name}.`)
-    const x = [p.companyId, id, b.name, b.channel, b.channel === 'Email' ? b.subject : '', b.body, b.channel === 'WhatsApp' ? b.waName : '', b.channel === 'WhatsApp' ? b.waLang : '', b.active, p.userId]
-    if (fresh) await tx.query('INSERT INTO crm_template (company_id, id, name, channel, subject, body, wa_name, wa_lang, active, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', x)
-    else if (!(await tx.query('UPDATE crm_template SET name=$3, channel=$4, subject=$5, body=$6, wa_name=$7, wa_lang=$8, active=$9, updated_by=$10, updated_at=now() WHERE company_id=$1 AND id=$2', x)).rowCount) throw notFound('Template')
+    const x = [p.companyId, id, b.name, b.channel, b.channel === 'Email' ? b.subject : '', b.body, b.channel === 'WhatsApp' ? b.waName : '', b.channel === 'WhatsApp' ? b.waLang : '', b.active, p.userId, kind, docFile]
+    if (fresh) await tx.query('INSERT INTO crm_template (company_id, id, name, channel, subject, body, wa_name, wa_lang, active, updated_by, kind, doc_file) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', x)
+    else if (!(await tx.query('UPDATE crm_template SET name=$3, channel=$4, subject=$5, body=$6, wa_name=$7, wa_lang=$8, active=$9, updated_by=$10, updated_at=now(), kind=$11, doc_file=$12 WHERE company_id=$1 AND id=$2', x)).rowCount) throw notFound('Template')
     await audit(tx, p, fresh ? 'create' : 'update', 'crm_template', id, null, { ...b }, ip)
     return (await tx.query(`SELECT ${TEMPLATE} FROM crm_template WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
   }
@@ -267,24 +275,30 @@ export async function messageRoutes(app: FastifyInstance) {
       return b
     })
   })
-  /** Bring in the templates Meta has approved. Ones with a picture, a document or values in the heading or a button are left out. */
+  /** Bring in the templates Meta has approved. Ones with a picture or values in the heading or a button are left out,
+   *  and so is one with a document in the heading, unless its name says which of our documents it is for. */
   app.post('/crm-templates/from-meta', async req => {
     const p = me(req); manage(p)
     const s = await withCompany(db, p.companyId, tx => waSettings(tx, p.companyId))
     if (!waReady(s)) throw badRequest('Connect WhatsApp first, in Settings › WhatsApp.')
     if (!s.wabaId) throw badRequest('Enter the WhatsApp Business Account ID in Settings › WhatsApp first.')
     const all = await metaTemplates(s).catch(e => { throw new HttpError(502, (e as Error).message, 'whatsapp_failed') })
-    const WORDS = ['contact', 'party', 'company', 'user'], out = { added: 0, updated: 0, skipped: 0 }
+    const WORDS = ['contact', 'party', 'company', 'user']
+    // what the values usually stand for, in the order of the wording PROfix suggests; the person checks it on the template
+    const ORDER: Record<string, string[]> = { invoice: ['contact', 'docNo', 'date', 'amount', 'dueDate', 'company'], quotation: ['contact', 'docNo', 'amount', 'validUntil', 'company'], statement: ['contact', 'company', 'from', 'to', 'balance'], reminder: ['contact', 'company', 'overdue', 'invoices', 'payBy'] }
+    const out = { added: 0, updated: 0, skipped: 0 }
     await withCompany(db, p.companyId, async tx => {
       for (const t of all) {
         if (t.status !== 'APPROVED') continue
         const body = t.components?.find(c => c.type === 'BODY')?.text ?? '', head = t.components?.find(c => c.type === 'HEADER'), n = new Set([...body.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]!)).size
-        const plain = !!body && n <= WORDS.length && [...body.matchAll(/\{\{(\w+)\}\}/g)].every((m, i) => m[1] === String(i + 1)) && (!head || (head.format === 'TEXT' && !/\{\{/.test(head.text ?? ''))) && !t.components?.some(c => c.buttons?.some(x => /\{\{/.test(x.url ?? '')))
+        const kind = head?.format === 'DOCUMENT' ? /invoice|bill/i.test(t.name) ? 'invoice' : /quot|offer|proposal/i.test(t.name) ? 'quotation' : /statement|soa/i.test(t.name) ? 'statement' : /final/i.test(t.name) ? 'reminder_3' : /second|firm/i.test(t.name) ? 'reminder_2' : /remind|overdue/i.test(t.name) ? 'reminder_1' : null : ''
+        const words = kind ? ORDER[kind.replace(/_\d/, '')]! : WORDS
+        const plain = kind !== null && !!body && n <= words.length && [...body.matchAll(/\{\{(\w+)\}\}/g)].every((m, i) => m[1] === String(i + 1)) && (!head || !!kind || (head.format === 'TEXT' && !/\{\{/.test(head.text ?? ''))) && !t.components?.some(c => c.buttons?.some(x => /\{\{/.test(x.url ?? '')))
         if (!plain) { out.skipped++; continue }
-        const text = body.replace(/\{\{(\d+)\}\}/g, (_, i) => `{${WORDS[Number(i) - 1]}}`)
+        const text = body.replace(/\{\{(\d+)\}\}/g, (_, i) => `{${words[Number(i) - 1]}}`)
         const have = (await tx.query<{ id: string }>(`SELECT id FROM crm_template WHERE company_id=$1 AND channel='WhatsApp' AND wa_name=$2 AND wa_lang=$3`, [p.companyId, t.name, t.language])).rows[0]
         if (have) { out.updated++; await tx.query('UPDATE crm_template SET active=true, updated_at=now(), updated_by=$3 WHERE company_id=$1 AND id=$2', [p.companyId, have.id, p.userId]); continue }
-        await saveTemplate(tx, p, randomUUID(), { name: `${t.name} (${t.language})`.slice(0, 120), channel: 'WhatsApp', subject: '', body: text.slice(0, 4000), waName: t.name, waLang: t.language, active: true }, true, req.ip); out.added++
+        await saveTemplate(tx, p, randomUUID(), { name: `${t.name} (${t.language})`.slice(0, 120), channel: 'WhatsApp', subject: '', body: text.slice(0, 4000), waName: t.name, waLang: t.language, active: true, ...(kind ? { kind: kind as 'invoice', docFile: true } : {}) }, true, req.ip); out.added++
       }
     })
     return out

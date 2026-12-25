@@ -434,4 +434,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'interested-in-the-item': 'Only those who bought this item, were quoted it, or have it on a deal or a lead.',
   'language-at-meta': 'The language code Meta approved the template under, such as en, en_US or ar.',
   'in-your-words': 'What the message should say, in a few words. The draft is built on it.',
+  'back-from-project': 'The project these goods come back from. Their value comes off its cost.',
+  'bank-s-rate': 'The rate the bank charged on the day it paid the supplier, in your currency for one unit of the LC\'s currency. The difference to the bill\'s rate is posted as an exchange gain or loss.',
+  'for-project': 'The project these goods are used on. Their cost is added to its cost and margin.',
+  'goal': 'What the person was asked to achieve in this review period, agreed with HR at the start.',
 }

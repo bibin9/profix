@@ -1,3 +1,4 @@
+import { firstStore } from '../components/CrmFields'
 import { tGoods } from '../lib/goodsWords'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -19,7 +20,7 @@ export function SubcontractingPage() {
   const list = [...scos(d)].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const boms = (d.boms ?? []).filter(b => b.active)
   const ourWhs = d.warehouses.filter(w => !w.subcontractor)
-  const scoBlank = () => ({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: 'WH-DXB-MAIN', expected: addDays(today(), 10) })
+  const scoBlank = () => ({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: firstStore(ourWhs, 'all'), expected: addDays(today(), 10) })
   const [f, setF] = useState(scoBlank)
   const [open, setOpen] = useState<string | null>(list[0]?.id ?? null)
   const [recv, setRecv] = useState('')

@@ -1,3 +1,4 @@
+import { ownFirstStore } from '../components/CrmFields'
 import { InvoiceSettled } from './InvoiceSettled'
 import { RelatedDocs } from './Related'
 import { ItemFacts } from '../components/ItemFacts'
@@ -45,7 +46,7 @@ import { ItemThumb, pictureOf } from '../components/ItemPicture'
 import { ProcessBox } from '../components/ProcessBox'
 import { TransferRequestAside, TransferRequestButtons, TransferRequestPopups, useTransferAsk } from './TransferRequest'
 import { heldForApproval } from '../lib/process'
-import { confirmSOOnServer, submitSOOnServer, ApiError, draftSaved } from '../lib/server'
+import { confirmSOOnServer, submitSOOnServer, ApiError, draftSaved, transferSourcesOnServer, type TransferSource } from '../lib/server'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import type { DrawerSpec } from '../lib/store'
 import { Btn, LineEditor, Postings, Actions, type EditLine, type LineLock, lineUnit, QtyShown, OverpayBox, ItemCell } from './common'
@@ -143,13 +144,14 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
   </div>
 }
 function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{tx(s.branch)}</b> · {tx(s.warehouse)}</span> }
-const WhSelect = ({ value, onChange, label, exclude, testid, disabled }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string; disabled?: boolean }) => {
+const WhSelect = ({ value, onChange, label, exclude, testid, disabled, others = [] }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string; disabled?: boolean; /** warehouses of branches this user does not work in, where the choice reaches them */ others?: TransferSource[] }) => {
   const { idx } = useApp()
   return (
     <Field label={label}>
       <MasterSelect kind="warehouse" value={value} onChange={onChange} testid={testid} disabled={disabled}>
         <option value="">{tx('Choose warehouse…')}</option>
         {idx.data.branches.map(b => <optgroup key={b.id} label={b.name}>{idx.data.warehouses.filter(w => w.branchId === b.id && w.id !== exclude).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}
+        {[...new Map(others.map(o => [o.branchId, o.branchName]))].map(([id, name]) => <optgroup key={id} label={name}>{others.filter(o => o.branchId === id && o.id !== exclude).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</optgroup>)}
       </MasterSelect>
     </Field>
   )
@@ -299,13 +301,17 @@ export function ItemDrawer({ sku }: { sku: string }) {
 
 /* =================== TRANSFER =================== */
 export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** Server mode: change this transfer while it is a draft (22 Dec) */ edit?: string }) {
-  const { idx, prefs, act, openDrawer, server, serverAct } = useApp()
+  const { idx, prefs, act, openDrawer, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
   const old = edit ? idx.data.transfers.find(x => x.id === edit) : undefined
-  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
+  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
   // round 3: with only one other warehouse in the company (or in the branch in the top bar) To starts on it; never on From
   const [toWh, setToWh] = useState(() => old?.toWh ?? preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
   const [toChosen, setToChosen] = useState(!!old || !!preset?.toWh)
+  // stock may be sent to any branch, which receives or refuses it: a storekeeper of one branch needs the others in To (25 Dec)
+  const [sources, setSources] = useState<TransferSource[]>([])
+  useEffect(() => { if (server) transferSourcesOnServer().then(setSources, () => setSources([])) }, [server])
+  const others = sources.filter(s => !idx.whs.has(s.id))
   const setTo = (v: string) => { setToWh(v); setToChosen(true) }
   const setFrom = (v: string) => { setFromWh(v); if (!toChosen || toWh === v) setToWh(defaultTransferTo(idx.data.warehouses, v, prefs.branch)) }
   const [note, setNote] = useState(old?.note ?? preset?.reason ?? '')
@@ -342,13 +348,13 @@ export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: 
       )}
       <div className="form-grid">
         <WhSelect label="From (source)" value={fromWh} onChange={setFrom} exclude={toWh} testid="transfer-from" />
-        <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" />
+        <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" others={others} />
         <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} placeholder={tx('Optional reason or reference')} /></Field>
       </div>
       <LineEditor lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
         if (!fromWh) return null
         const a = st.avail(sku, fromWh)
-        return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
+        return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh && idx.whs.has(toWh) ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
       }} />
       {/* round 8 item 12: the short-stock reason on its own line above the footer, so the footer's buttons stay on one line */}
       {att.picker}
@@ -416,8 +422,8 @@ export function TransferView({ id }: { id: string }) {
       head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><TransferChain t={t} testid="transfer-steps" /></>}
       aside={<>
         <AsideBlock title="Route">
-          <AsideRow label="From">{from.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(from.branchId)?.name}</AsideRow>
-          <AsideRow label="To">{to.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(to.branchId)?.name}</AsideRow>
+          <AsideRow label="From">{from.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(from.branchId)?.name ?? t.fromBranchName}</AsideRow>
+          <AsideRow label="To">{to.name}</AsideRow><AsideRow label="Branch">{idx.branches.get(to.branchId)?.name ?? t.toBranchName}</AsideRow>
         </AsideBlock>
         <AsideBlock title="Summary">
           <AsideRow label="Lines">{t.lines.length}</AsideRow>
@@ -495,7 +501,7 @@ export function TransferView({ id }: { id: string }) {
 /* =================== PURCHASE ORDER =================== */
 export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }) {
   const att = usePendingFiles('buy')
-  const { idx, prefs, act, openDrawer, user, server, serverAct } = useApp()
+  const { idx, prefs, act, openDrawer, user, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId
   // changing an order (10 Dec, server): it opens with its own lines to change, add to or remove
@@ -512,7 +518,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     return { keep: true, note: tx('Nothing received yet: can change, stays on the order') }
   }
   const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? (preset?.sku ? supFor(preset.sku) : undefined) ?? '')
-  const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? (prefs.warehouse !== 'all' ? prefs.warehouse : 'WH-DXB-MAIN'))
+  const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed

@@ -11,6 +11,7 @@ import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateSte
 import { usePages } from '../components/PagedRows'
 import { SidePanel } from './ProcessSetup'
 import { TodoList } from './TodoList'
+import { MyReviews } from './MyReviews'
 import { approveManyOnServer, takeTodoNext, todosOnServer, TODO_EVENT, tasksOnServer, taskDetailOnServer, decideApprovalOnServer, withdrawApprovalOnServer, reassignApprovalOnServer, delegatesOnServer, addDelegateOnServer, endDelegateOnServer, isMaster, type Delegate, type ManyResult, type MasterKind, type ModuleTask, type TaskBox, type TaskDetail, type TaskRow } from '../lib/process'
 
 const DRAWER: Partial<Record<TaskRow['docType'], (id: string) => DrawerSpec>> = { quotation: id => ({ kind: 'quote', id }), sales_order: id => ({ kind: 'so', id }), purchase_order: id => ({ kind: 'po', id }), transfer: id => ({ kind: 'transfer', id }),
@@ -109,6 +110,7 @@ export function ServerApprovals() {
      const d = ownPanel(r); if (d) openDrawer(d); else if (r.docType === 'payroll') { if (tab === 'returned') navigate({ module: 'hr', page: 'payroll' } as Route); else setReview(r) } else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
   return (
     <div data-testid="proc-approvals">
+      <MyReviews />
       <div className="toolbar slim pa-bar">
         <div className="seg" role="tablist" aria-label={tx('My Tasks')}>{TABS.map(([id, label]) => { const n = id === 'mine' ? counts.mine : id === 'todo' ? todos : id === 'returned' ? counts.returned : 0
           return <button key={id} role="tab" aria-selected={at === id} className={at === id ? 'on' : ''} onClick={() => { if (id === at) { load(); return } setOpen(null); setTab(id) }} data-testid={`pa-tab-${id}`}>{tx(label)}{n > 0 && <span data-testid={`pa-count-${id}`}> ({n})</span>}</button> })}</div>

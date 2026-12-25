@@ -4429,7 +4429,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .msg-at { margin-inline-start: auto; }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 [dir=rtl] .msg-top .lucide-arrow-up-right, [dir=rtl] .msg-top .lucide-arrow-down-left { transform: scaleX(-1); }
-.msg-cell { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 220px; max-width: 460px; }
+.msg-cell, .dt td.msg-cell { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 220px; max-width: 460px; }
 .conv { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .conv-list, .conv-thread { padding: 8px; }
 .conv-list { max-height: calc(100vh - 240px); overflow: auto; }

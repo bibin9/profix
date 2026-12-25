@@ -160,3 +160,13 @@ test('a new company starts with its own units, VAT codes and accounts, and never
   const cust = await send('POST', '/api/customers', { name: 'First customer' }, c)
   assert.equal(cust.json().code, 'C-001')
 })
+
+test('customers read a page at a time: those of the same name each come once, and a page may hold 5,000', async () => {
+  const ids: string[] = []
+  for (let i = 0; i < 6; i++) ids.push((await send('POST', '/api/customers', { name: 'Same Name Trading' }, OWN)).json().id)
+  const seen: string[] = []
+  for (let offset = 0; offset < 6; offset++) seen.push(...(await get(`/api/customers?q=Same%20Name&limit=1&offset=${offset}`, OWN)).json().rows.map((r: { id: string }) => r.id))
+  assert.deepEqual([...seen].sort(), [...ids].sort())
+  assert.equal((await get('/api/customers?limit=5000', OWN)).statusCode, 200)
+  assert.equal((await get('/api/suppliers?limit=5001', OWN)).statusCode, 400)
+})

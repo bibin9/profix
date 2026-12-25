@@ -11,7 +11,7 @@
 import type { Data } from './types'
 import { PostingError, invoiceBalance } from './engine'
 import { audit } from './approvals'
-import { today, uid } from './util'
+import { letterDate, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
@@ -200,23 +200,23 @@ export function draftForInvoice(d: Data, invoiceId: string): WaDraft {
   const i = d.invoices.find(x => x.id === invoiceId) ?? fail('Invoice not found.')
   const c = d.customers.find(x => x.id === i.customerId)
   return { kind: 'invoice', docId: i.id, docNo: i.no, customerId: i.customerId, attachment: `${i.no}.pdf`,
-    values: { customer: c?.name, contact: c?.contact || c?.name, company: d.company.name, docNo: i.no, date: i.date, amount: money(i.total), dueDate: i.dueDate, balance: money(invoiceBalance(i)) } }
+    values: { customer: c?.name, contact: c?.contact || c?.name, company: d.company.name, docNo: i.no, date: letterDate(i.date), amount: money(i.total), dueDate: letterDate(i.dueDate), balance: money(invoiceBalance(i)) } }
 }
 export function draftForQuote(d: Data, quoteId: string, total: number): WaDraft {
   const q = d.quotations.find(x => x.id === quoteId) ?? fail('Quotation not found.')
   const c = d.customers.find(x => x.id === q.customerId)
   return { kind: 'quotation', docId: q.id, docNo: q.no, customerId: q.customerId, attachment: `${q.no}.pdf`,
-    values: { customer: c?.name, contact: c?.contact || c?.name, company: d.company.name, docNo: q.no, date: q.date, amount: money(total), validUntil: q.validUntil } }
+    values: { customer: c?.name, contact: c?.contact || c?.name, company: d.company.name, docNo: q.no, date: letterDate(q.date), amount: money(total), validUntil: letterDate(q.validUntil) } }
 }
 export function draftForStatement(d: Data, customerId: string, from: string, to: string, closing: number): WaDraft {
   const c = d.customers.find(x => x.id === customerId) ?? fail('Customer not found.')
-  return { kind: 'statement', docId: `soa-${customerId}-${to}`, docNo: `Statement to ${to}`, customerId, attachment: `Statement-${c.code}-${to}.pdf`,
-    values: { customer: c.name, contact: c.contact || c.name, company: d.company.name, from, to, balance: money(closing) } }
+  return { kind: 'statement', docId: `soa-${customerId}-${to}`, docNo: `Statement to ${letterDate(to)}`, customerId, attachment: `Statement-${c.code}-${to}.pdf`,
+    values: { customer: c.name, contact: c.contact || c.name, company: d.company.name, from: letterDate(from), to: letterDate(to), balance: money(closing) } }
 }
 export function draftForReminder(d: Data, customerId: string, level: 1 | 2 | 3, invoiceNos: string[], overdue: number, payBy: string): WaDraft {
   const c = d.customers.find(x => x.id === customerId) ?? fail('Customer not found.')
   return { kind: 'reminder', docId: `rem-${customerId}`, docNo: invoiceNos.join(', '), customerId, level,
-    values: { customer: c.name, contact: c.contact || c.name, company: d.company.name, overdue: money(overdue), invoices: invoiceNos.length === 1 ? `invoice ${invoiceNos[0]}` : `invoices ${invoiceNos.join(', ')}`, payBy } }
+    values: { customer: c.name, contact: c.contact || c.name, company: d.company.name, overdue: money(overdue), invoices: invoiceNos.length === 1 ? `invoice ${invoiceNos[0]}` : `invoices ${invoiceNos.join(', ')}`, payBy: letterDate(payBy) } }
 }
 
 /** The click-to-chat link for manual sending: WhatsApp app (wa.me) or WhatsApp Web. */

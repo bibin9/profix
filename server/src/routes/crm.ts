@@ -25,7 +25,7 @@ export const SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Ten
 const EnqIn = z.object({ customerId: z.string().min(1), source: z.enum(SOURCES).default('Phone'), subject: z.string().trim().max(200), owner: z.string().trim().max(80).default(''),
   // CRM stage 0: the owner as a user, and the branch it belongs to (left out: the store's, or the owner's)
   ownerId: z.string().nullish(), branchId: z.string().nullish(),
-  wh: z.string().nullish(), date: dateStr.optional(), lines: z.array(Line).max(200).default([]), draft: z.boolean().default(false) })
+  wh: z.string().nullish(), date: dateStr.optional(), /** the campaign it answers; left out on a change, the one it has stays */ campaignId: z.string().max(60).nullish(), lines: z.array(Line).max(200).default([]), draft: z.boolean().default(false) })
 /** A stage of the company's own pipeline, Won or Lost (checked against the pipeline when used). */
 const StageKey = z.string().trim().min(1).max(40)
 
@@ -44,6 +44,12 @@ async function storeFor(tx: Tx, p: Principal, wh: string | null | undefined) {
   if (!w) throw badRequest('Choose one of the stores.')
   requireBranch(p, w.branch_id)
   return w.id
+}
+/** The campaign an enquiry answers. */
+async function campaignFor(tx: Tx, companyId: string, id: string | null | undefined) {
+  if (!id) return null
+  if (!(await tx.query('SELECT 1 FROM crm_campaign WHERE company_id=$1 AND id=$2', [companyId, id])).rowCount) throw badRequest('Choose one of the campaigns.')
+  return id
 }
 async function cleanLines(tx: Tx, companyId: string, lines: z.infer<typeof Line>[], needPrice: boolean) {
   const out: { sku: string; qty: string; price: string; unit: SaleUnit }[] = []
@@ -66,7 +72,7 @@ export async function crmRoutes(app: FastifyInstance) {
     const p = me(req)
     salesView(p)
     return (await cq(db, p.companyId,
-      `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.owner_id AS "ownerId", e.branch_id AS "branchId", e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason",
+      `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.owner_id AS "ownerId", e.branch_id AS "branchId", e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason", e.campaign_id AS "campaignId",
               COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
          FROM enquiry e WHERE e.company_id=$1${crmSql(p, 'e', 'enquiry')} ORDER BY e.doc_date DESC, e.doc_no DESC`, [p.companyId])).rows
   })
@@ -83,10 +89,11 @@ export async function crmRoutes(app: FastifyInstance) {
       const lines = await cleanLines(tx, p.companyId, b.lines, false)
       const owner = await ownerFor(tx, p, b)
       const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id })
+      const campaignId = await campaignFor(tx, p.companyId, b.campaignId)
       const date = b.date ?? today()
       const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'ENQ', date)
-      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by, status, owner_id, branch_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, owner.name, wh, p.userId, b.draft ? 'Draft' : 'Open', owner.id, branchId])
+      await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by, status, owner_id, branch_id, campaign_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+        [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, owner.name, wh, p.userId, b.draft ? 'Draft' : 'Open', owner.id, branchId, campaignId])
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
       await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
@@ -117,12 +124,13 @@ export async function crmRoutes(app: FastifyInstance) {
       const lines = await cleanLines(tx, p.companyId, b.lines, false)
       const owner = await ownerFor(tx, p, b, { id: e.owner_id, name: e.owner })
       const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id }, { branchId: e.branch_id })
-      const before = (await tx.query('SELECT source, subject, owner, wh, branch_id AS "branchId" FROM enquiry WHERE company_id=$1 AND id=$2', [p.companyId, e.id])).rows[0]
-      await tx.query('UPDATE enquiry SET source=$3, subject=$4, owner=$5, wh=$6, owner_id=$7, branch_id=$8 WHERE company_id=$1 AND id=$2', [p.companyId, e.id, b.source, b.subject, owner.name, wh, owner.id, branchId])
+      const before = (await tx.query<{ campaignId: string | null }>('SELECT source, subject, owner, wh, branch_id AS "branchId", campaign_id AS "campaignId" FROM enquiry WHERE company_id=$1 AND id=$2', [p.companyId, e.id])).rows[0]!
+      const campaignId = b.campaignId === undefined ? before.campaignId : await campaignFor(tx, p.companyId, b.campaignId)
+      await tx.query('UPDATE enquiry SET source=$3, subject=$4, owner=$5, wh=$6, owner_id=$7, branch_id=$8, campaign_id=$9 WHERE company_id=$1 AND id=$2', [p.companyId, e.id, b.source, b.subject, owner.name, wh, owner.id, branchId, campaignId])
       await tx.query('DELETE FROM enquiry_line WHERE company_id=$1 AND enquiry_id=$2', [p.companyId, e.id])
       let n = 0
       for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, e.id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
-      await audit(tx, p, 'update', 'enquiry', e.id, before, { source: b.source, subject: b.subject, owner: owner.name, wh, branchId, lines: b.lines.length }, req.ip)
+      await audit(tx, p, 'update', 'enquiry', e.id, before, { source: b.source, subject: b.subject, owner: owner.name, wh, branchId, campaignId, lines: b.lines.length }, req.ip)
       return { id: e.id, docNo: e.doc_no }
     })
   })

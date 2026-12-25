@@ -1,3 +1,4 @@
+import { firstStore } from '../components/CrmFields'
 import { ItemFacts } from '../components/ItemFacts'
 import { t as tx } from '../lib/i18n'
 import { ItemOptions } from '../components/LazyOptions'
@@ -119,7 +120,7 @@ export function WOView({ id }: { id: string }) {
 export function WONew({ bomId }: { bomId?: string }) {
   const { idx, act, user, busy, openDrawer } = useApp()
   const boms = (idx.data.boms ?? []).filter(b => b.active)
-  const [f, setF] = useState({ bomId: bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: '10', wh: 'WH-DXB-MAIN', planned: today() })
+  const [f, setF] = useState({ bomId: bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: '10', wh: firstStore(idx.data.warehouses, 'all'), planned: today() })
   const save = () => { let id = ''; if (act(d => { id = createWorkOrder(d, { bomId: f.bomId, qty: Number(f.qty), wh: f.wh, planned: f.planned }, user.id).id }, 'Work order created.')) openDrawer({ kind: 'wo', id }, true) }
   return (
     <Drawer title="New work order" subtitle="Make or assemble items from their bill of materials."

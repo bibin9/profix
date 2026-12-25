@@ -98,7 +98,7 @@ test('list counts read "1 record" and "N records", and Arabic uses the dual and 
 })
 
 test('Arabic: the server Invoices subtitle, locations below reorder, chart months and Company profile lines', () => {
-  const server = "Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT."
+  const server = "Sales invoices: raised directly with New invoice (the goods leave at once if you may deliver, else when Warehouse delivers them) or from a sales order's delivery. Values include 5% VAT."
   assert.equal(t(server), server)
   inAr(() => {
     for (const k of [server, 'location below reorder', 'locations below reorder', 'from the first money in or out', 'e.g. Bank name and branch\ne.g. Account name\ne.g. IBAN AE07 0331 … · SWIFT code'])

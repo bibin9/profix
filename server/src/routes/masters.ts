@@ -237,6 +237,8 @@ const ListQ = z.object({
   q: z.string().trim().max(100).optional(), active: z.enum(['true', 'false', 'all']).default('true'),
   limit: z.coerce.number().int().min(1).max(500).default(100), offset: z.coerce.number().int().min(0).default(0),
 })
+/** Customers and suppliers: the screens hold all of them, so one page may be as large as a page of the item list. */
+const PartyListQ = ListQ.extend({ limit: z.coerce.number().int().min(1).max(5000).default(100) })
 const activeSql = (a: string, col = 'active') => a === 'all' ? 'true' : `${col} = ${a === 'true'}`
 
 /** Customers are CRM or Sales records; suppliers are CRM or Procurement records. */
@@ -889,12 +891,12 @@ export async function masterRoutes(app: FastifyInstance) {
     app.get(path, async req => {
       const p = me(req)
       partyPerm(p, kind, 'view')
-      const q = ListQ.parse(req.query)
+      const q = PartyListQ.parse(req.query)
       const r = await cq(db, p.companyId,
         `SELECT ${PARTY_COLS}, count(*) OVER() AS total FROM party
           WHERE company_id=$1 AND kind=$2 AND ${activeSql(q.active)}
             AND ($3::text IS NULL OR name ILIKE '%'||$3||'%' OR code ILIKE '%'||$3||'%' OR phone LIKE '%'||$3||'%' OR trn = $3)
-          ORDER BY name LIMIT $4 OFFSET $5`, [p.companyId, kind, q.q ?? null, q.limit, q.offset])
+          ORDER BY name, id LIMIT $4 OFFSET $5`, [p.companyId, kind, q.q ?? null, q.limit, q.offset])
       return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => maskBank(p, x)) }
     })
 
