@@ -1,3 +1,6 @@
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
+import { ItemFacts } from '../components/ItemFacts'
 import { NewestNote } from '../components/NewestNote'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { FieldLabel } from '../components/FieldHelp'
@@ -44,6 +47,7 @@ export function SalesReturns() {
 export function PriceLists() {
   const { idx, act, can, openDrawer, server, serverAct } = useApp()
   const lists = idx.data.priceLists ?? []
+  const rateFor = useItemRate('sell')
   const [adding, setAdding] = useState(false)
   const edit = can('sales', 'create')
   const save = (listId: string, sku: string, v: string) => { const n = Number(v); const cur = lists.find(l => l.id === listId)?.prices[sku]; if (n && n !== cur) { if (server) void serverAct(() => listPriceOnServer(listId, sku, n), `${sku} price updated.`); else act(d => setListPrice(d, listId, sku, n), `${sku} price updated.`) } }
@@ -56,12 +60,11 @@ export function PriceLists() {
         {/* search and sort like every other grid (8 Dec): by item, cost, standard price or any list's price */}
         <div data-testid="pl-grid" className="pl-grid"><DataTable tools caption="Prices by list" rows={idx.data.items.map(it => ({ _id: it.sku, sku: it.sku, name: it.name, cost: it.cost, price: it.price, ...Object.fromEntries(lists.map(l => [`pl_${l.id}`, l.prices[it.sku] ?? it.price])) }))}
           cols={[
-            { key: 'sku', label: 'Item', render: r => <><button className="link" onClick={() => openDrawer({ kind: 'item', sku: String(r.sku) })}>{r.sku}</button> <span className="muted small">{r.name}</span></>, value: r => `${r.sku} ${r.name}` },
+            { key: 'sku', label: 'Item', render: r => <><button className="link" onClick={() => openDrawer({ kind: 'item', sku: String(r.sku) })}>{r.sku}</button> <span className="muted small">{r.name}</span><ItemFacts sku={String(r.sku)} /></>, value: r => `${r.sku} ${r.name}` },
             { key: 'cost', label: 'Cost', type: 'aed' },
             { key: 'price', label: 'Standard', type: 'aed' },
             ...lists.map(l => ({ key: `pl_${l.id}`, label: l.name, type: 'aed' as const, render: (r: Row) => { const sku = String(r.sku), p = Number(r[`pl_${l.id}`]), cost = Number(r.cost), m = p ? (p - cost) / p : 0; return <>
-              {edit ? <input key={p} type="number" min={0} step={0.01} defaultValue={p} className="pl-input" aria-label={`${l.name} price for ${sku}`} data-testid={`pl-${l.name}-${sku}`}
-                onBlur={e => save(l.id, sku, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} /> : fmtAED(p)}
+              {edit ? <ListPriceInput key={p} list={l.name} sku={sku} price={p} rate={rateFor(sku)} onSave={v => save(l.id, sku, v)} /> : fmtAED(p)}
               <span className={`small ${m < 0.12 ? 'neg' : 'muted'}`}> {(m * 100).toFixed(0)}%</span></> } })),
           ]} /></div>
         <p className="small muted">The percentage is the gross margin at that price. Under 12% shows in red, because quotations below the minimum margin need approval.</p>
@@ -100,4 +103,13 @@ export function NewList({ onClose, onCreated, typed }: { onClose: () => void; on
       <p className="small muted">For example −8 for 8% under. You can change single prices afterwards.</p>
     </Modal>
   )
+}
+
+/** One item's price on one list, without tax and with tax; saved when the box is left or on Enter. */
+function ListPriceInput({ list, sku, price, rate, onSave }: { list: string; sku: string; price: number; rate: number; onSave: (v: string) => void }) {
+  const [v, setV] = useState(String(price))
+  return <span onBlur={() => { if (Number(v) !== price) onSave(v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}>
+    <input type="number" min={0} step={0.01} value={v} onChange={e => setV(e.target.value)} className="pl-input" aria-label={`${list} price for ${sku}`} data-testid={`pl-${list}-${sku}`} />
+    <WithTax sku={sku} excl={v === '' ? undefined : Number(v)} rate={rate} onExcl={x => setV(String(x))} testid={`pl-tax-${list}-${sku}`} />
+  </span>
 }

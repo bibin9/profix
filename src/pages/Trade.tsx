@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
@@ -308,7 +309,7 @@ export function OpeningStockPage() {
       <div className="card table-card"><table className="dt line-table" data-testid="os-lines"><thead><tr><th>Item</th><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label="Remove" /></tr></thead><tbody>
         {!lines.length && <tr><td colSpan={9} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
-          <td><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td>
+          <td><b>{l.sku}</b> <span className="muted">{it.name}</span><ItemFacts sku={l.sku} />{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td>
           <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`} testid={`os-wh-${i}`}>{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
           <td>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>

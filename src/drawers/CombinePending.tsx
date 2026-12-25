@@ -5,6 +5,9 @@
    is lost when it is closed; once the combined document is posted the form closes and the new document opens.
    Documents go together only from one party, one branch (and store, where goods move) and one currency; the others are
    shown greyed with the reason. Server mode only. */
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
+import { ItemFacts } from '../components/ItemFacts'
 import { useFindPages } from '../components/PagedRows'
 import { draftTitle } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
@@ -28,9 +31,9 @@ type Kind = 'invoice' | 'deliver' | 'receive' | 'bill' | 'quotes' | 'creturn' | 
 
 /** A purchase order's lines received and not yet billed, as the bill panel lists them. */
 interface BillRow { poId: string; docNo: string; date: string; branchId: string; whName: string; currency: string | null; fxRate: string | null
-  lineNo: number; sku: string; name: string; toBill: number; unitPrice: number; netUnit: number }
+  lineNo: number; sku: string; name: string; description?: string; taxCode?: string; toBill: number; unitPrice: number; netUnit: number }
 interface SPOFull { id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
-  lines: { lineNo: number; sku: string; name: string; toBill: string; unitPrice: string; netUnit?: string }[] }
+  lines: { lineNo: number; sku: string; name: string; description?: string; taxCode?: string; toBill: string; unitPrice: string; netUnit?: string }[] }
 
 /** How many documents of this party are pending for the kind of document being made (null while it is worked out). */
 function usePendingCount(kind: Kind, partyId: string): number | null {
@@ -119,6 +122,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
   const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string }
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
+  const rateFor = useItemRate('buy', sup)
   const pos = idx.data.pos.filter(p => p.supplierId === sup && unbilledReceipts(idx.data, p.id).length > 0)
   const ids = pos.map(p => p.id).join(',')
   const [got, setGot] = useState<{ key: string; rows: BillRow[] } | null>(null)
@@ -132,7 +136,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       const out: BillRow[] = []
       for (const o of list) if (o) for (const l of o.lines) if (Number(l.toBill) > 0)
         out.push({ poId: o.id, docNo: o.docNo, date: String(o.date).slice(0, 10), branchId: o.branchId, whName: o.whName ?? '', currency: o.currency ?? null, fxRate: o.fxRate ?? null,
-          lineNo: l.lineNo, sku: l.sku, name: l.name, toBill: Number(l.toBill), unitPrice: Number(l.unitPrice), netUnit: Number(l.netUnit ?? l.unitPrice) })
+          lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, taxCode: l.taxCode, toBill: Number(l.toBill), unitPrice: Number(l.unitPrice), netUnit: Number(l.netUnit ?? l.unitPrice) })
       setGot({ key, rows: out })
     })
     return () => { on = false }
@@ -198,9 +202,10 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
           <th>{t('Purchase order')}</th><th>{t('Item')}</th><th className="num">{t('Received, not billed')}</th><th className="num">{t('Bill now')}</th><th className="num">{t('Unit price')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`bill-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`bill-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
-            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><td className="num">{fmtQty(r.toBill)}</td>
+            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span><ItemFacts sku={r.sku} desc={r.description} /></td><td className="num">{fmtQty(r.toBill)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={r.toBill} disabled={!lineOn(r)} value={qty[k(r)] ?? String(r.toBill)} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Bill now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
-            <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
+            <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} />
+              <WithTax sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
         <div className="totals"><b data-testid="bill-multi-net">{t('Net after order discounts')} {fmtAED(net)}</b><span className="muted small">{t('VAT is added by each line\'s tax code when the bill is saved.')}</span></div>
         {over && <p className="field-error" data-testid="bill-multi-over">{over.sku} on {over.docNo}: {tf('only {n} is received and not yet billed.', { n: fmtQty(over.toBill) })}</p>}
         {!ref.trim() && sending.length > 0 && <p className="muted small" data-testid="bill-multi-need-ref">{t("Enter the supplier's invoice number to save the bill.")}</p>}
@@ -271,11 +276,11 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
 
 /** One row of the return panel: a line of an invoice (customer) or a purchase order (supplier) that can still come back. */
 interface RetRow { docId: string; docNo: string; date: string; branchId: string; currency: string | null; fxRate: string | null; place: string
-  lineNo: number; sku: string; name: string; stock: boolean; max: number; unit: number }
+  lineNo: number; sku: string; name: string; description?: string; stock: boolean; max: number; unit: number }
 interface SInvFull { id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
-  lines: { lineNo: number; sku: string; name: string; stock: boolean; qty: string; net: string; toCredit: string; delivered: string; returned: string }[] }
+  lines: { lineNo: number; sku: string; name: string; description?: string; stock: boolean; qty: string; net: string; toCredit: string; delivered: string; returned: string }[] }
 interface SPORet { id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
-  lines: { lineNo: number; sku: string; name: string; received: string; returned: string; unitPrice: string; netUnit?: string }[] }
+  lines: { lineNo: number; sku: string; name: string; description?: string; received: string; returned: string; unitPrice: string; netUnit?: string }[] }
 
 /** Credit notes or returns posted together with this one (Phase 3): shown on each, so the set opens from any of them. */
 export function ReturnedTogether({ side, id }: { side: 'customer' | 'supplier'; id: string }) {
@@ -324,11 +329,11 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
         const back = Math.max(0, Number(l.delivered) - Number(l.returned))
         const max = l.stock ? Math.min(Number(l.toCredit), back) : Number(l.toCredit)
         return { docId: v.id, docNo: v.docNo, date: String(v.date).slice(0, 10), branchId: v.branchId, currency: v.currency ?? null, fxRate: v.fxRate ?? null, place: v.whName ?? '',
-          lineNo: l.lineNo, sku: l.sku, name: l.name, stock: l.stock, max, unit: Number(l.qty) ? Number(l.net) / Number(l.qty) : 0 }
+          lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, stock: l.stock, max, unit: Number(l.qty) ? Number(l.net) / Number(l.qty) : 0 }
       })))
       : inTurn(list, id => api<SPORet>('GET', `/purchase-orders/${id}`).catch(() => null)).then(xs => xs.flatMap(o => !o ? [] : o.lines.map(l => ({
         docId: o.id, docNo: o.docNo, date: String(o.date).slice(0, 10), branchId: o.branchId, currency: o.currency ?? null, fxRate: o.fxRate ?? null, place: o.whName ?? '',
-        lineNo: l.lineNo, sku: l.sku, name: l.name, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice) }))))
+        lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice) }))))
     load.then(r => { if (on) setGot({ key, rows: r.filter(x => x.max > 0) }) })
     return () => { on = false }
   }, [party, ids, key, cust, refreshTick])
@@ -400,7 +405,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
       {chosen.length > 0 && <Section title="What comes back">
         <table data-qcols="3 4" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} data-testid={`ret-multi-line-${r.docNo}-${r.lineNo}`}>
-            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span>{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td>
+            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span><ItemFacts sku={r.sku} desc={r.description} />{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td>
             <td className="num">{fmtQty(r.max)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={r.max} value={qty[k(r)] ?? ''} placeholder="0" onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Return now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`ret-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num">{fmtAED(r.unit)}</td><td className="num">{fmtAED(round2(q(r) * r.unit))}</td></tr>)}</tbody></table>

@@ -10,6 +10,7 @@ import { logStage } from './dealtools.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
+import { LineDesc } from '../lineDesc.js'
 import * as proc from '../process/engine.js'
 import { afterDraftSave, branchOfWh } from '../draftSwitch.js'
 import { saleUnitOf, type SaleUnit } from './sales.js'
@@ -19,7 +20,8 @@ const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const num = (label: string) => z.union([z.string(), z.number()]).transform(v => String(v).trim()).refine(v => /^\d+(\.\d{1,4})?$/.test(v), `${label}: a number of zero or more`)
 const Line = z.object({ sku: z.string().trim().toUpperCase().min(1), qty: num('Quantity'), unitPrice: num('Price').default('0'),
   // UAT 14 Dec: the unit the line was entered in (CTN), or mixed units (2 CTN 10 PKT); quantity and price stay in the stock unit
-  uom: z.string().trim().toUpperCase().max(20).optional(), mix: z.boolean().optional() })
+  uom: z.string().trim().toUpperCase().max(20).optional(), mix: z.boolean().optional(),
+  /** the line's own description; blank: the item master's */ description: LineDesc })
 export const SOURCES = ['Phone', 'Email', 'WhatsApp', 'Walk-in', 'Website', 'Tender', 'Portal'] as const
 // BRD 20 Dec (BR-104): draft true saves the enquiry as a draft; left out it is Open at once, as before
 const EnqIn = z.object({ customerId: z.string().min(1), source: z.enum(SOURCES).default('Phone'), subject: z.string().trim().max(200), owner: z.string().trim().max(80).default(''),
@@ -52,14 +54,14 @@ async function campaignFor(tx: Tx, companyId: string, id: string | null | undefi
   return id
 }
 async function cleanLines(tx: Tx, companyId: string, lines: z.infer<typeof Line>[], needPrice: boolean) {
-  const out: { sku: string; qty: string; price: string; unit: SaleUnit }[] = []
+  const out: { sku: string; qty: string; price: string; unit: SaleUnit; description: string }[] = []
   for (const l of lines) {
     if (D(l.qty).lte(0)) continue
     const it = (await tx.query<{ sku: string; active: boolean; sale_price: string }>('SELECT sku, active, sale_price FROM item WHERE company_id=$1 AND sku=$2', [companyId, l.sku])).rows[0]
     if (!it || !it.active) throw badRequest(`Item ${l.sku} is not on the item list.`)
     const price = D(l.unitPrice).gt(0) ? D(l.unitPrice) : D(it.sale_price)
     if (needPrice && !price.gt(0)) throw badRequest(`Enter a price for ${l.sku}.`)
-    out.push({ sku: it.sku, qty: D(l.qty).toFixed(4), price: price.toFixed(4), unit: await saleUnitOf(tx, companyId, it.sku, l) })
+    out.push({ sku: it.sku, qty: D(l.qty).toFixed(4), price: price.toFixed(4), unit: await saleUnitOf(tx, companyId, it.sku, l), description: l.description })
   }
   return out
 }
@@ -73,7 +75,7 @@ export async function crmRoutes(app: FastifyInstance) {
     salesView(p)
     return (await cq(db, p.companyId,
       `SELECT e.id, e.doc_no AS "docNo", e.doc_date AS date, e.customer_id AS "customerId", e.source, e.subject, e.owner, e.owner_id AS "ownerId", e.branch_id AS "branchId", e.wh, e.status, e.quote_id AS "quoteId", e.lost_reason AS "lostReason", e.campaign_id AS "campaignId",
-              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix, 'description', l.description) ORDER BY l.line_no) FROM enquiry_line l WHERE l.company_id=e.company_id AND l.enquiry_id=e.id), '[]'::json) AS lines
          FROM enquiry e WHERE e.company_id=$1${crmSql(p, 'e', 'enquiry')} ORDER BY e.doc_date DESC, e.doc_no DESC`, [p.companyId])).rows
   })
 
@@ -95,7 +97,7 @@ export async function crmRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO enquiry (company_id, id, doc_no, doc_date, customer_id, source, subject, owner, wh, created_by, status, owner_id, branch_id, campaign_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [p.companyId, id, docNo, date, b.customerId, b.source, b.subject, owner.name, wh, p.userId, b.draft ? 'Draft' : 'Open', owner.id, branchId, campaignId])
       let n = 0
-      for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+      for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix, l.description])
       await audit(tx, p, 'create', 'enquiry', id, null, { docNo, ...b }, req.ip)
       return { id, docNo, wh }
     })
@@ -129,7 +131,7 @@ export async function crmRoutes(app: FastifyInstance) {
       await tx.query('UPDATE enquiry SET source=$3, subject=$4, owner=$5, wh=$6, owner_id=$7, branch_id=$8, campaign_id=$9 WHERE company_id=$1 AND id=$2', [p.companyId, e.id, b.source, b.subject, owner.name, wh, owner.id, branchId, campaignId])
       await tx.query('DELETE FROM enquiry_line WHERE company_id=$1 AND enquiry_id=$2', [p.companyId, e.id])
       let n = 0
-      for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, e.id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+      for (const l of lines) await tx.query('INSERT INTO enquiry_line (company_id, enquiry_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.companyId, e.id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix, l.description])
       await audit(tx, p, 'update', 'enquiry', e.id, before, { source: b.source, subject: b.subject, owner: owner.name, wh, branchId, campaignId, lines: b.lines.length }, req.ip)
       return { id: e.id, docNo: e.doc_no }
     })
@@ -189,7 +191,7 @@ export async function crmRoutes(app: FastifyInstance) {
               GREATEST(d.created, d.updated_on, (SELECT max(h.at_date) FROM deal_stage_log h WHERE h.company_id=d.company_id AND h.deal_id=d.id),
                 (SELECT max(a.created) FROM crm_activity a WHERE a.company_id=d.company_id AND a.rel_kind='deal' AND a.rel_id=d.id),
                 (SELECT max(a.done_on) FROM crm_activity a WHERE a.company_id=d.company_id AND a.rel_kind='deal' AND a.rel_id=d.id)) AS "lastTouch",
-              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), '[]'::json) AS lines,
+              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix, 'description', l.description) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=d.company_id AND l.deal_id=d.id), '[]'::json) AS lines,
               COALESCE((SELECT json_agg(json_build_object('date', h.at_date, 'stage', h.stage) ORDER BY h.seq) FROM deal_stage_log h WHERE h.company_id=d.company_id AND h.deal_id=d.id), '[]'::json) AS history
          FROM deal d WHERE d.company_id=$1${crmSql(p, 'd', 'deal')} ORDER BY d.created DESC, d.doc_no DESC`, [p.companyId])).rows
   })
@@ -212,7 +214,7 @@ export async function crmRoutes(app: FastifyInstance) {
   }
   const saveDealLines = async (tx: Tx, p: Principal, id: string, lines: Awaited<ReturnType<typeof cleanLines>>) => {
     let n = 0
-    for (const l of lines) await tx.query('INSERT INTO deal_line (company_id, deal_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix])
+    for (const l of lines) await tx.query('INSERT INTO deal_line (company_id, deal_id, line_no, sku, qty, unit_price, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [p.companyId, id, ++n, l.sku, l.qty, l.price, l.unit.uom, l.unit.factor.toFixed(6), l.unit.mix, l.description])
   }
   /** Who works on the deal beside its owner: active users, whoever may see them. Someone already on it may stay. */
   const saveMembers = async (tx: Tx, p: Principal, id: string, members: string[], ownerId: string | null) => {
@@ -270,7 +272,7 @@ export async function crmRoutes(app: FastifyInstance) {
       const owner = await ownerFor(tx, p, b, { id: d.owner_id, name: d.owner })
       const branchId = await branchFor(tx, p, { branchId: b.branchId, whBranch: await branchOfStore(tx, p.companyId, wh), ownerId: owner.id }, { branchId: d.branch_id })
       const read = async () => (await tx.query(`SELECT title, owner, branch_id AS "branchId", expected_close AS "expectedClose", wh, amount, source, next_step AS "nextStep", currency, fx_rate AS "fxRate", competitor, contact_id AS "contactId",
-          (SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=$1 AND l.deal_id=$2) AS lines,
+          (SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'description', l.description) ORDER BY l.line_no) FROM deal_line l WHERE l.company_id=$1 AND l.deal_id=$2) AS lines,
           (SELECT array_agg(u.name ORDER BY u.name) FROM deal_member m JOIN app_user u ON u.company_id=m.company_id AND u.id=m.user_id WHERE m.company_id=$1 AND m.deal_id=$2) AS "workingWith" FROM deal WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
       const before = await read()
       await tx.query(`UPDATE deal SET title=$3, owner=$4, owner_id=$5, branch_id=$6, expected_close=$7, wh=$8, amount=$9, source=$10, next_step=$11, currency=$12, fx_rate=$13, competitor=$14, contact_id=$15, updated_on=$16, version=version+1 WHERE company_id=$1 AND id=$2`,

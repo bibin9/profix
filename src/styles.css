@@ -4495,6 +4495,20 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .modal:has(.einv-intro) .modal-body { overflow-y: auto; min-height: 0; }
 .einv-api h4 { margin: 12px 0 6px; }
 
+/* 25 Dec (client): the price with tax under the price without tax, and the line's own description under its item */
+.amt-tax { display: grid; justify-items: end; gap: 2px; }
+.amt-tax > small { font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.amt-tax > small:first-child { margin-bottom: 6px; }
+/* the price history button stands beside the first box: the second box lines up under it */
+.line-table > tbody > tr > td:has(> .ph-wrap) > .amt-tax { padding-inline-end: 34px; }
+.field .amt-tax { justify-items: stretch; margin-top: 2px; }
+.field .amt-tax > input { width: 100%; text-align: start; }
+.line-desc { display: block; width: 100%; min-height: 30px; margin-top: 4px; padding: 4px 8px; resize: vertical; field-sizing: content; max-height: 120px; line-height: 1.35; }
+@media (max-width: 760px) {
+  .line-cards td.lc-amt > .amt-tax { grid-column: 1 / -1; justify-items: stretch; text-align: start; }
+  .line-cards td.lc-amt > .amt-tax > input { min-height: 44px; width: 100% !important; max-width: none !important; }
+  .line-desc { min-height: 44px; font-size: 16px; }
+}
 /* ---- 25 Dec: customer documents and statements, full screen (components/DocumentViewer.tsx) ---- */
 .modal-wrap.doc-view { z-index: 60; }
 .doc-view ~ .modal-wrap { z-index: 62; }

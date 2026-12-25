@@ -15,7 +15,7 @@ export function returnableOnInvoice(d: Data, invoiceId: string) {
   const prev = (d.salesReturns ?? []).filter(r => r.invoiceId === inv.id)
   return invoiceLines(d, inv).map(l => {
     const back = prev.reduce((s, r) => s + r.lines.filter(x => x.sku === l.sku).reduce((a, x) => a + x.qty, 0), 0)
-    return { sku: l.sku, invoiced: l.qty, returned: back, left: l.qty - back, price: l.price }
+    return { sku: l.sku, invoiced: l.qty, returned: back, left: l.qty - back, price: l.price, desc: (l as { desc?: string }).desc }
   })
 }
 /** Stock comes back at the cost it left at; the credit note reverses revenue and output VAT and is set off against the invoice. */
@@ -37,7 +37,7 @@ export function createSalesReturn(d: Data, p: { invoiceId: string; lines: { sku:
   const idx = buildIndex(d)
   const ref = inv.deliveryNo ?? so?.delivery?.no
   const costOf = (sku: string) => { const m = idx.sorted.find(x => x.kind === 'ISSUE' && x.sku === sku && x.refNo === ref); return m ? idx.movCost.get(m.id) ?? 0 : d.items.find(i => i.sku === sku)?.cost ?? 0 }
-  const withPrice = lines.map(l => ({ sku: l.sku, qty: l.qty, price: can.find(x => x.sku === l.sku)!.price, cost: round2(costOf(l.sku)) }))
+  const withPrice = lines.map(l => ({ sku: l.sku, qty: l.qty, price: can.find(x => x.sku === l.sku)!.price, cost: round2(costOf(l.sku)), desc: can.find(x => x.sku === l.sku)!.desc }))
   const net = round2(withPrice.reduce((s, l) => s + l.qty * l.price, 0)), vat = round2(net * (inv.zeroRated ? 0 : VAT_RATE)), total = round2(net + vat)
   assertVatOpen(d, date, 'The credit note')
   const no = nextNo(d, 'SRN')

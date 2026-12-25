@@ -22,7 +22,9 @@ const branchesOf = (p: Principal) => (p.branches === 'all' ? null : p.branches)
 export async function reportDataRoutes(app: FastifyInstance) {
   const db = app.db
 
-  const SALE_LINE: [string, string][] = [['sku', 'l.sku'], ['qty', 'l.qty'], ['unitPrice', 'l.unit_price'], ['discount', 'l.discount'], ['net', 'l.net'], ['vat', 'l.vat'], ['soId', 'l.so_id'], ['uom', 'l.uom'], ['uomFactor', 'l.uom_factor'], ['uomMix', 'l.uom_mix']]
+  const SALE_LINE: [string, string][] = [['sku', 'l.sku'], ['qty', 'l.qty'], ['unitPrice', 'l.unit_price'], ['discount', 'l.discount'], ['net', 'l.net'], ['vat', 'l.vat'], ['soId', 'l.so_id'], ['uom', 'l.uom'], ['uomFactor', 'l.uom_factor'], ['uomMix', 'l.uom_mix'],
+    // the line's own description, only where it is not the item master's (the screens show that one anyway)
+    ['description', `NULLIF(NULLIF(l.description, ''), (SELECT i.description FROM item i WHERE i.company_id=l.company_id AND i.sku=l.sku))`]]
   const SALE_PACK = { cols: ['id', 'docNo', 'date', 'dueDate', 'customerId', 'branchId', 'soId', 'subtotal', 'vat', 'total', 'paid', 'credited', 'opening', 'saleType', 'salesmanId', 'currency', 'fxRate', 'termsId', 'lines', 'deliveries'],
     text: ['subtotal', 'vat', 'total', 'paid', 'credited', 'fxRate'], sub: { lines: SALE_LINE.map(f => f[0]), deliveries: ['id', 'docNo'] } }
   app.get('/report-data/sales', async (req, reply) => {
