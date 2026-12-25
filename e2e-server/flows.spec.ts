@@ -985,7 +985,7 @@ test('inactive item and customer: switched off from their own screen, gone from 
   await page.getByTestId('active-off').click()
   await page.getByTestId('active-off-confirm').click()
   await expect(page.locator('.toast').last()).toContainText(`${custName} is inactive`)
-  await expect(page.getByTestId('party-new-invoice')).toHaveCount(0)
+  await expect(page.getByTestId('profile-new-invoice')).toHaveCount(0)
   await closeAll(page)
   await expect(page.getByRole('row', { name: new RegExp(custName) })).toHaveCount(0)
   // not offered on a new invoice

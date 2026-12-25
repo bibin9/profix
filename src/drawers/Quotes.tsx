@@ -5,7 +5,7 @@ import { t as tx, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { quoteSalesman } from '../lib/salesmanShown'
 import { salesmanForCustomer, salesmanName } from '../lib/trade'
-import { CurrencyPicker, FxLine, FxTotal, fxPick, pickRate, type FxPick } from './Fx'
+import { CurrencyPicker, FxLine, FxTotal, fxKept, fxPick, pickRate, type FxPick } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { useState } from 'react'
 import { VAT_LABEL } from '../lib/server'
@@ -182,7 +182,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]
   const custOf = (m: 'enquiry' | 'direct', enqId: string, custId: string) => m === 'enquiry' ? idx.data.enquiries.find(x => x.id === enqId)?.customerId : custId
-  const [fxp, setFxp] = useState<FxPick>(() => from?.fx ? { currency: from.fx.currency, rate: String(from.fx.rate) } as FxPick : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => from ? fxKept(from.fx) : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // what is saved: the currency picked, the home one included (the server would put the billing currency on it otherwise)

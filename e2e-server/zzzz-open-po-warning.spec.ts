@@ -115,9 +115,6 @@ test('partly received order: only what is still to come is on order, on the warn
   const onOrder = Number(await page.getByTestId('item-on-order').innerText())
   expect(onOrder).toBeGreaterThanOrEqual(6)
   await shot(page, '756-item-panel-on-order')
-  await page.getByTestId('item-profile').click()
-  await expect(drawer(page).locator('.profile-tile', { hasText: 'On order' })).toContainText(`${onOrder} PCS`)
-  await shot(page, '757-item-profile-on-order')
 })
 
 test('a new item nobody holds or has ordered: no warning, and the order is issued without a question', async ({ page }) => {

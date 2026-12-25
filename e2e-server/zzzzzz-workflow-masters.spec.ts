@@ -16,6 +16,13 @@ const signIn = async (page: Page, who: string) => {
   expect((await page.request.post('/api/auth/login', { data: { email: `${who}@marwacoast.example`, password: MADE.includes(who) ? NEW_PW : PW } })).status()).toBe(200)
   await page.goto('/'); await page.evaluate(() => localStorage.removeItem('profix.e2e.submitDrafts')); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
+/** Arabic chosen on the sign-in screen, as a person does: set behind an open session, the account's own saved language could win. */
+const signInArabic = async (page: Page, who: string) => {
+  await page.context().clearCookies(); await page.goto('/')
+  await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) }); await page.reload()
+  await page.getByTestId('login-email').fill(`${who}@marwacoast.example`); await page.getByTestId('login-password').fill(MADE.includes(who) ? NEW_PW : PW); await page.getByTestId('login-submit').click()
+  await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
+}
 const go = async (page: Page, hash: string) => { for (let k = 0; k < 6 && await page.locator('.drawer').count(); k++) { await page.keyboard.press('Escape'); const d = page.getByRole('button', { name: /^Discard/ }); if (await d.count()) await d.first().click(); await page.waitForTimeout(150) } await page.goto(`/#/${hash}`); await page.reload() }
 const toast = (page: Page) => page.locator('.toast').last()
 const none = async (page: Page, ...ids: string[]) => { for (const id of ids) await expect(page.getByTestId(id), id).toHaveCount(0) }
@@ -128,6 +135,6 @@ test('phone and Arabic', async ({ page }) => {
   await signIn(page, 'aisha'); const x = await api(page, 'get', `/customers/${cust}`); const r = await api(page, 'put', `/customers/${cust}`, { ...x, creditLimit: '75000' }); expect(r.waiting.action).toBe('change')
   await page.setViewportSize({ width: 390, height: 844 }); await signIn(page, 'arjun'); await inbox(page); await page.getByTestId(`pa-review-${x.code}`).click(); await expect(page.getByTestId('pa-review-approve')).toBeVisible(); expect(await wide(page)).toBeLessThanOrEqual(0); await shot(page, '24-phone-review')
   await go(page, 'crm/customers'); expect(await wide(page)).toBeLessThanOrEqual(0)
-  await page.setViewportSize({ width: 1280, height: 900 }); await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) })
+  await page.setViewportSize({ width: 1280, height: 900 }); await signInArabic(page, 'arjun')
   await openRecord(page, 'crm/customers', CUST); await expect(page.getByTestId('master-approval')).toContainText('بانتظار الموافقة'); await shot(page, '25-arabic'); await page.getByTestId('ma-approve').click(); await none(page, 'master-approval')
 })
