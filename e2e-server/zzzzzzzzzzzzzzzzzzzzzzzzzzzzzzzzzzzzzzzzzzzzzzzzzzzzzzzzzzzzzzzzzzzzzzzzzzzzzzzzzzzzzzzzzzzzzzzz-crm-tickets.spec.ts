@@ -5,7 +5,7 @@ import { completeTax } from './party-helpers'
 /* CRM stage 3c: complaints from the first call to the customer's stars, as every role and from another branch; the settings, the customer,
    the report, the message when one is past its time, Workflow Studio, Arabic and a phone. Service Calls stays as it was.
    Screenshots go to CRM_SHOTS. */
-const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]+$/, '')}/profix_e2e`
+const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]+$/, '')}/${process.env.DB ?? 'profix_e2e'}`
 const sql = (q: string) => execFileSync('psql', [DB, '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }).trim()
 const PW = 'Profix-e2e-2026', DIR = process.env.CRM_SHOTS, T = String(Date.now() % 100000).padStart(5, '0'), CUST = `Lagoon Hotel ${T}`, TEAM = `After sales ${T}`, SERIAL = `SN-${T}`
 let n = 29

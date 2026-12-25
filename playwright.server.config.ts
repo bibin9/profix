@@ -11,6 +11,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   // the browser is in Dubai, like the users: the screens and the server agree on today's date at any hour
-  use: { storageState: KEEP_RECORD('http://localhost:4100'), baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', launchOptions: { executablePath }, viewport: { width: 1440, height: 900 } },
+  // E2E_BROWSER=firefox or webkit runs the same files in those browsers
+  use: { browserName: (process.env.E2E_BROWSER ?? 'chromium') as 'chromium' | 'firefox' | 'webkit', storageState: KEEP_RECORD('http://localhost:4100'), baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', launchOptions: { executablePath }, viewport: { width: 1440, height: 900 } },
   webServer: { command: 'bash e2e-server/start.sh', url: 'http://localhost:4100/api/health', reuseExistingServer: false, timeout: 240_000 },
 })

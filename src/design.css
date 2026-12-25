@@ -160,6 +160,8 @@ html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 .cat-tree { list-style: none; margin: 0; padding: 0; }
 .cat-tree .cat-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; }
 .cat-tree .cat-del { margin-inline-start: auto; color: var(--red, #b91c1c); }
+.sm-del { color: var(--red, #b91c1c); }
+@media (max-width: 760px) { .sm-del { min-width: 40px; min-height: 40px; align-items: center; justify-content: center; } }
 @media (max-width: 760px) { .cat-tree .cat-del { min-width: 40px; min-height: 40px; align-items: center; justify-content: center; } }
 .cat-tree .cat-row.on { background: var(--accent-soft, rgba(59, 130, 246, .12)); }
 .cat-tree .cat-row.on > .link { font-weight: 600; }
