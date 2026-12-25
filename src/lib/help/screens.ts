@@ -549,7 +549,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Receive payment to record money against one or several invoices of a customer, or open an invoice, click Receive payment, then Save and Submit.' },
       { do: 'Choose the Overdue tab to see who to chase.' },
     ] },
-    { title: 'Other actions', clicks: [{ do: 'Print tax invoice for the customer, or Return goods to issue a credit note.' }] },
+    { title: 'Other actions', clicks: [{ do: 'Preview / PDF for the customer’s copy (save it as PDF or HTML, or print it), or Return goods to issue a credit note.' }] },
   ], mistakes: ['Raising a direct invoice for goods already invoiced from a sales order: use the order\'s delivery instead, or the goods are issued twice.'], flows: ['direct-invoice', 'quote-to-cash', 'sales-return'], terms: ['Tax invoice (INV)', 'TRN'] },
   'sales:returns': { purpose: 'Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its VAT.', steps: [
     { title: 'Return goods', clicks: [
@@ -672,7 +672,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:statements': { purpose: 'Everything with one customer or supplier in date order, with a running balance and aging. Send it when chasing payment.', steps: [
     { title: 'Send a statement', clicks: [
       { do: 'Choose Customers or Suppliers, then click a name.' },
-      { do: 'Set the dates and click Print statement, or email it.' },
+      { do: 'Set the dates and click Preview / PDF, or email it. Customise, on that page, changes the look and the ageing periods.' },
     ] },
   ], terms: ['Statement of account', 'Ageing'] },
   'finance:payment-terms': { purpose: 'Split an invoice or bill into instalments with their own due dates, such as 40% on invoice, 50% at 60 days and 10% retention at 180 days. Common in contracting, where clients pay in stages and hold back retention.', steps: [
@@ -698,7 +698,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Send one reminder', clicks: [
       { do: 'Click Prepare on the customer\'s row.', see: 'The letter appears, listing every overdue invoice and the total due.' },
       { do: 'Choose how to send it in Send by: Email, WhatsApp or a printed Letter.' },
-      { do: 'Click Open email draft (or Open in WhatsApp, or Print letter) and send it.' },
+      { do: 'Click Open email draft (or Open in WhatsApp, or Preview letter) and send it.' },
       { do: 'Click Record as sent.', see: 'It is added to Reminders sent, and the next step waits 7 days.' },
     ] },
     { title: 'Final notice and putting an account on stop', clicks: [
@@ -996,7 +996,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To correct an approved sheet, click Reopen.', see: 'Its timesheet entries are taken back. Hours already invoiced to the customer cannot be reopened.' },
     ] },
     { title: 'Send the month to payroll', clicks: [
-      { do: 'Under Manpower by site, check the man-days, overtime and labour cost for each site, then click Update attendance for payroll.', see: 'Absences (half a day for H) and overtime go to the Attendance screen and the next payroll run. Work on a rest day counts as overtime.' },
+      { do: 'Under Manpower by site, check the man-days, overtime and labour cost for each site, then click Update attendance for payroll.', see: 'Absences (half a day for H) and overtime go to the Attendance screen and the next payroll run. Days before the first check-in or muster of a person are not absences. Work on a rest day counts as overtime.' },
     ] },
   ], mistakes: ['Leaving sheets waiting approval at month end: only approved sheets count for attendance and project cost.', 'Marking a worker present on two sites the same day: a full day on one site leaves only a half day free on another, and two full days are refused.', 'Mustering after the month\'s payroll is approved: the month is locked by then.'], flows: ['muster'], terms: ['Site muster', 'Overtime', 'Punching machine'] },
   'hr:devices': { purpose: 'Fingerprint and face attendance devices at the warehouses and on project sites. Import a device\'s punch log and each person\'s day becomes a check-in, first punch in and last punch out, feeding late arrivals, overtime, the site muster and payroll.', steps: [
@@ -1019,7 +1019,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Send the month to payroll', clicks: [
       { do: 'Under Month from check-ins, check the days absent, late arrivals and overtime for each person.' },
-      { do: 'Click Update attendance for payroll.', see: 'The Attendance screen and the next payroll run use these numbers: unpaid absence is deducted and overtime paid at 1.25×.' },
+      { do: 'Click Update attendance for payroll.', see: 'The Attendance screen and the next payroll run use these numbers: unpaid absence is deducted and overtime paid at 1.25×. Days before the first check-in or muster of a person are not absences.' },
     ] },
     { title: 'Bill site hours', clicks: [
       { do: 'Check-ins made on a project site are listed under Site hours. Click Add to timesheet.', see: 'The hours go on the project as billable time.' },
@@ -1313,6 +1313,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'projects:list': { purpose: 'Jobs for customers: tasks, hours, materials used, what has been billed and the margin so far.', steps: [
     { title: 'Run a project', clicks: [
       { do: 'Click New project, choose the customer and billing (by hour or by stage) and click Create project.' },
+      { do: 'To correct a project, open it and click Edit. What its invoices already use, such as the customer, stays.' },
       { do: 'Open a project to see cost against budget and invoice unbilled hours or a stage.' },
       { do: 'Click Issue materials to take goods from a store for the project. Goods you buy for it come into the store first.', see: 'Stock goes down, and the cost shows under Materials and in the margin.' },
     ] },
@@ -1326,6 +1327,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
   'projects:timesheets': { purpose: 'Hours people spend on projects. Billable hours are invoiced from the project.', steps: [
     { title: 'Log time', clicks: [{ do: 'Click Log time, choose the project and task, type the hours and click Save.' }] },
+    { title: 'Correct hours', clicks: [{ do: 'Click Edit on the line, change it and click Save changes. Hours already invoiced, or from a site muster, have no Edit.' }] },
   ], flows: ['estimate-to-invoice'], terms: ['Timesheet'] },
   'projects:service': { purpose: 'Customer faults and maintenance visits, with warranty checked from the serial number.', steps: [
     { title: 'Handle a call', clicks: [
@@ -1338,6 +1340,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Add a location', clicks: [
       { do: 'Click New branch for a new place of business, then New warehouse for each store room or shop in it.' },
       { do: 'Click View stock on a warehouse to see what it holds.' },
+      { do: 'Click Edit beside a branch or warehouse to correct its name. The code does not change.' },
     ] },
   ], terms: ['Branch', 'Warehouse'] },
   'settings:company': { purpose: 'Your company details, brand colour, industry and edition. Details appear on printed invoices and reports.', steps: [

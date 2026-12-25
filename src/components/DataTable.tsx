@@ -9,7 +9,7 @@ import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
 import { SelCheck, type Selection } from './Selection'
 import { useJustCreated } from './justCreated'
-import { EmptyState } from './ui'
+import { EmptyState, isEditButton } from './ui'
 import { pinFirst } from '../lib/masterSave'
 import { rowMatcher } from '../lib/rowSearch'
 
@@ -221,7 +221,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       {rowActions && (() => {
         // the first action (usually Open) stays in view on every row; the others show on hover or focus (UX review 11 Dec, problem 13)
         const acts = actsOf(r)
-        const btn = (a: RowAction, key?: boolean) => <button key={a.label} type="button" className={cx('row-act', key && 'row-key-act')} title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
+        const btn = (a: RowAction, key?: boolean) => <button key={a.label} type="button" className={cx('row-act', key && 'row-key-act', isEditButton(a.icon, a.label) && 'row-act-edit')} title={t(a.label)} aria-label={`${t(a.label)} ${rowName ? rowName(r) : ''}`.trim()} onClick={e => { e.stopPropagation(); a.onClick(r) }}>{a.icon}</button>
         // the first action stays in view, and a ⋯ button beside it always shows that the row has more (review 11 Dec, batch 6)
         const open = actsOpen === r._id
         return <td className={cx('acts-cell', acts.length > 0 && 'has-key', acts.length > 1 && 'has-more', open && 'acts-open')} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setActsOpen(null) } }}>{acts[0] && btn(acts[0], true)}

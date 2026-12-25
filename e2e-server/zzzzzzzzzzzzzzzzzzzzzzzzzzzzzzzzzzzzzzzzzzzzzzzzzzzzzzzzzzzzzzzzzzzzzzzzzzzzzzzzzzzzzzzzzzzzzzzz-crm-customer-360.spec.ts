@@ -58,7 +58,7 @@ test('owner: a double is merged; what moves and what stays is shown first', asyn
 })
 test('the merged customer opens from the one that stayed, starts nothing new, and its order is delivered, invoiced and paid', async ({ page }) => {
   await signIn(page, 'layla'); await profile(page, keep.id); await page.getByTestId('merged-from').getByRole('button').first().click()
-  await expect(page.getByTestId('merged-into')).toContainText(keep.name); for (const b of ['party-merge', 'active-on', 'profile-new-invoice', 'party-new-deal']) await expect(page.getByTestId(b)).toHaveCount(0)
+  await expect(page.getByTestId('merged-into')).toContainText(keep.name); for (const b of ['party-merge', 'active-on', 'start-invoice', 'party-new-deal']) await expect(page.getByTestId(b)).toHaveCount(0)
   await shot(page, 'owner-merged-customer')
   await page.goto('/#/sales/quotations'); await page.getByTestId('quote-new').or(page.getByTestId('quote-first')).first().click(); await expect(page.getByTestId('qn-customer').locator(`option[value="${keep.id}"]`)).toHaveCount(1); await expect(page.getByTestId('qn-customer').locator(`option[value="${gone.id}"]`)).toHaveCount(0)
   await post(`/api/sales-orders/${so}/deliver`, { date: day(0) })

@@ -46,7 +46,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Send the invoice and collect payment', screen: 'sales:invoices', clicks: [
         { do: 'Finance opens the sales order and clicks Invoice delivered goods (or Invoice with changes to alter a price, a description or a quantity).', see: 'A draft tax invoice opens for what was delivered and not yet invoiced.' },
         { do: 'Check it and click Submit.', see: 'The tax invoice gets its INV number and the customer owes the amount, with 5% VAT.' },
-        { do: 'Click Print tax invoice, Email or WhatsApp to give it to the customer.' },
+        { do: 'Click Preview / PDF to open the invoice full screen, then Save PDF, HTML or Print. Email and WhatsApp send the same page.' },
         { do: 'When they pay, open the invoice and click Receive payment.' },
         { do: 'When the money arrives, type the amount (or leave it empty for the full balance), click Save, then Submit on the draft.', see: 'The invoice shows Paid, and the customer\'s balance goes down.' },
         { do: 'If they pay by a future-dated cheque, use Finance › Post-Dated Cheques instead.' },
@@ -85,7 +85,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click New invoice. Choose the customer, date and warehouse.' },
         { do: 'Add the items with quantity and price. Check the credit warning, available stock and last price shown.' },
         { do: 'Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
-        { do: 'Click Submit.', see: 'The invoice is posted: stock is issued and VAT recorded. Click Print tax invoice.' },
+        { do: 'Click Submit.', see: 'The invoice is posted: stock is issued and VAT recorded. Click Preview / PDF for the customer’s copy.' },
       ] },
       { title: 'Receive payment', screen: 'finance:receipts', clicks: [
         { do: 'Click New receipt, choose the customer and the bank account.' },
