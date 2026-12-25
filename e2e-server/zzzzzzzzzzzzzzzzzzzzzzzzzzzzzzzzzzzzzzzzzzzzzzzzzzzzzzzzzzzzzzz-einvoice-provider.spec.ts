@@ -210,7 +210,8 @@ test('roles: Sales, Warehouse and HR do not reach e-invoicing; a Finance user of
   const r = await p2.request.post('/api/auth/login', { data: { email, password: START } }); expect(r.status(), await r.text()).toBe(200)
   await api(p2, 'post', '/auth/change-password', { current: START, next: `${START} two` })
   await openTab(p2, 'received')
-  await expect(p2.getByTestId(`einv-received-status-SH-${RUN}`)).toBeVisible(); await expect(p2.getByTestId(`einv-received-status-NL-${RUN}`)).toHaveCount(0)
+  // the credit note is for a Dubai bill, so it is Dubai's too
+  await expect(p2.getByTestId(`einv-received-status-SH-${RUN}`)).toBeVisible(); await expect(p2.getByTestId(`einv-received-status-NC-${RUN}`)).toHaveCount(0); await expect(p2.getByTestId(`einv-received-status-NL-${RUN}`)).toHaveCount(0)
   await shot(p2, '19-sharjah-finance'); await p2.context().close()
 })
 

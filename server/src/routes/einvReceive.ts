@@ -37,12 +37,14 @@ async function inbox(tx: Tx, p: Principal, id?: string) {
   return rows.flatMap(r => {
     const mine = drafts.filter(d => d.einv === r.id), made = mine.find(d => d.billId), open = mine.find(d => d.status !== 'submitted'), hit = r.kind === 'invoice' ? billOf(r, r.no) : undefined
     const bill = made ? { id: made.billId!, no: made.billNo!, branch: made.branch } : hit ? { id: hit.id, no: hit.no, branch: hit.branch } : null
-    const branch = bill?.branch ?? open?.branch ?? orders.get(r.orderRef.toUpperCase()) ?? null
+    // a credit note belongs where the bill it credits is
+    const credited = r.kind === 'credit-note' ? billOf(r, r.billingRef) : undefined
+    const branch = bill?.branch ?? open?.branch ?? credited?.branch ?? orders.get(r.orderRef.toUpperCase()) ?? null
     if (branch && !canBranch(p, branch)) return []
     const status: InboxState = bill ? 'billed' : r.handled ?? (r.kind === 'unreadable' ? 'unreadable' : open ? 'draft' : 'new')
-    const credited = r.kind === 'credit-note' ? billOf(r, r.billingRef) : undefined, undecided = status === 'new' || status === 'unreadable'
+    const undecided = status === 'new' || status === 'unreadable'
     return [{ ...r, status, bill: bill && { id: bill.id, no: bill.no }, draft: !bill && open ? { id: open.id, no: open.no } : null,
-      credited: credited && (!credited.branch || canBranch(p, credited.branch)) ? { id: credited.id, no: credited.no } : null,
+      credited: credited ? { id: credited.id, no: credited.no } : null,
       canBill: canBill && status === 'new' && r.kind === 'invoice', canDone: canPost && status === 'new' && r.kind === 'credit-note', canAside: canPost && undecided, canBack: canPost && !bill && !!r.handled }]
   })
 }
