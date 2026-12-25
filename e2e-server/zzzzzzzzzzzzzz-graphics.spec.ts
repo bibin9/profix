@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { sampleDocuments } from './sample-documents'
 
 /*
  * Graphics added on 11 Dec: a pie chart on every module home, drawings on empty lists, a reconciliation meter,
@@ -16,6 +17,8 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const top = (page: Page) => page.locator('aside.drawer').last()
+
+test.beforeAll(async ({ request }) => { await sampleDocuments(request) })
 
 test('module homes: the trend chart still shows, and every home has its pie card, drawn or saying why it is empty', async ({ page }) => {
   // UAT 11 Dec: Finance home had no pie (one customer owed money) and its axis labels wrapped onto two lines
@@ -40,7 +43,7 @@ test('module home pie in Arabic keeps its chart and translated title', async ({ 
   await signIn(page, 'layla')
   await page.goto('/#/sales')
   const pie = page.getByTestId('ws-pie-sales')
-  test.skip(!(await pie.count()), 'fewer than two customers with sales in this data')
+  await expect(pie).toBeVisible({ timeout: 20_000 })
   await page.evaluate(() => { document.documentElement.dir = 'rtl' })
   await expect(pie.locator('.rx-pie')).toBeVisible()
   await shot(page, 'g-home-pie-sales-rtl')
@@ -51,6 +54,8 @@ test('sales orders: a delivered-so-far bar on every row, full when delivered', a
   await page.goto('/#/sales/orders')
   await expect(page.locator('.dt thead')).toContainText('Delivered so far')
   const rows = page.locator('.dt tbody tr')
+  // the list fills a moment after the page opens; an empty one shows one row that says so
+  await expect(rows.first()).toBeVisible({ timeout: 20_000 })
   test.skip(!(await rows.count()) || (await rows.first().locator('.empty-cell').count()) > 0, 'no sales orders in this branch')
   await expect(rows.first().locator('.share-bar, .muted').first()).toBeVisible()
   await page.getByRole('tab', { name: 'Delivered', exact: true }).click() // not "Part delivered"
@@ -82,6 +87,7 @@ test('bank & cash: the reconciliation meter counts ticked items out of all book 
   await page.goto('/#/finance/bank')
   await expect(page.getByTestId('rec-diff')).toBeVisible()
   const meter = page.getByTestId('rec-meter')
+  await meter.waitFor({ timeout: 5_000 }).catch(() => {}) // drawn once the entries of the account are read
   test.skip(!(await meter.count()), 'no book entries on this bank account')
   await expect(meter).toContainText('%')
   await expect(meter.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', /\d+/)
@@ -92,6 +98,8 @@ test('transfer panel: the route picture shows the van at the stage reached; the 
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/transfers')
   const first = page.locator('.dt tbody tr').first()
+  // the list fills a moment after the page opens; an empty one shows one row that says so
+  await expect(first).toBeVisible({ timeout: 20_000 })
   test.skip(!(await first.count()) || (await first.locator('.empty-cell').count()) > 0, 'no transfers for this warehouse')
   await first.click()
   await expect(top(page).getByTestId('tr-route')).toBeVisible()

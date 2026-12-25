@@ -44,6 +44,8 @@ test('UX-018: the top bar keeps the daily buttons; menu layout and dark mode are
   await expect(page.locator(wasTop ? 'nav.sidebar' : 'nav.topnav')).toBeVisible()
   await page.getByTestId('user-menu').click(); await page.getByTestId('layout-toggle').click()
   await expect(page.locator(wasTop ? 'nav.topnav' : 'nav.sidebar')).toBeVisible()
+  // the layout is kept with the account a moment later: wait for it, or the next test signs in to the menu on the left
+  await expect.poll(async () => (await (await page.request.get('/api/me/settings')).json()).display?.navLayout).toBe(wasTop ? 'top' : 'sidebar')
 })
 
 test('UX-009: menus and page titles say the plain name first, with the short form after; Arabic still translates them', async ({ page }) => {

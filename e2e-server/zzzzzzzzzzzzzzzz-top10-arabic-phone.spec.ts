@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { sampleDocuments } from './sample-documents'
 
 /*
  * UAT fourth pass (11 Dec), top fixes 1 to 4: Arabic inside the side panels, numbers left to right inside Arabic text,
@@ -56,6 +57,8 @@ const drawerFits = async (page: Page, what: string) => {
   const d = await top(page).evaluate(el => ({ sw: el.scrollWidth, cw: el.clientWidth }))
   expect(d.sw, `${what}: the panel scrolls sideways`).toBeLessThanOrEqual(d.cw + 1)
 }
+
+test.beforeAll(async ({ request }) => { await sampleDocuments(request) })
 
 test('Arabic sales order panel: stepper, column headings and footer are in Arabic, as Sales', async ({ page }) => {
   await signIn(page, 'aisha')

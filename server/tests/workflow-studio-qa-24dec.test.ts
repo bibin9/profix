@@ -76,3 +76,28 @@ test('leave sent by the only HR officer waits for the Owner by name; sent by som
   const other = await send('layla', 30)
   assert.equal(other.waitingFor, 'HR & Payroll Officer', JSON.stringify(other))
 })
+
+test('a new approval rule also covers what is made later from an older order; the order itself keeps its own setup (as the publish screen says)', async () => {
+  const o = await ok(req('POST', '/sales-orders', 'layla', { customerId: 'c2', wh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 4, unitPrice: '50' }] })); await ok(req('POST', `/sales-orders/${o.id}/confirm`, 'layla', {}))
+  const po = await ok(req('POST', '/purchase-orders', 'layla', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 4, unitPrice: '30' }] }))
+  if (po.status === 'draft') await ok(req('POST', `/purchase-orders/${po.id}/confirm`, 'layla', {}))
+  const rule = (gate: string) => ({ id: `r-${gate}`, name: `Owner sees ${gate}`, gate, conditions: {}, separate: true, levels: [{ name: '', need: 'any', roles: ['owner'], users: [] }] })
+  const send = async (who: string, docType: string, path: string, payload: object) => {
+    const d = (await ok(req('POST', '/posting-drafts', who, { docType, path, payload, form: { typed: 1 }, summary: { party: '', branchId: 'BR-SHJ' } }))).draft as R
+    return (await ok(req('POST', `/posting-drafts/${d.id}/submit`, who, {}))) as R
+  }
+  // before the rules, a part of the order goes out at once
+  const before = await send('yousuf', 'delivery', `/sales-orders/${o.id}/deliver`, { lines: [{ lineNo: 1, qty: 2 }] })
+  assert.ok(!before.draft?.approval, JSON.stringify(before))
+  await publish('sales', { approvals: [rule('delivery.post'), rule('invoice.post')] })
+  await publish('purchase', { approvals: [rule('grn.post')] })
+  for (const [who, type, path, payload] of [['yousuf', 'grn', `/purchase-orders/${po.id}/receive`, { lines: [{ lineNo: 1, qty: 2 }] }], ['arjun', 'invoice', `/sales-orders/${o.id}/invoice`, { lines: [{ lineNo: 1, qty: 1 }] }]] as const) {
+    const r = await send(who, type, path, payload)
+    assert.equal(r.draft?.approval?.status, 'pending', `${type}: ${JSON.stringify(r)}`)
+  }
+  const dn = await send('yousuf', 'delivery', `/sales-orders/${o.id}/deliver`, { lines: [{ lineNo: 1, qty: 1 }] })
+  assert.equal(dn.draft?.approval?.status, 'pending', JSON.stringify(dn))
+  // the older order is not sent for approval, and is not changed
+  assert.equal((await ok(req('GET', `/sales-orders/${o.id}`, 'layla'))).approval ?? null, null)
+  await publish('sales', { approvals: [] }); await publish('purchase', { approvals: [] })
+})

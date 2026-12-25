@@ -96,3 +96,5 @@ REVOKE UPDATE ON mail_log FROM profix_app;
 REVOKE UPDATE ON sales_history FROM profix_app;
 -- BR-106 chain delete: the record of a deletion and the hidden ids are added to, never changed
 REVOKE UPDATE, DELETE ON chain_deletion, hidden_doc FROM profix_app;
+-- 25 Dec: a salesman nothing uses can be deleted with their targets, through /records/salesman/:id only (it checks what uses them)
+GRANT DELETE ON salesman_profile, salesman_target TO profix_app;

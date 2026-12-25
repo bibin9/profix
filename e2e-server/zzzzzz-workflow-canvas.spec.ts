@@ -17,7 +17,13 @@ const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies(); await page.goto('/')
   await page.getByTestId('login-email').fill(mail(who)); await page.getByTestId('login-password').fill(pw(who)); await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
+  // the app puts the company and the first page in the address after signing in; opening a page before that is done is cut
+  // off in Safari's engine: wait until the address stands still
+  await page.waitForURL(/[?&]org=[^#]+#\/./); let last = ''
+  await expect.poll(() => { const now = page.url(), still = now === last; last = now; return still }, { intervals: [400] }).toBe(true); await page.waitForLoadState('networkidle')
 }
+/** A screen by its full address, company included, read afresh. */
+const open = async (page: Page, hash: string) => { await page.goto(`/?org=marwa-coast${hash}`); await page.reload() }
 const as = async (page: Page, who: string) => { await page.context().clearCookies(); expect((await page.request.post('/api/auth/login', { data: { email: mail(who), password: pw(who) } })).status()).toBe(200) }
 const call = async <T,>(page: Page, path: string, data: object = {}, method: 'post' | 'put' = 'post') => { const r = await page.request[method]('/api' + path, { data }); expect(r.ok(), `${path}: ${await r.text()}`).toBe(true); return r.json() as Promise<T> }
 const publishApi = async (page: Page, definition: object, tpl = 'pt-sales') => { await page.request.get('/api/process/setup'); await call(page, `/process/templates/${tpl}/draft`, { definition }, 'put'); await call(page, `/process/templates/${tpl}/publish`, { note: 'browser test' }) }
@@ -25,7 +31,7 @@ interface Tpl { id: string; flow: string; scopeKind: string; branchId: string | 
 const tpls = async (page: Page) => ((await (await page.request.get('/api/process/setup')).json()) as { templates: Tpl[] }).templates
 const tplById = async (page: Page, id: string) => (await tpls(page)).find(t => t.id === id)!
 const order = (page: Page, qty: number, wh = 'WH-DXB-MAIN') => call<Doc>(page, '/sales-orders', { customerId: CUST, wh, lines: [{ sku: 'LED-18', qty }] })
-const canvas = async (page: Page, doc = 'sales_order') => { await page.goto('/#/settings/process'); await page.reload(); await page.getByTestId('ps-view-canvas').click(); await page.getByTestId(`ps-doc-${doc}`).click(); await expect(page.getByTestId('cv-free')).toBeVisible(); await page.waitForTimeout(400) }
+const canvas = async (page: Page, doc = 'sales_order') => { await open(page, '#/settings/process'); await page.getByTestId('ps-view-canvas').click(); await page.getByTestId(`ps-doc-${doc}`).click(); await expect(page.getByTestId('cv-free')).toBeVisible(); await page.waitForTimeout(400) }
 const publish = async (page: Page, note: string) => { await page.getByTestId('ps-publish').first().click(); await page.getByTestId('ps-publish-note').fill(note); await page.getByTestId('ps-publish-save').click(); await expect(page.getByText(`“${note}”`)).toBeVisible() }
 /** The rules on the chart from the top, as the cards say. */
 const rulesOn = async (page: Page) => {
@@ -38,7 +44,10 @@ const levelsOn = async (page: Page, rule: string) => { const c = page.locator(`[
 const dragTo = async (page: Page, from: string, to: string) => {
   const a = (await page.getByTestId(from).boundingBox())!, b = (await page.getByTestId(to).boundingBox())!
   const x = a.x + a.width / 2, y = a.y + a.height / 2, tx = b.x + b.width / 2, ty = b.y + b.height / 2
-  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + tx) / 2, (y + ty) / 2, { steps: 6 }); await page.mouse.move(tx, ty, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(350)
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + tx) / 2, (y + ty) / 2, { steps: 6 }); await page.mouse.move(tx, ty, { steps: 6 })
+  // a hand rests on the place before letting go: Safari's engine only offers the place on the move after the one that reached it
+  for (const [dx, dy] of [[-5, -3], [5, 0], [-5, 3], [0, 0]] as const) { await page.mouse.move(tx + dx, ty + dy); await page.waitForTimeout(40) }
+  await page.mouse.up(); await page.waitForTimeout(350)
 }
 const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 /** Who the branch manager of every branch is; nobody puts it back as the sample has it. */
@@ -73,7 +82,7 @@ test.beforeAll(async ({ browser }) => {
 })
 
 test('Owner: Canvas is a second view of the same page; a ready-made approval by amount fills the chart, and Simple shows the same rules', async ({ page }) => {
-  await signIn(page, 'layla'); await page.goto('/#/settings/process')
+  await signIn(page, 'layla'); await open(page, '#/settings/process')
   // the Simple view is still what opens, as before; the chart's library is not loaded until it is asked for
   await expect(page.getByTestId('ps-open-sales_order')).toBeVisible()
   expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('vendor-canvas')))).toBe(false)
@@ -118,23 +127,35 @@ test('a real order follows what was drawn: small goes ahead, larger waits for Om
   expect((await seen(mid.id)).approval!.rule).toBe('Above AED 100'); expect((await seen(big.id)).approval!.rule).toBe('Above AED 1,000')
   await call(page, '/approvals', { docType: 'sales_order', docId: mid.id }); await call(page, '/approvals', { docType: 'sales_order', docId: big.id })
   // the order's own screen: it waits, and Confirm is not offered
-  await page.goto('/#/sales/orders'); await page.getByTestId('branch-select').selectOption({ label: 'Dubai' })
+  await open(page, '#/sales/orders'); await page.getByTestId('branch-select').selectOption({ label: 'Dubai' })
   await page.getByRole('row', { name: new RegExp(big.docNo) }).first().click(); await expect(page.getByTestId('proc-message')).toContainText(/Omar Farouk|branch manager/i)
   await shot(page, '2b-07-sales-order-waits-for-branch-manager')
-  await signIn(page, 'arjun'); await page.goto('/#/reports/approvals'); await expect(page.getByTestId('proc-approvals')).toBeVisible(); await page.waitForTimeout(600)
+  await signIn(page, 'arjun'); await open(page, '#/reports/approvals'); await expect(page.getByTestId('proc-approvals')).toBeVisible(); await page.waitForTimeout(600)
   await expect(page.getByTestId(`pa-row-${big.docNo}`)).toHaveCount(0) // not their turn yet
-  await signIn(page, 'omar'); await page.goto('/#/reports/approvals')
+  await signIn(page, 'omar'); await open(page, '#/reports/approvals')
   for (const d of [mid, big]) { await page.getByTestId(`pa-row-${d.docNo}`).getByTestId(/^pa-approve/).click(); await page.waitForTimeout(200); const ok = page.getByTestId('pa-confirm'); if (await ok.count()) await ok.click(); await expect.poll(async () => (await seen(d.id)).approval!.message).toMatch(d === mid ? /[Aa]pproved/ : /Finance|Arjun/) }
   expect((await seen(mid.id)).approval!.status).toBe('approved'); expect((await seen(big.id)).approval!.status).toBe('pending')
-  await signIn(page, 'arjun'); await page.goto('/#/reports/approvals'); await expect(page.getByTestId(`pa-row-${big.docNo}`)).toBeVisible(); await expect(page.getByTestId(`pa-row-${mid.docNo}`)).toHaveCount(0)
+  await signIn(page, 'arjun'); await open(page, '#/reports/approvals'); await expect(page.getByTestId(`pa-row-${big.docNo}`)).toBeVisible(); await expect(page.getByTestId(`pa-row-${mid.docNo}`)).toHaveCount(0)
   await shot(page, '2b-08-finance-second-approval')
   await page.getByTestId(`pa-row-${big.docNo}`).getByTestId(/^pa-approve/).click(); await page.waitForTimeout(200); const ok = page.getByTestId('pa-confirm'); if (await ok.count()) await ok.click()
   await expect.poll(async () => (await seen(big.id)).approval!.status).toBe('approved')
 })
 
+test('while a card is dragged, the lines of the chart and the places to drop on stay on the screen', async ({ page }) => {
+  await signIn(page, 'layla'); await publishApi(page, BY_AMOUNT); await canvas(page)
+  const lines = page.locator('.react-flow__edge'), count = await lines.count(); expect(count).toBeGreaterThan(0)
+  const a = (await page.getByTestId('cv-rule-Above AED 1,000').boundingBox())!, x = a.x + a.width / 2, y = a.y + a.height / 2
+  await page.mouse.move(x, y); await page.mouse.down()
+  const seen: number[] = []
+  for (let i = 1; i <= 8; i++) { await page.mouse.move(x + i * 5, y + i * 4); seen.push(await lines.count()) }
+  await shot(page, '2b-08b-owner-lines-stay-while-dragging')
+  expect(seen).toEqual(seen.map(() => count)); await expect(page.getByTestId('cv-add-level-big-1')).toBeVisible()
+  await page.mouse.up(); await expect(lines).toHaveCount(count)
+})
+
 test('drag and drop: steps from the bar onto a +, a rule and an approval to another place; what cannot be done says why', async ({ page }) => {
   await signIn(page, 'layla'); await publishApi(page, BY_AMOUNT); await canvas(page)
-  await page.getByTestId('cv-new-rule').dragTo(page.getByTestId('cv-add-rule-1'))
+  await dragTo(page, 'cv-new-rule', 'cv-add-rule-1')
   await expect.poll(() => rulesOn(page)).toEqual(['Above AED 1,000', 'New rule', 'Above AED 100'])
   // the new rule is open on the right, and is not finished: it cannot be saved or published yet
   await expect(page.getByTestId('cv-name')).toHaveValue('New rule'); await expect(page.getByTestId('cv-check')).toHaveText('1 thing to finish')
@@ -146,11 +167,11 @@ test('drag and drop: steps from the bar onto a +, a rule and an approval to anot
   await page.getByTestId('cv-side-close').click()
   // an approval from the bar onto a line of the last rule
   const last = 'cv-add-level-mid-1'
-  await page.getByTestId('cv-new-level').dragTo(page.getByTestId(last))
+  await dragTo(page, 'cv-new-level', last)
   await expect.poll(() => levelsOn(page, 'Above AED 100')).toEqual(['Branch manager', 'Choose who approves'])
   await page.getByTestId('cv-undo').click(); await expect.poll(() => levelsOn(page, 'Above AED 100')).toEqual(['Branch manager'])
   // a rule dropped on an approval line changes nothing
-  await page.getByTestId('cv-new-rule').dragTo(page.getByTestId(last)); await expect.poll(() => rulesOn(page)).toHaveLength(3)
+  await dragTo(page, 'cv-new-rule', last); await expect.poll(() => rulesOn(page)).toHaveLength(3)
   // a rule moves; its approvals go with it
   await dragTo(page, 'cv-rule-New rule', 'cv-add-rule-0'); await expect.poll(() => rulesOn(page)).toEqual(['New rule', 'Above AED 1,000', 'Above AED 100']); await expect.poll(() => levelsOn(page, 'New rule')).toEqual(['Owner'])
   await dragTo(page, 'cv-rule-New rule', 'cv-add-rule-3'); await expect.poll(() => rulesOn(page)).toEqual(['Above AED 1,000', 'Above AED 100', 'New rule'])
@@ -234,7 +255,7 @@ test('full screen, zoom, the small map, and Test a document showing its way on t
 })
 
 test('order to cash, ready-made: two documents at once, the credit limit asks for approval, and what was there can be replaced', async ({ page }) => {
-  await signIn(page, 'layla'); await publishApi(page, {}); await page.goto('/#/settings/process'); await page.reload()
+  await signIn(page, 'layla'); await publishApi(page, {}); await open(page, '#/settings/process')
   // from the Simple view's document panel this time
   await page.getByTestId('ps-open-sales_order').click(); await page.getByTestId('ps-ready').click(); await page.getByTestId('ready-one').click(); await expect(page.getByTestId('ready-replace')).toHaveCount(0); await page.getByTestId('ready-add').click()
   await expect(page.getByTestId('ps-rule-list')).toContainText('Every document')
@@ -269,7 +290,7 @@ test('a branch of its own: the chart shows the company’s rules until it is cha
   // the Process Setup tests may have made this branch's setup before: then it is taken out of use and used again
   const made = (await tpls(page)).find(t => t.flow === 'sales' && t.scopeKind === 'branch' && t.branchId === 'BR-AUH')
   if (made?.live) await call(page, `/process/templates/${made.id}/retire`)
-  await page.goto('/#/settings/process'); await page.reload()
+  await open(page, '#/settings/process')
   if (made) await page.getByTestId('ps-scope').selectOption(made.id)
   else { await page.getByTestId('ps-scope').selectOption('+'); await page.getByTestId('ps-scope-branch').selectOption({ label: 'Abu Dhabi' }); await page.getByTestId('ps-scope-save').click() }
   await expect(page.getByTestId('ps-scope')).toContainText('Branch: Abu Dhabi')
@@ -281,7 +302,7 @@ test('a branch of its own: the chart shows the company’s rules until it is cha
   await page.getByTestId('cv-test').click(); await page.getByTestId('ps-t-branch').selectOption('BR-DXB'); await page.getByTestId('ps-t-run').click(); await expect(page.getByTestId('ps-t-result')).toBeVisible(); await page.getByTestId('ps-panel-close').click()
   await expect(page.getByTestId('cv-tested')).toContainText('follows Company'); await expect(page.locator('.cv-card.path')).toHaveCount(0)
   await as(page, 'aisha'); expect((await order(page, 1, 'WH-AUH-MUS')).approval?.rule).toBe('Every Abu Dhabi order'); expect((await order(page, 1)).approval).toBeUndefined()
-  await signIn(page, 'layla'); await page.goto('/#/settings/process'); const own = (await tpls(page)).find(t => t.flow === 'sales' && t.scopeKind === 'branch' && t.live)!; await page.getByTestId('ps-scope').selectOption(own.id)
+  await signIn(page, 'layla'); await open(page, '#/settings/process'); const own = (await tpls(page)).find(t => t.flow === 'sales' && t.scopeKind === 'branch' && t.live)!; await page.getByTestId('ps-scope').selectOption(own.id)
   await page.getByTestId('ps-view-canvas').click(); await page.getByTestId('ps-doc-sales_order').click(); await page.getByRole('button', { name: 'Use the company’s instead' }).click(); await expect.poll(() => rulesOn(page)).toEqual(['Large orders'])
   await page.getByTestId('cv-undo').click(); await page.getByTestId('ps-retire').click(); await expect(page.getByTestId('ps-state')).toContainText('Not in use')
 })
@@ -297,7 +318,7 @@ test('a role that may only look sees the chart and changes nothing; Finance, Sal
   await shot(page, '2b-21-auditor-looks-only')
   await page.getByTestId('cv-test').click(); await page.getByTestId('ps-t-run').click(); await expect(page.getByTestId('ps-t-result')).toBeVisible(); await page.getByTestId('ps-panel-close').click(); await expect(page.getByTestId('cv-tested')).toContainText('“Large orders” applies')
   for (const who of ['arjun', 'aisha', 'yousuf', 'mariam', 'omar']) {
-    await signIn(page, who); await page.goto('/#/settings/process'); await page.waitForTimeout(500)
+    await signIn(page, who); await open(page, '#/settings/process'); await page.waitForTimeout(500)
     await expect(page.getByTestId('ps-view-canvas')).toHaveCount(0); await expect(page.locator('main')).toContainText(/No access|Not available/)
     expect((await page.request.put('/api/process/templates/pt-sales/draft', { data: { definition: {} } })).status(), who).toBe(403)
     if (who === 'aisha') await shot(page, '2b-22-sales-no-access')
@@ -316,7 +337,7 @@ test('phone, Arabic and dark: the chart fits and reads well; the phone changes r
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl'); await expect(page.getByTestId('cv-new-rule')).not.toContainText('Rule'); await page.getByTestId('cv-rule-Large orders').click(); expect(await wide(page)).toBeLessThanOrEqual(1); await shot(page, '2b-27-arabic-chart')
   await page.getByTestId('cv-ready').click(); await expect(page.getByTestId('ready-pop')).toContainText('موافقات جاهزة'); await shot(page, '2b-28-arabic-ready-made')
   await page.keyboard.press('Escape'); await page.getByTestId('lang-toggle').click(); await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
-  await page.getByTestId('user-menu').click(); await page.getByTestId('dark-toggle').click(); await expect(page.locator('html')).toHaveClass(/dark/); await page.goto('/#/home'); await page.goto('/#/settings/process'); await page.getByTestId('ps-view-canvas').click(); await page.getByTestId('ps-doc-sales_order').click(); await page.getByTestId('cv-rule-Large orders').click(); await shot(page, '2b-29-dark-chart')
+  await page.getByTestId('user-menu').click(); await page.getByTestId('dark-toggle').click(); await expect(page.locator('html')).toHaveClass(/dark/); await open(page, '#/home'); await open(page, '#/settings/process'); await page.getByTestId('ps-view-canvas').click(); await page.getByTestId('ps-doc-sales_order').click(); await page.getByTestId('cv-rule-Large orders').click(); await shot(page, '2b-29-dark-chart')
   await page.getByTestId('user-menu').click(); await page.getByTestId('dark-toggle').click()
 })
 

@@ -9,6 +9,7 @@ import { DataTable } from '../components/DataTable'
 import { InlineNumber } from '../components/TableBits'
 import { Btn, PageHeader, Section, StatusBadge, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
+import { filledWords } from '../lib/muster'
 import { monthName } from '../lib/accounting'
 import { fmtAED, fmtDate, cx } from '../lib/util'
 
@@ -138,7 +139,7 @@ function ServerMusterCard({ s, maxOt, seesCost }: { s: SMusterSheet; maxOt: numb
   const tid = `mus-${s.projectNo}`
   return (
     <Section className="muster-card" title={<span>{s.no} · {s.projectNo} {s.projectName} <StatusBadge status={s.status} /></span>} actions={<span className="rem-acts" data-testid={`${tid}-acts`}>
-      {has('fill') && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${s.punches} people punched at this site`} onClick={() => void serverAct(() => musterStepOnServer(s.id, 'fill'), r => `${r.workers} workers marked from the punching machine.`)} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
+      {has('fill') && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${s.punches} people ${s.otherCheckins ? 'checked in' : 'punched'} at this site`} onClick={() => void serverAct(() => musterStepOnServer(s.id, 'fill'), r => filledWords({ workers: r.workers ?? 0, other: r.other ?? 0 }))} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
       {edit && (s.addable.length > 0 || newEmpOk) && <>
         <EmployeeSelect value={add} onChange={setAdd} none="Add a worker…" label="Add a worker" employees={s.addable.map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid={`${tid}-add-who`} />
         {add && <Btn size="sm" disabled={busy} onClick={() => void serverAct(() => musterAddOnServer(s.id, add), 'Added to the muster.').then(r => { if (r) setAdd('') })} data-testid={`${tid}-add`}>Add</Btn>}
@@ -152,10 +153,10 @@ function ServerMusterCard({ s, maxOt, seesCost }: { s: SMusterSheet; maxOt: numb
         {s.submittedBy && <> · submitted by {s.submittedBy}</>}{s.approvedBy && <> · approved by {s.approvedBy} on {fmtDate(s.approvedOn ?? '')}</>}
         {s.device && <> · punching machine: {s.device}</>}
       </p>
-      <div data-testid={tid}><DataTable compact rows={s.lines.map(l => ({ _id: l.empId, name: l.name, role: l.trade, mark: l.mark, ot: l.ot, punch: l.punch, hours: l.hours, cost: l.cost ?? 0, other: l.other ?? '' }))} cols={[
+      <div data-testid={tid}><DataTable compact rows={s.lines.map(l => ({ _id: l.empId, name: l.name, role: l.trade, mark: l.mark, ot: l.ot, punch: l.punch, byHand: /\(by (phone|hand)\)$/.test(l.punch), hours: l.hours, cost: l.cost ?? 0, other: l.other ?? '' }))} cols={[
         { key: 'name', label: 'Worker', render: r => <span>{String(r.name)}{r.other ? <span className="muted small"> · also on {String(r.other)}</span> : null}</span> },
         { key: 'role', label: 'Trade' },
-        { key: 'punch', label: 'Device punches', render: r => r.punch ? <span className="small"><Fingerprint size={12} aria-hidden /> {String(r.punch)}</span> : <span className="muted small">none</span> },
+        { key: 'punch', label: 'Device punches', render: r => r.punch ? <span className="small">{r.byHand ? null : <Fingerprint size={12} aria-hidden />} {String(r.punch)}</span> : <span className="muted small">none</span> },
         { key: 'mark', label: 'Attendance', noSort: true, render: r => edit ? <div className="seg seg-sm" role="radiogroup" aria-label={`Attendance for ${r.name}`}>{MARKS.map(m =>
           <button key={m} role="radio" aria-checked={r.mark === m} className={cx(r.mark === m && 'on', `mark-${m}`)} title={MARK_LABEL[m]} disabled={busy}
             onClick={() => r.mark !== m && void serverAct(() => musterMarkOnServer(s.id, { empId: String(r._id), mark: m }))} data-testid={`${tid}-mark-${r._id}-${m}`}>{m}</button>)}</div>

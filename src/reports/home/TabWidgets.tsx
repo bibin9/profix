@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { SidePanel } from '../../components/SidePanel'
+import { pressedNow } from '../../lib/dialogLayer'
 import { t as tr, tf, tCount, isRtl, getLang, listComma } from '../../lib/i18n'
 import { useChartMotion } from '../../lib/motion'
 import { isScreenBased } from '../../lib/screens'
@@ -29,7 +30,7 @@ export interface ListSpec { title: string; sub?: string; cols: string[]; rows: {
 export function useList(): [ReactNode, (s: ListSpec) => void] {
   const { role } = useApp()
   const [at, setAt] = useState<{ spec: ListSpec; anchor: HTMLElement | null } | null>(null)
-  const show = useCallback((spec: ListSpec) => setAt({ spec, anchor: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null }), [])
+  const show = useCallback((spec: ListSpec) => setAt({ spec, anchor: pressedNow() }), [])
   if (!at) return [null, show]
   const { spec } = at, plain = isScreenBased(role.perms) // a role given screens one by one reads the list; it opens nothing from Home
   const rows = spec.rows.map(r => ({ key: r.key, cells: [r.open && !plain ? <button key="o" type="button" className="link" onClick={r.open}>{r.label}</button> : r.label, ...r.cells] }))

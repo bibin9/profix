@@ -72,6 +72,19 @@ export const GRID_AR: Record<string, string> = {
   'Folder name': 'اسم المجلد',
   'Rename': 'إعادة تسمية',
   'Keep it': 'إبقاؤه',
+  // 25 Dec: delete on Salesmen
+  'They stay a user and can still sign in. Only their salesman setup, targets and commission plan are deleted.': 'يبقى مستخدماً ويمكنه تسجيل الدخول. يُحذف إعداده كمندوب وأهدافه وخطة عمولته فقط.',
+  'Untick Active and save to stop offering them on new documents.': 'ألغِ تحديد «نشط» واحفظ حتى لا يظهر في المستندات الجديدة.',
+  'Tick the salesmen nothing uses, to delete them together': 'حدّد المندوبين غير المستخدمين لحذفهم معاً', 'salesman': 'مندوب', 'salesmen': 'مندوبين',
+  'Other records use this salesman.': 'هذا المندوب مستخدم في سجلات أخرى.',
+  'They sign in with the Sales role, so they are always listed as a salesman.': 'يسجل الدخول بدور المبيعات، لذلك يظهر دائماً في قائمة المندوبين.',
+  'Unposted draft': 'مسودة غير مرحّلة', 'Customer change waiting for approval': 'تغيير على عميل بانتظار الموافقة', 'Approved commissions': 'عمولات معتمدة', 'Agreed commissions': 'عمولات متفق عليها',
+  'CRM activity': 'نشاط في إدارة العملاء', 'CRM team': 'فريق إدارة العملاء', 'Sales goal': 'هدف مبيعات', 'Lead sharing rules': 'قواعد توزيع العملاء المحتملين', 'Approval process': 'مسار الموافقة',
+  'Approver group': 'مجموعة الموافقين', 'Approval stand-in': 'البديل في الموافقات', 'Department head': 'رئيس القسم', 'Branch manager': 'مدير الفرع', 'Manager of a user': 'مدير مستخدم',
+  // 25 Dec: words on Salesmen that stayed in English
+  'Salesman reports': 'تقارير المندوبين', 'Agent (not on payroll)': 'وكيل (ليس على كشف الرواتب)', 'Monthly target (AED, before VAT)': 'المستهدف الشهري (درهم، قبل الضريبة)',
+  'Dubai projects, Sharjah counter…': 'مشاريع دبي، منفذ الشارقة…', 'A new person (no login)': 'شخص جديد (بدون تسجيل دخول)', 'A user who signs in': 'مستخدم يسجل الدخول', 'Choose a user…': 'اختر مستخدماً…',
+  'Salesmen sign in as users; sales they make are credited to them': 'يسجل المندوبون الدخول كمستخدمين، وتُحتسب لهم المبيعات التي يجرونها',
   // 22 Dec: delete on Item Categories
   'Delete {name}': 'حذف {name}',
   '{name} deleted.': 'تم حذف {name}.',

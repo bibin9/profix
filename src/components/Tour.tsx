@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { getLang, t } from '../lib/i18n'
@@ -47,6 +47,9 @@ export function Tour() {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') end() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   })
+  // the tour takes the keyboard as it opens, and again on each step (the button just pressed goes with its card)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (tour && box.current && !box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true }) }, [tour, i])
   if (!tour || !step) return null
   const end = () => { setTour(false); setPrefs(p => ({ ...p, tourDone: true })) }
   const last = i >= steps.length - 1
@@ -60,7 +63,7 @@ export function Tour() {
     style = below ? { left, top: rect.bottom + 14, width: w } : { left, top: Math.max(12, rect.top - 14 - 200), width: w }
   }
   return (
-    <div className="tour" role="dialog" aria-modal="true" aria-label={step.title[ar ? 1 : 0]} data-testid="tour">
+    <div className="tour" role="dialog" aria-modal="true" aria-label={step.title[ar ? 1 : 0]} data-testid="tour" tabIndex={-1} ref={box}>
       {rect ? <div className="tour-hole" style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} />
         : <div className="tour-dim" />}
       <div className={`tour-card${rect ? '' : ' tour-center'}`} style={style} key={i}>
