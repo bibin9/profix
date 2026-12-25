@@ -77,7 +77,7 @@ test('three-minute client demo: LED-12 low stock to resolved transfer', async ({
   await ledRow.getByRole('button', { name: 'LED-12', exact: true }).click()
   await expect(cell(page, 'onhand-WH-DXB-MAIN')).toHaveText('84')
   await expect(cell(page, 'onhand-WH-SHJ')).toHaveText('6')
-  await expect(page.getByRole('heading', { name: 'Recent movements' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Movements/ })).toBeVisible()
   await shot(page, `03-item-drawer-${info.project.name}`)
 
   // Step 2: start transfer from the report row with item and destination preselected

@@ -26,6 +26,16 @@ export function byFolder(reports: BuilderSpec[], folders: ReportFolder[]): Folde
   return out
 }
 
+/** What a search in the Report Library finds: reports by their own name, and folders by theirs with every report in them. */
+export function matchSaved(reports: BuilderSpec[], folders: ReportFolder[], q: string): { reports: BuilderSpec[]; folders: ReportFolder[] } {
+  const s = q.trim().toLowerCase()
+  if (!s) return { reports, folders }
+  const has = (x: { name: string }) => x.name.toLowerCase().includes(s)
+  const named = new Set(folders.filter(has).map(f => f.id))
+  const found = reports.filter(r => has(r) || (!!r.folderId && named.has(r.folderId)))
+  return { reports: found, folders: folders.filter(f => named.has(f.id) || found.some(r => r.folderId === f.id)) }
+}
+
 /** The folders a report may go in: a report everyone sees may not hide in someone's own folder. */
 export const foldersFor = (folders: ReportFolder[], visibility: 'global' | 'private') =>
   visibility === 'private' ? folders : folders.filter(f => f.visibility !== 'private')

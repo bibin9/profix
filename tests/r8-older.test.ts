@@ -323,9 +323,9 @@ test('8: the supplier panel reads in Arabic: section counts, rating line and the
   assert.equal(supplierRatingLine({ ...c, quality: 0.7, priceVar: -0.02 }), 'On time 90% · filled 85% · quality 70% · price -2% against standard cost, over the last 12 months.')
   assert.equal(counterpartWords('customers').also, 'Also a customer')
   assert.equal(counterpartWords('suppliers').also, 'Also a supplier')
-  const m = src('src/drawers/Masters.tsx')
-  assert.match(m, /<Section title=\{tf\('Purchase orders \(\{n\}\)', \{ n: pos\.length \}\)\}>/)
-  assert.match(m, /<Section title=\{tf\('Invoices \(\{n\}\)', \{ n: invs\.length \}\)\}>/)
+  // the page lists invoices and orders in Transactions, whose heading and count are translated (one page per record, 25 Dec)
+  const m = src('src/drawers/PartySections.tsx')
+  assert.match(src('src/drawers/ProfileParts.tsx'), /<Section title=\{`\$\{tx\('Transactions'\)\} \(\$\{of\.rows\.length\}\)`\}/)
   assert.ok(!m.includes('`Also a ${otherLabel}?`'))
   setLang('ar')
   try {

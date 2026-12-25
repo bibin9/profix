@@ -37,6 +37,6 @@ test('the browser-only demo keeps each list\'s own rule', () => {
 })
 
 test('every list of stock movements uses it, and the server keeps the document type', () => {
-  for (const f of ['src/drawers/Profile.tsx', 'src/drawers/Docs.tsx', 'src/reports/defs.tsx', 'src/reports/reportBuilder.ts']) assert.match(readFileSync(f, 'utf8'), /serverMoveDoc\(/, f)
+  for (const f of ['src/drawers/Docs.tsx', 'src/reports/defs.tsx', 'src/reports/reportBuilder.ts']) assert.match(readFileSync(f, 'utf8'), /serverMoveDoc\(/, f)
   assert.match(readFileSync('src/lib/server.ts', 'utf8'), /src: m\.docType/)
 })

@@ -189,10 +189,16 @@ export const NEEDS_SETUP = 'Needs setup'
 
 /* ---------- the Library tab to open (the Reports menu's "More in this area") ---------- */
 export const HUB_CAT = 'qanat.reportHubCat'
-export function setLibraryTab(cat: CatId) {
+export function setLibraryTab(cat: CatId | 'saved') {
   try { sessionStorage.setItem(HUB_CAT, cat) } catch { /* ignore */ }
   window.dispatchEvent(new CustomEvent('qanat-hub-cat', { detail: cat }))
 }
+
+/** After a report is saved, the library opens on Saved reports; on a phone that fold is brought into view, once (25 Dec). */
+let toSaved = false
+export function openSavedTab() { toSaved = true; setLibraryTab('saved') }
+export const savedJustOpened = () => toSaved
+export const savedShownOnce = () => { toSaved = false }
 
 /* ---------- favourites and recently opened (per user, per company, in this browser) ---------- */
 const FAV = 'qanat.reportFavs', RECENT = 'qanat.reportRecent'

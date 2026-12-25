@@ -74,7 +74,7 @@ test('Owner: edit LED-12: description typed on the first tab; item view and prof
   // the items list opens the item's profile; Edit opens the form
   await page.locator('main button.link', { hasText: /^LED-12$/ }).first().click()
   await expect(dr(page).locator('dt', { hasText: /^Description$/ })).toHaveCount(0)
-  await dr(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  await dr(page).getByRole('button', { name: 'Edit item', exact: true }).click()
   await expect(dr(page).getByTestId('item-desc')).toBeVisible()
   await dr(page).getByTestId('item-desc').fill(DESC)
   await shot(page, 'db-05-owner-edit-description-first-tab')

@@ -201,6 +201,7 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 html.dark .hub-search { background: #101a30; }
 .hub-search input { border: 0; outline: 0; background: transparent; flex: 1; min-height: 42px; font-size: 1em; color: var(--mis-text); }
 .hub-acc { display: none; }
+.hub-acc-saved { scroll-margin-top: 164px; } /* clears the phone header with its branch and search row */
 .hub-def dt { font-weight: 700; font-size: .86em; } .hub-def dd { margin: 0 0 6px; font-size: .84em; color: var(--mis-text-2); }
 
 /* heatmap */
