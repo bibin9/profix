@@ -4,7 +4,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { Factory, PackageOpen, Receipt, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { billSubcontract, cancelSubcontract, createSubcontractOrder, needsFor, receiveFinished, receivedQty, scos, sendMaterials, toSend } from '../lib/subcontract'
-import { balance } from '../lib/engine'
+import { balance, notBelowZero } from '../lib/engine'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -59,7 +59,7 @@ export function SubcontractingPage() {
           <DataTable compact cols={[
             { key: 'sku', label: 'Component' }, { key: 'need', label: 'Needed', type: 'qty' }, { key: 'sent', label: 'Sent', type: 'qty' }, { key: 'left', label: 'To send', type: 'qty' },
             { key: 'here', label: 'Free here', type: 'qty' }, { key: 'there', label: 'At subcontractor', type: 'qty' },
-          ]} rows={needsFor(d, sel).map(n => ({ _id: n.sku, sku: `${n.sku} · ${d.items.find(i => i.sku === n.sku)?.name ?? ''}`, need: n.qty, sent: sel.sent.find(s => s.sku === n.sku)?.qty ?? 0, left: toSend(d, sel).find(s => s.sku === n.sku)?.qty ?? 0, here: balance(d, n.sku, sel.wh), there: sel.subWh ? balance(d, n.sku, sel.subWh) : 0 }))} />
+          ]} rows={needsFor(d, sel).map(n => ({ _id: n.sku, sku: `${n.sku} · ${d.items.find(i => i.sku === n.sku)?.name ?? ''}`, need: n.qty, sent: sel.sent.find(s => s.sku === n.sku)?.qty ?? 0, left: toSend(d, sel).find(s => s.sku === n.sku)?.qty ?? 0, here: notBelowZero(balance(d, n.sku, sel.wh)), there: sel.subWh ? notBelowZero(balance(d, n.sku, sel.subWh)) : 0 }))} />
           {canPost && <div className="inline-form">
             {toSend(d, sel).length > 0 && sel.status !== 'Cancelled' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => sendMaterials(dd, sel.id, user.id), () => `Materials sent to ${sup(sel.supplierId)}. They are still your stock.`)} data-testid="sco-send">Send materials</Btn>}
             {(sel.status === 'At subcontractor' || sel.status === 'Partly received') && <>

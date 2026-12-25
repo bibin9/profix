@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Banknote, CalendarDays, CreditCard, HandCoins, PackageCheck, PackageX, Truck, Hourglass } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
-import { key } from '../lib/engine'
+import { key, notBelowZero } from '../lib/engine'
 import { dailySales, pendingDeliveries, type PendingState } from '../lib/dailysales'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
@@ -93,7 +93,7 @@ export function PendingDeliveriesPage() {
   const d = idx.data
   const [show, setShow] = useState<Show>('all')
   const [customer, setCustomer] = useState('')
-  const all = useMemo(() => pendingDeliveries(d, (sku, wh) => idx.balance.get(key(sku, wh)) ?? 0, { branch: prefs.branch, asOf: today(), branchesAllowed }), [d, idx.balance, prefs.branch, branchesAllowed])
+  const all = useMemo(() => pendingDeliveries(d, (sku, wh) => notBelowZero(idx.balance.get(key(sku, wh)) ?? 0), { branch: prefs.branch, asOf: today(), branchesAllowed }), [d, idx.balance, prefs.branch, branchesAllowed])
   const custs = [...new Map(all.map(x => [x.customerId, x.customer])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const base = all.filter(x => !customer || x.customerId === customer)
   const rows = base.filter(x => show === 'all' || x.state === show)

@@ -2,7 +2,7 @@
    with the same rules a server would apply, and webhooks with a delivery log built from the documents raised.
    Ideas from ERPNext's REST API (/api/resource/<DocType>, token auth with key:secret) and Webhooks; our own code. */
 import type { Data } from './types'
-import { PostingError, createSO, balance } from './engine'
+import { PostingError, createSO, balance, notBelowZero } from './engine'
 import { audit } from './approvals'
 import { round2, today } from './util'
 
@@ -92,7 +92,7 @@ export function apiCall(d: Data, auth: string, method: 'GET' | 'POST', path: str
   const need: Scope = `${res}:${method === 'GET' ? 'read' : 'write'}`
   if (!key.scopes.includes(need)) return err(403, `This key does not have ${need}.`)
   key.calls = (key.calls ?? 0) + 1; key.lastUsed = today()
-  const stockOf = (sku: string) => d.warehouses.map(w => ({ warehouse: w.code, qty: balance(d, sku, w.id) })).filter(x => x.qty)
+  const stockOf = (sku: string) => d.warehouses.map(w => ({ warehouse: w.code, qty: notBelowZero(balance(d, sku, w.id)) })).filter(x => x.qty)
   if (method === 'POST') {
     if (res !== 'sales-orders') return err(405, 'Only sales orders can be created through the API in this demo.')
     let p: { customer?: string; warehouse?: string; lines?: { sku: string; qty: number; price?: number }[] }
@@ -110,7 +110,7 @@ export function apiCall(d: Data, auth: string, method: 'GET' | 'POST', path: str
   }
   switch (res) {
     case 'items': {
-      const row = (i: Data['items'][number]) => ({ sku: i.sku, name: i.name, category: i.category, uom: i.uom, price: i.price, barcode: i.barcode, stock: d.warehouses.reduce((t, w) => t + balance(d, i.sku, w.id), 0) })
+      const row = (i: Data['items'][number]) => ({ sku: i.sku, name: i.name, category: i.category, uom: i.uom, price: i.price, barcode: i.barcode, stock: d.warehouses.reduce((t, w) => t + notBelowZero(balance(d, i.sku, w.id)), 0) })
       if (id) { const i = d.items.find(x => x.sku === id); return i ? { status: 200, body: { data: row(i) } } : err(404, `No item ${id}.`) }
       return { status: 200, body: { data: d.items.map(row) } }
     }

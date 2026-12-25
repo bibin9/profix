@@ -58,11 +58,21 @@ export function balance(d: Data, sku: string, wh: string): number {
   for (const m of d.movements) if (m.sku === sku && m.wh === wh) q += m.qty
   return q
 }
+/** The stock figures people read are never below zero (25 Dec). What is ordered or delivered beyond the stock is shown as its own
+ *  figure (back order, delivered before receipt) and still counts in full wherever a quantity to buy or move is worked out:
+ *  those use the index's balance and reserved as they are. */
+export const notBelowZero = (q: number) => Math.max(0, q)
+/** On hand, reserved and available of an item in one warehouse, to show. `net` is on hand less reserved as it is, for working
+ *  out what is short; `ahead` is what went out on deliveries before the stock was received. */
+export function stockShown(idx: Pick<Index, 'balance' | 'reserved'>, sku: string, wh: string) {
+  const k = key(sku, wh), held = idx.balance.get(k) ?? 0, reserved = idx.reserved.get(k) ?? 0
+  return { onHand: notBelowZero(held), reserved, available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
+}
 export function reservedQty(d: Data, sku: string, wh: string, excludeSo?: string): number {
   let q = 0
   for (const so of d.salesOrders) {
     if (!soReserves(so) || so.wh !== wh || so.id === excludeSo) continue
-    for (const l of so.lines) if (l.sku === sku) q += l.qty - deliveredQty(so, l.sku)
+    for (const l of so.lines) if (l.sku === sku) q += Math.max(0, l.qty - deliveredQty(so, l.sku))
   }
   return q
 }
@@ -113,7 +123,7 @@ export function dispatchTransfer(d: Data, id: string, date = today()) {
   if (t.status !== 'Draft' || t.dispatch) fail(`${t.no} has already been dispatched. Duplicate posting was blocked.`)
   for (const l of t.lines) {
     const avail = balance(d, l.sku, t.fromWh) - reservedQty(d, l.sku, t.fromWh)
-    if (l.qty > avail) fail(`Not enough ${l.sku} in ${whName(d, t.fromWh)}: ${avail} available, ${l.qty} requested.`)
+    if (l.qty > avail) fail(`Not enough ${l.sku} in ${whName(d, t.fromWh)}: ${notBelowZero(avail)} available, ${l.qty} requested.`)
   }
   const no = nextNo(d, 'DSP')
   for (const l of t.lines) post(d, { date, sku: l.sku, wh: t.fromWh, qty: -l.qty, kind: 'TRANSFER_OUT', docType: 'TRF', docId: t.id, docNo: t.no, refNo: no, party: whName(d, t.toWh) })
@@ -583,7 +593,7 @@ export function buildIndex(data: Data): Index {
   }
   while (ai < adjs.length) applyAdj(adjs[ai++]!)
   const reserved = new Map<string, number>()
-  for (const so of data.salesOrders) if (soReserves(so)) for (const l of so.lines) reserved.set(key(l.sku, so.wh), (reserved.get(key(l.sku, so.wh)) ?? 0) + l.qty - deliveredQty(so, l.sku))
+  for (const so of data.salesOrders) if (soReserves(so)) for (const l of so.lines) reserved.set(key(l.sku, so.wh), (reserved.get(key(l.sku, so.wh)) ?? 0) + Math.max(0, l.qty - deliveredQty(so, l.sku)))
   return {
     data, items, whs: new Map(data.warehouses.map(w => [w.id, w])), branches: new Map(data.branches.map(b => [b.id, b])),
     customers: new Map([...(data.inactiveCustomers ?? []), ...data.customers].map(c => [c.id, c])), suppliers: new Map([...(data.inactiveSuppliers ?? []), ...data.suppliers].map(s => [s.id, s])),
@@ -641,7 +651,7 @@ export function whInScope(idx: Index, branch: string, warehouse: string): Wareho
 }
 export function invoiceBalance(inv: Invoice) { return round2(inv.total - inv.paid - (inv.credits ?? 0)) }
 
-export interface LowStockRow { sku: string; wh: string; onHand: number; reserved: number; available: number; reorder: number; shortfall: number; others: { wh: string; qty: number }[]
+export interface LowStockRow { sku: string; wh: string; onHand: number; reserved: number; available: number; /** on hand less reserved as it is, below zero when orders or deliveries go beyond the stock: for quantities to buy or move */ net: number; /** went out on deliveries before it was received */ ahead: number; reorder: number; shortfall: number; others: { wh: string; qty: number }[]
   /** other locations that hold the item but have none free: all of it is reserved for orders */
   held: { wh: string; onHand: number; reserved: number }[] }
 /** Low stock: per warehouse that has stocked the SKU, available (on hand − reserved) below the item's reorder level. */
@@ -651,14 +661,12 @@ export function lowStock(idx: Index, whIds: Set<string>): LowStockRow[] {
   const rows: LowStockRow[] = []
   for (const it of idx.data.items) if (idx.avgTimeline.has(it.sku)) for (const w of idx.data.warehouses) {
     if (w.subcontractor || !whIds.has(w.id) || !idx.balance.has(key(it.sku, w.id))) continue
-    const onHand = idx.balance.get(key(it.sku, w.id)) ?? 0
-    const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0
-    const available = onHand - reserved
-    if (available >= it.reorderLevel) continue
+    const { onHand, reserved, available, net, ahead } = stockShown(idx, it.sku, w.id)
+    if (net >= it.reorderLevel) continue
     const elsewhere = idx.data.warehouses.filter(o => o.id !== w.id && !o.subcontractor).map(o => ({ wh: o.id, onHand: idx.balance.get(key(it.sku, o.id)) ?? 0, reserved: idx.reserved.get(key(it.sku, o.id)) ?? 0 }))
     const others = elsewhere.map(o => ({ wh: o.wh, qty: o.onHand - o.reserved })).filter(o => o.qty > 0).sort((a, b) => b.qty - a.qty)
     const held = elsewhere.filter(o => o.onHand > 0 && o.onHand - o.reserved <= 0).sort((a, b) => b.onHand - a.onHand)
-    rows.push({ sku: it.sku, wh: w.id, onHand, reserved, available, reorder: it.reorderLevel, shortfall: it.reorderLevel - available, others, held })
+    rows.push({ sku: it.sku, wh: w.id, onHand, reserved, available, net, ahead, reorder: it.reorderLevel, shortfall: it.reorderLevel - net, others, held })
   }
   return rows
 }
