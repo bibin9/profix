@@ -549,7 +549,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Receive payment to record money against one or several invoices of a customer, or open an invoice, click Receive payment, then Save and Submit.' },
       { do: 'Choose the Overdue tab to see who to chase.' },
     ] },
-    { title: 'Other actions', clicks: [{ do: 'Print tax invoice for the customer, or Return goods to issue a credit note.' }] },
+    { title: 'Other actions', clicks: [{ do: 'Preview / PDF for the customer’s copy (save it as PDF or HTML, or print it), or Return goods to issue a credit note.' }] },
   ], mistakes: ['Raising a direct invoice for goods already invoiced from a sales order: use the order\'s delivery instead, or the goods are issued twice.'], flows: ['direct-invoice', 'quote-to-cash', 'sales-return'], terms: ['Tax invoice (INV)', 'TRN'] },
   'sales:returns': { purpose: 'Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its VAT.', steps: [
     { title: 'Return goods', clicks: [
@@ -672,7 +672,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:statements': { purpose: 'Everything with one customer or supplier in date order, with a running balance and aging. Send it when chasing payment.', steps: [
     { title: 'Send a statement', clicks: [
       { do: 'Choose Customers or Suppliers, then click a name.' },
-      { do: 'Set the dates and click Print statement, or email it.' },
+      { do: 'Set the dates and click Preview / PDF, or email it. Customise, on that page, changes the look and the ageing periods.' },
     ] },
   ], terms: ['Statement of account', 'Ageing'] },
   'finance:payment-terms': { purpose: 'Split an invoice or bill into instalments with their own due dates, such as 40% on invoice, 50% at 60 days and 10% retention at 180 days. Common in contracting, where clients pay in stages and hold back retention.', steps: [
@@ -698,7 +698,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Send one reminder', clicks: [
       { do: 'Click Prepare on the customer\'s row.', see: 'The letter appears, listing every overdue invoice and the total due.' },
       { do: 'Choose how to send it in Send by: Email, WhatsApp or a printed Letter.' },
-      { do: 'Click Open email draft (or Open in WhatsApp, or Print letter) and send it.' },
+      { do: 'Click Open email draft (or Open in WhatsApp, or Preview letter) and send it.' },
       { do: 'Click Record as sent.', see: 'It is added to Reminders sent, and the next step waits 7 days.' },
     ] },
     { title: 'Final notice and putting an account on stop', clicks: [

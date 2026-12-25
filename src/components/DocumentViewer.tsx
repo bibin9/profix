@@ -142,10 +142,11 @@ function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSett
     {cols.length > 0 && <fieldset><legend>{tx('Columns and details')}</legend>{cols.map(c => { const k = `${paper.kind}:${c.key}`; return <Tick key={k} on={!s.hideCols.includes(k)} label={c.label} id={`doc-col-${c.key}`} onChange={on => set({ ...s, hideCols: flip(s.hideCols, k, on) })} /> })}</fieldset>}
     {paper.aging && <fieldset data-testid="doc-ageing"><legend>{tx('Ageing periods')}</legend>
       <p className="small muted">{tx('The last day of each period, counted from the due date.')}</p>
+      {wrong && <p className="small bad-text" role="alert" data-testid="doc-age-error">{tx(wrong)}</p>}
       <div className="doc-days">{days.map((v, i) => <span key={i}><input type="number" min={1} max={999} aria-label={tf('Period {n} ends on day', { n: i + 1 })} value={v} onChange={e => typed(days.map((x, j) => j === i ? e.target.value : x))} data-testid={`doc-age-${i}`} />
         {days.length > 1 && <button type="button" className="icon-btn" aria-label={tf('Remove period {n}', { n: i + 1 })} onClick={() => typed(days.filter((_, j) => j !== i))} data-testid={`doc-age-remove-${i}`}><X size={14} /></button>}</span>)}
         {days.length < AGEING_MAX && <Btn size="sm" icon={<Plus size={14} />} onClick={() => typed([...days, String((Number(days[days.length - 1]) || 0) + 30)])} data-testid="doc-age-add">Add period</Btn>}</div>
-      {wrong ? <p className="small bad-text" role="alert" data-testid="doc-age-error">{tx(wrong)}</p> : <p className="small" data-testid="doc-age-shows">{[...s.ageing.map((n, i) => `${(s.ageing[i - 1] ?? 0) + 1}–${n}`), tf('over {n} days', { n: s.ageing[s.ageing.length - 1] })].join(', ')}</p>}</fieldset>}
+      {!wrong && <p className="small" data-testid="doc-age-shows">{[...s.ageing.map((n, i) => `${(s.ageing[i - 1] ?? 0) + 1}–${n}`), tf('over {n} days', { n: s.ageing[s.ageing.length - 1] })].join(', ')}</p>}</fieldset>}
     <fieldset><legend>{tx('Closing message')}</legend><textarea rows={4} maxLength={1000} aria-label={tx('Closing message')} value={s.message} placeholder={paper.message ?? ''} onChange={e => set({ ...s, message: e.target.value })} data-testid="doc-message" />
       <p className="small muted">{tx('Leave it blank to keep each document’s own message.')}</p></fieldset>
     <div className="doc-custom-foot">{foot}</div>
@@ -173,7 +174,7 @@ function MissingDetails({ party, close }: { party: Party; close: () => void }) {
   }
   const box = (key: string, label: string) => {
     const k = key as keyof Details, v = String(f[k] ?? party[k as keyof Party] ?? ''), put = (x: string) => setF(o => ({ ...o, [k]: x }))
-    const problem = tried && !v.trim() ? tf('Enter the {field}.', { field: tx(label).toLowerCase() }) : tried && k === 'email' ? emailProblem(v) : tried && k === 'trn' ? trnProblem(v) : ''
+    const problem = tried && !v.trim() ? tf('Enter the {field}.', { field: k === 'trn' ? 'TRN' : tx(label).toLowerCase() }) : tried && k === 'email' ? emailProblem(v) : tried && k === 'trn' ? trnProblem(v) : ''
     const input = k === 'city' && server ? <ListSelect list="city" parent={party.country ?? 'AE'} value={v} onChange={put} testid="doc-fill-city" />
       : k === 'country' && server ? <ListSelect list="country" value={v} onChange={put} testid="doc-fill-country" />
       : k === 'title' && server ? <ListSelect list="title" value={v} onChange={put} testid="doc-fill-title" />

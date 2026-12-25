@@ -86,7 +86,7 @@ test('2.1 finance: Statement on the customer profile: Ledger and Outstanding in 
   // the open invoices add up to the Outstanding line, or it says nothing is unpaid
   await expect(pop.getByTestId('st-open').or(pop.getByTestId('st-none'))).toBeVisible()
   await shot(page, 'n17-06-statement-outstanding')
-  await pop.getByTestId('st-close').click()
+  await pop.getByTestId('doc-close').click()
   await expect(pop).toHaveCount(0)
   await expect(drawer(page)).toContainText('Desert Rose Interiors')
   // and a supplier

@@ -125,6 +125,7 @@ test('sales: a new customer from the order popup, with a list; the order keeps w
   await dr(page).getByTestId('party-country').selectOption('FR'); await dr(page).getByTestId('party-phone').fill('142685300')
   await dr(page).getByTestId('party-city').selectOption({ label: 'Paris' })
   await dr(page).getByTestId('party-address').fill('Rue de Rivoli 5')
+  await dr(page).getByTestId('party-contact').fill('Test Contact'); await dr(page).getByTestId('party-email').fill('contact@customer.example')
   await expect(dr(page).getByTestId('party-currency')).toHaveValue('EUR')
   await dr(page).getByTestId('party-allowed-add').selectOption('USD'); await shot(page, '09-sales-new-customer-popup', dr(page).getByTestId('party-allowed'))
   await dr(page).getByTestId('party-save').click(); await expect(page.locator('.toast').last()).toContainText('New customer created')

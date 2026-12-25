@@ -628,7 +628,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
       </div>
       {twinNote}
       {dupeNote}
-      <p className="small muted quick-note" data-testid="quick-hint">Fields marked * are required. Currency, price list{type === 'customers' ? ', salesman' : ''}, opening balance and the rest are under More details, or later in Masters › {type === 'customers' ? 'Customers' : 'Suppliers'}.</p>
+      <p className="small muted quick-note" data-testid="quick-hint">{tx(type === 'customers' ? 'Fields marked * are required. Currency, price list, salesman, opening balance and the rest are under More details, or later in Masters › Customers.' : 'Fields marked * are required. Currency, price list, opening balance and the rest are under More details, or later in Masters › Suppliers.')}</p>
     </Drawer>
   )
   const openingBlock = <>

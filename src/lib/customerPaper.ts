@@ -173,6 +173,7 @@ export function paperCss(s: PaperSettings): string {
 .pp.cards .pp-tot .strong{background:var(--wash2);border:0;border-radius:1.6mm;padding:2.6mm 3.5mm;margin-top:2mm}.pp.cards .pp-tot div:not(.strong){padding-inline:3.5mm}
 .pp.cards .pp-bar{display:none}.pp.cards .pp-ages div{border-radius:2mm;padding:2.6mm 3mm;background:#f2f5f5}.pp.cards .pp-ages b{color:#7a8685;font-size:11.5pt}
 .pp.cards .pp-ages .a0{background:#e8f5ef}.pp.cards .pp-ages .a0 *{color:#0a7a55}.pp.cards .pp-ages .a1{background:#fdf3e3}.pp.cards .pp-ages .a1 *{color:#9a5b05}.pp.cards .pp-ages .a2{background:#fcece3}.pp.cards .pp-ages .a2 *{color:#a8410f}.pp.cards .pp-ages .a3{background:#fbe6e4}.pp.cards .pp-ages .a3 *{color:#a3271f}
+.pp-empty{padding:5mm 0 2mm}
 .pp.cards .pp-foot h2{font-size:11pt;color:var(--at)}
 `
 }
@@ -217,7 +218,7 @@ ${sum ? `<section class="pp-sum"><div><p>${esc(sum.label)} ${ar(sum.ar)}</p>${su
   return `<div class="pp ${s.look}" data-doc="${esc(p.kind)}" dir="ltr">
 ${head}
 ${p.figures?.length && on('figures') ? `${h('Account summary')}<section class="pp-figs">${p.figures.map(f => `<div${f.tone ? ` class="${f.tone}"` : ''}><span class="pp-lab">${esc(f.label)}${ar(f.ar)}</span><b>${esc(f.value)}</b></div>`).join('')}</section>` : ''}
-${p.letter ? `<section class="pp-letter"><h2>${esc(p.letter.subject)}</h2><p>${esc(p.letter.body)}</p></section>` : `${p.figures ? h('Transaction details') : ''}${p.rows.length ? table(p, p.kind === 'statement' ? 'st-ledger' : p.kind === 'outstanding' ? 'st-outstanding' : 'paper-lines') : `<p class="pp-empty"${id(p.kind === 'outstanding' ? 'st-none' : 'paper-empty')}>${esc(p.empty)}</p>`}`}
+${p.letter ? `<section class="pp-letter"><h2>${esc(p.letter.subject)}</h2><p>${esc(p.letter.body)}</p></section>` : `${p.figures ? h('Transaction details') : ''}${p.rows.length ? table(p, p.kind === 'statement' ? 'st-ledger' : p.kind === 'outstanding' ? 'st-outstanding' : 'paper-lines') : `<div${id(p.kind === 'outstanding' ? 'st-outstanding' : undefined)}><p class="pp-empty"${id(p.kind === 'outstanding' ? 'st-none' : 'paper-empty')}>${esc(p.empty)}</p></div>`}`}
 ${(p.extra ?? []).map(t => `${h(t.title)}${table(t)}`).join('')}
 ${side || p.totals.length ? `<section class="pp-end"><div class="pp-side">${side}</div>
 ${p.totals.length ? `<dl class="pp-tot">${p.totals.map(t => `<div${t.strong ? ' class="strong"' : ''}><dt>${esc(t.label)}${ar(t.ar)}</dt><dd><span${id(t.id)}>${esc(t.value)}</span>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}</section>` : ''}

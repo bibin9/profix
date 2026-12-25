@@ -1,5 +1,6 @@
 /* Opening a customer document: every Preview button goes through showPaper, which opens the one full-screen viewer
    (components/DocumentViewer). While a PDF for email or WhatsApp is being made, the same page is handed over instead. */
+import { t as tx, tf } from './i18n'
 import type { CompanyProfile, Data } from './types'
 import { paperHtml, paperSettings, type Paper, type PaperSettings } from './customerPaper'
 import { printHtml } from './printDoc'
@@ -61,4 +62,10 @@ export async function embeddedFonts(): Promise<string> {
   }
   // the older .woff beside each .woff2 is not needed once the typeface is inside
   return css.replace(/,\s*url\("[^"]+\.woff"\)\s*format\("woff"\)/g, '')
+}
+
+/** An ageing period's name on the screen ("31–60 days"), in the reader's language. The printed page keeps English. */
+export function ageingLabel(l: string): string {
+  const over = /^Over (\d+) days$/.exec(l), span = /^(\d+)–(\d+) days$/.exec(l)
+  return over ? tf('Over {n} days', { n: over[1] }) : span ? tf('{a}–{b} days', { a: span[1], b: span[2] }) : tx(l)
 }

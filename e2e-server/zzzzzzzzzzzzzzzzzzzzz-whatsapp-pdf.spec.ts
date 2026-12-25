@@ -2,6 +2,7 @@ import { test, expect, type Page, type Download } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { addItem } from './add-item'
+import { fullDetails } from './party-helpers'
 
 /* 13 Dec: WhatsApp on a document sends its PDF together with the message, not only the text. Every WhatsApp share on
    the server screens: the tax invoice, the quotation, the payment reminder letter and the reports. On a computer
@@ -48,7 +49,7 @@ let cust: Row, inv: Row
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage()
   await signIn(page, 'layla')
-  cust = await post(page, '/customers', { name: `Al Noor Fit-Out ${Date.now() % 100000}`, creditDays: 30, creditLimit: '0', phone: '+971 50 765 4321', email: 'accounts@alnoor.example', contact: 'Hamad', branchId: 'BR-DXB' })
+  cust = await post(page, '/customers', { ...fullDetails(), name: `Al Noor Fit-Out ${Date.now() % 100000}`, creditDays: 30, creditLimit: '0', phone: '+971 50 765 4321', email: 'accounts@alnoor.example', contact: 'Hamad', branchId: 'BR-DXB' })
   inv = await post(page, '/sales-invoices', { customerId: cust.id, wh: 'WH-DXB-MAIN', date: day(-60), lines: [{ sku: 'LED-12', qty: 12 }, { sku: 'SWT-1G', qty: 30 }] })
   await page.close()
 })

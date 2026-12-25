@@ -19,7 +19,7 @@ const get = (url: string, cookie: string) => app.inject({ method: 'GET', url, he
 const send = (method: 'POST' | 'PUT', url: string, payload: object, cookie: string) => app.inject({ method, url, payload, headers: { cookie } })
 const ok = async (r: Promise<Res>) => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() }
 const no = async (r: Promise<Res>, code: number, re: RegExp) => { const x = await r; assert.equal(x.statusCode, code, x.body); assert.match(x.body, re) }
-const UAE = { phone: '04 555 0100', phoneCode: '+971', city: 'Dubai', country: 'AE' }
+const UAE = { contact: 'Huda Salem', email: 'accounts@test.example', phone: '04 555 0100', phoneCode: '+971', city: 'Dubai', country: 'AE' }
 
 test('the Titles list is there for every company, with Mr, Mrs, Ms, Miss, Dr and Eng in that order', async () => {
   const vals = await ok(get('/api/lists/title', SAL))
@@ -48,8 +48,8 @@ test('UAE not registered: no TRN; a company gives its trade licence; an individu
 })
 
 test('outside the UAE: only address and city; UAE tax fields optional; zero-rated customer, reverse-charge supplier', async () => {
-  await no(send('POST', '/api/customers', { name: 'Mumbai Prints', phone: '98450 12345', phoneCode: '+91', city: 'Dubai', country: 'IN', vatStatus: 'outside' }, SAL), 400, /Address line 1/)
-  const c = await ok(send('POST', '/api/customers', { name: 'Mumbai Prints', phone: '98450 12345', phoneCode: '+91', city: 'Dubai', country: 'IN', vatStatus: 'outside', address: 'MG Road 12', foreignTaxNo: '27ABCDE1234F1Z5' }, SAL))
+  await no(send('POST', '/api/customers', { name: 'Mumbai Prints', contact: 'Ravi Menon', email: 'ravi@mumbai.example', phone: '98450 12345', phoneCode: '+91', city: 'Dubai', country: 'IN', vatStatus: 'outside' }, SAL), 400, /Address line 1/)
+  const c = await ok(send('POST', '/api/customers', { name: 'Mumbai Prints', contact: 'Ravi Menon', email: 'ravi@mumbai.example', phone: '98450 12345', phoneCode: '+91', city: 'Dubai', country: 'IN', vatStatus: 'outside', address: 'MG Road 12', foreignTaxNo: '27ABCDE1234F1Z5' }, SAL))
   assert.equal(c.vatTreatment, 'zero'); assert.equal(c.foreignTaxNo, '27ABCDE1234F1Z5'); assert.equal(c.trn, null)
   const s = await ok(send('POST', '/api/suppliers', { name: 'Riyadh Steel', phone: '11 555 0101', phoneCode: '+966', city: 'Dubai', country: 'SA', vatStatus: 'outside', address: 'King Fahd Rd 1' }, OWN))
   assert.equal(s.vatTreatment, 'overseas')
