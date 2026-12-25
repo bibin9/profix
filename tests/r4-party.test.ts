@@ -28,10 +28,11 @@ test('C1 and S3: Transactions uses the same status as Open documents, so a part-
 })
 
 test('S2: order and quotation amounts in Transactions include VAT, as Open documents shows them', () => {
-  assert.match(profile, /amount: round2\(o\.lines\.reduce\(\(s, l\) => s \+ l\.qty \* l\.cost, 0\) \* \(1 \+ VAT_RATE\)\)/)
-  assert.match(profile, /amount: round2\(o\.lines\.reduce\(\(s, l\) => s \+ l\.qty \* l\.price, 0\) \* \(1 \+ VAT_RATE\)\)/)
-  assert.match(profile, /kind: 'Quotation', no: q\.no, amount: round2\(docValue\(q\.lines\) \* \(1 \+ VAT_RATE\)\)/)
-  assert.match(p360, /l\.qty \* l\.cost, 0\) \* \(1 \+ VAT_RATE\)/)
+  // the sums themselves are in doc-totals.test.ts: the document's own total, with its discounts and tax codes
+  assert.match(profile, /kind: 'Purchase order', no: o\.no, amount: purchaseOrderTotal\(o\)/)
+  assert.match(profile, /kind: 'Sales order', no: o\.no, amount: salesOrderTotal\(o\)/)
+  assert.match(profile, /kind: 'Quotation', no: q\.no, amount: quotationTotal\(q\)/)
+  for (const f of ['purchaseOrderTotal(po)', 'salesOrderTotal(so)', 'quotationTotal(q)']) assert.ok(p360.includes(`amount: ${f}`), f)
 })
 
 test('C2: a party that pays on the day of the document is described in words, not as 0 days', () => {
@@ -69,7 +70,7 @@ test('Arabic: the panel figures, Transactions heading, filter, row types, stage 
   assert.match(modules, /<span>\{tStatus\(s\)\}<\/span>/)
   assert.match(modules, /\{type === 'customers' \? 'New customer' : 'New supplier'\}<\/Btn>/)
   assert.match(start, /tf\(cust \? 'Start a document for \{name\}/)
-  for (const k of ['Balance due', 'Overdue', 'Sales this year', 'Credit limit', 'No limit', 'Payable', 'Purchases this year', 'Open purchase orders', 'Transactions',
+  for (const k of ['Balance due', 'Overdue', 'Sales this year', 'Credit limit', 'No limit', 'Payable', 'Purchases this year', 'Open purchase orders', 'POs to receive', 'Transactions',
     'No transactions yet.', 'Invoice', 'Receipt', 'Sales order', 'Quotation', 'Bill', 'Payment', 'Purchase order', 'Lead', 'Qualified', 'Customer', 'New customer', 'New supplier',
     'Usually pays on the day of the invoice', 'We usually pay on the day of the bill', 'Credited', 'Credit due', 'Standard selling',
     'Start a document for {name}: it opens with the customer filled in.', 'Start a document for {name}: it opens with the supplier filled in.'])

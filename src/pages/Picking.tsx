@@ -1,3 +1,5 @@
+import { itemFactsOf } from '../lib/itemFacts'
+import { ItemFacts } from '../components/ItemFacts'
 import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useState } from 'react'
 import { ClipboardList, PackageCheck, PackageSearch, Truck, Printer } from 'lucide-react'
@@ -12,6 +14,8 @@ import { fmtDate } from '../lib/util'
 import { pickListsOnServer, createPickListOnServer, pickedOnServer, deliverPickListOnServer, cancelPickListOnServer, type SPickList, type SPickReady } from '../lib/server'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+/** The brand and description under the item on the printed sheet, as on every other document. */
+const factsOnSheet = (it: Parameters<typeof itemFactsOf>[0]) => { const f = itemFactsOf(it); return [f.brand, f.description].filter(Boolean).map(x => `<br><small>${esc(x)}</small>`).join('') }
 const tone = (s: string) => (s === 'Delivered' ? 'green' : s === 'Picked' ? 'blue' : s === 'Cancelled' ? 'neutral' : 'amber') as 'green' | 'blue' | 'neutral' | 'amber'
 
 /** Inventory › Pick Lists: one walk round the warehouse for several orders, in shelf order. */
@@ -39,7 +43,7 @@ function DemoPickLists() {
 
   const printSheet = (p: PickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.no}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 <h1>Pick list ${esc(p.no)}</h1><p>${esc(whName(p.wh))} · ${fmtDate(p.date)} · Orders: ${p.soIds.map(id => `${esc(soNo(id))} (${esc(cust(id))})`).join(', ')}</p>
-<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${p.lines.map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(item(l.sku)?.name ?? '')}</td><td>${esc(l.batch ?? '')}</td><td class="n">${l.qty} ${esc(item(l.sku)?.uom ?? '')}</td><td></td><td>${l.orders.filter(o => o.qty).map(o => `${esc(soNo(o.soId))} × ${o.qty}`).join(', ')}</td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${p.lines.map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(item(l.sku)?.name ?? '')}${factsOnSheet(item(l.sku))}</td><td>${esc(l.batch ?? '')}</td><td class="n">${l.qty} ${esc(item(l.sku)?.uom ?? '')}</td><td></td><td>${l.orders.filter(o => o.qty).map(o => `${esc(soNo(o.soId))} × ${o.qty}`).join(', ')}</td></tr>`).join('')}</tbody></table>
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
 
   return (
@@ -68,7 +72,7 @@ function DemoPickLists() {
         <p className="small muted">Orders: {sel.soIds.map(id => `${soNo(id)} (${cust(id)})`).join(', ')}. Walk the shelves in this order.</p>
         <div className="table-wrap"><table className="dt" data-testid="pick-lines">
           <thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th className="num">To pick</th>{sel.status === 'Open' ? <th className="num">Picked</th> : <th className="num">Picked</th>}<th>For orders</th></tr></thead>
-          <tbody>{sel.lines.map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {item(l.sku)?.name}</td><td>{l.batch ?? ''}</td>
+          <tbody>{sel.lines.map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {item(l.sku)?.name}<ItemFacts sku={l.sku} /></td><td>{l.batch ?? ''}</td>
             <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
             <td className="num">{sel.status === 'Open' && canPost ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
             <td className="small">{l.orders.filter(o => o.qty).map(o => `${soNo(o.soId)} × ${o.qty}`).join(', ')}</td></tr>)}</tbody>
@@ -125,7 +129,7 @@ function ServerPickLists() {
   const orders = (p: SPickList) => [...new Map(p.lines.map(l => [l.soId, `${l.soNo} (${l.customer})`])).values()]
   const printSheet = (p: SPickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.docNo}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 <h1>Pick list ${esc(p.docNo)}</h1><p>${esc(p.whName)} · ${fmtDate(p.date)} · Orders: ${orders(p).map(esc).join(', ')}</p>
-<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}</td><td>${esc(l.batch)}</td><td class="n">${l.qty} ${esc(l.uom)}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}${factsOnSheet(idx.items.get(l.sku))}</td><td>${esc(l.batch)}</td><td class="n">${l.qty} ${esc(l.uom)}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
   const create = () => void serverAct(() => createPickListOnServer(wh, ticked), r => `Pick list ${r.docNo} created for ${ticked.length} order${ticked.length === 1 ? '' : 's'}.`).then(r => { if (r) { setTicked([]); setOpen(r.id); setPicked({}) } })
   const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
@@ -159,7 +163,7 @@ function ServerPickLists() {
         <p className="small muted">Orders: {orders(sel).join(', ')}. Walk the shelves in this order.</p>
         <div className="table-wrap"><table className="dt" data-testid="pick-lines">
           <thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th className="num">To pick</th><th className="num">Picked</th><th>For orders</th></tr></thead>
-          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {l.name}</td><td>{l.batch}</td>
+          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {l.name}<ItemFacts sku={l.sku} /></td><td>{l.batch}</td>
             <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
             <td className="num">{sel.actions.includes('confirm') ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
             <td className="small">{l.orders.join(', ')}</td></tr>)}</tbody>

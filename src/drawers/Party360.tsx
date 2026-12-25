@@ -8,7 +8,8 @@ import { ChartLoading, Section, StatusBadge } from '../components/ui'
 import { Btn } from './common'
 import { t as tx, tf, tfParts, tCount } from '../lib/i18n'
 import { invoicesFirst } from '../lib/docOrder'
-import { awaitingDelivery, heldForPayment, docValue, invoiceBalance, soToInvoice, VAT_RATE, billsOrder } from '../lib/engine'
+import { awaitingDelivery, heldForPayment, invoiceBalance, soToInvoice, billsOrder } from '../lib/engine'
+import { purchaseOrderTotal, quotationTotal, salesOrderTotal } from '../lib/docTotals'
 import { billBalance, billStatus, unbilledReceipts } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { quoteStatus } from './Quotes'
@@ -53,7 +54,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
         const st = quoteStatus(q)
         if (!quoteOpen(st)) continue
         const next = quoteNext({ status: st }, { create: can('sales', 'create'), convert: !server || !!q.actions?.includes('convert') })
-        docs.push({ key: rowKey('Quotation', q.no), kind: 'Quotation', no: q.no, date: q.date, amount: round2(docValue(q.lines) * (1 + VAT_RATE)), status: st, next, open: { kind: 'quote', id: q.id },
+        docs.push({ key: rowKey('Quotation', q.no), kind: 'Quotation', no: q.no, date: q.date, amount: quotationTotal(q), status: st, next, open: { kind: 'quote', id: q.id },
           step: next === 'make-order' && server ? { kind: 'so-new', fromQuote: q.id } : { kind: 'quote', id: q.id } })
       }
       for (const so of d.salesOrders.filter(x => x.customerId === id)) {
@@ -61,7 +62,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
         const f = { status: so.status, pendingDelivery: invs.some(i => billsOrder(i, so.id) && awaitingDelivery(i) && !heldForPayment(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow }
         if (!soOpen(f)) continue
         const next = soNext(f, { deliver: can('sales', 'post'), invoice: server ? can('sales', 'create') || can('finance', 'create') : can('sales', 'post') })
-        docs.push({ key: rowKey('Sales order', so.no), kind: 'Sales order', no: so.no, date: so.date, amount: round2(so.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: so.status, next, open: { kind: 'so', id: so.id }, step: { kind: 'so', id: so.id } })
+        docs.push({ key: rowKey('Sales order', so.no), kind: 'Sales order', no: so.no, date: so.date, amount: salesOrderTotal(so), status: so.status, next, open: { kind: 'so', id: so.id }, step: { kind: 'so', id: so.id } })
       }
       for (const i of invs) {
         const f = { awaitingDelivery: awaitingDelivery(i), payHold: heldForPayment(i), balance: invoiceBalance(i), foreignCurrency: !!i.fx }
@@ -85,7 +86,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
       const f = { status: po.status, cancelled: po.cancelled, lines: po.lines, deliveries: (po.grns ?? po.receipts).length, unbilledReceipts: unbilledReceipts(d, po.id).length, draft: server && po.status === 'Awaiting approval' && !po.approvalId }
       if (!poOpen(f)) continue
       const next = poNext(f, { confirm: can('procurement', 'create'), receive: can('procurement', 'post'), bill: can('finance', 'create') })
-      docs.push({ key: rowKey('Purchase order', po.no), kind: 'Purchase order', no: po.no, date: po.date, amount: round2(po.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: po.status, next, open: { kind: 'po', id: po.id },
+      docs.push({ key: rowKey('Purchase order', po.no), kind: 'Purchase order', no: po.no, date: po.date, amount: purchaseOrderTotal(po), status: po.status, next, open: { kind: 'po', id: po.id },
         step: next === 'bill' ? { kind: 'bill-new', poId: po.id } : { kind: 'po', id: po.id } })
     }
     for (const b of bills) {
