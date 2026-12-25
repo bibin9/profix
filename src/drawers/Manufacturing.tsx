@@ -97,7 +97,7 @@ export function WOView({ id }: { id: string }) {
       </Actions> : undefined}>
       <Section title={live ? `Materials for the ${left} still to make` : 'Materials'}>
         <table className="dt" data-testid="wo-needs"><thead><tr><th>{tx('Component')}</th><th className="num">{tx('Needed')}</th><th className="num">{tx('Free in stock')}</th><th className="num">{tx('Short')}</th></tr></thead>
-          <tbody>{needs.map(n => <tr key={n.sku}><td><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span></td><td className="num">{n.need}</td><td className="num">{n.free}</td><td className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
+          <tbody>{needs.map(n => <tr key={n.sku}><td><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span><ItemFacts sku={n.sku} /></td><td className="num">{n.need}</td><td className="num">{n.free}</td><td className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
       </Section>
       {(wo.mrIds ?? []).length > 0 && <p className="small" data-testid="wo-mrs">Materials requested: {(wo.mrIds ?? []).map(id => idx.data.materialRequests.find(m => m.id === id)).filter(Boolean).map(m => <button key={m!.id} className="link" onClick={() => openDrawer({ kind: 'mr', id: m!.id })}>{m!.no} ({m!.status})</button>)}</p>}
       {live && <Section title="Book production">

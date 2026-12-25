@@ -10,6 +10,7 @@ import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
 import { stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
+import { LineDesc } from '../lineDesc.js'
 import * as proc from '../process/engine.js'
 import { baseCurrency, foreignOpenOf, foreignSettle } from '../fx.js'
 import { createPO, openPOLines } from './purchase.js'
@@ -29,7 +30,7 @@ const dec = (field: string, dp: number, positive: boolean, max = '999999999999')
     return d
   } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
 })
-const Lines = z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: dec('Quantity', 4, true) })).max(200)
+const Lines = z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: dec('Quantity', 4, true), description: LineDesc })).max(200)
 const n2 = (d: Decimal) => d.toDecimalPlaces(2).toFixed(2)
 const n4 = (d: Decimal | string) => D(d).toDecimalPlaces(4).toString()
 
@@ -50,7 +51,7 @@ async function supplierNames(tx: Tx, companyId: string, ids: string[]) {
 /* ---- material requests ----------------------------------------------------------------------------------- */
 interface MrRow { id: string; docNo: string; date: string; neededBy: string; wh: string; whName: string; branchId: string; purpose: string; status: string; requestedBy: string | null; requestedByName: string | null;
   decidedByName: string | null; decideNote: string; transferIds: string[]; rfqIds: string[]; version: number }
-interface MrLine { lineNo: number; sku: string; name: string; qty: string; viaTransfer: string; viaPurchase: string; open: string }
+interface MrLine { lineNo: number; sku: string; name: string; description: string; qty: string; viaTransfer: string; viaPurchase: string; open: string }
 async function readMR(tx: Tx, companyId: string, id: string) {
   const m = (await tx.query<MrRow>(
     `SELECT m.id, m.doc_no AS "docNo", to_char(m.doc_date,'YYYY-MM-DD') AS date, to_char(m.needed_by,'YYYY-MM-DD') AS "neededBy", m.wh, w.name AS "whName", m.branch_id AS "branchId", m.purpose, m.status,
@@ -60,7 +61,7 @@ async function readMR(tx: Tx, companyId: string, id: string) {
       WHERE m.company_id=$1 AND m.id=$2`, [companyId, id])).rows[0]
   if (!m) return null
   const lines = (await tx.query<MrLine>(
-    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.qty, l.via_transfer AS "viaTransfer", l.via_purchase AS "viaPurchase", l.qty - l.via_transfer - l.via_purchase AS open
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.via_transfer AS "viaTransfer", l.via_purchase AS "viaPurchase", l.qty - l.via_transfer - l.via_purchase AS open
        FROM material_request_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.mr_id=$2 ORDER BY l.line_no`, [companyId, id])).rows
   const transfers = (await tx.query<{ id: string; docNo: string; status: string }>(`SELECT id, doc_no AS "docNo", status FROM transfer WHERE company_id=$1 AND id = ANY($2) ORDER BY doc_no`, [companyId, m.transferIds])).rows
   const rfqs = (await tx.query<{ id: string; docNo: string; status: string }>(`SELECT id, doc_no AS "docNo", status FROM rfq WHERE company_id=$1 AND id = ANY($2) ORDER BY doc_no`, [companyId, m.rfqIds])).rows
@@ -187,8 +188,8 @@ async function readRFQ(tx: Tx, companyId: string, id: string) {
        LEFT JOIN sales_order so ON so.company_id=q.company_id AND so.id=q.so_id
       WHERE q.company_id=$1 AND q.id=$2`, [companyId, id])).rows[0]
   if (!r) return null
-  const lines = (await tx.query<{ sku: string; name: string; qty: string; lastCost: string }>(
-    `SELECT l.sku, i.name, l.qty, coalesce(nullif(c.avg_cost,0), i.std_cost) AS "lastCost" FROM rfq_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
+  const lines = (await tx.query<{ sku: string; name: string; description: string; qty: string; lastCost: string }>(
+    `SELECT l.sku, i.name, l.description, l.qty, coalesce(nullif(c.avg_cost,0), i.std_cost) AS "lastCost" FROM rfq_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
        LEFT JOIN item_cost c ON c.company_id=l.company_id AND c.sku=l.sku WHERE l.company_id=$1 AND l.rfq_id=$2 ORDER BY l.line_no`, [companyId, id])).rows
   const offers = (await tx.query<{ supplierId: string; sku: string; price: string; leadDays: number }>(
     `SELECT supplier_id AS "supplierId", sku, price, lead_days AS "leadDays" FROM rfq_offer WHERE company_id=$1 AND rfq_id=$2`, [companyId, id])).rows
@@ -207,7 +208,7 @@ async function readRFQ(tx: Tx, companyId: string, id: string) {
 type RFQ = NonNullable<Awaited<ReturnType<typeof readRFQ>>>
 const rfqActions = (p: Principal, q: RFQ) => !can(p, 'procurement', 'create') || !canBranch(p, q.branchId) ? []
   : q.status === 'Draft' ? ['edit', 'submit'] : q.status === 'Open' ? ['offer', 'award', 'cancel'] : []
-async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string; supplierIds: string[]; lines: { sku: string; qty: Decimal }[]; mrId?: string; soId?: string; draft?: boolean }, ip?: string) {
+async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string; supplierIds: string[]; lines: { sku: string; qty: Decimal; description?: string }[]; mrId?: string; soId?: string; draft?: boolean }, ip?: string) {
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   const ids = [...new Set(b.supplierIds)]
@@ -233,7 +234,7 @@ async function insertRFQ(tx: Tx, p: Principal, b: { wh: string; dueDate: string;
   await tx.query(`INSERT INTO rfq (company_id, id, doc_no, doc_date, due_date, wh, branch_id, mr_id, so_id, status, supplier_ids, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$12,$10,$11)`,
     [p.companyId, id, docNo, t, b.dueDate, w.id, w.branchId, b.mrId ?? null, b.soId ?? null, sups, p.userId, b.draft ? 'Draft' : 'Open'])
   let n = 0
-  for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+  for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description ?? ''])
   await audit(tx, p, 'create', 'rfq', id, null, { docNo, wh: w.id, suppliers: sups, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })), mrId: b.mrId ?? null, ...(b.soId ? { soId: b.soId, soNo } : {}) }, ip)
   return { id, docNo }
 }
@@ -320,7 +321,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO material_request (company_id, id, doc_no, doc_date, needed_by, wh, branch_id, purpose, status, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10,$9)`,
         [p.companyId, id, docNo, t, b.neededBy, w.id, w.branchId, b.purpose, p.userId, b.draft ? 'Draft' : 'Awaiting approval'])
       let n = 0
-      for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description])
       await audit(tx, p, 'create', 'material_request', id, null, { docNo, wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
       if (b.draft) await proc.pin(tx, p, 'material_request', id, w.branchId)
       else await startMR(tx, p, id, w.branchId, req.ip)
@@ -354,7 +355,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       }
       await tx.query('DELETE FROM material_request_line WHERE company_id=$1 AND mr_id=$2', [p.companyId, id])
       let n = 0
-      for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description])
       await audit(tx, p, 'update', 'material_request', id, { wh: mr.wh, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: l.qty })) },
         { wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
       return mrOut(tx, p, id)
@@ -401,7 +402,7 @@ export async function procurementRoutes(app: FastifyInstance) {
           await proc.pin(tx, p, 'transfer', tid, (await warehouse(tx, p.companyId, from)).branchId)
           let n = 0
           for (const l of lines) {
-            await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, tid, ++n, l.sku, l.qty])
+            await tx.query('INSERT INTO transfer_line (company_id, transfer_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, tid, ++n, l.sku, l.qty, mr.lines.find(x => x.sku === l.sku)?.description ?? ''])
             await tx.query('UPDATE material_request_line SET via_transfer = via_transfer + $4 WHERE company_id=$1 AND mr_id=$2 AND sku=$3', [p.companyId, id, l.sku, l.qty])
           }
           await tx.query('UPDATE material_request SET transfer_ids = transfer_ids || $3::text WHERE company_id=$1 AND id=$2', [p.companyId, id, tid])
@@ -426,7 +427,7 @@ export async function procurementRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const mr = await loadMR(tx, p, id)
       assertActionable(mr)
-      const lines = mr.lines.filter(l => D(l.open).gt(0)).map(l => ({ sku: l.sku, qty: D(l.open) }))
+      const lines = mr.lines.filter(l => D(l.open).gt(0)).map(l => ({ sku: l.sku, qty: D(l.open), description: l.description }))
       if (!lines.length) throw conflict(`Nothing left to buy on ${mr.docNo}.`)
       const r = await insertRFQ(tx, p, { wh: mr.wh, dueDate: b.dueDate ?? addDays(today(), 3), supplierIds: b.supplierIds, lines, mrId: mr.id }, req.ip)
       for (const l of lines) await tx.query('UPDATE material_request_line SET via_purchase = via_purchase + $4 WHERE company_id=$1 AND mr_id=$2 AND sku=$3', [p.companyId, id, l.sku, l.qty.toFixed(4)])
@@ -485,7 +486,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this request after you opened it. Reload and try again.')
       await tx.query('DELETE FROM rfq_line WHERE company_id=$1 AND rfq_id=$2', [p.companyId, id])
       let n = 0
-      for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4)])
+      for (const l of b.lines) await tx.query('INSERT INTO rfq_line (company_id, rfq_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description ?? ''])
       await audit(tx, p, 'update', 'rfq', id, { suppliers: q.supplierIds, lines: q.lines.map(l => ({ sku: l.sku, qty: l.qty })) }, { suppliers: sups, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
       const after = (await readRFQ(tx, p.companyId, id))!
       return { ...after, actions: rfqActions(p, after) }
@@ -542,7 +543,7 @@ export async function procurementRoutes(app: FastifyInstance) {
       const t = today()
       const po = await createPO(tx, p, {
         supplierId: s.supplierId, wh: q.wh, date: t, expectedDate: addDays(t, Math.max(1, s.lead)), supplierRef: q.docNo, notes: `From ${q.docNo}${b.reason ? ` · ${b.reason}` : ''}`,
-        lines: q.lines.map(l => ({ sku: l.sku, description: '', qty: D(l.qty), unitPrice: D(q.offers.find(o => o.supplierId === s.supplierId && o.sku === l.sku)!.price), taxCode: undefined })), fx: undefined,
+        lines: q.lines.map(l => ({ sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(q.offers.find(o => o.supplierId === s.supplierId && o.sku === l.sku)!.price), taxCode: undefined })), fx: undefined,
       }, req.ip, { fromRfq: true })
       await tx.query(`UPDATE rfq SET status='Awarded', award_supplier=$3, award_reason=$4, awarded_by=$5, awarded_on=$6, po_id=$7, version=version+1 WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, s.supplierId, b.reason || null, p.userId, t, po.id])

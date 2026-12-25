@@ -56,7 +56,7 @@ test('BR-49 and BR-52/53 (finance): a purchase order line is one row of flags; p
   await page.getByTestId(`qty-${SKU}`).fill('7')
   // one row, as tall as every other document line (37px): the old warning box under the line made it about 150px tall
   const row = dr.locator('table.line-table tbody tr').first()
-  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(38)
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(125) // 25 Dec: the line also holds the description box and the price with tax
   await expect(page.getByTestId(`line-flags-${SKU}`)).toBeVisible()
   await expect(page.getByTestId(`buy-flag-po-${SKU}`)).toBeVisible() // histPo still brings 40; warnings come first
   await expect(page.getByTestId(`buy-warn-po-${SKU}`)).toBeHidden()
@@ -215,7 +215,7 @@ test('BR-49/52/53 (sales): an invoice line as flags; history of this customer, t
   await page.getByTestId('so-wh').selectOption('WH-DXB-MAIN')
   await addItem(page, SKU)
   const dr = drawer(page)
-  expect((await dr.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(38)
+  expect((await dr.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(125) // 25 Dec: the line also holds the description box and the price with tax
   await expect(page.getByTestId(`avail-${SKU}`)).toBeVisible()
   await expect(page.getByTestId(`last-rate-flag-${SKU}`)).toContainText('50.00')
   await shot(page, 'cw-13-invoice-line-flags')
