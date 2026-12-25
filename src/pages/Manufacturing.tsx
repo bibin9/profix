@@ -56,9 +56,9 @@ export function ProductionPlanPage() {
   const { idx, act, user, busy, openDrawer } = useApp()
   const live = (idx.data.workOrders ?? []).filter(w => w.status === 'Not started' || w.status === 'In process').sort((a, b) => a.planned.localeCompare(b.planned))
   const agg = useMemo(() => {
-    const m = new Map<string, { sku: string; need: number; free: number; orders: string[] }>()
-    for (const w of live) for (const n of woNeeds(idx.data, w)) { const x = m.get(n.sku) ?? { sku: n.sku, need: 0, free: n.free, orders: [] }; x.need += n.need; x.orders.push(w.no); m.set(n.sku, x) }
-    return [...m.values()].map(x => ({ ...x, short: Math.max(0, x.need - x.free) }))
+    const m = new Map<string, { sku: string; need: number; free: number; net: number; orders: string[] }>()
+    for (const w of live) for (const n of woNeeds(idx.data, w)) { const x = m.get(n.sku) ?? { sku: n.sku, need: 0, free: n.free, net: n.net, orders: [] }; x.need += n.need; x.orders.push(w.no); m.set(n.sku, x) }
+    return [...m.values()].map(x => ({ ...x, short: Math.max(0, x.need - x.net) }))
   }, [idx.data, live])
   const rows: Row[] = agg.map(a => ({ _id: a.sku, sku: a.sku, name: idx.items.get(a.sku)?.name, need: a.need, free: a.free, short: a.short, orders: a.orders.join(', ') }))
   const shortOrders = live.filter(w => woNeeds(idx.data, w).some(n => n.short > 0))

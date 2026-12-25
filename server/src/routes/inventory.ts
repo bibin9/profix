@@ -306,7 +306,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ branch: z.string().optional(), wh: z.string().optional(), sku: z.string().optional(), q: z.string().optional(), category: z.string().optional() }).parse(req.query)
     const r = await cq(db, p.companyId,
       `SELECT b.sku, i.name, i.category, i.item_group AS "group", i.uom, b.wh, w.name AS "whName", w.branch_id AS "branchId",
-              b.on_hand AS "onHand", b.reserved, b.on_hand - b.reserved AS available, i.reorder_level AS "reorderLevel",
+              greatest(b.on_hand, 0) AS "onHand", greatest(-b.on_hand, 0) AS ahead, b.reserved, greatest(b.on_hand - b.reserved, 0) AS available, i.reorder_level AS "reorderLevel",
               COALESCE(c.avg_cost, i.std_cost) AS "avgCost", round(b.on_hand * COALESCE(c.avg_cost, i.std_cost), 2) AS value
          FROM stock_balance b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku
          JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
@@ -327,7 +327,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'view')
     const q = z.object({ branch: z.string().optional() }).parse(req.query)
     const r = await cq(db, p.companyId,
-      `SELECT b.sku, i.name, b.wh, w.name AS "whName", w.branch_id AS "branchId", b.on_hand - b.reserved AS available, i.reorder_level AS "reorderLevel",
+      `SELECT b.sku, i.name, b.wh, w.name AS "whName", w.branch_id AS "branchId", greatest(b.on_hand - b.reserved, 0) AS available, b.on_hand - b.reserved AS net, i.reorder_level AS "reorderLevel",
               (SELECT COALESCE(json_agg(json_build_object('wh', o.wh, 'whName', ow.name, 'available', o.on_hand - o.reserved) ORDER BY o.on_hand - o.reserved DESC), '[]')
                  FROM stock_balance o JOIN warehouse ow ON ow.company_id=o.company_id AND ow.id=o.wh
                 WHERE o.company_id=b.company_id AND o.sku=b.sku AND o.wh<>b.wh AND o.on_hand - o.reserved > 0) AS elsewhere,
@@ -337,8 +337,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
          JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh AND w.active
         WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND i.reorder_level > 0 AND b.on_hand - b.reserved < i.reorder_level
         ORDER BY (b.on_hand - b.reserved) / i.reorder_level, b.sku`, [p.companyId, q.branch ?? null])
-    return r.rows.map(x => {
-      const need = D(x.reorderLevel).mul(2).minus(x.available)
+    return r.rows.map(({ net, ...x }) => {
+      const need = D(x.reorderLevel).mul(2).minus(net) // from the true figure, so what is short is ordered too
       return { ...x, suggestedQty: need.div(10).ceil().mul(10).toFixed() }
     })
   })

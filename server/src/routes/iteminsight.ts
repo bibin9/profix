@@ -59,14 +59,15 @@ export async function itemInsightRoutes(app: FastifyInstance) {
       const stocked = it.kind !== 'service' && it.kind !== 'nonstock'
 
       // stock in the user's warehouses, and what open orders still bring
-      const st = (await tx.query<{ avail: string }>(
-        `SELECT COALESCE(sum(b.on_hand - b.reserved), 0)::text AS avail FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
+      const st = (await tx.query<{ avail: string; net: string }>(
+        `SELECT COALESCE(sum(greatest(b.on_hand - b.reserved, 0)), 0)::text AS avail, COALESCE(sum(b.on_hand - b.reserved), 0)::text AS net FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
           WHERE b.company_id=$1 AND b.sku=$2 AND ($3::text[] IS NULL OR w.branch_id = ANY($3))`, [p.companyId, q.sku, br])).rows[0]!
       const inbound = Number((await tx.query<{ q: string }>(
         `SELECT COALESCE(sum(l.qty - l.received_qty), 0)::text AS q FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id
           WHERE l.company_id=$1 AND l.sku=$2 AND o.status NOT IN ('draft','cancelled','closed') AND l.qty > l.received_qty AND ($3::text[] IS NULL OR o.branch_id = ANY($3))`,
         [p.companyId, q.sku, br])).rows[0]!.q)
-      const available = Number(st.avail)
+      // shown never below zero in any warehouse; what to buy is worked out from the net, so a shortage is still bought
+      const available = Number(st.avail), net = Number(st.net)
 
       // the latest posted purchase from each supplier (the bill, or the order while not billed), newest first
       type Buy = { supplierId: string; supplierName: string; date: string; docType: string; docId: string; docNo: string; qty: string; net: string }
@@ -142,19 +143,20 @@ export async function itemInsightRoutes(app: FastifyInstance) {
                   WHERE cl.company_id=$1 AND cl.sku=$2 AND c.doc_date > current_date - 30 AND ($3::text[] IS NULL OR c.branch_id = ANY($3))), 0))::text AS q`,
         [p.companyId, q.sku, br])).rows[0]!.q)
       const daily = Math.max(0, sold30) / 30
-      const cover = daily > 0 ? Math.floor(available / daily) : null
+      const cover = daily > 0 ? Math.max(0, Math.floor(net / daily)) : null
       const need = Math.ceil(Math.max(0, sold30) * days / 30 - 1e-9) // in one step, so 44.0000001 is never 45
       const reorder = Number(it.reorder || 0)
       let suggestQty: number | null = null, qtyReason: string
       if (!stocked) qtyReason = 'Not kept in stock.'
       else if (daily <= 0 && reorder <= 0) qtyReason = 'No sales in the last 30 days and no reorder level: nothing to suggest.'
       else {
-        const byDemand = Math.max(0, need - available - inbound)
-        const byReorder = reorder > 0 ? Math.max(0, Math.ceil(reorder - available - inbound)) : 0
+        const byDemand = Math.max(0, need - net - inbound)
+        const byReorder = reorder > 0 ? Math.max(0, Math.ceil(reorder - net - inbound)) : 0
         suggestQty = Math.max(byDemand, byReorder)
         qtyReason = byReorder > byDemand
           ? `Brings stock up to the reorder level of ${reorder}.`
-          : `${days} days of demand (${need}) less ${available} available and ${inbound} on order.`
+          : net < 0 ? `${days} days of demand (${need}) plus ${-net} already short, less ${inbound} on order.`
+            : `${days} days of demand (${need}) less ${net} available and ${inbound} on order.`
       }
       // best supplier: cheapest normalised cost 50%, shortest lead time 25%, on time 25%; only with 2 or more to compare
       let best: { supplierId: string; supplierName: string; reason: string } | null = null

@@ -13,7 +13,7 @@ import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '.
 import { Btn, LineEditor, Postings, Actions, type EditLine } from './common'
 import { History } from '../components/Approvals'
 import { createStockEntry, createLandedCost, landedAmounts, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
-import { balance, reservedQty } from '../lib/engine'
+import { balance, notBelowZero, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
 import { fmtAED, fmtDate, fmtQty, fmtRate, round2, today } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
@@ -91,7 +91,7 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
       </div>
       {damage && <p className="small muted">Posting: debit {account} {idx.data.accounts.find(a => a.code === account)?.name}, credit 1300 Inventory, at average cost. If an insurer or supplier will pay for it, book their claim later with a journal.</p>}
       <LineEditor lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
-        info={(sku, qty) => { const onHand = balance(idx.data, sku, wh); const free = damage ? onHand : onHand - reservedQty(idx.data, sku, wh); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
+        info={(sku, qty) => { const onHand = notBelowZero(balance(idx.data, sku, wh)); const free = damage ? onHand : notBelowZero(balance(idx.data, sku, wh) - reservedQty(idx.data, sku, wh)); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
       {att.picker}
     </Drawer>
   )

@@ -32,7 +32,7 @@ import { soProgress } from '../lib/soProgress'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { useMedia } from '../Shell'
-import { key, invoiceBalance, avgCostAsOf, stockLineValue, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, stockLineValue, stockShown, notBelowZero, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { billBalance } from '../lib/accounting'
 import { quoteApprovalOf, quoteStatus } from '../drawers/Quotes'
@@ -106,6 +106,7 @@ const DRAFT_TAB = 'Draft'
 import { ALL_TAB, QUOTE_ACTION_TABS, QUOTE_START_TAB, QUOTE_TAB_KEY, actionTab, offerShowAll, useStartTab } from '../lib/startTab'
 import { stagesOf } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
+import { ShortNote } from '../components/StockNotes'
 
 function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, search = true, empty, scope = true, rowActions, notice, info, summary, firstUse, flow, colRows, bulk, mine, drafts }: {
   title: string; sub?: string; cols: Col[]; rows: Row[]; onRow?: (r: Row) => void; actions?: React.ReactNode
@@ -227,7 +228,7 @@ function Items() {
   const saveNum = (sku: string, field: 'price' | 'reorderLevel', label: string) => (v: number) => act(d => updateItem(d, sku, { [field]: v }), `${sku}: ${label} updated.`)
   const rows: Row[] = idx.data.items.map(i => {
     let total = 0, here = 0
-    for (const w of idx.data.warehouses) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; total += q; if (scope.has(w.id)) here += q }
+    for (const w of idx.data.warehouses) { const q = notBelowZero(idx.balance.get(key(i.sku, w.id)) ?? 0); total += q; if (scope.has(w.id)) here += q }
     return { _id: i.sku, _uom: i.uom, ...i, ...cfRow(idx.data, 'item', i.sku), avg: avgCostAsOf(idx, i.sku, today()), total, here }
   })
   // BR-60, BR-61: a picture column after the SKU when the administrator has switched pictures on for lists and reports
@@ -303,9 +304,10 @@ function StockByLocation() {
           <div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
           <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{shownItems.map(i => {
-            const vals = whs.map(w => ({ w, q: idx.balance.get(key(i.sku, w.id)) ?? 0, a: (idx.balance.get(key(i.sku, w.id)) ?? 0) - (idx.reserved.get(key(i.sku, w.id)) ?? 0) }))
+            // a service on an order holds no stock, so it is never short
+            const vals = whs.map(w => { const s = stockShown(idx, i.sku, w.id); return { w, q: s.onHand, a: i.kind ? s.onHand : s.available, res: s.reserved, net: i.kind ? 0 : s.net } })
             return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td className="sbl-sku"><b>{i.sku}</b></td><td className="sbl-name">{i.name}</td>
-              {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.a < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && v.q !== v.a ? `On hand ${fmtQty(v.q)}, reserved ${fmtQty(v.q - v.a)}, available ${fmtQty(v.a)}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}</> : <span className="muted">—</span>}</td>)}
+              {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.net < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && (v.q !== v.a || v.net < 0) ? `On hand ${fmtQty(v.q)}, reserved ${fmtQty(v.res)}, available ${fmtQty(v.a)}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}<ShortNote net={v.net} testid={`stock-short-${i.sku}-${v.w.id}`} /></> : <span className="muted">—</span>}</td>)}
               {(() => { const onHand = vals.reduce((s, v) => s + v.q, 0), avail = vals.reduce((s, v) => s + v.a, 0)
                 return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}</td> })()}</tr>
           })}</tbody></table></div>{long && <Pager total={found.length} size={size} page={at} setSize={n => { setSize(n); setPage(0) }} setPage={setPage} label="Stock by location" />}</div>

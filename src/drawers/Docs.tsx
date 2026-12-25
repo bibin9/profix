@@ -38,7 +38,7 @@ import { transferValue } from '../lib/moneyfigures'
 import { costRestricted, RESTRICTED } from '../lib/costAccess'
 import { poSteps, poReceiptLine, poNextStep } from '../lib/postatus'
 import { defaultTransferTo, transferLeft, deliversGoods, soPrimaryStep, invoiceNextStep, poUnitsLeft, poStatusOf, proformaOffered, receiptStillDue, shortStockLines, soInvoiceInFooter, transferShortLines, uniqueById, zeroPriceLines, zeroPriceWarning } from '../lib/docFacts'
-import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, heldForPayment, key, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor, customerDiscount } from '../lib/engine'
+import { createTransfer, dispatchTransfer, receiveTransfer, receivePO, createSO, deliverSO, invoiceSO, deliverInvoice, soToInvoice, awaitingDelivery, heldForPayment, key, stockShown, suggestQty, avgCostAsOf, invoiceBalance, VAT_RATE, deliveriesOf, soOutstanding, invoiceLines, priceFor, customerDiscount } from '../lib/engine'
 import { customerStore, invoiceStatus, proformaFor, refundCustomer, returnableOnInvoice } from '../lib/selling'
 import { printDocument, printedHtml } from '../lib/printDoc'
 import { Drawer, StatusBadge, KV, Field, Section, Badge, AsideBlock, AsideRow, Modal, Ltr, type DocNav } from '../components/ui'
@@ -84,6 +84,7 @@ import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines, type BuyCheck } from '../lib/onorder'
 import { itemAttention, transferable } from '../lib/itemChecks'
 import { RecordInfo } from '../components/RecordPreview'
+import { AheadNote, ShortNote } from '../components/StockNotes'
 import { lineStockBadges } from '../lib/stockstatus'
 import { orderAllocation } from '../lib/backorders'
 import { RecordDetails } from '../components/RecordDetails'
@@ -91,8 +92,10 @@ import { RecordDetails } from '../components/RecordDetails'
 function useStock() {
   const { idx } = useApp()
   return {
-    onHand: (sku: string, wh: string) => idx.balance.get(key(sku, wh)) ?? 0,
-    avail: (sku: string, wh: string) => (idx.balance.get(key(sku, wh)) ?? 0) - (idx.reserved.get(key(sku, wh)) ?? 0),
+    onHand: (sku: string, wh: string) => stockShown(idx, sku, wh).onHand,
+    /** free to sell or move, never below zero; `net` is the same figure as it is, for working out what is short */
+    avail: (sku: string, wh: string) => stockShown(idx, sku, wh).available,
+    net: (sku: string, wh: string) => stockShown(idx, sku, wh).net,
     transitTo: (sku: string, wh: string) => idx.data.transfers.filter(t => t.toWh === wh && t.dispatch).reduce((s, t) => s + t.lines.filter(l => l.sku === sku).reduce((a, l) => a + transferLeft(l), 0), 0),
   }
 }
@@ -162,15 +165,15 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
   useEffect(() => { if (sku === 'LED-12') markDemo('item') }, [sku, markDemo])
   if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
-  const rows = idx.data.warehouses.map(w => ({ w, onHand: st.onHand(sku, w.id), avail: st.avail(sku, w.id), transit: st.transitTo(sku, w.id) }))
+  const rows = idx.data.warehouses.map(w => ({ w, ...stockShown(idx, sku, w.id), transit: st.transitTo(sku, w.id) }))
   const stocked = new Set(idx.sorted.filter(m => m.sku === sku).map(m => m.wh))
-  const low = rows.filter(r => stocked.has(r.w.id) && r.avail < it.reorderLevel)
+  const low = rows.filter(r => stocked.has(r.w.id) && r.net < it.reorderLevel)
   const inScope = (wid: string) => (prefs.branch === 'all' || idx.whs.get(wid)!.branchId === prefs.branch) && (prefs.warehouse === 'all' || prefs.warehouse === wid)
   const target = low.find(r => inScope(r.w.id)) ?? low[0]
-  const best = (to?: string) => rows.filter(r => r.w.id !== to).sort((a, b) => b.avail - a.avail)[0]
+  const best = (to?: string) => rows.filter(r => r.w.id !== to).sort((a, b) => b.available - a.available)[0]
   // a transfer is the next step only when another location has stock that is not reserved for orders
   const freeFrom = target ? best(target.w.id) : undefined
-  const canMove = !target || (freeFrom?.avail ?? 0) > 0
+  const canMove = !target || (freeFrom?.available ?? 0) > 0
   const history = idx.sorted.filter(m => m.sku === sku).slice(-14).reverse()
   const avg = avgCostAsOf(idx, sku, today())
   const openLedger = () => {
@@ -182,8 +185,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const tr = it.batchTracked || it.serialTracked ? tracking(idx) : null
   const lots = tr?.lots.filter(l => l.sku === sku) ?? []
   const units = tr?.units.filter(u => u.sku === sku && u.wh) ?? []
-  const reserved = (wid: string) => idx.reserved.get(key(sku, wid)) ?? 0
-  const totOn = rows.reduce((s, r) => s + r.onHand, 0), totRes = rows.reduce((s, r) => s + reserved(r.w.id), 0), totTransit = rows.reduce((s, r) => s + r.transit, 0)
+  const totOn = rows.reduce((s, r) => s + r.onHand, 0), totRes = rows.reduce((s, r) => s + r.reserved, 0), totAvail = rows.reduce((s, r) => s + r.available, 0), totAhead = rows.reduce((s, r) => s + r.ahead, 0), totShort = rows.reduce((s, r) => s + Math.min(0, r.net), 0), totTransit = rows.reduce((s, r) => s + r.transit, 0)
   const maxOn = Math.max(1, ...rows.map(r => r.onHand))
   const sales = idx.data.salesOrders.filter(so => so.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const buys = idx.data.pos.filter(po => po.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
@@ -208,13 +210,13 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {/* the values its category asks for (GSM 80, Size A3), so they are seen without opening Edit */}
         {itemAttrRows(idx.data, it).length > 0 && <AsideBlock title="Attributes"><div data-testid="item-view-attrs">{itemAttrRows(idx.data, it).map(([k, v]) => <AsideRow key={k} label={k}>{v}</AsideRow>)}</div></AsideBlock>}
         <AsideBlock title="Stock position">
-          <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}</AsideRow>
+          <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}<AheadNote qty={totAhead} testid="item-ahead" /></AsideRow>
           <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>
-          <AsideRow label="Available">{fmtQty(totOn - totRes)}</AsideRow>
+          <AsideRow label="Available"><span data-testid="item-available">{fmtQty(totAvail)}</span><ShortNote net={totShort} testid="item-short" /></AsideRow>
           <AsideRow label="Inbound in transit">{fmtQty(totTransit)}</AsideRow>
           <AsideRow label="On order (open POs)"><span data-testid="item-on-order">{fmtQty(onOrderQty(idx.data, sku))}</span></AsideRow>
           {it.paper && <AsideRow label="Weight on hand"><span data-testid="item-weight">{fmtQty(weightKg(it, totOn) ?? 0)} kg</span></AsideRow>}
-          <AsideRow label="Value at cost">{noCost ? <span className="muted" data-testid="item-value-restricted">{tx(RESTRICTED)}</span> : fmtAED(totOn * avg)}</AsideRow>
+          <AsideRow label="Value at cost">{noCost ? <span className="muted" data-testid="item-value-restricted">{tx(RESTRICTED)}</span> : fmtAED((totOn - totAhead) * avg)}</AsideRow>
         </AsideBlock>
         <AsideBlock title="Stocked at">
           <div className="aside-chips">{rows.filter(r => stocked.has(r.w.id)).map(r => <span key={r.w.id}>{r.w.name.replace(' Warehouse', '')}</span>)}</div>
@@ -226,9 +228,9 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {!it.inactive && !it.kind && <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : undefined} icon={<Truck size={16} />} data-testid="item-start-transfer" title={canMove ? undefined : 'No other location has free stock: what it holds is reserved for orders'} onClick={() => {
           const to = target?.w.id ?? (prefs.warehouse !== 'all' ? prefs.warehouse : '')
           const from = best(to)
-          openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
+          openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.net, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
         }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
-        {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.avail, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
+        {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.net, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <Btn onClick={() => openDrawer({ kind: 'profile', of: { type: 'items', id: sku } })} data-testid="item-profile">Profile</Btn>
         {/* round 8: the standard secondary button (border and padding), like the buttons beside it */}
@@ -243,13 +245,13 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <table className="dt" data-testid="item-stock-table">
           <thead><tr><th>{tx('Warehouse')}</th><th className="num">{tx('On hand')}</th><th className="num">{tx('Available')}</th><th className="num">{tx('In transit')}</th>{!!it.uoms?.length && <th className="num">{tx('In packs')}</th>}<th style={{ width: '26%' }}>{tx('Level')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{rows.map(r => {
-            const isLow = stocked.has(r.w.id) && r.avail < it.reorderLevel
-            const res = reserved(r.w.id)
+            const isLow = stocked.has(r.w.id) && r.net < it.reorderLevel
+            const res = r.reserved
             return (
               <tr key={r.w.id} className={isLow ? 'row-low' : ''} data-wh={r.w.id}>
                 <td>{r.w.name}<div className="muted small">{idx.branches.get(r.w.branchId)?.name}</div></td>
-                <td className="num" data-testid={`onhand-${r.w.id}`}>{fmtQty(r.onHand)}</td><td className="num">{fmtQty(r.avail)}</td><td className="num">{r.transit ? fmtQty(r.transit) : '—'}</td>{!!it.uoms?.length && <td className="num small" data-testid={`packs-${r.w.id}`}>{r.onHand ? compound(it, r.onHand) : '—'}</td>}
-                <td><span className="stock-bar" title={`${r.avail} available, ${res} reserved`}><span className="sb-avail" style={{ width: `${(Math.max(0, r.avail) / maxOn) * 100}%` }} /><span className="sb-res" style={{ width: `${(res / maxOn) * 100}%` }} />{stocked.has(r.w.id) && <span className="sb-reorder" style={{ left: `${Math.min(100, (it.reorderLevel / maxOn) * 100)}%` }} title={`Reorder level ${it.reorderLevel}`} />}</span></td>
+                <td className="num" data-testid={`onhand-${r.w.id}`}>{fmtQty(r.onHand)}<AheadNote qty={r.ahead} testid={`ahead-${r.w.id}`} /></td><td className="num" data-testid={`available-${r.w.id}`}>{fmtQty(r.available)}<ShortNote net={r.net} testid={`short-${r.w.id}`} /></td><td className="num">{r.transit ? fmtQty(r.transit) : '—'}</td>{!!it.uoms?.length && <td className="num small" data-testid={`packs-${r.w.id}`}>{r.onHand ? compound(it, r.onHand) : '—'}</td>}
+                <td><span className="stock-bar" title={`${r.available} available, ${res} reserved`}><span className="sb-avail" style={{ width: `${(r.available / maxOn) * 100}%` }} /><span className="sb-res" style={{ width: `${(res / maxOn) * 100}%` }} />{stocked.has(r.w.id) && <span className="sb-reorder" style={{ left: `${Math.min(100, (it.reorderLevel / maxOn) * 100)}%` }} title={`Reorder level ${it.reorderLevel}`} />}</span></td>
                 <td>{!stocked.has(r.w.id) ? <span className="muted small">Not stocked</span> : isLow ? <StatusBadge status="Low" /> : <StatusBadge status="OK" />}</td>
               </tr>)
           })}</tbody>
@@ -923,7 +925,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     const last = customerId ? lastSaleRate(d, customerId, sku) : undefined
     // round 7: an order being changed holds stock for itself; that stock is free for its own lines (it showed as Backordered)
     const own = amendSo && amendSo.wh === wh && soReserves(amendSo) ? (() => { const ol0 = amendSo.lines.find(x => x.sku === sku); return ol0 ? Math.max(0, ol0.qty - deliveredQty(amendSo, sku)) : 0 })() : 0
-    const free = wh && !it?.kind ? st.avail(sku, wh) + own : 0
+    const free = wh && !it?.kind ? st.net(sku, wh) + own : 0
     const short = wh && !it?.kind ? qty > free : false
     // BRD v1.2, BR-49: the line's information as compact flags on one row. What blocks posting (short for delivery, below a
     // bottom price that is refused) stays written on the line, and the reason beside Post can jump to it.

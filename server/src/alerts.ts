@@ -148,7 +148,7 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
       out.push({ id: 'shortStock', area: 'stock', severity: short.length ? 'high' : 'medium', title: `${rows.length} item${rows.length === 1 ? '' : 's'} short or below reorder level`,
         detail: `${short.length ? `${short.length} cannot cover what is held for orders. ` : ''}Order or transfer before they run out.`, count: rows.length,
         rows: rows.slice(0, ROWS).map(r => {
-          const avail = D(r.onHand).minus(r.reserved)
+          const net = D(r.onHand).minus(r.reserved), avail = net.gt(0) ? net : D(0) // a shortage reads 0 available, with what is held beside it
           return { key: `${r.sku}@${r.wh}`, label: `${r.name} (${r.sku}) · ${r.whName}`, sub: `${avail.toFixed(0)} ${r.uom} available${D(r.reserved).gt(0) ? ` (${D(r.reserved).toFixed(0)} held for orders)` : ''}, reorder level ${D(r.reorder).toFixed(0)}${D(r.onOrder).gt(0) ? `, ${D(r.onOrder).toFixed(0)} on order` : ''}`, open: { kind: 'item', sku: r.sku } }
         }),
         more: Math.max(0, rows.length - ROWS), report: { module: 'reports', page: 'low-stock' } })
