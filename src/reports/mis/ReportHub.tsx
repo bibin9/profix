@@ -8,12 +8,12 @@ import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
 import { builderLink, builderStart, sourceById } from '../reportBuilder'
-import { CATEGORIES, catOf, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
+import { CATEGORIES, catOf, savedJustOpened, savedShownOnce, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 import { SavedReports } from '../SavedReports'
 import { SlideSide, useSlide } from '../../components/Slide'
 import { useMedia } from '../../Shell'
-import { seen } from '../savedReportList'
+import { matchSaved, seen } from '../savedReportList'
 
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
 
@@ -27,7 +27,7 @@ export function ReportHub() {
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   // the Reports menu's "More in this area" opens its tab, also when the library is already open
   useEffect(() => {
-    const h = (ev: Event) => { setQ(''); setCat(catOf((ev as CustomEvent<string>).detail)) }
+    const h = (ev: Event) => { const c = (ev as CustomEvent<string>).detail; setQ(''); setCat(c === 'saved' ? c : catOf(c)) }
     window.addEventListener('qanat-hub-cat', h); return () => window.removeEventListener('qanat-hub-cat', h)
   }, [])
 
@@ -71,11 +71,24 @@ export function ReportHub() {
   const view = cat === 'saved' && !hasSaved ? 'favs' : cat
   // one Saved reports panel at a time: the tab's on a wide screen, the fold's on a phone (each has its own buttons)
   const phone = useMedia('(max-width: 760px)')
+  const savedFold = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!savedJustOpened() || !hasSaved) return
+    // after the page change has put the new page at its top
+    const id = setTimeout(() => { savedShownOnce(); if (phone) savedFold.current?.scrollIntoView({ block: 'start' }) }, 120)
+    return () => clearTimeout(id)
+  }, [hasSaved, phone])
   const hits = (e: HubEntry) => `${e.name} ${e.what} ${e.keywords ?? ''}`.toLowerCase().includes(s)
   const listed = s ? listable.filter(hits) : view === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : listable.filter(e => e.cat === view)
   const curCat = CATEGORIES.find(c => c.id === view)
   // reports saved from the report builder: everyone's shared ones and this user's own private ones
-  const savedShown = (idx.data.customReports ?? []).filter(r => (r.visibility !== 'private' || r.createdBy === user.id) && ok(sourceById(r.source)?.module ?? 'reports') && (!s || r.name.toLowerCase().includes(s)))
+  // a search finds them by their own name or their folder's, and lists them first among the results (25 Dec)
+  const savedFound = matchSaved(savedAll, seen(idx.data.reportFolders, user.id), q)
+  const savedShown = savedFound.reports
+  const savedHit = !!s && (savedFound.reports.length > 0 || savedFound.folders.length > 0)
+  const nFound = listed.length + (s ? savedFound.reports.length : 0)
+  const savedResults = savedHit && <div className="hub-section" data-testid="hub-found-saved"><h3 className="hub-subject">{t('Saved reports')} <span className="n">{savedFound.reports.length}</span></h3><SavedReports q={q} ok={ok} embedded /></div>
+  const foundWords = nFound || !savedHit ? `${nFound} ${t(nFound === 1 ? 'report found' : 'reports found')}` : `${savedFound.folders.length} ${t(savedFound.folders.length === 1 ? 'folder found' : 'folders found')}`
   const order: (CatId | 'favs' | 'saved')[] = ['favs', ...(hasSaved ? ['saved' as const] : []), ...CATEGORIES.map(c => c.id)]
   const onSaved = !s && view === 'saved'
 
@@ -155,19 +168,21 @@ export function ReportHub() {
 
         <section className="hub-list" id="hub-panel" role="tabpanel" aria-labelledby={s || left.off ? undefined : `hub-tab-${view}`} aria-label={s ? t('Search results') : left.off ? t(onSaved ? 'Saved reports' : curCat?.label ?? 'Favourites') : undefined} data-testid="hub-panel">
           <div className="hub-list-head">
-            <h2>{s ? `${listed.length} ${t(listed.length === 1 ? 'report found' : 'reports found')}` : onSaved ? t('Saved reports') : t(curCat?.label ?? 'Favourites')}</h2>
+            <h2>{s ? foundWords : onSaved ? t('Saved reports') : t(curCat?.label ?? 'Favourites')}</h2>
             <p>{s ? t('Matching the name, purpose or keywords.') : onSaved ? t('Reports saved from the report builder, by folder. Move, rename or remove them here.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
           </div>
+          {!phone && savedResults}
           {onSaved ? (!phone && <SavedReports q="" ok={ok} embedded />) : listed.length ? (s || view === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
-            : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : view === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
+            : savedHit ? null : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : view === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
         </section>
 
         {/* phone: every category as an accordion */}
         <div className="hub-acc" data-testid="hub-accordion">
-          {!s && hasSaved && <details open={cat === 'saved'} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick('saved') }} data-testid="hub-acc-saved">
+          {!s && hasSaved && <details ref={savedFold} className="hub-acc-saved" open={cat === 'saved'} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick('saved') }} data-testid="hub-acc-saved">
             <summary>{t('Saved reports')}<span className="n">{savedAll.length}</span></summary>
             {cat === 'saved' && phone && <SavedReports q="" ok={ok} embedded />}
           </details>}
+          {phone && savedResults}
           {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
             <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>
               <summary>{t(c.label)}<span className="n">{counts.get(c.id)}</span></summary>

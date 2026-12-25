@@ -27,7 +27,7 @@ const home = (area: string, flows: string[]): ScreenHelp => ({
   steps: [{ title: 'Use the home page', clicks: [
     { do: 'Read the tiles at the top: each shows a count, such as "3 late" or "2 open". Click a tile to open that list.' },
     { do: 'Use the Create buttons to start a new document without going to its list first.' },
-    { do: 'Click any report name in the Reports list to open it. "All reports" shows the full library.' },
+    { do: 'Click any report name in the Reports list to open it. Report Library, in the Reports menu, shows them all.' },
   ] }], flows,
 })
 const list = (what: string, newBtn: string, extra: Click[] = []): ScreenHelp['steps'][number] => ({ title: `Work with the list`, clicks: [
@@ -234,7 +234,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick Month wise for one column per month, with years, months and a trend.' },
     ] },
     { title: 'Save and share', clicks: [
-      { do: 'Click Save, give it a name, and choose Everyone in the company or Only me.', see: 'It is listed under All reports: for everyone, or only in your login.' },
+      { do: 'Click Save, give it a name, and choose Everyone in the company or Only me.', see: 'Report Library opens on Saved reports, with your report in the folder you chose. It is there for everyone, or only in your login.' },
       { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print or Email to share it.' },
     ] },
   ] },
