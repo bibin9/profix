@@ -138,3 +138,24 @@ test('filling a muster marks everyone on the site once; only a punch on the mach
   // again: the same two people, not four
   assert.deepEqual(await ok(send(`/api/musters/${s2.id}/fill`, {}, HR)), { workers: 2, other: 1 }); assert.equal((await sheet()).lines.length, 2)
 })
+
+test('absence counts from a person\'s first check-in or approved muster ever, not from the 1st of the month (client, 25 Dec)', async () => {
+  // a finished month whose pay is not approved, well before today: nobody of the test has a day in it yet
+  const M = '2026-05', late = async (n: string) => { const id = `emp-first-${n}`
+    await owner.query(`INSERT INTO employee SELECT (jsonb_populate_record(e, jsonb_build_object('id',$1::text,'emp_no',$2::text,'name',$2::text,'join_date','2026-01-01','user_id',null,'emirates_id',null,'punch_id',null))).* FROM employee e WHERE company_id='marwa' AND id=$3`, [id, `EMP-F${n}`, A]); return id }
+  const chk = (emp: string, d: string) => owner.query(`INSERT INTO checkin (company_id, id, emp_id, work_date, time_in, time_out, source) VALUES ('marwa',$1,$2,$3,'09:00','18:00','Manual')`, [`ck-${emp}-${d}`, emp, d])
+  const X = await late('1'), Y = await late('2'), Z = await late('3')
+  await chk(X, '2026-05-20')
+  await chk(Y, '2026-05-20'); await chk(Y, '2026-04-15')
+  await owner.query(`INSERT INTO muster_sheet (company_id, id, doc_no, project_id, work_date, status) VALUES ('marwa','ms-first','MST-FIRST',$1,'2026-05-20','Approved'),('marwa','ms-draft','MST-DRAFT',$1,'2026-05-11','Draft')`, [PRJ])
+  await owner.query(`INSERT INTO muster_line (company_id, sheet_id, emp_id, mark) VALUES ('marwa','ms-first',$1,'H'),('marwa','ms-draft',$1,'P')`, [Z])
+  // May 2026 has 21 working days, 8 of them from Wednesday the 20th
+  const sums = (await ok(get(`/api/checkins?month=${M}`, HR))).sums as { empId: string; workDays: number; present: number; absent: number }[]
+  const of = (id: string) => { const s = sums.find(x => x.empId === id)!; return [s.workDays, s.present, s.absent] }
+  assert.deepEqual(of(X), [8, 1, 7])
+  assert.deepEqual(of(Y), [21, 1, 20], 'on check-in since April: the days from the 1st still count')
+  assert.deepEqual(of(Z), [8, 0.5, 7.5], 'an approved muster starts the count; a draft one does not')
+  await ok(send('/api/attendance/sync', { month: M }, HR))
+  const saved = (await owner.query(`SELECT emp_id, absent::float AS n FROM attendance WHERE company_id='marwa' AND month=$1 AND emp_id = ANY($2) ORDER BY emp_id`, [M, [X, Y, Z]])).rows.map((r: { n: number }) => r.n)
+  assert.deepEqual(saved, [7, 20, 7.5])
+})
