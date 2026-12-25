@@ -33,4 +33,13 @@ export const DEC25_AR: Record<string, string> = {
   'Outstanding work': 'عمل ممتاز', 'Exceeds expectations': 'يفوق التوقعات', 'Meets expectations': 'يلبي التوقعات', 'Needs improvement': 'يحتاج إلى تحسين', 'Unsatisfactory': 'غير مرضٍ',
   'Your self review is waiting: {name}': 'تقييمك الذاتي بانتظارك: {name}', 'Your review is complete: {name}': 'اكتمل تقييمك: {name}', 'You sent your self review: {name}': 'أرسلت تقييمك الذاتي: {name}', 'Reviewed by {who}.': 'راجعه {who}.', '{who} reviews it after you.': 'يراجعه {who} بعدك.', 'Score my goals': 'تقييم أهدافي', 'My review: {name}': 'تقييمي: {name}', 'Self review sent to {who}.': 'أُرسل التقييم الذاتي إلى {who}.', 'Submit self review': 'تقديم التقييم الذاتي', 'Give every goal a score. After you submit, it goes to your reviewer and you cannot change it.': 'أعطِ كل هدف درجة. بعد التقديم يذهب إلى مراجعك ولا يمكنك تغييره.', 'Goal': 'الهدف', 'Weight %': 'الوزن %', 'My score': 'درجتي', 'My comments': 'ملاحظاتي', 'Reviewer': 'المراجع', '{score} of 5': '{score} من 5', '{who} has not finished the review yet.': 'لم يُنهِ {who} المراجعة بعد.',
   'rate kept from the order': 'السعر محفوظ من الأمر', 'rate kept from the quotation': 'السعر محفوظ من عرض السعر',
+  // Edit on branches, warehouses, projects and timesheets
+  'Edit branch': 'تعديل الفرع', 'Edit warehouse': 'تعديل المستودع', 'Edit project': 'تعديل المشروع', 'Edit time': 'تعديل الساعات',
+  'This record was not found.': 'لم يُعثر على هذا السجل.', '{name} saved.': 'حُفظ {name}.', 'Hours saved.': 'حُفظت الساعات.',
+  'The code does not change, because saved documents carry it.': 'لا يتغير الرمز لأن المستندات المحفوظة تحمله.',
+  'A warehouse stays in its branch, because its stock and postings are already there.': 'يبقى المستودع في فرعه لأن مخزونه وقيوده مسجلة فيه.',
+  'Already used on its estimate, invoices or stock entries, so it stays.': 'مستخدم في تقديره أو فواتيره أو قيود مخزونه، لذا يبقى كما هو.',
+  'Used for the hours not yet invoiced.': 'يُستخدم للساعات التي لم تُفوتر بعد.', 'From a check-in, so it stays.': 'من تسجيل حضور، لذا يبقى كما هو.',
+  "This project can't be changed: it is completed, or in a branch you do not work in.": 'لا يمكن تعديل هذا المشروع: فهو مكتمل، أو في فرع لا تعمل فيه.',
+  "These hours can't be changed: they are invoiced, came from a site muster, or their project is not open.": 'لا يمكن تعديل هذه الساعات: فقد فُوترت، أو جاءت من كشف حضور الموقع، أو أن مشروعها غير مفتوح.',
 }

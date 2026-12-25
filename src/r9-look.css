@@ -54,3 +54,12 @@
 .not-found .not-found-search .search { flex: 0 0 auto; height: 38px; width: 100%; max-width: none; min-width: 0; }
 .not-found .btn-nav { background: var(--card); border-color: var(--select-line); color: var(--select-2); font-weight: 600; }
 .not-found .btn-nav:hover:not(:disabled) { background: var(--select-soft); border-color: var(--select); color: var(--select-2); }
+
+/* 25 Dec: every Edit button is in the theme colour, the same on every screen, footer, table and theme */
+html .btn.btn-edit.btn-edit.btn-edit { background: var(--action); border-color: var(--action); color: var(--on-action); text-decoration: none; }
+html .btn.btn-edit.btn-edit.btn-edit:hover:not(:disabled) { background: var(--action-2); border-color: var(--action-2); color: var(--on-action); }
+html .btn.btn-edit.btn-edit.btn-edit svg { color: inherit; }
+html .row-act.row-act-edit.row-act-edit.row-act-edit { background: var(--action); color: var(--on-action); }
+html .row-act.row-act-edit.row-act-edit.row-act-edit:hover { background: var(--action-2); color: var(--on-action); }
+html .inline-pen.inline-pen { background: var(--action); color: var(--on-action); }
+html .inline-pen.inline-pen:hover { background: var(--action-2); }

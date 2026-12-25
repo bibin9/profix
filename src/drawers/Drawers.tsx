@@ -40,7 +40,7 @@ import { DepositView } from './Deposit'
 import { OrderAdvanceNew } from './OrderAdvance'
 import { PostingDraftView, DraftLoader } from './PostingDraft'
 import { CountEdit } from './StockCount'
-import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
+import { ItemForm, PartyForm, PartyView, WarehouseForm, BranchForm, LocationEdit, AccountForm, AccountEditForm, GroupForm, UnitForm, SalesmanForm } from './Masters'
 
 /** Entry screens with item or amount lines: full screen like a Tally voucher. Views, previews and small forms stay side panels. */
 const FULL = new Set<DrawerSpec['kind']>(['so-new', 'invoice-new', 'quote-new', 'quote-edit', 'enquiry-new', 'enquiry-edit', 'po-new', 'journal-new', 'transfer-new', 'transfer-request-new', 'mr-new', 'rfq-new', 'srn-new', 'prn-new', 'pdc-new', 'ste-new', 'lcv-new', 'count-new'])
@@ -67,8 +67,8 @@ const TXN = new Set<DrawerSpec['kind']>([
   'item', 'party', 'profile', 'employee',
   // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
-  'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'unit-new', 'branch-new', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
-  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'ticket', 'ticket-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'time-new', 'service', 'service-new',
+  'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'warehouse-edit', 'unit-new', 'branch-new', 'branch-edit', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
+  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'ticket', 'ticket-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'project-edit', 'time-new', 'time-edit', 'service', 'service-new',
   'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
@@ -162,6 +162,8 @@ function one(d: DrawerSpec, k: string) {
     case 'project': return SERVER ? <ServerProjectView key={k} id={d.id} /> : <ProjectView key={k} id={d.id} />
     case 'project-new': return SERVER ? <ServerProjectNew key={k} /> : <ProjectNew key={k} />
     case 'time-new': return SERVER ? <ServerTimeNew key={k} projectId={d.projectId} /> : <TimeNew key={k} projectId={d.projectId} />
+    case 'project-edit': return <ServerProjectNew key={k} editId={d.id} />
+    case 'time-edit': return <ServerTimeNew key={k} editId={d.id} />
     case 'service': return SERVER ? <ServerServiceView key={k} id={d.id} /> : <ServiceView key={k} id={d.id} />
     case 'service-new': return SERVER ? <ServerServiceNew key={k} /> : <ServiceNew key={k} />
     case 'asset': return <AssetView key={k} id={d.id} />
@@ -181,6 +183,8 @@ function one(d: DrawerSpec, k: string) {
     case 'warehouse-new': return <WarehouseForm key={k} pick={d.pick} typed={d.typed} />
     case 'unit-new': return <UnitForm key={k} pick={d.pick} compound={d.compound} typed={d.typed} />
     case 'branch-new': return <BranchForm key={k} pick={d.pick} typed={d.typed} />
+    case 'branch-edit': return <LocationEdit key={k} of="branch" id={d.id} />
+    case 'warehouse-edit': return <LocationEdit key={k} of="warehouse" id={d.id} />
     case 'account-new': return <AccountForm key={k} pick={d.pick} type={d.type} groupId={d.groupId} typed={d.typed} />
     case 'bank-new': return <BankDrawer key={k} pick={d.pick} typed={d.typed} />
     case 'salesman-new': return <SalesmanForm key={k} pick={d.pick} typed={d.typed} />
