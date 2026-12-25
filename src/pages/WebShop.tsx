@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ShoppingCart, RefreshCw, Download, Upload, Plug, PackageCheck } from 'lucide-react'
@@ -82,7 +83,7 @@ export function WebShopPage() {
           <Btn variant="ghost" onClick={() => setPick(cands.map(i => i.sku))}>Tick all shown</Btn></div>
         {cands.length ? <table className="dt compact-table" data-testid="woo-cands"><thead><tr><th /><th>SKU</th><th>Item</th><th className="num">Price</th><th className="num">Free stock</th></tr></thead>
           <tbody>{cands.map(i => <tr key={i.sku}><td><input type="checkbox" checked={pick.includes(i.sku)} onChange={() => setPick(p => p.includes(i.sku) ? p.filter(x => x !== i.sku) : [...p, i.sku])} aria-label={`Publish ${i.sku}`} data-testid={`woo-pick-${i.sku}`} /></td>
-            <td>{i.sku}</td><td>{itemName(d, i.sku)}</td><td className="num">{fmtAED(i.price)}</td><td className="num">{freeStock(d, s, i.sku)}</td></tr>)}</tbody></table>
+            <td>{i.sku}</td><td>{itemName(d, i.sku)}<ItemFacts sku={i.sku} /></td><td className="num">{fmtAED(i.price)}</td><td className="num">{freeStock(d, s, i.sku)}</td></tr>)}</tbody></table>
           : <EmptyState title="Everything is on the shop">No more items to publish.</EmptyState>}
       </Section>}
 

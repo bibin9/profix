@@ -1,7 +1,8 @@
 /* BRD v1.3 BR-82: the figures of the Finance block on a customer's or supplier's panel and profile: current balance
  * (Dr or Cr), open orders by count and value, and the advance money held or paid. Kept apart so they can be tested. */
 import { invoicesFirst } from './docOrder'
-import { awaitingDelivery, billsOrder, invoiceBalance, soToInvoice, VAT_RATE } from './engine'
+import { awaitingDelivery, billsOrder, invoiceBalance, soToInvoice } from './engine'
+import { purchaseOrderTotal, salesOrderTotal } from './docTotals'
 import { billBalance, unbilledReceipts } from './accounting'
 import { retainers, retApplied, retLeft } from './books'
 import { advances, advLeft, advRecovered } from './terms'
@@ -37,7 +38,7 @@ export function partyFinance(d: Data, side: PartySide, id: string, server: boole
     const openOrders = d.salesOrders.filter(x => x.customerId === id).filter(so => {
       const flow = server && so.serverFlow ? { deliver: so.serverFlow.actions.includes('deliver') || so.serverFlow.actions.includes('deliver_invoice'), ...(so.saleOrder ? { invoiceFirst: invoicesFirst({ saleOrder: so.saleOrder.slice(0, 1) }) } : {}), invoice: so.serverFlow.actions.includes('invoice') } : undefined
       return soOpen({ status: so.status, pendingDelivery: invs.some(i => billsOrder(i, so.id) && awaitingDelivery(i)), leftToInvoice: flow ? 0 : soToInvoice(d, so).reduce((s, l) => s + l.qty, 0), flow })
-    }).map(so => ({ key: rowKey('Sales order', so.no), id: so.id, no: so.no, date: so.date, amount: round2(so.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE)), status: so.status }))
+    }).map(so => ({ key: rowKey('Sales order', so.no), id: so.id, no: so.no, date: so.date, amount: salesOrderTotal(so), status: so.status }))
     return { balance: round2(owed - advance), openOrders, openValue: round2(openOrders.reduce((s, o) => s + o.amount, 0)), advance, advRows, allRows, allocated: round2(allRows.reduce((s, a) => s + a.allocated, 0)), owed }
   }
   const bills = d.bills.filter(b => b.supplierId === id)
@@ -47,7 +48,7 @@ export function partyFinance(d: Data, side: PartySide, id: string, server: boole
   const advance = round2(advRows.reduce((s, a) => s + a.left, 0))
   const openOrders = d.pos.filter(x => x.supplierId === id).filter(po =>
     poOpen({ status: po.status, cancelled: po.cancelled, lines: po.lines, deliveries: (po.grns ?? po.receipts).length, unbilledReceipts: unbilledReceipts(d, po.id).length, draft: server && po.status === 'Awaiting approval' && !po.approvalId }))
-    .map(po => ({ key: rowKey('Purchase order', po.no), id: po.id, no: po.no, date: po.date, amount: round2(po.lines.reduce((s, l) => s + l.qty * l.cost, 0) * (1 + VAT_RATE)), status: po.status }))
+    .map(po => ({ key: rowKey('Purchase order', po.no), id: po.id, no: po.no, date: po.date, amount: purchaseOrderTotal(po), status: po.status }))
   // a supplier's balance is a credit (we owe them); an advance paid ahead of their bills is a debit
   return { balance: round2(advance - owed), openOrders, openValue: round2(openOrders.reduce((s, o) => s + o.amount, 0)), advance, advRows, allRows, allocated: round2(allRows.reduce((s, a) => s + a.allocated, 0)), owed }
 }
