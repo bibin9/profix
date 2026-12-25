@@ -10,7 +10,7 @@ test('New item with opening stock at two locations', async ({ page }, info) => {
   const dr = page.locator('.drawer').last()
   await dr.getByPlaceholder('e.g. LED-24').fill('OS-TEST-1')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Opening Stock Test Lamp')
-  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('20')
+  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('20')
   await expect(dr.getByTestId('item-os')).toBeVisible()
   // 13 Dec (owner): an ordinary item has no "Add another location"; the total is split across stores in a popup
   await expect(dr.getByTestId('item-os-add')).toHaveCount(0)

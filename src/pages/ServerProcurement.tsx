@@ -1,3 +1,5 @@
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
 import { RelatedDocs } from '../drawers/Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
@@ -10,7 +12,7 @@ import {
   scorecardsOnServer, lcsOnServer, ApiError, openLcOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
-import { LineEditor, type EditLine } from '../drawers/common'
+import { LineEditor, type EditLine, lineDesc } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer } from '../components/ui'
@@ -41,7 +43,7 @@ const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange:
 
 /* ---------------- material requests ---------------- */
 type MrForm = { wh: string; neededBy: string; purpose: string; lines: EditLine[]; editId?: string; editNo?: string; version?: number }
-const formOf = (mr: SMaterialRequest): MrForm => ({ wh: mr.wh, neededBy: mr.neededBy < today() ? today() : mr.neededBy, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })), editId: mr.id, editNo: mr.docNo, version: mr.version })
+const formOf = (mr: SMaterialRequest): MrForm => ({ wh: mr.wh, neededBy: mr.neededBy < today() ? today() : mr.neededBy, purpose: mr.purpose, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...lineDesc({ desc: l.description }) })), editId: mr.id, editNo: mr.docNo, version: mr.version })
 function useBlankMr() {
   const { prefs } = useApp(), whs = useWhs()
   return (): MrForm => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] })
@@ -50,7 +52,7 @@ function useBlankMr() {
 function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<SetStateAction<MrForm | null>>; onSaved: (r: SMaterialRequest) => void }) {
   const { busy, serverAct } = useApp()
   const whs = useWhs(), blank = useBlankMr()
-  const save = () => void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
+  const save = () => void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) }
     return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it for approval.`, `${r.docNo} saved and submitted for approval.`))
     .then(r => { if (r) onSaved(r) })
   return <>
@@ -76,7 +78,7 @@ function MrBody({ mr, after, onEdit }: { mr: SMaterialRequest; after: () => void
           <p className="small muted">{mr.purpose} · for {mr.whName} · needed by {fmtDate(mr.neededBy)} · asked by {mr.requestedByName ?? ''} on {fmtDate(mr.date)}{mr.decidedByName ? ` · ${mr.status === 'Rejected' ? 'rejected' : 'approved'} by ${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}` : ''}</p>
           {draft && <ProcessBox docType="material_request" id={mr.id} no={mr.docNo} {...procOf(mr)} />}
           <table className="dt line-cards"><thead><tr><th>Item</th><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{mr.plan.length > 0 && <th>Suggestion</th>}</tr></thead>
-            <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td className="lc-item"><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></td><td className="num" data-label={tx('Requested')}>{q(l.qty)}</td><td className="num" data-label={tx('By transfer')}>{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num" data-label={tx('By purchase')}>{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num" data-label={tx('Still open')}><b>{q(l.open)}</b></td>
+            <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td className="lc-item"><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} desc={l.description} /></td><td className="num" data-label={tx('Requested')}>{q(l.qty)}</td><td className="num" data-label={tx('By transfer')}>{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num" data-label={tx('By purchase')}>{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num" data-label={tx('Still open')}><b>{q(l.open)}</b></td>
               {mr.plan.length > 0 && <td className="small lc-info" data-label={tx('Suggestion')} data-testid={`mr-plan-${l.sku}`}>{p ? <>{n(p.transfer) > 0 && <span>Move <b>{q(p.transfer)}</b> from {p.fromName}. </span>}{n(p.buy) > 0 && <span>Buy <b>{q(p.buy)}</b>.</span>}{n(p.onOrder) > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {mr.whName}: <b>{q(p.onOrder ?? '0')}</b> ({p.onOrderPOs?.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
           {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
           {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
@@ -151,11 +153,13 @@ export function ServerMaterialRequestsPage() {
 /* ---------------- supplier quotes (RFQ) ---------------- */
 function OfferInput({ rfq, supplierId, sku, onSaved }: { rfq: SRfq; supplierId: string; sku: string; onSaved: () => void }) {
   const { busy, serverAct } = useApp()
+  const rateFor = useItemRate('buy', supplierId)
   const o = rfq.offers.find(x => x.supplierId === supplierId && x.sku === sku)
   const [price, setPrice] = useState(o ? String(n(o.price)) : '')
   const [lead, setLead] = useState(o ? String(o.leadDays) : '7')
   return <span className="offer-edit">
     <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
+      <WithTax sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
     <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" data-testid={`offer-lead-${supplierId}-${sku}`} />
     <Btn size="sm" disabled={busy || !(Number(price) > 0)} onClick={() => void serverAct(() => rfqOfferOnServer(rfq.id, { supplierId, sku, price, leadDays: Math.floor(Number(lead) || 0) }), 'Quote recorded.').then(r => { if (r) onSaved() })} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
   </span>
@@ -180,7 +184,7 @@ export function ServerSupplierQuotesPage() {
   const full = rfq?.suppliers.filter(s => s.complete) ?? []
   const chosen = rfq && full.some(s => s.supplierId === pick) ? pick : rfq?.best ?? ''
   const notBest = !!chosen && !!rfq?.best && chosen !== rfq.best
-  const save = () => form && void serverAct(() => { const b = { wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty })) }
+  const save = () => form && void serverAct(() => { const b = { wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) }
     return form.editId ? updateRfqOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createRfqOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it to the suppliers.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`))
     .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
   const rfqBlank = () => ({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: [] as string[], lines: [] as EditLine[] })
@@ -205,7 +209,7 @@ export function ServerSupplierQuotesPage() {
           {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
           <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
             <thead><tr><th>Item</th><th className="num">Qty</th>{rfq.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{s.name}</th>)}</tr></thead>
-            <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /><div className="small muted">Cost now {fmtAED(n(l.lastCost))}</div></td><td className="num">{q(l.qty)}</td>
+            <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><ItemFacts sku={l.sku} desc={l.description} /><div className="small muted">Cost now {fmtAED(n(l.lastCost))}</div></td><td className="num">{q(l.qty)}</td>
               {rfq.suppliers.map(s => { const o = rfq.offers.find(x => x.supplierId === s.supplierId && x.sku === l.sku); const low = o && n(o.price) <= n(rfq.lowest[l.sku]) + 1e-9
                 return <td key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{rfq.actions.includes('offer') ? <OfferInput key={o ? `${o.price}-${o.leadDays}` : 'new'} rfq={rfq} supplierId={s.supplierId} sku={l.sku} onSaved={() => void reload()} /> : null}
                   {o ? <span className={cx('offer', low && 'best')}><b>{fmtAED(n(o.price))}</b> <span className="small muted">{o.leadDays} days</span>{low && <Badge tone="green">Lowest</Badge>}</span> : !rfq.actions.includes('offer') && <span className="muted">No quote</span>}</td> })}</tr>)}</tbody>
@@ -214,7 +218,7 @@ export function ServerSupplierQuotesPage() {
           </table></div>
           {(rfq.actions.includes('submit') || rfq.actions.includes('edit')) && <div className="inline-form">
             {rfq.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitRfqOnServer(rfq.id), r => `${r.docNo} submitted and sent to ${r.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="rfq-submit">Submit</Btn>}
-            {rfq.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => { setForm({ wh: rfq.wh, due: rfq.dueDate < today() ? today() : rfq.dueDate, sups: rfq.supplierIds, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })), editId: rfq.id, editNo: rfq.docNo, version: rfq.version }); setOpen(null) }} data-testid="rfq-edit">Edit</Btn>}
+            {rfq.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => { setForm({ wh: rfq.wh, due: rfq.dueDate < today() ? today() : rfq.dueDate, sups: rfq.supplierIds, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...lineDesc({ desc: l.description }) })), editId: rfq.id, editNo: rfq.docNo, version: rfq.version }); setOpen(null) }} data-testid="rfq-edit">Edit</Btn>}
           </div>}
           {rfq.actions.includes('award') && <div className="inline-form">
             <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{!full.length && <option value="">No complete quote yet</option>}{full.map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(n(s.total))}</option>)}</WrapSelect>

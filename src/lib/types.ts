@@ -156,7 +156,9 @@ export interface CostAdjustment { date: string; sku: string; amount: number; aft
 
 export interface DocLine { sku: string; qty: number }
 /** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */
-export interface LineUnit { uom?: string; mix?: boolean }
+export interface LineUnit { uom?: string; mix?: boolean
+  /** 25 Dec (client): the item description typed on this document's line. None: the item master's. */
+  desc?: string }
 /** BRD v1.3, stream E (server mode): the tax code on a saved line, such as SR, ZR or EX. */
 export interface LineTax { tax?: string }
 export interface PostingEvent { id: string; no: string; date: string; lines: DocLine[]; wh?: string
@@ -278,7 +280,7 @@ export interface Enquiry {
 }
 export type QuoteStatus = 'Draft' | 'Awaiting approval' | 'Ready to send' | 'Sent' | 'Accepted' | 'Declined' | 'Expired' | 'Revised'
 /** 21 Dec (client): a quoted line the customer declined on accepting, in full or in part. */
-export interface QuoteDecline { lineNo: number; sku: string; qty: number; value: number; reason: string; on?: string }
+export interface QuoteDecline { lineNo: number; sku: string; desc?: string; qty: number; value: number; reason: string; on?: string }
 export interface Quotation {
   id: string; no: string; date: string; validUntil: string; customerId: string; wh: string; owner: string
   /** A quotation that was revised, or is a new version of one: every version, first to last. */
@@ -334,7 +336,7 @@ export interface Invoice {
 /** Goods a customer sends back against an invoice, with the credit note that reverses the sale. */
 export interface SalesReturn {
   id: string; no: string; creditNoteNo: string; date: string; invoiceId: string; soId?: string; customerId: string; wh: string; reason: string; by: string
-  lines: { sku: string; qty: number; price: number; cost: number }[]; net: number; vat: number; total: number
+  lines: { sku: string; qty: number; price: number; cost: number; desc?: string }[]; net: number; vat: number; total: number
   /** Phase 3: credit notes posted together in one return over several invoices share this */
   group?: string
 }
@@ -348,14 +350,14 @@ export interface CustomerPrice { id: string; /** whose price: a customer's, or e
 export type MRStatus = 'Awaiting approval' | 'Approved' | 'Rejected' | 'Partly fulfilled' | 'Fulfilled'
 export interface MaterialRequest {
   id: string; no: string; date: string; neededBy: string; wh: string; purpose: string; requestedBy: string
-  lines: { sku: string; qty: number; viaTransfer: number; viaPurchase: number }[]
+  lines: { sku: string; qty: number; viaTransfer: number; viaPurchase: number; desc?: string }[]
   status: MRStatus; approvalId?: string; transferIds: string[]; rfqIds: string[]
 }
 export type RFQStatus = 'Open' | 'Awarded' | 'Cancelled'
 export interface SupplierOffer { supplierId: string; sku: string; price: number; leadDays: number }
 export interface RFQ {
   id: string; no: string; date: string; dueDate: string; wh: string; mrId?: string; /** raised from a sales order short of stock */ soId?: string; createdBy: string
-  lines: { sku: string; qty: number }[]; supplierIds: string[]; offers: SupplierOffer[]; status: RFQStatus
+  lines: { sku: string; qty: number; desc?: string }[]; supplierIds: string[]; offers: SupplierOffer[]; status: RFQStatus
   award?: { supplierId: string; reason?: string; by: string; on: string }; poId?: string
 }
 /** A goods receipt as posted. Lines with poLineNo come from the order; the others (lineNo) are its own and billed from here. */
@@ -370,7 +372,7 @@ export interface GoodsReceiptDoc {
 
 export interface PurchaseReturn {
   id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
-  lines: { sku: string; qty: number; cost: number }[]; net: number; vat: number; total: number
+  lines: { sku: string; qty: number; cost: number; desc?: string }[]; net: number; vat: number; total: number
   /** Phase 3: returns posted together over several orders share this */
   group?: string
   /** Debit note sent to the supplier. Set off against billId when the goods were already billed. */
@@ -384,7 +386,7 @@ export interface OpeningDoc { id: string; no: string; date: string }
 export type StockPurpose = 'Material Issue' | 'Material Receipt' | 'Stock Count' | 'Damage'
 export interface StockEntry {
   id: string; no: string; date: string; purpose: StockPurpose; wh: string; account: string; reason: string; by: string; projectId?: string; projectName?: string
-  lines: { sku: string; qty: number; cost?: number; book?: number; counted?: number }[]
+  lines: { sku: string; qty: number; cost?: number; book?: number; counted?: number; desc?: string }[]
   /** Damage entries: what happened (breakage, expiry, water, theft …). */
   damageType?: string
 }

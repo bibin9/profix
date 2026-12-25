@@ -12,6 +12,7 @@ import { D, r2, parseDec, calcDocument, Decimal, r4 } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue, recordCostAdjust } from '../stock.js'
 import { me } from '../app.js'
+import { LineDesc } from '../lineDesc.js'
 import { afterDraftSave } from '../draftSwitch.js'
 import type { BuyOrder } from '../process/model.js'
 import * as proc from '../process/engine.js'
@@ -284,7 +285,7 @@ function poActions(p: Principal, o: PODoc) {
 
 const POIn = z.object({
   supplierId: z.string().min(1), wh: z.string().min(1), date: docDate, expectedDate: dateStr.nullish(), supplierRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''),
-  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), description: z.string().max(300).default(''), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false), taxCode: z.string().trim().toUpperCase().optional(),
+  lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), description: LineDesc, qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false), taxCode: z.string().trim().toUpperCase().optional(),
     // BR-42: a discount on the line, as a percentage or an amount (not both); BR-38: the unit the quantity was entered in
     discountPct: pctIn.optional(), discount: decIn('Discount', 2, false).optional(), uom: z.string().trim().max(20).nullish(), mix: z.boolean().optional() })).min(1).max(500),
   // BR-42: a discount on the whole order, in the order's money, spread over the lines by their net
@@ -952,8 +953,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         // units billed before they arrived at what was billed (15 Dec 3.1), or at the cost an Admin entered (2.3)
         const c = await receiveCost(tx, p.companyId, id, l, l.take, l.given)
         const r = await stockIn(tx, doc, { sku: l.sku, wh: o.wh, qty: l.take, unitCost: c.unitCost, kind: 'receipt', newStock: true, batches: l.batches })
-        await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-          [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), c.unitCost.toFixed(4), r.value.toFixed(2), id, l.uom, D(l.uomFactor).toFixed(6), !!l.uomMix])
+        await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+          [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), c.unitCost.toFixed(4), r.value.toFixed(2), id, l.uom, D(l.uomFactor).toFixed(6), !!l.uomMix, l.description])
         await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
         credits.push(...receiveLines(r.value, c, o.supplierId))
@@ -988,7 +989,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       poIds: z.array(z.string().min(1)).max(50).optional(),
       lines: z.array(z.object({
         poId: z.string().optional(), lineNo: z.number().int().positive().optional(), sku: z.string().trim().optional(), qty: decIn('Quantity', 4, true),
-        unitCost: decIn('Cost', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(), description: z.string().max(300).default(''),
+        unitCost: decIn('Cost', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(), description: LineDesc,
         batches: z.array(BatchInZ).max(200).optional(), uom: z.string().trim().max(20).nullish(),
       })).min(1).max(500),
       landed: LandedOnReceiptZ,
@@ -1050,7 +1051,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           const unit = l.uom ? await lineUnitOf(tx, p.companyId, pl.sku, l.uom) : { uom: pl.uom, factor: D(pl.uomFactor), mix: pl.uomMix }
           // 16 Dec 2.3: a cost other than the order's is for an Admin only
           checkReceiptCost(p, pl, l.unitCost)
-          rows.push({ po: x, poLine: pl, given: l.unitCost, sku: pl.sku, qty: l.qty, cost: D(pl.netUnit), stock: true, taxCode: pl.taxCode, description: pl.description || pl.name, batches: l.batches, unit })
+          rows.push({ po: x, poLine: pl, given: l.unitCost, sku: pl.sku, qty: l.qty, cost: D(pl.netUnit), stock: true, taxCode: pl.taxCode, description: l.description || pl.description, batches: l.batches, unit })
         } else {
           if (!l.sku) throw badRequest('Each line needs an order line or an item.')
           const it = (await tx.query<{ name: string; tax_code: string; kind: string; active: boolean; decimals: number; has_variants: boolean; std_cost: string }>(
@@ -1093,8 +1094,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
           costTotal = costTotal.plus(value)
         }
         if (l.poLine) {
-          await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor, uom_mix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-            [p.companyId, rid, l.poLine.lineNo, l.sku, l.qty.toFixed(4), l.cost.toFixed(4), value.toFixed(2), l.po!.id, l.unit.uom, l.unit.factor.toFixed(6), !!l.unit.mix])
+          await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+            [p.companyId, rid, l.poLine.lineNo, l.sku, l.qty.toFixed(4), l.cost.toFixed(4), value.toFixed(2), l.po!.id, l.unit.uom, l.unit.factor.toFixed(6), !!l.unit.mix, l.description])
           await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, l.po!.id, l.poLine.lineNo, l.qty.toFixed(4)])
         } else {
           own += 1
@@ -1148,9 +1149,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const sid = base?.supplier_id ?? q.supplierId
       if (!sid) throw badRequest('Choose the supplier.')
       const rows = (await tx.query<{ poId: string; docNo: string; date: string; expected: string | null; status: string; wh: string; whName: string; branchId: string; currency: string | null
-        lineNo: number; sku: string; name: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean; transit: string }>(
+        lineNo: number; sku: string; name: string; description: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean; transit: string }>(
         `SELECT o.id AS "poId", o.doc_no AS "docNo", to_char(o.doc_date,'YYYY-MM-DD') AS date, to_char(o.expected_date,'YYYY-MM-DD') AS expected, o.status, o.wh, w.name AS "whName",
-                o.branch_id AS "branchId", o.currency, l.line_no AS "lineNo", l.sku, i.name, l.qty, l.received_qty AS received, l.qty - l.received_qty AS "toReceive",
+                o.branch_id AS "branchId", o.currency, l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.received_qty AS received, l.qty - l.received_qty AS "toReceive",
                 l.uom, l.uom_factor AS "uomFactor", l.net_unit AS "netUnit", COALESCE(i.batch_tracked, false) AS "batchTracked", COALESCE(i.has_expiry, false) AS "hasExpiry", l.transit_qty AS transit
            FROM purchase_order o JOIN purchase_order_line l ON l.company_id=o.company_id AND l.po_id=o.id
            JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
@@ -1215,7 +1216,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       lines: z.array(z.object({
         poLineNo: z.number().int().positive().optional(), poId: z.string().optional(), sku: z.string().trim().optional(),
         // a goods receipt line that is not on an order (a receipt without one, or an item the order did not have)
-        receiptId: z.string().optional(), receiptLineNo: z.number().int().positive().optional(), batches: z.array(BatchInZ).max(200).optional(), account: z.string().optional(), description: z.string().max(300).default(''),
+        receiptId: z.string().optional(), receiptLineNo: z.number().int().positive().optional(), batches: z.array(BatchInZ).max(200).optional(), account: z.string().optional(), description: LineDesc,
         qty: decIn('Quantity', 4, true).default(D(1)), unitPrice: decIn('Unit price', 4, false).optional(), taxCode: z.string().trim().toUpperCase().optional(),
         costCentre: z.string().trim().max(40).nullish(),
         // BR-42: the supplier's actual discount on the line (a percentage or an amount). Left out on an order line: the
@@ -1321,7 +1322,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           else if (ordered.isZero()) discount = D(0)
           else if (up.eq(pl.unitPrice) && !ownDoc) discount = Decimal.max(0, r2(l.qty.mul(up)).minus(r2(l.qty.mul(pl.netUnit))))
           else discount = r2(r2(l.qty.mul(up)).mul(ordered).div(r2(D(pl.qty).mul(pl.unitPrice))))
-          prepared.push({ poLine: pl, poDoc: x, description: l.description || pl.name, qty: l.qty, unitPrice: up, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode),
+          prepared.push({ poLine: pl, poDoc: x, description: l.description || pl.description || pl.name, qty: l.qty, unitPrice: up, tax: await purchaseTax(tx, p.companyId, s.vat_treatment, l.taxCode ?? pl.taxCode, pl.taxCode),
             discount, discountPct: l.discountPct !== undefined || l.discount !== undefined ? pctOf(l) : pl.discountPct && D(pl.discountPct).gt(0) && D(pl.docDiscount).isZero() ? D(pl.discountPct) : null,
             unit: l.uom ? await lineUnitOf(tx, p.companyId, pl.sku, l.uom) : { uom: pl.uom, factor: D(pl.uomFactor), mix: pl.uomMix } })
         } else if (l.sku) {

@@ -1,3 +1,5 @@
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
@@ -112,6 +114,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
     customerId: ex?.customerId ?? d.customers.find(c => !c.internal && c.id !== 'c-walkin')?.id ?? '', supplierId: ex?.supplierId ?? d.suppliers.find(s => !s.internal)?.id ?? '',
     account: ex?.account ?? '6100', net: String(ex?.net ?? ''), supplierRef: ex?.supplierRef ?? '' })
   const [lines, setLines] = useState<RecurLine[]>(ex?.lines ?? [{ description: '', qty: 1, price: 0 }])
+  const rateFor = useItemRate('sell', f.customerId)
   const [jl, setJl] = useState<{ account: string; debit: number; credit: number }[]>(ex?.journal ?? [{ account: '6700', debit: 0, credit: 0 }, { account: '1450', debit: 0, credit: 0 }])
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
   // client notes 17 Dec (6.5): with an end date the preview lists every date up to it (12 monthly dates for a year)
@@ -147,10 +150,10 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
         </div>
         {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr>{server && <th>Item or service</th>}<th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">Amount</th><th aria-label="Remove" /></tr></thead><tbody>
           {lines.map((l, i) => <tr key={i}>
-            {server && <td><MasterSelect kind="item" newOnServer noOpen value={l.sku ?? ''} onChange={v => { const it = d.items.find(x => x.sku === v); setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: v, description: x.description || it?.name || '', price: x.price || it?.price || 0 } : x)) }} testid={`rec-item-${i}`}><option value="">Choose…</option>{sellable.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>}
+            {server && <td><MasterSelect kind="item" newOnServer noOpen value={l.sku ?? ''} onChange={v => { const it = d.items.find(x => x.sku === v); setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: v, description: x.description || it?.description || it?.name || '', price: x.price || it?.price || 0 } : x)) }} testid={`rec-item-${i}`}><option value="">Choose…</option>{sellable.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>}
             <td><input value={l.description} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} placeholder="e.g. Monthly maintenance visit" aria-label={`Line ${i + 1}`} data-testid={`rec-line-${i}`} style={{ width: '100%' }} /></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: Number(e.target.value) } : x))} aria-label={`Quantity ${i + 1}`} /></td>
-            <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.price || ''} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))} aria-label={`Price ${i + 1}`} data-testid={`rec-price-${i}`} /></td>
+            <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.price || ''} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))} aria-label={`Price ${i + 1}`} data-testid={`rec-price-${i}`} /><WithTax sku={l.sku || String(i + 1)} excl={l.price || undefined} rate={rateFor(l.sku ?? '')} onExcl={v => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: v } : x))} testid={`rec-price-tax-${i}`} /></td>
             <td className="num">{fmtAED(l.qty * l.price)}</td>
             <td>{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label="Remove line"><Trash2 size={14} /></button>}</td>
           </tr>)}

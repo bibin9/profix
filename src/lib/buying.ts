@@ -30,7 +30,7 @@ export function createMR(d: Data, p: { wh: string; neededBy: string; purpose: st
   if (p.neededBy < date) fail('The needed-by date cannot be in the past.')
   const mr: MaterialRequest = {
     id: uid('mr'), no: nextNo(d, 'MR'), date, neededBy: p.neededBy, wh: p.wh, purpose: p.purpose.trim(), requestedBy: userId,
-    lines: lines.map(l => ({ sku: l.sku, qty: l.qty, viaTransfer: 0, viaPurchase: 0 })), status: 'Awaiting approval', transferIds: [], rfqIds: [],
+    lines: (lines as { sku: string; qty: number; desc?: string }[]).map(l => ({ sku: l.sku, qty: l.qty, viaTransfer: 0, viaPurchase: 0, ...(l.desc ? { desc: l.desc } : {}) })), status: 'Awaiting approval', transferIds: [], rfqIds: [],
   }
   d.materialRequests.push(mr)
   audit(d, userId, mr.id, mr.no, 'Created', `${mr.lines.length} item(s) for ${whName(d, mr.wh)}`)
@@ -167,7 +167,7 @@ export function awardRFQ(d: Data, rfqId: string, supplierId: string, reason: str
   if (c.best && c.best !== supplierId && !reason.trim()) fail(`${s.name} is not the lowest offer. Give a reason for choosing them.`)
   const po = createPOWithApproval(d, {
     supplierId, wh: rfq.wh, expected: addDays(today(), Math.max(1, s.lead)), note: `From ${rfq.no}${reason.trim() ? ` · ${reason.trim()}` : ''}`,
-    lines: rfq.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: c.offer(supplierId, l.sku)!.price })),
+    lines: rfq.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: c.offer(supplierId, l.sku)!.price, ...(l.desc ? { desc: l.desc } : {}) })),
   }, userId)
   rfq.status = 'Awarded'; rfq.poId = po.id
   rfq.award = { supplierId, reason: reason.trim() || undefined, by: userId, on: today() }
@@ -188,7 +188,7 @@ export function returnable(d: Data, poId: string) {
   const po = d.pos.find(p => p.id === poId) ?? fail('Purchase order not found.')
   return po.lines.map(l => {
     const back = d.purchaseReturns.filter(r => r.poId === poId).reduce((s, r) => s + (r.lines.find(x => x.sku === l.sku)?.qty ?? 0), 0)
-    return { sku: l.sku, cost: l.cost, received: l.received, returned: back, left: l.received - back }
+    return { sku: l.sku, desc: l.desc, cost: l.cost, received: l.received, returned: back, left: l.received - back }
   })
 }
 export function createPurchaseReturn(d: Data, p: { poId: string; lines: { sku: string; qty: number }[]; reason: string; date?: string }, userId: string): PurchaseReturn {
@@ -205,7 +205,7 @@ export function createPurchaseReturn(d: Data, p: { poId: string; lines: { sku: s
     if (l.qty > onHand) fail(`Only ${notBelowZero(onHand)} × ${l.sku} on hand in ${whName(d, po.wh)}.`)
   }
   const date = p.date ?? today()
-  const withCost = lines.map(l => ({ sku: l.sku, qty: l.qty, cost: can.find(x => x.sku === l.sku)!.cost }))
+  const withCost = lines.map(l => ({ sku: l.sku, qty: l.qty, cost: can.find(x => x.sku === l.sku)!.cost, desc: can.find(x => x.sku === l.sku)!.desc }))
   // an overseas supplier charged no VAT (reverse charge), so its debit note carries none either
   const overseas = d.suppliers.find(s => s.id === po.supplierId)?.vatTreatment === 'overseas'
   const net = round2(withCost.reduce((s, l) => s + l.qty * l.cost, 0)), vat = overseas ? 0 : round2(net * VAT_RATE), total = round2(net + vat)
