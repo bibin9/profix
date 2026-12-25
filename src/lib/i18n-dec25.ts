@@ -42,4 +42,13 @@ export const DEC25_AR: Record<string, string> = {
   'Merged on': 'تاريخ الدمج', 'CT registration number': 'رقم تسجيل ضريبة الشركات', 'TIN': 'رقم التعريف الضريبي', 'Peppol ID': 'معرّف Peppol', 'Agency Name': 'اسم الجهة', 'Agency ID': 'معرّف الجهة', 'Legal Agency Identifier': 'المعرّف القانوني للجهة',
   'UAE, VAT registered': 'الإمارات، مسجل في ضريبة القيمة المضافة', 'UAE, not VAT registered': 'الإمارات، غير مسجل في ضريبة القيمة المضافة', 'UAE, designated zone': 'الإمارات، منطقة محددة', 'Outside UAE': 'خارج الإمارات',
   'rate kept from the order': 'السعر محفوظ من الأمر', 'rate kept from the quotation': 'السعر محفوظ من عرض السعر',
+  // Edit on branches, warehouses, projects and timesheets
+  'Edit branch': 'تعديل الفرع', 'Edit warehouse': 'تعديل المستودع', 'Edit project': 'تعديل المشروع', 'Edit time': 'تعديل الساعات',
+  'This record was not found.': 'لم يُعثر على هذا السجل.', '{name} saved.': 'حُفظ {name}.', 'Hours saved.': 'حُفظت الساعات.',
+  'The code does not change, because saved documents carry it.': 'لا يتغير الرمز لأن المستندات المحفوظة تحمله.',
+  'A warehouse stays in its branch, because its stock and postings are already there.': 'يبقى المستودع في فرعه لأن مخزونه وقيوده مسجلة فيه.',
+  'Already used on its estimate, invoices or stock entries, so it stays.': 'مستخدم في تقديره أو فواتيره أو قيود مخزونه، لذا يبقى كما هو.',
+  'Used for the hours not yet invoiced.': 'يُستخدم للساعات التي لم تُفوتر بعد.', 'From a check-in, so it stays.': 'من تسجيل حضور، لذا يبقى كما هو.',
+  "This project can't be changed: it is completed, or in a branch you do not work in.": 'لا يمكن تعديل هذا المشروع: فهو مكتمل، أو في فرع لا تعمل فيه.',
+  "These hours can't be changed: they are invoiced, came from a site muster, or their project is not open.": 'لا يمكن تعديل هذه الساعات: فقد فُوترت، أو جاءت من كشف حضور الموقع، أو أن مشروعها غير مفتوح.',
 }

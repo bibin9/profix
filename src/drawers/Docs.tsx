@@ -272,7 +272,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       </Actions>}>
       <div className="profile" data-testid="profile">
       {server && <MasterApproval kind="item" id={it.sku} />}
-      {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul>{can('inventory', 'create') && <button type="button" className="link" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button>}</div> })()}
+      {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul>{can('inventory', 'create') && <button type="button" className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button>}</div> })()}
       <Section title="Details"><FactGroups groups={facts} testid="item-details" /></Section>
       {!it.kind && <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
         <table className="dt" data-testid="item-stock-table">

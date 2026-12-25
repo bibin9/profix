@@ -79,7 +79,7 @@ export function ApproversBody({ setup, onSaved }: { setup: Setup; onSaved: () =>
     <Section title={<><Users size={15} aria-hidden /> {tx('Approver groups')}</>} actions={!ro && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setPop('new')} data-testid="ps-group-new">{tx('New group')}</Btn>}>
       {!setup.groups.length ? <p className="small muted">{tx('No groups yet. A group is a named list of people, for example a committee where any two must agree.')}</p> : <ul className="ps-list" data-testid="ps-group-list">{setup.groups.map(g => <li key={g.id} className={g.active ? '' : 'off'}>
         <div><b>{g.name}</b> {!g.active && <Badge tone="neutral">{tx('Off')}</Badge>}<div className="small">{g.members.map(m => setup.users.find(u => u.id === m)?.name ?? tx('a former user')).join(listComma())}</div></div>
-        {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={tf('Edit {name}', { name: g.name })} onClick={() => setPop(g)} data-testid={`ps-group-edit-${g.name}`}><Pencil size={15} /></button></span>}</li>)}</ul>}
+        {!ro && <span className="ps-row-acts"><button className="btn btn-sm btn-edit" aria-label={tf('Edit {name}', { name: g.name })} onClick={() => setPop(g)} data-testid={`ps-group-edit-${g.name}`}><Pencil size={15} /></button></span>}</li>)}</ul>}
     </Section>
     {pop && <GroupPop group={pop === 'new' ? undefined : pop} setup={setup} onClose={() => setPop(null)} onSaved={async () => { setPop(null); await onSaved() }} />}
   </>

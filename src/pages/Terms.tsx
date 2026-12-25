@@ -145,7 +145,7 @@ export function PaymentTermsPage() {
       <Section title="Terms">
         <div data-testid="pt-list"><DataTable compact cols={[
           { key: 'name', label: 'Name' }, { key: 'lines', label: 'Instalments' }, { key: 'used', label: 'Default for' },
-          { key: 'act', label: '', noSort: true, noCsv: true, render: r => canEdit ? <><button className="link small" onClick={() => { const x = terms.find(y => y.id === r._id)!; setEdit({ id: x.id, name: x.name, lines: x.lines.map(l => ({ ...l })) }) }}>Edit</button>{server && <> <DeleteRecord lazy type="payment_terms" id={String(r._id)} /></>}</> : null },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => canEdit ? <><button className="btn btn-sm btn-edit" onClick={() => { const x = terms.find(y => y.id === r._id)!; setEdit({ id: x.id, name: x.name, lines: x.lines.map(l => ({ ...l })) }) }}>Edit</button>{server && <> <DeleteRecord lazy type="payment_terms" id={String(r._id)} /></>}</> : null },
         ]} rows={terms.map(x => ({ _id: x.id, name: x.name, lines: x.lines.map(l => `${l.pct}% ${l.days ? `at ${l.days} days` : 'on invoice'}`).join(' · '), used: usedBy(x.id).join(', ') || '—' }))} empty="No payment terms yet." /></div>
         {canEdit && <div className="inline-form" data-testid="pt-assign">
           <label className="tf"><span>Give</span><select value={who.kind} onChange={e => { const k = e.target.value as 'customer' | 'supplier'; setWho({ ...who, kind: k, partyId: (k === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers.filter(s => !s.internal))[0]?.id ?? '' }) }}><option value="customer">customer</option><option value="supplier">supplier</option></select></label>

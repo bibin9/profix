@@ -5,7 +5,7 @@ import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
 import { AMENDABLE, PostedAmend } from './PostedDelete'
 import { pageIcon } from './PageIcon'
-import { BarChart3, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
+import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
 import { getLang, t, tStatus } from '../lib/i18n'
@@ -25,6 +25,11 @@ import { FootSaving } from './footSaving'
 import { isFromLink, isMissingTitle, NOT_AVAILABLE, NOT_ON_SERVER, panelHref } from '../lib/panelLink'
 import { SERVER } from '../lib/server'
 
+/** Every Edit button has one look on every screen: the theme colour, never white. It goes by the pencil or by the word, so a
+ *  new Edit button gets it too (25 Dec). */
+export const isEditButton = (icon: ReactNode, label?: ReactNode): boolean =>
+  (isValidElement(icon) && icon.type === Pencil) || (typeof label === 'string' && (/^Edit\b/.test(label) || label === t('Edit')))
+
 export function Btn({ variant = 'default', size, icon, children, className, perm, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'link'; size?: 'sm'; icon?: ReactNode; perm?: [ModuleId, PermAction] }) {
   const { can, role, server, busy } = useApp()
   const foot = useContext(FootSaving)
@@ -42,7 +47,7 @@ export function Btn({ variant = 'default', size, icon, children, className, perm
   if (denied && server) return null
   const { onClick } = rest
   return <button type="button" {...rest} onClick={e => { markPressed(token); onClick?.(e) }} aria-busy={waiting || undefined} disabled={rest.disabled || denied || waiting} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title}
-    className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', denied && 'btn-denied', mine && 'btn-busy', className)}>{mine
+    className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', denied && 'btn-denied', mine && 'btn-busy', variant !== 'danger' && isEditButton(icon, children) && 'btn-edit', className)}>{mine
       ? <><span className="btn-spin" aria-hidden data-testid="btn-spinner" /><span role="status">{t(busyLabel(typeof children === 'string' ? children : undefined))}</span></>
       : <>{icon}{typeof children === 'string' ? t(children) : children}</>}</button>
 }

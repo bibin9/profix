@@ -39,7 +39,7 @@ export function PartyAddresses({ side, id }: { side: Side; id: string }) {
           <MapPin size={15} aria-hidden />
           <div><b>{a.label}</b> {a.defaultDelivery && a.active && <Badge tone="green">Default delivery</Badge>} {!a.active && <Badge tone="amber">Inactive</Badge>}
             <div className="small">{place(a)}</div>{(a.contact || a.phone) && <div className="muted small">{[a.contact, a.phone].filter(Boolean).join(' · ')}</div>}</div>
-          {may && <button type="button" className="link small" onClick={() => setEdit(a)} aria-label={tf('Edit {name}', { name: a.label })} data-testid={`addr-edit-${a.label}`}><Pencil size={13} /> {t('Edit')}</button>}
+          {may && <button type="button" className="btn btn-sm btn-edit" onClick={() => setEdit(a)} aria-label={tf('Edit {name}', { name: a.label })} data-testid={`addr-edit-${a.label}`}><Pencil size={13} /> {t('Edit')}</button>}
         </li>)}</ul>}
     </div>
     {/* over the whole window, not only the panel's body */}

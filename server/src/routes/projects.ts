@@ -22,16 +22,23 @@ const SERVICE_SKU = 'PRJ-SERVICE'
 const seesCost = (p: Principal) => can(p, 'finance', 'view') || can(p, 'hr', 'view')
 
 interface PRow { id: string; no: string; name: string; customerId: string; customerName: string; branchId: string; branchName: string; managerId: string | null; managerName: string | null
-  start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string; status: 'Open' | 'On hold' | 'Completed' }
+  start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string; status: 'Open' | 'On hold' | 'Completed'
+  /** changes with every save: an edit made on an older copy is refused */ rev: string; /** what can no longer change on it */ locks: ('customer' | 'branch' | 'billing')[] }
 interface TRow { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string }
-interface ERow { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string }
+interface ERow { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string
+  rev: string; /** the check-in or site muster the hours came from */ source: 'checkin' | 'muster' | null }
 
 async function projects(tx: Tx, p: Principal, id?: string): Promise<PRow[]> {
   const r = (await tx.query<PRow>(
     `SELECT j.id, j.doc_no AS no, j.name, j.customer_id AS "customerId", c.name AS "customerName", j.branch_id AS "branchId", b.name AS "branchName", j.manager_id AS "managerId", e.name AS "managerName",
-            to_char(j.start_date,'YYYY-MM-DD') AS start, to_char(j.end_date,'YYYY-MM-DD') AS "end", j.billing, j.rate, j.contract_value AS "contractValue", j.budget_cost AS "budgetCost", j.status
+            to_char(j.start_date,'YYYY-MM-DD') AS start, to_char(j.end_date,'YYYY-MM-DD') AS "end", j.billing, j.rate, j.contract_value AS "contractValue", j.budget_cost AS "budgetCost", j.status, j.xmin::text AS rev,
+            array_remove(ARRAY[CASE WHEN x.billed OR x.quoted THEN 'customer' END, CASE WHEN x.billed OR x.goods THEN 'branch' END, CASE WHEN x.billed OR x.quoted THEN 'billing' END], NULL) AS locks
        FROM project j JOIN party c ON c.company_id=j.company_id AND c.id=j.customer_id JOIN branch b ON b.company_id=j.company_id AND b.id=j.branch_id
        LEFT JOIN employee e ON e.company_id=j.company_id AND e.id=j.manager_id
+       CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM project_bill k WHERE k.company_id=j.company_id AND k.project_id=j.id)
+                                  OR EXISTS (SELECT 1 FROM posting_draft d WHERE d.company_id=j.company_id AND d.path='/projects/' || j.id || '/bill' AND d.status IN ('draft','submitting')) AS billed,
+                                  EXISTS (SELECT 1 FROM estimate q WHERE q.company_id=j.company_id AND q.project_id=j.id) AS quoted,
+                                  EXISTS (SELECT 1 FROM stock_adjustment a WHERE a.company_id=j.company_id AND a.project_id=j.id) AS goods) x
       WHERE j.company_id=$1 AND ($2::text IS NULL OR j.id=$2) ORDER BY j.doc_no DESC`, [p.companyId, id ?? null])).rows
   return r.filter(x => canBranch(p, x.branchId))
 }
@@ -47,7 +54,8 @@ async function entries(tx: Tx, companyId: string, ids: string[], from?: string):
   if (!ids.length) return []
   return (await tx.query<ERow>(
     `SELECT x.id, x.project_id AS "projectId", x.task_id AS "taskId", t.title AS "taskTitle", x.emp_id AS "empId", e.name AS "empName", to_char(x.work_date,'YYYY-MM-DD') AS date, x.hours, x.billable, x.note,
-            x.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", round((e.basic + e.housing + e.transport + e.other) / 208, 2)::text AS hourly
+            x.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", round((e.basic + e.housing + e.transport + e.other) / 208, 2)::text AS hourly, x.xmin::text AS rev,
+            CASE WHEN EXISTS (SELECT 1 FROM muster_line m WHERE m.company_id=x.company_id AND m.time_entry_id=x.id) THEN 'muster' WHEN EXISTS (SELECT 1 FROM checkin k WHERE k.company_id=x.company_id AND k.time_entry_id=x.id) THEN 'checkin' END AS source
        FROM time_entry x JOIN employee e ON e.company_id=x.company_id AND e.id=x.emp_id
        LEFT JOIN project_task t ON t.company_id=x.company_id AND t.id=x.task_id LEFT JOIN sales_invoice v ON v.company_id=x.company_id AND v.id=x.invoice_id
       WHERE x.company_id=$1 AND x.project_id = ANY($2) AND ($3::date IS NULL OR x.work_date >= $3) ORDER BY x.work_date DESC, x.created_at DESC`, [companyId, ids, from ?? null])).rows
@@ -90,6 +98,7 @@ function summarise(p: Principal, pr: PRow, ts: TRow[], es: ERow[], bs: Awaited<R
 }
 function actions(p: Principal, s: ReturnType<typeof summarise>, openTasks: number) {
   const a: string[] = []
+  if (s.status !== 'Completed' && can(p, 'projects', 'create')) a.push('edit')
   if (s.status !== 'Open') { if (can(p, 'projects', 'post') && s.status === 'On hold') a.push('reopen'); return a }
   if (can(p, 'projects', 'create')) a.push('add_task', 'log_time')
   if (screenCan(p.perms, 'inventory:entries', 'post')) a.push('issue')
@@ -139,7 +148,7 @@ export async function projectRoutes(app: FastifyInstance) {
       const rows = ps.map(x => { const s = summarise(p, x, ts, es, bs, ms); return { ...s, actions: actions(p, s, ts.filter(t => t.projectId === x.id && t.status !== 'Done').length) } })
       const cost = seesCost(p), stockCost = seesStockCost(p)
       const from = q.from ?? '0000-01-01'
-      return { rows, tasks: ts, entries: es.filter(e => e.date >= from).map(e => ({ ...e, hourly: cost ? e.hourly : null })),
+      return { rows, tasks: ts, entries: es.filter(e => e.date >= from).map(e => ({ ...e, hourly: cost ? e.hourly : null, canEdit: can(p, 'projects', 'create') && !e.invoiceId && e.source !== 'muster' && ps.find(x => x.id === e.projectId)?.status === 'Open' })),
         materials: ms.map(m => stockCost ? m : { ...m, value: null, lines: m.lines.map(l => ({ ...l, value: null })) }), employees: await emps(tx, p.companyId),
         canCreate: can(p, 'projects', 'create'), canPost: can(p, 'projects', 'post'), seesCost: cost,
         // a role that may start a project but has no customer list of its own (HR, for a site muster) still picks the customer
@@ -176,6 +185,44 @@ export async function projectRoutes(app: FastifyInstance) {
         [p.companyId, id, no, b.name, b.customerId, b.branchId, b.managerId || null, b.start, b.end, b.billing, b.billing === 'time' ? rate.toFixed(2) : '0', b.billing === 'fixed' ? value.toFixed(2) : '0', budget.toFixed(2), p.userId])
       await audit(tx, p, 'create', 'project', id, null, { no, name: b.name, billing: b.billing }, req.ip)
       return { id, no }
+    })
+  })
+
+  /** Change a project that is not completed. Once it is billed its customer, branch and billing stay as the invoices have them;
+   *  the contract can't go below what is billed. The budget is left alone for a role that may not see it. */
+  app.put('/projects/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'projects', 'create')
+    const { id } = req.params as { id: string }
+    const b = ProjectIn.extend({ budgetCost: optAmount.optional(), rev: z.string().max(40) }).parse(req.body)
+    const rate = parseDecIn(b.rate, 'Rate', { min: 0, dp: 2 }), value = parseDecIn(b.contractValue, 'Contract value', { min: 0, dp: 2 })
+    if (b.end < b.start) throw badRequest('The end date is before the start.')
+    if (b.billing === 'time' && !rate.gt(0)) throw badRequest('Enter the hourly rate charged to the customer.')
+    if (b.billing === 'fixed' && !value.gt(0)) throw badRequest('Enter the contract value.')
+    return withCompany(db, p.companyId, async tx => {
+      const pr = await lockProject(tx, p, id)
+      if (pr.status === 'Completed') throw conflict(`${pr.no} is completed.`)
+      if (pr.rev !== b.rev) throw conflict(`${pr.no} was changed by someone else since you opened it. Open it again to see the latest.`)
+      checkFields(b, pr, { name: 'name' })
+      const kept = (what: PRow['locks'][number], changed: boolean, label: string) => { if (changed && pr.locks.includes(what)) throw conflict(`The ${label} of ${pr.no} can no longer change: it is already used on its estimate, invoices or stock entries.`) }
+      kept('customer', b.customerId !== pr.customerId, 'customer'); kept('branch', b.branchId !== pr.branchId, 'branch'); kept('billing', b.billing !== pr.billing, 'billing')
+      if (b.customerId !== pr.customerId) await customer(tx, p.companyId, b.customerId)
+      if (b.branchId !== pr.branchId) {
+        requireBranch(p, b.branchId)
+        if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2 AND active', [p.companyId, b.branchId])).rowCount) throw badRequest('Choose an active branch.')
+      }
+      if (b.managerId && b.managerId !== pr.managerId) await employee(tx, p.companyId, b.managerId)
+      const first = (await tx.query<{ d: string | null }>(`SELECT to_char(min(work_date),'YYYY-MM-DD') AS d FROM time_entry WHERE company_id=$1 AND project_id=$2`, [p.companyId, id])).rows[0]!.d
+      if (first && b.start > first) throw badRequest(`Time was logged on ${first}, so the project can't start after that day.`)
+      const billed = D((await tx.query<{ n: string }>('SELECT COALESCE(sum(net),0)::text AS n FROM project_bill WHERE company_id=$1 AND project_id=$2', [p.companyId, id])).rows[0]!.n)
+      if (b.billing === 'fixed' && value.lt(billed)) throw conflict(`AED ${billed.toFixed(2)} of the contract is already billed, so its value can't be less.`)
+      const budget = seesCost(p) && b.budgetCost !== undefined ? parseDecIn(b.budgetCost, 'Cost budget', { min: 0, dp: 2 }).toFixed(2) : pr.budgetCost
+      const next = { name: b.name, customerId: b.customerId, branchId: b.branchId, managerId: b.managerId || null, start: b.start, end: b.end, billing: b.billing, rate: b.billing === 'time' ? rate.toFixed(2) : '0.00', contractValue: b.billing === 'fixed' ? value.toFixed(2) : '0.00', budgetCost: budget }
+      await tx.query(`UPDATE project SET name=$3, customer_id=$4, branch_id=$5, manager_id=$6, start_date=$7, end_date=$8, billing=$9, rate=$10, contract_value=$11, budget_cost=$12 WHERE company_id=$1 AND id=$2`,
+        [p.companyId, id, next.name, next.customerId, next.branchId, next.managerId, next.start, next.end, next.billing, next.rate, next.contractValue, next.budgetCost])
+      const was = Object.fromEntries(Object.keys(next).map(k => [k, pr[k as keyof typeof next]]))
+      await audit(tx, p, 'update', 'project', id, was, next, req.ip)
+      return { id, no: pr.no }
     })
   })
 
@@ -258,6 +305,46 @@ export async function projectRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO time_entry (company_id, id, project_id, task_id, emp_id, work_date, hours, billable, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [p.companyId, id, b.projectId, b.taskId || null, b.empId, b.date, hours.toFixed(2), b.billable, b.note.trim(), p.userId])
       await audit(tx, p, 'create', 'time_entry', id, null, { project: pr.no, emp: e.name, date: b.date, hours: hours.toFixed(2) }, req.ip)
+      return { id, hours: hours.toFixed(2) }
+    })
+  })
+
+  /** Correct hours not yet invoiced, on an open project. Hours from a site muster are corrected on the muster; hours from a check-in keep its person and day. */
+  app.put('/timesheets/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'projects', 'create')
+    const { id } = req.params as { id: string }
+    const b = TimeIn.extend({ rev: z.string().max(40) }).parse(req.body)
+    const hours = parseDecIn(b.hours, 'Hours', { min: 0, dp: 2 })
+    if (!hours.gt(0) || hours.gt(16)) throw badRequest('Hours must be between 0 and 16.')
+    if (b.date > today()) throw badRequest('Time cannot be logged for a future day.')
+    return withCompany(db, p.companyId, async tx => {
+      const at = (await tx.query<{ project_id: string }>('SELECT project_id FROM time_entry WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      if (!at) throw notFound('Timesheet entry')
+      // both projects are locked in one order, so two people moving hours between them cannot wait on each other
+      const held = new Map<string, PRow>()
+      for (const x of [...new Set([at.project_id, b.projectId])].sort()) held.set(x, await lockProject(tx, p, x))
+      const e0 = (await entries(tx, p.companyId, [at.project_id])).find(x => x.id === id)
+      if (!e0 || e0.rev !== b.rev) throw conflict('These hours were changed by someone else since you opened them. Open them again to see the latest.')
+      if (e0.invoiceId) throw conflict(`These hours are on invoice ${e0.invoiceNo}, so they can't be changed.`)
+      if (e0.source === 'muster') throw conflict('These hours came from a site muster. Reopen the muster to correct them.')
+      if (e0.source === 'checkin' && (b.empId !== e0.empId || b.date !== e0.date)) throw conflict('These hours came from a check-in, so the person and the day stay as they are.')
+      for (const pr of held.values()) if (pr.status !== 'Open') throw conflict(`${pr.no} is ${pr.status.toLowerCase()}: its hours can no longer be changed.`)
+      const pr = held.get(b.projectId)!
+      if (b.date < pr.start) throw badRequest(`${pr.no} starts on ${pr.start}.`)
+      const name = b.empId === e0.empId ? e0.empName : (await employee(tx, p.companyId, b.empId)).name
+      if (b.taskId) {
+        const t = (await tx.query<{ project_id: string; status: string }>('SELECT project_id, status FROM project_task WHERE company_id=$1 AND id=$2', [p.companyId, b.taskId])).rows[0]
+        if (!t || t.project_id !== b.projectId) throw badRequest('That task belongs to another project.')
+        if (t.status === 'To do') await tx.query(`UPDATE project_task SET status='In progress' WHERE company_id=$1 AND id=$2`, [p.companyId, b.taskId])
+      }
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`timesheet:${p.companyId}:${b.empId}:${b.date}`])
+      const day = D((await tx.query<{ h: string }>('SELECT COALESCE(sum(hours),0)::text AS h FROM time_entry WHERE company_id=$1 AND emp_id=$2 AND work_date=$3 AND id<>$4', [p.companyId, b.empId, b.date, id])).rows[0]!.h)
+      if (day.plus(hours).gt(16)) throw conflict(`${name} already has ${day.toFixed()} hours on ${b.date}. A day cannot exceed 16.`)
+      await tx.query('UPDATE time_entry SET project_id=$3, task_id=$4, emp_id=$5, work_date=$6, hours=$7, billable=$8, note=$9 WHERE company_id=$1 AND id=$2',
+        [p.companyId, id, b.projectId, b.taskId || null, b.empId, b.date, hours.toFixed(2), b.billable, b.note.trim()])
+      await audit(tx, p, 'update', 'time_entry', id, { project: held.get(e0.projectId)!.no, emp: e0.empName, date: e0.date, hours: e0.hours, task: e0.taskTitle, billable: e0.billable, note: e0.note },
+        { project: pr.no, emp: name, date: b.date, hours: hours.toFixed(2), billable: b.billable, note: b.note.trim() }, req.ip)
       return { id, hours: hours.toFixed(2) }
     })
   })
