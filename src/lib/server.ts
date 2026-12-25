@@ -1699,15 +1699,9 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-<<<<<<< HEAD
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string }[]; fx?: DFx; costCentre?: string; payIntent?: string }) {
+export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string; payIntent?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh, ...(p.payIntent ? { payIntent: p.payIntent } : {}),
-    lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
-=======
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
     lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
->>>>>>> origin/production/foundation
 }
 export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string; payIntent?: string }) {
   return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...(p.payIntent ? { payIntent: p.payIntent } : {}), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
