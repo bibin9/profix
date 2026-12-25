@@ -651,7 +651,8 @@ function Locations() {
         {idx.data.branches.map(b => {
           const whs = idx.data.warehouses.filter(w => w.branchId === b.id)
           return (
-            <Section key={b.id} className={fresh === b.id ? 'row-new' : undefined} title={<>{b.name} <span className="muted small">{b.code}</span></>}>
+            <Section key={b.id} className={fresh === b.id ? 'row-new' : undefined} title={<>{b.name} <span className="muted small">{b.code}</span></>}
+              actions={server && can('branches', 'create') ? <button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'branch-edit', id: b.id })} aria-label={`${t('Edit')} ${b.name}`} data-testid={`branch-edit-${b.code}`}>{t('Edit')}</button> : undefined}>
               {!whs.length && <EmptyState title="No warehouses yet" action={<Btn size="sm" onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
               {whs.map(w => {
                 let value = 0, skus = 0
@@ -660,6 +661,7 @@ function Locations() {
                   <div key={w.id} className={cx('wh-row', fresh === w.id && 'row-new')} data-new={fresh === w.id || undefined}>
                     <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
                     <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
+                    {server && can('branches', 'create') && <button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'warehouse-edit', id: w.id })} aria-label={`${t('Edit')} ${w.name}`} data-testid={`warehouse-edit-${w.code}`}>{t('Edit')}</button>}
                     {server && can('branches', 'create') && <DeleteRecord type="warehouse" id={w.id} lazy />}
                   </div>
                 )

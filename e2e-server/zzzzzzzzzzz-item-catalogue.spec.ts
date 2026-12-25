@@ -206,7 +206,7 @@ test('Owner: a service needs no brand; an existing item keeps its hidden values 
   const before = await api<{ itemType: string | null; costCentre: string | null; finish: string | null }>(page, '/items/LED-12')
   await page.goto('/#/inventory/items')
   await page.getByText('LED-12', { exact: true }).first().click()
-  await page.locator('.drawer').last().getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.locator('.drawer').last().getByTestId('item-edit-btn').click()
   const ed = page.locator('.drawer').last()
   await expect(ed.getByTestId('item-cat').locator('option:checked')).toHaveText('Lighting › Indoor Lighting')
   await shot(page, 'cat-13-existing-item-path')

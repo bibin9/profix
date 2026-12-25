@@ -55,7 +55,9 @@ const offered = async (page: Page, all: string[]) => {
   const box = drawer(page).getByTestId('party-start')
   const on: string[] = []
   if (!await box.count()) return on
-  for (const t of all) if (await box.getByTestId(t).count()) on.push(t)
+  // while money is owed, Receipt reads Receive payment and Payment reads Pay supplier (25 Dec: one button for each step)
+  const owed: Record<string, string> = { 'start-receipt': 'profile-receive', 'start-pay': 'profile-pay' }
+  for (const t of all) if (await box.getByTestId(t).or(box.getByTestId(owed[t] ?? t)).count()) on.push(t)
   return on
 }
 
@@ -217,7 +219,7 @@ test('finance: pay a supplier with no open bill in advance, and receive from a c
   await signIn(page, 'arjun')
   await fresh(page, '/#/masters/suppliers')
   await profileOf(page, 'suppliers', new RegExp(`Advance Supplier ${tag}`))
-  await drawer(page).getByTestId('start-pay').click()
+  await drawer(page).locator('[data-testid="start-pay"], [data-testid="profile-pay"]').click()
   await expect(drawer(page).getByTestId('pay-supplier')).toHaveValue(sup.id)
   await drawer(page).getByTestId('pay-amount').fill('750')
   await drawer(page).getByTestId('pay-as-advance').check()
@@ -227,7 +229,7 @@ test('finance: pay a supplier with no open bill in advance, and receive from a c
   await page.getByTestId('pay-save').click()
   await expect(toast(page)).toContainText(/Supplier payment PAY-\S+ recorded/)
   await profileOf(page, 'customers', new RegExp(`Advance Customer ${tag}`))
-  await drawer(page).getByTestId('start-receipt').click()
+  await drawer(page).locator('[data-testid="start-receipt"], [data-testid="profile-receive"]').click()
   await expect(drawer(page).getByTestId('rcpt-customer')).toHaveValue(cus.id)
   await expect(drawer(page).getByTestId('rcpt-nothing-due')).toContainText('kept as the customer\'s advance')
   await drawer(page).getByTestId('rcpt-amount').fill('420')

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { throughViewer } from './party-helpers'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
@@ -31,6 +32,7 @@ const field = (page: Page, label: string) => dr(page).locator('.field', { hasTex
 const printed = async (page: Page, click: () => Promise<void>) => {
   await page.evaluate(() => document.querySelectorAll('[data-testid=print-frame]').forEach(f => f.remove()))
   await click()
+  await throughViewer(page)
   const frame = page.getByTestId('print-frame').last()
   await expect(frame).toHaveCount(1)
   return frame.evaluate(f => (f as HTMLIFrameElement).contentDocument?.documentElement.outerHTML ?? '')
@@ -106,7 +108,7 @@ test('Owner orders 2 CTN 10 PKT on one line; the order, its print and the receip
   await expect(dr(page).locator('.qty-shown').first()).toContainText('2 CTN 10 PKT')
   await expect(dr(page).locator('.qty-shown').first()).toContainText('50 PKT')
   await shot(page, 'mx-03-po-saved-shows-2-ctn-10-pkt')
-  const html = await printed(page, () => page.getByRole('button', { name: /^Print/ }).first().click())
+  const html = await printed(page, () => page.getByRole('button', { name: /^(Print|Preview)/ }).first().click())
   expect(html).toContain('2 CTN 10 PKT')
 })
 
@@ -217,7 +219,7 @@ test('Owner invoices the order (the invoice keeps 1 CTN 5 PKT) and sells 1 CTN 3
   await expect(page.getByTestId('inv-lines')).toContainText('1 CTN 5 PKT')
   await expect(page.getByTestId('inv-lines')).toContainText('25 PKT')
   await shot(page, 'mx-10-invoice-from-order-1-ctn-5-pkt')
-  let html = await printed(page, () => page.getByRole('button', { name: 'Print tax invoice' }).click())
+  let html = await printed(page, () => page.getByTestId('inv-print').click())
   expect(html).toContain('1 CTN 5 PKT')
   await closeAll(page)
   // a counter invoice in mixed units
@@ -235,7 +237,7 @@ test('Owner invoices the order (the invoice keeps 1 CTN 5 PKT) and sells 1 CTN 3
   await expect(page.getByTestId('inv-lines')).toContainText('23 PKT')
   await expect(page.getByTestId('inv-lines')).toContainText('184.00')
   await shot(page, 'mx-12-counter-invoice-saved')
-  html = await printed(page, () => page.getByRole('button', { name: 'Print tax invoice' }).click())
+  html = await printed(page, () => page.getByTestId('inv-print').click())
   expect(html).toContain('1 CTN 3 PKT')
   // stock is in packets throughout: 50 into Sharjah; 800 into Dubai Main, then 25 and 23 out
   const st = await apiGet<{ sku: string; wh: string; onHand: string }[]>(page, '/stock')

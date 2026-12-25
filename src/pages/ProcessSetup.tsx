@@ -398,7 +398,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
           <div><b>{r.name}</b> {!r.active && <Badge tone="neutral">{tx('Off')}</Badge>}<div className="small">{tx('When')}: {ruleWords(r, names)}</div>
             <ol className="small ps-levels">{stageWords(r.levels, names).map((w, i) => <li key={i}>{w.replace(/^at the same/, 'At the same')}</li>)}</ol></div>
           {!ro && <span className="ps-row-acts"><MoveBtns at={i} count={rules.length} what={r.name} testid={`ps-rule-${r.name}`} onMove={by => moveRule(i, by)} />
-            <button className="btn btn-ghost" aria-label={tf('Edit {name}', { name: r.name })} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
+            <button className="btn btn-sm btn-edit" aria-label={tf('Edit {name}', { name: r.name })} onClick={() => setEdit({ rule: r, isNew: false })} data-testid={`ps-rule-edit-${r.name}`}><Pencil size={15} /></button>
             <button className="btn btn-ghost" aria-label={tf('Remove {name}', { name: r.name })} onClick={() => set({ approvals: shown.approvals.filter(x => x.id !== r.id) })} data-testid={`ps-rule-del-${r.name}`}><Trash2 size={15} /></button></span>}
         </li>)}</ul>}
         {rules.length > 1 && <p className="small muted">{tx('The first rule that fits a document is the one used, from the top.')}</p>}
@@ -409,7 +409,7 @@ function StepPanel({ step, shown, work, isCompany, ro, setup, names, above, relo
           {inherited(ownSkips, 'skips')}
           {!skips.length ? <p className="small muted" data-testid="ps-skips-empty">{tf('No skips: every document must go through {name}.', { name: step.label.toLowerCase() })}</p> : <ul className="ps-list" data-testid="ps-skip-list">{skips.map(({ k, i }) => <li key={i}>
             <div><b>{k.name || tx('Allowed skip')}</b><div className="small">{tx('May be skipped when')}: {condWords(k.conditions, names)}</div></div>
-            {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={tx('Edit skip')} onClick={() => setSkip({ skip: k, index: i })}><Pencil size={15} /></button><button className="btn btn-ghost" aria-label={tx('Remove skip')} onClick={() => set({ skips: shown.skips.filter((_, j) => j !== i) })} data-testid={`ps-skip-del-${i}`}><Trash2 size={15} /></button></span>}
+            {!ro && <span className="ps-row-acts"><button className="btn btn-sm btn-edit" aria-label={tx('Edit skip')} onClick={() => setSkip({ skip: k, index: i })}><Pencil size={15} /></button><button className="btn btn-ghost" aria-label={tx('Remove skip')} onClick={() => set({ skips: shown.skips.filter((_, j) => j !== i) })} data-testid={`ps-skip-del-${i}`}><Trash2 size={15} /></button></span>}
           </li>)}</ul>}</>}
       </Section>}
       {!!step.fields?.length && <Section title={<><ListChecks size={15} aria-hidden /> {tx('Mandatory fields')}</>}>
@@ -453,7 +453,7 @@ function NotifySection({ shown, own, isCompany, ro, setup, flow, names, onChange
       {!isCompany && <p className="small muted">{own ? <>{tx('This scope has its own notifications.')} <button className="link small" disabled={ro} onClick={() => onChange(null)}>{tx('Use the company\'s instead')}</button></> : tx('These come from the company setup.')}</p>}
       <ul className="ps-list" data-testid="ps-notify-list">{shown.notifications.map((n, i) => <li key={i}>
         <div><b>{label(n.event)}</b><div className="small">{tf('Tell {who}', { who: who(n) })} · {n.channels.map(c => tx(c === 'inapp' ? 'in the app' : 'by email')).join(tx(' and '))}</div></div>
-        {!ro && <span className="ps-row-acts"><button className="btn btn-ghost" aria-label={tf('Edit {name}', { name: label(n.event) })} onClick={() => setEdit({ n, index: i })} data-testid={`ps-notify-edit-${n.event}`}><Pencil size={15} /></button><button className="btn btn-ghost" aria-label={tf('Remove {name}', { name: label(n.event) })} onClick={() => onChange(shown.notifications.filter((_, j) => j !== i))} data-testid={`ps-notify-del-${n.event}`}><Trash2 size={15} /></button></span>}
+        {!ro && <span className="ps-row-acts"><button className="btn btn-sm btn-edit" aria-label={tf('Edit {name}', { name: label(n.event) })} onClick={() => setEdit({ n, index: i })} data-testid={`ps-notify-edit-${n.event}`}><Pencil size={15} /></button><button className="btn btn-ghost" aria-label={tf('Remove {name}', { name: label(n.event) })} onClick={() => onChange(shown.notifications.filter((_, j) => j !== i))} data-testid={`ps-notify-del-${n.event}`}><Trash2 size={15} /></button></span>}
       </li>)}</ul>
       {!shown.notifications.length && <p className="small muted">{tx('No notifications are sent.')}</p>}
       {emails && <p className="small muted" data-testid="ps-email-note">{setup.mailReady ? tx('Email: sent from your company’s mail account within a minute or so.') : tx('Email: sending is off, so emails wait and are not sent. Turn it on in Settings › Email Sending. In-app notifications work now.')} {!ro && <button className="link small" onClick={() => void outboxOnServer().then(setOutbox, () => undefined)} data-testid="ps-outbox">{tx('Show the emails')}</button>}</p>}

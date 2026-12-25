@@ -68,7 +68,7 @@ test('Arabic: the panel figures, Transactions heading, filter, row types, stage 
   assert.match(profile, /<td>\{tx\(r\.kind\)\}<\/td>/)
   assert.match(modules, /<span>\{tStatus\(s\)\}<\/span>/)
   assert.match(modules, /\{type === 'customers' \? 'New customer' : 'New supplier'\}<\/Btn>/)
-  assert.match(start, /tf\(type === 'suppliers' \? 'Start a document for \{name\}/)
+  assert.match(start, /tf\(cust \? 'Start a document for \{name\}/)
   for (const k of ['Balance due', 'Overdue', 'Sales this year', 'Credit limit', 'No limit', 'Payable', 'Purchases this year', 'Open purchase orders', 'Transactions',
     'No transactions yet.', 'Invoice', 'Receipt', 'Sales order', 'Quotation', 'Bill', 'Payment', 'Purchase order', 'Lead', 'Qualified', 'Customer', 'New customer', 'New supplier',
     'Usually pays on the day of the invoice', 'We usually pay on the day of the bill', 'Credited', 'Credit due', 'Standard selling',

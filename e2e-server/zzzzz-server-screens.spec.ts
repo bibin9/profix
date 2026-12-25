@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { completeTax } from './party-helpers'
+import { completeTax, throughViewer } from './party-helpers'
 
 /* The screens that only saved in the demo, now on the server (9 Dec). One block per screen, every role that sees it.
    Runs after the other server tests; it makes its own records. */
@@ -567,7 +567,7 @@ test.describe('estimates on the server', () => {
     await signIn(page, 'aisha')
     await page.goto('/#/projects/estimates')
     await page.locator('main').getByText(title).first().click()
-    await page.getByTestId('est-send').click()
+    await page.getByTestId('est-send').click(); await throughViewer(page)
     await okToast(page, 'marked as sent')
     await page.getByTestId('est-revise').click()
     await okToast(page, 'Revision created')
@@ -583,7 +583,7 @@ test.describe('estimates on the server', () => {
     await signIn(page, 'aisha')
     await page.goto('/#/projects/estimates')
     await page.locator('main').getByText(title).first().click()
-    await page.getByTestId('est-send').click()
+    await page.getByTestId('est-send').click(); await throughViewer(page)
     await okToast(page, 'marked as sent')
     await page.getByTestId('est-win').click()
     await page.getByTestId('estw-po').fill('LOA-5521')
