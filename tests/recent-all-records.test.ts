@@ -41,8 +41,8 @@ test('every record panel with its own address is named in Recent, with its numbe
     assert.ok(got, `${kind} is listed`)
     assert.ok(got!.title.trim() && got!.type.trim(), `${kind} has a name and a kind`)
   }
-  // a profile, too
-  assert.equal(named(ix, { kind: 'profile', of: { type: 'customers', id: first(d.customers) } })?.type, 'Customer profile')
+  // a link to a profile is the same page, so the same record in Recent (one page per customer, supplier and item, 25 Dec)
+  assert.equal(named(ix, { kind: 'profile', of: { type: 'customers', id: first(d.customers) } })?.type, 'Customer')
 })
 
 test('sales order, enquiry and goods receipt read as the user knows them', () => {

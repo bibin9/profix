@@ -96,13 +96,11 @@ test('2.6 default discount: Aisha gives a customer 5%; new quotation, order and 
   await expect(q2.getByTestId('disc-BLB-09')).not.toHaveValue('5')
   await shot(page, 'sg-08-quotation-discount-not-on-customer-price')
   await closeAll(page)
-  // Finance may not change the discount: the field is greyed
+  // Finance sees the discount and may not change it: the customer's page offers them no Edit (25 Dec)
   await signIn(page, 'arjun')
   await openCustomer(page, CUST)
-  await page.locator('.drawer').last().getByRole('button', { name: 'Edit details' }).click()
-  const fe = page.locator('.drawer').last()
-  await partyTab(fe, 'finance')
-  await expect(fe.getByTestId('party-default-disc')).toBeDisabled()
+  await expect(page.locator('.drawer').last().getByTestId('party-details')).toContainText('5%')
+  await expect(page.locator('.drawer').last().getByRole('button', { name: 'Edit details' })).toHaveCount(0)
   // and back to none for other specs
   await signIn(page, 'aisha')
   const c = (await customers(page)).find(x => x.id === 'c1')!

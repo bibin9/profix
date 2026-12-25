@@ -47,7 +47,6 @@ const fresh = async (page: Page, hash: string, branch?: string) => {
 const profileOf = async (page: Page, type: 'customers' | 'suppliers', name: RegExp) => {
   await page.goto(`/#/masters/${type}`)
   await page.getByRole('row', { name }).first().click()
-  await page.getByTestId('party-profile').click()
   await expect(drawer(page).getByTestId('profile')).toBeVisible()
 }
 const SUP = ['start-po', 'start-grn', 'start-bill', 'start-pay', 'start-prn']

@@ -9,7 +9,8 @@ import { billStatus } from '../src/lib/accounting'
 import { monthYear, monthTick, monthLabel } from '../src/lib/util'
 import { AR, setLang, tf, t } from '../src/lib/i18n'
 
-const profile = readFileSync('src/drawers/Profile.tsx', 'utf8')
+// the Transactions list and Print moved to ProfileParts, shared with the item page (one page per record, 25 Dec)
+const profile = readFileSync('src/drawers/Profile.tsx', 'utf8') + readFileSync('src/drawers/ProfileParts.tsx', 'utf8')
 const p360 = readFileSync('src/drawers/Party360.tsx', 'utf8')
 const chart = readFileSync('src/drawers/Party360Chart.tsx', 'utf8')
 const modules = readFileSync('src/pages/Modules.tsx', 'utf8')
