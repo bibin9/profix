@@ -11,7 +11,7 @@
    words a line) and its branch and warehouse picker ran under the Report view button. The title, picker and description
    now keep at least 340 px; when the buttons do not fit beside them they wrap under the title, lined up on the end side. */
 @media (min-width: 761px) and (max-width: 1024px) {
-  .page-header:has(> .page-actions) > :first-child { flex: 1 1 340px; }
+  .page-header > :first-child:not(.page-actions) { flex: 1 1 340px; }
 }
 
 /* 3. Tablets (761 to 1024 px): the Columns chooser hung from its button's end edge, so when the button sat at the start
