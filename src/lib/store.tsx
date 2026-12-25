@@ -1,4 +1,5 @@
 import { markFromLink, takePanelFromAddress } from './panelLink'
+import { onePage } from './recordPage'
 import { clearTrail, replaceScreen } from './backTrail'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
@@ -434,7 +435,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [toast])
   const markDemo = useCallback((k: string) => setDemoProgress(p => (p[k] ? p : { ...p, [k]: true })), [])
 
-  const openDrawer = useCallback((d: DrawerSpec, replace?: boolean) => {
+  const openDrawer = useCallback((spec: DrawerSpec, replace?: boolean) => {
+    // a customer, supplier or item has one page, whichever way the link to it was written
+    const d = onePage(spec)
     // screen-level access (16 Dec): a form or record of a screen the role may not open is not opened from anywhere
     if (!roleOpensDrawer(roleRef.current, d)) { toast('err', 'Your role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.'); return }
     // UAT 21 Dec ("after save please be on the same screen for submit button"): a saved document opens in place of its

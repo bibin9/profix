@@ -1540,7 +1540,7 @@ const COMBINE_RULES: Click = { do: 'Only documents of one customer or supplier, 
 const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>> = {
   'sales:quotations': { steps: [
     { title: 'Customer orders several quotations at once: one sales order', clicks: [
-      { do: 'Open the customer (Masters › Accounts › Customers, click the name, then Profile) and click One order from quotations, or click New sales order and choose the customer.', see: 'With two or more sent, still valid quotations, a blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
+      { do: 'Open the customer (Masters › Accounts › Customers, click the name) and click One order from quotations, or click New sales order and choose the customer.', see: 'With two or more sent, still valid quotations, a blue note says "… has 2 open quotations. Make one sales order from some or all of them."' },
       { do: 'Click One order from quotations. Check Ship from, tick the quotations (the box in the header ticks all) and type the customer\'s order number in Customer reference.', see: 'Order net adds up the ticked quotations.' },
       { do: 'Click Make sales order.', see: 'One order with the lines of every ticked quotation. Each quotation shows Accepted and the order number in the Sales order column.' },
       COMBINE_RULES,
@@ -1588,7 +1588,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
   ], mistakes: ['Receiving the full ordered quantity on every line without counting: type what really came.'], flows: ['combine-buying'], terms: ['Pending documents'] },
   'finance:bills': { steps: [
     { title: 'One supplier invoice for several orders or goods receipts', clicks: [
-      { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name, then Profile) and click Bill received orders together. Or click New bill on Match a purchase order and choose an order of that supplier.', see: 'The note says how many orders have goods received and not yet billed.' },
+      { do: 'Open the supplier (Masters › Accounts › Suppliers, click the name) and click Bill received orders together. Or click New bill on Match a purchase order and choose an order of that supplier.', see: 'The note says how many orders have goods received and not yet billed.' },
       { do: 'Tick the orders on the supplier\'s invoice. Orders of another branch or currency are greyed with the reason.' },
       { do: 'On each line: lower Bill now if they billed part; change Unit price if they charged a different price. Type the price before discount: the order\'s discount comes over by itself.' },
       { do: 'Type the Supplier invoice no. (Save stays grey without it) and check the net after order discounts against their invoice before VAT.' },
