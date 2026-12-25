@@ -182,8 +182,28 @@ test('details at the top: latest activity for a customer and a supplier, and bac
   // a document named there opens with one click
   await t(page, 'party-details').getByRole('button', { name: /^INV-/ }).click(); await expect(dr(page).locator('h2')).toContainText('INV-')
   await panel(page, { kind: 'party', type: 'suppliers', id: supp }); await expect(t(page, 'party-details')).toContainText('Last purchase order'); await shot(page, '21-supplier-latest-activity')
-  await panel(page, { kind: 'item', sku: ITEM }); await expect(t(page, 'item-head-backorder')).toHaveText('5 PCS'); await shot(page, '22-item-back-order')
+  await panel(page, { kind: 'item', sku: ITEM }); await expect(t(page, 'item-head-backorder')).toHaveText('5 PCS'); await expect(t(page, 'item-flag-back')).toHaveText('Back order 5 PCS'); await expect(t(page, 'item-flag-ok')).toHaveCount(0); await shot(page, '22-item-back-order')
   await panel(page, { kind: 'item', sku: 'LED-12' }); await expect(t(page, 'item-head-backorder')).toContainText(/\d/); await expect(t(page, 'item-head-reserved')).toContainText(/\d/); await expect(t(page, 'item-head-onorder')).toContainText(/\d/)
   await expect(t(page, 'item-details')).toContainText('Last sold'); await shot(page, '23-item-last-sold')
   await panel(page, { kind: 'item', sku: SVC }); await expect(t(page, 'item-details')).toBeVisible(); await expect(t(page, 'item-head-backorder')).toHaveCount(0)
+})
+
+test('the stock label says what is true: no stock, all reserved, back order or healthy', async ({ page }) => {
+  await signIn(page, 'layla'); const wh = 'WH-DXB-MAIN'
+  const make = async (k: string) => { const sku = `LBL${k}-${n}`; await post(page, '/items', { sku, name: `Label ${k} ${n}`, uom: 'PCS', category: 'Lighting', stdCost: '10', salePrice: '20', reorderLevel: '0' }); return sku }
+  const stock = async (sku: string, qty: string) => { const po = await post(page, '/purchase-orders', { supplierId: supp, wh, lines: [{ sku, qty, unitPrice: '10' }] }), id = po.id ?? po.order?.id
+    const o = await (await page.request.get(`/api/purchase-orders/${id}`)).json(); if (o.status === 'draft') await post(page, `/purchase-orders/${id}/confirm`, {}); await post(page, `/purchase-orders/${id}/receive`, {}) }
+  const order = async (sku: string, qty: string) => { const so = await post(page, '/sales-orders', { customerId: cust, wh, lines: [{ sku, qty, unitPrice: '20' }] }), id = so.id ?? so.order?.id
+    if ((await (await page.request.get(`/api/sales-orders/${id}`)).json()).status === 'draft') await post(page, `/sales-orders/${id}/confirm`, {}) }
+  const flags = async (sku: string, shows: string, words: string, name: string) => { await panel(page, { kind: 'item', sku }); await expect(t(page, shows)).toHaveText(words)
+    await expect(dr(page).locator('[data-testid^="item-flag-"]')).toHaveCount(1); await shot(page, name) }
+  const none = await make('A'), full = await make('B'), part = await make('C')
+  await flags(none, 'item-flag-none', 'No stock', '24-label-no-stock')
+  await stock(full, '6'); await flags(full, 'item-flag-ok', 'Stock healthy', '24-label-healthy')
+  await order(full, '6'); await flags(full, 'item-flag-none', 'All reserved', '24-label-all-reserved')
+  // part of the order can be met from stock, the rest waits
+  await stock(part, '4'); await order(part, '10'); await panel(page, { kind: 'item', sku: part }); await expect(t(page, 'item-flag-back')).toHaveText('Back order 6 PCS'); await expect(t(page, 'item-flag-ok')).toHaveCount(0); await shot(page, '24-label-part-back-order')
+  await panel(page, { kind: 'item', sku: SVC }); await expect(t(page, 'item-details')).toBeVisible(); await expect(dr(page).locator('[data-testid^="item-flag-"]')).toHaveCount(0)
+  // the warehouse sees the same label
+  await page.context().clearCookies(); await signIn(page, 'yousuf'); await flags(none, 'item-flag-none', 'No stock', '24-warehouse-label-no-stock')
 })
