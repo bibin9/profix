@@ -1,10 +1,12 @@
+import { ageingRows } from '../lib/customerPaper'
+import { ageingLabel, companyPaper } from '../lib/paperView'
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings, type SCtNoteKey } from '../lib/server'
 import { CtSbrWhy, CtLossRegister, CtChecks, CtProfileModal, CtPackModal, CtFinalModal, CtReopenModal } from './CorporateTaxDepth'
 import { t, tf } from '../lib/i18n'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
-import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText } from 'lucide-react'
+import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { ServerStatementsPage } from './ServerClosing'
@@ -17,7 +19,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
-import { printStatement, printedHtml } from '../lib/printDoc'
+import { printStatement, demoStatement, printedHtml } from '../lib/printDoc'
 import { WhatsAppButton } from '../components/WhatsApp'
 import { draftForStatement } from '../lib/whatsapp'
 import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx, fmtRange } from '../lib/util'
@@ -86,7 +88,7 @@ function DemoStatementsPage() {
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
-        actions={s && party ? <><Btn icon={<Printer size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Print statement</Btn>
+        actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Preview / PDF</Btn>
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
           {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to))} />}</> : undefined} />
       <SlideBar testid="soa-filters"><div className="toolbar slim">
@@ -107,7 +109,7 @@ function DemoStatementsPage() {
             <div className="soa-close"><small>Balance {fmtDate(to)}</small><b data-testid="soa-closing">{fmtAED(s.closing)}</b></div>
             {s.pdcHeld > 0 && <div><small>Post-dated cheques</small><b>{fmtAED(s.pdcHeld)}</b></div>}
           </div>
-          <div className="aging-strip" data-testid="soa-aging">{([['Not due', s.aging.current], ['1–30 days', s.aging.d30], ['31–60', s.aging.d60], ['61–90', s.aging.d90], ['Over 90', s.aging.over]] as const).map(([k, v]) => <div key={k} className={cx(v > 0 && k !== 'Not due' && 'late')}><small>{k}</small><b>{fmtAED(v)}</b></div>)}</div>
+          <div className="aging-strip" data-testid="soa-aging" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>{ageingRows(demoStatement(idx.data, kind, cur, from, to).open, companyPaper(idx.data.company).ageing).map(a => <div key={a.label} className={cx(a.amount > 0 && a.late && 'late')}><small>{ageingLabel(a.label)}</small><b>{fmtAED(a.amount)}</b></div>)}</div>
           <div className="card table-card"><DataTable tools rows={[{ _id: 'open', date: from, doc: '', ref: '', memo: 'Opening balance', debit: null, credit: null, balance: s.opening }, ...s.lines.map((l, i) => ({ _id: String(i), ...l, debit: l.debit || null, credit: l.credit || null }))]}
             onRowClick={r => { const l = s.lines[Number(r._id)]; if (l?.open) openDrawer({ kind: l.open.kind, id: l.open.id } as never) }}
             cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} /></div>

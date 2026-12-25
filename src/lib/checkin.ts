@@ -81,15 +81,19 @@ export function musterDay(d: Data, empId: string, date: string) {
 export const musterTimesheeted = (d: Data, empId: string, date: string, projectId?: string) =>
   ((d.musters ?? []) as MusterSheet[]).find(s => s.date === date && (!projectId || s.projectId === projectId) && s.lines.some(l => l.empId === empId && l.timesheetId))
 
-/** The month so far from check-ins and approved site musters: days worked, absent (working days with neither, and no leave),
+/** The month so far from check-ins and approved site musters: days worked, absent (working days with neither, and no leave, from the
+ *  person's first check-in or muster on),
  *  late arrivals and overtime. A muster mark rules its day: half a day counts half absent. Work on a rest day is overtime. */
 export function monthFromCheckins(d: Data, empId: string, month: string, on = today()) {
   const e = d.employees.find(x => x.id === empId)
   const last = monthEnd(month) < on ? monthEnd(month) : on
   const mine = checkins(d).filter(c => c.empId === empId && c.date.startsWith(month))
+  // days before the first check-in or approved muster ever are not absences: the person was not on check-in yet
+  const first = [...checkins(d).filter(c => c.empId === empId).map(c => c.date), ...((d.musters ?? []) as MusterSheet[]).filter(x => x.status === 'Approved' && x.lines.some(l => l.empId === empId)).map(x => x.date)].sort()[0] ?? monthStart(month)
   let workDays = 0, absent = 0, leave = 0, present = 0, mustered = 0, ot = 0
   for (let day = monthStart(month); day <= last; day = addDays(day, 1)) {
     if (e && day < e.joinDate) continue
+    if (day < first && !onLeave(d, empId, day)) continue
     const m = musterDay(d, empId, day)
     const chk = mine.find(c => c.date === day)
     if (m) mustered++

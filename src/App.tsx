@@ -9,6 +9,7 @@ import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
+import { DocumentViewerHost } from './components/DocumentViewer'
 import { Btn, Toasts, EmptyState, FocusBox } from './components/ui'
 import { FullViewExit } from './components/FullView'
 import { t, tf } from './lib/i18n'
@@ -220,6 +221,7 @@ function Main({ held }: { held?: boolean } = {}) {
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       {booksReady ? <Drawers /> : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}
+      <DocumentViewerHost />
       <RecordPreviewHost />
       <SelectSearchPreviewHost />
       <ProcessFieldAsk />

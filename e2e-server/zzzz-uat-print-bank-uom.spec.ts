@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { throughViewer } from './party-helpers'
 import { addItem } from './add-item'
 
 /* UAT feedback of 8 Dec, second list, each from the first step to the last as the role that does it:
@@ -24,6 +25,7 @@ const closeAll = async (page: Page) => { for (let k = 0; k < 6 && await page.loc
 const printed = async (page: Page, click: () => Promise<void>) => {
   await page.evaluate(() => document.querySelectorAll('[data-testid=print-frame]').forEach(f => f.remove()))
   await click()
+  await throughViewer(page)
   const frame = page.getByTestId('print-frame').last()
   await expect(frame).toHaveCount(1)
   return frame.evaluate(f => (f as HTMLIFrameElement).contentDocument?.documentElement.outerHTML ?? '')
@@ -59,7 +61,7 @@ test('Owner: bank details, notes and signature set once in Settings, kept after 
   await closeAll(page)
   await page.goto('/#/sales/invoices')
   await page.locator('table.dt tbody tr').first().locator('td').first().click()
-  const html = await printed(page, () => page.getByRole('button', { name: 'Print tax invoice' }).click())
+  const html = await printed(page, () => page.getByTestId('inv-print').click())
   expect(html).toContain('data-print="bank"'); expect(html).toContain('IBAN AE07 0331'); expect(html).toContain('returnable within 7 days'); expect(html).toContain('data-print="signature"')
   // the printed page itself, as evidence
   const view = await page.context().newPage()

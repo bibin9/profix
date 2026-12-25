@@ -67,7 +67,7 @@ export const phoneWarning = (phone?: string, code?: string) => phoneProblem(phon
 export type PartyTab = 'basic' | 'address' | 'tax' | 'finance' | 'more'
 export interface MissingField { key: string; label: string; tab: PartyTab }
 /** Fields the VAT status and party type make required that are still blank, each with the segment it is in. */
-export function partyMissing(p: Partial<Party>, _kind: 'customers' | 'suppliers'): MissingField[] {
+export function partyMissing(p: Partial<Party>, kind: 'customers' | 'suppliers'): MissingField[] {
   const out: MissingField[] = []
   const add = (key: string, label: string, tab: PartyTab = 'basic') => out.push({ key, label, tab })
   const blank = (v: unknown) => !String(v ?? '').trim()
@@ -75,7 +75,10 @@ export function partyMissing(p: Partial<Party>, _kind: 'customers' | 'suppliers'
   const indiv = p.partyType === 'individual'
   if (indiv) { if (blank(p.title)) add('title', 'Title'); if (blank(p.firstName)) add('firstName', 'First name') }
   else if (blank(p.name)) add('name', 'Company name')
+  // 25 Dec: a customer's documents name the contact person, phone, email and full address, so none may be left out
+  if (kind === 'customers' && !indiv && blank(p.contact)) add('contact', 'Contact person')
   if (blank(p.phone)) add('phone', 'Phone')
+  if (kind === 'customers' && blank(p.email)) add('email', 'Email')
   if (s === 'outside' && inUae(p)) add('country', 'Country')
   if (blank(p.city)) add('city', 'City')
   if (s === 'registered' || s === 'designated_zone') {
@@ -85,8 +88,16 @@ export function partyMissing(p: Partial<Party>, _kind: 'customers' | 'suppliers'
   }
   if (s === 'designated_zone' && blank(p.freeZoneNo)) add('freeZoneNo', 'Free Zone Number', 'tax')
   if (s === 'unregistered' && !indiv && blank(p.tradeLicenceNo)) add('tradeLicenceNo', 'Trade licence number', 'tax')
-  if (s === 'outside' && blank(p.address)) add('address', 'Address line 1')
+  if ((s === 'outside' || (kind === 'customers' && s === 'unregistered')) && blank(p.address)) add('address', 'Address line 1')
   return out
+}
+/** The counter's walk-in customer has no details to print, and a branch or sister company is not an outside customer. */
+const NO_DETAILS = 'c-walkin'
+/** What a document to this customer still needs before it may go out: everything printed on it about them (25 Dec). */
+export function documentMissing(p: Partial<Party> | undefined): MissingField[] {
+  if (!p || p.id === NO_DETAILS || p.internal) return []
+  const printed = ['name', 'title', 'firstName', 'contact', 'phone', 'email', 'address', 'city', 'country', 'trn']
+  return partyMissing(p, 'customers').filter(m => printed.includes(m.key))
 }
 /** Problems that stop the save even when every required field is filled. */
 export function partyProblems(p: Partial<Party>): string[] {

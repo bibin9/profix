@@ -118,7 +118,7 @@ export function CategoryTree() {
               {inherited.map(a => <tr key={a.id} className="muted"><td>{a.name}{a.unit ? ` (${a.unit})` : ''}</td><td>{a.kind}</td><td>{a.options.join(', ')}</td><td>{a.required ? 'Yes' : 'No'}</td><td>{a.filterable ? 'Yes' : 'No'}</td><td className="small">From {a.from}</td></tr>)}
               {own.map(a => <tr key={a.id} className={a.active ? undefined : 'muted'}><td>{a.name}{a.unit ? ` (${a.unit})` : ''}</td><td>{a.kind}</td><td>{a.options.join(', ')}</td><td>{a.required ? 'Yes' : 'No'}</td><td>{a.filterable ? 'Yes' : 'No'}</td>
                 <td>{canEdit && <span className="inline-form">
-                  <button className="link small" onClick={() => setAttr({ id: a.id, name: a.name, unit: a.unit, kind: a.kind, options: a.options, optionsText: a.options.join(', '), required: a.required, filterable: a.filterable })} data-testid={`cat-attr-edit-${a.name}`}>Edit</button>
+                  <button className="btn btn-sm btn-edit" onClick={() => setAttr({ id: a.id, name: a.name, unit: a.unit, kind: a.kind, options: a.options, optionsText: a.options.join(', '), required: a.required, filterable: a.filterable })} data-testid={`cat-attr-edit-${a.name}`}>Edit</button>
                   <button className="link small" onClick={() => void serverAct(() => catAttrUpdateOnServer(a as CatAttr, { active: !a.active }), `${a.name} ${a.active ? 'switched off' : 'switched on'}.`)} data-testid={`cat-attr-toggle-${a.name}`}>{a.active ? 'Switch off' : 'Switch on'}</button></span>}</td></tr>)}
               {!inherited.length && !own.length && <tr><td colSpan={6} className="muted small">None yet.</td></tr>}
             </tbody></table></div>

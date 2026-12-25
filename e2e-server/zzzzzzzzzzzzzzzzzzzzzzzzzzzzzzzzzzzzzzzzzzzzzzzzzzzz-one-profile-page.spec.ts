@@ -70,7 +70,7 @@ test('Owner: the customer page shows phone, email, contact, salesman, TRN and ad
   for (const w of [`Omar Haddad ${n}`, 'Al Quoz Industrial 3', `huda.${n}@alnoor.example`, `CT-${n}`]) expect(text).toContain(w)
   // money in, from the same page, then the button is gone
   await t(page, 'profile-receive').click(); await page.getByTestId('rcpt-invoices').getByRole('checkbox').first().check(); await page.getByTestId('rcpt-save').click(); await expect(page.getByText(/RCT-/).first()).toBeVisible()
-  await panel(page, { kind: 'party', type: 'customers', id: cust }); await expect(t(page, 'profile-new-invoice')).toBeVisible(); await expect(t(page, 'profile-receive')).toHaveCount(0)
+  await panel(page, { kind: 'party', type: 'customers', id: cust }); await expect(t(page, 'start-invoice')).toBeVisible(); await expect(t(page, 'profile-receive')).toHaveCount(0)
   await expect(t(page, 'profile-tx')).toContainText('Receipt'); await shot(page, '03-owner-customer-paid-no-receive-button')
 })
 
@@ -95,7 +95,7 @@ test('Owner: an inactive customer keeps its page and details, and starts nothing
   await signIn(page, 'layla'); await panel(page, { kind: 'party', type: 'customers', id: old })
   await t(page, 'active-off').click(); await page.getByTestId('active-off-confirm').click(); await expect(page.locator('.toast').last()).toContainText('is inactive')
   await panel(page, { kind: 'party', type: 'customers', id: old }); await expect(t(page, 'contact-phone')).toContainText('+971')
-  for (const id of ['profile-new-invoice', 'party-new-deal', 'party-start', 'active-off', 'party-merge']) await expect(t(page, id)).toHaveCount(0)
+  for (const id of ['start-invoice', 'party-new-deal', 'party-start', 'active-off', 'party-merge']) await expect(t(page, id)).toHaveCount(0)
   await expect(t(page, 'active-on')).toBeVisible(); await shot(page, '06-owner-inactive-customer')
 })
 
@@ -129,7 +129,7 @@ test('Finance: sees the details and may record a receipt; cannot edit or merge',
 
 test('Sales: edits and invoices a customer, cannot take money; an item shows no cost and no Edit', async ({ page }) => {
   await signIn(page, 'aisha'); await panel(page, { kind: 'party', type: 'customers', id: cust })
-  await expect(t(page, 'contact-phone')).toContainText('+971'); await expect(t(page, 'profile-edit')).toBeVisible(); await expect(t(page, 'profile-new-invoice')).toBeVisible(); await expect(t(page, 'profile-receive')).toHaveCount(0); await shot(page, '14-sales-customer')
+  await expect(t(page, 'contact-phone')).toContainText('+971'); await expect(t(page, 'profile-edit')).toBeVisible(); await expect(t(page, 'start-invoice')).toBeVisible(); await expect(t(page, 'profile-receive')).toHaveCount(0); await shot(page, '14-sales-customer')
   await panel(page, { kind: 'item', sku: 'LED-12' }); await expect(t(page, 'item-edit-btn')).toHaveCount(0); await expect(t(page, 'item-avg-restricted')).toHaveText('Restricted')
   await t(page, 'profile-print').click(); await expect(PDF(page)).toBeAttached(); expect(await PDF(page).contentFrame().locator('body').innerText()).toContain('Restricted'); await shot(page, '15-sales-item')
 })
@@ -147,4 +147,63 @@ test('phone, Arabic and dark: the contact strip stays under the name and fits', 
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)!); if (v && typeof v === 'object' && 'currentUser' in v) localStorage.setItem(k, JSON.stringify({ ...v, lang: 'ar', dark: true })) } catch { /* not settings */ } } })
   await panel(page, { kind: 'party', type: 'customers', id: cust })
   await expect(t(page, 'contact-phone')).toContainText('+971 501234567'); await shotAll(page, '19-sales-customer-arabic-dark')
+})
+
+test('all buttons are in the bottom bar, each once, for every role; more details are at the top', async ({ page }) => {
+  // every button on the page that starts something or acts on the record itself
+  const acts = '[data-testid^="start-"], [data-testid^="pending-"][data-testid$="-party"], [data-testid^="p360-add-"], [data-testid="party-new-deal"], [data-testid="profile-receive"], [data-testid="profile-pay"], [data-testid="profile-edit"], [data-testid="profile-print"]'
+  for (const who of ['layla', 'arjun', 'aisha', 'yousuf']) {
+    await page.context().clearCookies(); await signIn(page, who)
+    for (const type of ['customers', 'suppliers'] as const) {
+      await panel(page, { kind: 'party', type, id: type === 'customers' ? cust : supp }); await expect(t(page, 'party-details')).toBeVisible()
+      const all = await dr(page).locator(acts).evaluateAll(b => b.map(x => x.getAttribute('data-testid'))), foot = await dr(page).locator('.drawer-foot').locator(acts).evaluateAll(b => b.map(x => x.getAttribute('data-testid')))
+      expect(all, `${who} ${type}: nothing outside the bottom bar`).toEqual(foot); expect(new Set(all).size, `${who} ${type}`).toBe(all.length)
+      const words = (await names(page)).map(w => w.trim()).filter(Boolean); expect(new Set(words).size, `${who} ${type}: ${words.join(', ')}`).toBe(words.length)
+      expect(await dr(page).locator('.drawer-foot .btn-primary').count()).toBeLessThanOrEqual(1)
+      await shot(page, `20-${who}-${type}-buttons`)
+    }
+  }
+  // HR has no customer or supplier page at all
+  await page.context().clearCookies(); await signIn(page, 'mariam'); await page.goto(`/?panel=${encodeURIComponent(JSON.stringify({ kind: 'party', type: 'customers', id: cust }))}#/home`)
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible(); await expect(page.getByTestId('party-details')).toHaveCount(0)
+  // on a phone the main step stays in view and the rest is one tap away
+  await page.context().clearCookies(); await page.setViewportSize({ width: 390, height: 844 }); await signIn(page, 'layla'); await panel(page, { kind: 'party', type: 'customers', id: cust })
+  await expect(t(page, 'start-invoice')).toBeInViewport(); await dr(page).getByRole('button', { name: 'More', exact: true }).click(); await expect(t(page, 'start-quote')).toBeInViewport(); await expect(t(page, 'profile-edit')).toBeInViewport(); await shot(page, '20-phone-more-buttons')
+})
+
+test('details at the top: latest activity for a customer and a supplier, and back order for an item but not a service', async ({ page }) => {
+  await signIn(page, 'layla')
+  await post(page, '/purchase-orders', { supplierId: supp, wh: 'WH-DXB-MAIN', lines: [{ sku: ITEM, qty: '4', unitPrice: '20' }] })
+  // five ordered with none in stock: all five wait as a back order
+  const so = await post(page, '/sales-orders', { customerId: cust, wh: 'WH-DXB-MAIN', lines: [{ sku: ITEM, qty: '5', unitPrice: '55' }] }), soId = so.id ?? so.order?.id
+  if ((await (await page.request.get(`/api/sales-orders/${soId}`)).json()).status === 'draft') await post(page, `/sales-orders/${soId}/confirm`, {})
+  await panel(page, { kind: 'party', type: 'customers', id: cust }); for (const w of ['Latest activity', 'Last invoice', 'Last sales order', 'Last receipt', 'First transaction']) await expect(t(page, 'party-details')).toContainText(w)
+  await shot(page, '21-customer-latest-activity')
+  // a document named there opens with one click
+  await t(page, 'party-details').getByRole('button', { name: /^INV-/ }).click(); await expect(dr(page).locator('h2')).toContainText('INV-')
+  await panel(page, { kind: 'party', type: 'suppliers', id: supp }); await expect(t(page, 'party-details')).toContainText('Last purchase order'); await shot(page, '21-supplier-latest-activity')
+  await panel(page, { kind: 'item', sku: ITEM }); await expect(t(page, 'item-head-backorder')).toHaveText('5 PCS'); await expect(t(page, 'item-flag-back')).toHaveText('Back order 5 PCS'); await expect(t(page, 'item-flag-ok')).toHaveCount(0); await shot(page, '22-item-back-order')
+  await panel(page, { kind: 'item', sku: 'LED-12' }); await expect(t(page, 'item-head-backorder')).toContainText(/\d/); await expect(t(page, 'item-head-reserved')).toContainText(/\d/); await expect(t(page, 'item-head-onorder')).toContainText(/\d/)
+  await expect(t(page, 'item-details')).toContainText('Last sold'); await shot(page, '23-item-last-sold')
+  await panel(page, { kind: 'item', sku: SVC }); await expect(t(page, 'item-details')).toBeVisible(); await expect(t(page, 'item-head-backorder')).toHaveCount(0)
+})
+
+test('the stock label says what is true: no stock, all reserved, back order or healthy', async ({ page }) => {
+  await signIn(page, 'layla'); const wh = 'WH-DXB-MAIN'
+  const make = async (k: string) => { const sku = `LBL${k}-${n}`; await post(page, '/items', { sku, name: `Label ${k} ${n}`, uom: 'PCS', category: 'Lighting', stdCost: '10', salePrice: '20', reorderLevel: '0' }); return sku }
+  const stock = async (sku: string, qty: string) => { const po = await post(page, '/purchase-orders', { supplierId: supp, wh, lines: [{ sku, qty, unitPrice: '10' }] }), id = po.id ?? po.order?.id
+    const o = await (await page.request.get(`/api/purchase-orders/${id}`)).json(); if (o.status === 'draft') await post(page, `/purchase-orders/${id}/confirm`, {}); await post(page, `/purchase-orders/${id}/receive`, {}) }
+  const order = async (sku: string, qty: string) => { const so = await post(page, '/sales-orders', { customerId: cust, wh, lines: [{ sku, qty, unitPrice: '20' }] }), id = so.id ?? so.order?.id
+    if ((await (await page.request.get(`/api/sales-orders/${id}`)).json()).status === 'draft') await post(page, `/sales-orders/${id}/confirm`, {}) }
+  const flags = async (sku: string, shows: string, words: string, name: string) => { await panel(page, { kind: 'item', sku }); await expect(t(page, shows)).toHaveText(words)
+    await expect(dr(page).locator('[data-testid^="item-flag-"]')).toHaveCount(1); await shot(page, name) }
+  const none = await make('A'), full = await make('B'), part = await make('C')
+  await flags(none, 'item-flag-none', 'No stock', '24-label-no-stock')
+  await stock(full, '6'); await flags(full, 'item-flag-ok', 'Stock healthy', '24-label-healthy')
+  await order(full, '6'); await flags(full, 'item-flag-none', 'All reserved', '24-label-all-reserved')
+  // part of the order can be met from stock, the rest waits
+  await stock(part, '4'); await order(part, '10'); await panel(page, { kind: 'item', sku: part }); await expect(t(page, 'item-flag-back')).toHaveText('Back order 6 PCS'); await expect(t(page, 'item-flag-ok')).toHaveCount(0); await shot(page, '24-label-part-back-order')
+  await panel(page, { kind: 'item', sku: SVC }); await expect(t(page, 'item-details')).toBeVisible(); await expect(dr(page).locator('[data-testid^="item-flag-"]')).toHaveCount(0)
+  // the warehouse sees the same label
+  await page.context().clearCookies(); await signIn(page, 'yousuf'); await flags(none, 'item-flag-none', 'No stock', '24-warehouse-label-no-stock')
 })

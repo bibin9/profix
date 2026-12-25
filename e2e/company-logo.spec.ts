@@ -40,9 +40,11 @@ test('company logo: a placeholder until chosen; the Owner adds it; it shows on t
   // the printed invoice carries the letterhead
   await page.goto('/#/sales/invoices')
   await page.locator('table tbody tr').first().click()
-  await page.locator('.drawer').last().getByRole('button', { name: /print/i }).first().click()
+  await page.locator('.drawer').last().getByTestId('inv-print').click()
+  await page.getByTestId('doc-print').click()
+  await page.getByTestId('doc-close').click()
   const frame = page.frameLocator('[data-testid=print-frame]')
-  await expect(frame.locator('img.lh-logo')).toHaveCount(1)
+  await expect(frame.locator('img.pp-logo')).toHaveCount(1)
   if (SHOTS) { const html = await page.locator('[data-testid=print-frame]').last().contentFrame().locator('html').evaluate(e => e.outerHTML); const p2 = await page.context().newPage(); await p2.setContent(html); await p2.screenshot({ path: `${SHOTS}/313-invoice-letterhead-${info.project.name}.png` }); await p2.close() }
   await page.keyboard.press('Escape')
   // another role sees the logo but cannot change it

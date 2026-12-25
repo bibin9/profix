@@ -9,7 +9,7 @@ const PAGE_W = 595.28, PAGE_H = 841.89, MARGIN = 39.69
 /** The width of the printed content in CSS pixels (A4 is 210 mm; 96 px to the inch), and how many pixels fit on one page. */
 const CSS_W = Math.round((210 - 28) / 25.4 * 96), CSS_H = Math.floor((297 - 28) / 25.4 * 96)
 
-export interface PdfPage { jpeg: Uint8Array; w: number; h: number; drawW: number; drawH: number }
+export interface PdfPage { jpeg: Uint8Array; w: number; h: number; drawW: number; drawH: number; /** the picture is the whole page, edge to edge (a customer document) */ full?: boolean }
 
 /** A PDF of picture pages (each a JPEG placed at the top-left margin). Small and valid: header, objects, cross-reference table, trailer. */
 export function imagesPdf(pages: PdfPage[], title = ''): Uint8Array {
@@ -26,7 +26,8 @@ export function imagesPdf(pages: PdfPage[], title = ''): Uint8Array {
   obj(3, [`<< /Title ${pdfText(title)} /Producer (PROfix) >>`])
   pages.forEach((p, i) => {
     const n = 4 + i * 3
-    const draw = `q ${p.drawW.toFixed(2)} 0 0 ${p.drawH.toFixed(2)} ${MARGIN.toFixed(2)} ${(PAGE_H - MARGIN - p.drawH).toFixed(2)} cm /Im0 Do Q`
+    const edge = p.full ? 0 : MARGIN
+    const draw = `q ${p.drawW.toFixed(2)} 0 0 ${p.drawH.toFixed(2)} ${edge.toFixed(2)} ${(PAGE_H - edge - p.drawH).toFixed(2)} cm /Im0 Do Q`
     obj(n, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /XObject << /Im0 ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`])
     obj(n + 1, [`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`, p.jpeg, '\nendstream'])
     obj(n + 2, [`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`])
@@ -53,6 +54,75 @@ export function pageBreaks(bottoms: number[], total: number, pageH = CSS_H): num
   return cuts
 }
 
+/** Millimetres in CSS pixels. */
+const mm = (v: number) => v / 25.4 * 96
+/** A customer document (lib/customerPaper.ts) runs to the edges of the paper: 17 mm at the foot of each page, for the
+ *  closing line and the page number, and 14 mm above every page but the first. */
+const FULL_W = Math.round(mm(210)), FULL_H = Math.round(mm(297)), FOOT = Math.round(mm(17)), TOP = Math.round(mm(14))
+export interface TableSpan { head: [number, number]; end: number }
+/** The slices of a customer document, one a page. A page that starts inside a table repeats the table's heading (head). */
+export function paperSlices(bottoms: number[], total: number, tables: TableSpan[], first = FULL_H - FOOT, later = FULL_H - FOOT - TOP): { from: number; to: number; head?: [number, number] }[] {
+  const out: { from: number; to: number; head?: [number, number] }[] = []
+  const ends = [...new Set(bottoms.map(Math.round))].sort((a, b) => a - b)
+  let top = 0
+  do {
+    const t = top ? tables.find(x => top >= x.head[1] && top < x.end - 1) : undefined
+    const room = (top ? later : first) - (t ? t.head[1] - t.head[0] : 0)
+    let to = total
+    if (total - top > room) { const fit = ends.filter(y => y > top + room * 0.5 && y <= top + room); to = fit.length ? fit[fit.length - 1] : top + room }
+    out.push({ from: top, to, ...(t ? { head: t.head } : {}) }); top = to
+  } while (top < total)
+  return out
+}
+async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Promise<Uint8Array> {
+  const { default: html2canvas } = await import('html2canvas-pro')
+  const page = doc.querySelector<HTMLElement>('.pp')!
+  // the page starts at its own top edge and is only as tall as what is on it
+  const fix = doc.createElement('style'); fix.textContent = 'body{background:#fff!important}.pp{min-height:0!important;margin:0!important;width:794px!important}.pp-main{padding-left:53px!important;padding-right:53px!important}'
+  doc.head.appendChild(fix)
+  // whole-pixel columns: a fraction of a pixel between two filled cells shows as a line
+  for (const t of Array.from(page.querySelectorAll('table'))) {
+    const cells = Array.from(t.tHead!.rows[0].cells), at = cells.map(c => c.getBoundingClientRect().right)
+    const from = t.getBoundingClientRect().left
+    const w = at.map((x, i) => Math.round(x - from) - Math.round(i ? at[i - 1] - from : 0))
+    t.style.tableLayout = 'fixed'; cells.forEach((c, i) => { c.style.width = `${w[i]}px` })
+  }
+  // the closing line goes at the foot of every page, so it never takes a page of its own
+  const line = page.querySelector<HTMLElement>('.pp-thanks'), foot = line && await html2canvas(line, { scale: 2, backgroundColor: '#ffffff', logging: false })
+  if (line) line.style.display = 'none'
+  const total = Math.ceil(page.getBoundingClientRect().height)
+  f.style.height = `${total}px`
+  const box = (e: Element) => e.getBoundingClientRect()
+  // a page never ends just under a heading, or inside a block that is kept together
+  const keep = Array.from(page.querySelectorAll('.pp-end,.pp-age,.pp-foot,.pp-sign,.pp-figs,.pp-cards,.pp-sum,.pp-head')).map(box)
+  const bottoms = [...Array.from(page.querySelectorAll('tbody tr, .pp-letter p')).filter(e => !e.nextElementSibling?.classList.contains('strong')).map(e => box(e).bottom), ...keep.map(b => b.bottom)].filter(y => !keep.some(k => y > k.top + 1 && y < k.bottom - 1)).map(y => y + 1)
+  const tables = Array.from(page.querySelectorAll('table')).map(t => { const h = box(t.tHead!); return { head: [Math.floor(h.top), Math.ceil(h.bottom)] as [number, number], end: box(t).bottom } })
+  const scale = 2, slices = paperSlices(bottoms, total, tables)
+  const shoot = (y: number, h: number) => html2canvas(page, { scale, backgroundColor: '#ffffff', useCORS: true, logging: false, y, height: h, width: FULL_W, windowWidth: FULL_W, windowHeight: total })
+  // one picture for a short document; a long one is taken page by page, as a browser limits how tall a picture may be
+  const whole = total <= 5000 ? await shoot(0, total) : null
+  const heads = new Map<number, HTMLCanvasElement>()
+  const pages: PdfPage[] = []
+  for (const [i, s] of slices.entries()) {
+    const c = document.createElement('canvas'); c.width = FULL_W * scale; c.height = FULL_H * scale
+    const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
+    let at = i ? TOP : 0
+    const put = async (from: number, to: number, again: boolean) => {
+      const h = to - from
+      let src = whole, sy = from
+      if (!src) { src = again ? heads.get(from) ?? null : null; if (!src) { src = await shoot(from, h); if (again) heads.set(from, src) } sy = 0 }
+      g.drawImage(src, 0, Math.round(sy * scale), c.width, Math.round(h * scale), 0, Math.round(at * scale), c.width, Math.round(h * scale)); at += h
+    }
+    if (s.head) await put(s.head[0], s.head[1], true)
+    await put(s.from, s.to, false)
+    if (foot) g.drawImage(foot, 53 * scale, c.height - Math.round(mm(4) * scale) - foot.height)
+    g.fillStyle = '#566463'; g.font = `${10.5 * scale}px "IBM Plex Sans", sans-serif`; g.textAlign = 'right'
+    g.fillText(`${i + 1} / ${slices.length}`, (FULL_W - mm(14)) * scale, (FULL_H - mm(5.5)) * scale)
+    pages.push({ jpeg: dataUrlBytes(c.toDataURL('image/jpeg', 0.9)), w: c.width, h: c.height, drawW: PAGE_W, drawH: PAGE_H, full: true })
+  }
+  return imagesPdf(pages, title)
+}
+
 /** The document's printable HTML as a PDF file. */
 export async function htmlToPdf(html: string, title = ''): Promise<Uint8Array> {
   const { default: html2canvas } = await import('html2canvas-pro')
@@ -69,6 +139,7 @@ export async function htmlToPdf(html: string, title = ''): Promise<Uint8Array> {
     await new Promise(r => setTimeout(r, 30))
     await Promise.all(Array.from(doc.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r })))
     try { await (doc as Document & { fonts?: FontFaceSet }).fonts?.ready } catch { /* no font loading API */ }
+    if (doc.querySelector('.pp')) { f.style.width = `${FULL_W}px`; return await paperPdf(doc, f, title) }
     const body = doc.body
     const total = Math.ceil(Math.max(body.scrollHeight, doc.documentElement.scrollHeight))
     f.style.height = `${total}px`

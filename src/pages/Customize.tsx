@@ -93,7 +93,7 @@ export function WorkflowsPage() {
         {list.map(w => { const ds = docs(w); const open = ds.filter(x => !x.s!.done && !x.s!.rejected).length
           return <Section key={w.id} className="wf-card" title={<span><GitBranch size={16} aria-hidden /> {w.name}</span>}
             actions={<span className="inline-form">{w.active ? <Badge tone="green">Active</Badge> : <Badge>Off</Badge>}
-              {editable && <button className="link small" onClick={() => setDraft({ ...w })} data-testid={`wf-edit-${w.name}`}>Edit</button>}
+              {editable && <button className="btn btn-sm btn-edit" onClick={() => setDraft({ ...w })} data-testid={`wf-edit-${w.name}`}>Edit</button>}
               {editable && <button className="link small" onClick={() => act(dd => saveWorkflow(dd, { ...w, active: !w.active }, user.id), w.active ? 'Workflow switched off.' : 'Workflow switched on.')} data-testid={`wf-toggle-${w.name}`}>{w.active ? 'Switch off' : 'Switch on'}</button>}</span>}>
             <p className="small muted">{WF_DOCTYPES.find(t => t.id === w.doctype)?.label}s {w.minAmount ? `from ${fmtAED(w.minAmount)}` : 'of any amount'}, dated from {fmtDate(w.activeFrom)}. Blocks {WF_DOCTYPES.find(t => t.id === w.doctype)?.gate} until approved.</p>
             <div className="wf-flow" data-testid="wf-flow">
