@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -65,7 +66,7 @@ function DemoQualityPage() {
           <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
           {type === 'Incoming'
             ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">Choose a receipt…</option>{wait.map(x => <option key={x.key} value={x.key}>{x.receiptNo} · {x.sku} × {x.qty} · {sup(d, x.supplierId)}</option>)}</select></Field>
-            : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect></Field>
+            : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect>{out.sku && <ItemFacts sku={out.sku} />}</Field>
               <Field label="Lot quantity"><input value={out.qty} onChange={e => setOut({ ...out, qty: e.target.value })} inputMode="numeric" /></Field>
               <Field label="Reference"><input value={out.ref} onChange={e => setOut({ ...out, ref: e.target.value })} placeholder={type === 'Outgoing' ? 'e.g. SO or delivery no.' : 'e.g. work order no.'} /></Field></>}
         </div>
@@ -207,7 +208,7 @@ function ServerQualityPage() {
           <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
           {type === 'Incoming'
             ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">Choose a receipt…</option>{wait.map(x => <option key={key(x)} value={key(x)}>{x.receiptNo} · {x.sku} × {Number(x.qty)} · {x.supplier}</option>)}</select></Field>
-            : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect></Field>
+            : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect>{out.sku && <ItemFacts sku={out.sku} />}</Field>
               <Field label="Warehouse"><select value={out.wh} onChange={e => setOut({ ...out, wh: e.target.value })} data-testid="qc-wh">{whs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
               <Field label="Lot quantity"><input value={out.qty} onChange={e => setOut({ ...out, qty: e.target.value })} inputMode="numeric" data-testid="qc-lot" /></Field>
               <Field label="Reference"><input value={out.ref} onChange={e => setOut({ ...out, ref: e.target.value })} placeholder={type === 'Outgoing' ? 'e.g. SO or delivery no.' : 'e.g. work order no.'} /></Field></>}

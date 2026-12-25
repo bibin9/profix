@@ -1,3 +1,4 @@
+import { ItemFacts } from '../components/ItemFacts'
 import { SlideSide, useSlide } from '../components/Slide'
 import { ss } from '../lib/tenants'
 import { ItemOptions } from '../components/LazyOptions'
@@ -154,7 +155,7 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
                 {t.bySection.map(s => [<tr key={s.section} className="est-sec"><td colSpan={7}>{s.section}</td><td className="num">{fmtNum(s.cost)}</td><td /><td className="num">{fmtNum(s.sell)}</td>{draft && <td />}</tr>,
                   ...t.rows.filter(r => r.l.section === s.section).map(r => { const b = bestOption(r.l, e.supply)
                     return <tr key={r.l.id}>
-                      <td>{r.l.description}{r.l.sku && <span className="muted small"> · {r.l.sku}</span>}</td><td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
+                      <td>{r.l.description}{r.l.sku && <><span className="muted small"> · {r.l.sku}</span><ItemFacts sku={r.l.sku} /></>}</td><td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
                       <td className="num">{fmtNum(r.c.material)}</td><td className="num">{fmtNum(r.c.labour)}</td><td className="num">{fmtNum(r.c.equipment)}</td>
                       <td className="small">{(r.l.bids ?? []).length ? <WrapSelect value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => void edit(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
                           <option value="">Self: {fmtNum(b.self)}</option>{r.l.bids!.map(bd => <option key={bd.supplierId} value={bd.supplierId}>{d.suppliers.find(s2 => s2.id === bd.supplierId)?.name.split(' ').slice(0, 2).join(' ')}: {fmtNum(bd.rate * r.l.qty)}</option>)}</WrapSelect> : null}
