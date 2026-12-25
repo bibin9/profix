@@ -56,7 +56,10 @@ test('nothing changed: the lists are not asked for again', async () => {
   // the first read of a new company fills in its item categories, a change of its own
   const settled = await read()
   assert.deepEqual(settled.data, first.data)
-  const second = await read()
+  let second = await read()
+  // a transaction still open in another database of the same server (a test file beside this one) keeps the last changes in
+  // doubt, and lists in doubt are rightly read again; once it is over they must not be asked for any more
+  for (let i = 0; i < 40 && second.asked.length > 3; i++) { await new Promise(r => setTimeout(r, 500)); second = await read() }
   assert.deepEqual(second.data, first.data)
   assert.ok(second.asked.length <= 3, `only lists that cannot be kept are read again: ${second.asked.join(', ')}`)
 })

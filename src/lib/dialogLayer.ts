@@ -8,6 +8,7 @@
      aria-modal. Only the popup on top takes part: a panel under another panel, or under a "Discard?" question, waits.
    - When a popup closes and the cursor would be lost, it goes back to the button or field that opened it, or, if
      that has gone, to the popup now on top, or to the page's main content.
+   - Esc still reaches the popup on top when the cursor is nowhere (the button just pressed has gone from the screen).
 
    Left alone: the searchable list (SelectSearch), field help and other small helpers that sit on the page's body
    next to the app, and the messages (toasts), so an error's Dismiss still works while a form is open. */
@@ -84,6 +85,7 @@ export function nextStop(stops: HTMLElement[], from: Element | null, back: boole
 let installed = false
 const ours = new Set<HTMLElement>()
 const openers = new WeakMap<HTMLElement, HTMLElement>()
+const openerIds = new WeakMap<HTMLElement, string>()
 let known: HTMLElement[] = []
 const recent: HTMLElement[] = []
 
@@ -119,6 +121,14 @@ function setInert(top: HTMLElement | null) {
   for (const el of want) if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); ours.add(el) }
 }
 
+/** What the user is on, or has just pressed: a panel opened from it hands the cursor back to it (Safari: see onClick). */
+export function pressedNow(): HTMLElement | null {
+  const a = document.activeElement
+  if (a instanceof HTMLElement && a !== document.body) return a
+  const el = recent.at(-1)
+  return el?.isConnected && !el.closest('[inert]') ? el : null
+}
+
 function lastFocusedOutside(layer: HTMLElement): HTMLElement | null {
   for (let i = recent.length - 1; i >= 0; i--) {
     const el = recent[i]!
@@ -131,21 +141,37 @@ function focusable(el: HTMLElement | null | undefined): el is HTMLElement {
   return !!el && el.isConnected && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0 && !(el as HTMLButtonElement).disabled
 }
 
+/** The pressed button itself is taken off the page by some forms while they are open (New employee): its name, to find it
+ *  again when the form closes. */
+function pressedGone(layer: HTMLElement): string | undefined {
+  const el = recent.findLast(r => !layer.contains(r))
+  return el && !el.isConnected ? el.dataset.testid : undefined
+}
+
+/** Where the cursor goes when this popup closes: the button that opened it, drawn again or not. */
+function openerOf(layer: HTMLElement): HTMLElement | undefined {
+  const id = openerIds.get(layer)
+  const again = id ? document.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`) : null
+  return again?.length === 1 && focusable(again[0]) ? again[0] : openers.get(layer)
+}
+
 function refresh() {
   const layers = openLayers()
   const top = layers.length ? layers[layers.length - 1]! : null
-  for (const l of layers) if (!known.includes(l)) { const o = lastFocusedOutside(l); if (o) openers.set(l, o) }
+  for (const l of layers) if (!known.includes(l)) {
+    const o = lastFocusedOutside(l), id = pressedGone(l)
+    if (o) openers.set(l, o)
+    if (id) openerIds.set(l, id)
+  }
   const gone = known.filter(l => !layers.includes(l))
   known = layers
   setInert(top)
   if (gone.length) {
-    const back = openers.get(gone[gone.length - 1]!)
+    const closed = gone[gone.length - 1]!
     // after the closing popup's own clean-up: put the cursor back only if it was lost
     setTimeout(() => {
-      const a = document.activeElement as HTMLElement | null
-      const lost = !a || a === document.body || !a.isConnected || !!a.closest('[inert]')
-      if (!lost) return
-      const nowTop = topLayer()
+      const back = openerOf(closed), nowTop = topLayer()
+      if (!lost(document.activeElement, nowTop)) return
       if (focusable(back) && (!nowTop || nowTop.contains(back))) { back.focus({ preventScroll: true }); return }
       if (nowTop) { (tabStops(nowTop)[0] ?? nowTop).focus({ preventScroll: true }); return }
       document.getElementById('main')?.focus({ preventScroll: true })
@@ -153,13 +179,40 @@ function refresh() {
   }
 }
 
+/** The cursor is nowhere useful: on the page itself, on something that has gone, behind the popup on top, or on the block
+ *  the popup is drawn in (a click beside a panel of a page puts it on the page's main content). */
+const lost = (a: Element | null, top: Element | null) => !a || a === document.body || !a.isConnected || !!a.closest('[inert]') || (!!top && a !== top && a.contains(top))
+
+/** Esc pressed with the cursor lost goes to the popup on top, as if it were in it; the popup decides what Esc does. */
+function passEsc(e: KeyboardEvent) {
+  if (!e.isTrusted || e.isComposing) return
+  const top = topLayer()
+  if (!top || !lost(document.activeElement, top)) return
+  e.stopImmediatePropagation()
+  top.focus({ preventScroll: true })
+  top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+}
+
+/** Safari does not give a button the cursor when it is clicked: the click itself says which button opened the popup.
+ *  A button that keeps the cursor in its field on purpose (it stops the mouse press) is left out. */
+let pressKept = false
+const onPressStart = () => { pressKept = false }
+const onPress = (e: MouseEvent) => { pressKept = e.defaultPrevented }
+function onClick(e: MouseEvent) {
+  if (pressKept || !(e.target instanceof Element)) return
+  const el = e.target.closest<HTMLElement>('button, a[href], [role="button"], [tabindex]')
+  if (!el || el.contains(document.activeElement)) return
+  recent.push(el); if (recent.length > 20) recent.shift()
+}
+
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') { passEsc(e); return }
   if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
   const top = topLayer()
   if (!top) return
   const a = document.activeElement as HTMLElement | null
   // a list or help that sits next to the popup on the page's body keeps its own Tab (it closes itself)
-  if (a && a !== document.body && !top.contains(a) && !a.closest('[inert]')) return
+  if (!top.contains(a) && !lost(a, top)) return
   e.preventDefault()
   const to = nextStop(tabStops(top), a && top.contains(a) ? a : null, e.shiftKey)
   ;(to ?? top).focus()
@@ -182,5 +235,8 @@ export function installDialogLayer() {
   mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden', 'open'] })
   window.addEventListener('keydown', onKey, true)
   document.addEventListener('focusin', onFocusIn, true)
+  window.addEventListener('mousedown', onPressStart, true)
+  window.addEventListener('mousedown', onPress)
+  document.addEventListener('click', onClick, true)
   refresh()
 }

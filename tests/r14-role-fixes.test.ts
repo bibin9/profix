@@ -43,7 +43,7 @@ test('the books load skips lists the role may not open, by the server\'s own che
   assert.match(load, /only\(crm, \(\) => keptRows<SLead>\('\/leads', changes/)
   assert.match(load, /only\(crm, \(\) => keptRows<SActivity>\('\/activities', changes/)
   assert.match(load, /only\(inv, \(\) => keptAs\('items', changes, readItems\), null\)/)
-  assert.match(load, /only\(inv, \(\) => keptAs\('moves', changes, readMoves\), \[\]\)/)
+  assert.match(load, /only\(inv, \(\) => keptAs\('moves', changes, readMoves\), null\)/)
   assert.match(load, /only\(may\('crm'\) \|\| may\('sales'\), \(\) => all<SParty>\('\/customers\?active=all', api\), \[\]\)/)
   assert.match(load, /only\(may\('crm'\) \|\| may\('procurement'\), \(\) => all<SParty>\('\/suppliers\?active=all', api\), \[\]\)/)
   assert.match(load, /gl: only\(fin, \(\) => keptAs\('gl', changes, readGl\), null\)/)

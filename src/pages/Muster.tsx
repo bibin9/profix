@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { HardHat, ClipboardCheck, Users, Wallet, Fingerprint, Plus, Check, Undo2, Send, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { ServerMusterPage } from './ServerHrTime'
-import { MUSTER_MARKS, MARK_LABEL, MAX_OT, addWorker, approveMuster, devicePunches, fillFromDevice, lineCost, lineHours, manpowerBySite, musterTotals, musters, otherSheetFor, removeWorker, reopenMuster, setMark, startMuster, submitMuster, type MusterSheet } from '../lib/muster'
+import { MUSTER_MARKS, MARK_LABEL, MAX_OT, addWorker, approveMuster, SOURCE_WORDS, devicePunches, fillFromSite, filledWords, lineCost, lineHours, manpowerBySite, musterTotals, musters, otherSheetFor, removeWorker, reopenMuster, setMark, startMuster, submitMuster, type MusterSheet } from '../lib/muster'
 import { syncAttendance } from '../lib/checkin'
 import { monthEnd, monthStart, onLeave } from '../lib/hr'
 import { monthName } from '../lib/accounting'
@@ -97,8 +97,8 @@ function MusterCard({ s }: { s: MusterSheet }) {
   return (
     <Section className="muster-card" title={<span>{s.no} · {pr?.no} {pr?.name} <StatusBadge status={s.status} /></span>} actions={<span className="rem-acts" data-testid={`${tid}-acts`}>
       {canEdit && <>
-        {punches.length > 0 && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${punches.length} people punched at this site`}
-          onClick={() => { let n = 0; act(dd => { n = fillFromDevice(dd, s.id, user.id) }, () => `${n} workers marked from the punching machine.`) }} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
+        {punches.length > 0 && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${punches.length} people ${punches.every(x => x.c.source === 'Device') ? 'punched' : 'checked in'} at this site`}
+          onClick={() => { let r = { workers: 0, other: 0 }; act(dd => { r = fillFromSite(dd, s.id, user.id) }, () => filledWords(r)) }} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
         <select value={add} onChange={e => setAdd(e.target.value)} aria-label="Add a worker" data-testid={`${tid}-add-who`}><option value="">Add a worker…</option>{addable.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select>
         {add && <Btn size="sm" disabled={busy} onClick={() => { if (act(dd => { addWorker(dd, s.id, add, user.id) }, 'Added to the muster.')) setAdd('') }} data-testid={`${tid}-add`}>Add</Btn>}
         {s.lines.length > 0 && <Btn size="sm" variant="primary" icon={<Send size={14} />} disabled={busy} onClick={() => act(dd => { submitMuster(dd, s.id, user.id) }, `${s.no} sent to the site engineer for approval.`)} data-testid={`${tid}-submit`}>Submit</Btn>}
@@ -113,11 +113,11 @@ function MusterCard({ s }: { s: MusterSheet }) {
       </p>
       <div data-testid={tid}><DataTable compact rows={s.lines.map(l => {
         const e = emp.get(l.empId), p = punches.find(x => x.c.empId === l.empId), other = otherSheetFor(d, l.empId, s.date, s.id)
-        return { _id: l.empId, name: e?.name ?? l.empId, role: e?.designation ?? '', mark: l.mark, ot: l.ot, punch: p ? `${p.c.in}${p.c.out ? ` – ${p.c.out}` : ''}` : '', hours: lineHours(l), cost: lineCost(e, l), other: other?.no ?? '', dev: !!l.fromDevice }
+        return { _id: l.empId, name: e?.name ?? l.empId, role: e?.designation ?? '', mark: l.mark, ot: l.ot, punch: p ? `${p.c.in}${p.c.out ? ` – ${p.c.out}` : ''}${SOURCE_WORDS[p.c.source]}` : '', byHand: !!p && p.c.source !== 'Device', hours: lineHours(l), cost: lineCost(e, l), other: other?.no ?? '', dev: !!l.fromDevice }
       })} cols={[
         { key: 'name', label: 'Worker', render: r => <span>{String(r.name)}{r.other ? <span className="muted small"> · also on {String(r.other)}</span> : null}</span> },
         { key: 'role', label: 'Trade' },
-        { key: 'punch', label: 'Device punches', render: r => r.punch ? <span className="small"><Fingerprint size={12} aria-hidden /> {String(r.punch)}</span> : <span className="muted small">none</span> },
+        { key: 'punch', label: 'Device punches', render: r => r.punch ? <span className="small">{r.byHand ? null : <Fingerprint size={12} aria-hidden />} {String(r.punch)}</span> : <span className="muted small">none</span> },
         { key: 'mark', label: 'Attendance', noSort: true, render: r => <div className="seg seg-sm" role="radiogroup" aria-label={`Attendance for ${r.name}`}>{MUSTER_MARKS.map(m =>
           <button key={m} role="radio" aria-checked={r.mark === m} className={cx(r.mark === m && 'on', `mark-${m}`)} title={MARK_LABEL[m]} disabled={!canEdit || busy}
             onClick={() => r.mark !== m && act(dd => { setMark(dd, s.id, String(r._id), { mark: m }, user.id) }, undefined, { quiet: true })} data-testid={`${tid}-mark-${r._id}-${m}`}>{m}</button>)}</div> },

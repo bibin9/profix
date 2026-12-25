@@ -43,7 +43,7 @@ export function CustomerGroups() {
           { key: 'count', label: 'Customers', render: r => <span data-testid={`cg-count-${r.name}`}>{String(r.count)}</span> },
           { key: 'who', label: 'Who is in it', render: r => <span className="cg-who" title={String(r.who)}>{String(r.who) || <span className="muted">{t('No customers yet')}</span>}</span> },
           { key: 'note', label: 'Note' },
-          ...(edit ? [{ key: '_del', label: '', render: (r: { _id?: unknown; count?: unknown }) => Number(r.count) ? null : <DeleteRecord lazy type="customer_group" id={String(r._id)} /> }] : []),
+          ...(edit ? [{ key: '_del', label: '', noSort: true, noCsv: true, render: (r: { _id?: unknown; count?: unknown }) => Number(r.count) ? null : <DeleteRecord lazy type="customer_group" id={String(r._id)} /> }] : []),
         ]}
         rowName={r => String(r.name)}
         rowActions={edit ? [{ label: t('Edit'), icon: <Pencil size={14} />, onClick: r => setForm({ cur: groups.find(g => g.id === r._id) }) }] : []} />

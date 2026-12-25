@@ -10,7 +10,7 @@ const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(350); await page.screenshot({ path: `${SHOTS}/${name}.png` }) } }
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const api = async (page: Page, method: 'get' | 'post' | 'put', path: string, data?: object) => { const r = await page.request[method]('/api' + path, data ? { data } : undefined); expect(r.ok(), `${path}: ${await r.text()}`).toBe(true); return await r.json() as Row }
+const api = async (page: Page, method: 'get' | 'post' | 'put' | 'delete', path: string, data?: object) => { const r = await page.request[method]('/api' + path, data ? { data } : undefined); expect(r.ok(), `${path}: ${await r.text()}`).toBe(true); return await r.json() as Row }
 const signIn = async (page: Page, who: string) => {
   await page.context().clearCookies()
   expect((await page.request.post('/api/auth/login', { data: { email: `${who}@marwacoast.example`, password: PW } })).status()).toBe(200)
@@ -172,4 +172,33 @@ test('the Studio in Arabic: every flow, panel and the canvas, with only names le
   await page.locator('[data-testid^="cv-level-"]').first().click(); await expect(page.getByTestId('cv-problem').first()).toHaveText('اختر معتمداً واحداً على الأقل.')
   await page.getByTestId('ps-discard').click()
   await page.getByTestId('user-menu').click(); await page.getByTestId('lang-toggle').click()
+})
+
+test('publishing says that new papers of older orders follow the new approval rules: sales and purchase, now and at a set time, in both languages; and an older order\'s delivery then waits', async ({ page }) => {
+  test.setTimeout(120_000)
+  await signIn(page, 'layla'); await api(page, 'get', '/process/setup')
+  await publish(page, 'sales', {})
+  const so = await api(page, 'post', '/sales-orders', { customerId: 'c2', wh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 2, unitPrice: '50' }] }); await api(page, 'post', `/sales-orders/${so.id}/confirm`, {})
+  const rule = { id: 'r-dn', name: 'Owner sees every delivery', gate: 'delivery.post', conditions: {}, separate: true, levels: [{ name: '', need: 'any', roles: ['owner'], users: [] }] }
+  await api(page, 'put', '/process/templates/pt-sales/draft', { definition: { approvals: [rule] } })
+  await go(page, 'settings/process')
+  const older = page.getByTestId('ps-publish-older'), cancel = () => page.locator('.modal').getByRole('button', { name: /^(Cancel|إلغاء)$/ }).click()
+  await page.getByTestId('ps-flow-sales').click(); await page.getByTestId('ps-publish').click()
+  await expect(older).toHaveText('A new delivery note or invoice follows the approval rules live when it is submitted, even when its order is older.'); await shot(page, '18-publish-older-orders')
+  await page.getByTestId('ps-publish-later').click(); await expect(older).toBeVisible(); await cancel()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('lang-toggle').click(); await page.keyboard.press('Escape')
+  await page.getByTestId('ps-publish').click(); await expect(older).toContainText('حتى لو كان أمر البيع أقدم'); await shot(page, '19-arabic-publish-older-orders'); await cancel()
+  await page.getByTestId('user-menu').click(); await page.getByTestId('lang-toggle').click(); await page.keyboard.press('Escape')
+  // published from the screen, then the warehouse sends the order that was confirmed before it
+  await page.getByTestId('ps-publish').click(); await page.getByTestId('ps-publish-note').fill('Owner sees every delivery'); await page.getByTestId('ps-publish-save').click(); await expect(toast(page)).toContainText('Published')
+  await signIn(page, 'yousuf')
+  const d = (await api(page, 'post', '/posting-drafts', { docType: 'delivery', path: `/sales-orders/${so.id}/deliver`, payload: { lines: [{ lineNo: 1, qty: 2 }] }, form: { typed: 1 }, summary: { party: '', branchId: 'BR-SHJ' } })).draft
+  expect((await api(page, 'post', `/posting-drafts/${d.id}/submit`, {})).draft.approval.status).toBe('pending')
+  await signIn(page, 'layla'); await go(page, 'reports/approvals'); await expect(page.getByTestId(`pa-row-${d.draftNo}`)).toBeVisible(); await expect(page.getByTestId(`pa-approve-${d.draftNo}`)).toBeVisible(); await shot(page, '20-older-order-delivery-waits')
+  // purchase says it for its own papers; a flow with no orders does not say it
+  await go(page, 'settings/process'); await page.getByTestId('ps-flow-purchase').click()
+  await api(page, 'put', '/process/templates/pt-purchase/draft', { definition: {} }); await api(page, 'put', '/process/templates/pt-books/draft', { definition: {} }); await page.reload()
+  await page.getByTestId('ps-flow-purchase').click(); await page.getByTestId('ps-publish').click(); await expect(older).toHaveText('A new goods receipt or supplier bill follows the approval rules live when it is submitted, even when its order is older.'); await shot(page, '21-publish-purchase'); await cancel()
+  await page.getByTestId('ps-flow-books').click(); await page.getByTestId('ps-publish').click(); await expect(page.getByTestId('ps-publish-note')).toBeVisible(); await expect(older).toHaveCount(0); await cancel()
+  await api(page, 'delete', '/process/templates/pt-purchase/draft'); await api(page, 'delete', '/process/templates/pt-books/draft'); await publish(page, 'sales', {})
 })
