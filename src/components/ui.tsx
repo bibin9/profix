@@ -420,6 +420,8 @@ export function Field({ label, children, hint, wide, required, help, helpId }: {
   // the label is shown in the screen's language; data-label keeps the English name the error messages use (markInvalidFields)
   // the * is drawn for the eye; the box itself (a plain input or a picker component) says it is required to a screen reader (BRD BR-32)
   const box = useRef<HTMLLabelElement>(null)
+  // a field marked "Required" loses the mark when what was chosen elsewhere makes it optional (26 Dec: a person needs no tax details)
+  useEffect(() => { if (!required) box.current?.dispatchEvent(new Event('field-ok')) }, [required])
   useEffect(() => {
     const c = box.current?.querySelector('input, select, textarea')
     if (!c) return
@@ -466,7 +468,7 @@ function markInvalidFields(text: string) {
     const clear = () => { f.classList.remove('field-invalid'); c?.removeAttribute('aria-invalid'); unlink(); msg.remove(); f.removeEventListener('input', clear); f.removeEventListener('change', clear); f.removeEventListener('click', later) }
     // a picker without a text box (city, branch) clears once something is picked in it
     const later = () => setTimeout(() => { const v = f.querySelector<HTMLInputElement | HTMLSelectElement>('input, select'); if (!v || v.value) clear() }, 400)
-    f.addEventListener('input', clear); f.addEventListener('change', clear); f.addEventListener('click', later)
+    f.addEventListener('input', clear); f.addEventListener('change', clear); f.addEventListener('click', later); f.addEventListener('field-ok', clear)
   })
   // a form in tabs (the item form): each tab holding a field to fix is marked, and the first one is opened
   const tabOf = (f: HTMLElement) => { const p = f.closest<HTMLElement>('[data-tab-pane]'); return p ? root.querySelector<HTMLElement>(`[data-tab-for="${p.dataset.tabPane}"]`) : null }

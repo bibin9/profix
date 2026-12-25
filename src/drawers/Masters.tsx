@@ -8,7 +8,7 @@ import { KeptChange } from '../components/MasterApproval'
 import { keptItem, keptParty, salesmanNewOnServer, accountOnServer, groupCreateOnServer, groupUpdateOnServer, groupDeleteOnServer, compoundUnitOnServer, branchOnServer, branchEditOnServer, warehouseEditOnServer, renameAccountOnServer, saveItemOnServer, itemPaperOnServer, batchTrackingOnServer, savePartyOnServer, partyOpeningOnServer, unitOnServer, warehouseOnServer } from '../lib/server'
 import { syncCounterpart } from '../lib/counterparts'
 import { ss } from '../lib/tenants'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/store'
 import { addBranch, addItem, addParty, addWarehouse, updateItem, updateParty } from '../lib/engine'
 import { findPartyDupes } from '../lib/partyDupes'
@@ -561,7 +561,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const uae = (f.country ?? 'AE').toUpperCase() === 'AE'
   const indivP = f.partyType === 'individual'
   const missing = server ? partyMissing(f, type) : []
-  const needsTrn = vs === 'registered' || vs === 'designated_zone'
+  // 26 Dec: tax details are asked of companies only; a person may give them, none is required
+  const needsTrn = !indivP && (vs === 'registered' || vs === 'designated_zone')
   const offered = currencyOptions(idx.data).map(c => c.code)
   const setCountry = (v: string) => setF(x => {
     const was = vatStatusOf(x)
@@ -574,15 +575,17 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const setCity = (v: string) => setF(x => ({ ...x, city: v, ...((x.country ?? 'AE') === 'AE' && EMIRATE_OF_CITY[v] && (!x.state || x.state === EMIRATE_OF_CITY[x.city]) ? { state: EMIRATE_OF_CITY[v] } : {}) }))
   const setStatus = (v: VatStatus) => { statusTouched.current = true; setF(x => ({ ...x, vatStatus: v, vatTreatment: vatTreatmentFor(v, type), partyZone: v === 'designated_zone' ? 'designated_zone' : x.partyZone === 'designated_zone' ? '' : x.partyZone })) }
   const statusHint = vs === 'outside' ? (type === 'customers' ? 'Invoices to them are zero-rated (export). UAE tax fields are optional.' : 'Their bills are reverse charge. UAE tax fields are optional.')
+    : indivP ? 'Tax details are optional for an individual'
     : vs === 'registered' ? 'TRN, address line 1 and emirate are required'
     : vs === 'designated_zone' ? 'TRN, free zone number, address line 1 and emirate are required'
-    : indivP ? 'No TRN' : 'No TRN; the trade licence number is required'
+    : 'No TRN; the trade licence number is required'
   // why a field is required on this record: it follows the VAT status and company or individual (SME brief P6, 14 Dec); the rules stay as they are
-  const custNote = type === 'customers' ? 'A customer also needs a contact person, phone, email and address: they are printed on every document.' : ''
-  const reqNote = vs === 'outside' ? 'Outside the UAE: UAE tax fields are optional.'
+  const custNote = type !== 'customers' ? '' : indivP ? 'Phone, email and address are printed on every document.' : 'A customer also needs a contact person, phone, email and address: they are printed on every document.'
+  const reqNote = indivP ? 'An individual needs no tax details: everything in Tax / E-Invoice is optional.'
+    : vs === 'outside' ? 'Outside the UAE: UAE tax fields are optional.'
     : vs === 'registered' ? 'VAT registered: TRN, address line 1 and emirate are required. If they are not VAT registered, choose that status and the trade licence number is asked for instead.'
     : vs === 'designated_zone' ? 'Designated zone: TRN, free zone number, address line 1 and emirate are required.'
-    : indivP ? 'Not VAT registered, individual: no TRN or trade licence number is needed.' : 'Not VAT registered: the trade licence number is required instead of a TRN.'
+    : 'Not VAT registered: the trade licence number is required instead of a TRN.'
   const fieldNote = (text: string, testid: string, tone: 'bad' | 'warn' = 'bad') => text ? <span className={cx('small', tone === 'bad' ? 'bad-text' : 'warn-text')} role="note" data-testid={testid}>{text}</span> : null
   const trnMsg = trnProblem(f.trn) && (tried || (f.trn ?? '').replace(/\s/g, '').length >= 15) ? trnProblem(f.trn) : vs === 'unregistered' && f.trn?.trim() ? 'Not registered for VAT: clear the TRN, or choose "UAE, VAT registered".' : ''
   const srvCountry = <Field key="country" label="Country" required><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={setCountry} testid="party-country" /></Field>
@@ -590,18 +593,39 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const srvState = uae
     ? <Field key="state" label="Emirate" required={needsTrn}><select value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} data-testid="party-state"><option value="">Choose</option>{EMIRATES.map(e => <option key={e} value={e}>{e}</option>)}{f.state && !(EMIRATES as readonly string[]).includes(f.state) && <option value={f.state}>{f.state}</option>}</select></Field>
     : <Field key="state" label="State / province"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} data-testid="party-state" /></Field>
-  const srvAddr1 = <Field key="address" label="Address line 1" wide required={vs !== 'unregistered' || type === 'customers'}><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
-  const srvStatus = <Field key="vatStatus" label="VAT status" required hint={statusHint}><select value={vs} disabled={!uae} title={uae ? undefined : 'A party in another country is outside the UAE for VAT'} onChange={e => setStatus(e.target.value as VatStatus)} data-testid="party-vat-status">
+  const srvAddr1 = <Field key="address" label="Address line 1" wide required={type === 'customers' || vs === 'outside' || needsTrn}><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
+  const srvStatus = <Field key="vatStatus" label="VAT status" required={!indivP} hint={statusHint}><select value={vs} disabled={!uae} title={uae ? undefined : 'A party in another country is outside the UAE for VAT'} onChange={e => setStatus(e.target.value as VatStatus)} data-testid="party-vat-status">
     {VAT_STATUSES.filter(([k]) => uae ? k !== 'outside' || vs === 'outside' : k === 'outside').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-  const srvTrn = (needsTrn || !!f.trn?.trim()) && vs !== 'outside' && <Field key="trn" label="TRN" required={needsTrn} hint="15 digits, starting with 1"><input value={f.trn} inputMode="numeric" data-check="off" maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn || trnMsg ? 'input-bad' : undefined} data-testid="party-trn" />{fieldNote(trnMsg, 'party-trn-check')}</Field>
+  const srvTrn = (vs === 'registered' || vs === 'designated_zone' || !!f.trn?.trim()) && vs !== 'outside' && <Field key="trn" label="TRN" required={needsTrn} hint="15 digits, starting with 1"><input value={f.trn} inputMode="numeric" data-check="off" maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn || trnMsg ? 'input-bad' : undefined} data-testid="party-trn" />{fieldNote(trnMsg, 'party-trn-check')}</Field>
   const srvForeignTax = vs === 'outside' && <Field key="foreignTaxNo" label={foreignTaxLabel(f.country)} helpId="foreign-tax-number" hint="Their tax number in their own country; optional"><input value={f.foreignTaxNo ?? ''} onChange={e => setF(x => ({ ...x, foreignTaxNo: e.target.value }))} data-testid="party-foreign-tax" /></Field>
   const licenceOnBasic = vs === 'unregistered' && !indivP
   const srvLicence = <Field key="tradeLicenceNo" label="Trade licence number" required={licenceOnBasic}><input value={f.tradeLicenceNo ?? ''} onChange={e => setF(x => ({ ...x, tradeLicenceNo: e.target.value }))} data-testid="party-trade-licence" /></Field>
-  const srvFreeZone = <Field key="freeZoneNo" label="Free Zone Number" required={vs === 'designated_zone'}><input value={f.freeZoneNo ?? ''} onChange={e => setF(x => ({ ...x, freeZoneNo: e.target.value }))} data-testid="party-free-zone-no" /></Field>
+  const srvFreeZone = <Field key="freeZoneNo" label="Free Zone Number" required={vs === 'designated_zone' && !indivP}><input value={f.freeZoneNo ?? ''} onChange={e => setF(x => ({ ...x, freeZoneNo: e.target.value }))} data-testid="party-free-zone-no" /></Field>
   const srvPhoneCode = <Field key="phoneCode" label="Calling code" hint="Filled from the country; change it for a number from elsewhere"><input value={f.phoneCode ?? ''} onChange={e => setF(x => ({ ...x, phoneCode: e.target.value.replace(/[^+\d]/g, '').slice(0, 5) }))} placeholder="+971" data-testid="party-phone-code" /></Field>
   const srvPhone = <Field key="phone" label="Phone" required><input value={f.phone} inputMode="tel" onChange={s('phone')} data-testid="party-phone" />{fieldNote(existing && f.phone === existing.phone ? phoneWarning(f.phone, f.phoneCode) : '', 'party-phone-check', 'warn')}</Field>
   const srvContact = <Field key="contact" label="Contact person" required={type === 'customers' && !indivP}><input value={f.contact} onChange={s('contact')} className={tried && type === 'customers' && !indivP && !f.contact.trim() ? 'input-bad' : undefined} data-testid="party-contact" /></Field>
   const srvEmail = <Field key="email" label="Email" required={type === 'customers'}><input type="email" value={f.email} onChange={s('email')} className={(emailProblem(f.email) || (type === 'customers' && !f.email.trim())) && tried ? 'input-bad' : undefined} data-testid="party-email" />{tried && fieldNote(emailProblem(f.email), 'party-email-check')}</Field>
+  // round 3 (13 Dec): on the server build an individual's name carries the title, so documents print "Mr Ahmed Ali"
+  const fullName = (y: Partial<Party>) => [server ? y.title ?? '' : '', y.firstName ?? '', y.lastName ?? ''].map(t => t.trim()).filter(Boolean).join(' ')
+  const setName = (k: 'firstName' | 'lastName', v: string) => setF(x => { const y = { ...x, [k]: v }; return { ...y, name: fullName(y) } })
+  const setPartyType = (t: 'company' | 'individual') => setF(x => {
+    let y: typeof x = { ...x, partyType: t }
+    if (t === 'individual' && !x.firstName && !x.lastName && x.name.trim()) { const [first, ...rest] = x.name.trim().split(/\s+/); y = { ...y, firstName: first, lastName: rest.join(' ') } }
+    // the VAT status follows the type until it is picked by hand: a company is registered, an individual is not. A saved
+    // company turned into an individual loses "VAT registered" only when it has no TRN, and gets it back if turned again (26 Dec)
+    if (statusTouched.current || (x.country ?? 'AE') !== 'AE' || (existing && x.trn?.trim())) return y
+    const st = existing && (existing.partyType ?? 'company') === t ? vatStatusOf(existing) : defaultVatStatus({ country: 'AE', partyType: t })
+    return { ...y, vatStatus: st, vatTreatment: vatTreatmentFor(st, type), ...(existing ? { partyZone: st === 'designated_zone' ? 'designated_zone' as const : x.partyZone === 'designated_zone' ? '' as const : x.partyZone } : {}) }
+  })
+  // a segment stays marked on the jump bar only while a field in it is
+  useEffect(() => { document.querySelectorAll<HTMLElement>('.form-jump-btn[data-invalid]').forEach(b => { if (!b.closest('.drawer')?.querySelector(`[data-seg="${b.dataset.tabFor}"] .field-invalid`)) delete b.dataset.invalid }) }, [f.partyType, f.vatStatus])
+  const srvType = <Field key="partyType" label={type === 'customers' ? 'Customer is' : 'Supplier is'} wide><div className="seg" role="group" aria-label="Company or individual" data-testid="party-type">
+    {(['company', 'individual'] as const).map(t => <button key={t} type="button" className={(f.partyType ?? 'company') === t ? 'on' : ''} onClick={() => setPartyType(t)} data-testid={`party-type-${t}`}>{t === 'company' ? 'Company' : 'Individual'}</button>)}</div></Field>
+  const srvPerson = <>
+    <Field label="Title" helpId="party-title" required><ListSelect list="title" noun="title" blank="Choose" value={f.title ?? ''} onChange={v => setF(x => { const y = { ...x, title: v || undefined }; return { ...y, name: fullName(y) } })} testid="party-title" /></Field>
+    <Field label="First name" required><input value={f.firstName ?? ''} onChange={e => setName('firstName', e.target.value)} data-testid="party-first-name" /></Field>
+    <Field label="Last name"><input value={f.lastName ?? ''} onChange={e => setName('lastName', e.target.value)} data-testid="party-last-name" /></Field>
+  </>
   const [more, setMore] = useState(!!pick)
   // round 7: a new customer or supplier from the list closes on Save; this keeps the form open for the next one
   const againBtn = offersAddAnother({ pick, editing: !!existing }) && <Btn onClick={() => save(true)} disabled={!!dupes.trn} data-testid="party-save-again">Save and add another</Btn>
@@ -609,7 +633,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   if (pick && !existing && !more) return (
     <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
-        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
+        {server && srvType}
+        {server && indivP ? srvPerson : <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>}
         {/* round 3 (13 Dec): the popup also takes the country (which fills the calling code), the VAT status and what it needs */}
         {server ? <>
           {srvPhoneCode}{srvPhone}{srvCountry}{srvCity}{srvStatus}{srvTrn}{srvForeignTax}
@@ -652,9 +677,6 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   // BRD BR-02 to BR-06, BR-10: the customer form, in the client's order: Customer information, Address, Finance, E-Invoice / Tax Fields.
   // Cost centre, lead stage, bank details and the supplier link are left off it; what is stored in them is kept.
   const indiv = f.partyType === 'individual'
-  // round 3 (13 Dec): on the server build an individual's name carries the title, so documents print "Mr Ahmed Ali"
-  const fullName = (y: Partial<Party>) => [server ? y.title ?? '' : '', y.firstName ?? '', y.lastName ?? ''].map(t => t.trim()).filter(Boolean).join(' ')
-  const setName = (k: 'firstName' | 'lastName', v: string) => setF(x => { const y = { ...x, [k]: v }; return { ...y, name: fullName(y) } })
   const txt = (k: 'legalName' | 'tin' | 'peppolId' | 'freeZoneNo' | 'dlnIssuer' | 'dln' | 'dinIssuer' | 'din' | 'agencyId' | 'legalAgencyId' | 'tradeLicenceNo' | 'agencyName', label: string, testid: string, hint?: string) =>
     <Field key={k} label={label} hint={hint} required={k === 'freeZoneNo' && f.partyZone === 'designated_zone'}><input value={f[k] ?? ''} onChange={e => setF(x => ({ ...x, [k]: e.target.value }))} data-testid={testid} /></Field>
   const customerBody = <div data-testid="cust-form">
@@ -743,13 +765,6 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     // skips to a segment and counts what is still missing in each once Save has been pressed.
     const segList: [PartyTab, string][] = [['basic', `${Noun} information`], ['tax', 'Tax / E-Invoice'], ['finance', 'Finance'], ['more', 'More']]
     const missOn = (k: PartyTab) => tried ? missing.filter(m => m.tab === k).length : 0
-    const setPartyType = (t: 'company' | 'individual') => setF(x => {
-      let y: typeof x = { ...x, partyType: t }
-      if (t === 'individual' && !x.firstName && !x.lastName && x.name.trim()) { const [first, ...rest] = x.name.trim().split(/\s+/); y = { ...y, firstName: first, lastName: rest.join(' ') } }
-      // a new party's VAT status follows the type until it is picked by hand: a company is registered, an individual is not
-      if (!existing && !statusTouched.current && (x.country ?? 'AE') === 'AE') { const st = defaultVatStatus({ country: 'AE', partyType: t }); y = { ...y, vatStatus: st, vatTreatment: vatTreatmentFor(st, type) } }
-      return y
-    })
     const uaeOnly = (el: React.ReactNode) => uae ? el : <div className="party-uae-only" data-testid="party-uae-only">{el}</div>
     const oldGaps = existing && missing.length > 0 && <p className="small warn-text" role="note" data-testid="party-old-gaps">This {label} was saved before these fields were needed. Fill in {[...new Set(missing.map(m => m.label))].join(', ')} to save changes. Its invoices and bills still post.</p>
     const ccField = <Field label="Cost centre" hint={`Where this ${label}'s ${cust ? 'sales' : 'purchases'} are reported`}><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>
@@ -765,15 +780,10 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         {existing && <KeptChange kind={cust ? 'customer' : 'supplier'} id={existing.id} fill={r => setF(x => keptParty(x, r))} />}
         <FormSeg id="basic" title={`${Noun} information`} testid="party-seg-basic">
           {oldGaps}
-          <p className="small muted party-req-note" role="note" data-testid="party-req-note">{tx('Fields marked * are required. Which ones depends on the VAT status in Tax / E-Invoice.')} {tx(reqNote)}{custNote && ` ${tx(custNote)}`}</p>
+          <p className="small muted party-req-note" role="note" data-testid="party-req-note">{tx(indivP ? 'Fields marked * are required.' : 'Fields marked * are required. Which ones depends on the VAT status in Tax / E-Invoice.')} {tx(reqNote)}{custNote && ` ${tx(custNote)}`}</p>
           <div className="form-grid" data-testid="cust-sec-info">
-            <Field label={cust ? 'Customer is' : 'Supplier is'} wide><div className="seg" role="group" aria-label="Company or individual" data-testid="party-type">
-              {(['company', 'individual'] as const).map(t => <button key={t} type="button" className={(f.partyType ?? 'company') === t ? 'on' : ''} onClick={() => setPartyType(t)} data-testid={`party-type-${t}`}>{t === 'company' ? 'Company' : 'Individual'}</button>)}</div></Field>
-            {indivP ? <>
-              <Field label="Title" helpId="party-title" required><ListSelect list="title" noun="title" blank="Choose" value={f.title ?? ''} onChange={v => setF(x => { const y = { ...x, title: v || undefined }; return { ...y, name: fullName(y) } })} testid="party-title" /></Field>
-              <Field label="First name" required><input value={f.firstName ?? ''} onChange={e => setName('firstName', e.target.value)} data-testid="party-first-name" /></Field>
-              <Field label="Last name"><input value={f.lastName ?? ''} onChange={e => setName('lastName', e.target.value)} data-testid="party-last-name" /></Field>
-            </> : <>
+            {srvType}
+            {indivP ? srvPerson : <>
               {/* BR-73: a company shows and prints as M/s; the name itself is kept without it */}
               <Field label="Company name" wide required hint="Shown and printed as M/s followed by the name"><span className="party-ms"><span className="party-ms-prefix" aria-hidden="true" data-testid="party-ms">{MS_PREFIX}</span><input value={f.name} onChange={s('name')} aria-label="Company name (printed after M/s)" data-testid="party-name" /></span></Field>
               {txt('legalName', 'Legal name', 'party-legal-name', 'As on the trade licence; leave blank when it is the same')}

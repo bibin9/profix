@@ -311,7 +311,7 @@ function maskBank<T extends Record<string, unknown> | undefined>(p: Principal, r
   return out as T
 }
 
-/** Save the profile and tax fields given; the rest keep what is stored. An individual needs a first name; a Designated Zone party needs its Free Zone Number. */
+/** Save the profile and tax fields given; the rest keep what is stored. An individual needs a first name; a Designated Zone company needs its Free Zone Number. */
 async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>, kind: 'customer' | 'supplier') {
   const given = PROFILE_COLS.filter(([k]) => b[k] !== undefined)
   if (given.length)
@@ -320,7 +320,7 @@ async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Re
     'SELECT party_type, first_name, party_zone, free_zone_no FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
   if (!r) return
   if (r.party_type === 'individual' && !r.first_name) throw badRequest('Enter the first name of this individual.')
-  if (r.party_zone === 'designated_zone' && !r.free_zone_no) throw badRequest('Enter the Free Zone Number: it is needed for a Designated Zone party.')
+  if (r.party_type !== 'individual' && r.party_zone === 'designated_zone' && !r.free_zone_no) throw badRequest('Enter the Free Zone Number: it is needed for a Designated Zone party.')
   // round 3 (13 Dec): the form sends the VAT status, and it decides what must be filled in. Saves that leave it out
   // (imports, the linked record on the other side, older screens) are checked as before.
   if (b.vatStatus) await vatStatusRules(tx, companyId, id, kind)
@@ -340,18 +340,20 @@ async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'cust
   if (kind === 'customer' && !r.email?.trim()) miss.push('Email')
   if (s === 'outside' && r.country === 'AE') throw badRequest(`Choose the ${kind}'s country: "Outside UAE" needs a country other than the UAE.`)
   if (s !== 'outside' && r.country !== 'AE') throw badRequest(`A ${kind} in another country is "Outside UAE" for VAT.`)
-  if (s === 'registered' || s === 'designated_zone') {
+  // 26 Dec: tax details are asked of companies only. A person may give a TRN (it is still checked), but none is required
+  const taxed = r.party_type !== 'individual' && (s === 'registered' || s === 'designated_zone')
+  if ((s === 'registered' || s === 'designated_zone') && r.trn && !/^1\d{14}$/.test(r.trn)) throw badRequest('A UAE TRN is 15 digits starting with 1.')
+  if (taxed) {
     if (!r.trn) miss.push('TRN')
-    else if (!/^1\d{14}$/.test(r.trn)) throw badRequest('A UAE TRN is 15 digits starting with 1.')
     if (!r.address.trim()) miss.push('Address line 1')
     if (!r.state.trim()) miss.push('Emirate')
   }
-  if (s === 'designated_zone' && !r.free_zone_no) miss.push('Free Zone Number')
+  if (taxed && s === 'designated_zone' && !r.free_zone_no) miss.push('Free Zone Number')
   if (s === 'unregistered') {
     if (r.trn) throw badRequest(`A ${kind} not registered for VAT has no TRN. Clear the TRN, or choose "UAE, VAT registered".`)
     if (r.party_type !== 'individual' && !r.trade_licence_no) miss.push('Trade licence number')
   }
-  if ((s === 'outside' || (s === 'unregistered' && kind === 'customer')) && !r.address.trim()) miss.push('Address line 1')
+  if ((s === 'outside' || (kind === 'customer' && !taxed)) && !r.address.trim()) miss.push('Address line 1')
   if (!r.city.trim()) miss.push('City')
   if (miss.length) throw badRequest(`Fill in the required fields: ${miss.join(', ')}.`)
 }
