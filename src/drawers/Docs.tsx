@@ -228,9 +228,9 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const lastBought = d.pos.filter(o => !['Draft', 'Cancelled'].includes(String(o.status)) && o.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))[0]
   const lastMove = moves.rows[0]
   const facts: FactGroup[] = [...itemFacts(d, it, taxCodes?.find(c => c.code === it.taxCode)?.name), ['Latest activity', filled([
-    ['Last sold', lastSold && [lastSold.no, fmtDate(lastSold.date), idx.customers.get(lastSold.customerId)?.name].filter(Boolean).join(' · ')],
-    ['Last ordered from', lastBought && [idx.suppliers.get(lastBought.supplierId)?.name, lastBought.no, fmtDate(lastBought.date)].filter(Boolean).join(' · ')],
-    ['Last movement', lastMove && [tx(lastMove.kind), lastMove.no, fmtDate(lastMove.date)].filter(Boolean).join(' · ')]])]]
+    ['Last sold', lastSold && [lastSold.no, fmtDate(lastSold.date), idx.customers.get(lastSold.customerId)?.name].filter(Boolean).join(' · '), lastSold && { kind: 'invoice', id: lastSold.id }],
+    ['Last ordered from', lastBought && [idx.suppliers.get(lastBought.supplierId)?.name, lastBought.no, fmtDate(lastBought.date)].filter(Boolean).join(' · '), lastBought && { kind: 'po', id: lastBought.id }],
+    ['Last movement', lastMove && [tx(lastMove.kind), lastMove.no, fmtDate(lastMove.date)].filter(Boolean).join(' · '), lastMove?.open]])]]
   return (
     <Drawer full del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={[it.barcode && `Barcode ${it.barcode}`, itemCatPath(d, it), it.brand, `Unit ${it.uom}`, it.hsCode && `HS ${it.hsCode}`, it.origin && `Origin ${countryName(it.origin)}`].filter(Boolean).join(' · ')}
       head={<div className="item-head" data-testid="item-head">

@@ -2314,6 +2314,7 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .profile-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
 .profile-facts dt { color: var(--muted, #64748b); }
 .profile-facts dd { margin: 0; word-break: break-word; }
+.profile-facts dd .link { text-align: start; }
 @media (max-width: 960px) { .profile-grid { grid-template-columns: 1fr; } }
 .profile-tile > span { color: var(--muted, #64748b); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .profile-tile > b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }

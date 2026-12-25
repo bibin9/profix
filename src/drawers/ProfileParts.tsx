@@ -14,17 +14,19 @@ import { t as tx } from '../lib/i18n'
 import { cx, downloadText, fmtAED, fmtDate, fmtQty, today } from '../lib/util'
 
 export interface TxRow { date: string; kind: string; no: string; /** items: the order or bill the movement came from */ ref?: string; party?: string; due?: string; amount?: number; qty?: number; balance?: number; status?: string; open: DrawerSpec }
-/** A group of details under one heading: name and value, the empty ones already left out or shown as "Not set". */
-export type FactGroup = [title: string, facts: [string, string][]]
+/** One detail: its name, its value, and the document it opens when it names one. */
+export type Fact = [name: string, value: string, open?: DrawerSpec]
+/** A group of details under one heading, the empty ones already left out or shown as "Not set". */
+export type FactGroup = [title: string, facts: Fact[]]
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 /** The facts that have a value. */
-export const filled = (facts: [string, string | undefined | null | false][]): [string, string][] => facts.filter((f): f is [string, string] => !!f[1])
+export const filled = (facts: [string, string | undefined | null | false, DrawerSpec?][]): Fact[] => facts.filter((f): f is Fact => !!f[1])
 
 const LAST: Record<string, string> = { Quotation: 'Last quotation', 'Sales order': 'Last sales order', Invoice: 'Last invoice', Receipt: 'Last receipt', 'Purchase order': 'Last purchase order', Bill: 'Last bill', Payment: 'Last payment' }
 /** The newest document of each kind, with its date and amount, and since when there is business with them. `rows` come newest first. */
 export const latestFacts = (kinds: string[], rows: TxRow[]): FactGroup => ['Latest activity', filled([
-  ...kinds.map((k): [string, string | undefined] => { const r = rows.find(x => x.kind === k); return [LAST[k]!, r && [r.no, fmtDate(r.date), r.amount != null && fmtAED(r.amount)].filter(Boolean).join(' · ')] }),
+  ...kinds.map((k): [string, string | undefined, DrawerSpec?] => { const r = rows.find(x => x.kind === k); return [LAST[k]!, r && [r.no, fmtDate(r.date), r.amount != null && fmtAED(r.amount)].filter(Boolean).join(' · '), r?.open] }),
   ['First transaction', rows.length > 0 && fmtDate(rows.at(-1)!.date)],
 ])]
 
@@ -32,9 +34,10 @@ export const latestFacts = (kinds: string[], rows: TxRow[]): FactGroup => ['Late
 const FACT_ID: Record<string, string> = { 'Allowed currencies': 'party-allowed-view' }
 
 export function FactGroups({ groups, testid }: { groups: FactGroup[]; testid?: string }) {
+  const { openDrawer } = useApp()
   return <div className="fact-groups" data-testid={testid}>{groups.filter(([, facts]) => facts.length).map(([title, facts]) => <div key={title} className="fact-group">
     <h4>{tx(title)}</h4>
-    <dl className="profile-facts">{facts.map(([k, v]) => <div key={k}><dt>{tx(k)}</dt><dd data-testid={FACT_ID[k]}><Iso>{tx(v)}</Iso></dd></div>)}</dl>
+    <dl className="profile-facts">{facts.map(([k, v, open]) => <div key={k}><dt>{tx(k)}</dt><dd data-testid={FACT_ID[k]}>{open ? <button className="link" onClick={() => openDrawer(open)}><Iso>{v}</Iso></button> : <Iso>{tx(v)}</Iso>}</dd></div>)}</dl>
   </div>)}</div>
 }
 

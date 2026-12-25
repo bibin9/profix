@@ -179,6 +179,8 @@ test('details at the top: latest activity for a customer and a supplier, and bac
   if ((await (await page.request.get(`/api/sales-orders/${soId}`)).json()).status === 'draft') await post(page, `/sales-orders/${soId}/confirm`, {})
   await panel(page, { kind: 'party', type: 'customers', id: cust }); for (const w of ['Latest activity', 'Last invoice', 'Last sales order', 'Last receipt', 'First transaction']) await expect(t(page, 'party-details')).toContainText(w)
   await shot(page, '21-customer-latest-activity')
+  // a document named there opens with one click
+  await t(page, 'party-details').getByRole('button', { name: /^INV-/ }).click(); await expect(dr(page).locator('h2')).toContainText('INV-')
   await panel(page, { kind: 'party', type: 'suppliers', id: supp }); await expect(t(page, 'party-details')).toContainText('Last purchase order'); await shot(page, '21-supplier-latest-activity')
   await panel(page, { kind: 'item', sku: ITEM }); await expect(t(page, 'item-head-backorder')).toHaveText('5 PCS'); await shot(page, '22-item-back-order')
   await panel(page, { kind: 'item', sku: 'LED-12' }); await expect(t(page, 'item-head-backorder')).toContainText(/\d/); await expect(t(page, 'item-head-reserved')).toContainText(/\d/); await expect(t(page, 'item-head-onorder')).toContainText(/\d/)
