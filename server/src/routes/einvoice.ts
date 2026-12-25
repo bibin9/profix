@@ -8,7 +8,8 @@ import { can, canBranch, requirePerm, notFound, badRequest, HttpError, type Prin
 import { me } from '../app.js'
 import { checkPintAe } from '../pintCheck.js'
 import { today as localToday } from '../stock.js'
-import { connOf, connectionView, sendRows, sendState, einvUuid } from './einvSend.js'
+import { connectionView, counts, sendRows, sendState, einvUuid } from './einvSend.js'
+import { connOf, isTest } from '../einvWork.js'
 import { createHash } from 'node:crypto'
 const daysBefore = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10)
 
@@ -316,13 +317,13 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       const custs = (await tx.query<Cust>(`${CUST_SQL} AND active ORDER BY name`, [p.companyId])).rows
       // 21 Dec (step 3B): the connection, and where each document stands with it
       const conn = connectionView(await connOf(tx, p.companyId), s), sent = await sendRows(tx, p.companyId), canPost = can(p, 'finance', 'post')
-      const stateFor = (c: typeof checked[number]) => sendState(sent.get(`${c.doc.kind}:${c.doc.id}`), { ready: !c.issues.length, beforeGoLive: !s?.goLive || c.doc.date < s.goLive, blocked: conn.blocked, canPost,
+      const stateFor = (c: typeof checked[number]) => sendState(sent.get(`${c.doc.kind}:${c.doc.id}`), { ready: !c.issues.length, beforeGoLive: !s?.goLive || c.doc.date < s.goLive, connection: conn, canPost,
         xmlHash: createHash('sha256').update(pintAeXml(c.payload, einvUuid(p.companyId, c.doc.id))).digest('hex') })
       return {
         connection: conn,
         settings: s, asps: ASPS, emirates: EMIRATES.map(([code, name]) => ({ code, name })), canEdit: can(p, 'finance', 'post'),
-        // sending needs a signed ASP account and its API key; none is connected, so the screen shows no Send button
-        connected: false, from,
+        // connected: real e-invoices go out through a provider (not the test connection, nor a provider's test system)
+        connected: conn.sending && !conn.test, from,
         tallyKey: (await tx.query<{ hint: string; createdAt: string; createdBy: string; lastUsedAt: string | null }>(`SELECT k.hint, k.created_at AS "createdAt", COALESCE(u.name, k.created_by) AS "createdBy", k.last_used_at AS "lastUsedAt"
           FROM tally_feed_key k LEFT JOIN app_user u ON u.company_id=k.company_id AND u.id=k.created_by WHERE k.company_id=$1 AND k.revoked_at IS NULL`, [p.companyId])).rows[0] ?? null,
         tallyFeedPath: '/api/tally/einvoice-vouchers',
@@ -381,9 +382,9 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       if (!list.length) throw notFound(q.kind === 'invoice' ? 'Invoice' : 'Credit note')
       const [c] = await payloads(tx, p, s, list)
       const conn = connectionView(await connOf(tx, p.companyId), s)
-      const send = sendState((await sendRows(tx, p.companyId, q)).get(`${q.kind}:${q.id}`), { ready: !c!.issues.length, beforeGoLive: !s?.goLive || c!.doc.date < s.goLive, blocked: conn.blocked, canPost: can(p, 'finance', 'post'),
+      const send = sendState((await sendRows(tx, p.companyId, q)).get(`${q.kind}:${q.id}`), { ready: !c!.issues.length, beforeGoLive: !s?.goLive || c!.doc.date < s.goLive, connection: conn, canPost: can(p, 'finance', 'post'),
         xmlHash: createHash('sha256').update(pintAeXml(c!.payload, einvUuid(p.companyId, q.id))).digest('hex') })
-      return { send, connection: { sending: conn.sending, test: conn.test, providerName: conn.providerName, blocked: conn.blocked }, configured: !!s, goLive: s?.goLive ?? null, beforeGoLive: !!s?.goLive && c!.doc.date < s.goLive, connected: false, asp: ASPS.find(a => a.id === s?.asp)?.name ?? null, tally: s?.asp === 'tally',
+      return { send, connection: { sending: conn.sending, test: conn.test, provider: conn.provider, providerName: conn.providerName, blocked: conn.blocked }, configured: !!s, goLive: s?.goLive ?? null, beforeGoLive: !!s?.goLive && c!.doc.date < s.goLive, connected: conn.sending && !conn.test, asp: ASPS.find(a => a.id === s?.asp)?.name ?? null, tally: s?.asp === 'tally',
         ready: !c!.issues.length, issues: c!.issues, endpoint: c!.payload.buyer.endpoint, pdfCopy: c!.payload.buyer.endpoint === NOT_ON_PEPPOL || c!.payload.buyer.endpoint === EXPORT, transactionType: c!.payload.transactionType }
     })
   })
@@ -397,7 +398,9 @@ export async function eInvoiceRoutes(app: FastifyInstance) {
       const list = await docs(tx, p, '0001-01-01', q)
       if (!list.length) throw notFound(q.kind === 'invoice' ? 'Invoice' : 'Credit note')
       const [c] = await payloads(tx, p, await settingsOf(tx, p.companyId), list)
-      const uuid = (await tx.query<{ u: string }>(`SELECT md5($1 || ':' || $2)::uuid::text AS u`, [p.companyId, q.id])).rows[0]!.u
+      // the ID it was sent with, once sent; a corrected document can carry a new one
+      const via = await connOf(tx, p.companyId), row = (await sendRows(tx, p.companyId, q)).get(`${q.kind}:${q.id}`)
+      const uuid = row && counts(row, { provider: via?.provider ?? 'test', test: isTest(via) }) ? row.uuid : einvUuid(p.companyId, q.id)
       const xml = pintAeXml(c!.payload, uuid)
       // the result of the PINT AE check goes with the file, so whoever hands it to an ASP portal knows it passed
       void reply.header('content-type', 'application/xml; charset=utf-8').header('content-disposition', `attachment; filename="${c!.doc.no}.xml"`)
