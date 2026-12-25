@@ -28,7 +28,7 @@ import { compound, compoundHint, factorOf, nestedLabel, unitDef, unitPrice, unit
 import { MasterSelect } from '../components/MasterSelect'
 import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
-import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate, type FxPick } from './Fx'
+import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxKept, fxPick, pickRate, type FxPick } from './Fx'
 import { allowedCurrencies, fmtFx } from '../lib/currency'
 import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Banknote, Package, Clock, Award } from 'lucide-react'
 import { FactGroups, PageOutput, TxFilter, TxTable, filled, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
@@ -577,7 +577,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     const share = gross - lineDisc > 0 ? ln * orderDisc / (gross - lineDisc) : 0
     return t + round2((ln - share) * (rateOf(taxCodes, code) ?? VAT_RATE))
   }, 0)) : net * VAT_RATE
-  const [fxp, setFxp] = useState<FxPick>(() => fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => amendPo ? fxKept(amendPo.fx) : fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
   const buy = useBuyChecks(wh, lines.map(l => l.sku))
@@ -901,7 +901,11 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const seesMargin = useSeesMargin()
   const costs = useLineCosts(seesMargin ? lines.map(l => l.sku) : [])
   const outlook = useStockOutlook(wh, lines.filter(l => !idx.items.get(l.sku)?.kind).map(l => l.sku))
-  const [fxp, setFxp] = useState<FxPick>(() => pdf.fxp ?? fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
+  // an order being changed, or made from a quotation, opens in its own currency and rate (25 Dec: it opened in the customer's
+  // billing currency). Only a new or draft order can take another: a confirmed one, and an accepted quotation, keep theirs
+  const madeFrom = amendSo ?? quote
+  const fxFixed = server && (amendSo ? amendSo.status === 'Confirmed' : !!quote)
+  const [fxp, setFxp] = useState<FxPick>(() => pdf.fxp ?? (madeFrom ? fxKept(madeFrom.fx) : undefined) ?? fxPick(d, preCust ? d.customers.find(c => c.id === preCust)?.currency : undefined, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // what is saved: the currency picked, the home one included (the server would put the billing currency on it otherwise)
   const saveFx = lineFx ?? { currency: currencyCode(), rate: 1 }
@@ -991,7 +995,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) }))
   const saveOnServer = (thenInvoice: boolean, draft = false) => {
     const reason = riskReason.trim() || undefined
-    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo }),
+    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, riskReason: reason, salesmanId, customerRef: lpo, fx: saveFx }),
       r => 'stillDraft' in r && r.stillDraft ? `Sales order ${r.docNo} changed. It is still a draft: Submit it from the order when it is ready.` : r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc }, { salesmanId, customerRef: lpo }, true, declines, accepted),
@@ -1101,7 +1105,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
               <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
               {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} {...keptDate(postingDraft)} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">{tx('Choose warehouse…')}</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
-              <dt>Currency</dt><dd><CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} allowed={allowedCurrencies(cust)} testid="so" /></dd>
+              <dt>Currency</dt><dd>{fxFixed ? <span className="muted" data-testid="so-currency-kept">{lineFx ? <>{lineFx.currency} {lineFx.rate} · {tx(amendSo ? 'rate kept from the order' : 'rate kept from the quotation')}</> : currencyCode()}</span>
+                : <CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} allowed={allowedCurrencies(cust)} kept={madeFrom ? madeFrom.fx?.currency ?? currencyCode() : undefined} testid="so" />}</dd>
               {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label="Customer LPO number" title="The customer's own purchase order number. It prints on the order and goes on its invoices." data-testid="so-lpo" /></dd></>}
               <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
               {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}

@@ -8,6 +8,7 @@ import { useApp } from '../lib/store'
 import type { Agg, ModuleId, ReportFolder } from '../lib/types'
 import { addReportFolderOnServer, saveCustomReportOnServer } from '../lib/server'
 import { foldersFor, seen } from './savedReportList'
+import { openSavedTab } from './mis/catalog'
 import { SavedReports } from './SavedReports'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
@@ -41,7 +42,7 @@ const typeIcon = (t?: string) => (t === 'date' ? <Calendar size={13} aria-hidden
 
 export function ReportBuilder() {
   const app = useApp()
-  const { idx, can, available, openDrawer, toast, act, user, navigate, server, serverAct } = app
+  const { idx, can, available, openDrawer, toast, act, user, navigate, server, serverAct, allPagesOf } = app
   const sources = SOURCES.filter(s => available(s.module) && can(s.module, 'view'))
   const [spec, setSpecRaw] = useState<BuilderSpec>(() => { const s = initial(); return sources.some(x => x.id === s.source) ? s : blank(sources[0]?.id) })
   const setSpec = (fn: (s: BuilderSpec) => BuilderSpec) => setSpecRaw(s => { const n = fn(s); try { ss.set(KEY, JSON.stringify(n)) } catch { /* ignore */ } return n })
@@ -153,14 +154,19 @@ export function ReportBuilder() {
     location.href = `mailto:?subject=${encodeURIComponent(`${title} · ${idx.data.company.name}`)}&body=${encodeURIComponent(lines.join('\n'))}`
   }
   const save = async (name: string, asNew: boolean, visibility: 'global' | 'private', folder: FolderPick) => {
-    const said = visibility === 'private' ? `Saved “${name}” for you only. Open it from All reports.` : `Saved “${name}”. Everyone in the company can open it from All reports.`
+    // 25 Dec: the message names the folder and the page as the menu does, and that page opens on Saved reports
+    const where = folder.newName ?? idx.data.reportFolders?.find(f => f.id === folder.id)?.name
+    const said = where
+      ? tf(visibility === 'private' ? 'Saved “{name}” for you only, in the folder {folder}. It is in Report Library › Saved reports.' : 'Saved “{name}” for everyone, in the folder {folder}. It is in Report Library › Saved reports.', { name, folder: where })
+      : tf(visibility === 'private' ? 'Saved “{name}” for you only. It is in Report Library › Saved reports.' : 'Saved “{name}” for everyone. It is in Report Library › Saved reports.', { name })
+    const showIt = () => { if (allPagesOf('reports').some(p => p.id === 'report-hub')) { openSavedTab(); navigate({ module: 'reports', page: 'report-hub' }) } }
     if (server) {
       // round 4 (20 Dec): saved reports and folders are kept on the server, so they follow the person to every device
       let folderId = folder.id || undefined
       if (folder.newName) { const f = await serverAct(() => addReportFolderOnServer(folder.newName!, visibility)); if (!f) return; folderId = f.id }
       const n: BuilderSpec = { ...spec, name, visibility, folderId }
       const r = await serverAct(() => saveCustomReportOnServer(n, asNew), said)
-      if (r) { setSpec(() => ({ ...n, id: r.id, version: r.version, createdBy: !asNew && spec.createdBy ? spec.createdBy : user.id })); setSaving(false) }
+      if (r) { setSpec(() => ({ ...n, id: r.id, version: r.version, createdBy: !asNew && spec.createdBy ? spec.createdBy : user.id })); setSaving(false); showIt() }
       return
     }
     const id = !asNew && spec.id ? spec.id : uid('rep')
@@ -168,7 +174,7 @@ export function ReportBuilder() {
     const nf = folder.newName ? { id: uid('fld'), name: folder.newName, visibility, createdBy: user.id } : null
     if (nf) folderId = nf.id
     const n: BuilderSpec = { ...spec, id, name, visibility, folderId, createdBy: !asNew && spec.createdBy ? spec.createdBy : user.id, createdAt: !asNew && spec.createdAt ? spec.createdAt : new Date().toISOString() }
-    if (act(d => { if (nf) d.reportFolders = [...(d.reportFolders ?? []), nf]; d.customReports = [...(d.customReports ?? []).filter(r => r.id !== id), n] }, said)) setSpec(() => n)
+    if (act(d => { if (nf) d.reportFolders = [...(d.reportFolders ?? []), nf]; d.customReports = [...(d.customReports ?? []).filter(r => r.id !== id), n] }, said)) { setSpec(() => n); showIt() }
     setSaving(false)
   }
   const drill = (g: string) => setSpec(s => ({ ...s, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
@@ -527,7 +533,7 @@ function SaveModal({ initial, existing, visibility, canShare, folders, folderId,
       <label className="field"><FieldLabel text="Report name" />
         <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Overdue invoices by customer" data-testid="rb-name" onKeyDown={e => { if (e.key === 'Enter') go(false) }} /></label>
       <fieldset className="rb-vis"><FieldLabel text="Who can open it" as="legend" />
-        <label className="check"><input type="radio" name="rb-vis" checked={vis === 'global'} disabled={!canShare} onChange={() => setVis('global')} data-testid="rb-vis-global" /> <span><b>Everyone in the company</b><span className="small muted"> · listed under All reports for every user</span></span></label>
+        <label className="check"><input type="radio" name="rb-vis" checked={vis === 'global'} disabled={!canShare} onChange={() => setVis('global')} data-testid="rb-vis-global" /> <span><b>Everyone in the company</b><span className="small muted"> · listed in Report Library › Saved reports for every user</span></span></label>
         <label className="check"><input type="radio" name="rb-vis" checked={vis === 'private'} onChange={() => setVis('private')} data-testid="rb-vis-private" /> <span><b>Only me</b><span className="small muted"> · only in your login</span></span></label>
         {!canShare && <p className="small muted" data-testid="rb-vis-note">{tAria('Your role keeps reports for yourself. An administrator can let your role share them.')}</p>}
       </fieldset>
@@ -629,7 +635,7 @@ export function ReportGroupPage({ group }: { group: string }) {
         actions={<Btn icon={<Wand2 size={16} />} onClick={() => navigate({ module: 'reports', page: 'builder' })}>Report builder</Btn>} />
       <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a report…" aria-label={tAria('Find a report')} data-testid="rg-search" /></label>
         <span className="chips-count">{list.length} reports</span></div>
-      {list.length === 0 ? <EmptyState title="No report matches">Try another word, or open All reports.</EmptyState> : <>
+      {list.length === 0 ? <EmptyState title="No report matches">Try another word, or open the Report Library.</EmptyState> : <>
         <Section title={folded ? 'Main reports' : title}><div className="ms-grid tx-grid">{shown.map(card)}</div></Section>
         {list.length > MAIN_REPORTS + 1 && !s && <div className="rg-more"><Btn icon={all ? <ChevronUp size={16} /> : <ChevronDown size={16} />} onClick={() => setAll(x => !x)} data-testid="rg-more">{all ? 'Show only the main reports' : `More reports (${list.length - MAIN_REPORTS})`}</Btn></div>}
       </>}

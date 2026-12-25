@@ -6,11 +6,11 @@ import { Btn, Modal } from '../components/ui'
 import { FieldLabel } from '../components/FieldHelp'
 import type { ModuleId, ReportFolder } from '../lib/types'
 import { builderLink, sourceById, type BuilderSpec } from './reportBuilder'
-import { byFolder, foldersFor, mayChange, seen } from './savedReportList'
+import { byFolder, foldersFor, matchSaved, mayChange, seen } from './savedReportList'
 import { deleteCustomReportOnServer, deleteReportFolderOnServer, moveCustomReportOnServer, renameReportFolderOnServer } from '../lib/server'
 
 /*
- * All reports › Saved reports, in folders (20 Dec, round 4 of the ServiceDesk screens).
+ * Report Library › Saved reports, in folders (20 Dec, round 4 of the ServiceDesk screens).
  * Each folder lists its reports; a report can be moved to another folder from its own row, and a folder renamed or
  * removed from its heading (its reports then go back to no folder). Everything happens on this one page.
  */
@@ -25,10 +25,10 @@ export function SavedReports({ q, ok, embedded }: { q: string; ok: (m: ModuleId)
   const may = (x: BuilderSpec | ReportFolder) => server ? mayChange(x, user.id, canShare) : x.createdBy === user.id || user.roleId === 'owner'
   const folders = seen(idx.data.reportFolders, user.id)
   const saved = seen(idx.data.customReports, user.id).filter(r => ok(sourceById(r.source)?.module ?? 'reports'))
-  const s = q.trim().toLowerCase()
-  const shown = saved.filter(r => !s || r.name.toLowerCase().includes(s))
   if (!saved.length && !folders.length) return null
-  const groups = byFolder(shown, s ? folders.filter(f => shown.some(r => r.folderId === f.id)) : folders)
+  // a search finds a report by its own name or its folder's (25 Dec)
+  const found = matchSaved(saved, folders, q)
+  const groups = byFolder(found.reports, found.folders)
   const useFolders = folders.length > 0
   const by = (r: BuilderSpec) => r.createdByName ?? idx.data.users.find(u => u.id === r.createdBy)?.name ?? 'someone'
 

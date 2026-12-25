@@ -41,4 +41,5 @@ export const DEC25_AR: Record<string, string> = {
   'Emirates ID or passport': 'الهوية الإماراتية أو جواز السفر', 'Digital Location Number': 'رقم الموقع الرقمي', 'Digital Identity Number': 'رقم الهوية الرقمية',
   'Merged on': 'تاريخ الدمج', 'CT registration number': 'رقم تسجيل ضريبة الشركات', 'TIN': 'رقم التعريف الضريبي', 'Peppol ID': 'معرّف Peppol', 'Agency Name': 'اسم الجهة', 'Agency ID': 'معرّف الجهة', 'Legal Agency Identifier': 'المعرّف القانوني للجهة',
   'UAE, VAT registered': 'الإمارات، مسجل في ضريبة القيمة المضافة', 'UAE, not VAT registered': 'الإمارات، غير مسجل في ضريبة القيمة المضافة', 'UAE, designated zone': 'الإمارات، منطقة محددة', 'Outside UAE': 'خارج الإمارات',
+  'rate kept from the order': 'السعر محفوظ من الأمر', 'rate kept from the quotation': 'السعر محفوظ من عرض السعر',
 }
