@@ -15,7 +15,10 @@ export type BillAnswer = { isBill: false; what: string } | { isBill: true; fill:
 export const readBillOnServer = (fileName: string, content: string) => api<BillAnswer>('POST', '/ai/read-bill', { fileName, content })
 
 /** What the form keeps of the reading, on the draft too: what was read, and the points ticked. */
-export interface BillReading { file: string; fill: BillFill; ticked: string[] }
+export interface BillReading { file: string; fill: BillFill; ticked: string[]; /** made from this received e-invoice, not from a file */ einv?: string }
+/** The same fields and points from a supplier's e-invoice (25 Dec), with the PDF the supplier put in it, if any. */
+export const fillFromEInvoice = (id: string) => api<{ name: string; fill: BillFill; pdf: { name: string; content: string } | null }>('POST', `/einvoicing/received/${encodeURIComponent(id)}/fill`, {})
+export const pdfFile = (p: { name: string; content: string }) => new File([Uint8Array.from(atob(p.content), c => c.charCodeAt(0))], p.name, { type: 'application/pdf' })
 /** The form's own values, by what a point is about: a value changed from what was read is a point corrected. */
 export interface BillNow { supplier: string; ref: string; date: string; po: string }
 
@@ -72,6 +75,7 @@ export const WORDS: Record<string, string> = {
   unclear_discount: 'The discount is hard to read. Check it.',
   unclear_vat: 'The VAT is hard to read. Check it.',
   unclear_total: 'The total is hard to read. Check it.',
+  test_einvoice: 'This e-invoice came through a test connection. Do not submit the bill unless it is a real one.',
   form_total: 'This form comes to {form}, but the bill says {bill}: a difference of {diff}.',
 }
 export const flagWords = (f: BillFlag) => tf(t(WORDS[f.code] ?? f.code), f.p)

@@ -744,6 +744,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open Received and click Check for new e-invoices.' },
       { do: 'Choose the expense account and click Book as purchase bill, or Reject with a reason.' },
     ] },
+    { title: 'In your own company: connect your provider in Setup', clicks: [
+      { do: 'Open Setup and click Connect your provider. Enter its API address and sign-in method, keep Sandbox, and save.' },
+      { do: 'Paste the key, click Save key, then Test the connection.', see: 'Switch sending on and Switch receiving on appear once the test passes.' },
+      { do: 'When the sandbox works, change the provider system to Live and save the live key.', see: 'What was only sent as a test shows as Not sent, ready to go for real.' },
+    ] },
+    { title: 'In your own company: bills from supplier e-invoices', clicks: [
+      { do: 'Open Received, choose an e-invoice and click Make the bill.', see: 'The bill opens filled in and matched to your order, with the points to check at the top.' },
+      { do: 'Check it, click Save, then Submit. Mark a credit note as dealt with once the return is recorded, or set aside one that is not yours.' },
+    ] },
   ], tips: ['Check the Customer readiness tab before go-live: each customer needs a 15-digit TRN and an emirate.', 'The demo ASP sandbox answers inside the browser. In production PROfix connects to your chosen ASP from its server.'],
   flows: ['month-end'], terms: ['E-invoicing', 'ASP', 'Peppol', 'PINT AE', 'FTA', 'TRN'] },
   'finance:corporate-tax': { purpose: 'An estimate of UAE corporate tax for the year: 0% on the first AED 375,000 of taxable income and 9% above.', steps: [

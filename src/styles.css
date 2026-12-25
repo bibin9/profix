@@ -4466,3 +4466,8 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .einv-connection h4 { display: flex; align-items: center; gap: 6px; margin: 0; }
 .einv-connection p { margin: 0; }
 .einv-connection .row { flex-wrap: wrap; }
+/* 25 Dec: the e-invoicing provider in Setup, and the e-invoices received */
+.einv-provider { align-items: center; flex-wrap: wrap; }
+.einv-provider .muted { overflow-wrap: anywhere; }
+.einv-more { display: inline-flex; align-items: center; gap: 4px; margin: 10px 0 4px; }
+.einv-api h4 { margin: 12px 0 6px; }
