@@ -1,10 +1,11 @@
+import { firstStore } from '../components/CrmFields'
 import { tGoods } from '../lib/goodsWords'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Factory, PackageOpen, Receipt, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { billSubcontract, cancelSubcontract, createSubcontractOrder, needsFor, receiveFinished, receivedQty, scos, sendMaterials, toSend } from '../lib/subcontract'
-import { balance } from '../lib/engine'
+import { balance, notBelowZero } from '../lib/engine'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -19,7 +20,7 @@ export function SubcontractingPage() {
   const list = [...scos(d)].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const boms = (d.boms ?? []).filter(b => b.active)
   const ourWhs = d.warehouses.filter(w => !w.subcontractor)
-  const scoBlank = () => ({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: 'WH-DXB-MAIN', expected: addDays(today(), 10) })
+  const scoBlank = () => ({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: firstStore(ourWhs, 'all'), expected: addDays(today(), 10) })
   const [f, setF] = useState(scoBlank)
   const [open, setOpen] = useState<string | null>(list[0]?.id ?? null)
   const [recv, setRecv] = useState('')
@@ -59,7 +60,7 @@ export function SubcontractingPage() {
           <DataTable compact cols={[
             { key: 'sku', label: 'Component' }, { key: 'need', label: 'Needed', type: 'qty' }, { key: 'sent', label: 'Sent', type: 'qty' }, { key: 'left', label: 'To send', type: 'qty' },
             { key: 'here', label: 'Free here', type: 'qty' }, { key: 'there', label: 'At subcontractor', type: 'qty' },
-          ]} rows={needsFor(d, sel).map(n => ({ _id: n.sku, sku: `${n.sku} · ${d.items.find(i => i.sku === n.sku)?.name ?? ''}`, need: n.qty, sent: sel.sent.find(s => s.sku === n.sku)?.qty ?? 0, left: toSend(d, sel).find(s => s.sku === n.sku)?.qty ?? 0, here: balance(d, n.sku, sel.wh), there: sel.subWh ? balance(d, n.sku, sel.subWh) : 0 }))} />
+          ]} rows={needsFor(d, sel).map(n => ({ _id: n.sku, sku: `${n.sku} · ${d.items.find(i => i.sku === n.sku)?.name ?? ''}`, need: n.qty, sent: sel.sent.find(s => s.sku === n.sku)?.qty ?? 0, left: toSend(d, sel).find(s => s.sku === n.sku)?.qty ?? 0, here: notBelowZero(balance(d, n.sku, sel.wh)), there: sel.subWh ? notBelowZero(balance(d, n.sku, sel.subWh)) : 0 }))} />
           {canPost && <div className="inline-form">
             {toSend(d, sel).length > 0 && sel.status !== 'Cancelled' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => sendMaterials(dd, sel.id, user.id), () => `Materials sent to ${sup(sel.supplierId)}. They are still your stock.`)} data-testid="sco-send">Send materials</Btn>}
             {(sel.status === 'At subcontractor' || sel.status === 'Partly received') && <>

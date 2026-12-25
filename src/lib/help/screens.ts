@@ -480,7 +480,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Documents in, then settle', clicks: [
       { do: 'When the bank calls with the bill of lading and invoice, click Documents in on the LC.' },
-      { do: 'Record the mill\'s invoice as a bill, then click Settle, pick the bill and choose Trust receipt loan or Paid from our account.', see: 'The bill is paid. A trust receipt shows under Trust receipts with its due date and interest.' },
+      { do: 'Record the mill\'s invoice as a bill, then click Settle, pick the bill and choose Trust receipt loan or Paid from our account. For another currency, type the rate the bank used that day.', see: 'The bill is paid, and a difference in the rate is posted as an exchange gain or loss. A trust receipt shows under Trust receipts with its due date and interest.' },
     ] },
     { title: 'Repay a trust receipt', clicks: [{ do: 'Click Repay on the trust receipt when the bank debits you.', see: 'The loan is cleared and the interest for the days it ran goes to Interest on Trust Receipts.' }] },
   ], mistakes: ['Settling before the documents are in: record them first, so the dates match the bank\'s.', 'Forgetting a TR due date: the Due in 14 days card lists the ones coming up.'] },
@@ -744,6 +744,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open Received and click Check for new e-invoices.' },
       { do: 'Choose the expense account and click Book as purchase bill, or Reject with a reason.' },
     ] },
+    { title: 'In your own company: connect your provider in Setup', clicks: [
+      { do: 'Open Setup and click Connect your provider. Enter its API address and sign-in method, keep Sandbox, and save.' },
+      { do: 'Paste the key, click Save key, then Test the connection.', see: 'Switch sending on and Switch receiving on appear once the test passes.' },
+      { do: 'When the sandbox works, change the provider system to Live and save the live key.', see: 'What was only sent as a test shows as Not sent, ready to go for real.' },
+    ] },
+    { title: 'In your own company: bills from supplier e-invoices', clicks: [
+      { do: 'Open Received, choose an e-invoice and click Make the bill.', see: 'The bill opens filled in and matched to your order, with the points to check at the top.' },
+      { do: 'Check it, click Save, then Submit. Mark a credit note as dealt with once the return is recorded, or set aside one that is not yours.' },
+    ] },
   ], tips: ['Check the Customer readiness tab before go-live: each customer needs a 15-digit TRN and an emirate.', 'The demo ASP sandbox answers inside the browser. In production PROfix connects to your chosen ASP from its server.'],
   flows: ['month-end'], terms: ['E-invoicing', 'ASP', 'Peppol', 'PINT AE', 'FTA', 'TRN'] },
   'finance:corporate-tax': { purpose: 'An estimate of UAE corporate tax for the year: 0% on the first AED 375,000 of taxable income and 9% above.', steps: [
@@ -791,7 +800,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Fixed asset', 'Depreciation'] },
   'finance:period-close': { purpose: 'Lock a finished month so nothing can be posted into it by mistake.', steps: [
     { title: 'Close a month', clicks: [
-      { do: 'Work through the checklist; each line shows whether it passes.' },
+      { do: 'Work through the checklist; each line shows whether it passes. Unposted depreciation, prepaid costs, repeating entries and foreign balances are pointed out, but do not stop the close.' },
       { do: 'Click Close the books through the date shown.' },
       { do: 'If you must fix something, an Owner can click Reopen the last month.' },
     ] },
@@ -972,7 +981,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Stay ahead', clicks: [
       { do: 'Choose Within 30 days. The most urgent show at the top in red.' },
       { do: 'Click a person to update their new expiry date after renewal.' },
-      { do: 'For mission visas, click Renew 90 days or Start mission visa.' },
+      { do: 'For mission visas, click Start mission visa and choose the worker, the project and the first day. Renew 90 days works once for each worker.' },
     ] },
   ], flows: ['visas'], terms: ['Emirates ID', 'Mission visa'] },
   'hr:muster': { purpose: 'The daily roll call of the crew on each project site. The foreman marks every worker present, half day or absent, with overtime, or fills the sheet from the site\'s punching machine. Once the site engineer approves, the hours go on the project\'s timesheet as labour cost, and the marks go to attendance and payroll.', steps: [
@@ -1304,6 +1313,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Run a project', clicks: [
       { do: 'Click New project, choose the customer and billing (by hour or by stage) and click Create project.' },
       { do: 'Open a project to see cost against budget and invoice unbilled hours or a stage.' },
+      { do: 'Click Issue materials to take goods from a store for the project. Goods you buy for it come into the store first.', see: 'Stock goes down, and the cost shows under Materials and in the margin.' },
     ] },
   ], flows: ['estimate-to-invoice'] },
   'projects:tasks': { purpose: 'Work on open projects by status. Add tasks and move a card when the work moves.', steps: [
@@ -1456,6 +1466,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Connect your own WhatsApp Business number (online system)', clicks: [
       { do: 'Copy the phone number ID, the business account ID, a permanent access token and the app secret from your Meta app into the form, tick Send WhatsApp messages from PROfix, and click Save.', see: 'PROfix asks Meta for the number and shows On beside it.' },
       { do: 'Enter the callback URL and the verify token shown below the form in Meta, so that answers and delivery reports come in.', see: 'Last heard from WhatsApp shows a time after the first message.' },
+      { do: 'Send a test message to your own mobile under Messages.', see: 'It arrives, and the list shows whether it was delivered and read.' },
+      { do: 'In CRM Settings, Message templates, click Bring in from Meta. Check Used for on each template: invoice, quotation, statement or one of the three reminders.', see: 'The template is offered in the WhatsApp popup of that document.' },
       { do: 'Bring your approved templates in from CRM Settings › Message templates.' },
     ] },
     { title: 'Connect', clicks: [

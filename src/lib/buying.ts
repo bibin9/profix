@@ -2,7 +2,7 @@
    material request → (approve) → stock transfer from a branch with free stock, or RFQ to suppliers
    → compare supplier quotes → award → purchase order → goods receipt → bill (three-way match) → purchase return / debit note. */
 import type { Data, MaterialRequest, RFQ, PurchaseReturn, AppUser, Bill } from './types'
-import { PostingError, nextNo, balance, reservedQty, createTransfer, post, VAT_RATE } from './engine'
+import { PostingError, nextNo, balance, notBelowZero, reservedQty, createTransfer, post, VAT_RATE } from './engine'
 import { audit, createPOWithApproval, rulesOf } from './approvals'
 import { approvalsOn } from './industry'
 import { billBalance } from './accounting'
@@ -59,7 +59,7 @@ export function mrPlan(d: Data, mr: MaterialRequest) {
       // draft transfers already promised from this warehouse are not spare any more
       const promised = d.transfers.filter(t => t.status === 'Draft' && t.fromWh === w.id).reduce((s, t) => s + (t.lines.find(x => x.sku === l.sku)?.qty ?? 0), 0)
       const free = balance(d, l.sku, w.id) - reservedQty(d, l.sku, w.id) - promised
-      return { wh: w.id, name: w.name, free, spare: Math.max(0, free - reorder) }
+      return { wh: w.id, name: w.name, free: notBelowZero(free), spare: Math.max(0, free - reorder) }
     }).sort((a, b) => b.spare - a.spare)
     const best = sources[0]
     const transfer = best && best.spare > 0 ? Math.min(need, best.spare) : 0
@@ -202,7 +202,7 @@ export function createPurchaseReturn(d: Data, p: { poId: string; lines: { sku: s
     if (!Number.isInteger(l.qty)) fail('Return quantity must be a whole number.')
     if (l.qty > r.left) fail(`Cannot return ${l.qty} × ${l.sku}: only ${r.left} received and not yet returned on ${po.no}.`)
     const onHand = balance(d, l.sku, po.wh)
-    if (l.qty > onHand) fail(`Only ${onHand} × ${l.sku} on hand in ${whName(d, po.wh)}.`)
+    if (l.qty > onHand) fail(`Only ${notBelowZero(onHand)} × ${l.sku} on hand in ${whName(d, po.wh)}.`)
   }
   const date = p.date ?? today()
   const withCost = lines.map(l => ({ sku: l.sku, qty: l.qty, cost: can.find(x => x.sku === l.sku)!.cost }))

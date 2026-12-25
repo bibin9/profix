@@ -81,6 +81,7 @@ export async function companyRoutes(app: FastifyInstance) {
       // nothing is posted yet, so bank accounts and parties kept in the old base currency follow the new one
       await tx.query('UPDATE bank_account SET currency=$3, version=version+1 WHERE company_id=$1 AND currency=$2', [p.companyId, cur.base_currency, b.currency])
       await tx.query('UPDATE party SET currency=$3, version=version+1 WHERE company_id=$1 AND currency=$2', [p.companyId, cur.base_currency, b.currency])
+      await tx.query('UPDATE party SET allowed_currencies=(SELECT array_agg(DISTINCT CASE WHEN x=$2 THEN $3 ELSE x END) FROM unnest(allowed_currencies) x) WHERE company_id=$1 AND $2 = ANY(allowed_currencies)', [p.companyId, cur.base_currency, b.currency])
       await audit(tx, p, 'update', 'company', p.companyId, { baseCurrency: cur.base_currency }, { baseCurrency: b.currency }, req.ip)
       return { ...out(r.rows[0]!), baseCurrencyLocked: false }
     })

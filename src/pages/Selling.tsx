@@ -4,7 +4,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { useState } from 'react'
 import { Plus, Tag } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { StatusBadge, Btn, Modal, PageHeader, Section } from '../components/ui'
+import { StatusBadge, Btn, Badge, Modal, PageHeader, Section } from '../components/ui'
 import { DataTable, type Row } from '../components/DataTable'
 import { assignPriceList, createPriceList, setListPrice } from '../lib/selling'
 import { fmtAED } from '../lib/util'
@@ -12,16 +12,20 @@ import { customerPriceListOnServer, listPriceOnServer, priceListOnServer } from 
 import { ReturnRequestList } from '../drawers/ReturnRequest'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { CustomerPrices } from './CustomerPrices'
+import { useEInvStatuses, einvTone } from '../components/EInvSend'
 import { CustomerGroups } from './CustomerGroups'
 import { customerPriceList } from '../lib/engine'
 import { t, tf } from '../lib/i18n'
 
 export function SalesReturns() {
   const { idx, openDrawer, prefs, server } = useApp()
+  // step 3B (21 Dec): the e-invoice status of each credit note, once the company has used sending; no column before
+  const einv = useEInvStatuses('credit-note')
   // BR-104 stage 3: returns saved as drafts, under a Draft tab
   const drafts = useDraftTab(['credit_note'])
   const rows: Row[] = [...(idx.data.salesReturns ?? [])].reverse().filter(r => prefs.branch === 'all' || idx.whs.get(r.wh)?.branchId === prefs.branch).map(r => ({
     _id: r.id, no: r.creditNoteNo, srn: r.no, date: r.date, customer: idx.customers.get(r.customerId)?.name, invoice: idx.data.invoices.find(i => i.id === r.invoiceId)?.no, wh: idx.whs.get(r.wh)?.name, reason: r.reason, total: r.total, status: 'Credited',
+    ...(einv ? { einv: einv.get(r.id)?.label ?? 'Not sent', einvStatus: einv.get(r.id)?.status ?? '' } : {}),
   }))
   return (
     <div>
@@ -31,7 +35,8 @@ export function SalesReturns() {
       {drafts.bar}
       <NewestNote list="salesReturns" held={(idx.data.salesReturns ?? []).length} />
       {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'srn', id: r._id })} empty="No returns yet. Open an invoice and choose Return goods."
-        cols={[{ key: 'no', label: 'Credit note' }, { key: 'srn', label: 'Return' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'invoice', label: 'Invoice' }, { key: 'wh', label: 'Back into' }, { key: 'reason', label: 'Reason' }, { key: 'total', label: 'Credit (incl. VAT)', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
+        cols={[{ key: 'no', label: 'Credit note' }, { key: 'srn', label: 'Return' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'invoice', label: 'Invoice' }, { key: 'wh', label: 'Back into' }, { key: 'reason', label: 'Reason' }, { key: 'total', label: 'Credit (incl. VAT)', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
+          ...(einv ? [{ key: 'einv', label: 'E-invoice', render: (r: Row) => <span data-testid={`einv-list-${String(r.no)}`}><Badge tone={einvTone(String(r.einvStatus))}>{t(String(r.einv))}</Badge></span> }] : [])]} /></div>}
     </div>
   )
 }

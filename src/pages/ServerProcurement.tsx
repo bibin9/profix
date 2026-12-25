@@ -1,7 +1,7 @@
 import { RelatedDocs } from '../drawers/Related'
 import { ItemFacts } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
-import { tStatus, t as tx } from '../lib/i18n'
+import { tStatus, t as tx, tf } from '../lib/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -16,7 +16,7 @@ import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer } from '../components/ui'
 import { History } from '../components/Approvals'
 import { rateOn, fmtFx } from '../lib/currency'
-import { addDays, cx, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
+import { addDays, cx, daysBetween, round2, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { takeFocusRfq } from '../lib/rfqAsk'
@@ -283,7 +283,7 @@ export function ServerLcPage() {
   const banks = d.accounts.filter(a => a.bank && !/cheque|pdc/i.test(a.name))
   const blank = (): LcForm => ({ supplierId: d.suppliers.find(s => s.vatTreatment === 'overseas')?.id ?? '', poId: '', bankAccount: banks[0]?.code ?? '', bankRef: '', currency: 'USD', amountFx: '', rate: String(rateOn(d, 'USD', t) || '3.6725'), marginPct: '15', charges: '', terms: 'sight', usanceDays: '90', lastShipment: addDays(t, 30), expiry: addDays(t, 45), incoterm: 'CFR', port: 'Jebel Ali' })
   const [f, setF] = useState<LcForm | null>(null)
-  const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string } | null>(null)
+  const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string; /** the bank's rate on the day it pays */ fx: string } | null>(null)
   const [cancel, setCancel] = useState<{ id: string; reason: string } | null>(null)
   const lcs = data?.lcs ?? [], trs = data?.trs ?? []
   const set = (k: keyof LcForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => x && ({ ...x, [k]: e.target.value, ...(k === 'currency' ? { rate: e.target.value === currencyCode() ? '1' : String(rateOn(d, e.target.value, t) || '') } : {}) }))
@@ -296,8 +296,14 @@ export function ServerLcPage() {
   const lc = settle ? lcs.find(l => l.id === settle.id) : undefined
   const bills = lc ? (data?.bills ?? []).filter(b => b.supplierId === lc.supplierId && (!lc.poId || !b.poId || b.poId === lc.poId || !!b.poIds?.includes(lc.poId))) : []
   const bill = bills.find(b => b.id === settle?.billId)
-  const pay = lc && bill ? Math.min(n(bill.open), n(lc.amount)) : 0, fromMargin = lc ? Math.min(n(lc.margin), pay) : 0, rest = Math.max(0, pay - fromMargin)
-  const doSettle = () => settle && void serverAct(() => settleLcOnServer(settle.id, { billId: settle.billId, mode: settle.mode, trDays: Number(settle.days) || undefined, trRatePct: settle.mode === 'tr' ? settle.rate : undefined }),
+  // the same sum as the server's: the bank pays at its rate of the day, the bill clears at its own
+  const lcForeign = !!lc && lc.currency !== currencyCode(), bankRate = lcForeign ? Number(settle?.fx) || 0 : 1
+  const sameCur = !!lc && !!bill && lcForeign && bill.currency === lc.currency && !!bill.fxOpen
+  const fxPay = sameCur ? Math.min(n(bill!.fxOpen), n(lc!.amountFx)) : 0
+  const cleared = !lc || !bill ? 0 : sameCur ? (fxPay >= n(bill.fxOpen) - 0.01 ? n(bill.open) : round2(fxPay * n(bill.fxRate))) : Math.min(n(bill.open), lcForeign ? round2(n(lc.amountFx) * bankRate) : n(lc.amount))
+  const pay = sameCur ? (bankRate === n(bill!.fxRate) ? cleared : round2(fxPay * bankRate)) : cleared, diff = round2(cleared - pay)
+  const fromMargin = lc ? Math.min(n(lc.margin), pay) : 0, rest = Math.max(0, pay - fromMargin)
+  const doSettle = () => settle && void serverAct(() => settleLcOnServer(settle.id, { billId: settle.billId, mode: settle.mode, trDays: Number(settle.days) || undefined, trRatePct: settle.mode === 'tr' ? settle.rate : undefined, rate: lcForeign ? settle.fx : undefined }),
     r => r.trNo ? `Bill paid by the bank; trust receipt ${r.trNo} opened.` : 'Bill paid under the LC.').then(r => { if (r) { setSettle(null); void reload() } })
   if (denied) return <EmptyState art="lock" title="No access">Letters of credit and trust receipts are kept by Finance and the Owner. Ask an Owner if you need to see them.</EmptyState>
   return (
@@ -335,13 +341,15 @@ export function ServerLcPage() {
       {settle && lc && <Section title={`Settle ${lc.docNo}: the bank pays ${lc.supplierName}`} actions={<Btn onClick={() => setSettle(null)}>Cancel</Btn>}>
         <div className="form-grid" data-testid="lc-settle">
           <Field label="Supplier bill"><select value={settle.billId} onChange={e => setSettle({ ...settle, billId: e.target.value })} data-testid="lcs-bill"><option value="">Choose…</option>{bills.map(x => <option key={x.id} value={x.id}>{x.docNo} · {x.supplierRef} · {fmtAED(n(x.open))} open</option>)}</select></Field>
+          {lcForeign && <Field label={tf("Bank's rate ({cur} for 1 {lc})", { cur: currencyCode(), lc: lc.currency })} required hint={tf('The LC was opened at {rate}', { rate: String(n(lc.rate)) })}><input type="number" min={0} step={0.0001} value={settle.fx} onChange={e => setSettle({ ...settle, fx: e.target.value })} data-testid="lcs-fx" /></Field>}
           <Field label="Balance after the margin"><select value={settle.mode} onChange={e => setSettle({ ...settle, mode: e.target.value as 'cash' | 'tr' })} data-testid="lcs-mode"><option value="tr">Trust receipt loan from the bank</option><option value="cash">Paid from our account now</option></select></Field>
           {settle.mode === 'tr' && <><Field label="Loan term (days)"><input type="number" min={1} max={360} value={settle.days} onChange={e => setSettle({ ...settle, days: e.target.value })} data-testid="lcs-days" /></Field>
             <Field label="Interest % a year"><input type="number" min={0} step={0.01} value={settle.rate} onChange={e => setSettle({ ...settle, rate: e.target.value })} data-testid="lcs-rate" /></Field></>}
         </div>
         {bill && <p className="small" data-testid="lcs-split">{fmtAED(pay)} paid to the supplier: {fmtAED(fromMargin)} from the margin, {fmtAED(rest)} {settle.mode === 'tr' ? `as a trust receipt due ${fmtDate(addDays(t, Number(settle.days) || 0))}, interest about ${fmtAED(Math.round(rest * Number(settle.rate) / 100 * (Number(settle.days) || 0) / 360 * 100) / 100)}` : 'from the bank account'}.{n(lc.margin) > pay ? ` ${fmtAED(n(lc.margin) - pay)} of the margin comes back to the account.` : ''}</p>}
+        {bill && sameCur && diff !== 0 && bankRate > 0 && <p className="small" data-testid="lcs-diff">{tf(diff > 0 ? '{doc} was booked at {rate}, so {amt} is an exchange gain.' : '{doc} was booked at {rate}, so {amt} is an exchange loss.', { doc: bill.docNo, rate: String(n(bill.fxRate)), amt: fmtAED(Math.abs(diff)) })}</p>}
         {!bills.length && <p className="small muted">No open bill from this supplier yet. Record the mill's invoice as a bill first.</p>}
-        <div className="inline-form"><Btn variant="primary" disabled={busy || !settle.billId} onClick={doSettle} data-testid="lcs-save">Settle</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !settle.billId || (lcForeign && !(bankRate > 0))} onClick={doSettle} data-testid="lcs-save">Settle</Btn></div>
       </Section>}
 
       {cancel && <Section title={`Cancel ${lcs.find(l => l.id === cancel.id)?.docNo}: the margin comes back`} actions={<Btn onClick={() => setCancel(null)}>Keep it</Btn>}>
@@ -356,7 +364,7 @@ export function ServerLcPage() {
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const l = lcs.find(x => x.id === r._id)!
             return <span className="inline-form" onClick={e => e.stopPropagation()}>
               {l.actions.includes('docs') && <Btn size="sm" disabled={busy} onClick={() => void serverAct(() => lcDocsOnServer(l.id), 'Shipping documents recorded.').then(x => { if (x) void reload() })} data-testid={`lc-docs-${l.docNo}`}>Docs in</Btn>}
-              {l.actions.includes('settle') && <Btn size="sm" variant="primary" onClick={() => { const b = (data?.bills ?? []).find(x => x.supplierId === l.supplierId); setSettle({ id: l.id, billId: b?.id ?? '', mode: 'tr', days: String(l.usanceDays ?? 90), rate: '6.5' }); setF(null); setCancel(null) }} data-testid={`lc-settle-${l.docNo}`}>Settle</Btn>}
+              {l.actions.includes('settle') && <Btn size="sm" variant="primary" onClick={() => { const b = (data?.bills ?? []).find(x => x.supplierId === l.supplierId); setSettle({ id: l.id, billId: b?.id ?? '', mode: 'tr', days: String(l.usanceDays ?? 90), rate: '6.5', fx: String(l.currency === currencyCode() ? 1 : rateOn(d, l.currency, t) || n(l.rate)) }); setF(null); setCancel(null) }} data-testid={`lc-settle-${l.docNo}`}>Settle</Btn>}
               {l.actions.includes('cancel') && <Btn size="sm" variant="ghost" onClick={() => { setCancel({ id: l.id, reason: l.expiry < t ? 'Expired unused' : '' }); setSettle(null) }} data-testid={`lc-cancel-${l.docNo}`}>Cancel</Btn>}
             </span> } }]}
           rows={lcs.map(l => ({ _id: l.id, no: l.docNo, ref: l.bankRef, sup: l.supplierName, fx: fmtFx(n(l.amountFx), l.currency), amount: n(l.amount), margin: n(l.margin), terms: l.terms === 'sight' ? 'Sight' : `Usance ${l.usanceDays}d`, expiry: l.expiry, status: l.status }))}

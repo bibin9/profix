@@ -8,6 +8,8 @@ import { Btn, Modal } from '../components/ui'
 import { cx, fmtAED, fmtDate, today } from '../lib/util'
 import { t as tx, tf } from '../lib/i18n'
 import { EmailButton } from '../components/EmailDoc'
+import { WhatsAppButton } from '../components/WhatsApp'
+import { draftForStatement } from '../lib/whatsapp'
 import { mailStatusOnServer } from '../lib/mailServer'
 
 /**
@@ -82,6 +84,8 @@ ${agingRows.length ? `<div class="ag">${agingRows.map(([k, v]) => `<div><small>$
         vars={() => ({ party: name, contact: (p as { contact?: string } | undefined)?.contact ?? '', docNo: title, date: period, amount: st ? fmtAED(n(st.closing)) : os ? fmtAED(n(os.open)) : '', company: co.name })}
         draft={() => ({ to: email, subject: `${title} · ${co.name}`, body, attachment: `${title} ${name}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ') })} />}
       {!mailOn && email && can('finance', 'export') && <a className={cx('btn', !ready && 'btn-denied')} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${title} · ${co.name}`)}&body=${encodeURIComponent(body)}`} onClick={e => { if (!ready) e.preventDefault() }} data-testid="st-email"><Mail size={16} /> {tx('Email')}</a>}
+      {side === 'customer' && ready && idx.data.customers.some(x => x.id === id) && <WhatsAppButton perm={['finance', 'export']} testid="st-wa" pdf={html}
+        draft={() => { const w = draftForStatement(idx.data, id, kind === 'ledger' ? from : asOf, kind === 'ledger' ? to : asOf, st ? n(st.closing) : n(os?.ledger ?? os?.open)); return kind === 'ledger' ? w : { ...w, attachment: `Outstanding-${p?.code ?? id}-${asOf}.pdf` } }} />}
       <Btn variant="primary" icon={<Printer size={16} />} disabled={!ready} onClick={() => printHtml(html(), 'statement')} data-testid="st-print">{tx('Print')}</Btn></>}>
     <div className="seg" role="tablist" aria-label={tx('Statement type')} data-testid="st-type">
       {(['ledger', 'outstanding'] as const).map(k => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)} data-testid={`st-type-${k}`}>{k === 'ledger' ? tx('Ledger statement') : tx('Outstanding statement')}</button>)}

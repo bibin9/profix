@@ -13,7 +13,7 @@ const GROUPS: Record<'party' | 'item', Record<string, string[]>> = {
     credit: ['creditLimit', 'creditDays', 'paymentTermsId'],
     bank: ['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
     price: ['priceListId', 'defaultDiscount', 'customerGroupId'],
-    tax: ['name', 'firstName', 'lastName', 'legalName', 'trn', 'vatTreatment', 'vatStatus', 'partyType', 'currency'],
+    tax: ['name', 'firstName', 'lastName', 'legalName', 'trn', 'vatTreatment', 'vatStatus', 'partyType', 'currency', 'allowedCurrencies'],
     active: ['active'],
   },
   item: {

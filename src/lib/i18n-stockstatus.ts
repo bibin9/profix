@@ -13,6 +13,13 @@ export const STOCKSTATUS_AR: Record<string, string> = {
   'On order': 'قيد الطلب',
   'Backordered': 'مؤجل',
   'In the warehouse now (stock ledger). Click to open the item.': 'في المستودع الآن (سجل المخزون). انقر لفتح الصنف.',
+  // 25 Dec: stock figures are never shown below zero
+  'In the warehouse now (stock ledger). Never below 0. Click to open the item.': 'في المستودع الآن (سجل المخزون). لا يقل عن 0. انقر لفتح الصنف.',
+  '{n} delivered before receipt': '{n} سُلّم قبل الاستلام',
+  'Delivered before receipt': 'سُلّم قبل الاستلام',
+  'short by {n}': 'ينقص {n}',
+  'Available = on hand − reserved for confirmed sales orders, never below 0; what orders need beyond it is shown as back-ordered. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).':
+    'المتاح = الموجود − المحجوز لأوامر البيع المؤكدة، ولا يقل عن 0؛ وما تحتاجه الأوامر فوق ذلك يظهر كطلبات مؤجلة. الكمية المقترحة ترفع المتاح إلى ضعف حد إعادة الطلب، مقربة إلى أعلى لكرتونة من 10. المخزون الحالي (مباشر).',
   'Held for open sales orders and not yet delivered': 'محجوز لأوامر البيع المفتوحة ولم يُسلَّم بعد',
   'On hand less Committed. Never below 0': 'المتوفر فعلياً ناقص الملتزم به. لا يقل عن 0',
   'Still owed on open sales orders and not covered by stock': 'ما زال مستحقاً على أوامر البيع المفتوحة ولا يغطيه المخزون',
