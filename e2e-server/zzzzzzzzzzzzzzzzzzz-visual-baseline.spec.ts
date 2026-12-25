@@ -67,8 +67,8 @@ test.describe('laptop 1366×768', () => {
         const range = document.createRange(); if (item) range.selectNodeContents(item)
         const lines = item ? new Set([...range.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size : 1
         return /Last sold to them/.test(r.textContent || '') || lines > 1 || (item ? item.getBoundingClientRect().height > lh * 1.6 + 24 : false) }))
-      // since 25 Dec every line also has its brand, its own description box and the price with tax under the price
-      rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 108 : 88))
+      // since 26 Dec the brand, the description and the price with tax are columns: a line is one row, a little more when its name wraps
+      rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 76 : 60))
       // nothing hidden: quantity, price, discount, net, the stock note and Remove are all on each line
       const first = dr.locator('table.line-table tbody tr').first()
       await expect(first.locator('input[data-testid^="qty-"]')).toBeVisible()
@@ -108,7 +108,7 @@ test.describe('laptop 1366×768', () => {
     await openNew(page, '/#/inventory/transfers', /^\+?\s*New transfer/)
     const n = await addLines(page, 6)
     test.skip(n === 0, 'no transferable stock for this role')
-    for (const h of await lineRows(page)) expect(h).toBeLessThanOrEqual(84) // with the brand and the description box (25 Dec)
+    for (const h of await lineRows(page)) expect(h).toBeLessThanOrEqual(60) // one row, or a name on two (26 Dec)
     await shot(page, 'vis-04-transfer-storekeeper')
   })
 
@@ -143,7 +143,8 @@ test.describe('tablet 820×1180', () => {
       return { t: Math.round(t.getBoundingClientRect().width), box: Math.round(bb.width), slides: ['auto', 'scroll'].includes(getComputedStyle(box).overflowX), boxIn: bb.left >= cb.left - 1 && bb.right <= cb.right + 1, over: document.documentElement.scrollWidth - innerWidth } })
     if (fit.t > fit.box + 1) expect(fit.slides, 'a table wider than its card slides inside the card').toBe(true)
     // 850 since the row buttons stay pinned at the edge: the table still slides inside its card, checked above and below
-    expect(fit.t).toBeLessThanOrEqual(860)
+    // 26 Dec (client): lines get wider, not taller, so brand, description and With tax (some 250px) slide inside the card too
+    expect(fit.t).toBeLessThanOrEqual(1110)
     expect(fit.boxIn).toBe(true)
     expect(fit.over).toBeLessThanOrEqual(1)
     await expect(page.locator('.drawer').last().locator('table.line-table tbody tr').first().getByRole('button', { name: /^Remove / })).toBeInViewport()
