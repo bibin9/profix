@@ -94,3 +94,17 @@ test('a document waits only for what it prints: not the trade licence, nor anyth
   assert.deepEqual(m({ internal: 'co2', contact: '', email: '' }), [])
   assert.deepEqual(documentMissing(undefined), [])
 })
+
+test('26 Dec: tax details are required of companies only; an individual needs none, whatever the VAT status', () => {
+  const person = { partyType: 'individual' as const, title: 'Mr', firstName: 'Ahmed', trn: '', state: '', freeZoneNo: '', tradeLicenceNo: '' }
+  for (const vatStatus of ['registered', 'unregistered', 'designated_zone'] as const) {
+    assert.deepEqual(labels(p({ ...person, vatStatus })), [], vatStatus)
+    assert.deepEqual(partyMissing(p({ ...person, vatStatus, address: '' }), 'suppliers').map(m => m.label), [], vatStatus)
+    // what a customer's documents print about a person is still needed
+    assert.deepEqual(partyMissing(p({ ...person, vatStatus, address: '', email: '' }), 'customers').map(m => m.label), ['Email', 'Address line 1'], vatStatus)
+  }
+  assert.deepEqual(documentMissing(p({ ...person, vatStatus: 'registered', email: 'a@b.example', address: 'Villa 3' })), [])
+  // a TRN they do give is still checked, and a company is asked as before
+  assert.deepEqual(partyProblems(p({ ...person, vatStatus: 'registered', trn: '123' })), ['A UAE TRN is 15 digits starting with 1.'])
+  assert.ok(labels(p({ vatStatus: 'registered', trn: '' })).includes('TRN'))
+})
