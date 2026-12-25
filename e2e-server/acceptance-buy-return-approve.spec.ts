@@ -86,7 +86,8 @@ test('QAF-004 return after payment: half the credit is used on a new invoice, th
   near(Number((await mine(page, '/sales-invoices', 'customerId', cust.id)).find(i => i.docNo === no2)!.outstanding), 10.5, 'the new invoice')
   await page.getByTestId('cadv-refund').click(); await page.getByTestId('cadv-refund-reason').fill('Customer asked for the money'); await shot(page, 'QAF-004-07-refund'); await page.getByTestId('cadv-refund-save').click()
   await expect(page.getByTestId('cadv-refund')).toHaveCount(0); await shot(page, 'QAF-004-08-refunded')
-  near(await ledger(page, '2170'), adv0, 'customer advances'); near(vat0 - await ledger(page, '2200'), 2, 'output VAT of 2 sold, 1 returned, 1 sold'); near(await ledger(page, '1200') - ar0, 10.5, 'receivables')
+  // the Refund button goes while the refund is still being posted: wait for it to reach the ledger
+  await expect.poll(async () => Math.abs(await ledger(page, '2170') - adv0), { message: 'customer advances' }).toBeLessThan(0.011); near(vat0 - await ledger(page, '2200'), 2, 'output VAT of 2 sold, 1 returned, 1 sold'); near(await ledger(page, '1200') - ar0, 10.5, 'receivables')
   await go(page, '/#/finance/vat'); await shot(page, 'QAF-004-09-vat-return')
 })
 

@@ -1544,8 +1544,9 @@ export async function salesRoutes(app: FastifyInstance) {
       await proc.requireFields(tx, p, 'sales', 'sales_order', w.branchId, { customerRef: b.customerRef, notes: b.notes }, await proc.docDef(tx, p.companyId, 'sales_order', id))
       // a changed order is a different order: an approval asked for or given on the old one no longer counts
       await proc.cancelPending(tx, p, 'sales_order', id, 'the order was changed', req.ip)
-      const fxc = await fxCols(tx, p.companyId, b.fx)
-      // a change sent without a currency is read as before; one sent is checked, unless the order is already in it
+      // a change sent without a currency keeps the order's own currency and rate (25 Dec: it turned the order into AED);
+      // one sent is checked, unless the order is already in it
+      const fxc = !b.fx && c.id === before.customerId ? [before.currency ?? null, before.fxRate ?? null] as [string | null, string | null] : await fxCols(tx, p.companyId, b.fx)
       if (b.fx) await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], c.id === before.customerId ? before.currency ?? null : undefined)
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
